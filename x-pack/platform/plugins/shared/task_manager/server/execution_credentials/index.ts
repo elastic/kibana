@@ -8,8 +8,6 @@
 export { ExecutionCredentialError } from './errors';
 export { ExecutionCredentialStore } from './execution_credential_store';
 export type {
-  ApiKeys,
-  ExecutionCredential,
   ExecutionCredentialExpectation,
   ExecutionCredentialStoreContract,
   ExecutionCredentialWriteOpts,

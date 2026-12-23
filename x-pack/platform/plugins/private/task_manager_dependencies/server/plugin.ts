@@ -48,7 +48,7 @@ export class TaskManagerDependenciesPlugin {
     plugin.encryptedSavedObjects.registerType({
       type: 'execution-credential',
       attributesToEncrypt: new Set(['secrets']),
-      attributesToIncludeInAAD: new Set(['credentialType', 'ownerType', 'spaceId']),
+      attributesToIncludeInAAD: new Set(['credentialType', 'ownerType', 'spaceId', 'params']),
       enforceRandomId: false,
     });
 

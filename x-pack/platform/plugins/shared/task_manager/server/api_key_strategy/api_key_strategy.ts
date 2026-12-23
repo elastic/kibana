@@ -11,6 +11,7 @@ import type {
   KibanaRequest,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { ApiKeyType } from '../config';
 import type { ConcreteTaskInstance, TaskInstance, TaskUserScope } from '../task';
 import { INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
@@ -138,5 +139,41 @@ export const markApiKeysForInvalidation = async (
     );
   } catch (e) {
     logger.error(`Failed to bulk mark ${targets.length} API keys for invalidation: ${e.message}`);
+  }
+};
+
+/**
+ * Queues API keys for invalidation and throws if the bulk write fails or reports per-item errors.
+ */
+export const markApiKeysForInvalidationStrict = async (
+  targets: InvalidationTarget[],
+  savedObjectsClient: SavedObjectsClientContract
+): Promise<void> => {
+  if (targets.length === 0) {
+    return;
+  }
+
+  const response = await savedObjectsClient.bulkCreate(
+    targets.map((target) => ({
+      attributes: {
+        apiKeyId: target.apiKeyId,
+        createdAt: new Date().toISOString(),
+        ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
+        ...(target.taskId && target.taskStartedAt
+          ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
+          : {}),
+      },
+      type: INVALIDATE_API_KEY_SO_NAME,
+    }))
+  );
+
+  const failedObjects = (response?.saved_objects ?? []).filter(isSavedObjectErrorResult);
+  if (failedObjects.length > 0) {
+    const details = failedObjects
+      .map((so) => `${so.error.statusCode}: ${so.error.message}`)
+      .join('; ');
+    throw new Error(
+      `Failed to mark ${failedObjects.length} of ${targets.length} API keys for invalidation: ${details}`
+    );
   }
 };

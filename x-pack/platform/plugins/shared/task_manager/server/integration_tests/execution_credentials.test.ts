@@ -73,13 +73,51 @@ describe('Task Manager execution credentials (integration)', () => {
     }
   });
 
-  const createAuthenticatedRequest = () => {
+  const createAuthenticatedRequest = (spaceId = 'default') => {
     return kibanaRequestFactory({
       headers: {
         authorization: `Basic ${Buffer.from('elastic:changeme').toString('base64')}`,
       },
-      spaceId: asSpaceId('default'),
+      spaceId: asSpaceId(spaceId),
     });
+  };
+
+  /**
+   * Simulates Security's HTTP `onPostAuth` middleware on a synthetic input request
+   * so `grantApiKeys` captures `userName` and `userProfileId` during `create` / `replace`,
+   * while leaving `getCurrentUser(fakeRequest)` completely unmocked.
+   */
+  const withAuthenticatedInputRequest = async <T>(
+    request: ReturnType<typeof createAuthenticatedRequest>,
+    fn: () => Promise<T>
+  ): Promise<T> => {
+    const authc = kibanaServer.coreStart.security.authc;
+    const originalGetCurrentUser = authc.getCurrentUser.bind(authc);
+    const spy = jest.spyOn(authc, 'getCurrentUser').mockImplementation((req) => {
+      if (req === request) {
+        return {
+          username: 'elastic',
+          profile_uid: 'u_elastic_integration',
+          roles: ['superuser'],
+          full_name: undefined,
+          email: undefined,
+          metadata: { _reserved: true },
+          enabled: true,
+          authentication_realm: { name: 'reserved', type: 'reserved' },
+          lookup_realm: { name: 'reserved', type: 'reserved' },
+          authentication_type: 'realm',
+          authentication_provider: { type: 'basic', name: 'basic1' },
+          elastic_cloud_user: false,
+          http_authentication_scheme: 'Basic',
+        };
+      }
+      return originalGetCurrentUser(req);
+    });
+    try {
+      return await fn();
+    } finally {
+      spy.mockRestore();
+    }
   };
 
   it('encrypts secrets in the default .kibana index, builds working fake requests, rotates, and removes', async () => {
@@ -94,7 +132,7 @@ describe('Task Manager execution credentials (integration)', () => {
     const credentialId = uuidV4();
     const binding = {
       ownerType: TEST_OWNER_TYPE,
-      params: { workflowId: 'wf-integration-1' },
+      params: { workflowId: 'wf-integration-1', activationId: 'act-1' },
     };
 
     // Wait for licensing plugin to propagate the ES license to the security plugin
@@ -106,7 +144,9 @@ describe('Task Manager execution credentials (integration)', () => {
     );
 
     // 1. Create credential
-    await taskManager.credentials.create(credentialId, binding, { request });
+    await withAuthenticatedInputRequest(request, () =>
+      taskManager.credentials.create(credentialId, binding, { request })
+    );
 
     // Stored in default `.kibana` index, NOT `.kibana_task_manager`
     await esClient.indices.refresh({ index: ['.kibana', '.kibana_task_manager'] });
@@ -134,7 +174,7 @@ describe('Task Manager execution credentials (integration)', () => {
     expect((rawSo.attributes.secrets as string).length).toBeGreaterThan(20);
     expect(rawSo.attributes.secrets).not.toContain(firstKeyId);
 
-    // 2. getFakeRequest authenticates against real Elasticsearch as `elastic`
+    // 2. getFakeRequest authenticates against real Elasticsearch and resolves via real getCurrentUser
     const fakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
     expect(fakeRequest.headers.authorization).toMatch(/^ApiKey /);
 
@@ -142,6 +182,12 @@ describe('Task Manager execution credentials (integration)', () => {
       .asScoped(fakeRequest)
       .asCurrentUser.security.authenticate();
     expect(authResponse.username).toBe('elastic');
+
+    const currentUser = coreStart.security.authc.getCurrentUser(fakeRequest);
+    expect(currentUser).toMatchObject({
+      username: 'elastic',
+      profile_uid: 'u_elastic_integration',
+    });
 
     // Mismatched ownerType or params rejects
     await expect(
@@ -158,12 +204,19 @@ describe('Task Manager execution credentials (integration)', () => {
       })
     ).rejects.toThrow(ExecutionCredentialError);
 
-    // 3. Replace rotates to a new key and queues the old key for invalidation
-    await taskManager.credentials.replace(credentialId, binding, { request });
+    // 3. Replace with subset params preserves the full binding and queues the old key for invalidation
+    await withAuthenticatedInputRequest(request, () =>
+      taskManager.credentials.replace(
+        credentialId,
+        { ownerType: TEST_OWNER_TYPE, params: { workflowId: 'wf-integration-1' } },
+        { request }
+      )
+    );
     const rawAfterReplace = await rawSoClient.get<SerializedExecutionCredential>(
       EXECUTION_CREDENTIAL_SO_NAME,
       credentialId
     );
+    expect(rawAfterReplace.attributes.params).toEqual(binding.params);
     const secondKeyId = rawAfterReplace.attributes.apiKeys?.esKeyId;
     expect(secondKeyId).toBeTruthy();
     expect(secondKeyId).not.toBe(firstKeyId);
@@ -173,6 +226,10 @@ describe('Task Manager execution credentials (integration)', () => {
       .asScoped(replacedFakeRequest)
       .asCurrentUser.security.authenticate();
     expect(replacedAuthResponse.username).toBe('elastic');
+    expect(coreStart.security.authc.getCurrentUser(replacedFakeRequest)).toMatchObject({
+      username: 'elastic',
+      profile_uid: 'u_elastic_integration',
+    });
 
     // 4. Remove deletes the SO and queues the remaining key for invalidation
     await taskManager.credentials.removeIfExists(credentialId, { ownerType: TEST_OWNER_TYPE });
@@ -191,5 +248,50 @@ describe('Task Manager execution credentials (integration)', () => {
     const queuedKeyIds = pendingInvalidations.saved_objects.map((so) => so.attributes.apiKeyId);
     expect(queuedKeyIds).toContain(firstKeyId);
     expect(queuedKeyIds).toContain(secondKeyId);
+  });
+
+  it('round-trips credentials in a non-default space', async () => {
+    const coreStart = kibanaServer.coreStart;
+    const teamRequest = createAuthenticatedRequest('team-a');
+    const credentialId = uuidV4();
+    const binding = {
+      ownerType: TEST_OWNER_TYPE,
+      params: {
+        workflowId: 'wf-team-a',
+        spaceId: 'team-a',
+        owner: { username: 'elastic' },
+      },
+    };
+
+    await withAuthenticatedInputRequest(teamRequest, () =>
+      taskManager.credentials.create(credentialId, binding, { request: teamRequest })
+    );
+
+    const fakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
+    expect(fakeRequest.spaceId).toBe('team-a');
+    expect(coreStart.security.authc.getCurrentUser(fakeRequest)).toMatchObject({
+      username: 'elastic',
+      profile_uid: 'u_elastic_integration',
+    });
+
+    // Rejects replace from a different space
+    await expect(
+      taskManager.credentials.replace(credentialId, binding, {
+        request: createAuthenticatedRequest('default'),
+      })
+    ).rejects.toThrow(ExecutionCredentialError);
+
+    // Succeeds replace in the matching non-default space
+    await withAuthenticatedInputRequest(teamRequest, () =>
+      taskManager.credentials.replace(credentialId, binding, { request: teamRequest })
+    );
+    const rotatedFakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
+    expect(rotatedFakeRequest.spaceId).toBe('team-a');
+    expect(coreStart.security.authc.getCurrentUser(rotatedFakeRequest)).toMatchObject({
+      username: 'elastic',
+      profile_uid: 'u_elastic_integration',
+    });
+
+    await taskManager.credentials.removeIfExists(credentialId, { ownerType: TEST_OWNER_TYPE });
   });
 });
