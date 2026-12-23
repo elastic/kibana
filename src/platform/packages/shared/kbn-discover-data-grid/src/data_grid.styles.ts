@@ -15,6 +15,10 @@ import {
   DATA_GRID_COLUMNS_PROPERTY,
   DATA_GRID_INLINE_SIZE_PROPERTY,
 } from './use_data_grid_column_layout';
+import {
+  ROOM_ABOVE_ATTRIBUTE,
+  ROWS_OVER_HEADER_ATTRIBUTE,
+} from './use_data_grid_first_row_tab_room';
 
 export const DEFAULT_DATA_GRID_ROW_HEIGHT = 34;
 
@@ -24,9 +28,20 @@ const REVEAL_PROPERTY = '--kbn-data-grid-reveal';
 /** A CSS value that is 1 inside a hovered row or a cell with focus within, and 0 elsewhere. */
 export const DATA_GRID_REVEAL = `var(${REVEAL_PROPERTY})`;
 
+/**
+ * How far a cell's actions tab reaches above its cell: its buttons and its borders, less the bottom
+ * border, which overlaps the cell's outline.
+ */
+export const getCellActionsTabOverhang = ({ euiTheme }: UseEuiTheme): string =>
+  mathWithUnits(
+    [euiTheme.size.base, euiTheme.size.xs, euiTheme.border.width.thin],
+    (base, xs, thin) => base + xs + thin
+  );
+
 export const getDataGridStyles = (themeContext: UseEuiTheme) => {
   const { euiTheme } = themeContext;
   const cellPadding = `var(${CELL_PADDING_PROPERTY})`;
+  const cellActionsTabOverhang = getCellActionsTabOverhang(themeContext);
   const cellOutlineBorderRadius = mathWithUnits(euiTheme.border.radius.inline, (size) => size / 2);
   const rowBorder = `${euiTheme.border.width.thin} solid ${euiTheme.components.dataGridBorderColor}`;
   const fontSizeS = euiFontSize(themeContext, 'xs');
@@ -41,6 +56,8 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     minInlineSize: 0,
     minBlockSize: `calc(var(${LINE_HEIGHT_PROPERTY}) + ${cellPadding} * 2)`,
     padding: cellPadding,
+    // Scrolling the cell into view, as focusing it does, leaves room above it for its actions tab.
+    scrollMarginBlockStart: cellActionsTabOverhang,
     overflowWrap: 'break-word',
     whiteSpace: 'pre-wrap',
     '&:focus': {
@@ -88,6 +105,16 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       '&:focus-visible': {
         outline: `${euiTheme.focus.width} solid ${euiTheme.colors.primary}`,
         outlineOffset: `calc(-1 * ${euiTheme.focus.width})`,
+      },
+      // Room above the first row for its actions tab, borrowed from above the grid: the negative
+      // margin keeps the grid in place, and the background stays below the room. Under content-box
+      // sizing, the room comes on top of the grid's height, so its rows fit as they do without it.
+      [`&[${ROOM_ABOVE_ATTRIBUTE}]`]: {
+        boxSizing: 'content-box',
+        paddingBlockStart: cellActionsTabOverhang,
+        marginBlockStart: `calc(-1 * ${cellActionsTabOverhang})`,
+        backgroundClip: 'content-box',
+        zIndex: 1,
       },
     }),
     cellPadding: {
@@ -160,13 +187,24 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
         opacity: 1,
       },
     }),
+    // Starts above the first row by the reach of the row's actions tab, so that its clip leaves room
+    // for the tab, over the header or in the room above a grid without a visible header.
     virtualCanvas: css({
       position: 'relative',
+      boxSizing: 'content-box',
       inlineSize: '100%',
       minInlineSize: `var(${DATA_GRID_INLINE_SIZE_PROPERTY})`,
+      paddingBlockStart: cellActionsTabOverhang,
+      marginBlockStart: `calc(-1 * ${cellActionsTabOverhang})`,
       overflowY: 'clip',
+      '& > [role="row"]': {
+        insetBlockStart: cellActionsTabOverhang,
+      },
     }),
-    // The virtualizer moves each row from the top of the canvas with a transform.
+    // The virtualizer moves each row from the top of the canvas with a transform, which makes each
+    // row paint above or below the sticky header as a whole. While the grid is scrolled to the very
+    // top, no row is under the header, so the rows paint above it, and the first row's actions tab
+    // shows over it.
     row: css({
       position: 'absolute',
       insetBlockStart: 0,
@@ -179,6 +217,9 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       [REVEAL_PROPERTY]: '0',
       '&:hover': {
         [REVEAL_PROPERTY]: '1',
+      },
+      [`[${ROWS_OVER_HEADER_ATTRIBUTE}] > [role="rowgroup"] > &`]: {
+        zIndex: 2,
       },
     }),
     // Lines separate rows, so none is drawn above the first row or below the last one.

@@ -68,6 +68,12 @@ export interface DataGridColumnOptions<TRow extends object, TValue> {
   renderCell: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
   /** The actions available for a cell, in display order. Called only for cells that show their actions. */
   getActions?: (context: DataGridCellContext<TRow, TValue>) => readonly DataGridCellAction[];
+  /**
+   * How many of a cell's first actions its actions tab shows, before Expand. A positive whole number.
+   * The details show every action. Defaults to every action, which a column without `renderDetails`
+   * always shows, whatever the count, since it has no details to show the others in.
+   */
+  visibleActions?: number;
   /** The content of a cell's details. A column without it has no Expand action. */
   renderDetails?: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
 }
@@ -107,6 +113,7 @@ interface InternalDataGridColumn<TRow extends object> {
     context: InternalDataGridCellContext<TRow>,
     value: unknown
   ) => readonly DataGridCellAction[];
+  visibleActions?: number;
   renderDetails?: (context: InternalDataGridCellContext<TRow>, value: unknown) => ReactNode;
   activate?: (context: InternalDataGridCellContext<TRow>) => string;
 }
@@ -134,6 +141,7 @@ const createDataGridColumn = <TRow extends object, TValue>({
   getTextValue,
   renderCell,
   getActions,
+  visibleActions,
   renderDetails,
 }: DataGridColumnOptions<TRow, TValue>): DataGridColumn<TRow> => {
   const withValue = (
@@ -157,6 +165,7 @@ const createDataGridColumn = <TRow extends object, TValue>({
       getTextValue: (context, value) => getTextValue(withValue(context, value)),
       renderCell: (context, value) => renderCell(withValue(context, value)),
       getActions: getActions && ((context, value) => getActions(withValue(context, value))),
+      visibleActions,
       renderDetails:
         renderDetails && ((context, value) => renderDetails(withValue(context, value))),
     },
@@ -251,6 +260,17 @@ export const getDataGridCellActions = <TRow extends object>(
 export const hasDataGridCellDetails = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): boolean => column[internalColumnDefinition].renderDetails !== undefined;
+
+/** The actions that a cell's actions tab shows: all of them, or its column's first few when it has details. */
+export const getDataGridCellTabActions = <TRow extends object>(
+  column: DataGridColumn<TRow>,
+  actions: readonly DataGridCellAction[]
+): readonly DataGridCellAction[] => {
+  const { visibleActions } = column[internalColumnDefinition];
+  return visibleActions === undefined || !hasDataGridCellDetails(column)
+    ? actions
+    : actions.slice(0, visibleActions);
+};
 
 /** Whether the column's cells may show actions, an Expand action, or both. */
 export const mayShowDataGridCellActions = <TRow extends object>(

@@ -152,7 +152,9 @@ underlined header:
 
 `header: 'hidden'` hides the header visually but keeps it for assistive technology: the column
 headers still name their cells, and the row count and row indexes do not change. A hidden header has
-no resize handles.
+no resize handles. While a grid with a hidden header shows all its rows, it borrows room above its
+top, as tall as a cell's actions tab, for its first row's tab, and paints above its container
+there. Keep that space clear of controls, since the grid takes the pointer there.
 
 ## Scroll position
 
@@ -208,13 +210,17 @@ columnHelper.accessor({
 - A `DataGridCellAction`'s `id` is unique among its cell's actions, and keeps focus on the action
   when its `label` or `icon` changes. The `label` is plain text: the button's accessible name and
   tooltip, and its text in the details. The `icon` is an EUI `IconType`.
-  `onExecute` runs synchronously. With Enter or Space, focus stays on the action; a
-  click in the toolbar collapses it, and focus left on the action returns to the cell.
-- A column with `renderDetails` gives its cells an Expand cell action, last among their actions. The
+  `onExecute` runs synchronously. With Enter or Space, focus stays on the action; after a click,
+  the tab stays and focus left on the action returns to the cell.
+- A column with `renderDetails` gives its cells an Expand cell action, last in their tab. The
   details show the rendered content and every action with its label. Keyboard users open them with
   Enter and use the cell's actions there, as in EuiDataGrid, so the details should also render any
-  focusable content of the cell, such as its links. F2 moves into the cell instead, to its content
-  and then its toolbar.
+  focusable content of the cell, such as its links. F2 moves into the cell's content instead: the
+  buttons in the tab are not tab stops. In a column without details, the tab is the only place for
+  the actions, so F2 moves to its buttons after the content.
+- `visibleActions` limits a cell's tab to its column's first actions; the details still show every
+  action. By default the tab shows every action. A column without `renderDetails` shows every
+  action in its tab whatever the count, since it has no details to show the others in.
 
 ## Control columns and row headers
 
@@ -277,8 +283,9 @@ are not part of the keyboard navigation plane.
 
 The active cell's row stays rendered while it is scrolled out of view, so focus, including focus
 inside the cell's content, survives scrolling. Keys keep working from there, and arrow keys scroll
-their destination into view. When rows are reordered, focus stays on the same logical row and the
-viewport does not move.
+their destination into view, with room above it for its actions tab. A click that moves focus into a
+cell scrolls the cell into view the same way once the click ends, unless it selected text. When rows
+are reordered, focus stays on the same logical row and the viewport does not move.
 
 - Arrow keys move one cell without wrapping.
 - Home and End move to the first and last cell in the current row.
@@ -286,17 +293,20 @@ viewport does not move.
 - In a column with details, Enter opens the active cell's details. In a control column with
   `onActivate`, Enter and Space activate the cell, focus stays on it, and the grid announces the
   result. F2, and Enter in other columns, move focus to the cell's first focusable element, taking
-  its content first, then its actions and Expand cell. Cells without focusable content, actions,
-  details, or `onActivate` ignore Enter and F2. Cells with any of them tell screen readers what Enter
-  does, and entering a cell announces that Escape returns to it.
+  its content first, then, in a column without details, the actions in its tab. In a column with
+  details, the buttons in the tab are not tab stops, so F2 moves only into the cell's content, and a
+  cell without focusable content ignores it. Cells without focusable content, actions, details, or
+  `onActivate` ignore Enter and F2. Cells with any of them tell screen readers what Enter does, and
+  entering a cell announces that Escape returns to it.
 - While focus is inside a cell's content, Tab and Shift+Tab wrap among that cell's focusable
-  elements, including its actions and Expand cell, and Escape or F2 returns focus to the cell. The
+  elements, including the buttons in its tab in a column without details, and Escape or F2 returns
+  focus to the cell. The
   grid looks these elements up when the cell receives focus or a key needs them, and never rewrites
-  their `tabindex`.
-- Enter on the cell, or a click on the trigger or Expand cell, opens the cell's details and moves
-  focus into them. Tab and Shift+Tab wrap inside them, through their content, then the actions.
-  Arrow keys, Home, End, Page Up, and Page Down stay in them, and never move the grid or reach its
-  host.
+  their `tabindex`. Actions that the column's `visibleActions` leaves out of the tab are in the
+  details.
+- Enter on the cell, or Expand cell in its tab, opens the cell's details and moves focus into them.
+  Tab and Shift+Tab wrap inside them, through their content, then the actions. Arrow keys, Home,
+  End, Page Up, and Page Down stay in them, and never move the grid or reach its host.
 - Escape is layered. In the details it closes them and returns focus to the cell. Inside the cell it
   returns focus to the cell. On the cell itself the grid does not handle it, so a host such as an
   overlay flyout may. A host only sees an Escape pressed on the cell itself.

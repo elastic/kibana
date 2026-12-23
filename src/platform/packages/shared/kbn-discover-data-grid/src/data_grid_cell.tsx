@@ -9,7 +9,6 @@
 
 import React, { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
-import { flushSync } from 'react-dom';
 import type { SerializedStyles } from '@emotion/react';
 import { keys, tabularCopyMarkers } from '@elastic/eui';
 import { tabbable } from 'tabbable';
@@ -23,6 +22,7 @@ import {
   NO_CELL_ACTIONS,
   getDataGridCellActions,
   getDataGridCellActivation,
+  getDataGridCellTabActions,
   hasDataGridCellDetails,
   isDataGridControlColumn,
   isDataGridRowHeaderColumn,
@@ -31,6 +31,7 @@ import {
   renderDataGridCellDetails,
 } from './data_grid_column';
 import { getDataGridNavigationIntent } from './data_grid_navigation';
+import { hasExplicitTextSelection, scrollElementIntoView } from './use_data_grid_focus';
 
 interface DataGridCellProps<TRow extends object> {
   readonly rowId: string;
@@ -158,14 +159,30 @@ const DataGridCellComponent = <TRow extends object>({
     () => (showsActions ? getDataGridCellActions(column, cellContext, value) : NO_CELL_ACTIONS),
     [cellContext, column, showsActions, value]
   );
+  // The details show every action, and the tab only the column's first few, if it limits them.
+  const tabActions = useMemo(() => getDataGridCellTabActions(column, actions), [actions, column]);
   const hasActionControls = showsActions && (actions.length > 0 || hasDetails);
   const onMouseEnter = useCallback(() => setIsHovered(true), []);
   const onMouseLeave = useCallback(() => setIsHovered(false), []);
+  // A press that moves focus into the cell scrolls the cell into view once the click ends, with room
+  // above it for its actions tab, as EuiDataGrid does. Scrolling during the press would move the cell
+  // under the pointer. A press that selects text scrolls nothing.
+  const pressFocusesCellRef = useRef(false);
+  const onPointerDown = useCallback(() => {
+    pressFocusesCellRef.current = cellFocus === 'outside';
+  }, [cellFocus]);
+  const onClick = useCallback(() => {
+    const { current: cellElement } = cellRef;
+    if (pressFocusesCellRef.current && cellElement && !hasExplicitTextSelection()) {
+      scrollElementIntoView(cellElement);
+    }
+    pressFocusesCellRef.current = false;
+  }, []);
 
   const returnFocusToCell = useCallback(() => {
     void focusCell(stableAddress);
   }, [focusCell, stableAddress]);
-  // Removing the focused action, or the whole toolbar with it, leaves focus on the document body,
+  // Removing the focused action, or the whole tab with it, leaves focus on the document body,
   // outside the grid. This runs in the commit that removes it, before the blur that Chromium fires
   // for the removal updates the focus state.
   useLayoutEffect(() => {
@@ -251,11 +268,8 @@ const DataGridCellComponent = <TRow extends object>({
         announce(activate(cellContext));
         return;
       }
+
       if (event.key === keys.ENTER || event.key === keys.F2) {
-        if (hasActionControls) {
-          // Expands the toolbar synchronously so tabbable() below can find its action buttons.
-          flushSync(() => setCellFocus('content'));
-        }
         const [firstTabStop] = tabbable(event.currentTarget);
         if (firstTabStop) {
           event.preventDefault();
@@ -287,7 +301,6 @@ const DataGridCellComponent = <TRow extends object>({
       cellContext,
       columnIds,
       focusCell,
-      hasActionControls,
       hasDetails,
       onContentKeyDown,
       openDetails,
@@ -322,14 +335,16 @@ const DataGridCellComponent = <TRow extends object>({
       role={isDataGridRowHeaderColumn(column) ? 'rowheader' : 'gridcell'}
       tabIndex={isActive ? 0 : -1}
       aria-colindex={columnIndex + 1}
-      // An expanded toolbar is part of the cell, so a cell that may show one is named from its
-      // content alone.
+      // An actions tab is part of the cell, so a cell that may show one is named from its content
+      // alone.
       aria-labelledby={mayShowActions ? contentId : undefined}
       aria-describedby={enterHintId}
       css={cellStyles}
       onFocus={onFocus}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onClick={onClick}
       onMouseEnter={mayShowActions ? onMouseEnter : undefined}
       onMouseLeave={mayShowActions ? onMouseLeave : undefined}
     >
@@ -337,9 +352,9 @@ const DataGridCellComponent = <TRow extends object>({
       {mayShowActions ? <div id={contentId}>{content}</div> : content}
       {hasActionControls && (
         <DataGridCellActions
-          actions={actions}
+          actions={tabActions}
           hasDetails={hasDetails}
-          isInteracting={cellFocus === 'content'}
+          isHoverOnly={cellFocus === 'outside' && !isDetailsOpen}
           isDetailsOpen={isDetailsOpen}
           cellRef={cellRef}
           onOpenDetails={openDetails}
