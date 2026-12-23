@@ -35,12 +35,18 @@ import { types } from '@kbn/storage-adapter';
 import type { StorageSchema } from '@kbn/storage-adapter';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import {
+  PROPOSAL_APPROVE_URL,
   PROPOSAL_CATEGORY_TODO,
+  PROPOSAL_DISMISS_URL,
   PROPOSALS_API_VERSION,
   PROPOSALS_INDEX_NAME,
   PROPOSALS_INTERNAL_URL,
 } from '@kbn/proposals-common';
-import type { ListProposalsResponse, ProposalConfidence } from '@kbn/proposals-common';
+import type {
+  DismissReason,
+  ListProposalsResponse,
+  ProposalConfidence,
+} from '@kbn/proposals-common';
 import {
   AGENTIC_INVESTIGATIONS_API_VERSION,
   HYPOTHESES_ATTACHMENT_TYPE,
@@ -101,7 +107,13 @@ interface SeedProposal {
   title: string;
   comment: string;
   confidence: ProposalConfidence;
+  /** Decided by the seed user once created, which also notes the decision in the chat. */
+  decision?: SeedDecision;
 }
+
+type SeedDecision =
+  | { approved: true }
+  | { approved: false; dismissReason: DismissReason; rationale?: string };
 
 interface Scenario {
   /** Omitted to show how an investigation reads before Agent Builder titles it. */
@@ -685,17 +697,27 @@ const SCENARIOS: Scenario[] = [
       ),
     ],
     recommendations: [
-      recommendation(
-        'Raise the checkout-frontend memory limit to 1.5Gi',
-        0.6,
-        'Stops the occasional `OOMKilled` restarts seen during the incident.'
-      ),
-      recommendation(
-        'Roll back edge-proxy to v2026.10.08-3',
-        0.93,
-        'Restores the 60s upstream keep-alive timeout. 502s should stop within a minute.',
-        'kubectl -n edge rollout undo deployment/edge-proxy'
-      ),
+      {
+        ...recommendation(
+          'Raise the checkout-frontend memory limit to 1.5Gi',
+          0.6,
+          'Stops the occasional `OOMKilled` restarts seen during the incident.'
+        ),
+        decision: {
+          approved: false,
+          dismissReason: 'handled_elsewhere',
+          rationale: 'The platform team is resizing checkout-frontend this week.',
+        },
+      },
+      {
+        ...recommendation(
+          'Roll back edge-proxy to v2026.10.08-3',
+          0.93,
+          'Restores the 60s upstream keep-alive timeout. 502s should stop within a minute.',
+          'kubectl -n edge rollout undo deployment/edge-proxy'
+        ),
+        decision: { approved: true },
+      },
       recommendation(
         'Set the upstream keep-alive timeout above the backend idle timeout',
         0.8,
@@ -1227,6 +1249,42 @@ const createProposals = async (
   });
 };
 
+/**
+ * Applies or declines the proposed actions a scenario decides, through the same routes the chat
+ * uses, so each decision is noted in the conversation as it is for an analyst.
+ */
+const decideProposals = async (
+  client: SeedClient,
+  conversationId: string,
+  proposals: SeedProposal[]
+): Promise<void> => {
+  const listed = await listProposals(client, conversationId);
+  for (const { title, decision } of proposals) {
+    if (!decision) {
+      continue;
+    }
+    const id = listed.find((proposal) => proposal.title === title)?.id;
+    if (!id) {
+      throw new Error(`Seeded proposal "${title}" was not found in ${conversationId}`);
+    }
+    const { approved, ...body } = decision;
+    await client.internalApi(
+      'POST',
+      (approved ? PROPOSAL_APPROVE_URL : PROPOSAL_DISMISS_URL).replace('{id}', id),
+      PROPOSALS_API_VERSION,
+      body
+    );
+    // The gate workflow writes the decision once it resumes.
+    await waitFor(`the decision on proposal "${title}"`, async () =>
+      (await listProposals(client, conversationId)).some(
+        (proposal) => proposal.id === id && proposal.decision !== undefined
+      )
+        ? true
+        : undefined
+    );
+  }
+};
+
 const seedScenario = async (
   client: SeedClient,
   scenario: Scenario,
@@ -1298,6 +1356,7 @@ const seedScenario = async (
   }
 
   await createProposals(client, conversationId, scenario.proposals);
+  await decideProposals(client, conversationId, scenario.proposals);
 
   if (scenario.status === 'closed') {
     await client.internalApi(
