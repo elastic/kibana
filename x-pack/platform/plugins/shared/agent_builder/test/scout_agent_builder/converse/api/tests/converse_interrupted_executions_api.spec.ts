@@ -180,7 +180,11 @@ apiTest.describe(
       // Conversation deletion does not cascade to execution documents; remove the ones this
       // suite created so repeated runs do not accumulate them on a shared server. Their event
       // batches go first, selected by execution so that none is deleted while its execution stays.
-      await sysEsClient.indices.refresh({ index: AGENT_EXECUTIONS_INDEX });
+      // Both are refreshed first: the search and the deletions only see refreshed documents.
+      await sysEsClient.indices.refresh({
+        index: [AGENT_EXECUTIONS_INDEX, AGENT_EXECUTION_BATCHES_INDEX],
+        ignore_unavailable: true,
+      });
       const { hits } = await sysEsClient.search({
         index: AGENT_EXECUTIONS_INDEX,
         size: 1000,
