@@ -34,24 +34,3 @@ export const LOOK_BACK_FIELD_HELP_TEXT = i18n.translate(
     defaultMessage: 'Adds time to the look-back period to prevent missed alerts.',
   }
 );
-
-export const FROM_FIELD_LABEL = i18n.translate(
-  'xpack.securitySolution.detectionEngine.ruleManagement.fields.from.label',
-  {
-    defaultMessage: 'From',
-  }
-);
-
-export const TO_FIELD_LABEL = i18n.translate(
-  'xpack.securitySolution.detectionEngine.ruleManagement.fields.to.label',
-  {
-    defaultMessage: 'To',
-  }
-);
-
-export const DATE_MATH_HELP_TEXT = i18n.translate(
-  'xpack.securitySolution.detectionEngine.ruleManagement.fields.from.helpText',
-  {
-    defaultMessage: 'Date math expression, e.g. "now", "now-3d", "now+2m".',
-  }
-);

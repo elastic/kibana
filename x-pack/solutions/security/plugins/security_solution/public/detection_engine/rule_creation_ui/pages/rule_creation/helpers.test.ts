@@ -652,6 +652,18 @@ describe('helpers', () => {
 
       expect(result).toMatchObject(mockStepData);
     });
+
+    test('returns "from" and "to" unchanged when "from" is a date math expression', () => {
+      const mockStepData: ScheduleStepRule = {
+        interval: '5m',
+        from: 'now-15m',
+        to: 'now-1m',
+      };
+
+      const result = formatScheduleStepData(mockStepData);
+
+      expect(result).toEqual({ interval: '5m', from: 'now-15m', to: 'now-1m' });
+    });
   });
 
   describe('formatAboutStepData', () => {

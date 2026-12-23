@@ -69,7 +69,7 @@ export const usePreviewRule = ({
               ...transformOutput({
                 ...rule,
                 interval,
-                from,
+                ...(from ? { from } : {}),
               }),
               invocationCount,
               timeframeEnd,
