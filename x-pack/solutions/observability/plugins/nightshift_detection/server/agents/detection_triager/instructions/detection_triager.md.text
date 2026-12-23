@@ -173,12 +173,9 @@ a `role`:
 
 A caller is not the origin of a call that failed in its dependency. A bare error status,
 with nothing from the callee but its code, shows only that the request failed at the callee
-or below it. A caller's timeout that names the callee identifies the callee as `origin`
-unless rows point elsewhere; a route, or a timeout that names no component, does not
-identify the faulty hop. A caller that could not connect is the `origin`, with the
-dependency `unknown`, only when rows show a fault on its own side (configuration, name
-resolution, an exhausted pool). When rows name no target, record the missing dependency in
-`gaps`. A handled error without a failed outcome does not establish a failure.
+or below it. A route or timeout alone does not identify the faulty hop. A component whose
+own operation failed because it could not connect can be the `origin` while the dependency
+remains `unknown`. A handled error without a failed outcome does not establish a failure.
 
 When no row shows a component's own failure, nothing is the `origin`: a hop that only relayed
 the failure does not stand in for its cause.
