@@ -844,6 +844,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
         scopeId,
         entityName,
         entityType: flyoutType as string | undefined,
+        mode: toEntityDescriptorMode(props.mode),
       });
       const onClose = buildOnClose(null);
       open(

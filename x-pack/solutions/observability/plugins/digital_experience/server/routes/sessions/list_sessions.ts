@@ -51,6 +51,7 @@ const ENVIRONMENT_FIELD = 'environment';
 export const SESSION_FACET_FIELDS = {
   browsers: 'user_agent.browser',
   os: 'user_agent.os',
+  devices: 'user_agent.device',
   countries: 'geo.country_iso',
   appVersions: 'service.version',
   entryPages: 'entry_page',
@@ -84,6 +85,8 @@ export interface SessionListFilters {
    * it: the route the app reports, or the path of its URL without one.
    */
   visitedPage?: string;
+  /** Only these sessions, by their ids, e.g. those of a step of a journey. */
+  sessionIds?: string[];
   /** Inclusive lower bound of the session duration. */
   minDurationMs?: number;
   /** Exclusive upper bound of the session duration. */
@@ -229,6 +232,7 @@ const sessionFilters = (
     frustrationTarget,
     frustrationPage,
     visitedPage,
+    sessionIds,
     minDurationMs,
     maxDurationMs,
     experience,
@@ -246,6 +250,7 @@ const sessionFilters = (
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
   ...(visitedPage ? [{ term: { journey_routes: visitedPage } }] : []),
+  ...(sessionIds ? [{ terms: { 'session.id': sessionIds } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
     ? [
         {
@@ -510,6 +515,7 @@ export const parseListSessionsResponse = (
     facets: {
       browsers: selectableBuckets(aggs?.browsers, 'browser'),
       os: selectableBuckets(aggs?.os, 'os'),
+      devices: selectableBuckets(aggs?.devices, 'device'),
       countries: selectableBuckets(aggs?.countries, 'country'),
       appVersions: selectableBuckets(aggs?.appVersions, 'appVersion'),
       entryPages: selectableBuckets(aggs?.entryPages, 'entryPage'),
