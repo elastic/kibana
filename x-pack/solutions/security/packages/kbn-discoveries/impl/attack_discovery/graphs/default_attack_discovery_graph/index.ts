@@ -104,6 +104,7 @@ export const getDefaultAttackDiscoveryGraph = ({
       llm,
       logger,
       onRefusal: 'useUnrefined', // a refusal in refine must not discard the finished generate results
+      onRetriesExhausted: 'useUnrefined', // so must a refine call that runs out of retries
       generationSchema,
       responseIsHallucinated,
       completeWithTemplate,
