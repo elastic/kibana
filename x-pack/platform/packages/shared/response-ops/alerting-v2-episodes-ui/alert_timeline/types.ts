@@ -34,10 +34,11 @@ export interface AlertTimelineSegment {
    * its real start.
    */
   trueStartMs: number;
-  /** Epoch ms the phase ended (next status start); may exceed `x1Ms`. `undefined` while open. */
-  trueEndMs?: number;
-  /** The alert is still open now, not only at the window's right edge. */
-  isOngoing: boolean;
+  /**
+   * Epoch ms the phase ended (next status start); may exceed `x1Ms`.
+   * `undefined` while the phase is still running.
+   */
+  trueEndMs: number | undefined;
 }
 
 /** A point marker inside a lane at a status-change timestamp. */

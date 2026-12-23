@@ -157,7 +157,6 @@ export const deriveAlertTimelineData = (
               x1Ms: next.startMs,
               trueStartMs: phase.startMs,
               trueEndMs: next.startMs,
-              isOngoing: false,
             });
           }
         } else if (isOpenStatus(phase.status) && windowEndMs > phase.startMs) {
@@ -168,7 +167,6 @@ export const deriveAlertTimelineData = (
             x1Ms: windowEndMs,
             trueStartMs: phase.startMs,
             trueEndMs: resolveTailEndMs(startsMs, episodeId, phase.status, windowEndMs),
-            isOngoing: isEpisodeOpen,
           });
         }
         // A terminal INACTIVE last phase draws nothing (recovery marker only).

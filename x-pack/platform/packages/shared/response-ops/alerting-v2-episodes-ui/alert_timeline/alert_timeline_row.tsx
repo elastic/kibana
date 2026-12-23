@@ -59,20 +59,32 @@ const POINT_HOVER_BUFFER_PX = 10;
 
 const getPointHoverBuffer = (radius: number): number => (radius > 0 ? POINT_HOVER_BUFFER_PX : -1);
 
-const OPEN_SEGMENT_FADE_WINDOW_RATIO = 0.06;
+const EDGE_FADE_WINDOW_RATIO = 0.06;
 
-const getOpenSegmentFadeStart = (
+const fadesIn = (s: AlertTimelineSegment): boolean => s.trueStartMs < s.x0Ms;
+
+const fadesOut = ({ trueEndMs, x1Ms }: AlertTimelineSegment): boolean =>
+  trueEndMs === undefined || trueEndMs > x1Ms;
+
+const isFaded = (s: AlertTimelineSegment): boolean => fadesIn(s) || fadesOut(s);
+
+const getEdgeFadeStops = (
   segment: AlertTimelineSegment,
+  fill: string,
   windowStartMs: number,
   windowEndMs: number
-): number => {
+) => {
   const spanMs = segment.x1Ms - segment.x0Ms;
-  if (spanMs <= 0) return 0;
-  const fadeMs = Math.min(
-    (windowEndMs - windowStartMs) * OPEN_SEGMENT_FADE_WINDOW_RATIO,
-    spanMs / 2
-  );
-  return 1 - fadeMs / spanMs;
+  const windowFadeMs = (windowEndMs - windowStartMs) * EDGE_FADE_WINDOW_RATIO;
+  const fadeRatio = spanMs > 0 ? Math.min(windowFadeMs / spanMs, 0.5) : 0.5;
+  const fadeIn = fadesIn(segment);
+  const fadeOut = fadesOut(segment);
+  return [
+    { offset: 0, color: fill, opacity: fadeIn ? 0 : 1 },
+    { offset: fadeIn ? fadeRatio : 0, color: fill },
+    { offset: fadeOut ? 1 - fadeRatio : 1, color: fill },
+    { offset: 1, color: fill, opacity: fadeOut ? 0 : 1 },
+  ];
 };
 
 type SegmentDetails = AlertTimelineSegment & { kind: 'segment' };
@@ -201,15 +213,20 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
     [row.segments]
   );
 
-  const openSegments = useMemo(
+  const fadedSegments = useMemo(
     () =>
       row.segments
-        .filter((s) => s.isOngoing && s.status in STATUS_PRIORITY)
+        .filter((s) => s.status in STATUS_PRIORITY && isFaded(s))
         .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]),
     [row.segments]
   );
 
   const openEpisodeIds = useMemo(() => new Set(row.openEpisodeIds), [row.openEpisodeIds]);
+
+  const getSegmentFill = (s: AlertTimelineSegment): string =>
+    openEpisodeIds.has(s.episodeId)
+      ? alertTimelineStatusColor(euiTheme, s.status)
+      : alertTimelineEndedEpisodeColor(euiTheme, colorMode);
 
   const sortedTransitions = useMemo(
     () => [...row.transitions].sort((a, b) => a.tsMs - b.tsMs),
@@ -259,7 +276,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
     ({ details }: { details?: string }) => {
       const d = details as unknown as SegmentDetails | undefined;
       if (!d) return null;
-      const endMs = d.isOngoing ? undefined : (d.trueEndMs ?? d.x1Ms);
+      const { trueEndMs } = d;
       const listItems = [
         {
           title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.fromLabel', {
@@ -272,20 +289,20 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
             defaultMessage: 'To',
           }),
           description:
-            endMs === undefined
+            trueEndMs === undefined
               ? i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.ongoing', {
                   defaultMessage: 'Ongoing',
                 })
-              : formatTimestamp(endMs, timeZone),
+              : formatTimestamp(trueEndMs, timeZone),
         },
       ];
       // Measure between the true start and end, not the window-clipped render edges.
-      if (endMs !== undefined) {
+      if (trueEndMs !== undefined) {
         listItems.push({
           title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.durationLabel', {
             defaultMessage: 'Duration',
           }),
-          description: formatDuration(endMs - d.trueStartMs),
+          description: formatDuration(trueEndMs - d.trueStartMs),
         });
       }
       return (
@@ -360,11 +377,11 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
         {STATUS_ORDER.flatMap((status) => {
           const statusSegments = segmentsByStatus[status] ?? [];
           const fill = alertTimelineStatusColor(euiTheme, status);
-          const closedSegments = statusSegments.filter((s) => !s.isOngoing);
+          const solidSegments = statusSegments.filter((s) => !isFaded(s));
           const variants = [
             {
               key: 'ended',
-              segments: closedSegments.filter((s) => !openEpisodeIds.has(s.episodeId)),
+              segments: solidSegments.filter((s) => !openEpisodeIds.has(s.episodeId)),
               style: {
                 fill: alertTimelineEndedEpisodeColor(euiTheme, colorMode),
                 strokeWidth: 0,
@@ -373,12 +390,12 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
             },
             {
               key: 'closed',
-              segments: closedSegments.filter((s) => openEpisodeIds.has(s.episodeId)),
+              segments: solidSegments.filter((s) => openEpisodeIds.has(s.episodeId)),
               style: { fill, strokeWidth: 0, opacity: 1 },
             },
             {
-              key: 'open',
-              segments: statusSegments.filter((s) => s.isOngoing),
+              key: 'faded',
+              segments: statusSegments.filter(isFaded),
               style: { fill, strokeWidth: 0, opacity: 0 },
             },
           ];
@@ -394,12 +411,12 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
               />
             ));
         })}
-        {openSegments.map((s) => {
-          const fill = alertTimelineStatusColor(euiTheme, s.status);
+        {fadedSegments.map((s) => {
+          const fill = getSegmentFill(s);
           return (
             <AreaSeries
-              key={`open-${s.episodeId}-${s.x0Ms}`}
-              id={`alert-timeline-row-${row.groupHash}-open-${s.episodeId}-${s.x0Ms}`}
+              key={`faded-${s.episodeId}-${s.x0Ms}`}
+              id={`alert-timeline-row-${row.groupHash}-faded-${s.episodeId}-${s.x0Ms}`}
               xScaleType={ScaleType.Time}
               yScaleType={ScaleType.Linear}
               xAccessor="x"
@@ -422,14 +439,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
                     y0: 0,
                     x1: 1,
                     y1: 0,
-                    stops: [
-                      { offset: 0, color: fill },
-                      {
-                        offset: getOpenSegmentFadeStart(s, windowStartMs, windowEndMs),
-                        color: fill,
-                      },
-                      { offset: 1, color: fill, opacity: 0 },
-                    ],
+                    stops: getEdgeFadeStops(s, fill, windowStartMs, windowEndMs),
                   },
                 },
                 line: { visible: false },

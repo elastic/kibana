@@ -40,7 +40,6 @@ describe('deriveEpisodeAlertTimelineData', () => {
         x1Ms: Date.parse('2025-01-01T00:05:00.000Z'),
         trueStartMs: Date.parse('2025-01-01T00:00:00.000Z'),
         trueEndMs: Date.parse('2025-01-01T00:05:00.000Z'),
-        isOngoing: false,
       },
       {
         episodeId: 'episode-1',
@@ -48,7 +47,7 @@ describe('deriveEpisodeAlertTimelineData', () => {
         x0Ms: Date.parse('2025-01-01T00:05:00.000Z'),
         x1Ms: Date.parse('2025-01-01T00:10:00.000Z'),
         trueStartMs: Date.parse('2025-01-01T00:05:00.000Z'),
-        isOngoing: true,
+        trueEndMs: undefined,
       },
     ]);
   });
@@ -68,7 +67,6 @@ describe('deriveEpisodeAlertTimelineData', () => {
       expect.objectContaining({
         status: ALERT_EPISODE_STATUS.ACTIVE,
         trueEndMs: Date.parse('2025-01-01T00:07:00.000Z'),
-        isOngoing: false,
       })
     );
     expect(result?.row.transitions.at(-1)).toEqual({
@@ -89,7 +87,10 @@ describe('deriveEpisodeAlertTimelineData', () => {
     );
 
     expect(result?.row.segments).toEqual([
-      expect.objectContaining({ status: ALERT_EPISODE_STATUS.PENDING, isOngoing: false }),
+      expect.objectContaining({
+        status: ALERT_EPISODE_STATUS.PENDING,
+        trueEndMs: Date.parse('2025-01-01T00:05:00.000Z'),
+      }),
     ]);
     expect(result?.row.openEpisodeIds).toEqual(['episode-1']);
     expect(result?.row.hasOpenEpisode).toBe(true);
@@ -114,7 +115,7 @@ describe('deriveEpisodeAlertTimelineData', () => {
         status: ALERT_EPISODE_STATUS.ACTIVE,
         x0Ms: Date.parse('2025-01-01T00:04:00.000Z'),
         x1Ms: Date.parse('2025-01-01T00:10:00.000Z'),
-        isOngoing: true,
+        trueEndMs: undefined,
       })
     );
   });

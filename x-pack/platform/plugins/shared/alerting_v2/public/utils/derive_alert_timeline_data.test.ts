@@ -78,7 +78,6 @@ describe('deriveAlertTimelineData', () => {
         x1Ms: T0 + HOUR_MS,
         trueStartMs: T0,
         trueEndMs: T0 + HOUR_MS,
-        isOngoing: false,
       },
       {
         episodeId: 'ep-1',
@@ -87,7 +86,6 @@ describe('deriveAlertTimelineData', () => {
         x1Ms: T0 + 2 * HOUR_MS,
         trueStartMs: T0 + HOUR_MS,
         trueEndMs: T0 + 2 * HOUR_MS,
-        isOngoing: false,
       },
       {
         episodeId: 'ep-1',
@@ -96,7 +94,6 @@ describe('deriveAlertTimelineData', () => {
         x1Ms: T0 + 3 * HOUR_MS,
         trueStartMs: T0 + 2 * HOUR_MS,
         trueEndMs: T0 + 3 * HOUR_MS,
-        isOngoing: false,
       },
     ]);
     // A dot at the entry into each status, including start and recovery.
@@ -136,7 +133,7 @@ describe('deriveAlertTimelineData', () => {
       x0Ms: T0,
       x1Ms: NOW,
       trueStartMs: T0,
-      isOngoing: true,
+      trueEndMs: undefined,
     });
     expect(result.summary.stillOpen).toBe(2);
     expect([...row.openEpisodeIds].sort()).toEqual(['open-long', 'open-short']);
@@ -171,10 +168,9 @@ describe('deriveAlertTimelineData', () => {
     expect(row.segments.find((s) => s.episodeId === 'recovered-later')).toMatchObject({
       x1Ms: windowEndMs,
       trueEndMs: recoveringAtMs,
-      isOngoing: false,
     });
     const stillOpen = row.segments.find((s) => s.episodeId === 'still-open');
-    expect(stillOpen).toMatchObject({ x1Ms: windowEndMs, isOngoing: true });
+    expect(stillOpen).toMatchObject({ x1Ms: windowEndMs, trueEndMs: undefined });
     expect(stillOpen?.trueEndMs).toBeUndefined();
     expect(row.openEpisodeIds).toEqual(['still-open']);
   });
@@ -241,7 +237,6 @@ describe('deriveAlertTimelineData', () => {
       x1Ms: T0 + 3 * HOUR_MS,
       trueStartMs: T0 + HOUR_MS,
       trueEndMs: T0 + 3 * HOUR_MS,
-      isOngoing: false,
     });
     expect(row.segments.find((s) => s.episodeId === 'ep-new')).toEqual({
       episodeId: 'ep-new',
@@ -249,7 +244,7 @@ describe('deriveAlertTimelineData', () => {
       x0Ms: T0 + 10 * HOUR_MS,
       x1Ms: NOW,
       trueStartMs: T0 + 10 * HOUR_MS,
-      isOngoing: true,
+      trueEndMs: undefined,
     });
   });
 
@@ -403,7 +398,6 @@ describe('deriveAlertTimelineData', () => {
         x1Ms: T0 + 6 * HOUR_MS,
         trueStartMs: T0 + 2 * HOUR_MS,
         trueEndMs: T0 + 6 * HOUR_MS,
-        isOngoing: false,
       },
       {
         episodeId: 'ep-1',
@@ -412,7 +406,6 @@ describe('deriveAlertTimelineData', () => {
         x1Ms: T0 + 7 * HOUR_MS,
         trueStartMs: T0 + 6 * HOUR_MS,
         trueEndMs: T0 + 7 * HOUR_MS,
-        isOngoing: false,
       },
     ]);
     expect(row.transitions.map((t) => ({ status: t.status, tsMs: t.tsMs }))).toEqual([
@@ -450,7 +443,6 @@ describe('deriveAlertTimelineData', () => {
           x1Ms: T0 + 2 * HOUR_MS,
           trueStartMs: T0,
           trueEndMs: T0 + 2 * HOUR_MS,
-          isOngoing: false,
         },
         {
           episodeId: 'ep-1',
@@ -458,7 +450,7 @@ describe('deriveAlertTimelineData', () => {
           x0Ms: T0 + 2 * HOUR_MS,
           x1Ms: NOW,
           trueStartMs: T0 + 2 * HOUR_MS,
-          isOngoing: true,
+          trueEndMs: undefined,
         },
       ]);
       expect(row.hasOpenEpisode).toBe(true);

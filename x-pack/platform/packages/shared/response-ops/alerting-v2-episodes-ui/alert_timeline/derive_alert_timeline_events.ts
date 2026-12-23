@@ -117,7 +117,6 @@ export const deriveAlertTimelineDataFromEvents = (
             x1Ms: next.timestampMs,
             trueStartMs: event.timestampMs,
             trueEndMs: next.timestampMs,
-            isOngoing: false,
           });
         } else if (!next && isOpenStatus(event.status) && windowEndMs > event.timestampMs) {
           segments.push({
@@ -126,7 +125,7 @@ export const deriveAlertTimelineDataFromEvents = (
             x0Ms: event.timestampMs,
             x1Ms: windowEndMs,
             trueStartMs: event.timestampMs,
-            isOngoing: true,
+            trueEndMs: undefined,
           });
         }
       }

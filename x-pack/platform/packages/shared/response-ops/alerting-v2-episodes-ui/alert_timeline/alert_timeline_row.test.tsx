@@ -159,7 +159,6 @@ describe('AlertTimelineRow', () => {
               x1Ms: 2_000,
               trueStartMs: 1_000,
               trueEndMs: 2_000,
-              isOngoing: false,
             },
           ],
         }}
@@ -181,7 +180,7 @@ describe('AlertTimelineRow', () => {
     );
   });
 
-  it('draws open segments solid with a faded right tip, keeping an invisible hit target', () => {
+  it('fades the right edge of an open segment, keeping an invisible hit target', () => {
     mockRectAnnotation.mockClear();
     mockAreaSeries.mockClear();
     render(
@@ -197,7 +196,6 @@ describe('AlertTimelineRow', () => {
               x1Ms: 1_200,
               trueStartMs: 1_000,
               trueEndMs: 1_200,
-              isOngoing: false,
             },
             {
               episodeId: 'open-episode',
@@ -205,7 +203,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_500,
               x1Ms: 2_000,
               trueStartMs: 1_500,
-              isOngoing: true,
+              trueEndMs: undefined,
             },
           ],
         }}
@@ -218,17 +216,17 @@ describe('AlertTimelineRow', () => {
 
     const rects = mockRectAnnotation.mock.calls.map(([props]) => props);
     const closed = rects.find(({ id }) => id.endsWith('-rect-active-closed'));
-    const open = rects.find(({ id }) => id.endsWith('-rect-active-open'));
+    const open = rects.find(({ id }) => id.endsWith('-rect-active-faded'));
 
     expect(closed?.dataValues).toEqual([
       expect.objectContaining({
-        details: expect.objectContaining({ episodeId: 'open-episode', isOngoing: false }),
+        details: expect.objectContaining({ episodeId: 'open-episode', trueEndMs: 1_200 }),
       }),
     ]);
     expect(closed?.style).toEqual(expect.objectContaining({ opacity: 1 }));
     expect(open?.dataValues).toEqual([
       expect.objectContaining({
-        details: expect.objectContaining({ episodeId: 'open-episode', isOngoing: true }),
+        details: expect.objectContaining({ episodeId: 'open-episode', trueEndMs: undefined }),
       }),
     ]);
     expect(open?.style).toEqual(expect.objectContaining({ opacity: 0 }));
@@ -242,8 +240,85 @@ describe('AlertTimelineRow', () => {
       { x: 2_000, y0: 0.375, y1: 0.625 },
     ]);
     expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
+      { offset: 0, color: fill, opacity: 1 },
       { offset: 0, color: fill },
       { offset: 0.88, color: fill },
+      { offset: 1, color: fill, opacity: 0 },
+    ]);
+  });
+
+  it('fades the left edge of a segment that started before the window', () => {
+    mockRectAnnotation.mockClear();
+    mockAreaSeries.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{
+          ...mockRow,
+          openEpisodeIds: ['open-episode'],
+          segments: [
+            {
+              episodeId: 'open-episode',
+              status: 'pending',
+              x0Ms: 1_000,
+              x1Ms: 1_400,
+              trueStartMs: 500,
+              trueEndMs: 1_400,
+            },
+          ],
+        }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    const rects = mockRectAnnotation.mock.calls.map(([props]) => props);
+    expect(rects.find(({ id }) => id.endsWith('-rect-pending-closed'))).toBeUndefined();
+    expect(rects.find(({ id }) => id.endsWith('-rect-pending-faded'))?.dataValues).toHaveLength(1);
+
+    expect(mockAreaSeries).toHaveBeenCalledTimes(1);
+    const [[area]] = mockAreaSeries.mock.calls;
+    const { fill } = area.areaSeriesStyle.area;
+    expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
+      { offset: 0, color: fill, opacity: 0 },
+      { offset: expect.closeTo(0.15), color: fill },
+      { offset: 1, color: fill },
+      { offset: 1, color: fill, opacity: 1 },
+    ]);
+  });
+
+  it('fades both edges of a segment that spans the whole window', () => {
+    mockAreaSeries.mockClear();
+    render(
+      <AlertTimelineRow
+        row={{
+          ...mockRow,
+          openEpisodeIds: ['open-episode'],
+          segments: [
+            {
+              episodeId: 'open-episode',
+              status: 'active',
+              x0Ms: 1_000,
+              x1Ms: 2_000,
+              trueStartMs: 500,
+              trueEndMs: undefined,
+            },
+          ],
+        }}
+        windowStartMs={1_000}
+        windowEndMs={2_000}
+        height={44}
+        baseTheme={LIGHT_THEME}
+      />
+    );
+
+    const [[area]] = mockAreaSeries.mock.calls;
+    const { fill } = area.areaSeriesStyle.area;
+    expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
+      { offset: 0, color: fill, opacity: 0 },
+      { offset: expect.closeTo(0.06), color: fill },
+      { offset: expect.closeTo(0.94), color: fill },
       { offset: 1, color: fill, opacity: 0 },
     ]);
   });
@@ -263,7 +338,6 @@ describe('AlertTimelineRow', () => {
               x1Ms: 1_100,
               trueStartMs: 1_000,
               trueEndMs: 1_100,
-              isOngoing: false,
             },
             {
               episodeId: 'ended-episode',
@@ -272,7 +346,6 @@ describe('AlertTimelineRow', () => {
               x1Ms: 1_300,
               trueStartMs: 1_100,
               trueEndMs: 1_300,
-              isOngoing: false,
             },
             {
               episodeId: 'open-episode',
@@ -281,7 +354,6 @@ describe('AlertTimelineRow', () => {
               x1Ms: 1_500,
               trueStartMs: 1_400,
               trueEndMs: 1_500,
-              isOngoing: false,
             },
             {
               episodeId: 'open-episode',
@@ -289,7 +361,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_500,
               x1Ms: 2_000,
               trueStartMs: 1_500,
-              isOngoing: true,
+              trueEndMs: undefined,
             },
           ],
         }}
@@ -321,21 +393,33 @@ describe('AlertTimelineRow', () => {
     expect(byId('-rect-active-closed')).toBeUndefined();
   });
 
-  it('draws a tail clipped by the window as ended, with its true duration, once the alert has recovered', () => {
-    const recoveredLater = {
-      episodeId: 'recovered-later',
-      status: 'active' as const,
-      x0Ms: 1_500,
-      x1Ms: 2_000,
-      trueStartMs: 1_500,
-      trueEndMs: 2_600_000,
-      isOngoing: false,
-    };
+  it('fades a recovered alert past the window edge in gray, with its true duration', () => {
     mockRectAnnotation.mockClear();
     mockAreaSeries.mockClear();
     render(
       <AlertTimelineRow
-        row={{ ...mockRow, openEpisodeIds: [], segments: [recoveredLater] }}
+        row={{
+          ...mockRow,
+          openEpisodeIds: [],
+          segments: [
+            {
+              episodeId: 'recovered-later',
+              status: 'pending',
+              x0Ms: 1_000,
+              x1Ms: 1_500,
+              trueStartMs: 1_000,
+              trueEndMs: 1_500,
+            },
+            {
+              episodeId: 'recovered-later',
+              status: 'active',
+              x0Ms: 1_500,
+              x1Ms: 2_000,
+              trueStartMs: 1_500,
+              trueEndMs: 2_600_000,
+            },
+          ],
+        }}
         windowStartMs={1_000}
         windowEndMs={2_000}
         height={44}
@@ -344,13 +428,20 @@ describe('AlertTimelineRow', () => {
     );
 
     const rects = mockRectAnnotation.mock.calls.map(([props]) => props);
-    const ended = rects.find(({ id }) => id.endsWith('-rect-active-ended'));
-    expect(ended?.dataValues).toHaveLength(1);
-    expect(rects.find(({ id }) => id.endsWith('-rect-active-open'))).toBeUndefined();
-    expect(mockAreaSeries.mock.calls.some(([{ id }]) => id.includes('-open-'))).toBe(false);
+    const endedPending = rects.find(({ id }) => id.endsWith('-rect-pending-ended'));
+    const fadedActive = rects.find(({ id }) => id.endsWith('-rect-active-faded'));
+    expect(rects.find(({ id }) => id.endsWith('-rect-active-ended'))).toBeUndefined();
+    expect(fadedActive?.dataValues).toHaveLength(1);
 
-    const [datum] = ended?.dataValues as Array<{ details: string }>;
-    render(<>{ended?.customTooltip({ details: datum.details })}</>);
+    expect(mockAreaSeries).toHaveBeenCalledTimes(1);
+    const [[area]] = mockAreaSeries.mock.calls;
+    expect(area.areaSeriesStyle.area.fill).toBe(endedPending?.style.fill);
+    expect(area.areaSeriesStyle.area.gradient.stops.at(-1)).toEqual(
+      expect.objectContaining({ offset: 1, opacity: 0 })
+    );
+
+    const [datum] = fadedActive?.dataValues as Array<{ details: string }>;
+    render(<>{fadedActive?.customTooltip({ details: datum.details })}</>);
     expect(screen.queryByText('Ongoing')).not.toBeInTheDocument();
     expect(screen.getByText('Duration')).toBeInTheDocument();
     expect(screen.getByText(formatDuration(2_600_000 - 1_500))).toBeInTheDocument();
@@ -371,7 +462,6 @@ describe('AlertTimelineRow', () => {
               x1Ms: 2_000,
               trueStartMs: 1_500,
               trueEndMs: 2_000,
-              isOngoing: false,
             },
           ],
         }}
@@ -400,7 +490,7 @@ describe('AlertTimelineRow', () => {
               x0Ms: 1_500,
               x1Ms: 2_000,
               trueStartMs: 1_500,
-              isOngoing: true,
+              trueEndMs: undefined,
             },
           ],
         }}
