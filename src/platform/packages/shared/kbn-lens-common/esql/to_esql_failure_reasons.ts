@@ -256,6 +256,13 @@ export const annotationConversionFailureToReason: Record<
   time_field_not_found: 'query_annotation_time_field_not_found',
   filter_not_convertible: 'query_annotation_filter_not_convertible',
   data_view_only_field_not_supported: 'query_annotation_data_view_only_field_not_supported',
+  // The panel query and pills that an annotation layer applies fail like they do for a data layer
+  panel_query_not_convertible: 'panel_query_not_convertible',
+  panel_query_data_view_only_field_not_supported: 'panel_query_data_view_only_field_not_supported',
+  panel_filter_not_convertible: 'panel_filter_not_convertible',
+  panel_filter_data_view_only_field_not_supported:
+    'panel_filter_data_view_only_field_not_supported',
+  panel_filter_field_not_found: 'panel_filter_field_not_found',
 };
 
 /** Builds tooltip content for a conversion failure */

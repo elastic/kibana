@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { partition } from 'lodash';
+import { mapValues, partition } from 'lodash';
 
 import type {
   FormBasedLayer,
@@ -199,7 +199,7 @@ export const useEsqlConversionCheck = (
   const persistedDoc = useLensSelector(selectPersistedDoc);
 
   const layerDataViewIds = getActivePanelFilters(attributes?.state.filters).length
-    ? getLayerDataViewIds(datasourceStates[datasourceId]?.state)
+    ? getLayerDataViewIds(datasourceStates[datasourceId]?.state, visualization?.state)
     : [];
   const { fullDataViews, isPending: isLoadingFullDataViews } = useFullDataViews(
     layerDataViewIds,
@@ -408,7 +408,12 @@ export const useEsqlConversionCheck = (
 
     const annotationsConversion = convertQueryAnnotationsToEsql(
       visualization.state,
-      framePublicAPI.dataViews.indexPatterns
+      framePublicAPI.dataViews.indexPatterns,
+      {
+        panelQuery,
+        panelFilters,
+        dataViewFields: mapValues(fullDataViews, (dataView) => dataView?.fields),
+      }
     );
     if (!annotationsConversion.ok) {
       return getEsqlConversionDisabledSettings(
@@ -454,16 +459,37 @@ export const useEsqlConversionCheck = (
   ]);
 };
 
-const getLayerDataViewIds = (datasourceState: unknown): string[] =>
-  isValidDatasourceState(datasourceState)
-    ? [
-        ...new Set(
-          Object.values(datasourceState.layers)
-            .map((layer) => layer?.indexPatternId)
-            .filter((id): id is string => Boolean(id))
-        ),
-      ]
-    : [];
+/** The data views of the annotation layers that apply the panel query and pills to query annotations. */
+const getAnnotationDataViewIds = (visualizationState: unknown): string[] => {
+  const layers = (visualizationState as { layers?: unknown })?.layers;
+  if (!Array.isArray(layers)) {
+    return [];
+  }
+  return layers.flatMap(
+    (layer: {
+      layerType?: string;
+      indexPatternId?: string;
+      ignoreGlobalFilters?: boolean;
+      annotations?: EventAnnotationConfig[];
+    }) =>
+      layer?.layerType === layerTypes.ANNOTATIONS &&
+      layer.indexPatternId &&
+      !layer.ignoreGlobalFilters &&
+      layer.annotations?.some(isQueryAnnotationConfig)
+        ? [layer.indexPatternId]
+        : []
+  );
+};
+
+const getLayerDataViewIds = (datasourceState: unknown, visualizationState: unknown): string[] =>
+  [
+    ...new Set([
+      ...(isValidDatasourceState(datasourceState)
+        ? Object.values(datasourceState.layers).map((layer) => layer?.indexPatternId)
+        : []),
+      ...getAnnotationDataViewIds(visualizationState),
+    ]),
+  ].filter((id): id is string => Boolean(id));
 
 /**
  * Extracts the trendline layer ID from metric visualization state, if present.
