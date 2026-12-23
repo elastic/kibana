@@ -45,7 +45,7 @@ export interface FormLocation {
   isInvalid?: boolean;
 }
 
-export type FormConfig = MonitorFields & {
+export type FormConfig = Omit<MonitorFields, ConfigKey.PROCESSORS> & {
   isTLSEnabled: boolean;
   // UI-only selector that controls which mutually exclusive HTTP auth scheme is shown.
   authType: HttpAuthMethod;

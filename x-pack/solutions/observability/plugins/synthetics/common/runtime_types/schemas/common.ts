@@ -29,8 +29,13 @@ const MAX_JSON_VALUE_ARRAY_SIZE = 1_000;
 const MAX_JSON_VALUE_OBJECT_SIZE = 1_000;
 const MAX_JSON_VALUE_KEY_LENGTH = 4_096;
 
-const isJsonObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+const isJsonObject = (value: unknown): value is Record<string, unknown> => {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
 
 const isBoundedJsonValue = (value: unknown, depth = 0): value is JsonValue => {
   if (typeof value === 'string') {
@@ -70,12 +75,14 @@ export const JsonValueCodec: z.ZodType<JsonValue> = lazySchema(() =>
   z.custom<JsonValue>((value) => isBoundedJsonValue(value), { error: JSON_VALUE_ERROR })
 );
 
-export const JsonObjectCodec: z.ZodType<Record<string, JsonValue>> = lazySchema(() =>
+// Type as `Record<string, unknown>` rather than recursive `JsonValue`: recursive
+// mapped types in react-hook-form, immer, and SchemaOutput hit TS2589 otherwise.
+// Runtime validation still enforces bounded JSON values via `isBoundedJsonValue`.
+export const JsonObjectCodec: z.ZodType<Record<string, unknown>> = lazySchema(() =>
   z
-    .custom<Record<string, JsonValue>>(
-      (value) => isJsonObject(value) && JsonValueCodec.safeParse(value).success,
-      { error: JSON_VALUE_ERROR }
-    )
+    .custom<Record<string, unknown>>((value) => isJsonObject(value) && isBoundedJsonValue(value), {
+      error: JSON_VALUE_ERROR,
+    })
     .meta({ id: 'syntheticsProcessor', type: 'object', additionalProperties: true })
 );
 

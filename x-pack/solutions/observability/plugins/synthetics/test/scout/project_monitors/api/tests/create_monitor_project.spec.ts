@@ -337,7 +337,7 @@ apiTest.describe(
             internal: true,
           }
         );
-        expect(updated.processors).toEqual([]);
+        expect(updated.processors).toStrictEqual([]);
       } finally {
         await Promise.all(
           successfulMonitors.map((monitor) => deleteByJourneyId(apiClient, monitor.id))

@@ -84,9 +84,9 @@ describe('normalizeYamlConfig', () => {
     const { yamlConfig, unsupportedKeys } = normalizeYamlConfig({
       type: 'http',
       processors,
-    } as NormalizedProjectProps['monitor']);
+    } as unknown as NormalizedProjectProps['monitor']);
 
-    expect(yamlConfig.processors).toEqual(processors);
+    expect((yamlConfig as Record<string, unknown>).processors).toEqual(processors);
     expect(unsupportedKeys).toEqual([]);
   });
 

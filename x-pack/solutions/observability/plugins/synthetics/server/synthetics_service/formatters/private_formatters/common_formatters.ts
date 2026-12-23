@@ -39,6 +39,7 @@ export const commonFormatters: CommonFormatMap = {
   [ConfigKey.CONFIG_HASH]: null,
   [ConfigKey.MONITOR_QUERY_ID]: stringToJsonFormatter,
   [ConfigKey.PARAMS]: null,
+  [ConfigKey.PROCESSORS]: null,
   [ConfigKey.MAX_ATTEMPTS]: null,
   [ConfigKey.MAINTENANCE_WINDOWS]: null,
   [ConfigKey.KIBANA_SPACES]: null,
