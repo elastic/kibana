@@ -9,7 +9,6 @@ import path from 'path';
 import { manageSLOParamsSchema } from '@kbn/slo-schema';
 import { ManageSLO } from '../services/manage_slo';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const enableSLORoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/{id}/enable 2023-10-31',
@@ -27,17 +26,16 @@ export const enableSLORoute = createSloServerRoute({
     },
   },
   params: manageSLOParamsSchema,
-  handler: async ({ context, response, request, params, logger, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ response, request, params, logger, getScopedClients }) => {
+    const { repository, transformManager, summaryTransformManager, username } =
+      await getScopedClients({ request, logger });
 
-    const { repository, transformManager, summaryTransformManager } = await getScopedClients({
-      request,
-      logger,
-    });
-
-    const core = await context.core;
-    const userId = core.security.authc.getCurrentUser()?.username!;
-    const manageSLO = new ManageSLO(repository, transformManager, summaryTransformManager, userId);
+    const manageSLO = new ManageSLO(
+      repository,
+      transformManager,
+      summaryTransformManager,
+      username!
+    );
 
     await manageSLO.enable(params.path.id);
 

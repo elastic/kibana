@@ -72,12 +72,15 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  COPY_TRACE_ID: 'copyTraceId',
   COPY_ERROR_LINK: 'copyErrorLink',
   SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
   HIDE_REPLAY: 'hideReplay',
   /** The user copies a session's ID from the sessions list. */
   COPY_SESSION_ID: 'copySessionId',
+  /** The user downloads what a table shows as a CSV file. */
+  DOWNLOAD_CSV: 'downloadCsv',
   /** The user collapses or expands the sessions chart. */
   TOGGLE_SESSIONS_CHART: 'toggleSessionsChart',
   TOGGLE_SESSION_JOURNEY: 'toggleSessionJourney',
@@ -122,6 +125,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_VERSION_BASELINE: 'selectVersionBaseline',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
+  /** The user moves to the previous or next issue of a mobile session's timeline. */
+  STEP_ISSUE: 'stepIssue',
+  /** The user lists more of the events of a long timeline. */
+  SHOW_MORE: 'showMore',
   /** The user opens the flyout to schedule a report. */
   SCHEDULE_REPORT: 'scheduleReport',
   /** The user downloads a report as a PDF. */
@@ -142,6 +149,21 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
   OPEN_SLO_EDITOR: 'openSloEditor',
+  /** The user picks a step of a funnel, or what it lost, to see the sessions behind it. */
+  SELECT_FUNNEL_STEP: 'selectFunnelStep',
+  /** The user picks a place in a journey, e.g. a page, to see the sessions that went through it. */
+  SELECT_JOURNEY_NODE: 'selectJourneyNode',
+  /** The user zooms a journey in or out, or fits all of it in view. */
+  ZOOM_JOURNEY: 'zoomJourney',
+  CONFIGURE_JOURNEY: 'configureJourney',
+  /** The user opens how a score or a rating is calculated. */
+  VIEW_EXPLANATION: 'viewExplanation',
+  /** The user opens the form to set the application's Apdex target. */
+  EDIT_APDEX_THRESHOLD: 'editApdexThreshold',
+  /** The user saves the application's Apdex target. */
+  SAVE_APDEX_THRESHOLD: 'saveApdexThreshold',
+  /** The user sets the application's Apdex target back to the default. */
+  RESET_APDEX_THRESHOLD: 'resetApdexThreshold',
 } as const;
 
 /*
@@ -151,8 +173,25 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 
 /** Elements that more than one page shows. */
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
+  TRACE_ID: 'traceId',
+  OPEN_TRACE_IN_APM: 'openTraceInApm',
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
+  /** The bar of a step of a funnel chart. */
+  FUNNEL_STEP: 'funnelStep',
+  /** What a step of a funnel chart lost since the step before it. */
+  FUNNEL_DROPOFF: 'funnelDropoff',
+  /** A card of a journey chart. */
+  JOURNEY_NODE: 'journeyNode',
+  /** The card of a journey chart's sessions that went on, which reveals more steps. */
+  JOURNEY_CONTINUES: 'journeyContinues',
+  JOURNEY_ZOOM_IN: 'journeyZoomIn',
+  JOURNEY_ZOOM_OUT: 'journeyZoomOut',
+  JOURNEY_FIT_VIEW: 'journeyFitView',
+  JOURNEY_FULL_SCREEN: 'journeyFullScreen',
+  WEB_RATING_INFO: 'webRatingInfo',
+  MOBILE_RATING_INFO: 'mobileRatingInfo',
+  EXPERIENCE_SCORE_INFO: 'experienceScoreInfo',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
@@ -177,6 +216,32 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
   KIND_TOGGLE: 'mobileCrashKindToggle',
+} as const;
+
+/** The mobile Sessions tab, and a mobile session's page with its timeline. */
+export const MOBILE_SESSIONS_EBT_ELEMENTS = {
+  ALL_SESSIONS_TILE: 'mobileSessionsAllSessionsTile',
+  CRASHES_FILTER: 'mobileSessionsCrashesFilter',
+  FREEZES_FILTER: 'mobileSessionsFreezesFilter',
+  ERRORS_FILTER: 'mobileSessionsErrorsFilter',
+  FAILED_REQUESTS_FILTER: 'mobileSessionsFailedRequestsFilter',
+  DURATION_FILTER: 'mobileSessionsDurationFilter',
+  EXPERIENCE_FILTER: 'mobileSessionsExperienceFilter',
+  RESET_FILTERS: 'mobileSessionsResetFilters',
+  COPY_SESSION_ID: 'mobileSessionsCopySessionId',
+  SESSION_LINK: 'mobileSessionsSessionLink',
+  BACK_TO_SESSIONS: 'mobileSessionBackToSessions',
+  OPEN_IN_DISCOVER: 'mobileSessionOpenInDiscover',
+  COPY_INSTALL_ID: 'mobileSessionCopyInstallId',
+  COPY_BUILD_ID: 'mobileSessionCopyBuildId',
+  TIMELINE_KIND_FILTER: 'mobileSessionTimelineKindFilter',
+  TIMELINE_JUMP_TO_CRASH: 'mobileSessionTimelineJumpToCrash',
+  TIMELINE_PREVIOUS_ISSUE: 'mobileSessionTimelinePreviousIssue',
+  TIMELINE_NEXT_ISSUE: 'mobileSessionTimelineNextIssue',
+  TIMELINE_CLEAR_FILTERS: 'mobileSessionTimelineClearFilters',
+  TIMELINE_EVENT: 'mobileSessionTimelineEvent',
+  TIMELINE_SHOW_MORE: 'mobileSessionTimelineShowMore',
+  TIMELINE_TRACE: 'mobileSessionTimelineTrace',
 } as const;
 
 export const MOBILE_NETWORK_EBT_ELEMENTS = {
@@ -207,6 +272,7 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   USAGE_RETRY: 'overviewUsageRetry',
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
+  DEVICE_SESSIONS_LINK: 'overviewDeviceSessionsLink',
   COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
@@ -247,6 +313,9 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ALL_FILTERS_RESET: 'overviewAllFiltersReset',
   CLEAR_FILTERS: 'overviewClearFilters',
   PERCENTILE: 'overviewPercentile',
+  APDEX_THRESHOLD_EDIT: 'overviewApdexThresholdEdit',
+  APDEX_THRESHOLD_SAVE: 'overviewApdexThresholdSave',
+  APDEX_THRESHOLD_RESET: 'overviewApdexThresholdReset',
 } as const;
 
 export const FRUSTRATION_EBT_ELEMENTS = {
@@ -292,6 +361,40 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
 } as const;
 
+export const JOURNEYS_EBT_ELEMENTS = {
+  RETRY: 'journeysRetry',
+  SIGNALS_RETRY: 'journeysSignalsRetry',
+  STEPS: 'journeysSteps',
+  STEP_ERRORS: 'journeysStepErrors',
+  STEP_TARGET: 'journeysStepTarget',
+  STEP_NARROW: 'journeysStepNarrow',
+  STEP_WATCH: 'journeysStepWatch',
+  STEP_WATCH_ERRORS: 'journeysStepWatchErrors',
+  STEP_WATCH_FAILED_REQUESTS: 'journeysStepWatchFailedRequests',
+  STEP_WATCH_FAILED_REQUEST: 'journeysStepWatchFailedRequest',
+  STEP_NETWORK: 'journeysStepNetwork',
+  STEP_WATCH_FRUSTRATION: 'journeysStepWatchFrustration',
+  STEP_WATCH_ERROR: 'journeysStepWatchError',
+  STEP_WATCH_TARGET: 'journeysStepWatchTarget',
+  STEP_NEIGHBOR: 'journeysStepNeighbor',
+  CLEAR_NARROWING: 'journeysClearNarrowing',
+  PROBLEM_PATHS_TAB: 'journeysProblemPathsTab',
+  PROBLEM_PATH_ROW: 'journeysProblemPathRow',
+  MOVES_TAB: 'journeysMovesTab',
+  MOVE_ROW: 'journeysMoveRow',
+  MOVES_BOUNDARY_FILTER: 'journeysMovesBoundaryFilter',
+  MOVES_COLUMN_FILTER: 'journeysMovesColumnFilter',
+  MOVES_WENT_BACK_FILTER: 'journeysMovesWentBackFilter',
+  MOVES_DOWNLOAD: 'journeysMovesDownload',
+  OPTIONS: 'journeysOptions',
+  COMPARE: 'journeysCompare',
+  ALL_FILTERS: 'journeysAllFilters',
+  ALL_FILTERS_APPLY: 'journeysAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'journeysAllFiltersCancel',
+  ALL_FILTERS_RESET: 'journeysAllFiltersReset',
+  CLEAR_FILTERS: 'journeysClearFilters',
+} as const;
+
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   METHOD_FILTER: 'networkMethodFilter',
@@ -331,9 +434,12 @@ export const SESSIONS_EBT_ELEMENTS = {
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   VISITED_PAGE_FILTER: 'sessionsVisitedPageFilter',
+  SESSION_IDS_FILTER: 'sessionsSessionIdsFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
+  EXPERIENCE_FILTER: 'sessionsExperienceFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
+  DEVICE_FILTER: 'sessionsDeviceFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',
   APP_VERSION_FILTER: 'sessionsAppVersionFilter',
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',

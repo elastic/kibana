@@ -12,7 +12,7 @@ import { createSloServerRoute } from './utils/create_slo_server_route';
 
 export const getDiagnosisRoute = createSloServerRoute({
   endpoint: 'GET /internal/observability/slos/_diagnosis',
-  options: { access: 'internal' },
+  options: { access: 'internal', license: false },
   security: {
     authz: {
       enabled: false,

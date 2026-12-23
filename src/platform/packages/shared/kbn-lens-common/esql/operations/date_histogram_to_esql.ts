@@ -12,7 +12,8 @@ import moment from 'moment-timezone';
 import { TIME_SYSTEM_PARAMS } from '@kbn/esql-language';
 import { getCalculateAutoTimeExpression } from '@kbn/data-plugin/common';
 import type { DateHistogramIndexPatternColumn } from '../../datasources/operations';
-import { AUTO_TARGET_NUMBER_OF_BUCKETS } from '../constants';
+import { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_TIME_FIELD } from '../constants';
+import { usesImplicitTimeFilter } from '../uses_implicit_time_filter';
 import { convertToAbsoluteDateRange } from '../date_range';
 import {
   AUTO_INTERVAL,
@@ -67,28 +68,41 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   column,
   _columnId,
   indexPattern,
-  _layer,
+  layer,
   _uiSettings,
   dateRange
 ) => {
   if (column.params?.includeEmptyRows) return;
   const { interval } = getTimeZoneAndInterval(column, indexPattern);
   const esqlColumnNode = esql.col(column.sourceField);
+  // TBUCKET reads the implicit `@timestamp` field, so it only replaces BUCKET for that field.
+  const useTbucket =
+    column.sourceField === DEFAULT_TIME_FIELD &&
+    usesImplicitTimeFilter({ indexPattern, columns: Object.values(layer.columns) });
 
   if (interval === AUTO_INTERVAL) {
     if (hasDateRange(dateRange)) {
+      if (useTbucket) {
+        return { template: `TBUCKET(${AUTO_TARGET_NUMBER_OF_BUCKETS})` };
+      }
       const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
       return {
         template: `BUCKET(${esqlColumnNode}, ${AUTO_TARGET_NUMBER_OF_BUCKETS}, ${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END})`,
       };
     }
     // Fall back to default 1h when date range is missing
+    const fallbackInterval = mapToEsqlInterval(DEFAULT_DATE_HISTOGRAM_INTERVAL);
     return {
-      template: `BUCKET(${esqlColumnNode}, ${mapToEsqlInterval(DEFAULT_DATE_HISTOGRAM_INTERVAL)})`,
+      template: useTbucket
+        ? `TBUCKET(${fallbackInterval})`
+        : `BUCKET(${esqlColumnNode}, ${fallbackInterval})`,
     };
   }
 
+  const esqlInterval = mapToEsqlInterval(interval);
   return {
-    template: `BUCKET(${esqlColumnNode}, ${mapToEsqlInterval(interval)})`,
+    template: useTbucket
+      ? `TBUCKET(${esqlInterval})`
+      : `BUCKET(${esqlColumnNode}, ${esqlInterval})`,
   };
 };

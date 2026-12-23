@@ -33,6 +33,8 @@ type Props = Parameters<typeof useTilesLoadTelemetry>[0];
 const props = (tiles: Record<string, TileLoadState>, overrides: Partial<Props> = {}): Props => ({
   skip: false,
   runKey: '24h:{}',
+  page: 'all_entities',
+  withTrends: true,
   timeRange: '24h',
   hasEntityFilters: false,
   tiles,
@@ -75,6 +77,8 @@ describe('useTilesLoadTelemetry', () => {
       key3: 'count_errors',
       value3: 0,
       meta: {
+        page: 'all_entities',
+        with_trends: true,
         time_range: '24h',
         has_entity_filters: false,
         tiles: {
@@ -121,5 +125,18 @@ describe('useTilesLoadTelemetry', () => {
     rerender(props({ alerts: settled }, { runKey: '7d:{}', timeRange: '7d' }));
     expect(reportEvent).toHaveBeenCalledTimes(2);
     expect(reportEvent.mock.calls[1][1].meta.time_range).toBe('7d');
+  });
+
+  it('says which page loaded the tiles and whether it loaded sparklines, so they are not mixed up', () => {
+    renderHook((p: Props) => useTilesLoadTelemetry(p), {
+      initialProps: props({ alerts: settled }, { page: 'overview', withTrends: false }),
+    });
+
+    expect(reportEvent).toHaveBeenCalledTimes(1);
+    expect(reportEvent.mock.calls[0][1].eventName).toBe(TILES_LOADED_EVENT_NAME);
+    expect(reportEvent.mock.calls[0][1].meta).toMatchObject({
+      page: 'overview',
+      with_trends: false,
+    });
   });
 });

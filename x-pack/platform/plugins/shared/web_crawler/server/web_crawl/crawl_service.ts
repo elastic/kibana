@@ -39,7 +39,7 @@ const MAX_LISTED_INDICES = 1000;
 export class WebCrawlError extends Error {
   constructor(
     message: string,
-    public readonly statusCode: 400 | 403 | 404 | 409
+    public readonly statusCode: 400 | 403 | 404 | 409 | 503
   ) {
     super(message);
     this.name = 'WebCrawlError';
@@ -63,7 +63,7 @@ export interface StartCrawlOptions {
   includePaths?: string[];
   excludePaths?: string[];
   indexName?: string;
-  inferenceId?: string;
+  inferenceId: string;
   seedUrls?: string[];
   sitemapUrls?: string[];
   fileExtensions?: string[];
@@ -206,7 +206,7 @@ export const startCrawl = async (
     includePaths: rawIncludePaths,
     excludePaths: rawExcludePaths,
     indexName: requestedIndexName,
-    inferenceId: requestedInferenceId,
+    inferenceId,
     seedUrls: rawSeedUrls,
     sitemapUrls: rawSitemapUrls,
     fileExtensions: rawFileExtensions,
@@ -254,7 +254,6 @@ export const startCrawl = async (
   if (endpoints.length === 0) {
     throw new WebCrawlError(NO_INFERENCE_ENDPOINT_MESSAGE, 400);
   }
-  const inferenceId = requestedInferenceId ?? endpoints[0].inferenceId;
   if (!endpoints.some((endpoint) => endpoint.inferenceId === inferenceId)) {
     throw new WebCrawlError(
       `${inferenceId} is not a document_extraction inference endpoint. Choose one of ${endpoints
