@@ -66,10 +66,17 @@ const exportJsonLabel = i18n.translate('dashboard.selectedPanelsToolbar.exportJs
   defaultMessage: 'Export JSON',
 });
 
-const exportJsonDisabledLabel = i18n.translate(
-  'dashboard.selectedPanelsToolbar.exportJsonDisabledLabel',
+const exportJsonSkippedPanelsLabel = i18n.translate(
+  'dashboard.selectedPanelsToolbar.exportJsonSkippedPanelsLabel',
   {
-    defaultMessage: "These selected panels can't be exported as JSON:",
+    defaultMessage: "Export JSON. These selected panels can't be exported and are skipped:",
+  }
+);
+
+const exportJsonDisabledLabel = i18n.translate(
+  'dashboard.selectedPanelsToolbar.exportJsonNoExportablePanelsLabel',
+  {
+    defaultMessage: 'None of the selected panels can be exported as JSON:',
   }
 );
 
@@ -123,7 +130,7 @@ export const SelectedPanelsToolbar = () => {
   const unexportablePanelIds = selectedPanelIds.filter(
     (panelId) => !apiCanExportJson(children[panelId])
   );
-  const canExportSelection = unexportablePanelIds.length === 0;
+  const canExportSelection = unexportablePanelIds.length < selectedPanelIds.length;
 
   return (
     <EuiPanel
@@ -197,18 +204,20 @@ export const SelectedPanelsToolbar = () => {
         <EuiFlexItem grow={false}>
           <EuiToolTip
             content={
-              canExportSelection ? (
+              unexportablePanelIds.length === 0 ? (
                 exportJsonLabel
               ) : (
                 <UnsupportedPanelsList
-                  heading={exportJsonDisabledLabel}
+                  heading={
+                    canExportSelection ? exportJsonSkippedPanelsLabel : exportJsonDisabledLabel
+                  }
                   panelNames={unexportablePanelIds.map((panelId) =>
                     getPanelName(children[panelId], panelId)
                   )}
                 />
               )
             }
-            disableScreenReaderOutput={canExportSelection}
+            disableScreenReaderOutput={unexportablePanelIds.length === 0}
           >
             <EuiButtonIcon
               iconType="code"

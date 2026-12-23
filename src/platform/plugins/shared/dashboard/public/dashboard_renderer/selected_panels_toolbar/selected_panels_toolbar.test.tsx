@@ -17,6 +17,7 @@ import {
   openCopyToDashboardModal,
   userCanCopyToDashboard,
 } from '../../dashboard_actions/copy_to_dashboard_action';
+import { openPanelsExportJsonFlyout } from '../../dashboard_actions/export_json_action';
 import { SelectedPanelsToolbar } from './selected_panels_toolbar';
 
 const mockDashboardApi = {
@@ -37,6 +38,12 @@ jest.mock('../../dashboard_api/use_dashboard_api', () => ({
 jest.mock('../../dashboard_actions/copy_to_dashboard_action', () => ({
   openCopyToDashboardModal: jest.fn(),
   userCanCopyToDashboard: jest.fn(() => true),
+}));
+
+jest.mock('../../dashboard_actions/export_json_action', () => ({
+  apiCanExportJson: (api: { supportsJsonExport?: boolean } | undefined) =>
+    Boolean(api?.supportsJsonExport),
+  openPanelsExportJsonFlyout: jest.fn(),
 }));
 
 const renderToolbar = () =>
@@ -143,6 +150,29 @@ describe('SelectedPanelsToolbar', () => {
       expect(
         screen.queryByTestId('dashboardSelectedPanelsCopyToDashboard')
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Export JSON', () => {
+    it('exports only the selected panels that support it', async () => {
+      const exportable = { isDuplicable: true, supportsJsonExport: true };
+      mockDashboardApi.children$.next({ panel1: exportable, markdown: { isDuplicable: true } });
+      mockDashboardApi.selectedPanelIds$.next(['panel1', 'markdown']);
+      renderToolbar();
+
+      await userEvent.click(screen.getByTestId('dashboardSelectedPanelsExportJson'));
+
+      expect(openPanelsExportJsonFlyout).toHaveBeenCalledWith([exportable]);
+    });
+
+    it('is disabled when none of the selected panels can be exported', () => {
+      mockDashboardApi.selectedPanelIds$.next(['panel1', 'panel2']);
+      renderToolbar();
+
+      const exportButton = screen.getByTestId('dashboardSelectedPanelsExportJson');
+      expect(exportButton).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(exportButton);
+      expect(openPanelsExportJsonFlyout).not.toHaveBeenCalled();
     });
   });
 });
