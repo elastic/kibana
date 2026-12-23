@@ -899,5 +899,40 @@ describe('loadCatalogConnectorTypes', () => {
       expect(iconStore.get('.declarative-a')?.toString()).toBe('old');
       expect(iconStore.has('.declarative-b')).toBe(false);
     });
+
+    it('still registers the types when the load is aborted during the asset read', async () => {
+      const controller = new AbortController();
+      const storage = createStorage({
+        manifest: createManifest(refs, { '.declarative-a': iconHash('a') }),
+        definitions,
+      });
+      storage.getAssets.mockImplementation(async () => {
+        controller.abort();
+        return [createAsset(iconHash('a'))];
+      });
+
+      await expect(load(storage, controller.signal)).resolves.toBe(2);
+
+      expect(registry.has('.declarative-a')).toBe(true);
+      expect(registry.has('.declarative-b')).toBe(true);
+      expect(iconStore.has('.declarative-a')).toBe(false);
+    });
+
+    it('does not read assets when the load is aborted before the icon read', async () => {
+      const controller = new AbortController();
+      const storage = createStorage({
+        manifest: createManifest(refs, { '.declarative-a': iconHash('a') }),
+        definitions,
+        assets: [createAsset(iconHash('a'))],
+      });
+      storage.getDefinitions.mockImplementation(async () => {
+        controller.abort();
+        return definitions;
+      });
+
+      await load(storage, controller.signal);
+
+      expect(storage.getAssets).not.toHaveBeenCalled();
+    });
   });
 });

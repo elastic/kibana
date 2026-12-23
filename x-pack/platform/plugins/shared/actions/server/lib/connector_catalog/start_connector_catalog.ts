@@ -85,7 +85,7 @@ export const startConnectorCatalog = ({
     }
     if (timedOut) {
       logger.warn(
-        `The first connector catalog load timed out after ${timeoutMs} ms. Only in-tree connector types are available.`
+        `The first connector catalog load timed out after ${timeoutMs} ms. Catalog connector types or their icons may be unavailable.`
       );
     }
   };
