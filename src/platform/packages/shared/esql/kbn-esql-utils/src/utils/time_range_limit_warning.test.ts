@@ -24,4 +24,12 @@ describe('time range limit warning', () => {
     expect(getTimeRangeLimitPeriod(defaultLimitWarning)).toBeUndefined();
     expect(getTimeRangeLimitPeriod(undefined)).toBeUndefined();
   });
+
+  it('ignores a warning that never closes the interval', () => {
+    expect(
+      getTimeRangeLimitPeriod(
+        '299 Elasticsearch-9.3.0 "METRICS_INFO and TS_INFO are limited to the most recent [1d"'
+      )
+    ).toBeUndefined();
+  });
 });

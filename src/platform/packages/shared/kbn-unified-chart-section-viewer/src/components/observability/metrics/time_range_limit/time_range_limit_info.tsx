@@ -9,7 +9,7 @@
 
 import React, { useState } from 'react';
 import { css } from '@emotion/react';
-import { EuiButtonEmpty, EuiPopover, EuiText } from '@elastic/eui';
+import { EuiButtonEmpty, EuiPopover, EuiText, useGeneratedHtmlId } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { TimeRangeLimitExplanation } from './time_range_limit_explanation';
 
@@ -29,11 +29,14 @@ export const TimeRangeLimitInfo = ({
   onLearnMoreClick: () => void;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const infoButtonId = useGeneratedHtmlId();
 
   return (
     <EuiPopover
+      aria-labelledby={infoButtonId}
       button={
         <EuiButtonEmpty
+          id={infoButtonId}
           iconType="info"
           size="s"
           color="text"
