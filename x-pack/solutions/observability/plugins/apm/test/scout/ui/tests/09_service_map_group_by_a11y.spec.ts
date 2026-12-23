@@ -26,11 +26,22 @@ import {
 import { test, testData } from '../fixtures';
 import { EXTENDED_TIMEOUT } from '../fixtures/constants';
 
+const RUN_ID = randomUUID();
+
 /**
  * Saved service groups belong to a space, and the map lists the strategy that groups by them only
  * when there are some. A space of its own keeps it out, so the options are always the same.
  */
-const SPACE_ID = `service-map-group-by-${randomUUID()}`;
+const SPACE_ID = `service-map-group-by-${RUN_ID}`;
+
+/**
+ * The API global setup ingests the same fixture, and a space does not hold Elasticsearch documents:
+ * environments of this run's own let the cleanup delete only the documents this suite ingested.
+ */
+const ENVIRONMENTS = {
+  main: `${testData.SERVICE_MAP_GROUPING_ENVIRONMENT}-${RUN_ID}`,
+  other: `${testData.SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT}-${RUN_ID}`,
+};
 
 /**
  * Deleting the fixture's documents takes about 33 s on serverless, more than the Elasticsearch
@@ -41,7 +52,7 @@ const DELETE_FIXTURE_TIMEOUT_MS = 2 * 60_000;
 const [TEAM_ZERO_NAMESPACE] = testData.SERVICE_MAP_GROUPING_TEAM_NAMESPACES;
 const [TEAM_ZERO_KUBERNETES_NAMESPACE] = testData.SERVICE_MAP_GROUPING_TEAM_KUBERNETES_NAMESPACES;
 const namespaceIn = (namespace: string) =>
-  testData.getServiceMapGroupingNamespace(namespace, testData.SERVICE_MAP_GROUPING_ENVIRONMENT);
+  testData.getServiceMapGroupingNamespace(namespace, ENVIRONMENTS.main, ENVIRONMENTS.other);
 /** Team zero's group by `service.namespace`. */
 const TEAM_ZERO_NAMESPACE_GROUP = `service.namespace:${namespaceIn(TEAM_ZERO_NAMESPACE)}`;
 /** The group by `kubernetes.namespace` of teams zero and one: it holds two teams. */
@@ -61,6 +72,7 @@ test.describe(
         serviceMapGrouping({
           from: new Date(testData.SERVICE_MAP_GROUPING_START_DATE).getTime(),
           to: new Date(testData.SERVICE_MAP_GROUPING_END_DATE).getTime(),
+          environments: ENVIRONMENTS,
         })
       );
     });
@@ -70,7 +82,7 @@ test.describe(
       await serviceMapPage.gotoWithDateSelected(
         testData.SERVICE_MAP_GROUPING_START_DATE,
         testData.SERVICE_MAP_GROUPING_END_DATE,
-        { environment: testData.SERVICE_MAP_GROUPING_ENVIRONMENT, space: SPACE_ID }
+        { environment: ENVIRONMENTS.main, space: SPACE_ID }
       );
       await serviceMapPage.waitForMapToLoad();
       await serviceMapPage.openOptionsPanelIfClosed();
@@ -84,12 +96,14 @@ test.describe(
         await apiServices.spaces.delete(SPACE_ID);
       } finally {
         try {
-          // Only this suite's documents: `apmSynthtraceEsClient.clean()` would also wipe the
+          // Only this run's documents: `apmSynthtraceEsClient.clean()` would also wipe the
           // opbeans data the other sequential suites read.
           await esClient.deleteByQuery(
             {
               index: 'traces-apm*,metrics-apm*,logs-apm*',
-              query: { terms: { 'service.name': testData.SERVICE_MAP_GROUPING_SERVICES } },
+              query: {
+                terms: { 'service.environment': [ENVIRONMENTS.main, ENVIRONMENTS.other] },
+              },
               refresh: true,
               conflicts: 'proceed',
             },

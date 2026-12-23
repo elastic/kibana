@@ -45,11 +45,24 @@ export const SERVICE_MAP_GROUPING_ENVIRONMENTS = [
   SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
 ];
 /**
+ * The two environments the fixture runs in: `SERVICE_MAP_GROUPING_ENVIRONMENTS`, unless a suite
+ * picks its own.
+ */
+export interface ServiceMapGroupingEnvironments {
+  /** Where every service runs, but the one that runs elsewhere. */
+  main: string;
+  /** Where the fixture runs again, with its own namespaces. */
+  other: string;
+}
+/**
  * A namespace as the fixture sets it in `environment`. The other environment adds a suffix, so each
  * environment has its own namespaces.
  */
-export const getServiceMapGroupingNamespace = (namespace: string, environment: string): string =>
-  environment === SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT ? `${namespace}-other` : namespace;
+export const getServiceMapGroupingNamespace = (
+  namespace: string,
+  environment: string,
+  otherEnvironment: string = SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT
+): string => (environment === otherEnvironment ? `${namespace}-other` : namespace);
 
 /** 8 teams of 16 services that call each other, the groups grouping by calls should find. */
 export const SERVICE_MAP_GROUPING_TEAMS: string[][] = Array.from({ length: 8 }, (_, team) =>
