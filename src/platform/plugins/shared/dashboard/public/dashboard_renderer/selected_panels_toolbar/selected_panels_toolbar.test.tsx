@@ -18,12 +18,23 @@ import {
   userCanCopyToDashboard,
 } from '../../dashboard_actions/copy_to_dashboard_action';
 import { openPanelsExportJsonFlyout } from '../../dashboard_actions/export_json_action';
+import type { DashboardLayout } from '../../dashboard_api/layout_manager';
 import { SelectedPanelsToolbar } from './selected_panels_toolbar';
 
 const mockDashboardApi = {
   selectedPanelIds$: new BehaviorSubject<string[]>([]),
   viewMode$: new BehaviorSubject<ViewMode>('edit'),
   children$: new BehaviorSubject<Record<string, { isDuplicable: boolean }>>({}),
+  // panel1 and panel2 side by side, with the markdown panel below them
+  layout$: new BehaviorSubject<DashboardLayout>({
+    panels: {
+      panel1: { type: 'lens', grid: { x: 0, y: 0, w: 24, h: 15 } },
+      panel2: { type: 'lens', grid: { x: 24, y: 0, w: 24, h: 15 } },
+      markdown: { type: 'markdown', grid: { x: 0, y: 15, w: 24, h: 15 } },
+    },
+    sections: {},
+    pinnedPanels: {},
+  }),
   hasOverlays$: new BehaviorSubject<boolean>(false),
   canRemovePanels: jest.fn(() => true),
   removePanels: jest.fn(),
@@ -123,7 +134,8 @@ describe('SelectedPanelsToolbar', () => {
   });
 
   describe('Copy to dashboard', () => {
-    it('opens the copy modal with the selected panels', async () => {
+    it('opens the copy modal with the selected panels in dashboard order', async () => {
+      mockDashboardApi.selectedPanelIds$.next(['panel2', 'panel1']);
       renderToolbar();
 
       await userEvent.click(screen.getByTestId('dashboardSelectedPanelsCopyToDashboard'));
@@ -163,6 +175,20 @@ describe('SelectedPanelsToolbar', () => {
       await userEvent.click(screen.getByTestId('dashboardSelectedPanelsExportJson'));
 
       expect(openPanelsExportJsonFlyout).toHaveBeenCalledWith([exportable]);
+    });
+
+    it('exports the panels in dashboard order', async () => {
+      const first = { isDuplicable: true, supportsJsonExport: true };
+      const second = { isDuplicable: true, supportsJsonExport: true };
+      mockDashboardApi.children$.next({ panel1: first, panel2: second });
+      mockDashboardApi.selectedPanelIds$.next(['panel2', 'panel1']);
+      renderToolbar();
+
+      await userEvent.click(screen.getByTestId('dashboardSelectedPanelsExportJson'));
+
+      const [exportedPanels] = jest.mocked(openPanelsExportJsonFlyout).mock.calls[0];
+      expect(exportedPanels[0]).toBe(first);
+      expect(exportedPanels[1]).toBe(second);
     });
 
     it('is disabled when none of the selected panels can be exported', () => {

@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { groupPanelsInSection, reorderPinnedPanels, unpinPanelFromLayout } from './layout_utils';
+import {
+  groupPanelsInSection,
+  reorderPinnedPanels,
+  sortPanelIdsInDashboardOrder,
+  unpinPanelFromLayout,
+} from './layout_utils';
 import type { DashboardLayout } from './types';
 
 const newSection = { id: 'newSection', title: 'New collapsible section' };
@@ -32,6 +37,30 @@ const layout: DashboardLayout = {
   pinnedPanels: {},
 };
 
+describe('sortPanelIdsInDashboardOrder', () => {
+  test('orders panels by where they appear on the dashboard', () => {
+    // panelD and panelE are in section1 (row 8), between panelC (row 4) and panelF (row 9)
+    expect(
+      sortPanelIdsInDashboardOrder(layout, [
+        'panelF',
+        'panelE',
+        'panelB',
+        'panelD',
+        'panelC',
+        'panelA',
+      ])
+    ).toEqual(['panelA', 'panelB', 'panelC', 'panelD', 'panelE', 'panelF']);
+  });
+
+  test('keeps IDs that are not grid panels after the others', () => {
+    expect(sortPanelIdsInDashboardOrder(layout, ['unknown', 'panelC', 'panelA'])).toEqual([
+      'panelA',
+      'panelC',
+      'unknown',
+    ]);
+  });
+});
+
 describe('groupPanelsInSection', () => {
   test('adds an expanded section at the bottom of the layout', () => {
     const result = groupPanelsInSection(layout, ['panelC'], newSection);
@@ -43,8 +72,7 @@ describe('groupPanelsInSection', () => {
   });
 
   test('packs panels top-left in dashboard order', () => {
-    // selection order does not matter: panelB (row 0), panelC (row 4), then section1 (row 8),
-    // then panelF (row 9)
+    // panelB (row 0), panelC (row 4), then section1 (row 8), then panelF (row 9)
     const result = groupPanelsInSection(
       layout,
       ['panelF', 'panelE', 'panelC', 'panelB'],

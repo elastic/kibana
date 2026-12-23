@@ -25,6 +25,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { apiCanBeDuplicated, useBatchedPublishingSubjects } from '@kbn/presentation-publishing';
+import { sortPanelIdsInDashboardOrder } from '../../dashboard_api/layout_manager/layout_utils';
 import { useDashboardApi } from '../../dashboard_api/use_dashboard_api';
 import { getPanelName } from '../../utils/get_panel_name';
 import { UnsupportedPanelsList } from '../unsupported_panels_list';
@@ -108,13 +109,16 @@ export const SelectedPanelsToolbar = () => {
   }, [dashboardApi]);
 
   const onCopyToDashboard = useCallback(() => {
-    openCopyToDashboardModal(dashboardApi, dashboardApi.selectedPanelIds$.value);
+    openCopyToDashboardModal(
+      dashboardApi,
+      sortPanelIdsInDashboardOrder(dashboardApi.layout$.value, dashboardApi.selectedPanelIds$.value)
+    );
   }, [dashboardApi]);
 
   const onExportJson = useCallback(() => {
     const currentChildren = dashboardApi.children$.value;
     openPanelsExportJsonFlyout(
-      dashboardApi.selectedPanelIds$.value
+      sortPanelIdsInDashboardOrder(dashboardApi.layout$.value, dashboardApi.selectedPanelIds$.value)
         .map((panelId) => currentChildren[panelId])
         .filter(apiCanExportJson)
     );

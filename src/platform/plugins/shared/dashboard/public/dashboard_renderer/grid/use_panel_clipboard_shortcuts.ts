@@ -10,6 +10,7 @@
 import { useEffect } from 'react';
 import { ImportJsonValidationError } from '@kbn/as-code-import-flyout-component';
 
+import { sortPanelIdsInDashboardOrder } from '../../dashboard_api/layout_manager/layout_utils';
 import type { DashboardApi } from '../../dashboard_api/types';
 import { useDashboardApi } from '../../dashboard_api/use_dashboard_api';
 import {
@@ -77,7 +78,10 @@ const parsePanelJson = (text: string): unknown => {
 export const copySelectedPanels = async (dashboardApi: DashboardApi): Promise<void> => {
   const { toasts } = coreServices.notifications;
   const children = dashboardApi.children$.value;
-  const selectedPanelIds = dashboardApi.selectedPanelIds$.value;
+  const selectedPanelIds = sortPanelIdsInDashboardOrder(
+    dashboardApi.layout$.value,
+    dashboardApi.selectedPanelIds$.value
+  );
   const panels = selectedPanelIds
     .map((panelId) => children[panelId])
     .filter((panel): panel is ExportJSONActionApi => apiCanExportJson(panel));

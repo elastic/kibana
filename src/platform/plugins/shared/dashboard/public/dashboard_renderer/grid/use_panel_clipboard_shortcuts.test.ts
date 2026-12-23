@@ -9,6 +9,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import { fireEvent, renderHook, waitFor } from '@testing-library/react';
+import type { DashboardLayout } from '../../dashboard_api/layout_manager';
 import { usePanelClipboardShortcuts } from './use_panel_clipboard_shortcuts';
 
 const mockToasts = {
@@ -44,6 +45,7 @@ jest.mock('./copied_panels_warning', () => ({
 
 let mockDashboardApi: {
   children$: BehaviorSubject<Record<string, unknown>>;
+  layout$: BehaviorSubject<DashboardLayout>;
   selectedPanelIds$: BehaviorSubject<string[]>;
   hasOverlays$: BehaviorSubject<boolean>;
   addIncomingEmbeddables: jest.Mock;
@@ -103,6 +105,16 @@ describe('usePanelClipboardShortcuts', () => {
           hideTitle$: new BehaviorSubject(false),
         },
       }),
+      // panel1 and panel2 side by side, with the markdown panel below them
+      layout$: new BehaviorSubject<DashboardLayout>({
+        panels: {
+          panel1: { type: 'testPanel', grid: { x: 0, y: 0, w: 24, h: 15 } },
+          panel2: { type: 'testPanel', grid: { x: 24, y: 0, w: 24, h: 15 } },
+          markdown: { type: 'markdown', grid: { x: 0, y: 15, w: 24, h: 15 } },
+        },
+        sections: {},
+        pinnedPanels: {},
+      }),
       selectedPanelIds$: new BehaviorSubject<string[]>([]),
       hasOverlays$: new BehaviorSubject(false),
       addIncomingEmbeddables: jest.fn(),
@@ -134,6 +146,19 @@ describe('usePanelClipboardShortcuts', () => {
       expect(mockToasts.addSuccess).toHaveBeenCalledWith(
         expect.objectContaining({ title: '2 panels copied' })
       );
+    });
+
+    it('copies the panels in dashboard order', async () => {
+      mockDashboardApi.selectedPanelIds$.next(['panel2', 'panel1']);
+      renderHook(() => usePanelClipboardShortcuts({ enabled: true }));
+
+      pressCopy();
+
+      await waitFor(() => expect(mockToasts.addSuccess).toHaveBeenCalled());
+      expect(JSON.parse(writeText.mock.calls[0][0])).toEqual([
+        { type: 'testPanel', grid: GRID, config: { title: 'by value 1' } },
+        { type: 'testPanel', grid: GRID, config: { title: 'by value 2' } },
+      ]);
     });
 
     it('copies the panels that can be exported and names the ones it skips', async () => {
