@@ -25,8 +25,9 @@ export const recordCommand: Command<CliContext> = {
 
     Record publishes a unit and sends traffic, as \`up\` does, and takes the flags of
     \`publish\` and \`traffic\`. It runs for --duration seconds. Without --duration it runs
-    until you press Enter, or run \`curl -X POST\` on the stop URL it prints. Use --note to
-    write down what you changed while it ran.
+    until you press Enter, or run \`curl -X POST\` on the stop URL it prints. Run \`fault\`
+    from a second terminal to break something while it records, and use --note to write
+    down what you did and when.
 
     Kibana must send its distributor calls to the recording proxy that record starts:
     set xpack.streams.distributor.url to http://localhost:18444 in config/kibana.dev.yml and

@@ -92,6 +92,7 @@ Open the map at http://localhost:5601/app/streams/v2/unit/default/map and log in
 | `publish` | Publishes a unit through Kibana and waits until the controller has deployed it. |
 | `traffic` | Runs a simulated application and sends its logs, metrics, traces and documents to the unit's sources until stopped. |
 | `up` | `setup`, `publish` and `traffic` in one go. Takes the flags of all three. |
+| `fault` | Breaks or repairs one part of the deployment while traffic flows: `revoke-destination-keys`, `stop-collector` or `restore`. See [Faults](#faults). |
 | `reset` | Back to an empty map: clears the unit, revokes its keys, deletes the data streams of the unit that is published now (those of units published before it stay). `--platform` also removes what `setup` added. |
 
 `node x-pack/scripts/streams_dev <command> --help` lists every flag.
@@ -214,6 +215,27 @@ It mints a new key when Kibana revokes one, restarts the port-forward when the i
 collector's pod is replaced, and reports what a source refuses or leaves unanswered in its
 summary rather than stopping. It reads the unit's sources once, when it starts: after
 publishing a unit with different sources, restart it.
+
+### Faults
+
+`traffic` makes application errors, and `--rejected-rate` makes source failures. `fault`
+breaks what the map's statistics measure on the destination side. Run it from a second
+terminal while `traffic` runs:
+
+```sh
+node x-pack/scripts/streams_dev fault revoke-destination-keys                       # every local Elasticsearch destination
+node x-pack/scripts/streams_dev fault revoke-destination-keys --destination es-staging
+node x-pack/scripts/streams_dev fault stop-collector
+node x-pack/scripts/streams_dev fault restore
+```
+
+| Fault | What happens |
+| --- | --- |
+| `revoke-destination-keys` | The `streams-destination-<id>` keys that Kibana minted are invalidated in Elasticsearch. The destinations then reject every write with 401, and the map shows the failures. |
+| `stop-collector` | The controller and the unit's collector Deployment are scaled to none. The controller goes first, because it owns the collector and would start it again. The collector's heartbeat stops, so the unit shows as down after a few minutes. While the controller is stopped, nothing you publish is deployed. |
+| `restore` | Starts the controller and the collector if they are stopped, clears the unit in Kibana and publishes it again. Kibana mints a key only for a destination that has none stored, so publishing alone keeps the revoked keys. |
+
+`restore` also resets the layout the map saved for the unit.
 
 ### Custom fields
 

@@ -27,6 +27,9 @@ export const NAMESPACES = {
   warpstream: 'warpstream',
 } as const;
 
+/** The controller deploys every unit's collector and puts it back when it goes missing. */
+export const CONTROLLER_DEPLOYMENT_NAME = 'streams-controller';
+
 /** ECP's project controller creates one namespace per project; locally the Tilt setups do. */
 export const projectNamespace = (targetId: string): string => `project-${targetId}`;
 

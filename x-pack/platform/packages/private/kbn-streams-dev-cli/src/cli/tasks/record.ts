@@ -152,6 +152,9 @@ export const runRecordTask = async (
         sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
         run: async () => {
           await runPublish(environment, unitToPublish);
+          if (stop.signal.aborted) {
+            throw createFailError('Stopped before traffic started. Nothing was recorded.');
+          }
 
           if (durationMs === undefined) {
             log.info(
