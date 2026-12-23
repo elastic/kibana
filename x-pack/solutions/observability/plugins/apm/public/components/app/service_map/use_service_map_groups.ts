@@ -154,7 +154,6 @@ export function useServiceMapGroups({
   const shownGrouping = grouping ?? (isLoading ? lastGrouping : undefined);
   const { isPickAvailable: isPickShown } = getDrawnGrouping(shownGrouping, picked);
   const groupByValue: ServiceMapGroupByValue = isPickShown ? picked : 'automatic';
-  const isGroupByLoading = !grouping;
   const groupBy = useMemo<ServiceMapGroupBy | undefined>(
     () =>
       shownGrouping
@@ -162,11 +161,11 @@ export function useServiceMapGroups({
             value: groupByValue,
             automatic: shownGrouping.automatic,
             strategies: shownGrouping.strategies,
-            isLoading: isGroupByLoading,
+            isLoading,
             onChange: setPicked,
           }
         : undefined,
-    [shownGrouping, groupByValue, isGroupByLoading]
+    [shownGrouping, groupByValue, isLoading]
   );
 
   const grouped = useMemo(() => {
