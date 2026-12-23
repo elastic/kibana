@@ -7,14 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { GridData } from '@kbn/as-code-dashboard-schema';
+import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
 
-/** A panel shaped like an entry of the Dashboards API `panels` array, without its `id`. */
-export interface PanelJsonEntry {
-  type: string;
-  grid: GridData;
-  config: object;
-}
+/** An entry of the Dashboards API `panels` array, without its `id`. */
+export type PanelJsonEntry = Pick<DashboardPanel, 'type' | 'grid' | 'config'>;
 
 /** Panels validated by the sanitize route and ready to be added to a dashboard. */
 export interface ImportedPanels {
