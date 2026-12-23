@@ -117,6 +117,26 @@ describe('formatProposalForCopy', () => {
     expect(text).toContain('Decision: Nobody answered in time');
   });
 
+  it('gives an aborted proposal the error that stopped its gate, as its callout does', () => {
+    const text = formatProposalForCopy({
+      ...pendingProposal,
+      status: 'aborted',
+      executionError: 'The gate workflow was cancelled',
+      rationale: 'Superseded by a newer run',
+    });
+    expect(text).toContain('Status: Aborted');
+    expect(text).toContain('Decision: The gate workflow was cancelled');
+  });
+
+  it('falls back to the rationale for an aborted proposal without an error', () => {
+    const text = formatProposalForCopy({
+      ...pendingProposal,
+      status: 'aborted',
+      rationale: 'Superseded by a newer run',
+    });
+    expect(text).toContain('Decision: Superseded by a newer run');
+  });
+
   describe('as HTML', () => {
     it('bolds the title and renders fenced blocks as code blocks, for Slack and documents', () => {
       const html = formatProposalForCopyAsHtml({
@@ -159,6 +179,25 @@ describe('formatProposalForCopy', () => {
       expect(html).toContain(
         '<a href="https://kibana.example/kbn/app/security/alerts">the alert</a>'
       );
+    });
+
+    it('links the workflow and execution URLs, but not bare domain names', () => {
+      const html = formatProposalForCopyAsHtml(
+        {
+          ...pendingProposal,
+          comment: 'Blocked at example.com.',
+          actionWorkflowId: 'wf-1',
+          actionExecutionId: 'exec-1',
+        },
+        { basePath, origin: ORIGIN }
+      );
+      expect(html).toContain(
+        'Workflow: wf-1 (<a href="https://kibana.example/kbn/app/workflows/wf-1">https://kibana.example/kbn/app/workflows/wf-1</a>)'
+      );
+      expect(html).toContain(
+        'Execution: <a href="https://kibana.example/kbn/app/workflows/wf-1?tab=executions&amp;executionId=exec-1">'
+      );
+      expect(html).toContain('Blocked at example.com.');
     });
   });
 });
