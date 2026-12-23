@@ -15,8 +15,10 @@ import {
   EuiLink,
   EuiText,
 } from '@elastic/eui';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { DEFAULT_TRIAGE_AUTOMATION_ID } from '@kbn/nightshift-investigations-plugin/common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { AddConnectorFlyout } from '../../../components/entities/sandbox_connector/add_connector_flyout';
 import {
@@ -64,10 +66,13 @@ const labels = {
   slackAutomation: i18n.translate('xpack.nightshift.homepageV2.setup.tools.slack.automation', {
     defaultMessage: 'Post investigation results to a channel',
   }),
-  slackAutomationCreated: i18n.translate(
-    'xpack.nightshift.homepageV2.setup.tools.slack.automationCreated',
-    { defaultMessage: 'Automation created' }
+  slackAutomationReady: i18n.translate(
+    'xpack.nightshift.homepageV2.setup.tools.slack.automationReady',
+    { defaultMessage: 'Posting to Slack' }
   ),
+  postTriageToSlack: i18n.translate('xpack.nightshift.homepageV2.setup.tools.slack.postTriage', {
+    defaultMessage: 'Post triage to Slack',
+  }),
   createSlackAutomation: i18n.translate(
     'xpack.nightshift.homepageV2.setup.checklist.createSlackAutomation',
     { defaultMessage: 'Create automation' }
@@ -158,16 +163,23 @@ const GithubRow = () => {
   );
 };
 
-/** Slack: connect the workspace, then add the automation that posts to a channel. */
+/**
+ * Slack: connect the workspace, then make an automation post to a channel. The alert triage
+ * automation that the setup creates shows its results in Kibana only, so the row opens it to add
+ * the channel. Without it, the row offers a new triage automation that posts to a channel.
+ */
 const SlackRow = ({
   slack,
   hasSlackAutomation,
+  canPostTriageToSlack,
   canConfigure,
 }: {
   slack: ConnectionState;
   hasSlackAutomation: boolean;
+  canPostTriageToSlack: boolean;
   canConfigure: boolean;
 }) => {
+  const { application } = useKibana().services;
   const isConnected = slack.status === 'connected';
   const isUnavailable = slack.status === 'unavailable';
   const { bindings } = useAllRelayAppBindings({ enabled: isConnected });
@@ -183,7 +195,10 @@ const SlackRow = ({
   const automationValues = useMemo(
     () =>
       template
-        ? withDefaultChannels(template.toFormValues(), getDefaultChannels(bindings))
+        ? withDefaultChannels(
+            { ...template.toFormValues(), slackAction: { target: 'channel', destination: '' } },
+            getDefaultChannels(bindings)
+          )
         : undefined,
     [template, bindings]
   );
@@ -213,10 +228,26 @@ const SlackRow = ({
                     </EuiFlexItem>
                     <EuiFlexItem grow={false}>
                       <EuiText size="s" color="success">
-                        {labels.slackAutomationCreated}
+                        {labels.slackAutomationReady}
                       </EuiText>
                     </EuiFlexItem>
                   </EuiFlexGroup>
+                ) : canPostTriageToSlack ? (
+                  <EuiButtonEmpty
+                    size="s"
+                    iconType="bell"
+                    isDisabled={!canConfigure}
+                    href={application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+                      path: `/automations/${DEFAULT_TRIAGE_AUTOMATION_ID}`,
+                    })}
+                    data-test-subj="nightshiftSetupPostTriageToSlack"
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.HOMEPAGE_V2_SETUP,
+                    })}
+                  >
+                    {labels.postTriageToSlack}
+                  </EuiButtonEmpty>
                 ) : (
                   <EuiButtonEmpty
                     size="s"
@@ -254,10 +285,12 @@ const SlackRow = ({
 export const SetupTools = ({
   slack,
   hasSlackAutomation,
+  canPostTriageToSlack,
   canConfigure,
 }: {
   slack: ConnectionState;
   hasSlackAutomation: boolean;
+  canPostTriageToSlack: boolean;
   canConfigure: boolean;
 }): React.ReactElement => {
   const [isBrowsing, setIsBrowsing] = useState(false);
@@ -271,6 +304,7 @@ export const SetupTools = ({
         <SlackRow
           slack={slack}
           hasSlackAutomation={hasSlackAutomation}
+          canPostTriageToSlack={canPostTriageToSlack}
           canConfigure={canConfigure}
         />
       </EuiFlexItem>

@@ -12,7 +12,10 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
-import { investigatesHighSeveritySignificantEvents } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  DEFAULT_TRIAGE_AUTOMATION_ID,
+  investigatesHighSeveritySignificantEvents,
+} from '@kbn/nightshift-investigations-plugin/common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { useFetchAutomations } from '../../../data/automations/use_automations';
 import {
@@ -132,6 +135,10 @@ const SetupProgress = ({ canConfigure }: { canConfigure: boolean }) => {
     hasSignificantEventsAutomation: significantEventsAutomation !== undefined,
   });
   const slackHasAutomation = hasSlackAutomation(automationList);
+  // The setup's alert triage automation, while its results still show in Kibana only.
+  const canPostTriageToSlack = automationList.some(
+    ({ id, completions }) => id === DEFAULT_TRIAGE_AUTOMATION_ID && completions.length === 0
+  );
   const tools = {
     github: connections.github,
     slack: connections.slack,
@@ -217,6 +224,7 @@ const SetupProgress = ({ canConfigure }: { canConfigure: boolean }) => {
         <SetupTools
           slack={connections.slack}
           hasSlackAutomation={slackHasAutomation}
+          canPostTriageToSlack={canPostTriageToSlack}
           canConfigure={canConfigure}
         />
       }
