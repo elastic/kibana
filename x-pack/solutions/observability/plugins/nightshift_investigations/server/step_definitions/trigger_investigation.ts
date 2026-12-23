@@ -59,6 +59,7 @@ import {
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
 import { createAutomationBudget, readAutomationUsage } from '../lib/automations/automation_budget';
+import { matchesSlackMessageFilters } from '../lib/automations/slack_message_filter';
 import { AutomationDailyLimitReachedError, InvestigationQuotaDeniedError } from '../client/errors';
 import type { AutomationBudget } from '../types';
 import { alertIdentityOf, triggeringAlertOf, type NightshiftTelemetryClient } from '../telemetry';
@@ -151,6 +152,9 @@ const resolveAlertWithContext = async ({
   }
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 const nonEmptyString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
@@ -229,6 +233,15 @@ export const triggerInvestigationStepDefinition = (
         isManualAutomationRun = execution.triggeredBy === MANUAL_AUTOMATION_TRIGGER_SOURCE;
         if (isManualAutomationRun && !isScheduleOnlyAutomation(automation)) {
           throw new Error(getOnlyScheduleRunnableMessage());
+        }
+        if (
+          execution.triggeredBy === SLACK_MESSAGE_EVENT_ID &&
+          !matchesSlackMessageFilters(automation.trigger.rows, isRecord(event) ? event : {})
+        ) {
+          context.logger.debug(
+            `Skipped Slack message for automation ${input.automation_id}: no message filter matched`
+          );
+          return { output: { skip_reason: 'message_filter' as const } };
         }
         if (!isManualAutomationRun) {
           const { dailyDispatchLimit } = automation.runtime;

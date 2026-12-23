@@ -29,6 +29,7 @@
     ".buildkite",
     ".cato",
     ".censys",
+    ".cisa_kev",
     ".cisco_duo",
     ".cisco_fmc",
     ".cisco_ftd",
@@ -513,6 +514,10 @@
     "censys.getWebProperty",
     "censys.rescan",
     "censys.scanStatus",
+    "cisa_kev.checkCve",
+    "cisa_kev.getCatalog",
+    "cisa_kev.queryByDateAdded",
+    "cisa_kev.queryByVendorProduct",
     "cisco_duo.addUserToGroup",
     "cisco_duo.authenticate",
     "cisco_duo.createBypassCode",
@@ -648,6 +653,11 @@
     "context-engine.setDreamingCursor",
     "context-engine.updateKi",
     "context-engine.verifyKi",
+    "cortex_xdr.addEndpointTag",
+    "cortex_xdr.allowlistFiles",
+    "cortex_xdr.blocklistFiles",
+    "cortex_xdr.cancelScan",
+    "cortex_xdr.getActionStatus",
     "cortex_xdr.getAuditLogs",
     "cortex_xdr.getCaseArtifacts",
     "cortex_xdr.getCaseDetails",
@@ -658,10 +668,23 @@
     "cortex_xdr.getIssues",
     "cortex_xdr.getPolicy",
     "cortex_xdr.getQuarantineStatus",
+    "cortex_xdr.getRetrievedFileDetails",
     "cortex_xdr.getRiskyUsers",
+    "cortex_xdr.getScriptResults",
     "cortex_xdr.getScripts",
     "cortex_xdr.getXqlResults",
+    "cortex_xdr.insertIndicators",
+    "cortex_xdr.isolateEndpoint",
+    "cortex_xdr.quarantineFile",
+    "cortex_xdr.removeEndpointTag",
+    "cortex_xdr.restoreFile",
+    "cortex_xdr.retrieveFile",
+    "cortex_xdr.runScript",
     "cortex_xdr.runXqlQuery",
+    "cortex_xdr.scanEndpoint",
+    "cortex_xdr.unisolateEndpoint",
+    "cortex_xdr.updateCase",
+    "cortex_xdr.updateIssue",
     "crowdstrike2.addCaseTags",
     "crowdstrike2.addHostGroupMembers",
     "crowdstrike2.applyQuarantineFileAction",
@@ -1576,6 +1599,7 @@
     "rootly.mitigateIncident",
     "rootly.resolveAlert",
     "rootly.resolveIncident",
+    "rootly.sendAlertEvent",
     "rootly.triageIncident",
     "rootly.updateIncident",
     "salesforce.describe",
@@ -2108,11 +2132,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7108ea8b547164b0b9b99fc0c584eef210ec5025292709caa87bd11189e3ef51"
+      "sha256": "72938465eb609a46b983d17913497b855a3db427af64acd23dc897d803a84ef4"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "2a6075a135d0ef1b11e1ceb013472625f0b9d88ff4b259c024565c5cc318138c"
+      "sha256": "46832292c6cd342b1c27328069baec9ef5156d4deba164a990da348857614464"
     }
   }
 }

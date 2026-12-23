@@ -206,7 +206,7 @@ describe('packKiLayout', () => {
       expect(ki.level).toBe('ki');
       expect(ki.groupId).toBe('fact');
       expect(ki.dotR).toBe(expectedDotR);
-      expect(mockKis.map(({ id, index }) => ({ id, index }))).toContainEqual(ki.ki);
+      expect(mockKis.map(({ id }) => ({ id }))).toContainEqual(ki.ki);
       const dist = Math.hypot(ki.cx - typeNode.cx, ki.cy - typeNode.cy);
       expect(dist + (ki.dotR ?? 0)).toBeLessThanOrEqual(kiPackRadius + FLOAT_EPSILON);
     }
@@ -242,7 +242,8 @@ describe('packKiLayout', () => {
     const untitled = packKiLayout(typeNode, [withoutTitle])[0];
     expect(titled?.label).toBe('Title');
     expect(untitled?.label).toBe('xyz');
-    expect(titled?.id).toBe(getNodeId('ki', 'memories:abc'));
+    expect(titled?.id).toBe(getNodeId('ki', 'abc'));
+    expect(titled?.key).toBe('abc');
   });
 
   it('is deterministic across calls', () => {
