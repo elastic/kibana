@@ -36,7 +36,7 @@ export interface AlertTimelineSegment {
   trueStartMs: number;
   /**
    * Epoch ms the phase ended (next status start); may exceed `x1Ms`.
-   * `undefined` while the phase is still running.
+   * `undefined` for the last bar of an episode that has not recovered.
    */
   trueEndMs: number | undefined;
 }

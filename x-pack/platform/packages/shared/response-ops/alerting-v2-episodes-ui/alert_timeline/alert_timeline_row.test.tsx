@@ -25,7 +25,6 @@ const mockRectAnnotation = jest.fn((_props: MockRectAnnotationProps) => null);
 
 interface MockAreaSeriesProps {
   id: string;
-  color: string;
   data: Array<{ x: number; y0: number; y1: number }>;
   areaSeriesStyle: {
     point: { visible: string; radius: number };
@@ -303,7 +302,7 @@ describe('AlertTimelineRow', () => {
 
     expect(mockAreaSeries).toHaveBeenCalledTimes(1);
     const [[area]] = mockAreaSeries.mock.calls;
-    const { color: fill } = area;
+    const [{ color: fill }] = area.areaSeriesStyle.area.gradient.stops;
     expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
       { offset: 0, color: fill, opacity: 0 },
       { offset: expect.closeTo(0.15), color: fill },
@@ -338,7 +337,7 @@ describe('AlertTimelineRow', () => {
     );
 
     const [[area]] = mockAreaSeries.mock.calls;
-    const { color: fill } = area;
+    const [{ color: fill }] = area.areaSeriesStyle.area.gradient.stops;
     expect(area.areaSeriesStyle.area.gradient.stops).toEqual([
       { offset: 0, color: fill, opacity: 0 },
       { offset: expect.closeTo(0.06), color: fill },

@@ -422,7 +422,6 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
                   { x: s.x0Ms, y0: RECT_Y0, y1: RECT_Y1 },
                   { x: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
                 ]}
-                color={fill}
                 hideInLegend
                 filterSeriesInTooltip={() => false}
                 areaSeriesStyle={{
