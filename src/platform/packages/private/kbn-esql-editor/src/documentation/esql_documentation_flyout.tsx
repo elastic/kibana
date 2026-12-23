@@ -9,7 +9,8 @@
 import React from 'react';
 import type { ComponentProps } from 'react';
 import { i18n } from '@kbn/i18n';
-import { getESQLDocsSections, LanguageDocumentationFlyout } from '@kbn/language-documentation';
+import { LanguageDocumentationFlyout } from '@kbn/language-documentation';
+import { getESQLDocsSections } from '.';
 
 const flyoutTitle = i18n.translate('esqlEditor.documentationFlyout.title', {
   defaultMessage: 'ES|QL quick reference',
@@ -21,8 +22,16 @@ const linkToDocumentationLabel = i18n.translate('esqlEditor.documentationFlyout.
 
 type ESQLDocumentationFlyoutProps = Omit<
   ComponentProps<typeof LanguageDocumentationFlyout>,
-  'loadSections' | 'title' | 'linkToDocumentationLabel' | 'searchInDescription'
+  | 'loadSections'
+  | 'title'
+  | 'linkToDocumentationLabel'
+  | 'searchInDescription'
+  | 'className'
+  | 'data-test-subj'
 >;
+
+// Functional tests, Scout, Discover's flyout dismissal and the Security timeline styles select on it.
+const FLYOUT_ID = 'esqlInlineDocumentationFlyout';
 
 /** The language documentation flyout with the ES|QL sections and strings. */
 export const ESQLDocumentationFlyout = (props: ESQLDocumentationFlyoutProps) => (
@@ -32,5 +41,7 @@ export const ESQLDocumentationFlyout = (props: ESQLDocumentationFlyoutProps) => 
     title={flyoutTitle}
     linkToDocumentationLabel={linkToDocumentationLabel}
     searchInDescription
+    className={FLYOUT_ID}
+    data-test-subj={FLYOUT_ID}
   />
 );
