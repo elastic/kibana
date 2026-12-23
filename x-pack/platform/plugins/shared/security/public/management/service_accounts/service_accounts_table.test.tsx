@@ -199,6 +199,47 @@ describe('ServiceAccountsTable', () => {
     expect(disabledBadges[0].closest('tr')).toHaveTextContent('incident-responder');
   });
 
+  describe('avatars', () => {
+    const rowOf = (name: string) => screen.getByText(name).closest('tr')!;
+
+    it('draws an avatar for every account, the enabled and the disabled alike', () => {
+      renderTable();
+
+      // The first avatar of a row is the account's. The creator, when shown, has its own.
+      expect(
+        within(rowOf('nightshift-relay')).getAllByRole('img', { hidden: true })[0]
+      ).toBeVisible();
+      expect(
+        within(rowOf('incident-responder')).getAllByRole('img', { hidden: true })[0]
+      ).toBeVisible();
+    });
+
+    it('draws the initials and color of an account that has them', () => {
+      renderTable({
+        serviceAccounts: [{ ...firstAccount, initials: 'AZ', color: '#1a2b3c' }, secondAccount],
+      });
+
+      const avatar = within(rowOf('nightshift-relay')).getByText('AZ');
+      expect(avatar.closest('[role="img"]')).toHaveStyle({ backgroundColor: '#1a2b3c' });
+    });
+
+    it('derives the initials of an account that has none from its name', () => {
+      renderTable({
+        serviceAccounts: [{ ...firstAccount, name: 'Night Operator', createdBy: undefined }],
+      });
+
+      expect(within(rowOf('Night Operator')).getByText('NO')).toBeInTheDocument();
+    });
+
+    it('keeps the name and the disabled badge of a disabled account beside its avatar', () => {
+      renderTable({ serviceAccounts: [{ ...secondAccount, initials: '🙂' }] });
+
+      const row = rowOf('incident-responder');
+      expect(within(row).getByText('🙂')).toBeInTheDocument();
+      expect(within(row).getByTestId('serviceAccountDisabledBadge')).toHaveTextContent('Disabled');
+    });
+  });
+
   it('filters accounts by free text', async () => {
     renderTable();
 

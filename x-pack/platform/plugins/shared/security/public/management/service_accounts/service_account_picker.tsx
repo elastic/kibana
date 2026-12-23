@@ -24,6 +24,7 @@ import { isHttpFetchError } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 
 import { CreateServiceAccountFlyout } from './create_service_account_flyout';
+import { ServiceAccountAvatar } from './service_account_avatar';
 import { ServiceAccountPickerPanel } from './service_account_picker_panel';
 import type { ServiceAccountDirectoryEntry } from '../../../common/service_accounts';
 import { SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE } from '../../../common/service_accounts';
@@ -55,6 +56,13 @@ export const ServiceAccountPicker = ({
   onActiveIndexChange,
 }: Props) => {
   const { euiTheme } = useEuiTheme();
+  // The same width for the check, the user icon and the avatar keeps the names aligned.
+  const markerCss = css({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: euiTheme.size.l,
+  });
   const isMounted = useMountedState();
   const client = useMemo(() => new ServiceAccountsAPIClient(core.http), [core.http]);
   const rolesClient = useMemo(() => new RolesAPIClient(core.http), [core.http]);
@@ -244,7 +252,7 @@ export const ServiceAccountPicker = ({
                   data-test-subj="serviceAccountCurrentUserOption"
                 >
                   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                    <EuiFlexItem grow={false}>
+                    <EuiFlexItem grow={false} css={markerCss}>
                       <EuiIcon type={selectedId ? 'user' : 'check'} aria-hidden={true} />
                     </EuiFlexItem>
                     <EuiFlexItem>{currentUserLabel}</EuiFlexItem>
@@ -264,11 +272,12 @@ export const ServiceAccountPicker = ({
                     responsive={false}
                     css={css({ width: '100%' })}
                   >
-                    <EuiFlexItem grow={false}>
-                      <EuiIcon
-                        type={account.id === selectedId ? 'check' : 'user'}
-                        aria-hidden={true}
-                      />
+                    <EuiFlexItem grow={false} css={markerCss}>
+                      {account.id === selectedId ? (
+                        <EuiIcon type="check" aria-hidden={true} />
+                      ) : (
+                        <ServiceAccountAvatar account={account} size="s" />
+                      )}
                     </EuiFlexItem>
                     <EuiFlexItem css={css({ minWidth: 0, overflowWrap: 'anywhere' })}>
                       <span>{account.name}</span>

@@ -28,6 +28,8 @@ export type {
 } from './ui_api';
 
 export { ALL_SPACES_ID } from '../common/constants';
+export { ServiceAccountAvatar } from './management/service_accounts/service_account_avatar';
+export type { ServiceAccountAvatarProps } from './management/service_accounts/service_account_avatar';
 
 // Re-export types from the plugin directly to enhance the developer experience for consumers of the Security plugin.
 export type {

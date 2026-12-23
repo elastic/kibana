@@ -8,6 +8,7 @@
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiColorPicker,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
@@ -33,11 +34,17 @@ import type { ServiceAccount } from '@kbn/core-security-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import {
+  isValidUserProfileAvatarInitials,
+  USER_AVATAR_MAX_INITIALS_CODE_UNITS,
+} from '@kbn/user-profile-components';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
+import { ServiceAccountAvatar } from './service_account_avatar';
 import { ServiceAccountRoleSelector } from './service_account_role_selector';
 import {
   ES_SERVICE_ACCOUNT_MAX_ROLES,
+  SERVICE_ACCOUNT_COLOR_REGEX,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_REGEX,
@@ -72,9 +79,15 @@ export const CreateServiceAccountFlyout = ({
   const titleId = useGeneratedHtmlId({ prefix: 'createServiceAccountTitle' });
   const formId = useGeneratedHtmlId({ prefix: 'createServiceAccountForm' });
   const nameId = useGeneratedHtmlId({ prefix: 'createServiceAccountName' });
+  const initialsId = useGeneratedHtmlId({ prefix: 'createServiceAccountInitials' });
+  const colorId = useGeneratedHtmlId({ prefix: 'createServiceAccountColor' });
   const rolesId = useGeneratedHtmlId({ prefix: 'createServiceAccountRoles' });
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [initials, setInitials] = useState('');
+  const [initialsTouched, setInitialsTouched] = useState(false);
+  const [color, setColor] = useState('');
+  const [colorTouched, setColorTouched] = useState(false);
   const [roles, setRoles] = useState<string[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -121,11 +134,21 @@ export const CreateServiceAccountFlyout = ({
   const isNameInvalid =
     !SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
     normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH;
+  const normalizedInitials = initials.trim();
+  const isInitialsInvalid = !isValidUserProfileAvatarInitials(normalizedInitials);
+  const isColorInvalid = color !== '' && !SERVICE_ACCOUNT_COLOR_REGEX.test(color);
 
   const submit = async () => {
     if (saving.current) return;
     setHasSubmitted(true);
-    if (isNameInvalid || isRolesInvalid || availableRoles.loading || availableRoles.error) {
+    if (
+      isNameInvalid ||
+      isInitialsInvalid ||
+      isColorInvalid ||
+      isRolesInvalid ||
+      availableRoles.loading ||
+      availableRoles.error
+    ) {
       return;
     }
     saving.current = true;
@@ -137,6 +160,8 @@ export const CreateServiceAccountFlyout = ({
         name: normalizedName,
         roles,
         ...(description.trim() ? { description: description.trim() } : {}),
+        ...(normalizedInitials ? { initials: normalizedInitials } : {}),
+        ...(color ? { color } : {}),
       });
     } catch (error) {
       if (!isMounted()) return;
@@ -246,6 +271,73 @@ export const CreateServiceAccountFlyout = ({
               disabled={isSaving}
             />
           </EuiFormRow>
+          <EuiFlexGroup responsive={false} gutterSize="m" alignItems="flexStart">
+            <EuiFlexItem grow={false}>
+              <EuiFormRow hasEmptyLabelSpace data-test-subj="serviceAccountAvatarPreview">
+                <ServiceAccountAvatar
+                  size="m"
+                  account={{
+                    name: normalizedName,
+                    // An entry that cannot be saved previews the default, as does an empty one.
+                    initials:
+                      isInitialsInvalid || !normalizedInitials ? undefined : normalizedInitials,
+                    color: isColorInvalid || !color ? undefined : color,
+                  }}
+                />
+              </EuiFormRow>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiFormRow
+                id={initialsId}
+                label={i18n.translate(
+                  'xpack.security.management.serviceAccounts.create.initialsLabel',
+                  { defaultMessage: 'Initials (optional)' }
+                )}
+                isInvalid={(hasSubmitted || initialsTouched) && isInitialsInvalid}
+                error={i18n.translate(
+                  'xpack.security.management.serviceAccounts.create.initialsErrorMessage',
+                  { defaultMessage: 'Enter no more than 2 characters.' }
+                )}
+              >
+                <EuiFieldText
+                  value={initials}
+                  maxLength={USER_AVATAR_MAX_INITIALS_CODE_UNITS}
+                  onChange={(event) => setInitials(event.target.value)}
+                  onBlur={() => setInitialsTouched(true)}
+                  isInvalid={(hasSubmitted || initialsTouched) && isInitialsInvalid}
+                  disabled={isSaving}
+                  css={{ width: 64 }}
+                  data-test-subj="serviceAccountInitialsInput"
+                />
+              </EuiFormRow>
+            </EuiFlexItem>
+            <EuiFlexItem>
+              <EuiFormRow
+                id={colorId}
+                fullWidth
+                label={i18n.translate(
+                  'xpack.security.management.serviceAccounts.create.colorLabel',
+                  { defaultMessage: 'Color (optional)' }
+                )}
+                isInvalid={(hasSubmitted || colorTouched) && isColorInvalid}
+                error={i18n.translate(
+                  'xpack.security.management.serviceAccounts.create.colorErrorMessage',
+                  { defaultMessage: 'Enter a valid HEX color code.' }
+                )}
+              >
+                <EuiColorPicker
+                  color={color}
+                  onChange={(value) => setColor(value)}
+                  onBlur={() => setColorTouched(true)}
+                  isClearable
+                  fullWidth
+                  isInvalid={(hasSubmitted || colorTouched) && isColorInvalid}
+                  disabled={isSaving}
+                  data-test-subj="serviceAccountColorInput"
+                />
+              </EuiFormRow>
+            </EuiFlexItem>
+          </EuiFlexGroup>
           <EuiFormRow
             id={rolesId}
             fullWidth
@@ -364,6 +456,8 @@ export const CreateServiceAccountFlyout = ({
               isLoading={isSaving}
               isDisabled={
                 isNameInvalid ||
+                isInitialsInvalid ||
+                isColorInvalid ||
                 isRolesInvalid ||
                 availableRoles.loading ||
                 Boolean(availableRoles.error)

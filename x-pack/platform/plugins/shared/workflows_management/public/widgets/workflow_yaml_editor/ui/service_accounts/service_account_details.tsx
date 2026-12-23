@@ -18,6 +18,7 @@ import { css } from '@emotion/react';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { ServiceAccountAvatar } from '@kbn/security-plugin/public';
 import type { WorkflowServiceAccount } from '../../../../entities/service_accounts';
 
 export interface ServiceAccountEnvironment {
@@ -77,7 +78,14 @@ export const ServiceAccountDetails = ({
       data-test-subj="serviceAccountDetails"
       css={css({ overflowWrap: 'anywhere' })}
     >
-      <strong>{account.name}</strong>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <ServiceAccountAvatar account={account} size="s" />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <strong>{account.name}</strong>
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="s" />
       <EuiTextColor color="subdued">
         <FormattedMessage

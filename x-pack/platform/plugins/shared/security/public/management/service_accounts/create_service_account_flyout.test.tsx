@@ -115,3 +115,189 @@ describe('CreateServiceAccountFlyout errors', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('CreateServiceAccountFlyout avatar', () => {
+  jest.setTimeout(30_000);
+
+  const renderForm = async () => {
+    const create = jest.fn().mockResolvedValue(account);
+    renderWithI18n(
+      <EuiProvider>
+        <CreateServiceAccountFlyout
+          isServerless={false}
+          serviceAccountsAPIClient={{ create }}
+          rolesAPIClient={{
+            getRoles: jest.fn().mockResolvedValue([
+              {
+                name: 'workflow_reader',
+                elasticsearch: { cluster: [], indices: [], run_as: [] },
+                kibana: [],
+                metadata: {},
+              },
+            ]),
+          }}
+          onClose={jest.fn()}
+          onCreated={jest.fn()}
+          onError={jest.fn()}
+        />
+      </EuiProvider>
+    );
+    const roles = screen.getByRole('combobox', { name: 'Set privileges' });
+    await waitFor(() => expect(roles).toBeEnabled());
+    fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
+      target: { value: 'night-operator' },
+    });
+    fireEvent.click(roles);
+    fireEvent.click(await screen.findByTestId('roleOption-workflow_reader'));
+    fireEvent.keyDown(roles, { key: 'Escape' });
+    // Lets the roles popover finish closing before a test acts on the form.
+    await act(async () => {});
+    return { create };
+  };
+
+  const type = (testSubj: string, value: string) =>
+    fireEvent.change(screen.getByTestId(testSubj), { target: { value } });
+
+  // `EuiColorPicker` appends the test subject to its own, so `getByTestId` cannot match it.
+  const colorInput = () =>
+    document.querySelector<HTMLInputElement>('input[data-test-subj~="serviceAccountColorInput"]')!;
+
+  const typeColor = async (value: string) => {
+    await act(async () => {
+      fireEvent.change(colorInput(), { target: { value } });
+    });
+  };
+
+  const submit = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('createServiceAccountSubmit'));
+    });
+  };
+
+  const preview = () => screen.getByTestId('serviceAccountAvatarPreview');
+
+  it('sends the typed initials, trimmed, and color', async () => {
+    const { create } = await renderForm();
+
+    type('serviceAccountInitialsInput', ' AZ ');
+    await typeColor('#1a2b3c');
+    await submit();
+
+    expect(create).toHaveBeenCalledWith({
+      name: 'night-operator',
+      roles: ['workflow_reader'],
+      initials: 'AZ',
+      color: '#1a2b3c',
+    });
+  });
+
+  it.each(['🙂', '🙂🙃', '👍🏽'])('accepts %s as initials', async (initials) => {
+    const { create } = await renderForm();
+
+    type('serviceAccountInitialsInput', initials);
+    await submit();
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ initials }));
+  });
+
+  it('accepts a three digit color', async () => {
+    const { create } = await renderForm();
+
+    await typeColor('#ABC');
+    await submit();
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ color: '#ABC' }));
+  });
+
+  it.each([
+    ['nothing', undefined, undefined],
+    ['blank initials', '   ', undefined],
+    ['a cleared color', undefined, ''],
+  ])('sends neither initials nor a color for %s', async (_, initials, color) => {
+    const { create } = await renderForm();
+
+    if (initials !== undefined) type('serviceAccountInitialsInput', initials);
+    if (color !== undefined) {
+      await typeColor('#1a2b3c');
+      await typeColor(color);
+    }
+    await submit();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({ name: 'night-operator', roles: ['workflow_reader'] });
+  });
+
+  it('refuses initials of more than two characters, and shows why after the field is left', async () => {
+    const { create } = await renderForm();
+
+    type('serviceAccountInitialsInput', 'ABC');
+    expect(screen.queryByText('Enter no more than 2 characters.')).not.toBeInTheDocument();
+    fireEvent.blur(screen.getByTestId('serviceAccountInitialsInput'));
+
+    expect(await screen.findByText('Enter no more than 2 characters.')).toBeVisible();
+    expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
+    await submit();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a color that is not a hex color, and shows why after the field is left', async () => {
+    const { create } = await renderForm();
+
+    await typeColor('#12');
+    expect(screen.queryByText('Enter a valid HEX color code.')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.blur(colorInput());
+    });
+
+    expect(await screen.findByText('Enter a valid HEX color code.')).toBeVisible();
+    expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
+    await submit();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('lets the account be created again once the entry is corrected', async () => {
+    const { create } = await renderForm();
+
+    type('serviceAccountInitialsInput', 'ABC');
+    await typeColor('red');
+    expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
+    type('serviceAccountInitialsInput', 'AB');
+    expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
+    await typeColor('#ff0000');
+    await submit();
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ initials: 'AB', color: '#ff0000' })
+    );
+  });
+
+  it('previews the typed initials and, until they are typed, the ones derived from the name', async () => {
+    await renderForm();
+
+    expect(preview()).toHaveTextContent('n');
+    type('serviceAccountInitialsInput', 'AZ');
+    expect(preview()).toHaveTextContent('AZ');
+  });
+
+  it('previews the default for initials that cannot be saved', async () => {
+    await renderForm();
+
+    type('serviceAccountInitialsInput', 'ABC');
+
+    expect(preview()).not.toHaveTextContent('ABC');
+    expect(preview()).toHaveTextContent('n');
+  });
+
+  it('previews the typed color', async () => {
+    await renderForm();
+    const background = () =>
+      window.getComputedStyle(preview().querySelector('[role="img"]')!).backgroundColor;
+    const derived = background();
+
+    await typeColor('#1a2b3c');
+    expect(background()).toBe('rgb(26, 43, 60)');
+
+    await typeColor('#12');
+    expect(background()).toBe(derived);
+  });
+});
