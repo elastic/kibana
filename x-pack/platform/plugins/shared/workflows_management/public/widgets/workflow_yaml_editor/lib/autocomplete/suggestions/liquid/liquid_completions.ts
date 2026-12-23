@@ -16,6 +16,22 @@ export const LIQUID_FILTERS = [
     example: '{{ -17 | abs }} => 17',
   },
   {
+    name: 'aes_gcm_decrypt',
+    description:
+      'Decrypts base64 AES-GCM ciphertext produced by aes_gcm_encrypt using a base64-encoded 16, 24, or 32-byte key',
+    insertText: 'aes_gcm_decrypt: ${1:consts.aes_key}',
+    example:
+      '{{ "AQEBAQEBAQEBAQEBHoTl2/82QKeGu1+KTgTP8O1Ls0T5" | aes_gcm_decrypt: key }} => "hello"',
+  },
+  {
+    name: 'aes_gcm_encrypt',
+    description:
+      'Encrypts a string with AES-GCM using a base64-encoded 16, 24, or 32-byte key. Returns base64 of IV, ciphertext, and tag',
+    insertText: 'aes_gcm_encrypt: ${1:consts.aes_key}',
+    example:
+      '{{ "hello" | aes_gcm_encrypt: key }} => "AQEBAQEBAQEBAQEBHoTl2/82QKeGu1+KTgTP8O1Ls0T5"',
+  },
+  {
     name: 'append',
     description: 'Concatenates two strings and returns the concatenated value',
     insertText: 'append: "${1:string}"',

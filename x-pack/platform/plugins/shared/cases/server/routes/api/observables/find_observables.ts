@@ -53,7 +53,7 @@ export const findObservablesRoute = createCasesRoute({
     access: 'internal',
     summary: 'Find the observables of a case',
     description:
-      'Returns a page of the observables of a case, sorted, and filtered by type and by the start of the value, ignoring case. Pass the returned cursor back to get the next page.',
+      'Returns a page of the observables of a case, sorted, and filtered by type and by part of the value, ignoring case. Pass the returned cursor back to get the next page.',
   },
   handler: async ({ context, request, response }) => {
     try {

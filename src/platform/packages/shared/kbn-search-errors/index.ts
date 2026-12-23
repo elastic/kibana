@@ -9,6 +9,7 @@
 
 export { createEsError } from './src/create_es_error';
 export { isEsError, EsError } from './src/es_error';
+export { CircuitBreakerError } from './src/circuit_breaker_error';
 export { UnknownIndexError } from './src/unknown_index_error';
 export { renderSearchError } from './src/render_search_error';
 export type { IEsError } from './src/types';

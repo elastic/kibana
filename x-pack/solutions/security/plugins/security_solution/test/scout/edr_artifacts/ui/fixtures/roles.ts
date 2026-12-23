@@ -45,6 +45,10 @@ const withFeaturePrivilegesOnly = (feature: Record<string, string[]>): KibanaRol
 export const getArtifactMinimalWriteRole = (privilegePrefix: string): KibanaRole =>
   withFeaturePrivilegesOnly({ [SECURITY_FEATURE_ID]: ['read', `${privilegePrefix}all`] });
 
+/** Security `read` plus `<privilegePrefix>read` only, as the Cypress ESS READ role. */
+export const getArtifactMinimalReadRole = (privilegePrefix: string): KibanaRole =>
+  withFeaturePrivilegesOnly({ [SECURITY_FEATURE_ID]: ['read', `${privilegePrefix}read`] });
+
 /**
  * Read-only access to one artifact: Security `read` plus `<privilegePrefix>read`,
  * and Rules `read`. No privilege in it grants `lists-all`, unlike

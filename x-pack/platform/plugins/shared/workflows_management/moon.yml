@@ -43,7 +43,7 @@ dependsOn:
   - '@kbn/navigation-plugin'
   - '@kbn/config-schema'
   - '@kbn/workflows'
-  - '@kbn/workflows-pages-plugin'
+  - '@kbn/workflows-forms-plugin'
   - '@kbn/core-http-resources-server'
   - '@kbn/secrets'
   - '@kbn/secrets-plugin'

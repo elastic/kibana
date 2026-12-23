@@ -163,6 +163,23 @@ export const createExternalSourceDataSchema = lazySchema(() =>
 export type CreateExternalSourceData = z.infer<typeof createExternalSourceDataSchema>;
 
 /**
+ * Data accepted when creating or replacing an external source at a known ID. The ID comes from the
+ * path. A create makes a connector of the given `type`. A replace keeps the existing connector,
+ * and its `type` must match the stored one.
+ */
+export const putExternalSourceDataSchema = lazySchema(() =>
+  externalSourceDataBaseSchema
+    .strict()
+    .refine(isRoutingTagsAllowedForKind, {
+      message: ROUTING_TAGS_KIND_MESSAGE,
+      path: ['metadata', 'routing_tags'],
+    })
+    .meta({ id: 'alerting_put_external_source' })
+);
+
+export type PutExternalSourceData = z.infer<typeof putExternalSourceDataSchema>;
+
+/**
  * Data accepted when updating an external source. Omitted fields are kept and `null` clears an
  * optional field. `kind`, `type` and `connector_id` are not accepted: an external source keeps the
  * kind, system and connector it was created with.

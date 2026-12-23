@@ -1171,7 +1171,10 @@ export const isSummaryLine = (paragraph: string): boolean => paragraph.startsWit
  * `**Owners** \`elastic/kibana-discover\` · Previously tracked in #1.`: who owns the suite and the
  * issues it replaces.
  */
-const summaryLine = (suite: FlakySuite, previous: readonly number[]): string | undefined => {
+export const summaryLine = (
+  suite: Pick<FlakySuite, 'owners'>,
+  previous: readonly number[]
+): string | undefined => {
   const parts = [
     ...(suite.owners.length > 0 ? [`${OWNERS} ${suite.owners.map(inlineCode).join(', ')}`] : []),
     ...(previous.length > 0 ? [previouslyTrackedIn(previous)] : []),
@@ -1199,11 +1202,6 @@ const headedSection = (
   parts: ReadonlyArray<string | undefined>
 ): string | undefined =>
   parts.some((part) => part !== undefined) ? joinSections([`### ${heading}`, ...parts]) : undefined;
-
-export const SKIP_TIP =
-  '> [!TIP]\n' +
-  "> Review the failures. If you'd like to skip the test, ask the #kibana-operations team " +
-  'to `/skip` it, or skip the test case manually.';
 
 /**
  * What follows the filing of a `failed-test` issue in `elastic/kibana`: the

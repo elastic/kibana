@@ -14,6 +14,7 @@ import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { NightshiftStartDependencies } from '../types';
+import { NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import { AppRoot } from './app_root';
 
 jest.mock('@kbn/ebt-tools/react', () => ({
@@ -23,8 +24,11 @@ jest.mock('./nightshift_page', () => ({
   NightshiftPage: () => <div data-test-subj="nightshiftPageStub" />,
 }));
 
-const renderAppRoot = (spaceId?: string) => {
+const renderAppRoot = (spaceId?: string, { multiSpaceEnabled = false } = {}) => {
   const coreStart = coreMock.createStart();
+  coreStart.featureFlags.useBooleanValue.mockImplementation((flag, fallback) =>
+    flag === NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG ? multiSpaceEnabled : fallback
+  );
   const pluginsStart = {
     ...(spaceId
       ? {
@@ -62,6 +66,13 @@ describe('AppRoot', () => {
     expect(await screen.findByTestId('nightshiftUnsupportedSpacePrompt')).toBeInTheDocument();
     expect(screen.getByText('Nightshift only works in the default space for now')).toBeVisible();
     expect(screen.queryByTestId('nightshiftPageStub')).not.toBeInTheDocument();
+  });
+
+  it('renders Nightshift in another space when the multi-space flag is on', async () => {
+    renderAppRoot('marketing', { multiSpaceEnabled: true });
+
+    expect(await screen.findByTestId('nightshiftPageStub')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftUnsupportedSpacePrompt')).not.toBeInTheDocument();
   });
 
   it('renders Nightshift when the spaces plugin is not available', async () => {

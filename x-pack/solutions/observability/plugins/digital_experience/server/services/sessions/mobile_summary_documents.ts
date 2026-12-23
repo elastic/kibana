@@ -83,11 +83,33 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
     const durationMs = Math.max(0, Date.parse(endTime) - Date.parse(startTime));
     const user = attributeOf(row, 'user');
     const appVersion = attributeOf(row, 'appVersion');
+    const appInstallationId = attributeOf(row, 'appInstallationId');
     const deviceModel = attributeOf(row, 'deviceModel');
     const os = attributeOf(row, 'os');
     const osVersion = attributeOf(row, 'osVersion');
     const countryIso = attributeOf(row, 'countryIso');
     const city = attributeOf(row, 'city');
+    const crashCount = numberOr(row.crash_count, 0);
+    const anrCount = numberOr(row.anr_count, 0);
+    const perceivedAnrCount = numberOr(row.perceived_anr_count, 0);
+    const hangCount = numberOr(row.hang_count, 0);
+    const coldStart = startOf(row, 'cold');
+    const warmStart = startOf(row, 'warm');
+    const screenViewCount = numberOr(row.screen_view_count, 0);
+    const tapCount = numberOr(row.tap_count, 0);
+    const foregroundLifecycleCount = numberOr(row.foreground_lifecycle_count, 0);
+    const backgroundLifecycleCount = numberOr(row.background_lifecycle_count, 0);
+    const hasForegroundActivity =
+      foregroundLifecycleCount > 0 ||
+      screenViewCount > 0 ||
+      tapCount > 0 ||
+      coldStart.count > 0 ||
+      warmStart.count > 0 ||
+      crashCount > 0 ||
+      perceivedAnrCount > 0 ||
+      hangCount > 0;
+    const hasBackgroundEvidence =
+      backgroundLifecycleCount > 0 || (anrCount > 0 && perceivedAnrCount === 0);
 
     return [
       {
@@ -97,33 +119,34 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
         end_time: endTime,
         duration_ms: Number.isFinite(durationMs) ? durationMs : 0,
         event_count: numberOr(row.event_count, 0),
-        crash_count: numberOr(row.crash_count, 0),
+        crash_count: crashCount,
         exception_count: numberOr(row.exception_count, 0),
         native_crash_count: numberOr(row.native_crash_count, 0),
-        anr_count: numberOr(row.anr_count, 0),
-        perceived_anr_count: numberOr(row.perceived_anr_count, 0),
-        hang_count: numberOr(row.hang_count, 0),
+        anr_count: anrCount,
+        perceived_anr_count: perceivedAnrCount,
+        hang_count: hangCount,
         hang_duration_bins: Object.fromEntries(
           HANG_DURATION_BINS.map((bin) => [bin, numberOr(row[`hang_bin_${bin}`], 0)])
         ) as Record<HangDurationBin, number>,
         hang_thresholds_ms: hangThresholdsOf(row.hang_thresholds_ms),
         app_start: {
-          cold: startOf(row, 'cold'),
-          warm: startOf(row, 'warm'),
+          cold: coldStart,
+          warm: warmStart,
         },
-        screen_view_count: numberOr(row.screen_view_count, 0),
+        screen_view_count: screenViewCount,
         screen_names: screenNamesOf(row.screen_names),
-        tap_count: numberOr(row.tap_count, 0),
+        tap_count: tapCount,
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
         http_request_duration: requestDurationOf(row),
+        background_only: !hasForegroundActivity && hasBackgroundEvidence,
         platform: platformOf(os),
         environment: attributeOf(row, 'environment'),
         user: { key: user },
         app: {
           version: appVersion,
           build_id: attributeOf(row, 'appBuildId'),
-          installation_id: attributeOf(row, 'appInstallationId'),
+          installation_id: appInstallationId,
         },
         device: { model: deviceModel, manufacturer: attributeOf(row, 'deviceManufacturer') },
         os: { name: os, version: osVersion },
@@ -132,6 +155,7 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
         search: searchValues([
           sessionId,
           user,
+          appInstallationId,
           appVersion,
           deviceModel,
           os,

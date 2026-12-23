@@ -10,6 +10,7 @@ import {
   createExternalSourceDataSchema,
   externalSourceResponseSchema,
   findExternalSourcesRequestSchema,
+  putExternalSourceDataSchema,
   updateExternalSourceDataSchema,
 } from './external_source_data_schema';
 
@@ -179,5 +180,20 @@ describe('findExternalSourcesRequestSchema', () => {
         per_page: 100,
       }).success
     ).toBe(false);
+  });
+});
+
+describe('putExternalSourceDataSchema', () => {
+  it('accepts a full external source without an id', () => {
+    expect(putExternalSourceDataSchema.safeParse(validCreateData).success).toBe(true);
+  });
+
+  it.each([
+    ['an id in the body', { ...validCreateData, id: 'external-source-1' }],
+    ['a connector id', { ...validCreateData, connector_id: 'connector-1' }],
+    ['a missing type', { ...validCreateData, type: undefined }],
+    ['routing tags on a signal external source', { ...validCreateData, kind: 'signal' }],
+  ])('rejects %s', (_, data) => {
+    expect(putExternalSourceDataSchema.safeParse(data).success).toBe(false);
   });
 });

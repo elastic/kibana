@@ -13,7 +13,7 @@ This package has no public API; it is a dev-only collection of scripts.
 - `definitions/` — render the ES|QL function, command and settings definitions consumed by
   `@kbn/esql-language`.
 - `documentation/` — render the inline ES|QL function and command docs consumed by
-  `@kbn/language-documentation`.
+  `@kbn/language-documentation`, with the license details of each function and command.
 - `lib/` — internal helpers shared by the generators (the generated file type, license header,
   prettier formatting and writing; clearing doc directives).
 

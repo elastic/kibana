@@ -7,17 +7,13 @@
 
 import Boom from '@hapi/boom';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
-import { connectorsSpecs } from '@kbn/connector-specs';
 import { PluginStart } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { inject, injectable } from 'inversify';
+import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../../common/external_sources/external_source_connector_type_ids';
 import type { AlertingServerStartDependencies } from '../../../types';
-
-const CONNECTOR_TYPE_IDS: Readonly<Record<ExternalSourceType, string>> = {
-  datadog: connectorsSpecs.Datadog.metadata.id,
-};
 
 export interface ExternalSourceConnectorServiceContract {
   create(params: { type: ExternalSourceType; name: string }): Promise<string>;
@@ -40,7 +36,7 @@ export class ExternalSourceConnectorService implements ExternalSourceConnectorSe
     const actionsClient = await this.actions.getActionsClientWithRequest(this.request);
     const { id } = await actionsClient.create({
       action: {
-        actionTypeId: CONNECTOR_TYPE_IDS[type],
+        actionTypeId: EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS[type],
         name,
         // Receive-only: with outbound actions off the connector needs no credentials or config.
         // A connector that sends and receives needs one direction on, and inbound defaults to off.

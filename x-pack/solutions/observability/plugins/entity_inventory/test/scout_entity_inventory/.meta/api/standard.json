@@ -1,5 +1,5 @@
 {
-  "sha1": "f7cd9e5d14e1028a5fa670f0dadaad2d26fe3bb3",
+  "sha1": "835536e546c437c67ea405280bb3ac22d86e939d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -401,7 +401,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
         "line": 330,
-        "column": 74
+        "column": 65
       }
     },
     {
@@ -416,8 +416,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 345,
-        "column": 16
+        "line": 337,
+        "column": 25
       }
     },
     {
@@ -432,8 +432,56 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
+        "line": 346,
+        "column": 14
+      }
+    },
+    {
+      "id": "0aea6caa61cbce3-886670df623ac4a",
+      "title": "POST /internal/entity_inventory/filters/_values narrows the values by a document filter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
         "line": 355,
-        "column": 13
+        "column": 32
+      }
+    },
+    {
+      "id": "0aea6caa61cbce3-9f533ecff413e3b",
+      "title": "POST /internal/entity_inventory/filters/_values reports a selected value that the document filter leaves out",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
+        "line": 382,
+        "column": 23
+      }
+    },
+    {
+      "id": "0aea6caa61cbce3-21cc52238a7083c",
+      "title": "POST /internal/entity_inventory/filters/_values leaves out the documents that a must_not clause matches",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
+        "line": 410,
+        "column": 7
       }
     },
     {
@@ -448,8 +496,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 358,
-        "column": 14
+        "line": 432,
+        "column": 79
       }
     },
     {
@@ -464,8 +512,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 363,
-        "column": 59
+        "line": 441,
+        "column": 67
       }
     },
     {
@@ -480,8 +528,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 372,
-        "column": 31
+        "line": 449,
+        "column": 29
       }
     },
     {
@@ -496,8 +544,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 376,
-        "column": 43
+        "line": 458,
+        "column": 99
       }
     },
     {
@@ -512,13 +560,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 391,
-        "column": 16
+        "line": 468,
+        "column": 80
       }
     },
     {
-      "id": "0aea6caa61cbce3-5e3252261755c03",
-      "title": "POST /internal/entity_inventory/filters/_values rejects documentFilter in the body with 400",
+      "id": "0aea6caa61cbce3-5b6aa0b203b77fc",
+      "title": "POST /internal/entity_inventory/filters/_values rejects a document filter that is not one clause with 400",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -528,8 +576,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 402,
-        "column": 46
+        "line": 481,
+        "column": 42
       }
     },
     {
@@ -544,8 +592,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 413,
-        "column": 15
+        "line": 487,
+        "column": 25
       }
     },
     {
@@ -560,8 +608,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 422,
-        "column": 16
+        "line": 500,
+        "column": 50
       }
     },
     {
@@ -576,8 +624,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/filter_values.spec.ts",
-        "line": 433,
-        "column": 11
+        "line": 510,
+        "column": 16
       }
     },
     {
@@ -624,13 +672,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts_v2.spec.ts",
-        "line": 90,
+        "line": 104,
         "column": 9
       }
     },
     {
-      "id": "edbb77e1abe819e-5d6f2bdd032f7a9",
-      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts, alerting v2 returns no v2 alert counts without includeAlertCounts",
+      "id": "edbb77e1abe819e-71cb2347cad7b1f",
+      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts, alerting v2 returns no alert counts without includeAlertCounts",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -640,8 +688,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts_v2.spec.ts",
-        "line": 104,
-        "column": 7
+        "line": 126,
+        "column": 88
       }
     },
     {

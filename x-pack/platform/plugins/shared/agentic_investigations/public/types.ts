@@ -83,6 +83,8 @@ export interface AlertFlyoutProps {
   snapshot?: AlertSubjectSnapshot;
   /** The alert's details page, for a registered flyout fallback. */
   detailsHref?: string;
+  /** The history group of the flyout that opens this one; pass it to the flyout's own `historyKey` to join that session stack. */
+  historyKey?: symbol;
   onClose: () => void;
 }
 

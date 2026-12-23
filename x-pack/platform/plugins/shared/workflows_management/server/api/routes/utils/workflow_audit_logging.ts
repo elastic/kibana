@@ -8,16 +8,16 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { AuditEvent } from '@kbn/security-plugin-types-server';
-import type { WorkflowPageAccess } from '../../../pages/page_saved_object';
+import type { WorkflowFormAccess } from '../../../forms/form_saved_object';
 import {
-  getWorkflowPageSavedObjectId,
-  WORKFLOW_PAGE_SAVED_OBJECT_TYPE,
-} from '../../../pages/page_saved_object';
+  getWorkflowFormSavedObjectId,
+  WORKFLOW_FORM_SAVED_OBJECT_TYPE,
+} from '../../../forms/form_saved_object';
 import type {
-  WorkflowPageAuditLog,
-  WorkflowPageAuditParams,
-  WorkflowPageRetireReason,
-} from '../../../pages/types';
+  WorkflowFormAuditLog,
+  WorkflowFormAuditParams,
+  WorkflowFormRetireReason,
+} from '../../../forms/types';
 import type { WorkflowsService } from '../../workflows_management_service';
 
 /**
@@ -43,20 +43,20 @@ export const WorkflowManagementAuditActions = {
   RESUME_EXECUTION: 'workflow_execution_resume',
   HITL_WAITING: 'workflow_hitl_waiting',
   HITL_TIMED_OUT: 'workflow_hitl_timed_out',
-  PAGE_LINK_READ: 'workflow_page_link_read',
-  PAGE_SECRET_ROTATE: 'workflow_page_secret_rotate',
-  PAGE_ACCESS_CHANGE: 'workflow_page_access_change',
-  PAGE_ENABLED_CHANGE: 'workflow_page_enabled_change',
-  PAGE_CREATE: 'workflow_page_create',
-  PAGE_RETIRE: 'workflow_page_retire',
-  PAGE_VIEW: 'workflow_page_view',
-  PAGE_SUBMIT: 'workflow_page_submit',
+  FORM_LINK_READ: 'workflow_form_link_read',
+  FORM_SECRET_ROTATE: 'workflow_form_secret_rotate',
+  FORM_ACCESS_CHANGE: 'workflow_form_access_change',
+  FORM_ENABLED_CHANGE: 'workflow_form_enabled_change',
+  FORM_CREATE: 'workflow_form_create',
+  FORM_RETIRE: 'workflow_form_retire',
+  FORM_VIEW: 'workflow_form_view',
+  FORM_SUBMIT: 'workflow_form_submit',
 } as const;
 
-const PAGE_USER_AGENT_MAX_LENGTH = 512;
+const FORM_USER_AGENT_MAX_LENGTH = 512;
 
-/** What happened to one public page request. Every value but `served` and `submitted` fails. */
-export type WorkflowPageRequestOutcome =
+/** What happened to one public form request. Every value but `served` and `submitted` fails. */
+export type WorkflowFormRequestOutcome =
   | 'served'
   | 'submitted'
   | 'invalid_input'
@@ -64,7 +64,7 @@ export type WorkflowPageRequestOutcome =
   | 'rate_limited'
   | 'error';
 
-const PAGE_REQUEST_VERBS = {
+const FORM_REQUEST_VERBS = {
   view: 'opened',
   load: 'loaded the form of',
   submit: 'submitted',
@@ -142,7 +142,7 @@ interface WorkflowManagementAuditLogDeps {
  * Instantiated once with deps; each method takes only `request` + params.
  * Best-effort: sync throws are caught; audit never affects HTTP responses.
  */
-export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
+export class WorkflowManagementAuditLog implements WorkflowFormAuditLog {
   private security?: SecurityServiceStart;
 
   constructor(private readonly deps: WorkflowManagementAuditLogDeps) {
@@ -577,53 +577,53 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
     );
   }
 
-  logPageLinkRead(request: KibanaRequest, params: WorkflowPageAuditParams): void {
-    this.logPageEvent(request, WorkflowManagementAuditActions.PAGE_LINK_READ, 'access', {
+  logFormLinkRead(request: KibanaRequest, params: WorkflowFormAuditParams): void {
+    this.logFormEvent(request, WorkflowManagementAuditActions.FORM_LINK_READ, 'access', {
       ...params,
       verb: 'read the link of',
     });
   }
 
-  logPageSecretRotated(request: KibanaRequest, params: WorkflowPageAuditParams): void {
-    this.logPageEvent(request, WorkflowManagementAuditActions.PAGE_SECRET_ROTATE, 'change', {
+  logFormSecretRotated(request: KibanaRequest, params: WorkflowFormAuditParams): void {
+    this.logFormEvent(request, WorkflowManagementAuditActions.FORM_SECRET_ROTATE, 'change', {
       ...params,
       verb: 'rotated the secret of',
     });
   }
 
-  logPageAccessChanged(
+  logFormAccessChanged(
     request: KibanaRequest | undefined,
-    params: WorkflowPageAuditParams & { access: WorkflowPageAccess | null }
+    params: WorkflowFormAuditParams & { access: WorkflowFormAccess | null }
   ): void {
-    this.logPageEvent(request, WorkflowManagementAuditActions.PAGE_ACCESS_CHANGE, 'change', {
+    this.logFormEvent(request, WorkflowManagementAuditActions.FORM_ACCESS_CHANGE, 'change', {
       ...params,
       verb: 'set the access level of',
       detail: `access=${params.access?.level ?? 'none'}`,
     });
   }
 
-  logPageEnabledChanged(
+  logFormEnabledChanged(
     request: KibanaRequest,
-    params: WorkflowPageAuditParams & { enabled: boolean }
+    params: WorkflowFormAuditParams & { enabled: boolean }
   ): void {
-    this.logPageEvent(request, WorkflowManagementAuditActions.PAGE_ENABLED_CHANGE, 'change', {
+    this.logFormEvent(request, WorkflowManagementAuditActions.FORM_ENABLED_CHANGE, 'change', {
       ...params,
       verb: params.enabled ? 'enabled' : 'disabled',
     });
   }
 
-  logPageCreated(request: KibanaRequest | undefined, params: WorkflowPageAuditParams): void {
-    this.logPageEvent(request, WorkflowManagementAuditActions.PAGE_CREATE, 'creation', {
+  logFormCreated(request: KibanaRequest | undefined, params: WorkflowFormAuditParams): void {
+    this.logFormEvent(request, WorkflowManagementAuditActions.FORM_CREATE, 'creation', {
       ...params,
       verb: 'created',
     });
   }
 
-  logPageRetired(
+  logFormRetired(
     request: KibanaRequest | undefined,
-    params: WorkflowPageAuditParams & { reason: WorkflowPageRetireReason }
+    params: WorkflowFormAuditParams & { reason: WorkflowFormRetireReason }
   ): void {
-    this.logPageEvent(request, WorkflowManagementAuditActions.PAGE_RETIRE, 'deletion', {
+    this.logFormEvent(request, WorkflowManagementAuditActions.FORM_RETIRE, 'deletion', {
       ...params,
       verb: 'retired',
       detail: `reason=${params.reason}`,
@@ -631,21 +631,21 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
   }
 
   /**
-   * Logs one public page request, also a failed one. The visitor is anonymous, so the event
+   * Logs one public form request, also a failed one. The visitor is anonymous, so the event
    * carries the socket IP (added by the audit logger) and the user agent. Never the secret.
    */
-  logPageRequest(
+  logFormRequest(
     request: KibanaRequest,
     params: {
       /**
-       * `view` opens the page URL (audited only when it fails), `load` reads the form
+       * `view` opens the form URL (audited only when it fails), `load` reads the form
        * definition, `submit` posts it.
        */
       kind: 'view' | 'load' | 'submit';
-      /** The page the link id named. Unset until its secret matched. */
-      ref?: { workflowId: string; pageId: string };
+      /** The form the link id named. Unset until its secret matched. */
+      ref?: { workflowId: string; formId: string };
       spaceId: string;
-      outcome: WorkflowPageRequestOutcome;
+      outcome: WorkflowFormRequestOutcome;
       /** Why the visitor got the 404. The visitor never sees it. */
       reason?: string;
       executionId?: string;
@@ -653,16 +653,16 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
     }
   ): void {
     const { kind, ref, spaceId, outcome, reason, executionId, error } = params;
-    const ids = ref ? `[workflowId=${ref.workflowId}] [pageId=${ref.pageId}] ` : '';
+    const ids = ref ? `[workflowId=${ref.workflowId}] [formId=${ref.formId}] ` : '';
     const failed = outcome !== 'served' && outcome !== 'submitted';
     const executionPart = executionId ? ` [executionId=${executionId}]` : '';
     const reasonPart = reason ? ` [reason=${reason}]` : '';
     const event = createEvent(
       kind === 'submit'
-        ? WorkflowManagementAuditActions.PAGE_SUBMIT
-        : WorkflowManagementAuditActions.PAGE_VIEW,
+        ? WorkflowManagementAuditActions.FORM_SUBMIT
+        : WorkflowManagementAuditActions.FORM_VIEW,
       kind === 'submit' ? 'creation' : 'access',
-      `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
+      `Anonymous visitor ${FORM_REQUEST_VERBS[kind]} workflow form ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
       error
     );
     const userAgent = request.headers['user-agent'];
@@ -671,32 +671,32 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
       event: { ...event.event, outcome: failed ? 'failure' : 'success' },
       // The visitor controls this header, so keep the audit record bounded.
       ...(typeof userAgent === 'string'
-        ? { user_agent: { original: userAgent.slice(0, PAGE_USER_AGENT_MAX_LENGTH) } }
+        ? { user_agent: { original: userAgent.slice(0, FORM_USER_AGENT_MAX_LENGTH) } }
         : {}),
     });
   }
 
-  private logPageEvent(
+  private logFormEvent(
     request: KibanaRequest | undefined,
     action: string,
     eventType: WorkflowAuditEventType,
-    params: WorkflowPageAuditParams & { verb: string; detail?: string }
+    params: WorkflowFormAuditParams & { verb: string; detail?: string }
   ): void {
-    const { workflowId, pageId, spaceId, verb, detail, error } = params;
-    const fields = `[workflowId=${workflowId}] [pageId=${pageId}] [space=${spaceId}]${
+    const { workflowId, formId, spaceId, verb, detail, error } = params;
+    const fields = `[workflowId=${workflowId}] [formId=${formId}] [space=${spaceId}]${
       detail ? ` [${detail}]` : ''
     }`;
     const actor = this.getActor(request);
     const message =
       error !== undefined
-        ? `${actor} failed to run "${verb}" on workflow page ${fields}`
-        : `${actor} ${verb} workflow page ${fields}`;
+        ? `${actor} failed to run "${verb}" on workflow form ${fields}`
+        : `${actor} ${verb} workflow form ${fields}`;
     this.log(request, {
       ...createEvent(action, eventType, message, error),
       kibana: {
         saved_object: {
-          type: WORKFLOW_PAGE_SAVED_OBJECT_TYPE,
-          id: getWorkflowPageSavedObjectId({ workflowId, pageId }),
+          type: WORKFLOW_FORM_SAVED_OBJECT_TYPE,
+          id: getWorkflowFormSavedObjectId({ workflowId, formId }),
         },
       },
     });

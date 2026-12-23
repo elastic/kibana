@@ -18,31 +18,40 @@ import {
   waitForAlertsToBePresent,
   getAlertsByIds,
   getQueryAlertIds,
+  routeWithNamespace,
 } from '@kbn/detections-response-ftr-services';
 
+/**
+ * Creates security solution alerts in the given space (the default space when omitted).
+ */
 export const createSecuritySolutionAlerts = async (
   supertest: SuperTest.Agent,
   log: ToolingLog,
-  numberOfSignals: number = 1
+  numberOfSignals: number = 1,
+  namespace?: string
 ): Promise<estypes.SearchResponse<DetectionAlert & RiskEnrichmentFields>> => {
   const rule = {
     ...getRuleForAlertTesting(['auditbeat-*']),
     query: 'process.executable: "/usr/bin/sudo"',
   };
-  const { id } = await createRule(supertest, log, rule);
-  await waitForRuleSuccess({ supertest, log, id });
-  await waitForAlertsToBePresent(supertest, log, numberOfSignals, [id]);
-  const signals = await getAlertsByIds(supertest, log, [id]);
+  const { id } = await createRule(supertest, log, rule, namespace);
+  await waitForRuleSuccess({ supertest, log, id, namespace });
+  await waitForAlertsToBePresent(supertest, log, numberOfSignals, [id], namespace);
+  const signals = await getAlertsByIds(supertest, log, [id], undefined, namespace);
 
   return signals;
 };
 
+/**
+ * Reads security solution alerts of the given space (the default space when omitted).
+ */
 export const getSecuritySolutionAlerts = async (
   supertest: SuperTest.Agent,
-  alertIds: string[]
+  alertIds: string[],
+  namespace?: string
 ): Promise<estypes.SearchResponse<DetectionAlert & RiskEnrichmentFields>> => {
   const { body: updatedAlert } = await supertest
-    .post(DETECTION_ENGINE_QUERY_SIGNALS_URL)
+    .post(routeWithNamespace(DETECTION_ENGINE_QUERY_SIGNALS_URL, namespace))
     .set('kbn-xsrf', 'true')
     .send(getQueryAlertIds(alertIds))
     .expect(200);

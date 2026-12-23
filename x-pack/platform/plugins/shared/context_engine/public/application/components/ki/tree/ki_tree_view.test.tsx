@@ -47,7 +47,7 @@ const DREAMING_WITH_ENTITIES: AiIndexDreamingConfig = {
 
 const TYPE_COUNTS: ListKiTypeCountsResponse = {
   types: [
-    { type: 'memory.relationship', count: 120 },
+    { type: 'relationship', count: 120 },
     { type: 'fact.component_behavior', count: 66 },
     { type: 'fact.telemetry_location', count: 37 },
     { type: 'entity.alert', count: 35 },

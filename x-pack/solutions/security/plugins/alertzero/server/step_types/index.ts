@@ -15,6 +15,7 @@ import {
 import type { DefaultIndexRead } from './read_default_index';
 import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
+import { getResolveWorkerRunVerdictStepDefinition } from './resolve_worker_run_verdict';
 import {
   getSummarizeInvestigationStepDefinition,
   type SummarizeInvestigationStepDependencies,
@@ -65,6 +66,7 @@ export const registerStepDefinitions = ({
   workflowsExtensions.registerStepDefinition(
     getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
   );
+  workflowsExtensions.registerStepDefinition(getResolveWorkerRunVerdictStepDefinition());
   for (const worker of workers) {
     for (const definition of worker.getStepDefinitions?.(context) ?? []) {
       workflowsExtensions.registerStepDefinition(definition);

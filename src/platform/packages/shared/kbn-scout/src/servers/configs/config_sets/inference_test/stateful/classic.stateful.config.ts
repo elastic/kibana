@@ -14,7 +14,7 @@ import { defaultConfig } from '../../default/stateful/base.config';
 
 const pluginPath = `--plugin-path=${resolve(
   REPO_ROOT,
-  'x-pack/platform/test_plugins/search_inference_endpoints_fixtures'
+  'x-pack/platform/test_plugins/inference_management_fixtures'
 )}`;
 
 export const servers: ScoutServerConfig = {

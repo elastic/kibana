@@ -75,10 +75,12 @@ jest.mock('./concurrency/concurrency_queue_drainer', () => ({
 
 const mockCheckConcurrency = jest.fn().mockResolvedValue(true);
 const mockEvaluateConcurrencyKey = jest.fn().mockReturnValue('group-1');
+const mockGetOverflowSkip = jest.fn().mockResolvedValue(undefined);
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: (...args: unknown[]) => mockCheckConcurrency(...args),
     evaluateConcurrencyKey: (...args: unknown[]) => mockEvaluateConcurrencyKey(...args),
+    getOverflowSkip: (...args: unknown[]) => mockGetOverflowSkip(...args),
   })),
 }));
 jest.mock('./concurrency/concurrency_group_lock', () => ({
@@ -191,6 +193,7 @@ describe('workflow:scheduled task runner', () => {
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({ skipped: false });
     mockCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue('group-1');
+    mockGetOverflowSkip.mockResolvedValue(undefined);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
     mockRunWorkflow.mockResolvedValue(undefined);
@@ -381,6 +384,64 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  it('writes a run for a full concurrency group as skipped without a refresh', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockGetOverflowSkip.mockResolvedValue({
+      status: ExecutionStatus.SKIPPED,
+      cancelRequested: true,
+      cancellationReason: 'Dropped due to concurrency limit (max: 1)',
+      cancelledAt: '2026-01-01T00:00:00.000Z',
+      cancelledBy: 'system',
+    });
+    mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: execution.id,
+        workflowId,
+        spaceId,
+        status: ExecutionStatus.SKIPPED,
+      });
+    });
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: ExecutionStatus.SKIPPED,
+        cancellationReason: 'Dropped due to concurrency limit (max: 1)',
+      }),
+      { refresh: false }
+    );
+    expect(mockCheckConcurrency).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: expect.any(String),
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'skipped',
+    });
+  });
+
   it('stamps completed on happy-path scheduled run', async () => {
     setupPlugin();
     mockGetWorkflow.mockResolvedValue({
@@ -420,6 +481,42 @@ describe('workflow:scheduled task runner', () => {
       workflow_id: workflowId,
       space_id: spaceId,
       outcome: 'completed',
+    });
+  });
+
+  describe('a private workflow', () => {
+    const runPrivate = async (profileId: string | null) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: boundYaml,
+        owner_id: 'u_alice',
+        access_control: { access_mode: 'private', entries: [] },
+        definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      coreStart.userProfile.getCurrentProfileId.mockResolvedValue(profileId);
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+      return runner.run();
+    };
+
+    it('admits the run without persisting admittedProfileUid before the reader strip rolls out', async () => {
+      await runPrivate('u_alice');
+
+      expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(mockCreateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('admittedProfileUid');
+    });
+
+    it('skips the run when the saved key resolves no profile with access', async () => {
+      const result = await runPrivate('u_bob');
+
+      expect(result).toEqual({ state: taskState });
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     });
   });
 

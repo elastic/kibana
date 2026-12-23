@@ -43,13 +43,17 @@ The review sends `applied` only when the change landed, and `approved_not_applie
 | Proposal dismissed | `other` |
 | Entry gate declined | `other` |
 
+## Proposal id
+
+The review sends the id of its coverage proposal, which is whichever of the enable, install, confirm, report or create-rule proposals ran. [Matching a review to its decision](../../telemetry/README.md#matching-a-review-to-its-decision) explains how to match it to the analyst's decision.
+
 ## Events
 
 Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the [step README](../../step_types/report_worker_outcome/README.md)):
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`) |
+| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`), `proposal_id` (UUID, optional) |
 
 ### `alertzero_rule_coverage_review_completed`
 
@@ -72,5 +76,6 @@ Emitted by a Rule Coverage review for one detection gap (a knowledge indicator),
 | `check_failed` | boolean | yes | Whether the indicator was not found or the check returned no verdict |
 | `ki_processed` | boolean | yes | Whether the indicator was marked processed |
 | `investigation_id` | keyword | no | The Investigation the review opened. It joins to the close. Absent only when `check_failed` is true, because the review opens none when the indicator is not found |
+| `proposal_id` | keyword | no | The coverage proposal the review asked about: an enable, install, confirm, report or create-rule proposal. It joins to `proposals_proposal_decided`, see [Proposal id](#proposal-id). Absent when the review made none, including when the entry gate ended it |
 
 The review's free-text outputs (`check_error`, `creation_error`, `creation_skip_reason`, rule names) are reported only as the booleans above.

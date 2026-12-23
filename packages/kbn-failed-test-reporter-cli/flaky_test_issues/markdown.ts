@@ -277,7 +277,7 @@ const PIPELINE_CLOUDS: Readonly<Record<string, string>> = {
 };
 
 /** `with FIPS`, `on Elastic Cloud (ECH)`: what sets a pipeline judged on its own apart, if known. */
-const pipelinePlace = (pipeline: string): string | undefined => {
+export const pipelinePlace = (pipeline: string): string | undefined => {
   const variant = PIPELINE_ES_VERSIONS[pipeline] ?? PIPELINE_ENVIRONMENTS[pipeline];
   return variant ? `with ${variant}` : PIPELINE_CLOUDS[pipeline];
 };

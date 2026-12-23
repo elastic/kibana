@@ -135,6 +135,8 @@ const getValueCell = (rowIndex: number) =>
   screen.getByRole('gridcell', { name: `value_${rowIndex}` });
 const getTrigger = (cell: HTMLElement) => cell.querySelector('[data-euiicon-type="ellipsis"]');
 const getDetails = () => screen.getByRole('dialog', { name: 'Cell details' });
+// Holds the details' content and scrolls it. Focus starts on it, so that keys scroll it.
+const getDetailsBody = () => within(getDetails()).getByTestId('discoverDataGridCellDetailsBody');
 
 const enterCell = async (user: ReturnType<typeof userEvent.setup>, cell: HTMLElement) => {
   await user.click(cell);
@@ -146,7 +148,7 @@ const openDetailsWithKeyboard = async (
   cell: HTMLElement
 ) => {
   await enterCell(user, cell);
-  await waitFor(() => expect(getDetails()).toHaveFocus());
+  await waitFor(() => expect(getDetailsBody()).toHaveFocus());
 };
 
 // user-event sets no related target on mouse events, so the pointer seems to leave the cell on its
@@ -451,7 +453,7 @@ describe('DataGrid cell actions and details', () => {
   });
 
   describe('details', () => {
-    it('opens on Enter with focus on the dialog, which shows the content, Close, and every action', async () => {
+    it('opens on Enter with focus on its scrolling body, and shows the content, Close, and every action', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);
 
@@ -477,7 +479,7 @@ describe('DataGrid cell actions and details', () => {
 
       await user.click(within(toolbar).getByRole('button', { name: 'Expand cell' }));
 
-      await waitFor(() => expect(getDetails()).toHaveFocus());
+      await waitFor(() => expect(getDetailsBody()).toHaveFocus());
       expect(within(getDetails()).getByText('All of value_2')).toBeVisible();
     });
 
@@ -494,7 +496,7 @@ describe('DataGrid cell actions and details', () => {
 
       await user.click(trigger);
 
-      await waitFor(() => expect(getDetails()).toHaveFocus());
+      await waitFor(() => expect(getDetailsBody()).toHaveFocus());
       expect(within(getDetails()).getByText('All of value_4')).toBeVisible();
     });
 
@@ -574,7 +576,7 @@ describe('DataGrid cell actions and details', () => {
       const navigationKeys =
         '{ArrowLeft}{ArrowRight}{ArrowUp}{ArrowDown}{Home}{End}{PageUp}{PageDown}';
 
-      // On the dialog itself, as right after opening, and on a control inside it.
+      // On the body, as right after opening, and on a control inside it.
       await user.keyboard(navigationKeys);
       await user.tab();
       await waitFor(() =>

@@ -50,6 +50,8 @@ export interface DataGridCellAction {
   readonly label: string;
   /** Drawn by the grid, at its own size and colour, in its action buttons. */
   readonly icon: IconType;
+  /** The test subject of the action's buttons, in the toolbar and in the cell details. */
+  readonly 'data-test-subj'?: string;
   readonly onExecute: () => void;
 }
 

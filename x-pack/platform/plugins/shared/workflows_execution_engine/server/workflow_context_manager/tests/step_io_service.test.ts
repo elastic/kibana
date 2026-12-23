@@ -312,6 +312,34 @@ describe('StepIoService', () => {
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
+    it('keeps flushed data.set outputs when a later iteration reuses the contextId', async () => {
+      const { service, ioClient } = buildHarness({ maxBytes: 0 });
+      service.write({
+        executionId: 'iter-0',
+        contextId: 'process',
+        type: 'output',
+        value: { n: 0 },
+        keep: true,
+      });
+      service.write({
+        executionId: 'iter-1',
+        contextId: 'process',
+        type: 'output',
+        value: { n: 1 },
+        keep: true,
+      });
+      await service.flush();
+
+      const batch = await service.readBatch([
+        ref('iter-0', 'process', 'output'),
+        ref('iter-1', 'process', 'output'),
+      ]);
+
+      expect(batch.get(executionIoId('output', 'iter-0'))).toEqual({ n: 0 });
+      expect(batch.get(executionIoId('output', 'iter-1'))).toEqual({ n: 1 });
+      expect(ioClient.getByIds).not.toHaveBeenCalled();
+    });
+
     it('misses when contextId matches but executionId does not (rehydrates by id)', async () => {
       const { service, ioClient } = buildHarness();
       writeOutput(service, 'exec-new', { v: 'new' }, undefined, 'process');

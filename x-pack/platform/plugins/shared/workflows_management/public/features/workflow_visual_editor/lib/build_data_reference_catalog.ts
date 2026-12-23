@@ -11,7 +11,7 @@ import {
   extractSchemaPropertyPaths,
   getBuiltInStepDefinition,
   getTriggerName,
-  isPageTrigger,
+  isFormTrigger,
   WorkflowDataContextSchema,
   WorkflowExecutionContextSchema,
 } from '@kbn/workflows';
@@ -416,8 +416,8 @@ const buildEventSchemaForTrigger = (
   );
 
 /**
- * What a trigger exposes: its `event`, and for a page trigger the submitted fields under `page.inputs`.
- * Validation types page submissions there, apart from `inputs` and `event`, because page visitors are
+ * What a trigger exposes: its `event`, and for a form trigger the submitted fields under `form.inputs`.
+ * Validation types form submissions there, apart from `inputs` and `event`, because form visitors are
  * not trusted.
  */
 const buildTriggerItems = (
@@ -428,9 +428,9 @@ const buildTriggerItems = (
 ): DataReferenceItem[] => {
   const eventSchema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
   const eventItems = schemaToItems(unwrapSchema(eventSchema) as z.ZodType, 'event', originLabel);
-  if (!isPageTrigger(trigger)) return eventItems;
-  const pageSchema = z.object({ inputs: buildFieldsZodValidator(trigger.inputs) });
-  return [...eventItems, ...schemaToItems(pageSchema, 'page', originLabel)];
+  if (!isFormTrigger(trigger)) return eventItems;
+  const formSchema = z.object({ inputs: buildFieldsZodValidator(trigger.inputs) });
+  return [...eventItems, ...schemaToItems(formSchema, 'form', originLabel)];
 };
 
 const buildTriggerGroup = (

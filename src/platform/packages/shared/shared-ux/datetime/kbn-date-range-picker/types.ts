@@ -95,6 +95,12 @@ export interface TimeRangeTransformOptions {
    */
   roundRelativeTime?: boolean;
   /**
+   * Epoch milliseconds that relative bounds (e.g. `now-15m`) resolve against.
+   * @default the current time
+   * @beta
+   */
+  displayNow?: number;
+  /**
    * Sub-minute precision applied when formatting absolute timestamps for display.
    * Never affects the resolved range bounds.
    * @default 's'

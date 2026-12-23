@@ -123,6 +123,20 @@ const unavailableToolMessage = ({
     // only internal tools reach this: any other native tool was dispatched as a fallback
     return `Tool '${toolId}' is an internal tool in your tool list: call it directly, not through ${internalTools.executeDynamicTool}.`;
   }
+  return dynamicToolUnavailableMessage({ toolId, toolManager });
+};
+
+/**
+ * The error for an id no dynamic tool is registered under: lists the available dynamic tools.
+ * Shared by the tools that look a dynamic tool up by id.
+ */
+export const dynamicToolUnavailableMessage = ({
+  toolId,
+  toolManager,
+}: {
+  toolId: string;
+  toolManager: ToolManager;
+}): string => {
   const available = toolManager.listDynamicTools().map((tool) => tool.id);
   const hint =
     available.length > 0

@@ -74,6 +74,8 @@ import { CreateExternalSourceRoute } from '../routes/external_sources/create_ext
 import { DeleteExternalSourceRoute } from '../routes/external_sources/delete_external_source_route';
 import { GetExternalSourceRoute } from '../routes/external_sources/get_external_source_route';
 import { ListExternalSourcesRoute } from '../routes/external_sources/list_external_sources_route';
+import { UpdateExternalSourceRoute } from '../routes/external_sources/update_external_source_route';
+import { UpsertExternalSourceRoute } from '../routes/external_sources/upsert_external_source_route';
 import { MatchActionPoliciesRoute } from '../routes/action_policies/match_action_policies_route';
 import { GetActionPolicyRoutingTagsRoute } from '../routes/action_policies/get_action_policy_routing_tags_route';
 import { PreviewActionPolicyTestRoute } from '../routes/action_policies/preview_action_policy_test_route';
@@ -150,6 +152,8 @@ export function bindRoutes({ bind }: ContainerModuleLoadOptions) {
   bind(Route).toConstantValue(UpsertActionPolicyRoute);
   bind(Route).toConstantValue(GetExternalSourceRoute);
   bind(Route).toConstantValue(ListExternalSourcesRoute);
+  bind(Route).toConstantValue(UpdateExternalSourceRoute);
+  bind(Route).toConstantValue(UpsertExternalSourceRoute);
   bind(Route).toConstantValue(CreateExternalSourceRoute);
   bind(Route).toConstantValue(DeleteExternalSourceRoute);
   bind(Route).toConstantValue(MatchActionPoliciesRoute);

@@ -394,6 +394,8 @@ apiTest.describe(
           http_failed_request_count: 1,
           // Two requests of 10 ms each.
           http_request_duration: { sum_ms: 20, count: 2 },
+          // A session with screens and taps is a foreground session.
+          background_only: false,
           platform: 'ios',
           environment: ENVIRONMENT,
           user: { key: 'ana@example.com' },
@@ -405,6 +407,7 @@ apiTest.describe(
           search: [
             IOS_SESSION.toLowerCase(),
             'ana@example.com',
+            'dx-mobile-ios-install-1',
             '2.3.0',
             'iphone15,2',
             'ios',

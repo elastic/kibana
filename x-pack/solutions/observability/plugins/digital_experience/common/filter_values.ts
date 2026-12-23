@@ -34,6 +34,15 @@ export const toggleFilterValue = (
   return [...rest, { value, exclude }];
 };
 
+/** `current` with `value` included: kept when it is included already, switched when excluded. */
+export const includeFilterValue = (
+  current: readonly FilterValue[],
+  value: string
+): FilterValue[] =>
+  current.some((item) => item.value === value && !item.exclude)
+    ? [...current]
+    : toggleFilterValue(current, value, false);
+
 /** The value a scalar query param can represent; `undefined` for none, several or an exclusion. */
 export const singleIncludedValue = (values: readonly FilterValue[] = []): string | undefined =>
   values.length === 1 && !values[0].exclude ? values[0].value : undefined;

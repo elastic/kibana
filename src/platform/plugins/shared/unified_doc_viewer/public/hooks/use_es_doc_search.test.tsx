@@ -9,7 +9,7 @@
 
 import { waitFor, renderHook, act } from '@testing-library/react';
 import { type EsDocSearchProps, buildSearchBody, useEsDocSearch } from './use_es_doc_search';
-import { Subject } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { ElasticRequestState } from '@kbn/unified-doc-viewer';
 import type { DataTableRecord } from '@kbn/discover-utils';
@@ -19,7 +19,7 @@ import type { UnifiedDocViewerServices } from '../types';
 
 const index = 'test-index';
 const mockSearchResult = new Subject();
-setUnifiedDocViewerServices({
+const defaultServices = {
   data: {
     search: {
       search: jest.fn(() => {
@@ -27,9 +27,12 @@ setUnifiedDocViewerServices({
       }),
     },
   },
-} as unknown as UnifiedDocViewerServices);
+} as unknown as UnifiedDocViewerServices;
 
 describe('Test of <Doc /> helper / hook', () => {
+  // tests may override the services, so reset them for each test
+  beforeEach(() => setUnifiedDocViewerServices(defaultServices));
+
   test('buildSearchBody with _source', () => {
     const dataView = {
       getComputedFields: () => ({ scriptFields: [], docvalueFields: [] }),
@@ -226,5 +229,70 @@ describe('Test of <Doc /> helper / hook', () => {
         flattened: { field1: 1, field2: 2 },
       },
     ]);
+  });
+
+  test('useEsDocSearch refresh after error goes back to loading, then found', async () => {
+    const record = { _id: '1', _index: 't', test: 1 };
+    const secondSearch = new Subject();
+    const search = jest
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('boom')))
+      .mockReturnValueOnce(secondSearch);
+    setUnifiedDocViewerServices({
+      data: { search: { search } },
+    } as unknown as UnifiedDocViewerServices);
+
+    const props = {
+      id: '1',
+      index: 'index1',
+      dataView: { getComputedFields: () => [], getIndexPattern: () => index },
+    } as unknown as EsDocSearchProps;
+    const hook = renderHook((p: EsDocSearchProps) => useEsDocSearch(p), { initialProps: props });
+
+    await waitFor(() => expect(hook.result.current[0]).toBe(ElasticRequestState.Error));
+
+    act(() => {
+      hook.result.current[2]();
+    });
+    expect(hook.result.current[0]).toBe(ElasticRequestState.Loading);
+
+    await act(async () => {
+      secondSearch.next({
+        isPartial: false,
+        isRunning: false,
+        rawResponse: { hits: { hits: [record] } },
+      });
+      secondSearch.complete();
+    });
+
+    await waitFor(() =>
+      expect(hook.result.current.slice(0, 2)).toEqual([
+        ElasticRequestState.Found,
+        buildDataTableRecord(record),
+      ])
+    );
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  test('useEsDocSearch refresh without an index keeps the status', async () => {
+    const search = jest.fn();
+    setUnifiedDocViewerServices({
+      data: { search: { search } },
+    } as unknown as UnifiedDocViewerServices);
+
+    const props = {
+      id: '1',
+      index: undefined,
+      skip: true,
+      dataView: { getComputedFields: () => [], getIndexPattern: () => index },
+    } as unknown as EsDocSearchProps;
+    const hook = renderHook((p: EsDocSearchProps) => useEsDocSearch(p), { initialProps: props });
+
+    await act(async () => {
+      hook.result.current[2]();
+    });
+
+    expect(hook.result.current[0]).toBe(ElasticRequestState.Found);
+    expect(search).not.toHaveBeenCalled();
   });
 });

@@ -189,3 +189,16 @@ describe('contextEngineQueryKeys.aiIndex.kiHistogram', () => {
     ]);
   });
 });
+
+describe('contextEngineQueryKeys.aiIndex.kiConnections', () => {
+  it('sits under the ki prefix, so KI mutations invalidate it too', () => {
+    expect(contextEngineQueryKeys.aiIndex.kiConnections('idx', 'ki-1')).toEqual([
+      'context_engine',
+      'ai_index',
+      'idx',
+      'ki',
+      'ki-1',
+      '_connections',
+    ]);
+  });
+});

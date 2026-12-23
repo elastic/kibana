@@ -10,7 +10,7 @@ import type { CoreStart, Logger } from '@kbn/core/server';
 import {
   evaluatesProvidedInputExpressions,
   ExecutionStatus,
-  PAGE_TRIGGER_SOURCE,
+  FORM_TRIGGER_SOURCE,
 } from '@kbn/workflows';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
@@ -44,11 +44,11 @@ export const validateWorkflowInputs = async (
   coreStart?: CoreStart,
   dependencies?: ContextDependencies
 ): Promise<boolean> => {
-  // A page run provides `page.inputs`, not `inputs`. The page route validated them against the
-  // page trigger's schema, so the workflow inputs do not apply.
+  // A form run provides `form.inputs`, not `inputs`. The form route validated them against the
+  // form trigger's schema, so the workflow inputs do not apply.
   if (
     !workflowExecution.workflowDefinition ||
-    workflowExecution.triggeredBy === PAGE_TRIGGER_SOURCE
+    workflowExecution.triggeredBy === FORM_TRIGGER_SOURCE
   ) {
     return true;
   }

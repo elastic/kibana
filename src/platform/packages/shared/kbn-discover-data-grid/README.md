@@ -207,7 +207,8 @@ columnHelper.accessor({
   details are open.
 - A `DataGridCellAction`'s `id` is unique among its cell's actions, and keeps focus on the action
   when its `label` or `icon` changes. The `label` is plain text: the button's accessible name and
-  tooltip, and its text in the details. The `icon` is an EUI `IconType`.
+  tooltip, and its text in the details. The `icon` is an EUI `IconType`, and the optional
+  `data-test-subj` marks the action's buttons in the toolbar and the details.
   `onExecute` runs synchronously. With Enter or Space, focus stays on the action; a
   click in the toolbar collapses it, and focus left on the action returns to the cell.
 - A column with `renderDetails` gives its cells an Expand cell action, last among their actions. The

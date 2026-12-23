@@ -240,10 +240,10 @@ describe('WorkflowDetailHeader', () => {
     unmount();
   });
 
-  describe('Share page', () => {
-    const renderWithPage = (permissions: { execute: boolean }, withHistory = false) => {
+  describe('Share form', () => {
+    const renderWithForm = (permissions: { execute: boolean }, withHistory = false) => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
-        includePageTrigger: true,
+        includeFormTrigger: true,
       });
       const { services } = mockUseKibana();
       mockUseKibana.mockReturnValue({
@@ -254,7 +254,7 @@ describe('WorkflowDetailHeader', () => {
         setWorkflow({
           ...mockWorkflow,
           permissions: { read: true, execute: permissions.execute, edit: false, manage: false },
-          definition: { triggers: [{ type: 'page', id: 'default', title: 'Form' }] },
+          definition: { triggers: [{ type: 'form', id: 'default', title: 'Form' }] },
         } as unknown as Parameters<typeof setWorkflow>[0])
       );
       const header = <WorkflowDetailHeader {...defaultProps} />;
@@ -274,28 +274,28 @@ describe('WorkflowDetailHeader', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('keeps Executions and Share page inline, with History in the overflow, as before the visual editor', async () => {
-      const result = renderWithPage({ execute: true }, true);
+    it('keeps Executions and Share form inline, with History in the overflow, as before the visual editor', async () => {
+      const result = renderWithForm({ execute: true }, true);
 
-      // The header fits two items: a workflow with a page shows Share page next to Executions.
+      // The header fits two items: a workflow with a form shows Share form next to Executions.
       expect(result.getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
-      expect(result.getByTestId('workflowDetailSharePageButton')).toBeInTheDocument();
+      expect(result.getByTestId('workflowDetailShareFormButton')).toBeInTheDocument();
       expect(result.queryByTestId('workflowDetailHistoryButton')).not.toBeInTheDocument();
 
       await openAppMenuOverflow();
       expect(result.getByTestId('workflowDetailHistoryButton')).toBeInTheDocument();
     });
 
-    it('shows Share page when the user can run this workflow', async () => {
-      const result = renderWithPage({ execute: true });
+    it('shows Share form when the user can run this workflow', async () => {
+      const result = renderWithForm({ execute: true });
       await openAppMenuOverflow();
-      expect(result.queryAllByText('Share page').length).toBeGreaterThan(0);
+      expect(result.queryAllByText('Share form').length).toBeGreaterThan(0);
     });
 
-    it('hides Share page when the workflow ACL denies execute', async () => {
-      const result = renderWithPage({ execute: false });
+    it('hides Share form when the workflow ACL denies execute', async () => {
+      const result = renderWithForm({ execute: false });
       await openAppMenuOverflow();
-      expect(result.queryByText('Share page')).not.toBeInTheDocument();
+      expect(result.queryByText('Share form')).not.toBeInTheDocument();
     });
   });
 

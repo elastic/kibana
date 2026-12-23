@@ -9,6 +9,7 @@
 
 import type { PanelMessageProps } from './panel_message';
 import type { PanelMessageContext, PanelMessageMapper } from './mappers/types';
+import { mapCircuitBreaker } from './mappers/circuit_breaker_mapper';
 import { mapUnknownIndex } from './mappers/unknown_index_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
 
@@ -16,6 +17,7 @@ import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
 const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
   mapUnknownIndex,
   mapMissingDataSource,
+  mapCircuitBreaker,
 ];
 
 /** Returns the standard message a panel shows for an error, or undefined to keep the existing error rendering. */

@@ -12,6 +12,7 @@ import type { AlertSourceMode } from '../../../common/automation_limits';
 export type AutomationType = 'custom' | 'managed';
 
 export type RuleNameMatchMode = 'substring' | 'regex';
+export type MessageFilterMatchMode = 'substring' | 'regex';
 export type SlackTriggerEvent = 'message';
 export type OverlapPolicy = 'drop' | 'cancel_in_progress' | 'queue';
 export type ReasoningMode = 'investigate' | 'observe';
@@ -37,6 +38,7 @@ export type NightshiftTriggerRow =
       users?: string[];
       bots?: string[];
       messageFilter?: string;
+      messageFilterMatchMode?: MessageFilterMatchMode;
     };
 
 export interface NightshiftAutomationTrigger {

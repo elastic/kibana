@@ -110,6 +110,7 @@ export class WorkflowSearchService {
       'created_at',
       'updated_at',
       'workflowUid',
+      'run_as_owner',
     ];
 
     const pitResponse = await esClient.openPointInTime({

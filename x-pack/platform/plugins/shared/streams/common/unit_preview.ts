@@ -8,6 +8,12 @@
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
 import { lazySchema, z } from '@kbn/zod/v4';
+import {
+  UNIT_PREVIEW_MAX_DEPTH,
+  UNIT_PREVIEW_RECORD_MAX_DEPTH,
+  isUnitPreviewRecordWithinDepth,
+  isWithinDepth,
+} from './unit_preview_depth';
 
 // The pipeline preview contract: streams-spec decision "Pipeline preview API and execution"
 // (2026-11-17). Kibana proxies both calls to the preview service, so the response types describe
@@ -26,38 +32,10 @@ export const UNIT_PREVIEW_SIMULATE_MAX_RECORDS = 1000;
 const CURSOR_MAX_LENGTH = 8192;
 const RECORD_ID_MAX_LENGTH = 256;
 
-/** How deep the draft can nest, counting objects and arrays. A draft is about ten levels deep. */
-export const UNIT_PREVIEW_MAX_DEPTH = 128;
-
-/**
- * How deep a record can nest, the record itself included. OTLP wraps every value, so a log body
- * with ten maps inside each other is about fifty levels deep. This allows more than a hundred,
- * so that a record the service returned is not rejected, and still stops well before the depth
- * that overflows the stack.
- */
-export const UNIT_PREVIEW_RECORD_MAX_DEPTH = 512;
+export { UNIT_PREVIEW_MAX_DEPTH, UNIT_PREVIEW_RECORD_MAX_DEPTH };
 
 const isPlainObject = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isContainer = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null;
-
-// The body size does not bound the depth: a few KB can nest thousands of levels, which overflows
-// the stack of the recursive walks that follow (the route's excess key check, the YAML
-// serialiser). So this goes level by level, without recursion, and runs before them.
-const isWithinDepth = (value: unknown, maxDepth: number): boolean => {
-  let level = [value].filter(isContainer);
-
-  for (let depth = 1; level.length > 0; depth++) {
-    if (depth > maxDepth) {
-      return false;
-    }
-    level = level.flatMap((container) => Object.values(container).filter(isContainer));
-  }
-
-  return true;
-};
 
 const requestFields = () => ({
   // The draft, saved or not. Like the unit PUT, it is not schema-checked here: the preview
@@ -97,7 +75,7 @@ export const unitPreviewSimulateRequestSchema = lazySchema(() =>
             otlp: z.record(z.string(), z.unknown()),
           })
           // On the whole record, since the keys Kibana does not know can nest too.
-          .refine((record) => isWithinDepth(record, UNIT_PREVIEW_RECORD_MAX_DEPTH), {
+          .refine(isUnitPreviewRecordWithinDepth, {
             message: `a record must not nest deeper than ${UNIT_PREVIEW_RECORD_MAX_DEPTH} levels`,
           })
       )
@@ -120,11 +98,11 @@ export type UnitPreviewNode = UnitPreviewSampleRequest['node'];
  */
 export type UnitPreviewOtlpItem = Record<string, unknown>;
 
-/** A sampled record. `simulate` takes it back unchanged. */
-export interface UnitPreviewRecord {
-  id: string;
-  otlp: UnitPreviewOtlpItem;
-}
+/**
+ * A sampled record: its `id` and its `otlp` item, with whatever else the service put on it.
+ * `simulate` takes it back unchanged, so it is the record of that request.
+ */
+export type UnitPreviewRecord = UnitPreviewSimulateRequest['records'][number];
 
 /**
  * Why `sample` stopped reading.
@@ -198,8 +176,8 @@ export interface UnitPreviewSampleResponse {
 /** Identical errors grouped with a count, against the step and operation the user wrote. */
 export interface UnitPreviewSimulateProblem {
   step: number;
-  processor: string;
-  /** Not reported by every service version. */
+  /** The id of the step's processor. Not reported by every service version, like `operation`. */
+  processor?: string;
   operation?: number;
   effect: UnitPreviewProblemEffect;
   message: string;
@@ -215,7 +193,9 @@ export interface UnitPreviewSimulateStep {
 
 /**
  * `skipped`: the step's condition returned false. `not_run`: an earlier step dropped the record
- * or aborted its batch.
+ * or aborted its batch. `too_large`: the step ran without failing or dropping the record, but
+ * its output, or that of the step before it, was too large for the service to keep, so it is
+ * not known whether the step changed the record. Such a record has no `output`.
  */
 export type UnitPreviewStepResult =
   | 'changed'
@@ -223,7 +203,8 @@ export type UnitPreviewStepResult =
   | 'skipped'
   | 'dropped'
   | 'failed'
-  | 'not_run';
+  | 'not_run'
+  | 'too_large';
 
 export interface UnitPreviewRecordStepResult {
   result: UnitPreviewStepResult;

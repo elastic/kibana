@@ -12,10 +12,7 @@ import type { Interpolation, Theme } from '@emotion/react';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import {
-  LanguageDocumentationFlyout,
-  LanguageDocumentationInline,
-} from '@kbn/language-documentation';
+import { getESQLDocsSections, LanguageDocumentationInline } from '@kbn/language-documentation';
 import React, { memo, useCallback, useState } from 'react';
 import type { MonacoMessage } from '@kbn/code-editor';
 import type { QuerySource } from '@kbn/esql-types/src/esql_telemetry_types';
@@ -27,6 +24,7 @@ import { HistoryAndStarredQueriesTabs } from './history_starred_queries';
 import { ESQLQueryStats } from './query_stats';
 import { ErrorsWarningsFooterPopover } from './errors_warnings_popover';
 import { ESQLMenu } from '../editor_menu';
+import { ESQLDocumentationFlyout } from '../editor_menu/esql_documentation_flyout';
 
 interface EditorFooterProps {
   styles: {
@@ -173,8 +171,7 @@ export const EditorFooter = memo(function EditorFooter({
                       aria-label={openDocumentationLabel}
                     />
                   </EuiToolTip>
-                  <LanguageDocumentationFlyout
-                    searchInDescription
+                  <ESQLDocumentationFlyout
                     linkToDocumentation={docLinks?.links?.query?.queryESQL ?? ''}
                     isHelpMenuOpen={isLanguageComponentOpen}
                     onHelpMenuVisibilityChange={setIsLanguageComponentOpen}
@@ -201,7 +198,11 @@ export const EditorFooter = memo(function EditorFooter({
       </HistoryPanelSlide>
       {isLanguageComponentOpen && editorIsInline && (
         <EuiFlexItem grow={false}>
-          <LanguageDocumentationInline searchInDescription height={resizableContainerHeight} />
+          <LanguageDocumentationInline
+            loadSections={getESQLDocsSections}
+            searchInDescription
+            height={resizableContainerHeight}
+          />
         </EuiFlexItem>
       )}
       {resizableContainerButton}

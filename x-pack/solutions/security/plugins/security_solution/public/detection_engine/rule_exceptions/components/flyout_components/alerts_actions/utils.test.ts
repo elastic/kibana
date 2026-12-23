@@ -17,7 +17,7 @@ import {
   shouldDisableBulkClose,
 } from './utils';
 import type { DataViewBase, DataViewFieldBase } from '@kbn/es-query';
-import { RuntimeFieldTypeEnum } from '../../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import { RuntimeFieldTypeEnum } from '../../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 
 const mockEcsIndexPattern = {
   title: 'testIndex',

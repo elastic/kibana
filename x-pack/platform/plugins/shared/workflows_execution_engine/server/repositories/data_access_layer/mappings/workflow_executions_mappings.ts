@@ -40,7 +40,13 @@ export const WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS = {
       },
     }),
     effectiveIdentity: mappings.object({
-      properties: { type: mappings.keyword(), id: mappings.keyword() },
+      properties: {
+        type: mappings.keyword(),
+        id: mappings.keyword(),
+        mode: mappings.keyword(),
+        profileUid: mappings.keyword(),
+        activationId: mappings.keyword(),
+      },
     }),
     startedAt: mappings.date(),
     finishedAt: mappings.date(),

@@ -161,7 +161,7 @@ export const DataGridCellActions = ({
           })}
           css={styles.toolbar}
         >
-          {actions.map(({ id, label, icon, onExecute }, index) => (
+          {actions.map(({ id, label, icon, 'data-test-subj': dataTestSubj, onExecute }, index) => (
             <span
               key={id}
               css={styles.toolbarItem}
@@ -175,6 +175,7 @@ export const DataGridCellActions = ({
               >
                 <EuiButtonIcon
                   aria-label={label}
+                  data-test-subj={dataTestSubj}
                   iconType={icon}
                   size="xs"
                   iconSize="s"
@@ -212,7 +213,12 @@ export const DataGridCellActions = ({
           )}
         </div>
       ) : (
-        <span aria-hidden={true} css={styles.trigger} onClick={onTriggerClick}>
+        <span
+          aria-hidden={true}
+          css={styles.trigger}
+          onClick={onTriggerClick}
+          data-test-subj="discoverDataGridCellActionsTrigger"
+        >
           <EuiIcon type="ellipsis" size="s" aria-hidden={true} />
         </span>
       )}

@@ -8,6 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import type { Region } from './constants';
 import { API_PREFIX, DEFAULT_REGION, REGIONS } from './constants';
 
@@ -76,7 +77,7 @@ export const withoutLinks = (item: JsonObject): JsonObject =>
   );
 
 export const objectOrEmpty = (value: unknown): JsonObject =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {};
+  isRecord(value) ? (value as JsonObject) : {};
 
 export const numberOrNull = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;

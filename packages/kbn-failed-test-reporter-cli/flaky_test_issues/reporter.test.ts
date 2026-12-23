@@ -1391,7 +1391,7 @@ describe('reportFlakySuiteIssues', () => {
 describe('issueLabels', () => {
   // As recorded on a release branch, where the file belonged to another team
   const report = flakyReport([
-    flakyTest({ owners: ['elastic/kibana-presentation', 'elastic/nobody'] }),
+    flakyTest({ owners: ['elastic/kibana-data-discovery', 'elastic/nobody'] }),
   ]);
   const [suite] = groupIntoSuites(report.flaky);
 
@@ -1403,7 +1403,7 @@ describe('issueLabels', () => {
   });
 
   it('falls back to the recorded owners for a file without an owner in this checkout', () => {
-    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Presentation']);
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:DataDiscovery']);
   });
 
   it('falls back to the recorded owners when the path cannot be resolved', () => {
@@ -1411,7 +1411,7 @@ describe('issueLabels', () => {
       throw new Error('Path ../outside.ts is not part of this repository.');
     });
 
-    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Presentation']);
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:DataDiscovery']);
   });
 
   it('adds no team label outside the Kibana repository', () => {

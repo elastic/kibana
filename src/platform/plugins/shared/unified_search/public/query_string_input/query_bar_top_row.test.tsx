@@ -1537,6 +1537,29 @@ describe('QueryBarTopRowTopRow', () => {
       );
       expect(hoverPickerTooltipText()).toContain('12:05:00.000');
     });
+
+    it('resolves the displayed bounds against the search session "now" while showing cached results', async () => {
+      const data = dataPluginMock.createStartContract();
+      jest.mocked(data.nowProvider.get).mockReturnValue(new Date('2026-06-04T11:42:00.000Z'));
+      render(
+        wrapQueryBarTopRowInContext(
+          {
+            isDirty: false,
+            timeHistory: mockTimeHistory,
+            showDatePicker: true,
+            dateRangeFrom: 'now-15m',
+            dateRangeTo: 'now',
+            cachedResultsLoadedAt: '2026-06-04T11:42:00.000Z',
+          },
+          { servicesOverride: { data } }
+        )
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('dateRangePickerControlButton')).toBeEnabled();
+      });
+
+      expect(hoverPickerTooltipText()).toContain('11:27:00.000 → Jun 4, 2026, 11:42:00.000');
+    });
   });
 
   describe('legacy date picker props', () => {

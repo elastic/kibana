@@ -9,6 +9,7 @@ import React from 'react';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { createFlyoutGroupedAttachmentsRegistry } from '@kbn/agentic-investigations-common';
 import { registerEscalationConversationEventUiDefinitions } from './escalations/conversation_events';
+import { createOpenInChat } from './hooks/use_open_in_chat';
 import { registerInvestigationConversationEventUiDefinitions } from './investigations/conversation_events';
 import { registerImpactAttachmentTypes } from './impact/attachments';
 import type { AlertSubjectSnapshot } from '../common/subjects/subject';
@@ -101,7 +102,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       if (this.escalationsEnabled) {
         registerEscalationConversationEventUiDefinitions({
           conversationEvents: agentBuilder.conversationEvents,
-          application: core.application,
+          openInChat: createOpenInChat({ application: core.application, agentBuilder }),
         });
       }
       registerSubjectAttachmentTypes(agentBuilder, {

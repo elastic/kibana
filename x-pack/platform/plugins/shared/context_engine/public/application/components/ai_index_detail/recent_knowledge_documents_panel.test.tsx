@@ -83,7 +83,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
       size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
       status: ['active'],
       sort: 'updated',
-      excludeTypes: ['memory.relationship'],
+      excludeTypes: ['relationship'],
     });
   });
 

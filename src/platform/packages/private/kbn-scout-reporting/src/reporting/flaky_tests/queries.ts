@@ -934,7 +934,7 @@ export const fetchTargetStats = async (
 const ERROR_HEAD_LINES = 3;
 const ERROR_HEAD_CHARACTERS = 300;
 /** The representative message is bounded; the longest seen so far was 24k characters. */
-const ERROR_MESSAGE_CHARACTERS = 12_000;
+export const ERROR_MESSAGE_CHARACTERS = 12_000;
 
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 /** Stops at a space or a line break, so a URL ending one line cannot swallow the next. */
@@ -945,7 +945,7 @@ const URL_PATTERN = 'https?://[^ \\n]+';
  * numbers replaced by placeholders so that messages differing only in an id or a count group
  * together.
  */
-const errorHeadExpression = (): string => {
+export const errorHeadExpression = (): string => {
   const lines = Array.from({ length: ERROR_HEAD_LINES }, (_, index) =>
     index === 0 ? 'MV_FIRST(lines)' : `COALESCE(MV_SLICE(lines, ${index}, ${index}), "")`
   ).join(', "\\n", ');

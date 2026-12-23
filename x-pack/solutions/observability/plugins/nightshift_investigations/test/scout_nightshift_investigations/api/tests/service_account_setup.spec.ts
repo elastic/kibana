@@ -173,8 +173,8 @@ apiTest.describe(
       }
     );
 
-    // A space other than the default one is refused before anything is installed in it: Nightshift
-    // binds deployment-wide identities, so it runs in the default space only.
+    // Without `nightshift.multiSpace.enabled`, a space other than the default one is refused before
+    // anything is installed in it. `multi_space.spec.ts` covers the flag being on.
     apiTest(
       'refuses investigations outside the default space',
       async ({ apiClient, samlAuth, kbnClient }) => {

@@ -236,6 +236,9 @@ describe('Policy Advanced Settings section', () => {
     const updatedPolicyFromLastChange = () =>
       (formProps.onChange as jest.Mock).mock.calls.at(-1)[0].updatedPolicy;
 
+    const getInputValue = (key: string) =>
+      within(renderResult.container).getByTestId<HTMLInputElement>(key).value;
+
     const rerenderWithPolicy = (policy: AdvancedSectionProps['policy']) => {
       formProps.policy = policy;
       renderResult.rerender(<AdvancedSection {...formProps} />);
@@ -285,6 +288,33 @@ describe('Policy Advanced Settings section', () => {
       expect(policy.linux.advanced).toEqual(policyBeforeEdit.linux.advanced);
       expect(policy.mac.advanced).toEqual(policyBeforeEdit.mac.advanced);
       expect(policy.windows.advanced).toBeUndefined();
+    });
+
+    it('keeps the input controlled when a cleared field leaves its parent object in place', async () => {
+      const key = 'linux.advanced.agent.connection_delay';
+      set(formProps.policy, key, '66');
+      // A sibling keeps `linux.advanced.agent` alive once `connection_delay` is deleted
+      set(formProps.policy, 'linux.advanced.agent.sibling_key', 'keep');
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        await render(true);
+        expect(getInputValue(key)).toBe('66');
+
+        await userEvent.clear(renderResult.getByTestId(key));
+        const policy = updatedPolicyFromLastChange();
+        rerenderWithPolicy(policy);
+
+        expect(policy.linux.advanced.agent).toEqual({ sibling_key: 'keep' });
+        expect(getInputValue(key)).toBe('');
+        expect(
+          consoleErrorSpy.mock.calls.filter(([message]) =>
+            String(message).includes('changing a controlled input to be uncontrolled')
+          )
+        ).toEqual([]);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
     });
   });
 

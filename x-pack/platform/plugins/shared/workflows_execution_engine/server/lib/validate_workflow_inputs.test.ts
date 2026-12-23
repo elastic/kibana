@@ -404,7 +404,7 @@ describe('validateWorkflowInputs', () => {
     });
 
     it.each([
-      'page',
+      'form',
       'workflow-step',
       'scheduled',
       'alert',

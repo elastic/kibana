@@ -7,35 +7,36 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { i18n } from '@kbn/i18n';
-import type { DocumentationGroup } from '../types';
+import type { LanguageDocumentationSections } from '../types';
 
-export const getESQLDocsSections = async () => {
-  const groups: DocumentationGroup[] = [];
+/** Loads the ES|QL documentation sections in their own chunk. */
+export const getESQLDocsSections = async (): Promise<LanguageDocumentationSections> => {
   const {
     sourceCommands,
     processingCommands,
     initialSection,
     scalarFunctions,
     aggregationFunctions,
+    timeseriesAggregationFunctions,
     groupingFunctions,
     operators,
   } = await import('./esql_documentation_sections');
-  groups.push({
-    label: i18n.translate('languageDocumentation.esqlSections.initialSectionLabel', {
-      defaultMessage: 'ES|QL',
-    }),
-    items: [],
-  });
-  groups.push(
-    sourceCommands,
-    processingCommands,
-    scalarFunctions,
-    aggregationFunctions,
-    groupingFunctions,
-    operators
-  );
   return {
-    groups,
+    groups: [
+      {
+        label: i18n.translate('languageDocumentation.esqlSections.initialSectionLabel', {
+          defaultMessage: 'ES|QL',
+        }),
+        items: [],
+      },
+      sourceCommands,
+      processingCommands,
+      scalarFunctions,
+      aggregationFunctions,
+      timeseriesAggregationFunctions,
+      groupingFunctions,
+      operators,
+    ],
     initialSection,
   };
 };

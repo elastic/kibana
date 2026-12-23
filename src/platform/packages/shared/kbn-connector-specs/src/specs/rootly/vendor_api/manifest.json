@@ -226,6 +226,7 @@
         "source": "v1"
       }
     ],
+    "sendAlertEvent": [],
     "triageIncident": [
       {
         "method": "put",
@@ -248,5 +249,26 @@
       "format": "openapi",
       "url": "https://rootly-heroku.s3.amazonaws.com/swagger/v1/swagger.json"
     }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/webhooks/incoming/kibana_webhooks",
+        "reason": "Rootly's Kibana alert source, served at https://webhooks.rootly.com/webhooks/incoming/kibana_webhooks and documented at https://docs.rootly.com/integrations/kibana; the Rootly REST API spec does not describe webhook endpoints. Under the alert source auth type the test sends an empty body, which Rootly rejects with 400 without creating an alert"
+      }
+    ],
+    "sendAlertEvent": [
+      {
+        "method": "post",
+        "path": "/webhooks/incoming/kibana_webhooks",
+        "reason": "Rootly's Kibana alert source, served at https://webhooks.rootly.com/webhooks/incoming/kibana_webhooks and documented at https://docs.rootly.com/integrations/kibana; the Rootly REST API spec does not describe webhook endpoints"
+      },
+      {
+        "method": "post",
+        "path": "/webhooks/incoming/kibana_webhooks/notify/{type}/{id}",
+        "reason": "Rootly's Kibana alert source, served at https://webhooks.rootly.com/webhooks/incoming/kibana_webhooks and documented at https://docs.rootly.com/integrations/kibana; the Rootly REST API spec does not describe webhook endpoints; the notify path pages the named resource"
+      }
+    ]
   }
 }

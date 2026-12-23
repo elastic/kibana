@@ -19,8 +19,8 @@ import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-c
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import {
-  getPageTriggerId,
-  isPageTrigger,
+  getFormTriggerId,
+  isFormTrigger,
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
 } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
@@ -40,10 +40,10 @@ import {
 import { useDisableWorkflowsConfirmation } from '../../../features/linked_rules/model/use_disable_workflows_confirmation';
 import { useSaveYamlWithConfirmation } from '../../../features/linked_rules/model/use_save_yaml_with_confirmation';
 import {
-  getPageShareStatusView,
-  useWorkflowPage,
-  WorkflowPageShareModal,
-} from '../../../features/share_page';
+  getFormShareStatusView,
+  useWorkflowForm,
+  WorkflowFormShareModal,
+} from '../../../features/share_form';
 import { useWorkflowDependentsContext } from '../../../features/workflow_dependents/model/workflow_dependents_context';
 import {
   getCalledWorkflowsBadge,
@@ -138,7 +138,7 @@ export const WorkflowDetailHeader = React.memo(
     const back = useWorkflowDetailHeaderBack();
     const styles = useMemoCss(componentStyles);
     const [isAccessOpen, setIsAccessOpen] = useState(false);
-    const [isPageShareOpen, setIsPageShareOpen] = useState(false);
+    const [isFormShareOpen, setIsFormShareOpen] = useState(false);
     const {
       canCreateWorkflow,
       canUpdateWorkflow: hasUpdatePrivilege,
@@ -155,8 +155,8 @@ export const WorkflowDetailHeader = React.memo(
     const editorDefinition = useSelector(selectEditorWorkflowDefinition);
     const canUpdateWorkflow = hasUpdatePrivilege && workflow?.permissions?.edit !== false;
     const canManageAccess = hasUpdatePrivilege && workflow?.permissions?.manage === true;
-    // The page API checks this workflow's ACL, like Run and Test do.
-    const canSharePage = canExecuteWorkflow && workflow?.permissions?.execute !== false;
+    // The form API checks this workflow's ACL, like Run and Test do.
+    const canShareForm = canExecuteWorkflow && workflow?.permissions?.execute !== false;
     const isManagedWorkflow = workflow?.managed === true;
     const isEditorReadOnly = useWorkflowEditorReadOnly();
     const isVisualEditorEnabled = useWorkflowsExperimentalUiSetting(
@@ -347,38 +347,38 @@ export const WorkflowDetailHeader = React.memo(
       };
     }, [showHistoryButton, openHistoryModal]);
 
-    // The page serves the saved definition, so the button follows the saved page trigger.
-    const savedPageTrigger = useMemo(
+    // The form serves the saved definition, so the button follows the saved form trigger.
+    const savedFormTrigger = useMemo(
       () =>
-        triggerSchemas.getTriggerSchemaOptions().includePageTrigger
-          ? workflow?.definition?.triggers?.find(isPageTrigger)
+        triggerSchemas.getTriggerSchemaOptions().includeFormTrigger
+          ? workflow?.definition?.triggers?.find(isFormTrigger)
           : undefined,
       [workflow?.definition?.triggers]
     );
-    const pageId = savedPageTrigger ? getPageTriggerId(savedPageTrigger) : undefined;
-    const { data: sharedPage } = useWorkflowPage(workflowId, pageId, { enabled: canSharePage });
-    const pageShareStatus = useMemo(
-      () => (sharedPage ? getPageShareStatusView(sharedPage, 'header') : undefined),
-      [sharedPage]
+    const formId = savedFormTrigger ? getFormTriggerId(savedFormTrigger) : undefined;
+    const { data: sharedForm } = useWorkflowForm(workflowId, formId, { enabled: canShareForm });
+    const formShareStatus = useMemo(
+      () => (sharedForm ? getFormShareStatusView(sharedForm, 'header') : undefined),
+      [sharedForm]
     );
 
-    const sharePageItem = useMemo<AppMenuItemType | undefined>(() => {
-      if (!workflowId || !savedPageTrigger || !canSharePage || isViewingExecution) {
+    const shareFormItem = useMemo<AppMenuItemType | undefined>(() => {
+      if (!workflowId || !savedFormTrigger || !canShareForm || isViewingExecution) {
         return undefined;
       }
       return {
-        id: 'sharePage',
-        // Before History: for a workflow with a page, sharing it is the main thing to do here.
+        id: 'shareForm',
+        // Before History: for a workflow with a form, sharing it is the main thing to do here.
         order: 1,
-        label: i18n.translate('workflows.workflowDetailHeader.sharePageButton', {
-          defaultMessage: 'Share page',
+        label: i18n.translate('workflows.workflowDetailHeader.shareFormButton', {
+          defaultMessage: 'Share form',
         }),
         iconType: 'link',
-        tooltipContent: pageShareStatus?.tooltip,
-        run: () => setIsPageShareOpen(true),
-        testId: 'workflowDetailSharePageButton',
+        tooltipContent: formShareStatus?.tooltip,
+        run: () => setIsFormShareOpen(true),
+        testId: 'workflowDetailShareFormButton',
       };
-    }, [workflowId, savedPageTrigger, canSharePage, isViewingExecution, pageShareStatus]);
+    }, [workflowId, savedFormTrigger, canShareForm, isViewingExecution, formShareStatus]);
 
     const enabledSwitchConfig = useMemo<NonNullable<AppMenuConfig['switch']> | undefined>(() => {
       if (!workflowId) {
@@ -438,17 +438,17 @@ export const WorkflowDetailHeader = React.memo(
         ),
       });
 
-      if (pageShareStatus) {
+      if (formShareStatus) {
         result.push({
-          label: pageShareStatus.label,
-          color: pageShareStatus.color,
-          tooltip: pageShareStatus.tooltip,
-          onClick: () => setIsPageShareOpen(true),
-          onClickAriaLabel: i18n.translate('workflows.workflowDetailHeader.sharePageStatusBadge', {
-            defaultMessage: 'Share page, {status}',
-            values: { status: pageShareStatus.label },
+          label: formShareStatus.label,
+          color: formShareStatus.color,
+          tooltip: formShareStatus.tooltip,
+          onClick: () => setIsFormShareOpen(true),
+          onClickAriaLabel: i18n.translate('workflows.workflowDetailHeader.shareFormStatusBadge', {
+            defaultMessage: 'Share form, {status}',
+            values: { status: formShareStatus.label },
           }),
-          'data-test-subj': 'workflowDetailPageStatusBadge',
+          'data-test-subj': 'workflowDetailFormStatusBadge',
         });
       }
 
@@ -509,7 +509,7 @@ export const WorkflowDetailHeader = React.memo(
 
       return result;
     }, [
-      pageShareStatus,
+      formShareStatus,
       settingsAriaLabel,
       openSettings,
       isManagedWorkflow,
@@ -532,8 +532,8 @@ export const WorkflowDetailHeader = React.memo(
       if (historyItem) {
         items.push(historyItem);
       }
-      if (sharePageItem) {
-        items.push(sharePageItem);
+      if (shareFormItem) {
+        items.push(shareFormItem);
       }
       if (addConnectorsMenuItem) {
         items.push(addConnectorsMenuItem);
@@ -567,7 +567,7 @@ export const WorkflowDetailHeader = React.memo(
       workflowId,
       historyItem,
       executionsToggleItem,
-      sharePageItem,
+      shareFormItem,
       addConnectorsMenuItem,
       enabledSwitchConfig,
       handleSaveWorkflow,
@@ -623,12 +623,12 @@ export const WorkflowDetailHeader = React.memo(
         {isAccessOpen && workflow && (
           <WorkflowAccessControlModal workflow={workflow} onClose={() => setIsAccessOpen(false)} />
         )}
-        {isPageShareOpen && workflowId && savedPageTrigger && (
-          <WorkflowPageShareModal
+        {isFormShareOpen && workflowId && savedFormTrigger && (
+          <WorkflowFormShareModal
             workflowId={workflowId}
-            pageId={getPageTriggerId(savedPageTrigger)}
+            formId={getFormTriggerId(savedFormTrigger)}
             serviceAccountId={workflow?.definition?.settings?.run_as}
-            onClose={() => setIsPageShareOpen(false)}
+            onClose={() => setIsFormShareOpen(false)}
           />
         )}
         {disableConfirmModal}

@@ -31,11 +31,13 @@ const toDataGridCellAction = ({
   id,
   label,
   icon,
+  dataTestSubj,
   onExecute,
 }: TableGridCellAction): DataGridCellAction => ({
   id,
   label,
   icon: cellActionIcons[icon],
+  'data-test-subj': dataTestSubj,
   onExecute,
 });
 

@@ -651,6 +651,33 @@ export class WorkflowTaskManager {
     );
   }
 
+  /** Check the initial runner by id. A scope search can be stale and includes the resume task itself. */
+  async hasActiveInitialRunner(execution: EsWorkflowExecution): Promise<boolean> {
+    if (execution.context?.inlineExecution) return true;
+
+    const isActive = async (id: string, recurring = false): Promise<boolean> => {
+      try {
+        const task = await this.taskManager.get(id);
+        if (task.status === TaskStatus.Idle) return !recurring;
+        if (task.status !== TaskStatus.Running && task.status !== TaskStatus.Claiming) return false;
+        return (
+          !recurring || !execution.taskRunAt || task.runAt.toISOString() === execution.taskRunAt
+        );
+      } catch (error) {
+        // A failed lookup cannot establish that the runner has gone away.
+        return !SavedObjectsErrorHelpers.isNotFoundError(error);
+      }
+    };
+
+    const runId = getWorkflowRunTaskId(execution.id, execution.triggeredBy);
+    if (await isActive(runId)) return true;
+    // Scheduled runs may run in the recurring task or as a separate run after queue promotion.
+    return (
+      execution.triggeredBy === 'scheduled' &&
+      isActive(`workflow:${execution.workflowId}:scheduled`, true)
+    );
+  }
+
   /** True when a task for this execution is running or claiming, so its loop can still finalize. */
   async hasActiveExecutionTask(workflowExecutionId: string): Promise<boolean> {
     const { docs } = await this.taskManager.fetch({
