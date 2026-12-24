@@ -25,7 +25,7 @@ export const breakdownMetricAPIAttributes = {
       color: {
         type: 'dynamic',
         range: 'absolute',
-        steps: [{ lt: 0, color: 'red' }],
+        steps: [{ lte: 0, color: 'red' }],
       },
     },
     {
@@ -54,7 +54,7 @@ export const complexMetricAPIAttributes = {
       color: {
         type: 'dynamic',
         range: 'absolute',
-        steps: [{ lt: 0, color: 'red' }],
+        steps: [{ lte: 0, color: 'red' }],
       },
       background_chart: {
         type: 'bar',
@@ -120,7 +120,7 @@ export const complexESQLMetricAPIAttributes = {
       color: {
         type: 'dynamic',
         range: 'absolute',
-        steps: [{ lt: 0, color: 'red' }],
+        steps: [{ lte: 0, color: 'red' }],
       },
       background_chart: {
         type: 'bar',
@@ -160,7 +160,7 @@ export const metricAPIWithTermsRankedBySecondary = {
       color: {
         type: 'dynamic',
         range: 'absolute',
-        steps: [{ lt: 0, color: 'red' }],
+        steps: [{ lte: 0, color: 'red' }],
       },
     },
     {

@@ -15,7 +15,11 @@ import {
   isTerminalStatus,
 } from '@kbn/workflows';
 
-import { getConcurrencyGroupLock, withConcurrencyGroupLock } from './concurrency_group_lock';
+import {
+  getConcurrencyGroupLock,
+  getConcurrencyGroupWriteRefresh,
+  withConcurrencyGroupLock,
+} from './concurrency_group_lock';
 import { skipQueuedRunPastTtl } from './handle_queued_workflow_run_at_task_start';
 import { isQueuedRunOverdue } from './queue_concurrency_utils';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -202,6 +206,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       (await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
         spaceId,
+        refresh: getConcurrencyGroupWriteRefresh(spaceId, concurrencyGroupKey),
       }));
 
     if (!promoted) {
@@ -305,7 +310,7 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
   failureLogLabel,
 }: {
   workflowExecution: Partial<
-    Pick<EsWorkflowExecution, 'spaceId' | 'concurrencyGroupKey' | 'workflowDefinition'>
+    Pick<EsWorkflowExecution, 'spaceId' | 'status' | 'concurrencyGroupKey' | 'workflowDefinition'>
   >;
   workflowExecutionRepository: WorkflowExecutionRepository;
   workflowTaskManager: WorkflowTaskManager;
@@ -314,6 +319,8 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
 }): Promise<void> {
   const concurrencySettings = workflowExecution.workflowDefinition?.settings?.concurrency;
   if (
+    // A run that a quota already skipped does not join the group.
+    workflowExecution.status === ExecutionStatus.SKIPPED ||
     concurrencySettings?.strategy !== 'queue' ||
     !workflowExecution.concurrencyGroupKey ||
     !workflowExecution.spaceId

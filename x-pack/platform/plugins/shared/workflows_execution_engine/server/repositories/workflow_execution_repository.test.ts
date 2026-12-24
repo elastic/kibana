@@ -40,6 +40,65 @@ describe('WorkflowExecutionRepository', () => {
     );
   });
 
+  describe('countQuotaUsage', () => {
+    const bucket = {
+      spaceId: 'space',
+      workflowId: 'report',
+      workflowUid: 'current',
+      key: 'manual',
+      start: '2026-12-17T00:00:00.000Z',
+      resetsAt: '2026-12-18T00:00:00.000Z',
+    };
+
+    it('counts non-skipped runs in each half-open window in request order', async () => {
+      workflowExecutionsDataClient.search.mockResolvedValue(
+        asSearchResponse({
+          aggregations: { usage: { buckets: [{ doc_count: 0 }, { doc_count: 4 }] } },
+        })
+      );
+      await expect(
+        repository.countQuotaUsage([bucket, { ...bucket, key: 'alerts', excludeIds: ['local'] }])
+      ).resolves.toEqual([0, 4]);
+      expect(workflowExecutionsDataClient.search).toHaveBeenCalledTimes(1);
+      const filter = (key: string) => [
+        { term: { spaceId: 'space' } },
+        { term: { workflowId: 'report' } },
+        { term: { workflowUid: 'current' } },
+        { term: { quotaKey: key } },
+        { range: { createdAt: { gte: bucket.start, lt: bucket.resetsAt } } },
+      ];
+      expect(workflowExecutionsDataClient.search.mock.calls[0][0]).toMatchObject({
+        size: 0,
+        query: { bool: { must_not: [{ term: { status: ExecutionStatus.SKIPPED } }] } },
+      });
+      expect(workflowExecutionsDataClient.search.mock.calls[0][0].aggs).toEqual({
+        usage: {
+          filters: {
+            filters: [
+              { bool: { filter: filter('manual') } },
+              { bool: { filter: filter('alerts'), must_not: [{ terms: { id: ['local'] } }] } },
+            ],
+          },
+        },
+      });
+    });
+
+    it.each([{ timed_out: true }, { _shards: { failed: 1 } }, { aggregations: {} }])(
+      'rejects a partial count: %j',
+      async (partial) => {
+        workflowExecutionsDataClient.search.mockResolvedValue(
+          asSearchResponse({
+            aggregations: { usage: { buckets: [{ doc_count: 0 }] } },
+            ...partial,
+          })
+        );
+        await expect(repository.countQuotaUsage([bucket])).rejects.toThrow(
+          'Incomplete trigger quota'
+        );
+      }
+    );
+  });
+
   describe('discardUnstartedExecution', () => {
     it('removes only the rejected execution in its space', async () => {
       workflowExecutionsDataClient.deleteByQuery.mockResolvedValue({ deleted: 1 } as never);
@@ -1057,6 +1116,20 @@ describe('WorkflowExecutionRepository', () => {
   });
 
   describe('bulkUpdateWorkflowExecutions', () => {
+    it('skips the refresh when the caller does not need one', async () => {
+      workflowExecutionsDataClient.bulk.mockResolvedValue(
+        asBulkResponse({ errors: false, items: [{ id: 'exec-1' }] })
+      );
+
+      await repository.bulkUpdateWorkflowExecutions([{ id: 'exec-1', cancelRequested: true }], {
+        refresh: false,
+      });
+
+      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: false })
+      );
+    });
+
     it('should successfully bulk update multiple workflow executions', async () => {
       workflowExecutionsDataClient.bulk.mockResolvedValue(
         asBulkResponse({
@@ -1537,6 +1610,25 @@ describe('WorkflowExecutionRepository', () => {
       expect(
         bulkItem.updater({ status: ExecutionStatus.RUNNING, spaceId: 'default' } as never)
       ).toBe('noop');
+    });
+
+    it('uses the refresh the caller asks for', async () => {
+      workflowExecutionsDataClient.bulk.mockResolvedValue(
+        asBulkResponse({
+          errors: false,
+          items: [{ id: 'exec-1', index: '.workflows-executions', result: 'updated' }],
+        })
+      );
+
+      await repository.tryCasPromoteQueuedWorkflowExecutionToPending({
+        workflowExecutionId: 'exec-1',
+        spaceId: 'default',
+        refresh: true,
+      });
+
+      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
+      );
     });
 
     it('returns false when the execution is no longer queued (noop)', async () => {

@@ -262,6 +262,10 @@ export async function markExecutionFailedTaskRecovery(
 ): Promise<void> {
   const error = { type, message };
   const finishedAt = new Date().toISOString();
+  // A pending run never started, so it gives its quota back. A replacement run can start right
+  // away, so its quota search must already see this update.
+  const releasesQuota =
+    sourceExecution?.status === ExecutionStatus.PENDING && Boolean(sourceExecution.quotaKey);
   // Concurrency counts slots through search, so a drain or concurrency check that follows must
   // already see that a run in a concurrency group has left its slot.
   const releasesSlot = Boolean(sourceExecution?.concurrencyGroupKey);
@@ -272,8 +276,9 @@ export async function markExecutionFailedTaskRecovery(
       status: ExecutionStatus.FAILED,
       error,
       finishedAt,
+      ...(releasesQuota && { quotaKey: null }),
     },
-    { refresh: options.refresh ?? (releasesSlot ? 'wait_for' : false) }
+    { refresh: options.refresh ?? (releasesQuota || releasesSlot ? 'wait_for' : false) }
   );
 
   await publishFinishedWorkflowExecution(sourceExecution, {
@@ -339,6 +344,13 @@ export async function resolveExhaustedWorkflowRunTask({
       );
     }
   } catch (markFailedErr) {
+    if (markFailedErr instanceof WorkflowExecutionStorageStoppedError) {
+      // Kibana is shutting down. Task recovery on another node marks this execution FAILED.
+      logger.warn(
+        `Could not mark workflow execution ${workflowRunId} as FAILED: execution storage stopped during shutdown. Task recovery will handle it.`
+      );
+      return;
+    }
     logger.error(
       `Failed to mark workflow execution ${workflowRunId} as FAILED after task attempts exhausted: ${
         markFailedErr instanceof Error ? markFailedErr.message : String(markFailedErr)

@@ -12,20 +12,21 @@ const REF_HASH_LENGTH = 6;
 
 /**
  * The ref of the `index`th thing (1-based) a read returned. An evidence item's summary with no
- * `field` argument numbers within the item (`E1#2`, given `evidenceId`); every other read numbers within a set derived from
+ * `field` argument numbers within the item and says what it numbers (`E1-pattern#2`), so a pattern
+ * and an example never share a ref. Every other read numbers within a set derived from
  * the query text that ran (`logs-1a2b3c#2`), so the same read always gives the same refs and no
  * counter is kept.
  */
 export const createEvidenceRowReference = ({
-  evidenceId,
+  evidence,
   query,
   index,
 }: {
-  evidenceId?: string;
+  evidence?: { id: string; kind: 'pattern' | 'example' };
   query: string;
   index: number;
 }): string => {
-  if (evidenceId !== undefined) return `${evidenceId}#${index}`;
+  if (evidence !== undefined) return `${evidence.id}-${evidence.kind}#${index}`;
   const hash = createHash('sha256').update(query).digest('hex').slice(0, REF_HASH_LENGTH);
   return `${LOGS_REF_SET_PREFIX}${hash}#${index}`;
 };

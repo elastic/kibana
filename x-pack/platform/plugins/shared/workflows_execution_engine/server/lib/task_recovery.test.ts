@@ -148,6 +148,27 @@ describe('markExecutionFailedTaskRecovery', () => {
     expect(workflowExecutionsDataClient.bulk).toHaveBeenCalled();
     expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { status: ExecutionStatus.PENDING, releases: true },
+    { status: ExecutionStatus.RUNNING, releases: false },
+  ])('frees the quota only if the run never started ($status)', async ({ status, releases }) => {
+    const { workflowExecutionsDataClient, repository, stepExecutionRepository } =
+      createRecoveryTestHarness();
+
+    await markExecutionFailedTaskRecovery(
+      repository,
+      stepExecutionRepository,
+      'exec-1',
+      { message: taskRecoveryMessages.scheduledStale },
+      {},
+      { id: 'exec-1', status, quotaKey: 'scheduled' }
+    );
+
+    const [{ items, refresh }] = workflowExecutionsDataClient.bulk.mock.calls[0];
+    expect(items[0]?.document?.quotaKey).toBe(releases ? null : undefined);
+    expect(refresh).toBe(releases ? 'wait_for' : false);
+  });
 });
 
 describe('shouldFailOnWorkflowRunRetry', () => {
@@ -740,6 +761,32 @@ describe('resolveExhaustedWorkflowRunTask', () => {
       expect.stringContaining('Failed to mark workflow execution run-1 as FAILED')
     );
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Internal Server Error'));
+  });
+
+  it('logs a warning, not an error, when execution storage stopped on the last attempt', async () => {
+    jest.mocked(logger.error).mockClear();
+    jest.mocked(logger.warn).mockClear();
+    workflowExecutionsDataClient.getByIds.mockRejectedValueOnce(
+      new WorkflowExecutionStorageStoppedError()
+    );
+
+    await resolveExhaustedWorkflowRunTask({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+      taskAttempts: 3,
+      maxAttempts: 3,
+      error: new WorkflowExecutionStorageStoppedError(),
+      logger,
+    });
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Could not mark workflow execution run-1 as FAILED: execution storage stopped during shutdown'
+      )
+    );
   });
 
   it('logs error when marking FAILED throws on last attempt', async () => {

@@ -17,6 +17,7 @@ import type {
   WorkflowExecutionSourceProjectionField,
 } from './data_access_layer';
 import { getBulkUpdaterWriteResult } from './data_access_layer/lib/bulk/bulk_updater_write_result';
+import { searchCompleted } from './data_access_layer/lib/read_completeness';
 import {
   getResumeContextRevert,
   getResumeInputTake,
@@ -41,6 +42,66 @@ const isCreateConflict = (error: { type?: string } | undefined): boolean =>
 
 export class WorkflowExecutionRepository {
   constructor(private workflowExecutionsDataClient: WorkflowExecutionsDataClient) {}
+
+  /** Count admissions in request order, including empty buckets, in one search. */
+  public async countQuotaUsage(
+    buckets: ReadonlyArray<{
+      spaceId: string;
+      workflowId: string;
+      workflowUid?: string;
+      key: string;
+      start: string;
+      resetsAt: string;
+      excludeIds?: readonly string[];
+    }>
+  ): Promise<number[]> {
+    if (!buckets.length) {
+      return [];
+    }
+    const windowStarts = buckets.map(({ start }) => start).sort();
+    const windowResets = buckets.map(({ resetsAt }) => resetsAt).sort();
+    const filters = buckets.map(
+      ({ spaceId, workflowId, workflowUid, key, start, resetsAt, excludeIds }) => ({
+        bool: {
+          filter: [
+            { term: { spaceId } },
+            { term: { workflowId } },
+            ...(workflowUid ? [{ term: { workflowUid } }] : []),
+            { term: { quotaKey: key } },
+            { range: { createdAt: { gte: start, lt: resetsAt } } },
+          ],
+          ...(excludeIds?.length && { must_not: [{ terms: { id: [...excludeIds] } }] }),
+        },
+      })
+    );
+    const response = await this.workflowExecutionsDataClient.search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            { terms: { spaceId: [...new Set(buckets.map(({ spaceId }) => spaceId))] } },
+            { terms: { workflowId: [...new Set(buckets.map(({ workflowId }) => workflowId))] } },
+            { range: { createdAt: { gte: windowStarts[0], lt: windowResets.at(-1) } } },
+            { exists: { field: 'quotaKey' } },
+          ],
+          must_not: [{ term: { status: ExecutionStatus.SKIPPED } }],
+        },
+      },
+      aggs: { usage: { filters: { filters } } },
+    });
+    const usage = response.aggregations?.usage;
+    if (
+      !searchCompleted(response) ||
+      !usage ||
+      !('buckets' in usage) ||
+      !Array.isArray(usage.buckets) ||
+      usage.buckets.length !== buckets.length
+    ) {
+      throw new Error('Incomplete trigger quota usage search');
+    }
+    return usage.buckets.map(({ doc_count }) => doc_count);
+  }
 
   /**
    * Retrieves a workflow execution by its ID from Elasticsearch.
@@ -361,11 +422,13 @@ export class WorkflowExecutionRepository {
    * This is more efficient than individual updates, especially when cancelling multiple executions.
    *
    * @param updates - Array of partial workflow execution objects. Each must include the `id` property.
+   * @param options.refresh - Defaults to `true`, so the updates are searchable when this resolves.
    * @throws {Error} If any execution ID is missing or if the bulk operation has errors.
    * @returns A promise that resolves when all updates are complete.
    */
   public async bulkUpdateWorkflowExecutions(
-    updates: Array<Partial<EsWorkflowExecution>>
+    updates: Array<Partial<EsWorkflowExecution>>,
+    { refresh = true }: { refresh?: boolean } = {}
   ): Promise<void> {
     if (updates.length === 0) {
       return;
@@ -383,7 +446,7 @@ export class WorkflowExecutionRepository {
         document: update as Partial<EsWorkflowExecution> & { id: string },
         retryOnConflict: UPDATE_RETRY_ON_CONFLICT,
       })),
-      refresh: true,
+      refresh,
     });
     if (response.errors) {
       const errorCount = response.items.filter((item) => item.error).length;
@@ -638,9 +701,10 @@ export class WorkflowExecutionRepository {
   public async tryCasPromoteQueuedWorkflowExecutionToPending(params: {
     workflowExecutionId: string;
     spaceId: string;
+    refresh?: true | 'wait_for';
   }): Promise<boolean> {
     const { items } = await this.workflowExecutionsDataClient.bulk({
-      refresh: 'wait_for',
+      refresh: params.refresh ?? 'wait_for',
       items: [
         {
           operation: 'update',

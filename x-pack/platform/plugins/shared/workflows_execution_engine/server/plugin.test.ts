@@ -816,6 +816,7 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
                 status: ExecutionStatus.PENDING,
                 triggeredBy: 'scheduled',
                 taskRunAt: priorRunAt,
+                quotaKey: 'scheduled',
               },
             },
           ],
@@ -845,6 +846,7 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
               document: expect.objectContaining({
                 id: 'abandoned-pending-id',
                 status: ExecutionStatus.FAILED,
+                quotaKey: null,
                 error: expect.objectContaining({
                   message: expect.stringContaining('later schedule tick superseded'),
                 }),
