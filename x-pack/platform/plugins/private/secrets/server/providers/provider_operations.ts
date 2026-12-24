@@ -78,12 +78,12 @@ export const parseSecretProviderConfigAndCredentials = ({
  * Asks the secret manager of a provider whether it accepts the credentials of the provider.
  * Throws `SecretProviderRequestError` when it refuses them or cannot be reached.
  */
-export const testSecretProvider = async ({
+export const testSecretProvider = async <T extends SecretProviderType>({
   provider,
   http,
   logger,
 }: {
-  provider: SecretProviderTypedConfigAndCredentials;
+  provider: SecretProviderConfigAndCredentialsOfType<T>;
   /** Used for this test only: the provider adds to it what signs its requests. */
   http: AxiosInstance;
   logger: Logger;

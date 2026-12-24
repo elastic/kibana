@@ -147,8 +147,8 @@ describe('createSecretProvidersClient', () => {
       expect(created.description).toBeUndefined();
     });
 
-    it('gives providers with the same name different ids', async () => {
-      const { client } = setup();
+    it('gives providers with the same name different ids, each with one write', async () => {
+      const { client, state } = setup();
 
       const ids = [
         (await client.create(request())).id,
@@ -157,6 +157,7 @@ describe('createSecretProvidersClient', () => {
       ];
 
       expect(ids).toEqual(['aws-production', 'aws-production-1', 'aws-production-2']);
+      expect(state.creates).toBe(3);
     });
 
     it('gives two providers created at once with the same name different ids', async () => {

@@ -36,7 +36,7 @@ export interface CreateSecretProvidersClientParams {
   readonly profileId: string | null;
 }
 
-// A space holds at most this many providers, so no more ids than that can be taken.
+// A space holds at most this many providers, so no more writes than that can find an id taken.
 const GENERATED_ID_MAX_ATTEMPTS = SECRET_PROVIDERS_MAX_PER_SPACE;
 
 const withoutCredentials = ({ credentials, ...provider }: StoredSecretProvider): SecretProvider =>
@@ -88,8 +88,9 @@ export const createSecretProvidersClient = ({
   };
 
   /**
-   * Stores a provider under the first free id derived from its name. The write is what says
-   * whether an id is free, so two requests at once cannot both take it.
+   * Stores a provider under the first free id derived from its name. The ids the space already
+   * has are skipped without a write. The write is still what says whether an id is free, so two
+   * requests at once cannot both take it, and an id the list left out is found taken.
    */
   const createWithGeneratedId = async ({
     name,
@@ -98,8 +99,8 @@ export const createSecretProvidersClient = ({
     name: string;
     withId: (id: string) => StoredSecretProvider;
   }): Promise<StoredSecretProvider> => {
-    const takenIds = new Set<string>();
-    while (takenIds.size < GENERATED_ID_MAX_ATTEMPTS) {
+    const takenIds = new Set((await storage.list()).map(({ id }) => id));
+    for (let attempt = 0; attempt < GENERATED_ID_MAX_ATTEMPTS; attempt++) {
       const provider = withId(generateSecretProviderId({ name, takenIds }));
       try {
         await storage.create({ provider });
