@@ -6,19 +6,10 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import {
-  OBSERVABILITY_RULE_TYPE_IDS,
-  STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
-} from '@kbn/rule-data-utils';
+import { INVESTIGABLE_RULE_TYPE_IDS } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../hooks/use_kibana';
 
 const RULE_TYPES_PATH = '/api/alerting/rule_types';
-
-// The rule types whose alerts an investigation can read.
-const INVESTIGABLE_RULE_TYPE_IDS: readonly string[] = [
-  ...OBSERVABILITY_RULE_TYPE_IDS,
-  ...STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
-];
 
 export interface RuleTypeActionGroup {
   id: string;

@@ -43,8 +43,6 @@ import {
   ALERT_STATUS,
   ALERT_URL,
   ALERT_UUID,
-  OBSERVABILITY_RULE_TYPE_IDS,
-  STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
 import {
@@ -54,12 +52,8 @@ import {
   type InvestigationAlertSnapshot,
   type AlertSnapshot,
   type V2AlertSnapshot,
+  INVESTIGABLE_RULE_TYPE_IDS,
 } from '../../common';
-
-const INVESTIGABLE_RULE_TYPE_IDS = [
-  ...OBSERVABILITY_RULE_TYPE_IDS,
-  ...STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
-];
 
 export const parseAlertSnapshot = (alert: Record<string, unknown>): AlertSnapshot | undefined => {
   const value = alert[ALERT_EVALUATION_VALUES] ?? alert[ALERT_EVALUATION_VALUE];
@@ -126,7 +120,8 @@ const fetchClassicSnapshots = async (
   alertIds: string[],
   enrich?: EnrichAlertSnapshot
 ): Promise<Map<string, AlertSnapshot>> => {
-  const indices = (await alertsClient.getAuthorizedAlertsIndices(INVESTIGABLE_RULE_TYPE_IDS)) ?? [];
+  const indices =
+    (await alertsClient.getAuthorizedAlertsIndices([...INVESTIGABLE_RULE_TYPE_IDS])) ?? [];
   if (!indices.length) {
     return new Map();
   }

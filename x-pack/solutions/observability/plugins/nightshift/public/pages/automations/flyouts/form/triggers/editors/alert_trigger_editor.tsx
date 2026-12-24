@@ -45,17 +45,25 @@ const ruleTypeLabel = (ruleTypeIds: string[], ruleTypes: RuleTypeOption[]): stri
   return ruleTypes.find(({ id }) => id === ruleTypeIds[0])?.name ?? ruleTypeIds[0];
 };
 
-/** The action groups of the selected rule types, named after their rule type when several are selected. */
+/**
+ * The action groups of the selected rule types. When several are selected, each group is named after
+ * every selected rule type that has it, since the filter matches the group id in all of them.
+ */
 const getActionGroupOptions = (ruleTypeIds: string[], ruleTypes: RuleTypeOption[]) => {
   const selected = ruleTypes.filter(({ id }) => ruleTypeIds.includes(id));
-  const options = new Map<string, string>();
+  const options = new Map<string, { name: string; ruleTypeNames: string[] }>();
   for (const ruleType of selected) {
     for (const group of ruleType.actionGroups) {
-      if (options.has(group.id)) continue;
-      options.set(group.id, selected.length > 1 ? `${group.name} · ${ruleType.name}` : group.name);
+      const option = options.get(group.id) ?? { name: group.name, ruleTypeNames: [] };
+      option.ruleTypeNames.push(ruleType.name);
+      options.set(group.id, option);
     }
   }
-  return [...options].map(([value, label]) => ({ value, label }));
+  return [...options].map(([value, { name, ruleTypeNames }]) => ({
+    value,
+    label:
+      selected.length > 1 ? `${name} · ${i18n.formatList('conjunction', ruleTypeNames)}` : name,
+  }));
 };
 
 const actionGroupLabel = (

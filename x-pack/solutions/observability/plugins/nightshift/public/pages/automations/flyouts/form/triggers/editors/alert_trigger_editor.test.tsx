@@ -25,6 +25,11 @@ jest.mock('../../../../../../data/rules/use_rule_types', () => ({
         actionGroups: [{ id: 'threshold_met', name: 'Threshold met' }],
       },
       {
+        id: 'metrics.alert.threshold',
+        name: 'Metric threshold',
+        actionGroups: [{ id: 'threshold_met', name: 'Threshold met' }],
+      },
+      {
         id: 'slo.rules.burnRate',
         name: 'SLO burn rate',
         actionGroups: [
@@ -73,6 +78,17 @@ describe('AlertTriggerEditor', () => {
     const actionGroup = await screen.findByRole('option', { name: /Critical/ });
     expect(actionGroup).toHaveAttribute('data-ebt-action', 'selectAutomationActionGroup');
     expect(actionGroup).toHaveAttribute('data-ebt-detail', 'slo.burnRate.alert');
+  });
+
+  it('names an action group after every selected rule type that has it', async () => {
+    render(<Editor initial={{ ruleTypeIds: ['apm.error_rate', 'metrics.alert.threshold'] }} />);
+
+    fireEvent.click(screen.getByTestId('automationAlertActionGroups'));
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent(
+      'Threshold met · Error count threshold and Metric threshold'
+    );
   });
 
   it('offers the reason filter for SLO burn rate rules, with a tagged regex switch', async () => {
