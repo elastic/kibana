@@ -21,8 +21,6 @@ import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
 import { UPLOAD_FILE_WIZARD_TITLE } from './translations';
 
-const WIZARD_ID = 'uploadFile';
-
 const UPLOAD_FILE_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
   {
     id: 'elasticsearchHomeUploadFileDocsIngest',
@@ -57,8 +55,6 @@ export const UploadFileWizard = () => {
     INDEX_MANAGEMENT_LOCATOR_ID
   );
 
-  const pageTelemetryPrefix = getTelemetryId(WIZARD_ID);
-
   const steps: WizardStep[] = [
     {
       title: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.addFileTitle', {
@@ -77,9 +73,9 @@ export const UploadFileWizard = () => {
           index={uploadedResults.index}
           mappings={uploadedResults.mappings}
           pipelines={uploadedResults.pipelines}
-          requestFooter={<ApiKeySplitButton telemetryPrefix={pageTelemetryPrefix} />}
+          requestFooter={<ApiKeySplitButton telemetryPrefix={getTelemetryId('uploadFile')} />}
           testSubjPrefix="elasticsearchHomeUploadFileSearch"
-          telemetryPrefix={`${pageTelemetryPrefix}-search`}
+          telemetryPrefix="uploadFile-search"
         />
       ) : (
         <EuiPanel
@@ -103,7 +99,7 @@ export const UploadFileWizard = () => {
 
   return (
     <WizardPage
-      wizardId={WIZARD_ID}
+      wizardId="uploadFile"
       title={UPLOAD_FILE_WIZARD_TITLE}
       intro={
         <EuiText color="subdued" grow={false}>
@@ -128,7 +124,7 @@ export const UploadFileWizard = () => {
                 })
               }
               data-test-subj="elasticsearchHomeUploadFileViewIndexButton"
-              data-telemetry-id={`${pageTelemetryPrefix}-viewIndex`}
+              data-telemetry-id={getTelemetryId('uploadFile-viewIndex')}
             >
               {i18n.translate('xpack.elasticsearchHome.uploadFileWizard.viewIndexButtonLabel', {
                 defaultMessage: 'View index',

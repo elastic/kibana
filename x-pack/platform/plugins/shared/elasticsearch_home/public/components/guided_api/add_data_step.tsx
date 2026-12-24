@@ -19,6 +19,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useTelemetryId } from '../../context';
 import { useHasEisEndpoint } from '../../hooks/use_has_eis_endpoint';
 import { ApiKeySplitButton } from '../api_key_split_button';
 import {
@@ -49,7 +50,6 @@ interface AddDataStepProps {
   isRunning: boolean;
   hasIngested: boolean;
   onRun: () => void;
-  telemetryPrefix: string;
 }
 
 export const AddDataStep = ({
@@ -59,8 +59,8 @@ export const AddDataStep = ({
   isRunning,
   hasIngested,
   onRun,
-  telemetryPrefix,
 }: AddDataStepProps) => {
+  const getTelemetryId = useTelemetryId();
   const { hasEisEndpoint, isLoading } = useHasEisEndpoint();
   const showMlNodeNote = !isLoading && !hasEisEndpoint;
   const mlNodeNote = i18n.translate('xpack.elasticsearchHome.guidedApiWizard.mlNodeNote', {
@@ -115,7 +115,7 @@ export const AddDataStep = ({
         </p>
       </EuiText>
       <EuiSpacer size="m" />
-      <HelpPills telemetryPrefix={telemetryPrefix} />
+      <HelpPills />
       <EuiSpacer size="m" />
       <EuiTabs size="l">
         {methods.map((item) => (
@@ -124,7 +124,7 @@ export const AddDataStep = ({
             isSelected={item.id === method}
             onClick={() => onMethodChange(item.id)}
             data-test-subj={`elasticsearchHomeGuidedApiMethodTab-${item.id}`}
-            data-telemetry-id={`${telemetryPrefix}-method-${item.id}`}
+            data-telemetry-id={getTelemetryId(`guidedApi-method-${item.id}`)}
           >
             {item.label}
           </EuiTab>
@@ -137,7 +137,7 @@ export const AddDataStep = ({
         api={selected.api}
         elasticsearchUrl={elasticsearchUrl}
         testSubjPrefix="elasticsearchHomeGuidedApiAddData"
-        telemetryPrefix={`${telemetryPrefix}-addData`}
+        telemetryPrefix="guidedApi-addData"
         footer={
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
             {method === 'generate' && (
@@ -149,7 +149,7 @@ export const AddDataStep = ({
                   isDisabled={hasIngested}
                   onClick={onRun}
                   data-test-subj="elasticsearchHomeGuidedApiRunButton"
-                  data-telemetry-id={`${telemetryPrefix}-run`}
+                  data-telemetry-id={getTelemetryId('guidedApi-run')}
                 >
                   {hasIngested
                     ? i18n.translate(
@@ -165,7 +165,7 @@ export const AddDataStep = ({
               </EuiFlexItem>
             )}
             <EuiFlexItem grow={false}>
-              <ApiKeySplitButton telemetryPrefix={telemetryPrefix} />
+              <ApiKeySplitButton telemetryPrefix={getTelemetryId('guidedApi')} />
             </EuiFlexItem>
           </EuiFlexGroup>
         }

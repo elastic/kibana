@@ -63,7 +63,7 @@ export const SearchTab = ({
         isSearching={isSearching}
         onSearch={() => runSearch(requestBody, field)}
         testSubjPrefix={testSubjPrefix}
-        telemetryId={telemetryPrefix}
+        telemetryPrefix={telemetryPrefix}
       />
       <EuiSpacer size="m" />
       <EuiPanel hasBorder hasShadow={false} paddingSize="none">

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   EuiAccordion,
   EuiCodeBlock,
@@ -24,11 +24,7 @@ import { INSTALL_COMMANDS } from '../../code_examples/install';
 import { LANGUAGES } from '../../code_examples/languages';
 import type { Language } from '../../code_examples/languages';
 import { useCodeLanguage } from '../../code_language_context';
-import { useHomeServices } from '../../context';
-
-interface InstallClientProps {
-  telemetryPrefix: string;
-}
+import { useHomeServices, useTelemetryId } from '../../context';
 
 const installCommand = (command: string) => (
   <>
@@ -46,8 +42,9 @@ const installCommand = (command: string) => (
 );
 
 // Maven and Gradle need a pinned client version, which would go stale here, so Java links to the docs.
-const JavaInstall = ({ telemetryPrefix }: InstallClientProps) => {
+const JavaInstall = () => {
   const { docLinks } = useHomeServices();
+  const getTelemetryId = useTelemetryId();
 
   return (
     <>
@@ -64,7 +61,7 @@ const JavaInstall = ({ telemetryPrefix }: InstallClientProps) => {
                   target="_blank"
                   external
                   data-test-subj="elasticsearchHomeGuidedApiJavaInstallLink"
-                  data-telemetry-id={`${telemetryPrefix}-javaInstallDocs`}
+                  data-telemetry-id={getTelemetryId('guidedApi-javaInstallDocs')}
                 >
                   {chunks}
                 </EuiLink>
@@ -77,34 +74,33 @@ const JavaInstall = ({ telemetryPrefix }: InstallClientProps) => {
   );
 };
 
-const installContent = (id: Language, telemetryPrefix: string) => {
+const installContent = (id: Language) => {
   if (id === 'java') {
-    return <JavaInstall telemetryPrefix={telemetryPrefix} />;
+    return <JavaInstall />;
   }
   const command = INSTALL_COMMANDS[id];
   return command ? installCommand(command) : undefined;
 };
 
-const getInstallTabs = (telemetryPrefix: string): EuiTabbedContentTab[] =>
-  LANGUAGES.flatMap(({ id, label, icon }) => {
-    const content = installContent(id, telemetryPrefix);
-    return content
-      ? [
-          {
-            id,
-            name: label,
-            prepend: <EuiIcon type={icon} size="m" aria-hidden={true} />,
-            'data-test-subj': `elasticsearchHomeGuidedApiLanguageTab-${id}`,
-            content,
-          },
-        ]
-      : [];
-  });
+const installTabs: EuiTabbedContentTab[] = LANGUAGES.flatMap(({ id, label, icon }) => {
+  const content = installContent(id);
+  return content
+    ? [
+        {
+          id,
+          name: label,
+          prepend: <EuiIcon type={icon} size="m" aria-hidden={true} />,
+          'data-test-subj': `elasticsearchHomeGuidedApiLanguageTab-${id}`,
+          content,
+        },
+      ]
+    : [];
+});
 
-export const InstallClient = ({ telemetryPrefix }: InstallClientProps) => {
+export const InstallClient = () => {
   const { docLinks } = useHomeServices();
+  const getTelemetryId = useTelemetryId();
   const { language, setLanguage } = useCodeLanguage();
-  const installTabs = useMemo(() => getInstallTabs(telemetryPrefix), [telemetryPrefix]);
   // cURL has no install tab, so it falls back to the first one.
   const selectedTab = installTabs.find(({ id }) => id === language) ?? installTabs[0];
 
@@ -137,7 +133,7 @@ export const InstallClient = ({ telemetryPrefix }: InstallClientProps) => {
         href={docLinks.links.clients.guide}
         target="_blank"
         external
-        data-telemetry-id={`${telemetryPrefix}-clientLibraries`}
+        data-telemetry-id={getTelemetryId('guidedApi-clientLibraries')}
       >
         {i18n.translate('xpack.elasticsearchHome.guidedApiWizard.clientLibrariesLinkText', {
           defaultMessage: 'Elasticsearch client libraries',

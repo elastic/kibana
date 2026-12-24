@@ -16,6 +16,7 @@ import {
   EuiSelect,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { useTelemetryId } from '../../context';
 
 const SEARCH_PLACEHOLDER = i18n.translate('xpack.elasticsearchHome.indexSearch.searchPlaceholder', {
   defaultMessage: 'Search your data',
@@ -39,7 +40,7 @@ interface SearchFormProps {
   isSearching: boolean;
   onSearch: () => void;
   testSubjPrefix: string;
-  telemetryId: string;
+  telemetryPrefix: string;
 }
 
 export const SearchForm = ({
@@ -51,8 +52,9 @@ export const SearchForm = ({
   isSearching,
   onSearch,
   testSubjPrefix,
-  telemetryId,
+  telemetryPrefix,
 }: SearchFormProps): JSX.Element => {
+  const getTelemetryId = useTelemetryId();
   const isQueryEmpty = queryText.trim() === '';
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -96,7 +98,7 @@ export const SearchForm = ({
             isLoading={isSearching}
             isDisabled={isQueryEmpty}
             data-test-subj={`${testSubjPrefix}Button`}
-            data-telemetry-id={telemetryId}
+            data-telemetry-id={getTelemetryId(telemetryPrefix)}
           >
             {SEARCH_BUTTON_LABEL}
           </EuiButton>
