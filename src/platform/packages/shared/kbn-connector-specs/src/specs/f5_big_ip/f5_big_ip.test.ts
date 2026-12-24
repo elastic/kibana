@@ -27,6 +27,7 @@ describe('F5 BIG-IP connector', () => {
     const actions = F5BigIp.actions;
     expect(Object.keys(actions).sort()).toEqual([
       'addAsmIpException',
+      'applyAsmPolicy',
       'blockIp',
       'createAddressList',
       'disablePoolMember',
@@ -47,7 +48,13 @@ describe('F5 BIG-IP connector', () => {
         .filter(([, action]) => !action.isTool)
         .map(([name]) => name)
         .sort()
-    ).toEqual(['addAsmIpException', 'createAddressList', 'enablePoolMember', 'unblockIp']);
+    ).toEqual([
+      'addAsmIpException',
+      'applyAsmPolicy',
+      'createAddressList',
+      'enablePoolMember',
+      'unblockIp',
+    ]);
     expect(F5BigIp.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
   });
 

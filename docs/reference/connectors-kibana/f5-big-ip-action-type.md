@@ -9,7 +9,7 @@ applies_to:
 
 # F5 BIG-IP connector [f5-big-ip-action-type]
 
-The F5 BIG-IP connector lets you work with a self-managed (on-premises) BIG-IP device through its iControl REST API. You can read and change Advanced Firewall Manager (AFM) address lists to block and unblock IP addresses, read the rules of AFM firewall policies, read Local Traffic Manager (LTM) pools and pool members, force a member offline or back online, and read and add IP address exceptions to Application Security Manager (ASM) web application firewall (WAF) security policies.
+The F5 BIG-IP connector lets you work with a self-managed (on-premises) BIG-IP device through its iControl REST API. You can read and change Advanced Firewall Manager (AFM) address lists to block and unblock IP addresses, read the rules of AFM firewall policies, read Local Traffic Manager (LTM) pools and pool members, force a member offline or back online, and read and add IP address exceptions to Application Security Manager (ASM) web application firewall (WAF) security policies and apply those policies.
 
 The connector signs in with the username and password of a BIG-IP user account. {{kib}} signs in once and shares that session across all the actions of the connector, so actions don't each open a session on BIG-IP, which limits the active sessions of a user. {{kib}} signs in again after 15 minutes, before the session expires on BIG-IP after 20 minutes. Actions that start at the same time before a session exists can each sign in once.
 
@@ -48,7 +48,7 @@ Use a dedicated BIG-IP user for the connector, with only the role its actions ne
 | Connection test, `getDeviceInfo`, `listAddressLists`, `getAddressList`, `listFirewallRules`, `listPools`, `listPoolMembers`, `getPoolMemberStatus`, `listAsmPolicies`, `listAsmIpExceptions` | Guest |
 | `createAddressList`, `blockIp`, `unblockIp` | Firewall Manager, Resource Administrator, or Administrator |
 | `disablePoolMember`, `enablePoolMember` | Operator, Resource Administrator, or Administrator |
-| `addAsmIpException` | Web Application Security Administrator, Resource Administrator, or Administrator |
+| `addAsmIpException`, `applyAsmPolicy` | Web Application Security Administrator, Resource Administrator, or Administrator |
 
 Every role in the table can also run the read actions. Resource Administrator covers every action of the connector.
 
@@ -95,10 +95,10 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 :   **Not available to agents.** Creates an address list with a `name`, an optional `description`, and `addresses`: 1 to 1,000 IPv4 or IPv6 addresses or CIDRs, which the connector checks before it sends the request. BIG-IP refuses a name that already exists in the partition (409).
 
 `blockIp`
-:   Adds an IPv4 or IPv6 address or CIDR (`ip`) to an existing address list. A CIDR must be `/8` or longer for IPv4 and `/16` or longer for IPv6, so a block such as `0.0.0.0/0` is refused before anything is sent. `unblockIp` and `createAddressList` take any prefix. Returns `name`, `ip`, `alreadyPresent`, `addressCount` (the number of addresses on the list after the change), and a `hint` about the deny rule. When the address is already on the list, the list doesn't change and `alreadyPresent` is `true`. Use `getAddressList` to read the addresses.
+:   Adds an IPv4 or IPv6 address or CIDR (`ip`) to an existing address list. A CIDR must be `/8` or longer for IPv4 and `/16` or longer for IPv6, so a block such as `0.0.0.0/0` is refused before anything is sent. `unblockIp` and `createAddressList` take any prefix. Returns `name`, `ip`, `addressCount` (the number of addresses on the list after the change), and a `hint` about the deny rule. When the address is already on the list, BIG-IP refuses it (409) and the action fails. Use `getAddressList` to read the addresses.
 
 `unblockIp`
-:   **Not available to agents.** Removes an IPv4 or IPv6 address or CIDR (`ip`) from an address list. Returns `name`, `ip`, `removed`, and `addressCount` (the number of addresses left on the list). When the address isn't on the list, the list doesn't change and `removed` is `false`. BIG-IP refuses to remove the last entry of a list, and its message is returned.
+:   **Not available to agents.** Removes an IPv4 or IPv6 address or CIDR (`ip`) from an address list. Returns `name`, `ip`, and `addressCount` (the number of addresses left on the list). When the address isn't on the list, BIG-IP refuses it (404) and the action fails. BIG-IP refuses to remove the last entry of a list, and its message is returned.
 
 `listFirewallRules`
 :   Lists the rules of the AFM firewall policy `policy` with their `action`, `status`, and the `source` and `destination` address lists. Use it to confirm that a block list is referenced by a deny rule.
@@ -131,9 +131,10 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
     * `always`: requests from the address are blocked only when the policy's **IP is blacklisted** violation is set to **Block**. Otherwise they are only flagged.
     * `policy-default` (default): the policy's normal handling.
 
-    The change takes effect after the policy is applied. Set `applyPolicy` to `true` to start the apply task. The task runs on the device, and the action returns its `id` and `status` without waiting. Returns the exception `id`, `ipAddress`, `ipMask`, `blockRequests`, `description`, `applyTask`, and `applyError`. BIG-IP refuses an address that already has an exception in the policy (400).
+    The change takes effect after the policy is applied with `applyAsmPolicy`. Returns the exception `id`, `ipAddress`, `ipMask`, `blockRequests`, and `description`. BIG-IP refuses an address that already has an exception in the policy (400).
 
-    If the exception is added but the apply task can't be started, the action still succeeds: `applyTask` is `null` and `applyError` holds BIG-IP's error. Apply the policy on BIG-IP then, because adding the same address again is refused.
+`applyAsmPolicy`
+:   **Not available to agents.** Applies the WAF policy `policyId` so its pending changes, such as an exception added with `addAsmIpException`, take effect. Starts BIG-IP's apply task, which runs on the device, and returns the task `id` and `status` without waiting.
 
 `listAsmIpExceptions`
 :   Lists the IP address exceptions of the WAF policy `policyId` with `ipAddress`, `ipMask`, and `blockRequests`.
@@ -167,7 +168,6 @@ Block an IPv4 CIDR on an address list (`blockIp`). `ip` also takes an IPv4 addre
 {
   "name": "blocklist",
   "ip": "203.0.113.64/26",
-  "alreadyPresent": false,
   "addressCount": 4,
   "hint": "Traffic is blocked only when a deny rule of an enforced firewall policy references this list; check it with listFirewallRules."
 }
@@ -189,14 +189,14 @@ Force a pool member offline (`disablePoolMember`):
 }
 ```
 
-Find a WAF policy ID by name (`listAsmPolicies`), then exempt an address from blocking and start the apply task (`addAsmIpException`):
+Find a WAF policy ID by name (`listAsmPolicies`), then exempt an address from blocking (`addAsmIpException`) and start the apply task (`applyAsmPolicy`):
 
 ```json
 { "filter": "name eq 'my_policy'" }
 ```
 
 ```json
-{ "policyId": "i8Y24ZdJGLrHvlZZTtTZYQ", "ipAddress": "198.51.100.42", "blockRequests": "never", "applyPolicy": true }
+{ "policyId": "i8Y24ZdJGLrHvlZZTtTZYQ", "ipAddress": "198.51.100.42", "blockRequests": "never" }
 ```
 
 ```json
@@ -205,8 +205,14 @@ Find a WAF policy ID by name (`listAsmPolicies`), then exempt an address from bl
   "ipAddress": "198.51.100.42",
   "ipMask": "255.255.255.255",
   "blockRequests": "never",
-  "description": "",
-  "applyTask": { "id": "KRPuQGvl9s5TWdzw7_H2CA", "status": "NEW" },
-  "applyError": null
+  "description": ""
 }
+```
+
+```json
+{ "policyId": "i8Y24ZdJGLrHvlZZTtTZYQ" }
+```
+
+```json
+{ "id": "KRPuQGvl9s5TWdzw7_H2CA", "status": "NEW" }
 ```

@@ -133,20 +133,21 @@ describe('firewall actions', () => {
     expect(result).toEqual({
       name: 'blocklist',
       ip: '198.51.100.7',
-      alreadyPresent: false,
       addressCount: 2,
       hint: expect.stringContaining('deny rule'),
     });
   });
 
-  it('blockIp reports alreadyPresent when BIG-IP answers 409 for an existing entry', async () => {
+  it('blockIp throws the 409 of an entry that is already on the list, with no extra call', async () => {
     signIn();
-    mockClient.patch.mockRejectedValueOnce(httpError(409, { message: 'already exists' }));
-    mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1') });
-    const result = await run('blockIp', { name: 'blocklist', ip: '192.0.2.1' });
-    expect(mockClient.get).toHaveBeenCalledWith(BLOCKLIST, { ...HEADERS, params: undefined });
-    expect(result).toMatchObject({ ip: '192.0.2.1', alreadyPresent: true, addressCount: 1 });
-    expect(result).not.toHaveProperty('addresses');
+    mockClient.patch.mockRejectedValueOnce(
+      httpError(409, { message: 'The requested IP address list entry already exists.' })
+    );
+    await expect(run('blockIp', { name: 'blocklist', ip: '192.0.2.1' })).rejects.toThrow(
+      'blockIp failed: Request failed with status code 409: The requested IP address list entry already exists.'
+    );
+    expect(mockClient.patch).toHaveBeenCalledTimes(1);
+    expect(mockClient.get).not.toHaveBeenCalled();
   });
 
   it('blockIp fails when the list does not exist', async () => {
@@ -170,22 +171,18 @@ describe('firewall actions', () => {
     expect(result).toEqual({
       name: 'blocklist',
       ip: '198.51.100.7',
-      removed: true,
       addressCount: 1,
     });
   });
 
-  it('unblockIp reports removed false when BIG-IP answers 404 for a missing entry', async () => {
+  it('unblockIp throws the 404 of an entry that is not on the list, with no extra call', async () => {
     signIn();
     mockClient.patch.mockRejectedValueOnce(httpError(404, { message: 'was not found' }));
-    mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1') });
-    const result = await run('unblockIp', { name: 'blocklist', ip: '198.51.100.7' });
-    expect(result).toEqual({
-      name: 'blocklist',
-      ip: '198.51.100.7',
-      removed: false,
-      addressCount: 1,
-    });
+    await expect(run('unblockIp', { name: 'blocklist', ip: '198.51.100.7' })).rejects.toThrow(
+      'unblockIp failed: Request failed with status code 404: was not found'
+    );
+    expect(mockClient.patch).toHaveBeenCalledTimes(1);
+    expect(mockClient.get).not.toHaveBeenCalled();
   });
 
   it('unblockIp surfaces the BIG-IP refusal to empty a list', async () => {

@@ -34,6 +34,7 @@ describe('ASM actions', () => {
         { policyId: POLICY_ID, ipAddress: '198.51.100.9', blockRequests: 'always' },
       ],
       ['listAsmIpExceptions', { policyId: POLICY_ID, top: 1000 }],
+      ['applyAsmPolicy', { policyId: POLICY_ID }],
     ])('%s accepts %j', (name, input) => {
       expect(parses(name, input)).toBe(true);
     });
@@ -49,6 +50,9 @@ describe('ASM actions', () => {
       ],
       ['listAsmIpExceptions', { policyId: 'x'.repeat(65) }],
       ['listAsmPolicies', { filter: 'x'.repeat(501) }],
+      ['addAsmIpException', { policyId: POLICY_ID, ipAddress: '198.51.100.9', applyPolicy: true }],
+      ['applyAsmPolicy', {}],
+      ['applyAsmPolicy', { policyId: '../x' }],
     ])('%s rejects %j', (name, input) => {
       expect(parses(name, input)).toBe(false);
     });
@@ -69,7 +73,7 @@ describe('ASM actions', () => {
     });
   });
 
-  it('addAsmIpException sends only the given fields and does not apply the policy by default', async () => {
+  it('addAsmIpException sends only the given fields in one call', async () => {
     signIn().mockResolvedValueOnce({ data: exception });
     const result = await run('addAsmIpException', {
       policyId: POLICY_ID,
@@ -88,21 +92,16 @@ describe('ASM actions', () => {
       ipMask: '255.255.255.255',
       blockRequests: 'never',
       description: undefined,
-      applyTask: null,
-      applyError: null,
     });
   });
 
-  it('addAsmIpException with applyPolicy starts the apply task and returns it without waiting', async () => {
-    signIn()
-      .mockResolvedValueOnce({ data: exception })
-      .mockResolvedValueOnce({ data: { id: 'task-1', status: 'NEW' } });
-    const result = await run('addAsmIpException', {
+  it('addAsmIpException sends ipMask and description when given', async () => {
+    signIn().mockResolvedValueOnce({ data: exception });
+    await run('addAsmIpException', {
       policyId: POLICY_ID,
       ipAddress: '198.51.100.9',
       ipMask: '255.255.255.255',
       description: 'scanner',
-      applyPolicy: true,
     });
     expect(mockClient.post.mock.calls[1][1]).toEqual({
       ipAddress: '198.51.100.9',
@@ -110,33 +109,6 @@ describe('ASM actions', () => {
       blockRequests: 'policy-default',
       description: 'scanner',
     });
-    expect(mockClient.post).toHaveBeenLastCalledWith(
-      `${ORIGIN}/mgmt/tm/asm/tasks/apply-policy`,
-      { policyReference: { link: `https://localhost/mgmt/tm/asm/policies/${POLICY_ID}` } },
-      HEADERS
-    );
-    expect(mockClient.get).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ applyTask: { id: 'task-1', status: 'NEW' }, applyError: null });
-  });
-
-  it('addAsmIpException returns the added exception and the apply error when the apply task fails', async () => {
-    signIn()
-      .mockResolvedValueOnce({ data: exception })
-      .mockRejectedValueOnce(httpError(403, { message: 'Access denied for user soc-user' }));
-    const result = await run('addAsmIpException', {
-      policyId: POLICY_ID,
-      ipAddress: '198.51.100.9',
-      applyPolicy: true,
-    });
-    expect(mockClient.post).toHaveBeenCalledTimes(3);
-    expect(result).toMatchObject({
-      id: 'Xb3kq9',
-      ipAddress: '198.51.100.9',
-      applyTask: null,
-      applyError:
-        'Applying the policy failed: Request failed with status code 403: Access denied for user soc-user',
-    });
-    expect(mockClient.delete).toHaveBeenCalledTimes(1);
   });
 
   it('addAsmIpException surfaces the 400 of a duplicate IP', async () => {
@@ -147,13 +119,29 @@ describe('ASM actions', () => {
       })
     );
     await expect(
-      run('addAsmIpException', {
-        policyId: POLICY_ID,
-        ipAddress: '198.51.100.9',
-        applyPolicy: true,
-      })
+      run('addAsmIpException', { policyId: POLICY_ID, ipAddress: '198.51.100.9' })
     ).rejects.toThrow('status code 400: Allowlist IP Address');
     expect(mockClient.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('applyAsmPolicy starts the apply task and returns it without waiting', async () => {
+    signIn().mockResolvedValueOnce({ data: { id: 'task-1', status: 'NEW', kind: 'x' } });
+    const result = await run('applyAsmPolicy', { policyId: POLICY_ID });
+    expect(mockClient.post).toHaveBeenCalledTimes(2);
+    expect(mockClient.post).toHaveBeenLastCalledWith(
+      `${ORIGIN}/mgmt/tm/asm/tasks/apply-policy`,
+      { policyReference: { link: `https://localhost/mgmt/tm/asm/policies/${POLICY_ID}` } },
+      HEADERS
+    );
+    expect(mockClient.get).not.toHaveBeenCalled();
+    expect(result).toEqual({ id: 'task-1', status: 'NEW' });
+  });
+
+  it('applyAsmPolicy throws the BIG-IP error', async () => {
+    signIn().mockRejectedValueOnce(httpError(403, { message: 'Access denied for user soc-user' }));
+    await expect(run('applyAsmPolicy', { policyId: POLICY_ID })).rejects.toThrow(
+      'applyAsmPolicy failed: Request failed with status code 403: Access denied for user soc-user'
+    );
   });
 
   it('listAsmIpExceptions reads the exceptions of the policy', async () => {

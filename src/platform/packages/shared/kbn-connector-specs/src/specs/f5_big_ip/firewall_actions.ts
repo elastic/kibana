@@ -9,7 +9,7 @@
 
 import type { ConnectorSpec } from '../../connector_spec';
 import type { BigIpSession } from './client';
-import { addressNames, objectPath, pageOf, pageParams, statusOf, withBigIp } from './client';
+import { addressNames, objectPath, pageOf, pageParams, withBigIp } from './client';
 import { ADDRESS_LIST_PATH, FIREWALL_POLICY_PATH } from './constants';
 import type {
   AddressListIpInput,
@@ -38,28 +38,11 @@ const addressListPath = (input: AddressListIpInput) =>
 /**
  * Adds or deletes one entry of an address list with the tmsh add or delete option of a PATCH, so
  * BIG-IP changes only that entry and runs that change the same list at the same time don't
- * overwrite each other. Returns the list after the change, or undefined when BIG-IP answers
- * `unchanged` (409: the entry is already there; 404: the entry isn't there).
+ * overwrite each other. Returns the list after the change. BIG-IP answers 409 when the entry to
+ * add is already there and 404 when the entry to delete isn't; both are thrown.
  */
-const changeEntry = async (
-  bigIp: BigIpSession,
-  input: AddressListIpInput,
-  operation: 'add' | 'delete',
-  unchanged: number
-) => {
-  try {
-    return await bigIp.patch(
-      addressListPath(input),
-      {},
-      {
-        options: `addresses ${operation} { ${input.ip} }`,
-      }
-    );
-  } catch (error) {
-    if (statusOf(error) !== unchanged) throw error;
-    return undefined;
-  }
-};
+const changeEntry = (bigIp: BigIpSession, input: AddressListIpInput, operation: 'add' | 'delete') =>
+  bigIp.patch(addressListPath(input), {}, { options: `addresses ${operation} { ${input.ip} }` });
 
 export const firewallActions: ConnectorSpec['actions'] = {
   listAddressLists: {
@@ -107,16 +90,14 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'write',
     description:
-      'Add an IP address or CIDR to an existing AFM address list. A CIDR needs /8 or longer (IPv4) or /16 or longer (IPv6). Traffic is blocked only when a deny rule of an enforced firewall policy references the list; check that with listFirewallRules. Returns the ip, alreadyPresent when the IP was on the list already, and addressCount, the number of addresses on the list after the change; getAddressList reads the addresses.',
+      'Add an IP address or CIDR to an existing AFM address list. A CIDR needs /8 or longer (IPv4) or /16 or longer (IPv6). Traffic is blocked only when a deny rule of an enforced firewall policy references the list; check that with listFirewallRules. Returns the ip and addressCount, the number of addresses on the list after the change; getAddressList reads the addresses. BIG-IP refuses an IP that is on the list already (409).',
     input: BlockIpInputSchema,
     handler: async (ctx, input: AddressListIpInput) =>
       withBigIp(ctx, 'blockIp', async (bigIp) => {
-        const updated = await changeEntry(bigIp, input, 'add', 409);
-        const list = updated ?? (await bigIp.get(addressListPath(input)));
+        const list = await changeEntry(bigIp, input, 'add');
         return {
           name: input.name,
           ip: input.ip,
-          alreadyPresent: updated === undefined,
           addressCount: addressNames(list).length,
           hint: BLOCK_HINT,
         };
@@ -127,16 +108,14 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Remove an IP address or CIDR from an AFM address list. BIG-IP matches IPv6 addresses in any letter case or zero padding, but an address and the same address with /32 are different entries. When the IP is not on the list removed is false. Returns the ip, removed and addressCount, the number of addresses left on the list. BIG-IP refuses to remove the last entry of a list and its message is returned.',
+      'Remove an IP address or CIDR from an AFM address list. BIG-IP matches IPv6 addresses in any letter case or zero padding, but an address and the same address with /32 are different entries. Returns the ip and addressCount, the number of addresses left on the list. BIG-IP refuses an IP that is not on the list (404). BIG-IP refuses to remove the last entry of a list and its message is returned.',
     input: AddressListIpInputSchema,
     handler: async (ctx, input: AddressListIpInput) =>
       withBigIp(ctx, 'unblockIp', async (bigIp) => {
-        const updated = await changeEntry(bigIp, input, 'delete', 404);
-        const list = updated ?? (await bigIp.get(addressListPath(input)));
+        const list = await changeEntry(bigIp, input, 'delete');
         return {
           name: input.name,
           ip: input.ip,
-          removed: updated !== undefined,
           addressCount: addressNames(list).length,
         };
       }),

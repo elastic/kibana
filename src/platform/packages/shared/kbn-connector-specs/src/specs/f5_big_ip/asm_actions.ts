@@ -8,15 +8,17 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { pageOf, pageParams, withBigIp, withBigIpMessage } from './client';
+import { pageOf, pageParams, withBigIp } from './client';
 import { ASM_APPLY_POLICY_PATH, ASM_POLICIES_PATH, ASM_POLICY_FIELDS } from './constants';
 import type {
   AddAsmIpExceptionInput,
+  ApplyAsmPolicyInput,
   ListAsmIpExceptionsInput,
   ListAsmPoliciesInput,
 } from './types';
 import {
   AddAsmIpExceptionInputSchema,
+  ApplyAsmPolicyInputSchema,
   ListAsmIpExceptionsInputSchema,
   ListAsmPoliciesInputSchema,
 } from './types';
@@ -47,7 +49,7 @@ export const asmActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      "Add an IP address exception to an ASM (WAF) policy. The change takes effect after the policy is applied: set applyPolicy to start BIG-IP's apply task, which runs asynchronously; the action returns the task id and status without waiting. When the exception is added but the apply task cannot be started, the action still succeeds with applyTask null and applyError holding BIG-IP's error; apply the policy on BIG-IP then, since adding the same IP again is refused.",
+      'Add an IP address exception to an ASM (WAF) policy. The change takes effect after the policy is applied with applyAsmPolicy. BIG-IP refuses an IP that already has an exception in the policy.',
     input: AddAsmIpExceptionInputSchema,
     handler: async (ctx, input: AddAsmIpExceptionInput) =>
       withBigIp(ctx, 'addAsmIpException', async (bigIp) => {
@@ -57,33 +59,31 @@ export const asmActions: ConnectorSpec['actions'] = {
           blockRequests: input.blockRequests,
           ...(input.description !== undefined ? { description: input.description } : {}),
         });
-        let applyTask = null;
-        let applyError: string | null = null;
-        if (input.applyPolicy) {
-          // The exception is stored at this point: an apply failure is reported, not thrown,
-          // because a repeated call would be refused as a duplicate IP.
-          try {
-            // BIG-IP names the policy by its own localhost link; the task runs on the device.
-            const task = await bigIp.post(ASM_APPLY_POLICY_PATH, {
-              policyReference: {
-                link: `https://localhost${ASM_POLICIES_PATH}/${encodeURIComponent(input.policyId)}`,
-              },
-            });
-            applyTask = { id: task.id, status: task.status };
-          } catch (error) {
-            const failed = withBigIpMessage('Applying the policy', error);
-            applyError = failed instanceof Error ? failed.message : String(failed);
-          }
-        }
         return {
           id: exception.id,
           ipAddress: exception.ipAddress,
           ipMask: exception.ipMask,
           blockRequests: exception.blockRequests,
           description: exception.description,
-          applyTask,
-          applyError,
         };
+      }),
+  },
+
+  applyAsmPolicy: {
+    isTool: false,
+    scope: 'write',
+    description:
+      "Apply an ASM (WAF) policy so its pending changes, such as an exception added with addAsmIpException, take effect. Starts BIG-IP's apply task, which runs asynchronously; the action returns the task id and status without waiting.",
+    input: ApplyAsmPolicyInputSchema,
+    handler: async (ctx, input: ApplyAsmPolicyInput) =>
+      withBigIp(ctx, 'applyAsmPolicy', async (bigIp) => {
+        // BIG-IP names the policy by its own localhost link; the task runs on the device.
+        const task = await bigIp.post(ASM_APPLY_POLICY_PATH, {
+          policyReference: {
+            link: `https://localhost${ASM_POLICIES_PATH}/${encodeURIComponent(input.policyId)}`,
+          },
+        });
+        return { id: task.id, status: task.status };
       }),
   },
 

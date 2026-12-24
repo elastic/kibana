@@ -210,13 +210,14 @@ export const AddAsmIpExceptionInputSchema = lazySchema(() =>
         "never: the IP is never blocked by the policy. always: requests are blocked when the policy's 'IP is blacklisted' violation is set to Block. policy-default: the policy's normal handling."
       ),
     description: z.string().max(255).optional().describe('Free text stored with the exception.'),
-    applyPolicy: z
-      .boolean()
-      .default(false)
-      .describe('Set to true to start applying the policy so the change takes effect.'),
   })
 );
 export type AddAsmIpExceptionInput = z.infer<typeof AddAsmIpExceptionInputSchema>;
+
+export const ApplyAsmPolicyInputSchema = lazySchema(() =>
+  z.strictObject({ policyId: policyIdField() })
+);
+export type ApplyAsmPolicyInput = z.infer<typeof ApplyAsmPolicyInputSchema>;
 
 export const ListAsmIpExceptionsInputSchema = lazySchema(() =>
   z.strictObject({ policyId: policyIdField(), top: topField(), skip: skipField() })
