@@ -31,6 +31,7 @@ export interface DashboardMigrationTaskCreateClientParams {
   currentUser: AuthenticatedUser;
   dataClient: DashboardMigrationsDataClient;
   dependencies: SiemMigrationsClientDependencies;
+  spaceId: string;
 }
 
 export interface DashboardMigrationTaskStartParams {

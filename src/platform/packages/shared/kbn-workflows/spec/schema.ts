@@ -13,9 +13,9 @@ import { convertLegacyFieldsToJsonSchema } from './lib/field_conversion';
 import { BaseEventSchema } from './schema/common/base_event';
 import { JsonModelSchema } from './schema/common/json_model_schema';
 import { isSchemaValuedAdditionalProperties } from './schema/common/json_model_shape_schema';
-import { TriggerSchema } from './schema/triggers';
+import { TriggerSchema, validateTriggers } from './schema/triggers';
 import { AlertEventSchema } from './schema/triggers/alert_trigger_schema';
-import { validateFormTriggers } from './schema/triggers/form_trigger_schema';
+import { FormUiSchema } from './schema/triggers/form_trigger_schema';
 import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
@@ -635,19 +635,24 @@ export const WaitForApprovalChannelsSchema = z
   .optional()
   .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION);
 
-export const WaitForInputStepInputSchema = z
-  .object({
-    message: z
-      .string()
-      .max(MAX_HITL_MESSAGE_LENGTH)
-      .optional()
-      .describe('Message displayed to the user when waiting for input'),
-    schema: JsonModelSchema.optional().describe(
-      'JSON Schema describing the expected input payload. Used for validation, autocomplete, and default values in the resume UI'
-    ),
-    channels: WaitForInputChannelsSchema,
-  })
-  .optional();
+export const WaitForInputStepInputSchema = lazySchema(() =>
+  z
+    .object({
+      message: z
+        .string()
+        .max(MAX_HITL_MESSAGE_LENGTH)
+        .optional()
+        .describe('Message displayed to the user when waiting for input'),
+      schema: JsonModelSchema.optional().describe(
+        'JSON Schema describing the expected input payload. Used for validation, autocomplete, and default values in the resume UI'
+      ),
+      ui: FormUiSchema.optional().describe(
+        'Layout hints for the form drawn from `schema`: field order, widgets, placeholders, help text and the submit text'
+      ),
+      channels: WaitForInputChannelsSchema,
+    })
+    .optional()
+);
 export const WaitForInputStepSchema = BaseStepSchema.extend({
   type: z.literal('waitForInput').describe('Pause execution until external input is provided'),
   with: WaitForInputStepInputSchema,
@@ -1638,7 +1643,7 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 
 export const WorkflowSchema = lazySchema(() =>
   WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
+    triggers: z.array(TriggerSchema).min(1).superRefine(validateTriggers),
   }).transform((data) => {
     const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 

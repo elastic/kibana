@@ -9,6 +9,7 @@ import type {
   AggregationsTopHitsAggregation,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
+import { excludeTiersQuery } from '@kbn/observability-utils-common/es/queries/exclude_tiers_query';
 import { createEsParams } from '../../../lib';
 import {
   FINAL_SUMMARY_FILTER,
@@ -40,6 +41,9 @@ export const getSearchPingsParams = ({
         'monitor.id': idsToQuery,
       },
     },
+    // The rule runs every minute and a cron monitor can stretch its range over days, so frozen
+    // shards are always left out, whatever the searchExcludedDataTiers setting says.
+    ...excludeTiersQuery(['data_frozen']),
   ];
 
   // For each ping we want to get the monitor id as an aggregation and the location as a sub-aggregation

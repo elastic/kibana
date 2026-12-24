@@ -6,6 +6,7 @@
  */
 
 export { generateWorkflow } from './generate_workflow';
+export { createGenerateWorkflowGraph } from './graph';
 export type {
   GenerateWorkflowOptions,
   GenerateWorkflowDeps,

@@ -20,6 +20,7 @@ import {
   drainQueuedConcurrencyGroups,
   isRecoverablePromoteRunSoonError,
   maybeDrainConcurrencyQueueAfterTerminal,
+  maybeDrainConcurrencyQueueBeforeEnqueue,
   requestConcurrencyQueueDrain,
 } from './concurrency_queue_drainer';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -456,6 +457,40 @@ describe('drainConcurrencyQueueSlots', () => {
 
     expect(promoteQueuedRunTask).toHaveBeenCalledTimes(1);
     expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('maybeDrainConcurrencyQueueBeforeEnqueue', () => {
+  it.each([
+    { status: ExecutionStatus.PENDING, searches: 1 },
+    { status: ExecutionStatus.FAILED, searches: 1 },
+    { status: ExecutionStatus.SKIPPED, searches: 0 },
+  ])('searches the group $searches time(s) for a $status run', async ({ status, searches }) => {
+    const countMock = jest.fn().mockResolvedValue(1);
+
+    await maybeDrainConcurrencyQueueBeforeEnqueue({
+      workflowExecution: {
+        spaceId: 'default',
+        status,
+        concurrencyGroupKey: 'g1',
+        workflowDefinition: {
+          name: 'wf',
+          enabled: true,
+          version: '1',
+          triggers: [],
+          steps: [],
+          settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+        },
+      },
+      workflowExecutionRepository: {
+        countExecutionsByConcurrencyGroupAndStatuses: countMock,
+      } as unknown as WorkflowExecutionRepository,
+      workflowTaskManager: {} as unknown as WorkflowTaskManager,
+      logger: { debug: jest.fn(), warn: jest.fn() } as unknown as Logger,
+      failureLogLabel: 'drain failed',
+    });
+
+    expect(countMock).toHaveBeenCalledTimes(searches);
   });
 });
 

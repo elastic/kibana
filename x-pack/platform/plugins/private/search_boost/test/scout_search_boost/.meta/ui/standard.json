@@ -1,5 +1,5 @@
 {
-  "sha1": "859f7f20d8fdbfa8aeebb8ba533f6ffd3ba5d593",
+  "sha1": "984dad08293d7dd3e29649a26791da113d30764c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -209,6 +209,19 @@
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_outranked.spec.ts",
         "line": 38,
+        "column": 11
+      }
+    },
+    {
+      "id": "ca9563e3cb71358-9da60ececca0749",
+      "title": "Search boost save as new confirms changes to a profile in use, or saves them as a new profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save_as_new.spec.ts",
+        "line": 28,
         "column": 11
       }
     },

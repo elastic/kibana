@@ -9,10 +9,44 @@ import { mathWithUnits } from '@elastic/eui';
 import murmurhash from 'murmurhash';
 import type { CSSProperties } from 'react';
 import { ZOOM_CSS_VARIABLE } from './constants';
-import type { LevelId } from './graph/levels';
-import type { DiscoveryNode } from './types';
+import type { GroupId, LevelId } from './graph/levels';
+import type { DiscoveryLayout, DiscoveryNode, GroupNode, TypeNode } from './types';
+
+interface NodeWithCountAndLabel {
+  readonly count?: number;
+  readonly label: string;
+}
+
+export const compareNodesByCountThenLabel = (
+  a: NodeWithCountAndLabel,
+  b: NodeWithCountAndLabel
+): number => {
+  const countDiff = (b.count ?? 0) - (a.count ?? 0);
+  if (countDiff !== 0) {
+    return countDiff;
+  }
+  return a.label.localeCompare(b.label);
+};
+
+const isGroupNode = (node: DiscoveryNode): node is GroupNode => node.level === 'group';
+
+const isTypeNode = (node: DiscoveryNode): node is TypeNode => node.level === 'type';
+
+export const getGroupNode = (layout: DiscoveryLayout, groupId: GroupId): GroupNode | undefined =>
+  layout.nodes.find((node): node is GroupNode => isGroupNode(node) && node.groupId === groupId);
+
+export const getTypeNodesOf = (
+  layout: DiscoveryLayout,
+  groupNode: Pick<GroupNode, 'id'>
+): TypeNode[] =>
+  layout.nodes.filter(
+    (node): node is TypeNode => isTypeNode(node) && node.parentId === groupNode.id
+  );
 
 export const getNodeId = (level: LevelId, key: string): string => `${level}:${key}`;
+
+/** The KI id in a KI node id, also for a KI that is not drawn. */
+export const getKiId = (kiNodeId: string): string => kiNodeId.slice(getNodeId('ki', '').length);
 
 const UINT32_RANGE = 2 ** 32;
 
