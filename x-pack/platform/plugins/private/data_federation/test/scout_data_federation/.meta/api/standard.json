@@ -1,9 +1,109 @@
 {
-  "sha1": "6c12fad165194fdef10a5ad43c0f7d0b4b271688",
+  "sha1": "39a390dec4d49f26278c5060aad6828f3cd943ec",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "07a7a65ecd9cde6-85dcae74e8049ff",
+      "title": "ES|QL Data Federation — data source connection test API reports the connection test as supported",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/data_source_test_connection.spec.ts",
+        "line": 29,
+        "column": 32
+      }
+    },
+    {
+      "id": "07a7a65ecd9cde6-a5e10be5c4c55f3",
+      "title": "ES|QL Data Federation — data source connection test API reports anonymous S3 credentials as untestable",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/data_source_test_connection.spec.ts",
+        "line": 38,
+        "column": 24
+      }
+    },
+    {
+      "id": "07a7a65ecd9cde6-a420af8cba70a7c",
+      "title": "ES|QL Data Federation — data source connection test API returns the Elasticsearch reason for incomplete credentials",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/data_source_test_connection.spec.ts",
+        "line": 48,
+        "column": 7
+      }
+    },
+    {
+      "id": "07a7a65ecd9cde6-9af102e454baf11",
+      "title": "ES|QL Data Federation — data source connection test API rejects a name, which only the save route accepts",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/data_source_test_connection.spec.ts",
+        "line": 63,
+        "column": 20
+      }
+    },
+    {
+      "id": "07a7a65ecd9cde6-f38bc341bbc041b",
+      "title": "ES|QL Data Federation — data source connection test API a user without the manage privilege cannot test",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/data_source_test_connection.spec.ts",
+        "line": 72,
+        "column": 16
+      }
+    },
     {
       "id": "a6f07b195b9007a-2eaacec3fd3e8a5",
       "title": "ES|QL Data Federation — data source update API removes settings omitted from an update",

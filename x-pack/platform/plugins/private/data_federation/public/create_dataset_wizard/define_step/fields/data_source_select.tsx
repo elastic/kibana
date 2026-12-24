@@ -20,12 +20,17 @@ import {
 } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 
-import type { DataSource, DataSourceWithSecrets } from '../../../../common';
+import type {
+  DataSource,
+  DataSourceConnectionTestResult,
+  DataSourceWithSecrets,
+} from '../../../../common';
 import { DATA_SOURCE_TYPES_TO_ICONS } from '../../../../common';
 import { CreateDataSourceFlyout } from '../../../create_data_source_flyout';
 import { getFlyoutSaveErrorMessage } from '../../../get_flyout_save_error_message';
 import type { DataFederationKibanaServices } from '../../../types';
 import { getDatasourceCreateEvents } from '../../../ui_counters';
+import { useIsTestConnectionSupported } from '../../../use_is_test_connection_supported';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 
 const CONNECT_NEW_DATA_SOURCE = '__connect_new_data_source__';
@@ -68,6 +73,7 @@ export function DataSourceSelect({
     services: { dataSourcesClient, docLinks, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
   const [isCreateDataSourceOpen, setIsCreateDataSourceOpen] = useState(false);
+  const isTestConnectionSupported = useIsTestConnectionSupported();
 
   const existingDataSourceNames = useMemo(
     () => dataSources.map((dataSource) => dataSource.name),
@@ -149,6 +155,12 @@ export function DataSourceSelect({
     [dataSourcesClient, loadDataSources, onChange, onDataSourceCreated, reportUiCounter]
   );
 
+  const onTestCreateDataSource = useCallback(
+    (dataSource: DataSourceWithSecrets): Promise<DataSourceConnectionTestResult> =>
+      dataSourcesClient.testConnection(dataSource),
+    [dataSourcesClient]
+  );
+
   const showAuthenticationCallout = Boolean(value) && !createdDataSourceNames.includes(value);
 
   return (
@@ -195,6 +207,7 @@ export function DataSourceSelect({
           existingDataSourceNames={existingDataSourceNames}
           onClose={onCloseCreateDataSource}
           onSave={onSaveCreateDataSource}
+          onTestConnection={isTestConnectionSupported ? onTestCreateDataSource : undefined}
         />
       ) : null}
     </>
