@@ -19,18 +19,10 @@ jest.mock('@elastic/eui', () => {
   return {
     ...actual,
     // The test-env flyout stub drops `flyoutMenuProps`, so render the direction switch here.
-    EuiFlyout: react.forwardRef(
-      (
-        props: {
-          children?: React.ReactNode;
-          flyoutMenuProps?: {
-            trailingActions?: Array<{ onClick?: () => void; 'data-test-subj'?: string }>;
-          };
-        } & Record<string, unknown>,
-        ref: React.ForwardedRef<HTMLDivElement>
-      ) => {
-        const { children, ...rest } = props;
-        const directionSwitch = props.flyoutMenuProps?.trailingActions?.[0];
+    EuiFlyout: react.forwardRef<HTMLDivElement, React.ComponentProps<typeof actual.EuiFlyout>>(
+      (props, ref) => {
+        const { children, flyoutMenuProps, ...rest } = props;
+        const directionSwitch = flyoutMenuProps?.trailingActions?.[0];
         return react.createElement(
           actual.EuiFlyout,
           { ...rest, ref },
