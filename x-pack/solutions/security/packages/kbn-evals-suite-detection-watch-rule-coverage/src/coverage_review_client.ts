@@ -26,8 +26,6 @@ import {
   EVAL_INDICATOR_TAG,
   EVAL_SPACE_ID,
   INVESTIGATION_STEP_ID,
-  REVIEW_MODES,
-  type ReviewMode,
   SEARCH_TERMS_STEP_ID,
   WORKFLOWS_API_VERSION,
 } from './constants';
@@ -69,7 +67,7 @@ const usageOf = (
 ): Record<string, unknown> | undefined =>
   asRecord(asRecord(stepOutput(steps, stepId)?.metadata)?.usage);
 
-/** The check's model steps. `extract_search_terms` runs only in the `fixed` review mode. */
+/** The check's model steps: the search terms call and the judgment. */
 const CHECK_MODEL_STEP_IDS = [SEARCH_TERMS_STEP_ID, COVERAGE_CHECK_STEP_ID];
 
 const sumUsage = (steps: WorkflowStepExecutionDto[]): CoverageCheckResult['usage'] | undefined => {
@@ -102,20 +100,6 @@ export const countRoundCalls = (source: unknown): number | undefined => {
     (sum, round) => sum + (asTokenCount(asRecord(asRecord(round)?.model_usage)?.llm_calls) ?? 0),
     0
   );
-};
-
-/** The review mode to request, from `COVERAGE_REVIEW_MODE`. Unset keeps the workflow default. */
-export const readReviewMode = (
-  value = process.env.COVERAGE_REVIEW_MODE
-): ReviewMode | undefined => {
-  if (!value) {
-    return undefined;
-  }
-  const mode = REVIEW_MODES.find((m) => m === value);
-  if (!mode) {
-    throw new Error(`COVERAGE_REVIEW_MODE must be one of ${REVIEW_MODES.join(', ')}, got ${value}`);
-  }
-  return mode;
 };
 
 /**
@@ -210,8 +194,7 @@ export class CoverageReviewClient {
     private readonly esClient: CoverageIndexClient,
     private readonly log: ToolingLog,
     /** Inference endpoint the check must run on. A run on any other model is an error. */
-    private readonly expectedConnectorId: string,
-    private readonly reviewMode: ReviewMode | undefined = readReviewMode()
+    private readonly expectedConnectorId: string
   ) {}
 
   /**
@@ -328,7 +311,6 @@ export class CoverageReviewClient {
           ki_id: kiId,
           ai_index_id: AI_INDEX_ID,
           autonomy_level: 'assisted',
-          ...(this.reviewMode && { review_mode: this.reviewMode }),
         },
       }),
     });

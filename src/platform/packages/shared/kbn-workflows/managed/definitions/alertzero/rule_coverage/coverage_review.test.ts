@@ -1186,8 +1186,7 @@ describe('Detection Coverage review', () => {
     // The check runs only when the read found the indicator. A missing indicator must
     // not cost a model call, and it must not open an investigation.
     it('runs the coverage check only when the indicator was found', () => {
-      expect(stepByName('coverage_check')?.if).toContain('steps.check_setup.output.ready == true');
-      expect(withOf('check_setup')?.ready).toContain('steps.gap.output.ready == true');
+      expect(stepByName('coverage_check')?.if).toContain('steps.gap.output.ready == true');
     });
 
     // An indicator without content has no gap to check. It costs no model call, and
@@ -1464,24 +1463,14 @@ describe('Detection Coverage review', () => {
     );
   });
 
-  describe('review modes', () => {
-    const modeInput = reviewDefinition.triggers?.[0]?.inputs?.properties?.review_mode as
-      | { enum?: string[]; default?: string }
-      | undefined;
+  describe('candidate search', () => {
     const render = (template: string, context: Record<string, unknown>) =>
       createWorkflowLiquidEngine().parseAndRenderSync(template, context);
 
-    it('defaults to the agent mode', () => {
-      expect(modeInput?.enum).toEqual(['agent', 'fixed']);
-      expect(modeInput?.default).toBe('agent');
-    });
-
     it.each(['extract_search_terms', 'find_candidates'])(
-      'runs %s only in the fixed mode',
+      'runs %s before the check, for a gap with content',
       (name) => {
-        expect(routeOf(name)).toBe(
-          "${{ steps.gap.output.ready == true and inputs.review_mode == 'fixed' }}"
-        );
+        expect(routeOf(name)).toBe('${{ steps.gap.output.ready == true }}');
         expect(stepByName(name)?.['on-failure']?.continue).toBe(true);
         expect(stepIndex(name)).toBeLessThan(stepIndex('coverage_check'));
       }
@@ -1515,51 +1504,31 @@ describe('Detection Coverage review', () => {
       expect(step['plugin-id']).toBe('alertzero_detection_coverage');
     });
 
-    it.each([
-      ['agent', 'detection-coverage,find-security-rules,recommend-prebuilt-rules'],
-      ['fixed', ''],
-    ])('loads the skills of the %s mode', (mode, expected) => {
-      expect(render(withOf('check_setup')?.skills ?? '', { inputs: { review_mode: mode } })).toBe(
-        expected
-      );
-    });
-
-    it('turns the skill list into an array for the check', () => {
-      const overrides = stepByName('coverage_check')?.with?.configuration_overrides as {
-        skill_ids?: string;
-      };
-      const skills = (csv: string) =>
-        evaluateExpression(overrides.skill_ids ?? '', {
-          steps: { check_setup: { output: { skills: csv } } },
-        });
-      expect(skills('detection-coverage,find-security-rules')).toEqual([
-        'detection-coverage',
-        'find-security-rules',
-      ]);
-      expect(skills('')).toEqual([]);
+    it('gives the check no skill or tool', () => {
+      expect(stepByName('coverage_check')?.with?.configuration_overrides).toMatchObject({
+        tools: [],
+        skill_ids: [],
+      });
     });
 
     // A failed search must not become "no rule covers this".
     it.each([
-      ['the agent mode', { gap: true, findError: null }, true],
-      ['the fixed mode after the searches ran', { gap: true, findError: null }, true],
-      ['the fixed mode after a failed search', { gap: true, findError: { message: 'x' } }, false],
-      ['a gap with no content', { gap: false, findError: null }, false],
-    ])('runs the check in %s: %s', (_scenario, { gap, findError }, expected) => {
+      ['after the searches ran', { gap: true, findError: null }, true],
+      ['after a failed search', { gap: true, findError: { message: 'x' } }, false],
+      ['for a gap with no content', { gap: false, findError: null }, false],
+    ])('runs the check %s', (_scenario, { gap, findError }, expected) => {
       expect(
-        evaluateExpression(withOf('check_setup')?.ready ?? '', {
+        evaluateExpression(routeOf('coverage_check'), {
           steps: {
             gap: { output: { ready: gap } },
             find_candidates: { error: findError },
           },
         })
       ).toBe(expected);
-      expect(routeOf('coverage_check')).toBe('${{ steps.check_setup.output.ready == true }}');
     });
 
     const message = String(stepByName('coverage_check')?.with?.message);
-    const messageContext = (mode: string) => ({
-      inputs: { review_mode: mode },
+    const context = {
       steps: {
         gap: {
           output: { technique: 'T1021.002', description: 'SMB lateral movement', indicator: {} },
@@ -1572,17 +1541,10 @@ describe('Detection Coverage review', () => {
           },
         },
       },
-    });
+    };
 
-    it('asks the agent mode to use the coverage skill', () => {
-      const rendered = render(message, messageContext('agent'));
-      expect(rendered).toContain('[/detection-coverage](skill://detection-coverage)');
-      expect(rendered).toContain('Take every rule name and id from a tool result');
-      expect(rendered).not.toContain('Candidate rules');
-    });
-
-    it('gives the fixed mode the candidates and the match rules, and no skill', () => {
-      const rendered = render(message, messageContext('fixed'));
+    it('gives the check the candidates and the match rules, and no skill', () => {
+      const rendered = render(message, context);
       expect(rendered).not.toContain('skill://');
       expect(rendered).toContain('do not\nsearch');
       expect(rendered).toContain('"rule_id":"r-1"');

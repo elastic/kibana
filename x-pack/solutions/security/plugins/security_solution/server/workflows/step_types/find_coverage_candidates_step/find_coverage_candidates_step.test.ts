@@ -86,6 +86,58 @@ describe('findCoverageCandidatesStepDefinition', () => {
     expect(installable.score).toBeGreaterThan(0);
   });
 
+  it('sends what each rule type matches on besides its query', async () => {
+    const threshold = rule({
+      rule_id: 'smb-threshold',
+      name: 'SMB Brute Force',
+      type: 'threshold',
+      threshold: { field: ['source.ip'], value: 100 },
+    } as Partial<RuleResponse>);
+    const ml = rule({
+      rule_id: 'smb-ml',
+      name: 'Unusual SMB Activity',
+      type: 'machine_learning',
+      query: undefined,
+      machine_learning_job_id: ['smb_rare'],
+      anomaly_threshold: 75,
+    } as Partial<RuleResponse>);
+    callKibanaApi.mockImplementation(async ({ path }) => ({
+      status: 200,
+      headers: {},
+      body:
+        path === DETECTION_ENGINE_RULES_URL_FIND
+          ? { data: [], total: 0 }
+          : pageOf([threshold, ml, unrelated]),
+    }));
+
+    const { output } = await run({ word: 'SMB', limit: 8 });
+
+    const byId = Object.fromEntries((output?.candidates ?? []).map((c) => [c.rule_id, c]));
+    expect(byId['smb-threshold'].conditions).toBe(
+      '{"threshold":{"field":["source.ip"],"value":100}}'
+    );
+    expect(byId['smb-ml'].conditions).toBe(
+      '{"machine_learning_job_id":["smb_rare"],"anomaly_threshold":75}'
+    );
+    expect(byId['smb-ml'].query).toBeUndefined();
+  });
+
+  it('drops a rule a page shift returned twice', async () => {
+    callKibanaApi.mockImplementation(async ({ path, body }) => ({
+      status: 200,
+      headers: {},
+      body:
+        path === DETECTION_ENGINE_RULES_URL_FIND
+          ? { data: [], total: 0 }
+          : pageOf(body.page === 1 ? [installableSmb] : [installableSmb, unrelated], 3),
+    }));
+
+    const { output } = await run({ word: 'SMB', limit: 8 });
+
+    expect(output?.candidates.map(({ rule_id: id }) => id)).toEqual(['smb-prebuilt']);
+    expect(output?.installable_total).toBe(1);
+  });
+
   it('fails rather than score a list it could not read whole', async () => {
     callKibanaApi.mockImplementation(async ({ path }) => ({
       status: 200,

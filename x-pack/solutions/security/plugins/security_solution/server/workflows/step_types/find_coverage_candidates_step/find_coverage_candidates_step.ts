@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { uniqBy } from 'lodash';
 import pRetry, { AbortError } from 'p-retry';
 import { createServerStepDefinition, KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
@@ -37,11 +38,19 @@ const RETRIES = 5;
 const QUERY_LENGTH = 4000;
 const DESCRIPTION_LENGTH = 1000;
 const FILTERS_LENGTH = 1000;
+const CONDITIONS_LENGTH = 1000;
 const INSTALLABLE_FIELDS = [
   'description',
   'query',
   'language',
   'filters',
+  'threshold',
+  'new_terms_fields',
+  'history_window_start',
+  'threat_index',
+  'threat_mapping',
+  'machine_learning_job_id',
+  'anomaly_threshold',
   'threat',
   'related_integrations',
   'index',
@@ -55,6 +64,27 @@ const cut = (text: string | undefined, length: number): string | undefined =>
 const textOf = (rule: RuleResponse, key: 'query' | 'language' | 'data_view_id') => {
   const value = key in rule ? (rule as Record<string, unknown>)[key] : undefined;
   return typeof value === 'string' ? value : undefined;
+};
+
+/** What a rule type matches on besides its query: a threshold, new terms, a threat mapping or an ML job. */
+const conditionsOf = (rule: RuleResponse): string | undefined => {
+  const conditions =
+    rule.type === 'threshold'
+      ? { threshold: rule.threshold }
+      : rule.type === 'new_terms'
+        ? {
+            new_terms_fields: rule.new_terms_fields,
+            history_window_start: rule.history_window_start,
+          }
+        : rule.type === 'threat_match'
+          ? { threat_index: rule.threat_index, threat_mapping: rule.threat_mapping }
+          : rule.type === 'machine_learning'
+            ? {
+                machine_learning_job_id: rule.machine_learning_job_id,
+                anomaly_threshold: rule.anomaly_threshold,
+              }
+            : undefined;
+  return conditions && cut(JSON.stringify(conditions), CONDITIONS_LENGTH);
 };
 
 const filtersOf = (rule: RuleResponse): string | undefined =>
@@ -77,10 +107,14 @@ const toCandidate = (rule: RuleResponse, installed: boolean, score: number): Cov
   description: cut(rule.description, DESCRIPTION_LENGTH) ?? '',
   query: cut(textOf(rule, 'query'), QUERY_LENGTH),
   filters: filtersOf(rule),
+  conditions: conditionsOf(rule),
   score: Math.round(score * 10) / 10,
 });
 
-/** Reads every page, one at a time, so a review holds at most one slot of a route. */
+/**
+ * Reads every page, one at a time, so a review holds at most one slot of a route. A rule
+ * installed between two pages can shift it onto both, so duplicates are dropped.
+ */
 const readAll = async (read: (page: number) => Promise<Page>): Promise<RuleResponse[]> => {
   const rules: RuleResponse[] = [];
   let total = 0;
@@ -89,7 +123,7 @@ const readAll = async (read: (page: number) => Promise<Page>): Promise<RuleRespo
     rules.push(...batch);
     total = count;
     if (batch.length === 0 || rules.length >= total) {
-      return rules;
+      return uniqBy(rules, 'rule_id');
     }
   }
   throw new Error(`Read ${rules.length} of ${total} rules, too many to score`);

@@ -63,6 +63,12 @@ const candidateSchema = lazySchema(() =>
       .string()
       .optional()
       .describe('The rule filters as JSON, which narrow the query further. Ends with "…" when cut'),
+    conditions: z
+      .string()
+      .optional()
+      .describe(
+        'What the rule type matches on besides the query, as JSON: the threshold, new terms fields and history window, threat index and mapping, or ML job and anomaly threshold. Ends with "…" when cut'
+      ),
     score: z
       .number()
       .describe(

@@ -13,7 +13,6 @@ import {
   CoverageReviewClient,
   countRoundCalls,
   extractCoverageCheck,
-  readReviewMode,
 } from './coverage_review_client';
 
 const step = (fields: Partial<WorkflowStepExecutionDto> = {}): WorkflowStepExecutionDto => ({
@@ -128,17 +127,6 @@ describe('countRoundCalls', () => {
   it('is unknown without rounds', () => {
     expect(countRoundCalls(undefined)).toBeUndefined();
     expect(countRoundCalls({})).toBeUndefined();
-  });
-});
-
-describe('readReviewMode', () => {
-  it('keeps the workflow default when unset', () => {
-    expect(readReviewMode('')).toBeUndefined();
-  });
-
-  it('accepts a known mode and rejects others', () => {
-    expect(readReviewMode('fixed')).toBe('fixed');
-    expect(() => readReviewMode('fast')).toThrow('COVERAGE_REVIEW_MODE');
   });
 });
 

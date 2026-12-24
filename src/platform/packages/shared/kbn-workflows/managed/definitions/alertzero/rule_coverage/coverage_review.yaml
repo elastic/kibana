@@ -1,8 +1,8 @@
 version: "1"
 name: Detection Coverage Review
 description: >
-  Reviews one knowledge indicator that reports a detection gap. Asks the coverage skill
-  whether a rule covers the gap, opens an investigation for the analyst, and records the
+  Reviews one knowledge indicator that reports a detection gap. Scores the rules against
+  the gap's search terms, asks a model whether one covers the gap, opens an investigation for the analyst, and records the
   cheapest fix as a proposal on it: enable a disabled rule, install a prebuilt rule, or
   confirm an enabled rule already covers the gap. The action runs only once an analyst
   approves. Without a rule, drafts one and proposes it on the same investigation. After
@@ -62,15 +62,6 @@ triggers:
             Detection Watch autonomy level of the dispatching worker. With "manual", an
             analyst must approve the review before the coverage check runs. With both
             levels, an analyst must approve the proposed fix.
-        review_mode:
-          type: string
-          enum: [agent, fixed]
-          maxLength: 16
-          default: agent
-          description: >-
-            How the coverage check finds rules. With "agent", the check's agent searches with
-            its skills, one model call per search. With "fixed", the workflow runs the searches
-            and the agent only judges the rules they return.
       required: [ki_id, ai_index_id]
       additionalProperties: false
 outputs:
@@ -405,16 +396,16 @@ steps:
                   ki_id: "{{ inputs.ki_id }}"
                   ki_processed: false
 
-  # The `fixed` review mode runs the check's searches here instead of in the agent: one small
-  # call picks the search terms, and a step scores every rule against them without a model. The agent
-  # then judges a short list in one round instead of searching over many.
+  # The check's searches run here instead of in the agent: one small call picks the search
+  # terms, and a step scores every rule against them without a model. The agent then judges a
+  # short list in one round instead of searching over many.
   - name: extract_search_terms
     type: ai.prompt
     # Keep in sync with ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
     connector-id-by-feature: alertzero_efficient
     plugin-id: alertzero_detection_coverage
     aggregate-by: alertzero_parent
-    if: "${{ steps.gap.output.ready == true and inputs.review_mode == 'fixed' }}"
+    if: "${{ steps.gap.output.ready == true }}"
     # Without terms the searches still run on the technique, and `find_candidates` decides.
     on-failure:
       continue: true
@@ -453,9 +444,9 @@ steps:
 
   - name: find_candidates
     type: security.findCoverageCandidates
-    if: "${{ steps.gap.output.ready == true and inputs.review_mode == 'fixed' }}"
-    # A failed search must not turn into "no rule covers this". `check_setup` stops the
-    # check, so the gap stays pending.
+    if: "${{ steps.gap.output.ready == true }}"
+    # A failed search must not turn into "no rule covers this". `coverage_check` does not
+    # run, so the gap stays pending.
     on-failure:
       continue: true
     with:
@@ -465,15 +456,7 @@ steps:
       word: "{{ steps.extract_search_terms.output.content.word | truncate: 100, '' }}"
       limit: 10
 
-  # What the check gets in each mode. A skipped step has no error, so in the `agent` mode
-  # `find_candidates` never blocks the check. Step `if` cannot group with parentheses.
-  - name: check_setup
-    type: data.set
-    with:
-      ready: "${{ steps.gap.output.ready == true and steps.find_candidates.error == null }}"
-      skills: "{% if inputs.review_mode == 'fixed' %}{% else %}detection-coverage,find-security-rules,recommend-prebuilt-rules{% endif %}"
-
-  # Step 4 of 10: ask the coverage skill for a verdict. A new rule is the last option. A
+  # Step 4 of 10: ask the model for a verdict on the candidates. A new rule is the last option. A
   # reported gap is often covered by a rule that is disabled or not installed.
   - name: coverage_check
     type: ai.agent
@@ -484,9 +467,8 @@ steps:
     plugin-id: alertzero_detection_coverage
     aggregate-by: alertzero_parent
     timeout: "10m"
-    # Runs only when the read found the indicator and it has content, and in the `fixed`
-    # mode only when the searches ran.
-    if: "${{ steps.check_setup.output.ready == true }}"
+    # Runs only when the read found the indicator, it has content, and the searches ran.
+    if: "${{ steps.gap.output.ready == true and steps.find_candidates.error == null }}"
     # A failed check must not kill the run here: with no verdict, no route below matches,
     # and `note_failure` tells the analyst why. Never fall through into an action.
     on-failure:
@@ -494,26 +476,16 @@ steps:
     create-conversation: true
     with:
       author_name: "{{ consts.author_name }}"
-      # The thin agent has no skills or tools of its own. List every skill the
-      # step needs, including the skills those skills load.
+      # The candidates are in the message, so the agent needs no skill or tool.
       configuration_overrides:
         enable_elastic_capabilities: false
         tools: []
-        # In the `agent` mode, detection-coverage loads find-security-rules and
-        # recommend-prebuilt-rules with load_skill, which fails for a skill that is not in
-        # this list. The `fixed` mode loads none: the candidates are in the message.
-        skill_ids: "${{ steps.check_setup.output.skills | split: ',' }}"
+        skill_ids: []
       message: |-
-        {% if inputs.review_mode == 'fixed' -%}
         Decide whether this detection gap is already covered, using only the candidate
         rules below. They are the results of searches of the installed rules and of the
         installable Elastic prebuilt rules. The supplied context is sufficient: do not
         search, do not ask a follow-up question and do not draft a rule.
-        {%- else -%}
-        Use the [/detection-coverage](skill://detection-coverage) skill to decide
-        whether this detection gap is already covered. The supplied context is
-        sufficient; do not ask a follow-up question and do not draft a rule.
-        {%- endif %}
 
         ATT&CK technique: {{ steps.gap.output.technique }}
         Detection gap: {{ steps.gap.output.description }}
@@ -527,7 +499,6 @@ steps:
         is not a real ATT&CK id, or does not match the content, ignore it, use the
         content, and say so in the rationale. If the content does not describe a
         specific behavior, no rule can match it: the verdict is no_coverage.
-        {%- if inputs.review_mode == 'fixed' %}
 
         Candidate rules, as JSON. The search terms matched {{ steps.find_candidates.output.installed_total }}
         installed and {{ steps.find_candidates.output.installable_total }} installable rules;
@@ -537,8 +508,10 @@ steps:
         {{ steps.find_candidates.output.candidates | json }}
 
         A candidate matches only when both are true. Read its description, query,
-        filters and type before you judge, not only its name. A query or filters that
-        end with "…" were cut, so do not read a missing condition as absent:
+        filters, type and conditions before you judge, not only its name. The
+        conditions hold a threshold, new terms, a threat mapping or an ML job, which
+        can scope a rule more narrowly than its query. A query, filters or conditions
+        that end with "…" were cut, so do not read a missing condition as absent:
         1. It detects the same behavior, not only the same tactic or technique. One
            technique covers many behaviors, and a rule for one of them does not cover
            the others.
@@ -558,12 +531,6 @@ steps:
         never name a rule that is not a candidate. The verdict must agree with the
         rationale: if the rationale says that no rule detects the gap, the verdict is
         no_coverage.
-        {%- else %}
-
-        Report one verdict. Take every rule name and id from a tool result. The
-        verdict must agree with the rationale: if the rationale says that no rule
-        detects the gap, the verdict is no_coverage.
-        {%- endif %}
 
         Write the rationale as a markdown list, in ASD-STE100 Simplified Technical
         English: one item for each search or finding, and a last item with the
@@ -583,8 +550,8 @@ steps:
           rule_id:
             type: string
             description: >-
-              Signature rule ID: `ruleId` in a find-rules tool result, `rule_id` in the
-              candidate list. Never use the `id` field, which is the Saved Object ID.
+              Signature rule ID: `rule_id` in the candidate list. Never use the `id` field,
+              which is the Saved Object ID.
           rule_name:
             type: string
           prebuilt_version:
