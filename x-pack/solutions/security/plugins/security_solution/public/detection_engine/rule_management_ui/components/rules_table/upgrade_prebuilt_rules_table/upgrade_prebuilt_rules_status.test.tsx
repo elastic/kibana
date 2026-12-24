@@ -110,6 +110,7 @@ describe('Rule Updates installed status', () => {
           num_rules_with_non_solvable_conflicts: 0,
         },
       },
+      aiSearchError: undefined,
       isFetched: true,
       isLoading: false,
       isFetching: false,

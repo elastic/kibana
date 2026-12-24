@@ -28,6 +28,7 @@ interface UsePrebuiltRulesUpgradeReviewParams {
     ruleIds?: string[];
   };
   searchTerm?: string;
+  aiSearch?: boolean;
   sortingOptions?: ReviewRuleUpgradeSortItem;
   aggregations?: SearchRulesAggregations;
   fields?: string[];
@@ -47,7 +48,7 @@ export const usePrebuiltRulesUpgradeReview = (
 
   const trimmedSearchTerm = requestParameters.searchTerm?.trim();
   const search: GranularRulesSearch | undefined = trimmedSearchTerm?.length
-    ? { term: trimmedSearchTerm, mode: 'legacy' }
+    ? { term: trimmedSearchTerm, mode: requestParameters.aiSearch ? 'ai' : 'legacy' }
     : undefined;
 
   return useFetchPrebuiltRulesUpgradeReviewQuery(
