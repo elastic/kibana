@@ -33,6 +33,7 @@ import { getFormOrUndefined, namespaceOf, toFormDto, toFormError } from './utils
 import { WorkflowFormNotFoundError } from './workflow_form_not_found_error';
 import { WorkflowFormPrivilegesError } from './workflow_form_privileges_error';
 import { WorkflowFormsUnavailableError } from './workflow_forms_unavailable_error';
+import type { WorkflowFormStatus } from '../../common/forms';
 
 /**
  * The workflow ACL operation that every form operation needs. Anyone who can run the
@@ -78,8 +79,10 @@ export interface WorkflowFormsClientDeps {
   /** Throws unless the caller can bind a service account to a workflow. */
   assertCanPublish: () => Promise<void>;
   audit: WorkflowFormAuditLog;
-  /** Counts rotations and unpublishes. Undefined without the usage collection plugin. */
+  /** Counts publishes, blocked publishes, rotations and unpublishes. Undefined without usage collection. */
   usageCounter?: UsageCounter;
+  /** Lists every reason the form does not serve. Only the publish counters read it. */
+  getFormStatus: (form: WorkflowFormDto, spaceId: string) => Promise<WorkflowFormStatus>;
 }
 
 export class WorkflowFormsClientImpl implements WorkflowFormsClient {
@@ -163,30 +166,68 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     access: WorkflowFormAccess | null
   ): Promise<WorkflowFormDto> {
     const ref = this.toRef(key);
-    return this.partialUpdate(
+    const { form, previous } = await this.partialUpdate(
       ref,
       { access },
-      (error, previous) => {
-        this.deps.audit.logFormAccessChanged(this.deps.request, { ...ref, access, error });
-        if (access === null && previous?.access != null) {
-          this.deps.usageCounter?.incrementCounter({
-            counterName: 'form',
-            counterType: 'unpublished',
-          });
-        }
-      },
+      (error) => this.deps.audit.logFormAccessChanged(this.deps.request, { ...ref, access, error }),
       async () => {
         await this.authorize(ref, 'manageForm');
-        await this.deps.assertCanPublish();
+        try {
+          await this.deps.assertCanPublish();
+        } catch (error) {
+          if (access !== null) this.countPublishBlocked('no_privilege');
+          throw error;
+        }
       }
     );
+    if (access !== null) {
+      await this.countPublish(form, previous);
+    } else if (previous.access != null) {
+      this.deps.usageCounter?.incrementCounter({ counterName: 'form', counterType: 'unpublished' });
+    }
+    return form;
   }
 
   async setEnabled(key: WorkflowFormKey, enabled: boolean): Promise<WorkflowFormDto> {
     const ref = this.toRef(key);
-    return this.partialUpdate(ref, { enabled }, (error) =>
+    const { form, previous } = await this.partialUpdate(ref, { enabled }, (error) =>
       this.deps.audit.logFormEnabledChanged(this.deps.request, { ...ref, enabled, error })
     );
+    if (enabled) await this.countPublish(form, previous);
+    return form;
+  }
+
+  /**
+   * Counts a publish call: `form` × `published` when the form goes online, or one
+   * `form_publish_blocked` per reason when it stays offline. A failed count never fails the call.
+   */
+  private async countPublish(
+    form: WorkflowFormDto,
+    previous: WorkflowFormAttributes
+  ): Promise<void> {
+    const { usageCounter, getFormStatus, spaceId } = this.deps;
+    if (!usageCounter) return;
+    let status: WorkflowFormStatus;
+    try {
+      status = await getFormStatus(form, spaceId);
+    } catch {
+      return;
+    }
+    if (!status.online) {
+      status.reasons.forEach((reason) => this.countPublishBlocked(reason));
+      return;
+    }
+    // Online now means every workflow check passes, so only the form switches could block before.
+    if (previous.access == null || !previous.enabled) {
+      usageCounter.incrementCounter({ counterName: 'form', counterType: 'published' });
+    }
+  }
+
+  private countPublishBlocked(reason: string): void {
+    this.deps.usageCounter?.incrementCounter({
+      counterName: 'form_publish_blocked',
+      counterType: reason,
+    });
   }
 
   /**
@@ -208,13 +249,13 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     );
   }
 
+  /** Returns the updated form and the attributes before the update. */
   private async partialUpdate(
     ref: WorkflowFormRef,
     attributes: PartiallyUpdatableWorkflowFormAttributes,
-    /** Gets the attributes before the update when it succeeds. */
-    audit: (error?: unknown, previous?: WorkflowFormAttributes) => void,
+    audit: (error?: unknown) => void,
     authorize: () => Promise<void> = () => this.authorize(ref, 'manageForm')
-  ): Promise<WorkflowFormDto> {
+  ): Promise<{ form: WorkflowFormDto; previous: WorkflowFormAttributes }> {
     const { scopedClient, canEncrypt } = this.deps;
     try {
       await authorize();
@@ -228,11 +269,12 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         version: existing.version,
         refresh: 'wait_for',
       });
-      audit(undefined, existing.attributes);
-      return toFormDto(
+      audit();
+      const form = toFormDto(
         { ...existing, ...updated, attributes: { ...existing.attributes, ...attributes } },
         canEncrypt
       );
+      return { form, previous: existing.attributes };
     } catch (error) {
       audit(error);
       throw toFormError(error, ref);

@@ -63,6 +63,7 @@ const setup = ({ authz }: { authz?: SecurityPluginStart['authz'] } = {}) => {
     assertWorkflowAccess,
     audit: createFormAuditMock(),
     logger: loggingSystemMock.createLogger(),
+    getFormStatus: jest.fn(async () => ({ online: true, reasons: [] })),
   });
   return { service, start, core, savedObjects, assertWorkflowAccess, getSpaceId };
 };

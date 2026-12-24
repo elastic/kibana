@@ -16,7 +16,7 @@ import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { registerWorkflowFormType, WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import type { AssertWorkflowAccess, WorkflowFormAuditLog, WorkflowFormOperation } from './types';
-import type { WorkflowFormsClient } from './workflow_forms_client';
+import type { WorkflowFormsClient, WorkflowFormsClientDeps } from './workflow_forms_client';
 import { WorkflowFormsClientImpl } from './workflow_forms_client';
 import type { WorkflowFormsSystemClient } from './workflow_forms_system_client';
 import { WorkflowFormsSystemClientImpl } from './workflow_forms_system_client';
@@ -42,6 +42,8 @@ export interface WorkflowFormsServiceStartDeps {
   assertWorkflowAccess: AssertWorkflowAccess;
   audit: WorkflowFormAuditLog;
   logger: Logger;
+  /** Lists every reason a form does not serve. The publish counters read it. */
+  getFormStatus: WorkflowFormsClientDeps['getFormStatus'];
 }
 
 export interface WorkflowFormsServiceStart {
@@ -69,8 +71,16 @@ export class WorkflowFormsService {
   }
 
   start(deps: WorkflowFormsServiceStartDeps): WorkflowFormsServiceStart {
-    const { core, encryptedSavedObjects, authz, getSpaceId, assertWorkflowAccess, audit, logger } =
-      deps;
+    const {
+      core,
+      encryptedSavedObjects,
+      authz,
+      getSpaceId,
+      assertWorkflowAccess,
+      audit,
+      logger,
+      getFormStatus,
+    } = deps;
     // Every call passes its namespace. The spaces extension would check the space against a
     // fake request without credentials, and Elasticsearch rejects that `_has_privileges` call.
     const internalClient = core.savedObjects.getUnsafeInternalClient({
@@ -136,6 +146,7 @@ export class WorkflowFormsService {
           },
           audit,
           usageCounter: this.usageCounter,
+          getFormStatus,
         });
       },
       getSystemClient: () => systemClient,
