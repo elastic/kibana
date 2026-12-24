@@ -68,6 +68,8 @@ Later joins act on each citation without rereading the case, so in every case:
   or for its items' `same_as` originals (rename an original's `E<n>-` refs to the repeating
   item's id; `logs-` refs stay unchanged), one verdict per item, and a `reach` numerator no
   larger than its denominator.
+- Read an earlier case that is not a candidate through a filtered `source` scope and cite those
+  `logs-` refs. Its `E<n>-` refs would read as this case's; only a `same_as` original's carry over.
 - Join an earlier case only when your answer for it does not refute its signal (Step 2).
 
 Use judgment in `<workflow>`: follow what the rows support.
@@ -127,7 +129,7 @@ case untested.
    is insufficient. Compare the targets and request context, not just who logged the errors.
 3. Propagation is plausible within `minutes_apart` from the latest member, or, for an earlier
    case that is not a candidate, within the gap from its signal's `window.to` to this signal's
-   `window.from` (zero when they overlap). Look for evidence separating the failures, such as
+   `window.to`. Look for evidence separating the failures, such as
    the relevant connection working while both fail.
    Different routes, signatures or mechanisms and an unknown cause do not by themselves
    separate connected failures.
@@ -193,14 +195,15 @@ a `role`:
 
 A caller is not the origin of a call that a row shows failed in its dependency. A caller's row
 that reports only that a call failed, with nothing from the callee but a code or a generic
-error, shows only that the call failed at the callee or below it. A component whose own
+error, shows only that the call failed at the callee or below it, unless the operation it names
+identifies the origin as above. A component whose own
 operation failed because it could not connect can be the `origin` while the dependency remains
 `unknown`. A dependency no row shows failing stays a hypothesis for Step 4 and does not take
 the `origin` from the component whose own failure a row shows. A handled error without a
 failed outcome does not establish a failure.
 
-When no row shows a component's own failure, nothing is the `origin`: a hop that only relayed
-the failure does not stand in for its cause.
+When no row shows a component's own failure and no named operation identifies one as above,
+nothing is the `origin`: a hop that only relayed the failure does not stand in for its cause.
 
 An unmapped component can be the `origin`. Copy `in_topology` from its lookup in this
 source; omit it without a lookup. Record missing names or relationships the rows establish
