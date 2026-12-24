@@ -180,6 +180,8 @@ const createService = (
   const getAttachmentsClient = jest.fn().mockResolvedValue(attachmentsClient);
   const conversationClient = { addEvents: jest.fn().mockResolvedValue(undefined) };
   const getConversationClient = jest.fn().mockResolvedValue(conversationClient);
+  // Every origin opted in, so each test sees the note unless it turns one off.
+  const notesDecisionsFor = jest.fn().mockReturnValue(true);
   const conversationExists = jest.fn().mockResolvedValue(true);
   const resolveUser = jest.fn().mockResolvedValue(analyst('decider'));
   return {
@@ -195,11 +197,13 @@ const createService = (
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
       getConversationClient: getConversationClient as never,
+      notesDecisionsFor,
       conversationExists,
       resolveUser,
     }),
     conversationClient,
     getConversationClient,
+    notesDecisionsFor,
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
     attachmentsClient,
     logger,
@@ -1876,6 +1880,7 @@ describe('ProposalsService', () => {
                 proposalId: 'proposal-1',
                 title: 'Tune the noisy rule',
                 outcome: 'approved',
+                runsAction: true,
                 decisionMode: 'manual',
                 decidedBy: { username: 'analyst', fullName: null, profileUid: 'analyst-uid' },
               },
@@ -5334,6 +5339,7 @@ describe('ProposalsService.reopen', () => {
             proposalId: 'proposal-1',
             title: 'Tune the noisy rule',
             outcome: 'reopened',
+            runsAction: false,
             decisionMode: 'manual',
             decidedBy: { username: 'decider', fullName: null, profileUid: 'decider-uid' },
           },
@@ -6239,6 +6245,7 @@ describe('ProposalsService — gateless proposals', () => {
               proposalId: 'proposal-1',
               title: 'Tune the noisy rule',
               outcome: 'applied',
+              runsAction: false,
               decisionMode: 'manual',
               decidedBy: { username: 'decider', fullName: null, profileUid: 'decider-uid' },
             },
@@ -6283,6 +6290,18 @@ describe('ProposalsService — gateless proposals', () => {
 
       expect(decided).toMatchObject({ decision: 'approved', status: 'no_action' });
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no converse access'));
+    });
+
+    it('notes nothing for a proposal whose origin did not opt in', async () => {
+      const storage = createStorage(gateless());
+      const { service, getConversationClient, notesDecisionsFor } = createService(storage);
+      notesDecisionsFor.mockReturnValue(false);
+
+      const decided = await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(decided).toMatchObject({ decision: 'approved' });
+      expect(notesDecisionsFor).toHaveBeenCalledWith('nightshift');
+      expect(getConversationClient).not.toHaveBeenCalled();
     });
 
     it('notes nothing for a proposal outside any conversation, and says so in the debug log', async () => {

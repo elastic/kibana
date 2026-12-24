@@ -64,7 +64,7 @@ const setupPlugin = () => {
     conversationEvents: { register: jest.fn() },
   };
 
-  plugin.setup(
+  const setup = plugin.setup(
     coreSetup as never,
     {
       features,
@@ -74,7 +74,15 @@ const setupPlugin = () => {
     } as never
   );
 
-  return { plugin, coreSetup, features, agentBuilder, workflowsExtensions, workflowsManagement };
+  return {
+    plugin,
+    setup,
+    coreSetup,
+    features,
+    agentBuilder,
+    workflowsExtensions,
+    workflowsManagement,
+  };
 };
 
 const startPlugin = (plugin: ProposalsPlugin) => {
@@ -139,6 +147,12 @@ describe('ProposalsPlugin', () => {
       const { agentBuilder } = setupPlugin();
 
       expect(agentBuilder.attachments.registerType).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets a solution opt its origin in to having decisions noted in the conversation', () => {
+      const { setup } = setupPlugin();
+
+      expect(() => setup.noteDecisionsInConversation('nightshift')).not.toThrow();
     });
 
     it('registers the proposal decided conversation event with Agent Builder', () => {

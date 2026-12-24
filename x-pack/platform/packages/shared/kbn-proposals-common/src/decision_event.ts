@@ -40,6 +40,11 @@ export const proposalDecidedEventSchema = lazySchema(() =>
     proposalId: z.string().max(MAX_ID_LENGTH),
     title: z.string().max(MAX_TITLE_LENGTH),
     outcome: proposalDecisionOutcomeSchema,
+    /**
+     * Whether approving it runs an action. A proposal can carry none and still ask for approval,
+     * and then nothing runs. Absent on entries written before the field existed.
+     */
+    runsAction: z.boolean().optional(),
     /** `auto` when the gate approved on its own, with nobody deciding. */
     decisionMode: z.enum(['manual', 'auto']).optional(),
     /**
@@ -72,16 +77,24 @@ export const getProposalDecisionOutcome = (
 export const toProposalDecidedEventData = (
   proposal: Pick<
     Proposal,
-    'id' | 'title' | 'decisionMode' | 'decidedBy' | 'dismissReason' | 'rationale'
+    | 'id'
+    | 'title'
+    | 'actionWorkflowId'
+    | 'decisionMode'
+    | 'decidedBy'
+    | 'dismissReason'
+    | 'rationale'
   >,
   outcome: ProposalDecisionOutcome
 ): ProposalDecidedEventData => {
-  const { id, title, decisionMode, decidedBy, dismissReason, rationale } = proposal;
+  const { id, title, actionWorkflowId, decisionMode, decidedBy, dismissReason, rationale } =
+    proposal;
   const isDecline = outcome === 'declined';
   return {
     proposalId: id,
     title,
     outcome,
+    runsAction: Boolean(actionWorkflowId),
     ...(decisionMode && { decisionMode }),
     ...(decidedBy && {
       decidedBy: {

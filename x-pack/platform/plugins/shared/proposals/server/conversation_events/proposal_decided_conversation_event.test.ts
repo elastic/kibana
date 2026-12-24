@@ -66,6 +66,18 @@ describe('formatProposalDecidedEvent', () => {
     expect(text).toContain('whether it succeeded');
   });
 
+  it('says nothing runs when the approved proposal carries no action', () => {
+    const text = formatProposalDecidedEvent(
+      { ...base, outcome: 'approved', runsAction: false },
+      workflowActor
+    );
+
+    expect(text).toContain('Nick C (a human) approved proposed action');
+    expect(text).toContain('nothing runs: a person carries it out');
+    expect(text).toContain('Treat it as approved, not as done');
+    expect(text).not.toContain('now running');
+  });
+
   it('names nobody for an automatic approval', () => {
     const text = formatProposalDecidedEvent(
       { ...base, outcome: 'approved', decisionMode: 'auto', decidedBy: undefined },

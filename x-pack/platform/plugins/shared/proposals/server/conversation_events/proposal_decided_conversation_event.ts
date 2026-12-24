@@ -55,16 +55,24 @@ export const formatProposalDecidedEvent = (
         `${who} marked ${action} as applied: they carried it out themselves. ` +
         'Treat it as done: do not propose it again, and look for its effect in what you check next.'
       );
-    case 'approved':
+    case 'approved': {
+      const approved =
+        data.decisionMode === 'auto'
+          ? `The ${action} was approved automatically, with nobody deciding`
+          : `${who} approved ${action}`;
+      // Absent on entries written before the field existed; those keep the running wording.
+      if (data.runsAction === false) {
+        return (
+          `${approved}. It has no automated action, so nothing runs: a person carries it out. ` +
+          'Treat it as approved, not as done, and do not propose it again.'
+        );
+      }
       return (
-        `${
-          data.decisionMode === 'auto'
-            ? `The ${action} was approved automatically, with nobody deciding`
-            : `${who} approved ${action}`
-        }, so its action is now running. ` +
+        `${approved}, so its action is now running. ` +
         "Read the proposal's attachment for whether it succeeded before relying on its effect, " +
         'and do not propose it again.'
       );
+    }
     case 'declined':
       return (
         `${who} declined ${action}${declineDetails(data)}. ` +
