@@ -23,7 +23,7 @@ import {
   type UseEuiTheme,
 } from '@elastic/eui';
 import type { Node, NodeProps } from '@xyflow/react';
-import { Handle, Position, useStore } from '@xyflow/react';
+import { Handle, Position, useViewportStore } from '@xyflow/react';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
@@ -188,7 +188,7 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
   // A card that would do nothing when clicked is no button, whatever the chart's cards are.
   const isButton = isInteractive && !node.isStatic;
   // Only a highlighted card follows the zoom, so zooming doesn't draw every card again.
-  const scale = useStore((state) =>
+  const scale = useViewportStore((state) =>
     highlightScale(isHighlighted ? state.transform[2] : 1, { isFocused, isHighlighted })
   );
   // The column and the row tell the cards apart: the id of the node is the caller's, and is not made

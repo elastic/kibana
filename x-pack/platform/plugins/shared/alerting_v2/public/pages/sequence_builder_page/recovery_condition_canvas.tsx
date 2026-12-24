@@ -27,7 +27,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import {
   layoutSequence,
   recoveryTrackedStepIndices,
@@ -102,7 +102,7 @@ const RecoveryCanvasContent: React.FC<RecoveryCanvasContentProps> = ({
         nodesConnectable={false}
         onNodeClick={onNodeClick}
         proOptions={{ hideAttribution: true }}
-        colorMode={colorMode}
+        forceColorMode={colorMode}
       >
         <Controls showInteractive={false} />
         <Background />

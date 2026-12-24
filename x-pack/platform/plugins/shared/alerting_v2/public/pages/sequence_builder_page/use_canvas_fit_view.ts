@@ -6,13 +6,13 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { useReactFlow, useStore } from '@xyflow/react';
+import { useReactFlow, useViewportStore } from '@xyflow/react';
 import type { SequenceNodeType, SequenceEdgeType } from '@kbn/alerting-v2-rule-form';
 
 export const useCanvasFitView = (nodesLength: number) => {
   const { fitView } = useReactFlow<SequenceNodeType, SequenceEdgeType>();
-  const measuredWidth = useStore((s) => s.width);
-  const measuredHeight = useStore((s) => s.height);
+  const measuredWidth = useViewportStore((s) => s.width);
+  const measuredHeight = useViewportStore((s) => s.height);
 
   const lastFittedRef = useRef<{ count: number; width: number; height: number }>({
     count: -1,
@@ -44,7 +44,7 @@ export const useCanvasFitView = (nodesLength: number) => {
 
     fitTimerRef.current = setTimeout(() => {
       fitTimerRef.current = undefined;
-      fitView({ padding: 0.4, duration: isInitialFit ? 0 : 200, maxZoom: 1.2 });
+      fitView({ padding: '14.3%', duration: isInitialFit ? 0 : 200, maxZoom: 1.2 });
       lastFittedRef.current = { count: nodesLength, width: measuredWidth, height: measuredHeight };
     }, 50);
   }, [measuredWidth, measuredHeight, nodesLength, fitView]);

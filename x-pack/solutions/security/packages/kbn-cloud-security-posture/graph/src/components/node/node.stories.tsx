@@ -13,7 +13,7 @@ import type { NodeViewModel } from '../types';
 import { GlobalStylesStorybookDecorator } from '../../../.storybook/decorators';
 import { EntityCardNode } from '.';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { GlobalGraphStyles } from '../graph/styles';
 import { GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID } from '../test_ids';
 

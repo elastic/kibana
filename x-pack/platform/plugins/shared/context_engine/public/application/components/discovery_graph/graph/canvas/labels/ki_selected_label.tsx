@@ -7,7 +7,7 @@
 
 import { EuiPanel, EuiText, euiTextTruncate, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { NodeToolbar, Position, useStore } from '@xyflow/react';
+import { NodeToolbar, Position, useViewportStore } from '@xyflow/react';
 import React from 'react';
 
 import { KI_SELECTED_LABEL_GAP_PX, KI_SELECTED_LABEL_MAX_WIDTH } from '../ki_visual_constants';
@@ -39,7 +39,7 @@ export const KiSelectedLabel = ({
   r,
 }: KiSelectedLabelProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const zoom = useStore((state) => state.transform[2]);
+  const zoom = useViewportStore((state) => state.transform[2]);
   const offset = getSelectedLabelOffset({ r, ringRadius, zoom });
 
   return (

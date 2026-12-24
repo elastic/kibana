@@ -22,7 +22,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { EuiBadge, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -293,6 +293,7 @@ export function TopologyGraph({
         `}
       >
         <ReactFlow
+          forceColorMode="light"
           nodes={flowNodes}
           edges={flowEdges}
           nodeTypes={nodeTypes}

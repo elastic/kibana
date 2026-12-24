@@ -95,6 +95,7 @@
     "@kbn/core-saved-objects-server",
     "@kbn/logging-mocks",
     "@kbn/shared-ux-router",
+    "@kbn/xyflow-styles",
   ],
   "exclude": ["target/**/*"]
 }

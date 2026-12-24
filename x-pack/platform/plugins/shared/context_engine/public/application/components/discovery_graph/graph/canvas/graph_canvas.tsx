@@ -9,7 +9,7 @@ import { COLOR_MODES_STANDARD, EuiProgress, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ConnectionMode, Panel, ReactFlow, type OnMove, type Viewport } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import React, { useCallback, useMemo } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM } from '../../constants';
 import type { DiscoveryEdge, DiscoveryFocus, RenderedNode } from '../../types';
@@ -151,7 +151,7 @@ export const DiscoveryGraphCanvas = ({
         // Lets the single anchor handle of each node serve as both ends of an edge.
         connectionMode={ConnectionMode.Loose}
         nodeTypes={NODE_TYPES}
-        colorMode={reactFlowColorMode}
+        forceColorMode={reactFlowColorMode}
         defaultViewport={INITIAL_VIEWPORT}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}

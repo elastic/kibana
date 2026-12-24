@@ -31,7 +31,7 @@ import {
   type ReactFlowInstance,
   type XYPosition,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import type { CSSProperties } from 'react';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -548,7 +548,7 @@ export const GetStartedDiagram = ({ isMemoryEnabled }: { isMemoryEnabled: boolea
           edges={flowEdges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+          forceColorMode={colorMode === 'DARK' ? 'dark' : 'light'}
           style={flowStyle}
           onInit={setFlow}
           fitView

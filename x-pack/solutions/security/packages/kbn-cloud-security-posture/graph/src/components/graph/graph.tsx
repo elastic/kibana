@@ -39,7 +39,7 @@ import { isConnectorKind } from '../utils';
 import { ONLY_RENDER_VISIBLE_ELEMENTS, GRID_SIZE } from '../constants';
 import { GRAPH_DISPLAY_OPTIONS_STORAGE_KEY } from '../../common/constants';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { GlobalGraphStyles } from './styles';
 import { Controls } from '../controls/controls';
 import { LayersPanel } from '../controls/layers_panel';
@@ -347,6 +347,8 @@ export const Graph = memo<GraphProps>(
         <div ref={graphRootRef} tabIndex={-1} {...rest}>
           <SvgDefsMarker />
           <ReactFlow
+            forceColorMode="light"
+            elevateEdgesOnSelect={false}
             key={reactFlowKey}
             data-test-subj={GRAPH_ID}
             fitView={true}

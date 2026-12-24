@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useStoreApi, type Viewport } from '@xyflow/react';
+import { useReactFlowStoreApi, type Viewport } from '@xyflow/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAMERA_DURATION_MS } from '../constants';
 import { useDiscoveryCamera } from '../graph/canvas/use_camera';
@@ -25,7 +25,7 @@ interface UseDiscoveryFocusResult {
 export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusResult => {
   const [focus, setFocus] = useState<DiscoveryFocus>();
   const { flyToFocus } = useDiscoveryCamera(layout);
-  const store = useStoreApi();
+  const { viewportStore: store } = useReactFlowStoreApi();
   // Where the camera is headed or was last revealed. `focus` lags behind it while zooming out.
   const destinationRef = useRef<DiscoveryFocus>();
   const zoomOutTimeoutRef = useRef<number>();

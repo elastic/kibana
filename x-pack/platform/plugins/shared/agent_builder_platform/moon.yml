@@ -59,6 +59,7 @@ dependsOn:
   - '@kbn/cloud-plugin'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/inference-tracing'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod
