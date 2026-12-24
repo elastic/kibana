@@ -396,6 +396,10 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER
     );
 
+    // Applying, approving, declining or reopening a proposed action shows in the investigation's
+    // chat, with who did it, and the investigation agent reads it.
+    plugins.proposals?.noteDecisionsInConversation('nightshift');
+
     if (plugins.agentBuilder) {
       notificationRoutingAttachment.registerAttachmentType(plugins.agentBuilder, {
         getService: () => this.getNotificationRoutingService(),

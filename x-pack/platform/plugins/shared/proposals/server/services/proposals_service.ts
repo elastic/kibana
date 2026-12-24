@@ -56,6 +56,7 @@ import type {
   ProposalDecisionOutcome,
   ProposalFilters,
   ProposalGate,
+  ProposalOrigin,
   ProposalStatus,
   ProposalUser,
   ProposalWithMetadata,
@@ -166,6 +167,8 @@ export interface ProposalsServiceDeps {
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
   /** Notes each decision in the proposal's conversation, as the request's user. */
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
+  /** Whether decisions on proposals of this origin are noted in their conversation (opt-in). */
+  notesDecisionsFor: (origin: ProposalOrigin) => boolean;
   conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
@@ -512,6 +515,8 @@ export class ProposalsService {
       Proposal,
       | 'id'
       | 'title'
+      | 'origin'
+      | 'actionWorkflowId'
       | 'conversationId'
       | 'decisionMode'
       | 'decidedBy'
@@ -521,6 +526,9 @@ export class ProposalsService {
     outcome: ProposalDecisionOutcome,
     request: KibanaRequest
   ): Promise<void> {
+    if (!this.deps.notesDecisionsFor(proposal.origin)) {
+      return;
+    }
     const conversationId = blankToUndefined(proposal.conversationId);
     if (conversationId === undefined) {
       this.deps.logger.debug(

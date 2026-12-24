@@ -52,7 +52,8 @@ apiTest.describe(
     const seedTodoInConversation = async (
       apiClient: Parameters<typeof createConversation>[0],
       esClient: Parameters<typeof seedProposal>[0],
-      title: string
+      title: string,
+      origin: 'nightshift' | 'alertzero' = 'nightshift'
     ): Promise<{ conversationId: string; proposalId: string }> => {
       const conversationId = randomUUID();
       const created = await createConversation(apiClient, cookieHeader, conversationId);
@@ -62,7 +63,7 @@ apiTest.describe(
         existingConversationId: conversationId,
         todo: true,
         title,
-        origin: 'nightshift',
+        origin,
       });
       return { conversationId, proposalId };
     };
@@ -137,6 +138,24 @@ apiTest.describe(
         const events = decidedEvents(conversation.body);
         expect(events.map(({ data }) => data.outcome)).toStrictEqual(['applied', 'reopened']);
         expect(events[1].data).toMatchObject({ proposalId, title: 'Restart the cache pool' });
+      }
+    );
+
+    // Only a solution that opts in gets the note: Nightshift does, AlertZero does not.
+    apiTest(
+      'applying a to-do of an origin that did not opt in notes nothing',
+      async ({ apiClient, esClient }) => {
+        const { conversationId, proposalId } = await seedTodoInConversation(
+          apiClient,
+          esClient,
+          'Tune the noisy rule',
+          'alertzero'
+        );
+
+        expect(await approveProposal(apiClient, cookieHeader, proposalId)).toHaveStatusCode(200);
+
+        const conversation = await getConversation(apiClient, cookieHeader, conversationId);
+        expect(decidedEvents(conversation.body)).toHaveLength(0);
       }
     );
   }

@@ -55,6 +55,7 @@ describe('toProposalDecidedEventData', () => {
       proposalId: 'p1',
       title: 'Merge fix PR #1489',
       outcome: 'applied',
+      runsAction: false,
       decisionMode: 'manual',
       decidedBy: { username: 'nick', fullName: 'Nick C', profileUid: 'u_nick' },
     });
@@ -81,6 +82,21 @@ describe('toProposalDecidedEventData', () => {
   it('omits a decider nobody recorded', () => {
     expect(
       toProposalDecidedEventData({ id: 'p1', title: 'Roll back', decisionMode: 'auto' }, 'approved')
-    ).toEqual({ proposalId: 'p1', title: 'Roll back', outcome: 'approved', decisionMode: 'auto' });
+    ).toEqual({
+      proposalId: 'p1',
+      title: 'Roll back',
+      outcome: 'approved',
+      runsAction: false,
+      decisionMode: 'auto',
+    });
+  });
+
+  it('says whether approving it runs an action', () => {
+    expect(
+      toProposalDecidedEventData(
+        { id: 'p1', title: 'Create rule', actionWorkflowId: 'create-rule' },
+        'approved'
+      ).runsAction
+    ).toBe(true);
   });
 });

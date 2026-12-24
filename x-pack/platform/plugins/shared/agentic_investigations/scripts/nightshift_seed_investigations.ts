@@ -102,7 +102,7 @@ type ChartUnit = NonNullable<EvidenceChart['y_axis']['unit']>;
 type SeedSubject = Omit<InvestigationSubjectInput, 'triggerType'>;
 type SeedImpact = Pick<Impact, 'summary' | 'evidence' | 'entities'>;
 
-/** A proposed action, created like `proposals.create` creates one (`origin: agent_builder`). */
+/** A proposed action, created through the gate workflow `proposals.create` runs. */
 interface SeedProposal {
   title: string;
   comment: string;
@@ -1213,7 +1213,9 @@ const createProposals = async (
         conversationId,
         title,
         comment,
-        origin: 'agent_builder',
+        // As Nightshift's findings recorder creates them, so they reach its queue and a decision
+        // on one is noted in the chat, which Nightshift opts in to.
+        origin: 'nightshift',
         confidence,
         // As the Nightshift investigator proposes them: the analyst carries them out.
         category: PROPOSAL_CATEGORY_TODO,
