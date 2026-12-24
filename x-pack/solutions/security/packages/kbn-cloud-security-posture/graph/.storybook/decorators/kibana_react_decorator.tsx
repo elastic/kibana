@@ -141,6 +141,7 @@ const services: Partial<KibanaServices> = {
     get: (key: string) => uiSettings[key],
     // @ts-ignore
     get$: (key: string) => of(services.uiSettings.get(key)),
+    isDefault: (key: string) => !(key in uiSettings),
   },
   // @ts-ignore
   settings: { client: { get: () => {} } },
