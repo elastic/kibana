@@ -6,7 +6,9 @@
   "include": ["common/**/*", "public/**/*", "server/**/*", "test/scout/**/*"],
   "kbn_references": [
     "@kbn/actions-plugin",
+    "@kbn/alerting-v2-common-queries",
     "@kbn/alerting-v2-constants",
+    "@kbn/alerting-v2-episodes-ui",
     "@kbn/alerting-v2-plugin",
     "@kbn/alerting-v2-schemas",
     "@kbn/alerting-v2-utils",
@@ -24,6 +26,7 @@
     "@kbn/charts-theme",
     "@kbn/core",
     "@kbn/core-elasticsearch-server-mocks",
+    "@kbn/core-http-browser",
     "@kbn/core-http-server-mocks",
     "@kbn/core-logging-server-mocks",
     "@kbn/core-saved-objects-api-server-mocks",

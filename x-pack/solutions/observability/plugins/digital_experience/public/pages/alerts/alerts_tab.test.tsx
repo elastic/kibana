@@ -8,22 +8,41 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { I18nProvider } from '@kbn/i18n-react';
+import { EPISODE_SOURCE_FILTER_UNIVERSAL } from '@kbn/alerting-v2-common-queries';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
+import { I18nProvider } from '@kbn/i18n-react';
+import { readDigitalExperienceViewArtifact } from '../../../common/alert_artifact';
 import { buildAlertRuleData } from '../../../common/alert_templates';
-import type { CreateAlertRuleInput } from '../../../common/types/alerts';
+import {
+  DIGITAL_EXPERIENCE_ALERT_TAG,
+  type CreateAlertRuleInput,
+} from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useEnvironment } from '../../hooks/use_environment';
-import { useFormatters } from '../../hooks/use_formatters';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useTimeRange } from '../../hooks/use_time_range';
 import { useCreateAlert } from './create_alert_context';
 import { AlertsTab } from './alerts_tab';
 import { RecommendedAlerts } from './recommended_alerts';
 
+const mockEpisodesTable = jest.fn((_props: Record<string, unknown>) => (
+  <div data-test-subj="mockEpisodesTable" />
+));
+const mockInvalidateEpisodeQueries = jest.fn();
+
+jest.mock('@kbn/alerting-v2-episodes-ui/components/episodes_table', () => ({
+  EpisodesTable: (props: Record<string, unknown>) => mockEpisodesTable(props),
+}));
+jest.mock('@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries', () => ({
+  useInvalidateEpisodeQueries: () => mockInvalidateEpisodeQueries,
+}));
+jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  useKibana: () => ({ services: { mockedEmbedded: true } }),
+}));
 jest.mock('../../hooks/use_api_client');
 jest.mock('../../hooks/use_environment');
-jest.mock('../../hooks/use_formatters');
 jest.mock('../../hooks/use_kibana_services');
+jest.mock('../../hooks/use_time_range');
 jest.mock('./create_alert_context');
 jest.mock('./routing_tags_field', () => ({ RoutingTagsField: () => null }));
 
@@ -46,8 +65,8 @@ const RULE = {
   every: '5m',
   lookback: '15m',
   groupingFields: ['application', 'page'],
-  tags: ['digital-experience'],
-  routingTags: ['digital-experience'],
+  tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
+  routingTags: [DIGITAL_EXPERIENCE_ALERT_TAG],
   query: 'FROM logs-*.otel-*',
   createdAt: '2026-12-07T10:00:00.000Z',
   updatedAt: '2026-12-07T10:00:00.000Z',
@@ -63,6 +82,7 @@ const scopedRule = (id: string, input: CreateAlertRuleInput) => {
     lookback: data.schedule.lookback,
     groupingFields: ['application'],
     query: getBreachEsqlQuery(data.query),
+    viewPath: readDigitalExperienceViewArtifact(data.artifacts)?.view_path,
   };
 };
 
@@ -80,11 +100,11 @@ const configured = [
 describe('AlertsTab', () => {
   const fetch = jest.fn();
   const openCreateAlert = jest.fn();
-  const addSuccess = jest.fn();
-  const addDanger = jest.fn();
-  const getRuleRedirectUrl = jest.fn(({ ruleId }: { ruleId: string }) => `/app/r?rule=${ruleId}`);
-  const getEpisodeRedirectUrl = jest.fn(
-    ({ episodeId }: { episodeId: string }) => `/app/a?episode=${episodeId}`
+  const getRuleRedirectUrl = jest.fn(
+    (params: { ruleId?: string; page?: string; tags?: string[] }) =>
+      params.ruleId
+        ? `/app/r?rule=${params.ruleId}`
+        : `/app/r?q=${encodeURIComponent((params.tags ?? []).map((t) => `tag:"${t}"`).join(' '))}`
   );
 
   beforeEach(() => {
@@ -94,7 +114,11 @@ describe('AlertsTab', () => {
     jest
       .mocked(useEnvironment)
       .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
-    jest.mocked(useFormatters).mockReturnValue({ formatDate: (value: string) => value } as never);
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom: 'now-15m', rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
     jest.mocked(useKibanaServices).mockReturnValue({
       http: {
         basePath: {
@@ -102,18 +126,16 @@ describe('AlertsTab', () => {
           prepend: (path: string) => `/kbn/s/obs${path}`,
         },
       },
-      notifications: { toasts: { addSuccess, addDanger } },
+      notifications: { toasts: { addSuccess: jest.fn(), addDanger: jest.fn() } },
       share: {
         url: {
           locators: {
-            get: (id: string) => ({
-              getRedirectUrl:
-                id === 'ALERTING_V2_EPISODES_LOCATOR' ? getEpisodeRedirectUrl : getRuleRedirectUrl,
-            }),
+            get: () => ({ getRedirectUrl: getRuleRedirectUrl }),
           },
         },
       },
       alertingVTwo: {
+        AlertsProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
         createAlertingV2HostApp: (app: string, paths: { rules: string; alerts: string }) => ({
           rules: { app, pathPrefix: paths.rules },
           alerts: { app, pathPrefix: paths.alerts },
@@ -133,42 +155,63 @@ describe('AlertsTab', () => {
 
   const mockTrafficGap = (rules = configured) => {
     fetch.mockImplementation(async (endpoint: string) => {
-      if (endpoint.endsWith('/history'))
+      if (endpoint.endsWith('/history')) {
         return {
           series: {
             traffic: [22, null, null, null, null],
             inp: Array.from({ length: 672 }, (_, i) => (i % 96 === 0 ? 512 : 200)),
           },
         };
-      if (endpoint.endsWith('/active'))
-        return {
-          alerts: [
-            {
-              id: 'active',
-              episodeId: 'gap-1',
-              ruleId: 'sessions',
-              ruleName: 'Sessions drop',
-              templateId: 'traffic_drop',
-              episodeStatus: 'active',
-              timestamp: RULE.createdAt,
-              groupValues: {},
-              sampleSessions: [],
-              value: 0,
-              threshold: 5,
-              viewUrl: '/app/digital_experience/otel-shop',
-            },
-          ],
-        };
+      }
       return { available: true, rules };
     });
   };
 
-  it('keeps active session drops in Active alerts without treating them as missing coverage', async () => {
+  it('embeds Universal Alerting EpisodesTable scoped to application ruleIds and links Manage rules filtered by DEX tag', async () => {
+    fetch.mockResolvedValue({ available: true, rules: [RULE] });
+
+    renderTab({ serviceName: 'otel-shop' });
+
+    expect(await screen.findByTestId('mockEpisodesTable')).toBeInTheDocument();
+    expect(mockEpisodesTable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filterState: {
+          sources: [EPISODE_SOURCE_FILTER_UNIVERSAL],
+          status: ['active'],
+          ruleIds: ['rule-1'],
+        },
+        timeRange: { from: 'now-15m', to: 'now' },
+      })
+    );
+
+    const manageRules = screen.getByTestId('digitalExperienceManageRulesButton');
+    expect(manageRules).toHaveAttribute('target', '_blank');
+    expect(manageRules).toHaveAttribute(
+      'href',
+      `/app/r?q=${encodeURIComponent(`tag:"${DIGITAL_EXPERIENCE_ALERT_TAG}"`)}`
+    );
+    expect(getRuleRedirectUrl).toHaveBeenCalledWith({
+      page: 'list',
+      tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
+      host: { app: 'observabilityAlerting', pathPrefix: '/rules/universal' },
+    });
+
+    // No custom rules table or active-alerts polling endpoint
+    expect(screen.queryByTestId('digitalExperienceAlertRulesTable')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      'GET /internal/digital_experience/alerts',
+      expect.anything()
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertsRefresh'));
+    await waitFor(() => expect(mockInvalidateEpisodeQueries).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps active session drops covered without calling /active or showing missing coverage', async () => {
     mockTrafficGap();
     renderTab({ serviceName: 'otel-shop' });
-    expect(await screen.findByTestId('digitalExperienceActiveAlertItem')).toHaveTextContent(
-      'Sessions drop'
-    );
+    expect(await screen.findByTestId('mockEpisodesTable')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Recommendations' }));
     expect(await screen.findByText('All recommended signals are covered.')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceSessionGapWarning')).not.toBeInTheDocument();
@@ -176,8 +219,7 @@ describe('AlertsTab', () => {
     expect(
       screen.queryByTestId('digitalExperienceCreateRecommendedAlerts')
     ).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch.mock.calls.every(([method]) => method.startsWith('GET'))).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('checks only rule coverage when opened from the Applications list', async () => {
@@ -213,21 +255,20 @@ describe('AlertsTab', () => {
     jest.mocked(useEnvironment).mockReturnValue({ environment: 'test', setEnvironment: jest.fn() });
     rerender(<AlertsTab serviceName="otel-shop" />);
     expect(await screen.findByRole('button', { name: 'Recommendations (4)' })).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('shows known rules but does not recommend from a truncated list', async () => {
+  it('shows incomplete rule notice and hides recommendations for a truncated list', async () => {
     fetch.mockResolvedValue({
       available: true,
       rules: [configured[0]],
       truncated: true,
-      alerts: [],
     });
     renderTab({ serviceName: 'otel-shop' });
-    expect(await screen.findByTestId('digitalExperienceAlertRuleLink')).toBeInTheDocument();
+    expect(await screen.findByTestId('mockEpisodesTable')).toBeInTheDocument();
     expect(screen.getByText(/rule list is incomplete/i)).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceRecommendationsButton')).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('does not suggest duplicates from a truncated list in the Applications flyout', async () => {
@@ -248,17 +289,17 @@ describe('AlertsTab', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('counts only a missing signal, even when other rules are firing frequently', async () => {
+  it('counts only a missing signal', async () => {
     mockTrafficGap(configured.filter(({ id }) => id !== 'js'));
     renderTab({ serviceName: 'otel-shop' });
     const button = await screen.findByRole('button', { name: 'Recommendations (1)' });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(button);
     expect(await screen.findByTestId('digitalExperienceSelect-js')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceSelect-traffic')).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceReviewRule')).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceSessionGapWarning')).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('links to a disabled rule without a duplicate or a history request', async () => {
@@ -271,7 +312,7 @@ describe('AlertsTab', () => {
     expect(
       screen.queryByTestId('digitalExperienceCreateRecommendedAlerts')
     ).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('reassesses coverage on refresh after a rule is removed', async () => {
@@ -286,14 +327,13 @@ describe('AlertsTab', () => {
     expect(await screen.findByTestId('digitalExperienceThreshold-inp')).toHaveValue(520);
   });
 
-  it('shows a disabled rule and only creates missing signals, preserving the original rows', async () => {
+  it('updates embedded EpisodesTable ruleIds when creating missing recommended rules', async () => {
     fetch.mockImplementation(async (endpoint: string) => {
       if (endpoint.startsWith('POST')) return configured[2];
       if (endpoint.endsWith('/history')) throw new Error('offline');
       return {
         available: true,
         rules: [{ ...configured[0], enabled: false }, configured[1], configured[3]],
-        alerts: [],
       };
     });
     renderTab({ serviceName: 'otel-shop' });
@@ -303,7 +343,13 @@ describe('AlertsTab', () => {
     expect(screen.queryByTestId('digitalExperienceSelect-lcp')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create 1 rule' }));
     await waitFor(() =>
-      expect(screen.getAllByTestId('digitalExperienceAlertRuleLink')).toHaveLength(4)
+      expect(mockEpisodesTable).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          filterState: expect.objectContaining({
+            ruleIds: ['lcp', 'inp', 'sessions', 'js'],
+          }),
+        })
+      )
     );
     expect(
       screen.queryByTestId('digitalExperienceRecommendedAlertsFlyout')
@@ -324,7 +370,6 @@ describe('AlertsTab', () => {
 
     expect(await screen.findByText(/could not create/i)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
-    expect(screen.getAllByTestId('digitalExperienceAlertRuleLink')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Recommendations (1)' }));
     expect(await screen.findByTestId('digitalExperienceSelect-js')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceSelect-inp')).not.toBeInTheDocument();
@@ -344,7 +389,7 @@ describe('AlertsTab', () => {
         case 'POST /internal/digital_experience/alerts':
           return post(params.body);
         default:
-          return { available: true, rules: [], alerts: [] };
+          return { available: true, rules: [] };
       }
     });
     renderTab({ serviceName: 'otel-shop' });
@@ -382,9 +427,7 @@ describe('AlertsTab', () => {
       expect.objectContaining({ templateId: 'traffic_drop', threshold: 60 })
     );
     fireEvent.click(screen.getByRole('button', { name: 'Create 1 rule' }));
-    await waitFor(() =>
-      expect(screen.getAllByTestId('digitalExperienceAlertRuleLink')).toHaveLength(2)
-    );
+    await waitFor(() => expect(screen.getByTestId('mockEpisodesTable')).toBeInTheDocument());
     expect(post).toHaveBeenCalledTimes(3);
     expect(post.mock.calls[2]).toEqual(post.mock.calls[1]);
   });
@@ -397,12 +440,12 @@ describe('AlertsTab', () => {
     fetch.mockImplementation(async (endpoint: string) =>
       endpoint.endsWith('/history')
         ? { series: { anr: [null] }, platforms: ['android'] }
-        : { available: true, rules: [crash], alerts: [] }
+        : { available: true, rules: [crash] }
     );
     renderTab({ serviceName: 'shop', isMobile: true, platforms: [] });
     fireEvent.click(await screen.findByRole('button', { name: 'Recommendations (1)' }));
     expect(await screen.findByTestId('digitalExperienceSelect-anr')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('does not claim complete coverage when the mobile platform is unknown', async () => {
@@ -413,7 +456,7 @@ describe('AlertsTab', () => {
     fetch.mockImplementation(async (endpoint: string) =>
       endpoint.endsWith('/history')
         ? { series: {}, platforms: [] }
-        : { available: true, rules: [crash], alerts: [] }
+        : { available: true, rules: [crash] }
     );
     renderTab({ serviceName: 'shop', isMobile: true });
     fireEvent.click(await screen.findByRole('button', { name: 'Recommendations' }));
@@ -428,7 +471,7 @@ describe('AlertsTab', () => {
       }
       return endpoint.startsWith('POST')
         ? { ...RULE, id: params.body.templateId }
-        : { available: true, rules: [], alerts: [] };
+        : { available: true, rules: [] };
     });
     renderTab({ serviceName: 'shop', isMobile: true, platforms: ['android'] });
     const create = await screen.findByRole('button', { name: 'Create 2 rules' });
@@ -460,7 +503,7 @@ describe('AlertsTab', () => {
       available: true,
       canReadRules: true,
       canManageRules: false,
-      canReadAlerts: false,
+      canReadAlerts: true,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,
@@ -472,6 +515,7 @@ describe('AlertsTab', () => {
     expect(
       screen.queryByTestId('digitalExperienceCreateRecommendedAlerts')
     ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockEpisodesTable')).not.toBeInTheDocument();
   });
 
   it('shows unavailable prompt when Universal Alerting is disabled', () => {
@@ -488,97 +532,6 @@ describe('AlertsTab', () => {
     renderTab({ serviceName: 'otel-shop' });
     expect(screen.getByTestId('digitalExperienceAlertsUnavailable')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('renders active alerts with link-back view, sample sessions, replay badges, and rules table', async () => {
-    fetch.mockImplementation(async (endpoint: string) => {
-      if (endpoint === 'GET /internal/digital_experience/alerts') {
-        return { available: true, rules: [RULE] };
-      }
-      if (endpoint === 'GET /internal/digital_experience/alerts/active') {
-        return {
-          available: true,
-          countsByServiceName: { 'otel-shop': 1 },
-          alerts: [
-            {
-              id: 'rule-1:hash-1',
-              episodeId: 'ep-1',
-              ruleId: 'rule-1',
-              ruleName: 'LCP p75 — otel-shop',
-              templateId: 'web_vital',
-              serviceName: 'otel-shop',
-              isMobile: false,
-              episodeStatus: 'active',
-              severity: 'high',
-              reason: 'p75 LCP on otel-shop (page=/checkout) is 5200',
-              timestamp: '2026-12-07T12:15:00.000Z',
-              value: 5200,
-              threshold: 4000,
-              samples: 12,
-              groupValues: { page: '/checkout' },
-              rangeFrom: '2026-12-07T12:00:00.000Z',
-              rangeTo: '2026-12-07T12:15:00.000Z',
-              viewUrl: '/s/obs/app/digital_experience/otel-shop?source=otel&rangeFrom=1&rangeTo=2',
-              sampleSessions: [
-                {
-                  sessionId: 'sess-replay-1234',
-                  hasReplay: true,
-                  sessionUrl: '/s/obs/app/digital_experience/otel-shop/sessions/sess-replay-1234',
-                  replayUrl:
-                    '/s/obs/app/digital_experience/otel-shop/sessions/sess-replay-1234?focus=replay',
-                },
-                {
-                  sessionId: 'sess-plain-5678',
-                  hasReplay: false,
-                  sessionUrl: '/s/obs/app/digital_experience/otel-shop/sessions/sess-plain-5678',
-                },
-              ],
-            },
-          ],
-        };
-      }
-      return {};
-    });
-
-    renderTab({ serviceName: 'otel-shop' });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('digitalExperienceActiveAlertItem')).toBeInTheDocument();
-    });
-
-    expect(screen.getByTestId('digitalExperienceActiveAlertsCount')).toHaveTextContent('1');
-    expect(screen.getByTestId('digitalExperienceActiveAlertOpenView')).toHaveAttribute(
-      'href',
-      '/kbn/s/obs/app/digital_experience/otel-shop?source=otel&rangeFrom=1&rangeTo=2'
-    );
-    expect(screen.getByTestId('digitalExperienceAlertsTabLink')).toHaveAttribute(
-      'href',
-      '/app/a?episode=ep-1'
-    );
-    expect(screen.getByTestId('digitalExperienceAlertsTabLink')).toHaveAttribute(
-      'target',
-      '_blank'
-    );
-    expect(screen.getByTestId('digitalExperienceAlertRuleLink')).toHaveAttribute(
-      'href',
-      '/app/r?rule=rule-1'
-    );
-    expect(screen.getByTestId('digitalExperienceAlertRuleLink')).toHaveAttribute(
-      'target',
-      '_blank'
-    );
-    expect(getRuleRedirectUrl).toHaveBeenCalledWith({
-      ruleId: 'rule-1',
-      host: { app: 'observabilityAlerting', pathPrefix: '/rules/universal' },
-    });
-    expect(screen.getAllByTestId('digitalExperienceAlertSampleSessionLink')).toHaveLength(2);
-    expect(screen.getByTestId('digitalExperienceAlertSampleReplayLink')).toHaveAttribute(
-      'href',
-      '/kbn/s/obs/app/digital_experience/otel-shop/sessions/sess-replay-1234?focus=replay'
-    );
-
-    expect(screen.getByTestId('digitalExperienceAlertsRefresh')).toBeEnabled();
-    expect(screen.queryByTestId('digitalExperienceAlertsCreateButton')).not.toBeInTheDocument();
   });
 
   it('asks for the Universal Alerting Rules read privilege instead of showing empty lists', () => {
@@ -598,7 +551,7 @@ describe('AlertsTab', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('lists rules without fetching active alerts when the user cannot read alerts', async () => {
+  it('hides the embedded episodes table when the user cannot read alerts', async () => {
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
       canReadRules: true,
@@ -612,48 +565,14 @@ describe('AlertsTab', () => {
 
     renderTab({ serviceName: 'otel-shop' });
 
-    await waitFor(() => {
-      expect(screen.getByTestId('digitalExperienceAlertRuleLink')).toBeInTheDocument();
-    });
-    expect(screen.getByTestId('digitalExperienceActiveAlertsNoPrivileges')).toBeInTheDocument();
+    expect(
+      await screen.findByTestId('digitalExperienceActiveAlertsNoPrivileges')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('mockEpisodesTable')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalledWith(
       'GET /internal/digital_experience/alerts/history',
       expect.anything()
     );
-    expect(fetch).not.toHaveBeenCalledWith(
-      'GET /internal/digital_experience/alerts/active',
-      expect.anything()
-    );
-  });
-
-  it('lists rules read-only without the Universal Alerting Rules all privilege', async () => {
-    jest.mocked(useCreateAlert).mockReturnValue({
-      available: true,
-      canReadRules: true,
-      canManageRules: false,
-      canReadAlerts: true,
-      isStatusLoading: false,
-      openCreateAlert,
-      rulesRevision: 0,
-    });
-    fetch.mockImplementation(async (endpoint: string) =>
-      endpoint === 'GET /internal/digital_experience/alerts'
-        ? { available: true, rules: [RULE] }
-        : { available: true, countsByServiceName: {}, alerts: [] }
-    );
-
-    renderTab({ serviceName: 'otel-shop' });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('digitalExperienceAlertRuleToggle-rule-1')).toBeDisabled();
-    });
-    expect(screen.queryByTestId('digitalExperienceAlertsCreateButton')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Recommendations/ })).not.toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalledWith(
-      'GET /internal/digital_experience/alerts/history',
-      expect.anything()
-    );
-    expect(screen.queryByTestId('digitalExperienceAlertRuleDelete-rule-1')).not.toBeInTheDocument();
   });
 });
