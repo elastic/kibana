@@ -49,7 +49,7 @@ To list or find existing workflows, use \`${platformCoreTools.findWorkflows}\` â
 
 Call **${platformCoreTools.findWorkflows}** to find workflows by name or description, with optional \`tags\` and \`enabled\` filters. Omit \`query\` to list all. Managed (Elastic-installed) workflows are hidden unless you pass \`includeManaged: true\`. Each result includes the workflow \`id\` (pass it as \`workflowId\` to \`${platformCoreTools.executeWorkflow}\`) and its inputs schema.
 
-To edit a found workflow, first attach it to the conversation as a ${WORKFLOW_YAML_ATTACHMENT_TYPE} attachment (the attachment id equals the workflow \`id\`), then call \`${platformCoreTools.generateWorkflow}\` with that \`attachmentId\`.
+To edit a found workflow, first call \`${workflowTools.getWorkflow}\` with its \`id\` and \`attach: true\`. This adds it to the conversation as a ${WORKFLOW_YAML_ATTACHMENT_TYPE} attachment whose id equals the workflow \`id\`. Then call \`${platformCoreTools.generateWorkflow}\` with that \`attachmentId\`.
 
 ## Workflow YAML Reference
 
