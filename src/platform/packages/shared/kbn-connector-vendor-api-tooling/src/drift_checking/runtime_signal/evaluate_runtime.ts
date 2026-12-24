@@ -44,8 +44,10 @@ const rateOf = (failures: number, executions: number): number =>
   executions > 0 ? failures / executions : 0;
 
 interface Judged {
+  readonly subAction: string;
   readonly findings: RuntimeFinding[];
   readonly suppressed: SuppressedFinding[];
+  readonly clean: boolean;
 }
 
 const judgeSubAction = (
@@ -94,7 +96,14 @@ const judgeSubAction = (
       }
     }
   }
-  return { findings, suppressed };
+  // Not rising isn't recovering: a baseline that has absorbed a break shows no rise at a rate that
+  // is still far above what the sub-action should have.
+  const clean =
+    findings.length === 0 &&
+    suppressed.length === 0 &&
+    handlerRate < thresholds.handlerRate &&
+    vendorRate < thresholds.vendor4xxRate;
+  return { subAction, findings, suppressed, clean };
 };
 
 /**
@@ -122,6 +131,10 @@ export const evaluateRuntime = (
         findings,
         suppressed: judged.flatMap((entry) => entry.suppressed).sort(bySubAction),
         checkedSubActions: subActions.length,
+        cleanSubActions: judged
+          .filter(({ clean }) => clean)
+          .map((entry) => entry.subAction)
+          .sort(),
       };
     })
     .sort((a, b) => (a.connector < b.connector ? -1 : a.connector > b.connector ? 1 : 0));

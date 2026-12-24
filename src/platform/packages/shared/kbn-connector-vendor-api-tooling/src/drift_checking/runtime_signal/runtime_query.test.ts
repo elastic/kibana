@@ -71,6 +71,15 @@ describe('the runtime query', () => {
     ]);
   });
 
+  it('counts a handler failure only when the handler crashed, not when it threw on purpose', () => {
+    const handlerLines = RUNTIME_QUERY.split('\n').filter((line) => line.includes('handler_'));
+
+    expect(handlerLines).toHaveLength(2);
+    for (const line of handlerLines) {
+      expect(line).toContain('error_name IN ("TypeError", "SyntaxError", "ReferenceError")');
+    }
+  });
+
   it('never reaches for a deployment identifier in its output', () => {
     expect(RUNTIME_QUERY).toContain('COUNT_DISTINCT(deployment)');
     expect(RUNTIME_QUERY).not.toMatch(/BY[^|]*deployment/);

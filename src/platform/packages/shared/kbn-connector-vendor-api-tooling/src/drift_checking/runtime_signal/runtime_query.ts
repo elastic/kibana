@@ -62,6 +62,14 @@ export const computeRuntimeWindows = ({
   };
 };
 
+/**
+ * `handler` is the classifier's fallback: it also covers checks the connector throws on purpose and
+ * vendor errors rethrown without their cause, such as bad credentials. Only these error names mean
+ * the handler crashed on the data it got, which is a bug in the connector.
+ */
+const HANDLER_CRASH =
+  'failure_class == "handler" AND error_name IN ("TypeError", "SyntaxError", "ReferenceError")';
+
 const EXECUTIONS = 'TO_LONG(metrics.kibana.actions.connector.execute.count)';
 
 /**
@@ -72,11 +80,11 @@ const EXECUTIONS = 'TO_LONG(metrics.kibana.actions.connector.execute.count)';
 export const RUNTIME_QUERY = [
   `FROM ${METRICS_SOURCE}`,
   `| WHERE scope.name == "kibana.actions" AND ${EXECUTIONS} IS NOT NULL AND attributes.connector.spec_based == true AND @timestamp >= TO_DATETIME(?baseline_start)`,
-  '| EVAL recent = @timestamp >= TO_DATETIME(?recent_start), sub_action = COALESCE(attributes.connector.sub_action, "default"), failed = attributes.success == false, failure_class = attributes.error.failure_class, status = attributes.error.status_code, deployment = resource.attributes.project_id',
+  '| EVAL recent = @timestamp >= TO_DATETIME(?recent_start), sub_action = COALESCE(attributes.connector.sub_action, "default"), failed = attributes.success == false, failure_class = attributes.error.failure_class, error_name = attributes.error.name, status = attributes.error.status_code, deployment = resource.attributes.project_id',
   `| STATS executions = SUM(${EXECUTIONS}) WHERE recent,`,
   `    baseline_executions = SUM(${EXECUTIONS}) WHERE NOT recent,`,
-  `    handler_failures = SUM(${EXECUTIONS}) WHERE recent AND failed AND failure_class == "handler",`,
-  '    handler_deployments = COUNT_DISTINCT(deployment) WHERE recent AND failed AND failure_class == "handler",',
+  `    handler_failures = SUM(${EXECUTIONS}) WHERE recent AND failed AND ${HANDLER_CRASH},`,
+  `    handler_deployments = COUNT_DISTINCT(deployment) WHERE recent AND failed AND ${HANDLER_CRASH},`,
   // A 429 is the vendor limiting the rate, not a request the connector got wrong
   `    vendor_4xx_failures = SUM(${EXECUTIONS}) WHERE recent AND failed AND failure_class == "vendor_4xx" AND status != "429",`,
   '    vendor_4xx_deployments = COUNT_DISTINCT(deployment) WHERE recent AND failed AND failure_class == "vendor_4xx" AND status != "429",',

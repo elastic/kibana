@@ -32,8 +32,38 @@ describe('evaluateRuntime', () => {
         findings: [],
         suppressed: [],
         checkedSubActions: 1,
+        cleanSubActions: ['search'],
       },
     ]);
+  });
+
+  it('does not call a sub-action clean while a failure rate stays high without rising', () => {
+    // The baseline has absorbed the break: 20% before and now, so there is no rise
+    const steady = stats({
+      vendor4xx: { failures: 200, deployments: 4, baselineFailures: 800 },
+    });
+    const [entry] = evaluateRuntime([steady], USABLE);
+
+    expect(entry.outcome).toBe('healthy');
+    expect(entry.cleanSubActions).toEqual([]);
+  });
+
+  it('does not call a sub-action clean while a failure is only held back', () => {
+    const [entry] = evaluateRuntime([stats({ handler: { failures: 20, deployments: 1 } })], USABLE);
+
+    expect(entry.cleanSubActions).toEqual([]);
+  });
+
+  it('lists only the sub-actions judged clean', () => {
+    const [entry] = evaluateRuntime(
+      [
+        stats({ subAction: 'read' }),
+        stats({ subAction: 'write', handler: { failures: 20, deployments: 4 } }),
+      ],
+      USABLE
+    );
+
+    expect(entry.cleanSubActions).toEqual(['read']);
   });
 
   it('leaves out a sub-action with too few executions to judge', () => {

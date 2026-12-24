@@ -25,6 +25,7 @@ import { refreshOutcomeOf } from '../actions/review_drift';
 import {
   existingRuntimeSection,
   isRuntimeOnly,
+  listedSubActionsAreClean,
   renderRuntimeIssue,
   replaceRuntimeSection,
   reportsRuntime,
@@ -300,7 +301,12 @@ export const surfaceDrift = async ({
             (drift === undefined
               ? knownConnectors.has(connector)
               : unsettledByReleasePage(drift, existing));
-          const runtimeUnsettled = reportsRuntime(existing.body) && runtimeOutcome === 'unknown';
+          // A healthy result closes the issue only when the actions it lists were judged clean.
+          const runtimeUnsettled =
+            reportsRuntime(existing.body) &&
+            (runtimeOutcome === 'unknown' ||
+              (runtimeEntry !== undefined &&
+                !listedSubActionsAreClean(existing.body, runtimeEntry)));
           if (driftUnsettled || runtimeUnsettled) {
             actions.push({ connector, action: 'inconclusive', issue: existing });
           } else {

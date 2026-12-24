@@ -30,6 +30,7 @@ const failing = (connector: string): ConnectorRuntime => ({
   findings: [{ kind: 'handler', subAction: 'search', rate: 0.03, deployments: 4 }],
   suppressed: [],
   checkedSubActions: 2,
+  cleanSubActions: [],
 });
 
 const quiet = (connector: string): ConnectorRuntime => ({
@@ -38,6 +39,7 @@ const quiet = (connector: string): ConnectorRuntime => ({
   findings: [],
   suppressed: [],
   checkedSubActions: 2,
+  cleanSubActions: ['search'],
 });
 
 const reportOf = (
@@ -242,6 +244,18 @@ describe('surfaceDrift with the runtime report', () => {
 
     expect(actions[0]).toMatchObject({ action: 'closed' });
     expect(issues[0].state).toBe('closed');
+  });
+
+  it.each([
+    ['fell below the executions needed to judge it', { ...quiet('.acme'), cleanSubActions: [] }],
+    ['is still failing at a rate that stopped rising', { ...quiet('.acme'), cleanSubActions: [] }],
+    ['is not one of the judged sub-actions', { ...quiet('.acme'), cleanSubActions: ['other'] }],
+  ])('keeps a runtime issue open when the action it lists %s', async (_name, runtime) => {
+    const { tracker, issues } = createTracker([runtimeIssue(7)]);
+    const { actions } = await surface(tracker, [], reportOf([runtime]));
+
+    expect(actions[0]).toMatchObject({ action: 'inconclusive' });
+    expect(issues[0].state).toBe('open');
   });
 
   it('surfaces runtime failures of a registered connector that has no artifacts', async () => {

@@ -98,6 +98,21 @@ export const existingRuntimeSection = (body: string): string[] | undefined => {
   return range ? lines.slice(range.start, range.end) : undefined;
 };
 
+/** The actions an issue's runtime table lists. */
+export const listedSubActions = (body: string): string[] =>
+  (existingRuntimeSection(body) ?? []).flatMap((line) => {
+    const [, subAction] = /^\| `([^`]+)` \|/.exec(line) ?? [];
+    return subAction ? [subAction] : [];
+  });
+
+/**
+ * Whether the runtime check judged every action the issue lists clean. An action that fell below
+ * the executions needed to judge it, or whose failure was only held back, isn't evidence of
+ * recovery.
+ */
+export const listedSubActionsAreClean = (body: string, { cleanSubActions }: ConnectorRuntime) =>
+  listedSubActions(body).every((subAction) => cleanSubActions.includes(subAction));
+
 /** The body with its runtime section, if it has one, taken out. */
 const withoutRuntimeSection = (body: string): string => {
   const lines = body.split('\n');

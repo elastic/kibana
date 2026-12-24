@@ -59,6 +59,12 @@ export interface ConnectorRuntime {
   readonly suppressed: readonly SuppressedFinding[];
   /** The sub-actions with enough executions to judge. */
   readonly checkedSubActions: number;
+  /**
+   * The sub-actions judged clean: no finding, nothing suppressed and both failure rates under their
+   * thresholds, so a rate that stopped rising but is still high doesn't count. An issue closes only
+   * when every sub-action it lists is here.
+   */
+  readonly cleanSubActions: readonly string[];
 }
 
 export interface RuntimeThresholds {

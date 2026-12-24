@@ -14,7 +14,8 @@ set -euo pipefail
 # findings and closes only when both are healthy. The runtime check needs OVERVIEW_CLOUD_ID and
 # OVERVIEW_CLUSTER_API_KEY (a read-only key); without them, or when checking one connector, the
 # step surfaces drift alone. A runtime check that fails never fails the step: an unavailable report
-# leaves the issues as they are.
+# leaves the issues as they are. The report is uploaded either way, so the thresholds can be tuned
+# against it, but it only reaches the issues when CONNECTOR_VENDOR_API_SURFACE_RUNTIME is "true".
 #
 # It also uploads a coverage report (`--coverage`) describing every connector in the repo, so
 # what the drift check covers can be read against what exists.
@@ -25,6 +26,8 @@ set -euo pipefail
 #     nothing is written and no PR is opened;
 #   - a sandbox repository: issues are filed there, no PR is opened;
 #   - elastic/kibana: live, issues and the refresh PR.
+# CONNECTOR_VENDOR_API_SURFACE_RUNTIME=true lets the runtime findings open and close issues; off by
+# default, so none reach a public issue before the thresholds are tuned.
 # GITHUB_TOKEN (kibanamachine) comes from Vault via .buildkite/scripts/common/setup_job_env.sh.
 
 source .buildkite/scripts/common/util.sh
@@ -33,6 +36,7 @@ cd "${KIBANA_DIR:-$(pwd)}"
 
 CONNECTOR="${CONNECTOR_VENDOR_API_CONNECTOR:-}"
 TARGET_REPO="${CONNECTOR_VENDOR_API_GITHUB_REPO:-}"
+SURFACE_RUNTIME="${CONNECTOR_VENDOR_API_SURFACE_RUNTIME:-false}"
 
 REPORT_DIR="target/connector_vendor_api"
 REPORT_PATH="$REPORT_DIR/drift.json"
@@ -119,6 +123,11 @@ else
   echo "--- Read connector runtime failures"
   if node scripts/connector_vendor_api --runtime-signal --report "$RUNTIME_PATH"; then
     buildkite-agent artifact upload "$RUNTIME_PATH"
+    if [[ "$SURFACE_RUNTIME" != "true" ]]; then
+      # --surface reads this path by default, so set the report aside to keep it out of the issues
+      echo "Runtime findings are not surfaced: CONNECTOR_VENDOR_API_SURFACE_RUNTIME is not \"true\""
+      mv "$RUNTIME_PATH" "$REPORT_DIR/runtime_not_surfaced.json"
+    fi
   else
     echo "The runtime check failed; surfacing drift alone"
   fi
@@ -141,7 +150,8 @@ fi
 
 echo "+++ Surface drift in $GITHUB_REPO ($MODE)"
 surface_args=(--surface --report "$REPORT_PATH" --summary "$SUMMARY_PATH" --github-repo "$GITHUB_REPO")
-# Only when this run wrote one; without it surfacing judges drift alone
+# Only when this run wrote one and runtime findings are opted in; without it surfacing judges
+# drift alone
 if [[ -f "$RUNTIME_PATH" ]]; then
   surface_args+=(--runtime-report "$RUNTIME_PATH")
 fi
