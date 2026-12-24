@@ -1199,6 +1199,20 @@ describe('layout manager', () => {
       expect(settlingStates.at(-1)).toBe(false);
     });
 
+    test('does not wait for added panels while the grid is replaced by the awaiting screen', () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel1],
+        [],
+        trackPanelMock,
+        new BehaviorSubject<boolean>(true)
+      );
+      const settlingStates = getSettlingStates(layoutManager);
+
+      layoutManager.api.addIncomingEmbeddables(incomingEmbeddables);
+      expect(settlingStates.at(-1)).toBe(false);
+    });
+
     test("undoes an import, including each panel's published state, as one step", async () => {
       const layoutManager = initializeLayoutManager(
         viewModeManagerMock,

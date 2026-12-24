@@ -240,7 +240,7 @@ export function initializeLayoutManager(
   // Track incoming panels until they are loaded
   // --------------------------------------------------------------------------------------
   /**
-   * Panels added together stay pending until each one is removed, or its API is registered,
+   * Panels added together stay pending until each one is no longer rendered, or its API is registered,
    * it has published its serialized state, and its data has stayed done loading. Undo history
    * waits so the whole addition, including that state, is recorded as one step.
    */
@@ -281,12 +281,13 @@ export function initializeLayoutManager(
           return combineLatest([stateReady$, loadingDone$]).pipe(take(1));
         })
       );
-      const panelRemoved$ = layout$.pipe(
-        skipWhile((layout) => Boolean(layout.panels[uuid])),
+      // A removed panel, or one that isn't rendered (awaiting required filters, collapsed section), never registers
+      const panelNotRendered$ = visibleChildren$.pipe(
+        skipWhile((visibleChildren) => visibleChildren.includes(uuid)),
         take(1)
       );
       settlingSubscriptions.add(
-        race(panelReady$, panelRemoved$).subscribe(() => {
+        race(panelReady$, panelNotRendered$).subscribe(() => {
           markPanelSettled(uuid);
         })
       );
