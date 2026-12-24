@@ -6,10 +6,10 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { EuiBadge, EuiComboBox, type EuiComboBoxOptionOption } from '@elastic/eui';
+import { EuiComboBox, type EuiComboBoxOptionOption } from '@elastic/eui';
 
-import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import type { ComboBoxChange } from './combo_box_selection_validity';
+import { DefaultBadge } from './default_badge';
 import { DescribedOptionDisplay } from './described_option_display';
 
 export interface EuiComboBoxNoCustomOptionOption<T extends string> {
@@ -20,9 +20,7 @@ export interface EuiComboBoxNoCustomOptionOption<T extends string> {
   'data-test-subj'?: string;
 }
 
-const DEFAULT_BADGE = (
-  <EuiBadge color="hollow">{createDatasetWizardStrings.defaultBadgeLabel}</EuiBadge>
-);
+const DEFAULT_BADGE = <DefaultBadge />;
 
 /** Single-selection combo box restricted to its options; an empty value means unset. */
 export function EuiComboBoxNoCustomOption<T extends string>({

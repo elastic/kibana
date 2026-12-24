@@ -6,10 +6,9 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiBadge } from '@elastic/eui';
 import { useController } from 'react-hook-form';
 
-import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
+import { DefaultBadge } from '../../components/default_badge';
 import {
   EuiComboBoxWithCustomOption,
   type ComboBoxPresetOption,
@@ -47,10 +46,7 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: D
         value: option.value,
         label: definition.getOptionLabel(option),
         'data-test-subj': definition.getOptionTestSubj(option),
-        append:
-          option.value === defaultValue ? (
-            <EuiBadge color="hollow">{createDatasetWizardStrings.defaultBadgeLabel}</EuiBadge>
-          ) : undefined,
+        append: option.value === defaultValue ? <DefaultBadge /> : undefined,
       })),
     [definition, defaultValue]
   );

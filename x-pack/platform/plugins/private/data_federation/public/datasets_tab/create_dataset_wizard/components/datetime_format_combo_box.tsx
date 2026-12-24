@@ -6,10 +6,8 @@
  */
 
 import React from 'react';
-import { EuiBadge } from '@elastic/eui';
-
-import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { DEFAULT_DATETIME_FORMAT } from '../create_dataset_form_state';
+import { DefaultBadge } from './default_badge';
 import {
   EuiComboBoxWithCustomOption,
   type ComboBoxPresetOption,
@@ -19,7 +17,7 @@ export const DATETIME_FORMAT_PRESET_OPTIONS: readonly ComboBoxPresetOption[] = [
   {
     value: DEFAULT_DATETIME_FORMAT,
     label: DEFAULT_DATETIME_FORMAT,
-    append: <EuiBadge color="hollow">{createDatasetWizardStrings.defaultBadgeLabel}</EuiBadge>,
+    append: <DefaultBadge />,
   },
   { value: 'yyyy-MM-dd', label: 'yyyy-MM-dd' },
   { value: 'yyyy-MM-dd HH:mm:ss', label: 'yyyy-MM-dd HH:mm:ss' },

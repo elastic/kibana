@@ -34,6 +34,7 @@ import { buildDatasetPayload } from '../build_dataset_payload';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { TIMESTAMP_LOGICAL_FIELD_NAME } from '../constants';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import { DefaultBadge } from '../components/default_badge';
 import { fieldTypeSelectStrings } from '../mapping_step/mapping_editor/field_type_select_i18n';
 import { useWizardContext } from '../wizard_context';
 import { getSettingsReviewItems, type ReviewItem } from './review_settings_items';
@@ -42,7 +43,7 @@ const displayValue = (value: string) => value.trim() || createDatasetWizardStrin
 
 const originBadge = (origin: ReviewItem['origin']) => {
   if (origin === 'default') {
-    return <EuiBadge color="hollow">{createDatasetWizardStrings.defaultBadgeLabel}</EuiBadge>;
+    return <DefaultBadge />;
   }
   if (origin === 'custom') {
     return <EuiBadge color="primary">{createDatasetWizardStrings.customBadgeLabel}</EuiBadge>;
