@@ -191,6 +191,7 @@ export const defaultConfig: ScoutServerConfig = {
       '--telemetry.optIn=true',
       '--xpack.fleet.agents.pollingRequestTimeout=5000', // 5 seconds
       '--xpack.fleet.productVersionsApiTimeoutMs=5000',
+      '--xpack.fleet.experimentalFeatures.installIntegrationsKnowledge=false',
       '--xpack.ruleRegistry.write.enabled=true',
       '--xpack.ruleRegistry.write.enabled=true',
       '--xpack.ruleRegistry.write.cache.enabled=false',
