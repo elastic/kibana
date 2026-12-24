@@ -6,9 +6,8 @@
  */
 
 import {
-  createVideoBlobUrl,
+  isSafeSameOriginVideoUrl,
   isVideoReplayEvent,
-  revokeVideoBlobUrl,
   type VideoReplayEvent,
 } from '../model/video_events';
 import type { ReplayerSession, ReplayerSessionFactory } from '../rrweb/types';
@@ -35,20 +34,11 @@ const isBenignPlayError = (error: unknown): boolean => {
   return name === 'AbortError' || name === 'NotAllowedError';
 };
 
-export interface VideoSessionFactoryOptions {
-  createBlobUrl?: typeof createVideoBlobUrl;
-  revokeBlobUrl?: (url: string) => void;
-}
-
 /**
  * Creates a `ReplayerSessionFactory` that plays back multi-segment MP4/H.264 recordings (Android
  * B2) inside the same stage and control surface used by rrweb recordings.
  */
-export const createVideoSessionFactory = (
-  options: VideoSessionFactoryOptions = {}
-): ReplayerSessionFactory => {
-  const createBlobUrl = options.createBlobUrl ?? createVideoBlobUrl;
-  const revokeBlobUrl = options.revokeBlobUrl ?? revokeVideoBlobUrl;
+export const createVideoSessionFactory = (): ReplayerSessionFactory => {
   return ({ root, initialEvents, speed: initialSpeed, callbacks }): ReplayerSession => {
     const doc = root.ownerDocument;
     const wrapper = doc.createElement('div');
@@ -74,7 +64,6 @@ export const createVideoSessionFactory = (
     wrapper.appendChild(video);
     root.appendChild(wrapper);
 
-    const blobUrls = new Map<VideoReplayEvent, string>();
     const videoEvents: VideoReplayEvent[] = initialEvents.filter(isVideoReplayEvent);
     let segments: VideoSegment[] = buildVideoSegments(videoEvents);
     let activeSegment: VideoSegment | undefined;
@@ -115,18 +104,6 @@ export const createVideoSessionFactory = (
       callbacks.onError?.(error);
     };
 
-    const getBlobUrl = (segment: VideoSegment): string | undefined => {
-      const existing = blobUrls.get(segment.event);
-      if (existing) {
-        return existing;
-      }
-      const created = createBlobUrl(segment.event.data.payload);
-      if (created) {
-        blobUrls.set(segment.event, created);
-      }
-      return created;
-    };
-
     const notifyViewport = (segment: VideoSegment) => {
       if (lastViewport?.width === segment.width && lastViewport?.height === segment.height) {
         return;
@@ -154,14 +131,14 @@ export const createVideoSessionFactory = (
     const loadSegment = (segment: VideoSegment, localOffsetMs: number): boolean => {
       notifyViewport(segment);
       if (activeSegment?.event !== segment.event) {
-        const url = getBlobUrl(segment);
-        if (!url) {
+        const { url } = segment.event.data.payload;
+        if (!isSafeSameOriginVideoUrl(url)) {
           activeSegment = undefined;
           video.removeAttribute('src');
           if (typeof video.load === 'function') {
             video.load();
           }
-          reportError(new Error('Failed to decode session replay video segment'));
+          reportError(new Error('Invalid session replay video URL'));
           return false;
         }
         activeSegment = segment;
@@ -447,10 +424,6 @@ export const createVideoSessionFactory = (
           video.load();
         }
         wrapper.remove();
-        for (const url of blobUrls.values()) {
-          revokeBlobUrl(url);
-        }
-        blobUrls.clear();
       },
     };
   };

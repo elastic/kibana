@@ -6,7 +6,7 @@
  */
 
 import { createEventUrlNeutralizer } from '../model/url_policy';
-import { createVideoBlobUrl, revokeVideoBlobUrl } from '../model/video_events';
+import { isSafeSameOriginVideoUrl } from '../model/video_events';
 import { CANVAS_PLACEHOLDER_RULE } from '../rrweb/canvas_placeholder';
 import { createCanvasMirror } from '../rrweb/canvas_mirror';
 import type { ReplayThumbnailSnapshot } from '../types';
@@ -44,9 +44,9 @@ export const rebuildThumbnail = async ({
   allowedRemoteOrigins?: readonly string[];
 }): Promise<RebuiltThumbnail> => {
   if (snapshot.videoEvent) {
-    const url = createVideoBlobUrl(snapshot.videoEvent.data.payload);
-    if (!url) {
-      throw new Error('A video thumbnail needs a valid base64 MP4 payload');
+    const { url } = snapshot.videoEvent.data.payload;
+    if (!isSafeSameOriginVideoUrl(url)) {
+      throw new Error('A video thumbnail needs a valid same-origin MP4 URL');
     }
     const video = root.ownerDocument.createElement('video');
     video.muted = true;
@@ -64,7 +64,6 @@ export const rebuildThumbnail = async ({
       destroy: () => {
         video.removeAttribute('src');
         video.remove();
-        revokeVideoBlobUrl(url);
       },
     };
   }

@@ -21,8 +21,8 @@ export interface VideoReplayPayload {
   readonly startTimestamp: number;
   readonly endTimestamp: number;
   readonly frameCount?: number;
-  /** Base64-encoded MP4 container bytes. */
-  readonly data: string;
+  /** Same-origin URL path serving the raw MP4 bytes (must start with `/` and not `//`). */
+  readonly url: string;
 }
 
 /** Custom replay event (`type: 5`, `data.tag: 'video'`) carrying one standalone MP4 video segment. */
@@ -44,6 +44,20 @@ const isPositiveFinite = (value: unknown): value is number =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+
+/**
+ * Whether `value` is a safe same-origin URL path (`/`-rooted, not protocol-relative `//` or `/\`),
+ * so `<video src>` stays within CSP `'self'` and cannot fetch remote, `blob:`, or `data:` URLs.
+ */
+export const isSafeSameOriginVideoUrl = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length > 1 &&
+  value.startsWith('/') &&
+  !value.startsWith('//') &&
+  !value.startsWith('/\\') &&
+  !CONTROL_CHAR_PATTERN.test(value);
+
 /** Whether `event` is a valid mobile B2 MP4 video segment envelope. */
 export const isVideoReplayEvent = (event: ReplayEvent): event is VideoReplayEvent => {
   if (event.type !== EventType.Custom || !isRecord(event.data)) {
@@ -61,8 +75,7 @@ export const isVideoReplayEvent = (event: ReplayEvent): event is VideoReplayEven
     !isFiniteNumber(payload.startTimestamp) ||
     !isFiniteNumber(payload.endTimestamp) ||
     payload.endTimestamp < payload.startTimestamp ||
-    typeof payload.data !== 'string' ||
-    payload.data.length === 0
+    !isSafeSameOriginVideoUrl(payload.url)
   ) {
     return false;
   }
@@ -72,41 +85,3 @@ export const isVideoReplayEvent = (event: ReplayEvent): event is VideoReplayEven
 /** Whether a stream of replay events is a video-segment recording rather than rrweb DOM snapshots. */
 export const isVideoRecording = (events: readonly ReplayEvent[]): boolean =>
   events.some(isVideoReplayEvent);
-
-/** Decodes a base64-encoded video segment to raw bytes, returning `undefined` on malformed input. */
-export const decodeBase64ToBytes = (base64: string): Uint8Array<ArrayBuffer> | undefined => {
-  const normalized = base64.replace(/\s+/g, '');
-  if (normalized.length === 0) {
-    return undefined;
-  }
-  try {
-    const binary = atob(normalized);
-    const bytes = new Uint8Array(new ArrayBuffer(binary.length));
-    for (let index = 0; index < binary.length; index++) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    return bytes;
-  } catch {
-    return undefined;
-  }
-};
-
-/** Builds a `blob:` object URL for a video segment payload; caller must revoke it via `revokeVideoBlobUrl`. */
-export const createVideoBlobUrl = (payload: VideoReplayPayload): string | undefined => {
-  if (typeof URL.createObjectURL !== 'function') {
-    return undefined;
-  }
-  const bytes = decodeBase64ToBytes(payload.data);
-  if (!bytes || bytes.byteLength === 0) {
-    return undefined;
-  }
-  const blob = new Blob([bytes], { type: payload.mime });
-  return URL.createObjectURL(blob);
-};
-
-/** Revokes a `blob:` object URL when supported by the runtime. */
-export const revokeVideoBlobUrl = (url: string): void => {
-  if (typeof URL.revokeObjectURL === 'function') {
-    URL.revokeObjectURL(url);
-  }
-};

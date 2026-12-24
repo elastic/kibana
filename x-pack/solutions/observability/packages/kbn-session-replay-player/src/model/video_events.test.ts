@@ -9,15 +9,14 @@ import {
   clickEvent,
   fullSnapshotEvent,
   metaEvent,
-  SAMPLE_VIDEO_BASE64,
   T0,
   toReplayEvent,
   videoSegmentEvent,
 } from '../test_helpers/replay_events';
-import { decodeBase64ToBytes, isVideoRecording, isVideoReplayEvent } from './video_events';
+import { isSafeSameOriginVideoUrl, isVideoRecording, isVideoReplayEvent } from './video_events';
 
 describe('isVideoReplayEvent', () => {
-  it('recognizes a valid Android B2 mp4/h264 video segment event', () => {
+  it('recognizes a valid Android B2 mp4/h264 video segment event with a same-origin URL', () => {
     const event = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
 
     expect(isVideoReplayEvent(event)).toBe(true);
@@ -41,7 +40,13 @@ describe('isVideoReplayEvent', () => {
     ['non-positive width', { width: 0 }],
     ['non-positive height', { height: -10 }],
     ['end before start', { startTimestamp: T0 + 100, endTimestamp: T0 }],
-    ['empty data', { data: '' }],
+    ['empty url', { url: '' }],
+    ['blob url', { url: 'blob:https://kibana.example/abc' }],
+    ['data url', { url: 'data:video/mp4;base64,AAAA' }],
+    ['remote https url', { url: 'https://evil.example/video.mp4' }],
+    ['protocol-relative url', { url: '//evil.example/video.mp4' }],
+    ['backslash-relative url', { url: '/\\evil.example/video.mp4' }],
+    ['control character in url', { url: '/internal/video\r\n' }],
   ])('rejects malformed video payload: %s', (_label, overrides) => {
     const event = videoSegmentEvent({ startTimestamp: T0, ...overrides });
 
@@ -49,17 +54,24 @@ describe('isVideoReplayEvent', () => {
   });
 });
 
-describe('decodeBase64ToBytes', () => {
-  it('decodes base64 MP4 header bytes', () => {
-    const bytes = decodeBase64ToBytes(SAMPLE_VIDEO_BASE64);
-
-    expect(bytes).toBeDefined();
-    // Bytes 4..7 of an ISO BMFF MP4 file are ASCII "ftyp".
-    expect(String.fromCharCode(...bytes!.slice(4, 8))).toBe('ftyp');
+describe('isSafeSameOriginVideoUrl', () => {
+  it('accepts same-origin paths including space/basePath prefixes and query params', () => {
+    expect(
+      isSafeSameOriginVideoUrl(
+        '/internal/digital_experience/applications/app/sessions/s1/replay/video/seg-1/0'
+      )
+    ).toBe(true);
+    expect(
+      isSafeSameOriginVideoUrl(
+        '/kbn/s/obs/internal/digital_experience/applications/app/sessions/s1/replay/video/seg-1/0?cluster=eu-west'
+      )
+    ).toBe(true);
   });
 
-  it('returns undefined on invalid base64', () => {
-    expect(decodeBase64ToBytes('%%%not-valid-base64%%%')).toBeUndefined();
-    expect(decodeBase64ToBytes('   ')).toBeUndefined();
+  it('rejects non-strings, root slash alone, and non-same-origin URLs', () => {
+    expect(isSafeSameOriginVideoUrl(undefined)).toBe(false);
+    expect(isSafeSameOriginVideoUrl('/')).toBe(false);
+    expect(isSafeSameOriginVideoUrl('relative/video.mp4')).toBe(false);
+    expect(isSafeSameOriginVideoUrl(`${'java'}script:alert(1)`)).toBe(false);
   });
 });

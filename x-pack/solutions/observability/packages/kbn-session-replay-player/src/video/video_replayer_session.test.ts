@@ -5,21 +5,14 @@
  * 2.0.
  */
 
-import type { VideoReplayPayload } from '../model/video_events';
 import { T0, videoSegmentEvent } from '../test_helpers/replay_events';
 import { createVideoSessionFactory } from './video_replayer_session';
 
-describe('createVideoSessionFactory', () => {
-  let createBlobUrl: jest.Mock<string | undefined, [VideoReplayPayload]>;
-  let revokeBlobUrl: jest.Mock<void, [string]>;
-  let urlCounter: number;
+const SEG0_URL = '/internal/digital_experience/applications/app/sessions/s1/replay/video/seg-0/0';
+const SEG1_URL = '/internal/digital_experience/applications/app/sessions/s1/replay/video/seg-0/1';
 
+describe('createVideoSessionFactory', () => {
   beforeEach(() => {
-    urlCounter = 0;
-    createBlobUrl = jest.fn<string | undefined, [VideoReplayPayload]>(
-      () => `blob:test-video-${++urlCounter}`
-    );
-    revokeBlobUrl = jest.fn();
     jest.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
     jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
@@ -30,14 +23,16 @@ describe('createVideoSessionFactory', () => {
   });
 
   const setup = (
-    initialEvents = [videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 })]
+    initialEvents = [
+      videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000, url: SEG0_URL }),
+    ]
   ) => {
     const root = document.createElement('div');
     document.body.appendChild(root);
     const onFinish = jest.fn();
     const onViewportChange = jest.fn();
     const onError = jest.fn();
-    const session = createVideoSessionFactory({ createBlobUrl, revokeBlobUrl })({
+    const session = createVideoSessionFactory()({
       root,
       initialEvents,
       speed: 1,
@@ -54,6 +49,7 @@ describe('createVideoSessionFactory', () => {
         endTimestamp: T0 + 15_000,
         width: 540,
         height: 1200,
+        url: SEG0_URL,
       }),
     ]);
 
@@ -66,28 +62,30 @@ describe('createVideoSessionFactory', () => {
     session.destroy();
   });
 
-  it('plays across sequential segments, updates viewport on rotation, and fires onFinish at the end', () => {
+  it('plays across sequential segments using same-origin URLs, updates viewport on rotation, and fires onFinish at the end', () => {
     const portrait = videoSegmentEvent({
       startTimestamp: T0,
       endTimestamp: T0 + 15_000,
       width: 540,
       height: 1200,
+      url: SEG0_URL,
     });
     const landscape = videoSegmentEvent({
       startTimestamp: T0 + 15_000,
       endTimestamp: T0 + 30_000,
       width: 1200,
       height: 540,
+      url: SEG1_URL,
     });
     const { video, session, onFinish, onViewportChange } = setup([portrait, landscape]);
 
     session.play(0);
-    expect(video.src).toBe('blob:test-video-1');
+    expect(video.getAttribute('src')).toBe(SEG0_URL);
     expect(onViewportChange).toHaveBeenLastCalledWith({ width: 540, height: 1200 });
 
     // Segment 0 finishes -> seamlessly advances to segment 1 (landscape).
     video.dispatchEvent(new Event('ended'));
-    expect(video.src).toBe('blob:test-video-2');
+    expect(video.getAttribute('src')).toBe(SEG1_URL);
     expect(onViewportChange).toHaveBeenLastCalledWith({ width: 1200, height: 540 });
     expect(onFinish).not.toHaveBeenCalled();
 
@@ -99,9 +97,17 @@ describe('createVideoSessionFactory', () => {
     session.destroy();
   });
 
-  it('scrubs across segments, updates playback speed, and revokes blob URLs on destroy', () => {
-    const seg0 = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
-    const seg1 = videoSegmentEvent({ startTimestamp: T0 + 15_000, endTimestamp: T0 + 30_000 });
+  it('scrubs across segments, updates playback speed, and detaches video on destroy', () => {
+    const seg0 = videoSegmentEvent({
+      startTimestamp: T0,
+      endTimestamp: T0 + 15_000,
+      url: SEG0_URL,
+    });
+    const seg1 = videoSegmentEvent({
+      startTimestamp: T0 + 15_000,
+      endTimestamp: T0 + 30_000,
+      url: SEG1_URL,
+    });
     const { root, video, session } = setup([seg0]);
 
     session.append([seg1]);
@@ -111,52 +117,65 @@ describe('createVideoSessionFactory', () => {
     expect(video.playbackRate).toBe(2);
 
     session.pause(20_000);
-    expect(video.src).toBe('blob:test-video-1');
+    expect(video.getAttribute('src')).toBe(SEG1_URL);
     expect(video.currentTime).toBe(5);
     expect(session.getCurrentOffsetMs()).toBe(20_000);
 
     session.pause(4_000);
-    expect(video.src).toBe('blob:test-video-2');
+    expect(video.getAttribute('src')).toBe(SEG0_URL);
     expect(video.currentTime).toBe(4);
     expect(session.getCurrentOffsetMs()).toBe(4_000);
 
     session.destroy();
     expect(root.querySelector('video')).toBeNull();
     expect(session.getWrapper()).toBeUndefined();
-    expect(revokeBlobUrl).toHaveBeenCalledTimes(2);
-    expect(revokeBlobUrl).toHaveBeenCalledWith('blob:test-video-1');
-    expect(revokeBlobUrl).toHaveBeenCalledWith('blob:test-video-2');
+    expect(video.getAttribute('src')).toBeNull();
   });
 
   it('seeks to the following clip at local time 0 when playing from an internal shared boundary', () => {
-    const seg0 = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
-    const seg1 = videoSegmentEvent({ startTimestamp: T0 + 15_000, endTimestamp: T0 + 30_000 });
+    const seg0 = videoSegmentEvent({
+      startTimestamp: T0,
+      endTimestamp: T0 + 15_000,
+      url: SEG0_URL,
+    });
+    const seg1 = videoSegmentEvent({
+      startTimestamp: T0 + 15_000,
+      endTimestamp: T0 + 30_000,
+      url: SEG1_URL,
+    });
     const { video, session } = setup([seg0, seg1]);
 
     session.play(15_000);
-    expect(video.src).toBe('blob:test-video-1');
+    expect(video.getAttribute('src')).toBe(SEG1_URL);
     expect(video.currentTime).toBe(0);
     expect(session.getCurrentOffsetMs()).toBe(15_000);
 
-    // Seeking to 0 loads seg0 as a distinct Blob URL, proving 15_000 loaded seg1 first.
     session.pause(0);
-    expect(video.src).toBe('blob:test-video-2');
+    expect(video.getAttribute('src')).toBe(SEG0_URL);
     expect(video.currentTime).toBe(0);
 
     session.destroy();
   });
 
   it('applies a clamped initial seek once later segments arrive, unless cleared by a user seek', () => {
-    const seg0 = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
-    const seg1 = videoSegmentEvent({ startTimestamp: T0 + 15_000, endTimestamp: T0 + 30_000 });
+    const seg0 = videoSegmentEvent({
+      startTimestamp: T0,
+      endTimestamp: T0 + 15_000,
+      url: SEG0_URL,
+    });
+    const seg1 = videoSegmentEvent({
+      startTimestamp: T0 + 15_000,
+      endTimestamp: T0 + 30_000,
+      url: SEG1_URL,
+    });
     const { video, session } = setup([seg0]);
 
     session.pause(25_000);
     expect(session.getCurrentOffsetMs()).toBe(15_000);
-    expect(video.src).toBe('blob:test-video-1');
+    expect(video.getAttribute('src')).toBe(SEG0_URL);
 
     session.append([seg1]);
-    expect(video.src).toBe('blob:test-video-2');
+    expect(video.getAttribute('src')).toBe(SEG1_URL);
     expect(video.currentTime).toBe(10);
     expect(session.getCurrentOffsetMs()).toBe(25_000);
     session.destroy();
@@ -170,19 +189,25 @@ describe('createVideoSessionFactory', () => {
     second.session.destroy();
   });
 
-  it('surfaces an error and detaches stale footage when a segment fails Blob URL conversion', () => {
-    const seg0 = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
-    const badSeg = videoSegmentEvent({ startTimestamp: T0 + 15_000, endTimestamp: T0 + 30_000 });
-    createBlobUrl
-      .mockImplementationOnce(() => 'blob:valid-seg-0')
-      .mockImplementationOnce(() => undefined);
-
-    const { video, session, onError } = setup([seg0, badSeg]);
+  it('surfaces an error and detaches stale footage if a segment URL becomes unsafe', () => {
+    const seg0 = videoSegmentEvent({
+      startTimestamp: T0,
+      endTimestamp: T0 + 15_000,
+      url: SEG0_URL,
+    });
+    const seg1 = videoSegmentEvent({
+      startTimestamp: T0 + 15_000,
+      endTimestamp: T0 + 30_000,
+      url: SEG1_URL,
+    });
+    const { video, session, onError } = setup([seg0, seg1]);
     session.play(0);
-    expect(video.src).toBe('blob:valid-seg-0');
+    expect(video.getAttribute('src')).toBe(SEG0_URL);
     expect(onError).not.toHaveBeenCalled();
 
-    // Advancing into the undecodable clip clears the prior src and reports an error.
+    // Mutate the URL to an unsafe scheme to verify defensive same-origin enforcement at load time.
+    (seg1 as unknown as { data: { payload: { url: string } } }).data.payload.url =
+      'https://evil.example/clip.mp4';
     video.dispatchEvent(new Event('ended'));
     expect(video.getAttribute('src')).toBeNull();
     expect(onError).toHaveBeenCalledWith(expect.any(Error));
@@ -191,7 +216,11 @@ describe('createVideoSessionFactory', () => {
   });
 
   it('surfaces video element errors and non-AbortError play rejections while ignoring benign play errors', async () => {
-    const seg0 = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
+    const seg0 = videoSegmentEvent({
+      startTimestamp: T0,
+      endTimestamp: T0 + 15_000,
+      url: SEG0_URL,
+    });
     const { video, session, onError } = setup([seg0]);
 
     session.pause(0);

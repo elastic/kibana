@@ -9,7 +9,6 @@ import React, { StrictMode, Suspense, createRef } from 'react';
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SessionReplayPlayer } from '..';
-import * as videoEventsModule from './model/video_events';
 import { SessionReplayPlayerForTests } from './session_replay_player';
 import { createFakeSessionFactory } from './test_helpers/fake_replayer_session';
 import { createInMemoryLoader } from './test_helpers/in_memory_loader';
@@ -755,10 +754,6 @@ describe('SessionReplayPlayer', () => {
 
   describe('Android B2 video recordings', () => {
     beforeEach(() => {
-      let counter = 0;
-      jest
-        .spyOn(videoEventsModule, 'createVideoBlobUrl')
-        .mockImplementation(() => `blob:android-b2-${++counter}`);
       jest.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
       jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
       jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
@@ -768,19 +763,25 @@ describe('SessionReplayPlayer', () => {
       jest.restoreAllMocks();
     });
 
-    it('renders and plays multi-segment MP4/H.264 recordings without loading rrweb', async () => {
+    it('renders and plays multi-segment MP4/H.264 recordings via same-origin URLs without loading rrweb', async () => {
+      const seg0Url =
+        '/internal/digital_experience/applications/trailmap/sessions/android-session-1/replay/video/seg-0/0';
+      const seg1Url =
+        '/internal/digital_experience/applications/trailmap/sessions/android-session-1/replay/video/seg-0/1';
       const videoEvents = [
         videoSegmentEvent({
           startTimestamp: T0,
           endTimestamp: T0 + 15_000,
           width: 540,
           height: 1200,
+          url: seg0Url,
         }),
         videoSegmentEvent({
           startTimestamp: T0 + 15_000,
           endTimestamp: T0 + 30_000,
           width: 540,
           height: 1200,
+          url: seg1Url,
         }),
       ];
       const loader = createInMemoryLoader(videoEvents, { pageSize: 10 });
@@ -792,7 +793,7 @@ describe('SessionReplayPlayer', () => {
       );
 
       await waitFor(() => expect(container.querySelector('video')).toBeInTheDocument());
-      expect(container.querySelector('video')?.src).toMatch(/^blob:/);
+      expect(container.querySelector('video')?.getAttribute('src')).toBe(seg0Url);
       expect(slider()).toHaveAttribute('aria-valuemax', '30000');
 
       fireEvent.click(screen.getByRole('button', { name: 'Play' }));

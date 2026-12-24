@@ -41,16 +41,13 @@ export const mutationEvent = (timestamp: number, data: Record<string, unknown> =
 export const clickEvent = (timestamp: number): ReplayEvent =>
   toReplayEvent({ type: 3, timestamp, data: { source: 2, type: 2, id: 1, x: 1, y: 1 } });
 
-/** Minimal valid MP4 header bytes (`ftypisom`) encoded as base64 for unit tests. */
-export const SAMPLE_VIDEO_BASE64 = 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDE=';
-
 export const videoSegmentEvent = ({
   startTimestamp,
   endTimestamp = startTimestamp + 15_000,
   width = 540,
   height = 1200,
   frameCount = 15,
-  data = SAMPLE_VIDEO_BASE64,
+  url = `/internal/digital_experience/applications/test/sessions/session-1/replay/video/seg-0/${startTimestamp}`,
   mime = 'video/mp4',
   codecs = 'avc1.42E01E',
 }: {
@@ -59,7 +56,7 @@ export const videoSegmentEvent = ({
   width?: number;
   height?: number;
   frameCount?: number;
-  data?: string;
+  url?: string;
   mime?: string;
   codecs?: string;
 }): ReplayEvent =>
@@ -76,7 +73,7 @@ export const videoSegmentEvent = ({
         startTimestamp,
         endTimestamp,
         frameCount,
-        data,
+        url,
       },
     },
   });
