@@ -16,13 +16,28 @@ import {
   RULE_AI_SEARCH_STATUS_URL,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
 import { RULES_FEATURE_ID } from '@kbn/security-solution-plugin/common/constants';
+import { deleteAllRules } from '@kbn/detections-response-ftr-services';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
+import {
+  createHistoricalPrebuiltRuleAssetSavedObjects,
+  createRuleAssetSavedObject,
+  deleteAllPrebuiltRuleAssets,
+  installPrebuiltRules,
+} from '../../../utils';
 
 export default ({ getService }: FtrProviderContext): void => {
+  const es = getService('es');
+  const supertest = getService('supertest');
+  const log = getService('log');
   const detectionsApi = getService('detectionsApi');
   const utils = getService('securitySolutionUtils');
 
   describe('@ess @serverless @skipInServerlessMKI rules AI search without models', () => {
+    after(async () => {
+      await deleteAllRules(supertest, log);
+      await deleteAllPrebuiltRuleAssets(es, log);
+    });
+
     it('says AI search is off, with the reason models_missing', async () => {
       const { body } = await detectionsApi.getRuleAiSearchStatus().expect(200);
 
@@ -67,6 +82,23 @@ export default ({ getService }: FtrProviderContext): void => {
     it('gives the unavailable error for an AI search in the installation review', async () => {
       const { body } = await detectionsApi
         .reviewRuleInstallation({ body: { search: { term: 'credential access', mode: 'ai' } } })
+        .expect(503);
+
+      expect(body).toMatchObject({ status_code: 503, reason: 'unavailable' });
+    });
+
+    it('gives the unavailable error for an AI search in the upgrade review', async () => {
+      const ruleId = 'ai-search-upgrade-review';
+      await createHistoricalPrebuiltRuleAssetSavedObjects(es, [
+        createRuleAssetSavedObject({ rule_id: ruleId, version: 1 }),
+      ]);
+      await installPrebuiltRules(es, supertest);
+      await createHistoricalPrebuiltRuleAssetSavedObjects(es, [
+        createRuleAssetSavedObject({ rule_id: ruleId, version: 2 }),
+      ]);
+
+      const { body } = await detectionsApi
+        .reviewRuleUpgrade({ body: { search: { term: 'credential access', mode: 'ai' } } })
         .expect(503);
 
       expect(body).toMatchObject({ status_code: 503, reason: 'unavailable' });

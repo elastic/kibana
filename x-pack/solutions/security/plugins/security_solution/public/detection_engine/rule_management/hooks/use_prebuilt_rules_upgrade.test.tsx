@@ -226,6 +226,42 @@ describe('usePrebuiltRulesUpgrade', () => {
     expect(result.current.loadingRules).toEqual([]);
   });
 
+  it.each(['upgradeAllRules', 'upgradeAllRulesToTarget'] as const)(
+    '%s updates only the rules shown by AI search',
+    async (action) => {
+      mockUsePrebuiltRulesCustomizationStatus.mockReturnValue({
+        isRulesCustomizationEnabled: false,
+      });
+      mockUsePrebuiltRulesUpgradeReview.mockReturnValue(
+        buildReviewResult(
+          [
+            createRuleUpgradeInfoMock({ rule_id: 'rule-b', revision: 3, targetVersion: 4 }),
+            createRuleUpgradeInfoMock({ rule_id: 'rule-c', revision: 2, targetVersion: 5 }),
+          ],
+          { total: 10 }
+        )
+      );
+      const { result } = renderHook(
+        () => usePrebuiltRulesUpgrade({ aiSearch: true, searchTerm: 'credential access' }),
+        { wrapper: TestProviders }
+      );
+
+      await act(async () => {
+        await result.current[action]();
+      });
+
+      expect(mutateAsync).toHaveBeenCalledTimes(1);
+      expect(mutateAsync).toHaveBeenCalledWith({
+        mode: 'SPECIFIC_RULES',
+        pick_version: 'TARGET',
+        rules: [
+          { rule_id: 'rule-b', revision: 3, version: 4 },
+          { rule_id: 'rule-c', revision: 2, version: 5 },
+        ],
+      });
+    }
+  );
+
   describe('upgradeAllRulesToTarget', () => {
     it('issues one ALL_RULES/TARGET request with no filter when no search term or filters are supplied', async () => {
       const { result } = renderHook(() => usePrebuiltRulesUpgrade({}), {
