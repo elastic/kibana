@@ -343,22 +343,10 @@ export const approveProposal = (
     responseType: 'json',
   });
 
-/** Marks a to-do that was marked as applied as not applied. */
-export const reopenProposal = (
-  apiClient: ApiClientFixture,
-  cookieHeader: Record<string, string>,
-  id: string,
-  spaceId: string = 'default'
-): Promise<ApiClientResponse> =>
-  apiClient.post(spaceUrl(`${PROPOSALS_PATH}/${id}/reopen`, spaceId), {
-    headers: { ...COMMON_HEADERS, ...cookieHeader },
-    responseType: 'json',
-  });
-
 const CONVERSATIONS_PATH = 'api/agent_builder/conversations';
 const AGENT_BUILDER_HEADERS = { 'kbn-xsrf': 'true', 'elastic-api-version': '2023-10-31' };
 
-/** Creates an empty Agent Builder conversation with the given UUID. */
+/** Creates an empty Agent Builder conversation with the given UUID, on the default agent. */
 export const createConversation = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,

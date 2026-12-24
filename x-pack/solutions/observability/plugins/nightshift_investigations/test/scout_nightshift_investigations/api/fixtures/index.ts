@@ -57,6 +57,17 @@ export {
   SERVICE_ACCOUNT_PATH,
 } from './service_account';
 export { disableInvestigationRunLimits } from './run_quotas';
+export {
+  createInvestigationConversation,
+  decideProposal,
+  deleteConversation,
+  getDecidedEvents,
+  PROPOSAL_DECIDER_ROLE,
+  proposeTodo,
+  reopenProposal,
+  waitForDecidedEvents,
+} from './proposal_decisions';
+export type { DecidedEvent } from './proposal_decisions';
 export { getCustomContext, putCustomContext, replaceCustomContext } from './custom_context';
 export { getInvestigationQuotas, putInvestigationQuotas } from './investigation_quotas';
 export {

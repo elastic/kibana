@@ -152,6 +152,9 @@ const createWorkflowsApi = () => ({
   getChildWorkflowExecutions: jest.fn().mockResolvedValue([]),
 });
 
+/** The agent whose conversations the tests opt in to decision notes. */
+const NOTED_AGENT_ID = 'nightshift.investigation';
+
 /** A deadline that has already passed, independent of the clock the suite runs at. */
 const PAST_DEADLINE = '2000-01-01T00:00:00.000Z';
 
@@ -178,10 +181,15 @@ const createService = (
     bulkCreate: jest.fn(),
   };
   const getAttachmentsClient = jest.fn().mockResolvedValue(attachmentsClient);
-  const conversationClient = { addEvents: jest.fn().mockResolvedValue(undefined) };
+  // Every conversation runs on an agent that opted in, unless a test says otherwise.
+  const conversationClient = {
+    addEvents: jest.fn().mockResolvedValue(undefined),
+    bulkGet: jest.fn(
+      async (ids: string[]) => new Map(ids.map((id) => [id, { id, agent_id: NOTED_AGENT_ID }]))
+    ),
+  };
   const getConversationClient = jest.fn().mockResolvedValue(conversationClient);
-  // Every origin opted in, so each test sees the note unless it turns one off.
-  const notesDecisionsFor = jest.fn().mockReturnValue(true);
+  const decisionNoteAgentIds = new Set([NOTED_AGENT_ID]);
   const conversationExists = jest.fn().mockResolvedValue(true);
   const resolveUser = jest.fn().mockResolvedValue(analyst('decider'));
   return {
@@ -197,13 +205,13 @@ const createService = (
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
       getConversationClient: getConversationClient as never,
-      notesDecisionsFor,
+      decisionNoteAgentIds,
       conversationExists,
       resolveUser,
     }),
     conversationClient,
     getConversationClient,
-    notesDecisionsFor,
+    decisionNoteAgentIds,
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
     attachmentsClient,
     logger,
@@ -6292,16 +6300,38 @@ describe('ProposalsService — gateless proposals', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no converse access'));
     });
 
-    it('notes nothing for a proposal whose origin did not opt in', async () => {
+    it('notes nothing in a conversation whose agent did not opt in', async () => {
       const storage = createStorage(gateless());
-      const { service, getConversationClient, notesDecisionsFor } = createService(storage);
-      notesDecisionsFor.mockReturnValue(false);
+      const { service, conversationClient } = createService(storage);
+      conversationClient.bulkGet.mockResolvedValueOnce(
+        new Map([['conv-1', { id: 'conv-1', agent_id: 'alertzero.worker' }]])
+      );
 
       const decided = await service.releaseGate('proposal-1', releaseParams({ approved: true }));
 
       expect(decided).toMatchObject({ decision: 'approved' });
-      expect(notesDecisionsFor).toHaveBeenCalledWith('nightshift');
+      expect(conversationClient.bulkGet).toHaveBeenCalledWith(['conv-1']);
+      expect(conversationClient.addEvents).not.toHaveBeenCalled();
+    });
+
+    it('notes nothing, and reads no conversation, when no agent opted in', async () => {
+      const storage = createStorage(gateless());
+      const { service, getConversationClient, decisionNoteAgentIds } = createService(storage);
+      decisionNoteAgentIds.clear();
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
       expect(getConversationClient).not.toHaveBeenCalled();
+    });
+
+    it('notes nothing in a conversation the user cannot read or that is gone', async () => {
+      const storage = createStorage(gateless());
+      const { service, conversationClient } = createService(storage);
+      conversationClient.bulkGet.mockResolvedValueOnce(new Map());
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(conversationClient.addEvents).not.toHaveBeenCalled();
     });
 
     it('notes nothing for a proposal outside any conversation, and says so in the debug log', async () => {

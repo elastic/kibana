@@ -15,9 +15,10 @@
  *
  * Each scenario is written the way an investigating agent leaves it:
  *
- * - An Agent Builder conversation on the `investigation` template, run by the default Agent
- *   Builder agent, public, owned by the --auth user, with the `status` / `severity` / `summary` /
- *   `verdict` metadata. Its id is derived from the scenario, so a re-run replaces it.
+ * - An Agent Builder conversation on the `investigation` template, on Nightshift's investigation
+ *   agent (set on the stored conversation; it never runs here), public, owned by the --auth user, with the `status` /
+ *   `severity` / `summary` / `verdict` metadata. Its id is derived from the scenario, so a re-run
+ *   replaces it.
  * - Its subject, impact, and hypotheses documents in the agentic investigations side indexes,
  *   each attached to the conversation by reference (hidden, `origin` = document id).
  * - Its proposed actions, created by the proposals gate workflow that `proposals.create` runs.
@@ -29,11 +30,11 @@
 
 import { createHash } from 'crypto';
 import { v5 as uuidv5 } from 'uuid';
+import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { run } from '@kbn/dev-cli-runner';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { types } from '@kbn/storage-adapter';
 import type { StorageSchema } from '@kbn/storage-adapter';
-import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import {
   PROPOSAL_APPROVE_URL,
   PROPOSAL_CATEGORY_TODO,
@@ -82,6 +83,15 @@ import type {
 const SEED_ID_NAMESPACE = '0c3b8a52-7f0e-4d2a-9a3e-5d1f2b7c9e41';
 /** Space the investigations are seeded in. */
 const SPACE_ID = 'default';
+
+/**
+ * Nightshift's investigation agent (`NIGHTSHIFT_INVESTIGATION_AGENT_ID`, which a platform plugin
+ * cannot import), as Nightshift creates its investigations with. It never runs here, but its
+ * conversations are the ones a decision on a proposed action is noted in. Written straight to
+ * the conversation, since the API refuses an agent that is not available (Nightshift not set
+ * up, no AI connector), and the seed needs neither.
+ */
+const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
 
 /** The proposals gate workflow (`CREATE_PROPOSAL_WORKFLOW_ID` in `@kbn/workflows/managed`). */
 const CREATE_PROPOSAL_WORKFLOW_ID = 'system-create-proposal';
@@ -1213,8 +1223,7 @@ const createProposals = async (
         conversationId,
         title,
         comment,
-        // As Nightshift's findings recorder creates them, so they reach its queue and a decision
-        // on one is noted in the chat, which Nightshift opts in to.
+        // As Nightshift's findings recorder creates them, so they reach its queue.
         origin: 'nightshift',
         confidence,
         // As the Nightshift investigator proposes them: the analyst carries them out.
@@ -1311,6 +1320,11 @@ const seedScenario = async (
       ...(scenario.summary && { summary: scenario.summary }),
       ...(scenario.verdict && { verdict: scenario.verdict }),
     },
+  });
+  // Created on the default agent, which the API accepts without Nightshift set up, then moved to
+  // Nightshift's investigation agent, whose conversations note decisions on proposed actions.
+  await client.es('POST', `/${CONVERSATIONS_INDEX}/_update/${conversationId}?refresh=wait_for`, {
+    doc: { agent_id: NIGHTSHIFT_INVESTIGATION_AGENT_ID },
   });
 
   const { subject } = scenario;

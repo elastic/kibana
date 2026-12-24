@@ -56,7 +56,6 @@ import type {
   ProposalDecisionOutcome,
   ProposalFilters,
   ProposalGate,
-  ProposalOrigin,
   ProposalStatus,
   ProposalUser,
   ProposalWithMetadata,
@@ -167,8 +166,8 @@ export interface ProposalsServiceDeps {
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
   /** Notes each decision in the proposal's conversation, as the request's user. */
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
-  /** Whether decisions on proposals of this origin are noted in their conversation (opt-in). */
-  notesDecisionsFor: (origin: ProposalOrigin) => boolean;
+  /** The agents whose conversations get a note for each decision (opt-in, empty by default). */
+  decisionNoteAgentIds: ReadonlySet<string>;
   conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
@@ -515,7 +514,6 @@ export class ProposalsService {
       Proposal,
       | 'id'
       | 'title'
-      | 'origin'
       | 'actionWorkflowId'
       | 'conversationId'
       | 'decisionMode'
@@ -526,7 +524,8 @@ export class ProposalsService {
     outcome: ProposalDecisionOutcome,
     request: KibanaRequest
   ): Promise<void> {
-    if (!this.deps.notesDecisionsFor(proposal.origin)) {
+    // Nothing opted in: skip before reading the conversation.
+    if (this.deps.decisionNoteAgentIds.size === 0) {
       return;
     }
     const conversationId = blankToUndefined(proposal.conversationId);
@@ -538,6 +537,11 @@ export class ProposalsService {
     }
     try {
       const client = await this.deps.getConversationClient(request);
+      // Keyed on the conversation's agent, not the proposal's origin, which an agent chooses itself.
+      const conversation = (await client.bulkGet([conversationId])).get(conversationId);
+      if (!conversation || !this.deps.decisionNoteAgentIds.has(conversation.agent_id)) {
+        return;
+      }
       await client.addEvents({
         conversationId,
         events: [

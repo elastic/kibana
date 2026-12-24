@@ -149,10 +149,12 @@ describe('ProposalsPlugin', () => {
       expect(agentBuilder.attachments.registerType).toHaveBeenCalledTimes(1);
     });
 
-    it('lets a solution opt its origin in to having decisions noted in the conversation', () => {
+    it("lets a solution opt its agent's conversations in to decision notes", () => {
       const { setup } = setupPlugin();
 
-      expect(() => setup.noteDecisionsInConversation('nightshift')).not.toThrow();
+      expect(() =>
+        setup.noteDecisionsInAgentConversations('nightshift.investigation')
+      ).not.toThrow();
     });
 
     it('registers the proposal decided conversation event with Agent Builder', () => {

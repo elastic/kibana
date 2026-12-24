@@ -14,7 +14,6 @@ import {
   type PluginInitializerContext,
 } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import type { ProposalOrigin } from '@kbn/proposals-common';
 import { PROPOSALS_MANAGED_WORKFLOW_OWNER_ID } from './constants';
 import { registerFeatures } from './features';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
@@ -58,8 +57,8 @@ export class ProposalsPlugin implements Plugin<
   private proposalPrivileges?: ProposalPrivilegesChecker;
   private resolveUser?: ResolveProposalUser;
   private resolveWorkerUser?: ResolveWorkerUser;
-  /** Origins whose proposals' decisions are noted in their conversation. */
-  private readonly decisionNoteOrigins = new Set<ProposalOrigin>();
+  /** Agents whose conversations get a note for each decision on a proposal in them. */
+  private readonly decisionNoteAgentIds = new Set<string>();
 
   constructor(context: PluginInitializerContext) {
     this.logger = context.logger.get();
@@ -154,8 +153,8 @@ export class ProposalsPlugin implements Plugin<
     });
 
     return {
-      noteDecisionsInConversation: (origin) => {
-        this.decisionNoteOrigins.add(origin);
+      noteDecisionsInAgentConversations: (agentId) => {
+        this.decisionNoteAgentIds.add(agentId);
       },
     };
   }
@@ -189,7 +188,7 @@ export class ProposalsPlugin implements Plugin<
         plugins.agentBuilder.attachments.getScopedClient({ request }),
       getConversationClient: (request) =>
         plugins.agentBuilder.conversations.getScopedClient({ request }),
-      notesDecisionsFor: (origin) => this.decisionNoteOrigins.has(origin),
+      decisionNoteAgentIds: this.decisionNoteAgentIds,
       // Internal user: the step's acting user may lack access, and only existence matters.
       conversationExists: createConversationExists({
         esClient: coreStart.elasticsearch.client.asInternalUser,

@@ -247,7 +247,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     getWorkflowsApi: () => workflowsApi as never,
     getAttachmentsClient: async () => ({ create: jest.fn() }) as never,
     getConversationClient: async () => ({ addEvents: jest.fn() }) as never,
-    notesDecisionsFor: () => false,
+    decisionNoteAgentIds: new Set(),
     // No test deletes a conversation, so every proposal's conversation exists.
     conversationExists: async () => true,
     resolveUser,
