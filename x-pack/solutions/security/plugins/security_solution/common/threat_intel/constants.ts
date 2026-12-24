@@ -179,6 +179,14 @@ export const DEVICE_TECHNOLOGY_KINDS = [
   'ot_ics_device',
 ] as const satisfies readonly TechnologyKind[];
 
+/**
+ * Whether a report describes something an attacker did (`observed`) or only what a flaw could allow
+ * (`potential`). It is the model's judgment of the whole report: `extracted.behaviors` holds both
+ * kinds, because an advisory's exploit scenario is stored as a behavior too.
+ */
+export const ADVERSARY_ACTIVITY = ['observed', 'potential'] as const;
+export type AdversaryActivity = (typeof ADVERSARY_ACTIVITY)[number];
+
 export const THREAT_REGIONS = [
   'north-america',
   'south-america',

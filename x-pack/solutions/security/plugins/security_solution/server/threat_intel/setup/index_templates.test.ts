@@ -109,6 +109,7 @@ const fullyMigratedReportMappings = () => ({
         },
         artifacts: {},
         technologies: { properties: { demoted_from: {} } },
+        adversary_activity: {},
         vulnerability: {},
         iocs: {
           properties: {
@@ -300,6 +301,38 @@ describe('index_templates — migrations', () => {
       .find((iocs): iocs is { type?: string } => iocs !== undefined);
 
     expect(iocsFragment?.type).toBe('nested');
+  });
+
+  describe('extracted.adversary_activity', () => {
+    const withoutTheField = () => {
+      const mappings = fullyMigratedReportMappings();
+      Reflect.deleteProperty(mappings.properties.extracted.properties, 'adversary_activity');
+      return mappings;
+    };
+
+    it('adds only the field to an index that lacks it, declared as the template does', async () => {
+      const { patchedPaths, putMappingArgs } = await runMigrations({
+        reportMappings: withoutTheField(),
+      });
+
+      expect(patchedPaths).toEqual(['extracted.adversary_activity']);
+      expect(putMappingArgs[0].properties).toEqual({
+        extracted: expect.objectContaining({
+          properties: { adversary_activity: { type: 'keyword' } },
+        }),
+      });
+      const { byIndex } = await runInstall();
+      expect(byIndex(THREAT_REPORTS_INDEX)?.template?.mappings).toHaveProperty(
+        'properties.extracted.properties.adversary_activity',
+        { type: 'keyword' }
+      );
+    });
+
+    it('fails the install when the field is still missing after migrating', async () => {
+      const { verificationError } = await runMigrations({ reportMappings: withoutTheField() });
+
+      expect(verificationError?.message).toMatch(/extracted\.adversary_activity/);
+    });
   });
 
   describe('extracted.technologies', () => {

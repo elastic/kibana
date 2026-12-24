@@ -64,6 +64,7 @@ const OUTPUT: ReportCoreModelOutput = {
   ],
   artifacts: [{ type: 'filename', value: 'Stage2.exe', context: 'staged payload' }],
   technologies: [],
+  adversary_activity: 'observed',
 };
 
 const buildModel = (invoke: jest.Mock) => {
@@ -386,6 +387,74 @@ describe('enrichReportCore', () => {
       });
       expect(result.context.mode).toBe('degraded_context');
       expect(result.technologies).toBeNull();
+    });
+  });
+
+  describe('adversary activity', () => {
+    const overflow = new InferenceTaskError(
+      ChatCompletionErrorCode.ContextLengthExceededError,
+      'context window exceeded',
+      {}
+    );
+
+    const run = async (
+      answer: string | null | undefined,
+      { degraded = false }: { degraded?: boolean } = {}
+    ) => {
+      const response = {
+        raw: { response_metadata: {} },
+        parsed: { ...OUTPUT, adversary_activity: answer },
+      };
+      // An overflow makes the service retry with a shrunk article, which marks the context degraded.
+      const invoke = degraded
+        ? jest.fn().mockRejectedValueOnce(overflow).mockResolvedValue(response)
+        : jest.fn().mockResolvedValue(response);
+      const text = `The attacker downloaded ${URL}. Payload hash ${HASH}.`;
+      const result = await enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: degraded ? `${text} ${'filler '.repeat(60_000)}` : text,
+        iocs,
+      });
+      expect(result.context.mode).toBe(degraded ? 'degraded_context' : 'full');
+      return result.adversary_activity;
+    };
+
+    it.each([
+      ['observed', 'observed'],
+      ['potential', 'potential'],
+      [' Potential ', 'potential'],
+    ])('stores the answer %j as %s', async (answer, stored) => {
+      expect(await run(answer)).toBe(stored);
+    });
+
+    it.each([[null], [undefined], [''], ['likely']])(
+      'stores the answer %j as null, not assessed',
+      async (answer) => {
+        expect(await run(answer)).toBeNull();
+      }
+    );
+
+    it('does not trust "potential" when the model saw only part of the report', async () => {
+      expect(await run('potential', { degraded: true })).toBeNull();
+      expect(await run('observed', { degraded: true })).toBe('observed');
+    });
+
+    it('does not fail the parse on an unexpected or missing value', () => {
+      const { adversary_activity: _omitted, ...withoutTheField } = OUTPUT;
+      expect(reportCoreModelOutputSchema.safeParse(withoutTheField).success).toBe(true);
+      expect(
+        reportCoreModelOutputSchema.safeParse({ ...OUTPUT, adversary_activity: 'likely' }).success
+      ).toBe(true);
+    });
+
+    it('tells the model that the title counts and to choose "observed" when unsure', async () => {
+      const invoke = jest
+        .fn()
+        .mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+      await enrichReportCore(buildModel(invoke), logger, { text: `Text ${URL}.`, iocs });
+
+      const prompt = String(invoke.mock.calls[0][0]);
+      expect(prompt).toContain('activity stated only there still counts');
+      expect(prompt).toContain('if the source does both, or if unsure, choose "observed"');
     });
   });
 
