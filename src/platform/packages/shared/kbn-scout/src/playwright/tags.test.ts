@@ -8,6 +8,7 @@
  */
 
 import {
+  getPlaywrightGrep,
   getPlaywrightLimitGrepInvert,
   getPlaywrightLimitOptions,
   getPlaywrightTagsFor,
@@ -200,5 +201,53 @@ describe('getPlaywrightLimitOptions', () => {
     expect(pattern.test('a test @local-stateful-classic @limit/only-fips')).toBe(true);
     pattern.lastIndex = 0;
     expect(pattern.test('a test @local-stateful-classic @limit/except-fips')).toBe(false);
+  });
+});
+
+describe('getPlaywrightGrep', () => {
+  const matches = (pattern: string, title: string) => new RegExp(pattern).test(title);
+
+  it('is the bare target tag when no subset is asked for', () => {
+    expect(getPlaywrightGrep('@cloud-stateful-classic')).toBe('@cloud-stateful-classic');
+  });
+
+  it('selects only tests carrying both the target tag and the subset tag', () => {
+    const pattern = getPlaywrightGrep('@cloud-stateful-classic', 'stagingGate');
+
+    expect(matches(pattern, 'a test @cloud-stateful-classic @subset/stagingGate')).toBe(true);
+    // tag order must not matter: Playwright joins them into one string
+    expect(matches(pattern, 'a test @subset/stagingGate @cloud-stateful-classic')).toBe(true);
+    expect(matches(pattern, 'a test @cloud-stateful-classic')).toBe(false);
+    expect(matches(pattern, 'a test @subset/stagingGate')).toBe(false);
+  });
+
+  it('does not select a test tagged for a different target', () => {
+    const pattern = getPlaywrightGrep('@cloud-stateful-classic', 'stagingGate');
+
+    expect(matches(pattern, 'a test @local-stateful-classic @subset/stagingGate')).toBe(false);
+  });
+
+  it('does not match a subset tag that merely extends the asked-for one', () => {
+    const pattern = getPlaywrightGrep('@cloud-stateful-classic', 'stagingGate');
+
+    expect(matches(pattern, 'a test @cloud-stateful-classic @subset/stagingGateExtended')).toBe(
+      false
+    );
+  });
+
+  it('composes with the limit grepInvert rather than fighting it', () => {
+    const grep = new RegExp(getPlaywrightGrep('@cloud-stateful-classic', 'stagingGate'));
+    const grepInvert = new RegExp(getPlaywrightLimitOptions([]).grepInvert!);
+    const title = 'a test @cloud-stateful-classic @subset/stagingGate @limit/only-fips';
+
+    // picked by the subset, then dropped because the run declares no 'fips' attribute
+    expect(grep.test(title)).toBe(true);
+    expect(grepInvert.test(title)).toBe(true);
+  });
+});
+
+describe('tags.subset', () => {
+  it('exposes the staging gate tag', () => {
+    expect(tags.subset.stagingGate).toBe('@subset/stagingGate');
   });
 });
