@@ -39,12 +39,6 @@ const CHARACTER_TO_ESCAPE_SEQUENCE: Partial<Record<string, '\\t' | '\\n' | '\\r'
   '\r': '\\r',
 };
 
-const ESCAPED_BACKSLASH_SEQUENCE = '\\\\';
-
-/** Decodes the escaped backslash form value into the single backslash the API expects. */
-const decodeEscapeCharacterFormValue = (value: string): string =>
-  value === ESCAPED_BACKSLASH_SEQUENCE ? '\\' : value;
-
 /** Encodes non-printable characters into a two-character escape sequence for the form. */
 export const encodeEscapeCharacterToFormValue = (value: string): string => {
   if (!value) return '';
@@ -249,9 +243,7 @@ const fieldValueToSetting = (
     case 'number':
       return parseNumberFormValue(definition, value);
     case 'string':
-      return (
-        (definition.escapeSequences ? decodeEscapeCharacterFormValue(value) : value) || undefined
-      );
+      return value || undefined;
     case 'stringList': {
       const values = fieldListValues[id] ?? [];
       return values.length > 0 ? values : undefined;
@@ -260,12 +252,14 @@ const fieldValueToSetting = (
 };
 
 const settingToFieldValue = (
-  { escapeSequences }: FieldDefinition,
+  { escapeCharacter, options }: FieldDefinition,
   value: DatasetSettingsFile[keyof DatasetSettingsFile]
 ): string => {
   if (typeof value === 'boolean' || typeof value === 'number') return String(value);
   if (typeof value !== 'string') return '';
-  return escapeSequences ? encodeEscapeCharacterToFormValue(value) : value;
+  // A character matching an option, such as the delimiter's tab, stays as is so the option stays selected.
+  if (!escapeCharacter || options?.some((option) => option.value === value)) return value;
+  return encodeEscapeCharacterToFormValue(value);
 };
 
 /** Form values of the given field definitions, except `stringList` ones, read from the settings they configure. */

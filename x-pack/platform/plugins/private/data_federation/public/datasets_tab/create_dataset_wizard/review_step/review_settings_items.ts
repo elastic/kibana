@@ -93,29 +93,44 @@ const getValueLabelGetters = (
 const formatBoolean = (value: boolean): string =>
   value ? createDatasetWizardStrings.trueLabel : createDatasetWizardStrings.falseLabel;
 
-// todo
-const CONTROL_CHARACTER_SEQUENCES: Readonly<Record<string, string>> = {
-  '\t': '\\t',
-  '\n': '\\n',
-  '\r': '\\r',
+/** Control characters, invisible format characters, and the line and paragraph separators. */
+const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+
+const toUnicodeEscape = (character: string): string => {
+  const codePoint = character.codePointAt(0) ?? 0;
+  const hex = codePoint.toString(16);
+  return codePoint > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;
 };
 
-/** Shows the characters themselves rather than their effect, so a tab reads `\t` and spaces stay visible. */
-const formatText = (value: string): string => {
-  const escaped = value.replace(/[\t\n\r]/g, (character) => CONTROL_CHARACTER_SEQUENCES[character]);
-  return escaped.trim() === escaped ? escaped : `"${escaped}"`;
+/** Escapes a character JSON's way where it has one, e.g. a tab as `\t`, and as `\uXXXX` otherwise. */
+const escapeInvisibleCharacter = (character: string): string => {
+  const json = JSON.stringify(character).slice(1, -1);
+  return json === character ? toUnicodeEscape(character) : json;
 };
 
-const CSV_CHARACTER_KEYS: readonly string[] = ['delimiter', 'quote', 'escape'];
+/** Writes the characters that wouldn't show on screen as escape sequences. */
+const escapeInvisibleCharacters = (value: string): string =>
+  value.replace(INVISIBLE_CHARACTERS, escapeInvisibleCharacter);
+
+/**
+ * Keeps surrounding spaces visible by quoting the value. For a field that sets
+ * `escapeCharacter`, also shows the characters themselves rather than their effect, so a
+ * tab reads `\t`.
+ */
+const formatText = (value: string, definition: DatasetField | undefined): string => {
+  const shown = definition?.escapeCharacter ? escapeInvisibleCharacters(value) : value;
+  return shown.trim() === shown ? shown : `"${shown}"`;
+};
 
 const formatString = (
   fieldDefinitions: readonly DatasetField[],
+  definition: DatasetField | undefined,
   key: string,
   value: string
 ): string => {
-  const character = CSV_CHARACTER_KEYS.includes(key) ? decodeCsvCharacterSequence(value) : value;
+  const character = definition?.escapeCharacter ? decodeCsvCharacterSequence(value) : value;
   const label = getValueLabelGetters(fieldDefinitions)[key]?.(character) ?? character;
-  return label === character ? formatText(character) : label;
+  return label === character ? formatText(character, definition) : label;
 };
 
 const formatValue = (
@@ -123,9 +138,10 @@ const formatValue = (
   key: string,
   value: SettingValue
 ): string => {
+  const definition = fieldDefinitions.find(({ id }) => id === key);
   if (typeof value === 'boolean') return formatBoolean(value);
-  if (Array.isArray(value)) return value.map(formatText).join(', ');
-  if (typeof value === 'string') return formatString(fieldDefinitions, key, value);
+  if (Array.isArray(value)) return value.map((item) => formatText(item, definition)).join(', ');
+  if (typeof value === 'string') return formatString(fieldDefinitions, definition, key, value);
   return String(value);
 };
 

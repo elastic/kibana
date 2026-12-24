@@ -106,4 +106,16 @@ describe('DatasetFieldsService', () => {
     expect(service.getFileTypeFieldDefinitions('ndjson').length).toBeGreaterThan(0);
     expect(service.getUniversalFieldDefinitions().length).toBeGreaterThan(0);
   });
+
+  it.each(['csv', 'tsv'] as const)('marks only the %s single-character settings', (fileType) => {
+    const service = new DatasetFieldsService();
+    const escapeCharacterIds = [
+      ...service.getFileTypeFieldDefinitions(fileType),
+      ...service.getUniversalFieldDefinitions(),
+    ]
+      .filter(({ escapeCharacter }) => escapeCharacter)
+      .map(({ id }) => id);
+
+    expect(escapeCharacterIds).toEqual(['delimiter', 'quote', 'escape']);
+  });
 });

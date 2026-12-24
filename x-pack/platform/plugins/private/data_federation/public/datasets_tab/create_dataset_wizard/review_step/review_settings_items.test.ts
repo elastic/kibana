@@ -257,23 +257,72 @@ describe('getSettingsReviewItems', () => {
     expect(items.find((item) => item.key === key)?.value).toBe(`"${value}"`);
   });
 
-  it.each([
-    ['quote', '\t'],
-    ['null_value', '\t'],
-  ] as const)('shows a tab in %s as \\t', (key, value) => {
-    const items = allReviewItems({ format: 'csv', [key]: value });
+  it.each(['delimiter', 'quote', 'escape'] as const)('shows a tab in %s as \\t', (key) => {
+    const items = allReviewItems({ format: 'csv', [key]: '\t' });
 
-    expect(items.find((item) => item.key === key)?.value).toBe('\\t');
+    expect(items.find((item) => item.key === key)?.value).toMatch(/\\t/);
   });
 
-  it('keeps invisible characters visible in list items', () => {
+  it.each([
+    ['a newline', '\n', '\\n'],
+    ['a form feed', '\f', '\\f'],
+    ['another control character', '\u0001', '\\u0001'],
+    ['the delete character', '\u007f', '\\u007f'],
+    ['a C1 control character', '\u0085', '\\u0085'],
+    ['a zero-width space', 'a\u200bb', 'a\\u200bb'],
+    ['a right-to-left override', '\u202eabc', '\\u202eabc'],
+    ['a byte order mark', '\ufeff', '\\ufeff'],
+    ['a line separator', '\u2028', '\\u2028'],
+    ['a format character outside the basic plane', '\u{e0001}', '\\u{e0001}'],
+  ])('shows %s in a character setting by its escape sequence', (_, value, expected) => {
+    const items = allReviewItems({ format: 'csv', quote: value });
+
+    expect(items.find((item) => item.key === 'quote')?.value).toBe(expected);
+  });
+
+  it.each([
+    ['accented letters', 'NÉANT'],
+    ['emoji', 'null 🚫'],
+  ])('leaves visible %s in a character setting unchanged', (_, value) => {
+    const items = allReviewItems({ format: 'csv', quote: value });
+
+    expect(items.find((item) => item.key === 'quote')?.value).toBe(value);
+  });
+
+  it.each([
+    ['a zero-width joiner in an emoji', '👨\u200d👩\u200d👧'],
+    ['a zero-width non-joiner in Persian text', 'می\u200cخواهم'],
+    ['a tab between words', 'not\tset'],
+  ])('shows %s as written in a field that is not an escape character', (_, value) => {
+    const items = allReviewItems({ format: 'csv', column_prefix: value, null_value: value });
+
+    expect(items.find((item) => item.key === 'column_prefix')?.value).toBe(value);
+    expect(items.find((item) => item.key === 'null_value')?.value).toBe(value);
+  });
+
+  it('shows typed sequences as typed in a field Elasticsearch does not decode', () => {
+    const items = allReviewItems({ format: 'csv', null_value: '\\\\' });
+
+    expect(items.find((item) => item.key === 'null_value')?.value).toBe('\\\\');
+  });
+
+  it.each(['delimiter', 'quote', 'escape'] as const)(
+    'shows a backslash typed as an escape sequence in %s as a single backslash',
+    (key) => {
+      const items = allReviewItems({ format: 'csv', [key]: '\\\\' });
+
+      expect(items.find((item) => item.key === key)?.value).toBe('\\');
+    }
+  );
+
+  it('keeps surrounding spaces visible in list items and shows other characters as written', () => {
     const items = allReviewItems({
       format: 'csv',
       file_exclusions: ['**/tmp ', '**/\t*', '**/_*'],
     });
 
     expect(items.find((item) => item.key === 'file_exclusions')?.value).toBe(
-      '"**/tmp ", **/\\t*, **/_*'
+      '"**/tmp ", **/\t*, **/_*'
     );
   });
 

@@ -528,10 +528,10 @@ describe('create_dataset_form_state', () => {
       });
     });
 
-    it('decodes a double backslash into a single backslash in the payload', () => {
+    it('does not decode the \\\\ escape sequence in the payload (API receives the literal sequence)', () => {
       expect(build(settingsWith({ format: 'tsv' }, { escape: '\\\\' }))).toEqual({
         format: 'tsv',
-        escape: '\\',
+        escape: '\\\\',
       });
     });
 
@@ -542,10 +542,10 @@ describe('create_dataset_form_state', () => {
       });
     });
 
-    it('includes a double backslash for CSV decoded into a single backslash', () => {
+    it('includes a double backslash for CSV as the literal sequence', () => {
       expect(build(settingsWith({ format: 'csv' }, { escape: '\\\\' }))).toEqual({
         format: 'csv',
-        escape: '\\',
+        escape: '\\\\',
       });
     });
 

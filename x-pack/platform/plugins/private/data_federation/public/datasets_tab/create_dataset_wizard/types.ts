@@ -60,6 +60,10 @@ export interface FieldDefinition {
   readonly restrictToOptions?: boolean;
   /** Whether surrounding whitespace is removed from a custom value; defaults to true. */
   readonly trim?: boolean;
-  /** Whether the form value writes control characters and the backslash as escape sequences, e.g. `\t`. */
-  readonly escapeSequences?: boolean;
+  /**
+   * Whether the value is a single character, such as a delimiter, which Elasticsearch reads `\t` and
+   * `\\` sequences in. The form and the review show invisible characters that aren't an option's
+   * value as escape sequences.
+   */
+  readonly escapeCharacter?: boolean;
 }

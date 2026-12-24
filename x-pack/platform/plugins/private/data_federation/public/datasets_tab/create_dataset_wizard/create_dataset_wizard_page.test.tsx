@@ -708,7 +708,7 @@ describe('CreateDatasetWizardPage', () => {
     expect(getByTestId('createDatasetWizardReview-delimiter')).toHaveTextContent('Tab (\\t)Custom');
   });
 
-  it('summarizes the invisible characters of an edited dataset and keeps API-only settings out', async () => {
+  it('summarizes the whitespace of an edited dataset and keeps API-only settings out', async () => {
     const { getByTestId, queryByTestId } = renderEditWizard({
       name: 'logs-dataset',
       data_source: 'source-1',
@@ -730,9 +730,9 @@ describe('CreateDatasetWizardPage', () => {
 
     const valueOf = (key: string) => getByTestId(`createDatasetWizardReview-${key}`);
     expect(valueOf('delimiter')).toHaveTextContent('Tab (\\t)Custom');
-    expect(valueOf('null_value')).toHaveTextContent('\\tCustom');
+    expect(valueOf('null_value')).toHaveTextContent('"\t"Custom', { normalizeWhitespace: false });
     expect(valueOf('trim_spaces')).toHaveTextContent('FalseCustom');
-    expect(valueOf('file_exclusions')).toHaveTextContent('"**/tmp ", **/\\t*Custom', {
+    expect(valueOf('file_exclusions')).toHaveTextContent('"**/tmp ", **/\t*Custom', {
       normalizeWhitespace: false,
     });
     // Persisted on edit and sent in the request, but intentionally not summarized.

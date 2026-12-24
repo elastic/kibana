@@ -133,18 +133,34 @@ describe('dataset_form_initial_values', () => {
     expect(result.settings.fieldValues.skip_rows).toBe('12');
   });
 
-  it('encodes non-printable escape characters into \\t / \\n / \\r for the form', () => {
+  it('encodes non-printable quote and escape characters into \\t / \\n / \\r for the form', () => {
     const data: DataSetWithName = {
       name: 'id',
       data_source: 'source',
       resource: 'r',
       settings: {
+        quote: '\t',
         escape: '\t',
       },
     };
 
     const result = dataSetToFormValues(data, allFieldDefinitions);
+    expect(result.settings.fieldValues.quote).toBe('\\t');
     expect(result.settings.fieldValues.escape).toBe('\\t');
+  });
+
+  it('keeps a tab delimiter as the tab character so its option stays selected', () => {
+    const data: DataSetWithName = {
+      name: 'id',
+      data_source: 'source',
+      resource: 'r',
+      settings: {
+        delimiter: '\t',
+      },
+    };
+
+    const result = dataSetToFormValues(data, allFieldDefinitions);
+    expect(result.settings.fieldValues.delimiter).toBe('\t');
   });
 
   it('maps new universal settings', () => {

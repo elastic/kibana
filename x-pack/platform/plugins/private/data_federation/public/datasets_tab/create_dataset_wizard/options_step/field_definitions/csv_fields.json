@@ -9,6 +9,7 @@
     "placeholder": "Select or enter a delimiter",
     "defaultValue": ",",
     "validator": "delimiter",
+    "escapeCharacter": true,
     "trim": false,
     "options": [
       {
@@ -177,7 +178,8 @@
     "placeholder": "Enter a quote character",
     "defaultValue": "\"",
     "maxLength": 4,
-    "validator": "quote"
+    "validator": "quote",
+    "escapeCharacter": true
   },
   {
     "id": "escape",
@@ -190,7 +192,7 @@
     "defaultValue": "\\",
     "maxLength": 4,
     "validator": "escape",
-    "escapeSequences": true
+    "escapeCharacter": true
   },
   {
     "id": "column_prefix",

@@ -53,7 +53,7 @@ export class DatasetField implements FieldDefinition {
   public readonly options?: readonly FieldOptionDefinition[];
   public readonly restrictToOptions?: boolean;
   public readonly trim?: boolean;
-  public readonly escapeSequences?: boolean;
+  public readonly escapeCharacter?: boolean;
 
   constructor(definition: FieldDefinition) {
     this.id = definition.id;
@@ -74,7 +74,7 @@ export class DatasetField implements FieldDefinition {
     this.options = definition.options;
     this.restrictToOptions = definition.restrictToOptions;
     this.trim = definition.trim;
-    this.escapeSequences = definition.escapeSequences;
+    this.escapeCharacter = definition.escapeCharacter;
   }
 
   /** Test subject for the field's input, e.g. `trim_spaces` becomes `createDatasetSettingsTrimSpaces`. */
