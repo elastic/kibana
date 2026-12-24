@@ -6,6 +6,7 @@ This package contains components and services for the unified data table UI (as 
 Props description:
 | Property | Type | Description |
 | :---   | :--- | :--- |
+| **useDiscoverDataGrid** | (optional) boolean | Temporarily opts into Discover Data Grid renderer. Omit or set to `false` for EUIDataGrid renderer. |
 | **ariaLabelledBy** | string | Determines which element labels the grid for ARIA. |
 | **className** | (optional) string | Optional class name to apply. |
 | **columns** | string[] | Determines ids of the columns which are displayed. |

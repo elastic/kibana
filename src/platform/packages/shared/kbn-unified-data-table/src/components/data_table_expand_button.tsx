@@ -10,6 +10,7 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import type { EuiDataGridCellValueElementProps } from '@elastic/eui';
 import { EuiButtonIcon, EuiToolTip, type EuiToolTipRef } from '@elastic/eui';
+import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { i18n } from '@kbn/i18n';
 import { UnifiedDataTableContext } from '../table_context';
 import { useControlColumn } from '../hooks/use_control_column';
@@ -19,7 +20,16 @@ import { useControlColumn } from '../hooks/use_control_column';
  */
 export const ExpandButton = (props: EuiDataGridCellValueElementProps) => {
   const { record } = useControlColumn(props);
+  return <DocumentExpandButton record={record} />;
+};
 
+export const DocumentExpandButton = ({
+  record,
+  rowNumber,
+}: {
+  record?: DataTableRecord;
+  rowNumber?: number;
+}) => {
   const toolTipRef = useRef<EuiToolTipRef>(null);
   const [pressed, setPressed] = useState<boolean>(false);
   const { expanded, setExpanded } = useContext(UnifiedDataTableContext);
@@ -60,7 +70,14 @@ export const ExpandButton = (props: EuiDataGridCellValueElementProps) => {
       <EuiButtonIcon
         size="xs"
         iconSize="s"
-        aria-label={buttonLabel}
+        aria-label={
+          rowNumber === undefined
+            ? buttonLabel
+            : i18n.translate('unifiedDataTable.grid.documentDetailsForRow', {
+                defaultMessage: '{action} for document {rowNumber}',
+                values: { action: buttonLabel, rowNumber },
+              })
+        }
         data-test-subj={testSubj}
         onClick={() => {
           const nextHit = isCurrentRowExpanded ? undefined : record;

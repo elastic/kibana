@@ -48,7 +48,9 @@ import {
   mockRowAdditionalLeadingControls,
   testTrailingControlColumns,
 } from '../../__mocks__/external_control_columns';
-import { render, screen, waitFor } from '@testing-library/react';
+import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
+import { StaticLookupFormat } from '@kbn/field-formats-plugin/common';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { servicesMock } from '../../__mocks__/services';
 import { useColumns } from '../hooks/use_data_grid_columns';
 import { UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS } from '../hooks/use_full_screen_watcher';
@@ -257,6 +259,175 @@ describe('UnifiedDataTable', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('renderer selection', () => {
+    let restoreLayout: () => void;
+
+    beforeEach(() => {
+      restoreLayout = mockDataGridLayout();
+    });
+
+    afterEach(() => restoreLayout());
+
+    const rows: DataTableRecord[] = [
+      { id: 'bergen', raw: {}, flattened: { name: 'Bergen', bytes: 12640 } },
+      { id: 'oslo', raw: {}, flattened: { name: 'Oslo', bytes: 2840 } },
+      { id: 'tromso', raw: {}, flattened: { name: 'Tromso', bytes: 73000 } },
+    ];
+
+    const getRendererProps = (): UnifiedDataTableProps => {
+      const dataView = buildDataViewMock({ fields: deepMockedFields });
+      const defaultFormatter = dataView.getFormatterForField;
+      const cityFormatter = new StaticLookupFormat({
+        lookupEntries: [{ key: 'Tromso', value: 'Tromsø' }],
+      });
+      dataView.getFormatterForField = (field) =>
+        field?.name === 'name' ? cityFormatter : defaultFormatter(field);
+      return {
+        ...getProps(),
+        dataView,
+        rows,
+        columns: ['name', 'bytes'],
+        showTimeCol: false,
+        renderDocumentView: 'external',
+        dataSource: createMockEsqlSource([
+          { name: 'name', type: 'string', esType: 'keyword', source: 'index' },
+          { name: 'bytes', type: 'number', esType: 'long', source: 'index' },
+        ]),
+      };
+    };
+
+    it.each([
+      ['omitted', {}, 'docTable'],
+      ['false', { useDiscoverDataGrid: false }, 'docTable'],
+      ['true', { useDiscoverDataGrid: true }, 'unifiedDataTableDiscoverGrid'],
+    ] as const)(
+      'reports loading, empty and refreshed results with the prop %s',
+      async (_, override, gridId) => {
+        const props = { ...getRendererProps(), ...override };
+        const { rerender } = render(
+          <DataTableWithI18n {...props} rows={[]} loadingState={DataLoadingState.loading} />
+        );
+        expect(screen.getByText('Loading results')).toBeVisible();
+        expect(screen.queryByTestId('discoverDocTable')).not.toBeInTheDocument();
+
+        rerender(<DataTableWithI18n {...props} rows={[]} />);
+        const empty = screen.getByText('No results found').closest('[data-table-loaded]');
+        expect(empty).toHaveAttribute('data-table-loaded', 'true');
+        expect(empty).toHaveAttribute('data-document-number', '0');
+
+        rerender(<DataTableWithI18n {...props} loadingState={DataLoadingState.loadingMore} />);
+        expect(await screen.findByTestId(gridId)).toBeVisible();
+        expect(screen.getByTestId('discoverDocTable')).toHaveAttribute(
+          'data-table-loaded',
+          'false'
+        );
+        expect(getDisplayedDocNr()).toBe(3);
+
+        rerender(<DataTableWithI18n {...props} />);
+        expect(screen.getByTestId('discoverDocTable')).toHaveAttribute('data-table-loaded', 'true');
+        expect(await screen.findByText('Tromsø')).toBeVisible();
+      }
+    );
+
+    it('respects restored selection and server order without paging ES|QL results', async () => {
+      const props: UnifiedDataTableProps = {
+        ...getRendererProps(),
+        isPaginationEnabled: false,
+        rowsPerPageState: 1,
+        sort: [['bytes', 'asc']],
+        isInMemorySortEnabled: false,
+        initialState: { isFilterActive: true, selectedDocsMap: { bergen: true, oslo: true } },
+      };
+      render(<DataTableWithI18n {...props} useDiscoverDataGrid />);
+      expect(await screen.findByRole('gridcell', { name: 'Oslo' })).toBeVisible();
+      expect(screen.queryByText('Tromsø')).not.toBeInTheDocument();
+      expect(getDisplayedDocNr()).toBe(2);
+
+      await userEvent.click(screen.getByRole('button', { name: 'View details for document 1' }));
+      expect(props.setExpandedDoc).toHaveBeenCalledWith(rows[0]);
+    });
+
+    it('keeps ES|QL results with a repeated document ID distinct through sorting', async () => {
+      const results = [
+        { _index: 'i', _id: '1', name: 'Oslo', bytes: 42 },
+        { _index: 'i', _id: '1', name: 'Bergen', bytes: 42 },
+      ].map((raw) => ({ id: getDocId(raw), raw, flattened: raw }));
+      const setExpandedDoc = jest.fn();
+      const props = {
+        ...getRendererProps(),
+        isPaginationEnabled: false,
+        rows: results,
+        setExpandedDoc,
+        useDiscoverDataGrid: true,
+      };
+      const { rerender } = render(<DataTableWithI18n {...props} />);
+      const bergen = await screen.findByRole('gridcell', { name: 'Bergen' });
+      const oslo = screen.getByRole('gridcell', { name: 'Oslo' });
+      expect(oslo).toBeVisible();
+      expect(bergen).toBeVisible();
+      expect(oslo).toAppearBefore(bergen);
+      expect(screen.getByTestId('unifiedDataTableDiscoverGrid')).toBeVisible();
+      await userEvent.click(bergen);
+
+      rerender(<DataTableWithI18n {...props} sort={[['name', 'asc']]} />);
+      const firstCity = screen.getByRole('gridcell', { name: 'Bergen' });
+      expect(firstCity).toAppearBefore(screen.getByRole('gridcell', { name: 'Oslo' }));
+      expect(firstCity).toHaveFocus();
+      const setData = jest.fn();
+      fireEvent.copy(firstCity, { clipboardData: { setData } });
+      expect(setData).toHaveBeenCalledWith('text/plain', 'Bergen');
+      await userEvent.click(screen.getByRole('button', { name: 'View details for document 1' }));
+      expect(setExpandedDoc.mock.calls[0][0]).toBe(results[1]);
+      expect(results.map(({ id }) => id)).toEqual(['i::1::', 'i::1::']);
+
+      const first = screen.getByRole('checkbox', { name: "Select document '1'" });
+      const second = screen.getByRole('checkbox', { name: "Select document '2'" });
+      expect(first.id).not.toBe(second.id);
+      await userEvent.click(first);
+      expect(first).toBeChecked();
+      expect(second).toBeChecked();
+    });
+
+    it('opens the reordered record, copies from the right page and returns to EUI with the selection', async () => {
+      const props: UnifiedDataTableProps = {
+        ...getRendererProps(),
+        rowsPerPageState: 1,
+        rowsPerPageOptions: [1, 3],
+        copyValueConverters: { name: ({ row }) => `City ${row.id}` },
+        sort: [['bytes', 'asc']],
+      };
+      const { rerender } = render(<DataTableWithI18n {...props} useDiscoverDataGrid />);
+      expect(await screen.findByRole('grid', { name: 'Documents' })).toBe(
+        screen.getByTestId('unifiedDataTableDiscoverGrid')
+      );
+      expect(screen.getByRole('gridcell', { name: 'Oslo' })).toBeVisible();
+      expect(screen.queryByText('Bergen')).not.toBeInTheDocument();
+
+      const sorted: UnifiedDataTableProps = { ...props, sort: [['bytes', 'desc']] };
+      rerender(<DataTableWithI18n {...sorted} useDiscoverDataGrid />);
+      expect(screen.getByRole('gridcell', { name: 'Tromsø' })).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'View details for document 1' }));
+      expect(props.setExpandedDoc).toHaveBeenCalledWith(rows[2]);
+      expect(mockEuiDataGrid).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByTestId('pagination-button-1'));
+      const city = screen.getByRole('gridcell', { name: 'Bergen' });
+      await userEvent.click(city);
+      const setData = jest.fn();
+      fireEvent.copy(city, { clipboardData: { setData } });
+      expect(setData).toHaveBeenCalledWith('text/plain', 'City bergen');
+      expect(getDisplayedDocNr()).toBe(3);
+      await userEvent.click(screen.getByRole('checkbox', { name: "Select document '2'" }));
+
+      rerender(<DataTableWithI18n {...sorted} useDiscoverDataGrid={false} />);
+      expect(screen.getByTestId('docTable')).toBeVisible();
+      expect(screen.queryByTestId('unifiedDataTableDiscoverGrid')).not.toBeInTheDocument();
+      expect(await screen.findByText('Bergen')).toBeVisible();
+      expect(screen.getByTestId('dscGridSelectDoc-bergen')).toBeChecked();
+      expect(getSelectedDocNr()).toBe(1);
+    });
   });
 
   describe('Document selection', () => {

@@ -224,6 +224,7 @@ describe('document selection', () => {
       expect(button).toBeVisible();
 
       await userEvent.click(button);
+      await waitForEuiPopoverOpen();
 
       expect(screen.getByText('Show selected documents only')).toBeVisible();
       expect(screen.getByText('Compare selected')).toBeVisible();
