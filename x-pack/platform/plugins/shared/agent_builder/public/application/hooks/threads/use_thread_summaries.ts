@@ -11,7 +11,6 @@ import type { Thread } from '@kbn/agent-builder-common';
 import type { ListThreadsResponse } from '../../../../common/http_api/conversations';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
-import { useIsThreadsEnabled } from './use_is_threads_enabled';
 
 const POLL_INTERVAL_MS = 5_000;
 const PENDING_TITLE_POLL_WINDOW_MS = 5 * 60 * 1000;
@@ -56,7 +55,6 @@ export const useThreadSummaries = ({
   enabled = true,
   isSharedConversation = false,
 }: UseThreadSummariesParams): UseThreadSummariesResult => {
-  const isThreadsEnabled = useIsThreadsEnabled();
   const { conversationsService } = useAgentBuilderServices();
 
   const { data: summariesById, isInitialLoading } = useQuery<
@@ -65,7 +63,7 @@ export const useThreadSummaries = ({
     ReadonlyMap<string, Thread>
   >({
     queryKey: queryKeys.conversations.threads(parentConversationId ?? ''),
-    enabled: isThreadsEnabled && enabled && Boolean(parentConversationId),
+    enabled: enabled && Boolean(parentConversationId),
     queryFn: () => {
       if (!parentConversationId) {
         return Promise.reject(new Error('Invalid parent conversation id'));

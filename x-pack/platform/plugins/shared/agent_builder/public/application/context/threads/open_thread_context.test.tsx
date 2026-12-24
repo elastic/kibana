@@ -17,7 +17,6 @@ import {
   useHasPersistedConversation,
 } from '../../hooks/use_conversation';
 import { useIsThread } from '../../hooks/threads/use_thread';
-import { useIsThreadsEnabled } from '../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../hooks/use_toasts';
 import { OpenThreadProvider, useOpenThread } from './open_thread_context';
 
@@ -28,7 +27,6 @@ jest.mock('../../hooks/use_conversation', () => ({
   useHasPersistedConversation: jest.fn(),
 }));
 jest.mock('../../hooks/threads/use_thread', () => ({ useIsThread: jest.fn() }));
-jest.mock('../../hooks/threads/use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../../hooks/use_toasts', () => ({ useToasts: jest.fn() }));
 
 type CreateThreadMutation = ReturnType<typeof useCreateThread>;
@@ -39,21 +37,18 @@ const userMessage = createUserMessageEvent({ id: 'user-1' });
 const runEnd = createExecutionTerminatedEvent({ id: 'end-1', trigger_event_id: 'user-1' });
 
 const setState = ({
-  isThreadsEnabled = true,
   isPersisted = true,
   isThread = false,
   isReadOnly = false,
   isLoading = false,
   variables,
 }: {
-  isThreadsEnabled?: boolean;
   isPersisted?: boolean;
   isThread?: boolean;
   isReadOnly?: boolean;
   isLoading?: boolean;
   variables?: { cutEventId?: string };
 } = {}) => {
-  jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
   jest.mocked(useHasPersistedConversation).mockReturnValue(isPersisted);
   jest.mocked(useIsThread).mockReturnValue(isThread);
   jest.mocked(useConversationReadOnly).mockReturnValue({ isReadOnly, isLoading: false });
@@ -86,7 +81,6 @@ describe('OpenThreadProvider', () => {
   });
 
   it.each([
-    ['threads are off', { isThreadsEnabled: false }],
     ['the conversation is not saved', { isPersisted: false }],
     ['the conversation is itself a thread', { isThread: true }],
     ['the conversation is read-only', { isReadOnly: true }],

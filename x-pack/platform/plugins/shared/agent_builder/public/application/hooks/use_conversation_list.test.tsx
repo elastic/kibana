@@ -10,18 +10,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { MAX_CONVERSATION_SEARCH_PER_PAGE } from '../../../common/constants';
 import { queryKeys } from '../query_keys';
-import { useIsThreadsEnabled } from './threads/use_is_threads_enabled';
 import { useConversationList } from './use_conversation_list';
 
 const mockAddError = jest.fn();
 const mockList = jest.fn();
 const mockSearch = jest.fn();
-
-jest.mock('./threads/use_is_threads_enabled', () => ({
-  useIsThreadsEnabled: jest.fn(),
-}));
-
-const mockUseIsThreadsEnabled = jest.mocked(useIsThreadsEnabled);
 
 jest.mock('./use_kibana', () => ({
   useKibana: () => ({
@@ -64,7 +57,6 @@ describe('useConversationList', () => {
     mockAddError.mockClear();
     mockList.mockReset();
     mockSearch.mockReset();
-    mockUseIsThreadsEnabled.mockReturnValue(false);
 
     // Default to empty pages so tests that don't care about list data don't hang.
     mockList.mockResolvedValue(emptyListPage);
@@ -111,45 +103,40 @@ describe('useConversationList', () => {
       expect(result.current.conversations[0].id).toBe('conv-1');
     });
 
-    it.each([false, true])(
-      'forwards includeThreads=%s from useIsThreadsEnabled to the list service',
-      async (threadsEnabled) => {
-        mockUseIsThreadsEnabled.mockReturnValue(threadsEnabled);
-        const queryClient = new QueryClient({
-          defaultOptions: { queries: { retry: false } },
-        });
-        const Wrapper = ({ children }: { children: React.ReactNode }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        );
+    it('asks the list service for threads', async () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
 
-        mockList.mockResolvedValueOnce({
-          pagination: { total: 1, page: 1, per_page: 50 },
-          results: [{ id: 'conv-1', title: 'Chat' }],
-        });
+      mockList.mockResolvedValueOnce({
+        pagination: { total: 1, page: 1, per_page: 50 },
+        results: [{ id: 'conv-1', title: 'Chat' }],
+      });
 
-        const { result } = renderHook(
-          () => useConversationList({ agentId: 'agent-1', pinned: false }),
-          { wrapper: Wrapper }
-        );
-        await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+      const { result } = renderHook(
+        () => useConversationList({ agentId: 'agent-1', pinned: false }),
+        { wrapper: Wrapper }
+      );
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
 
-        expect(mockList).toHaveBeenCalledWith({
-          agentId: 'agent-1',
-          pinned: false,
-          includeThreads: threadsEnabled,
-          page: 1,
-          perPage: 50,
-        });
-        expect(
-          queryClient.getQueryData(
-            queryKeys.conversations.list({ agentId: 'agent-1', pinned: false })
-          )
-        ).toBeDefined();
-      }
-    );
+      expect(mockList).toHaveBeenCalledWith({
+        agentId: 'agent-1',
+        pinned: false,
+        includeThreads: true,
+        page: 1,
+        perPage: 50,
+      });
+      expect(
+        queryClient.getQueryData(
+          queryKeys.conversations.list({ agentId: 'agent-1', pinned: false })
+        )
+      ).toBeDefined();
+    });
 
     it('keys agent-less lists under queryKeys.conversations.list()', async () => {
-      mockUseIsThreadsEnabled.mockReturnValue(true);
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       });

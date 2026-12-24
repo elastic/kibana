@@ -542,8 +542,7 @@ with `conversation_kind: thread`.
 ### Thread clicks (browser)
 
 The thread controls report through `agent_builder_ui_click`. The actions are in
-`AGENT_BUILDER_UI_EBT.action.threads`. None is reported while `agentBuilder:threads` is off, since
-none of the controls render.
+`AGENT_BUILDER_UI_EBT.action.threads`.
 
 | `ebt_action` | `ebt_element` | `element_kind` | `ebt_detail` | When |
 |--------------|---------------|----------------|--------------|------|
