@@ -407,6 +407,10 @@ export interface UiamServicePublic {
    * Returns the headers for a call to another Elastic service on behalf of the same principal: the
    * ephemeral token and an assertion that Kibana signed for it. Throws if the request has no UIAM
    * credential.
+   *
+   * UIAM sets the lifetime of the ephemeral token, three days by default. That is far longer than
+   * the assertion lives, and the token is only accepted together with a valid assertion. A token
+   * minted from an ephemeral token keeps the expiration of that token.
    * @param request The request that carries the UIAM credential.
    */
   getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders>;
@@ -704,10 +708,13 @@ export class UiamService implements UiamServicePublic {
         `\`xpack.security.uiam.unsafe.grantedApiKeyDefaultExpiration\` is set to [${unsafe.grantedApiKeyDefaultExpiration.toISOString()}]: internal API keys granted without an explicit expiration will expire. This setting is intended only for short-lived test projects and must not be used in production or long-lived projects, as rules and other background tasks relying on these API keys will fail once the keys expire.`
       );
     }
-    this.#dispatcher = this.#createFetchDispatcher();
+    // The same certificate and key authenticate the TLS connection to UIAM and sign assertions.
+    const certificate = readFileSync(ssl.certificate, 'utf8');
+    const key = readFileSync(ssl.key, 'utf8');
+    this.#dispatcher = this.#createFetchDispatcher(certificate, key);
     this.#assertionSigner = createUiamAssertionSigner({
-      certificate: readFileSync(ssl.certificate, 'utf8'),
-      key: readFileSync(ssl.key, 'utf8'),
+      certificate,
+      key,
       lifetimeSeconds: {
         apiKey: assertionExpiration.apiKey.asSeconds(),
         token: assertionExpiration.token.asSeconds(),
@@ -1879,28 +1886,16 @@ export class UiamService implements UiamServicePublic {
   /**
    * Creates a custom dispatcher for the native `fetch` to use custom TLS connection settings.
    */
-  #createFetchDispatcher() {
+  #createFetchDispatcher(cert: string, key: string) {
     const { certificateAuthorities, verificationMode } = this.#config.ssl;
-
-    const readFile = (file: string) => readFileSync(file, 'utf8');
-
-    // Read client certificate and key for mTLS from PEM files.
-    const cert = this.#config.ssl.certificate ? readFile(this.#config.ssl.certificate) : undefined;
-    const key = this.#config.ssl.key ? readFile(this.#config.ssl.key) : undefined;
 
     // Read CA certificate(s) from the file paths defined in the config.
     const ca = certificateAuthorities
       ? (Array.isArray(certificateAuthorities)
           ? certificateAuthorities
           : [certificateAuthorities]
-        ).map((caPath) => readFile(caPath))
+        ).map((caPath) => readFileSync(caPath, 'utf8'))
       : undefined;
-
-    // If we don't have any custom TLS settings and the full verification is required, we don't
-    // need a custom dispatcher as it's the default `fetch` behavior.
-    if (!ca && !cert && !key && verificationMode === 'full') {
-      return;
-    }
 
     return new Agent({
       connect: {

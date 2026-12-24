@@ -30,6 +30,9 @@ export interface CoreUiamAuthenticationService {
    * Returns the headers for a call to another Elastic service on behalf of the same principal. The
    * client authentication in the result is short-lived, so call this before each outbound request
    * and do not store the result. The call fails when the request has no UIAM credential.
+   *
+   * UIAM sets the lifetime of the ephemeral token, three days by default. The token is only
+   * accepted together with a valid client authentication.
    * @param request The request that carries the UIAM credential.
    */
   getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders>;
