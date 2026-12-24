@@ -10,6 +10,7 @@ import type { WorkflowDetailDto } from '@kbn/workflows/types/v1';
 import {
   getAllConditionalFields,
   getConditionalRules,
+  isRecord,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { extractNormalizedInputsFromYaml } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
@@ -79,6 +80,45 @@ const withBranchFieldNames = (root: JSONSchema7, all: JSONSchema7 | undefined): 
   return { ...root, properties };
 };
 
+// Describes an `if` that only matches `const` values, such as "`kind` is `bug`".
+const describeCondition = (condition: unknown): string | undefined => {
+  if (!isRecord(condition) || !isRecord(condition.properties)) {
+    return undefined;
+  }
+  const parts = Object.entries(condition.properties).map(([name, field]) =>
+    isRecord(field) && field.const !== undefined
+      ? `\`${name}\` is \`${typeof field.const === 'string' ? field.const : JSON.stringify(field.const)}\``
+      : undefined
+  );
+  return parts.length > 0 && parts.every(Boolean) ? parts.join(' and ') : undefined;
+};
+
+// The tool schema cannot express that a branch requires a field, so its description says when.
+const getRequiredHints = (schema: JSONSchema7 | undefined): Map<string, string[]> => {
+  const hints = new Map<string, string[]>();
+  const add = (names: unknown, hint: string) => {
+    for (const name of Array.isArray(names) ? names : []) {
+      hints.set(name, [...(hints.get(name) ?? []), hint]);
+    }
+  };
+  for (const rule of getConditionalRules(schema)) {
+    const condition = describeCondition(rule.if);
+    add(
+      rule.then?.required,
+      condition
+        ? `Required when ${condition}.`
+        : 'Required when a condition on other fields is met.'
+    );
+    add(
+      rule.else?.required,
+      condition
+        ? `Required unless ${condition}.`
+        : 'Required when a condition on other fields is not met.'
+    );
+  }
+  return hints;
+};
+
 export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z.ZodObject<any> => {
   if (!workflow.definition) {
     return z.object({});
@@ -111,6 +151,7 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
       .map(([name]) => name)
   );
 
+  const requiredHints = getRequiredHints(normalizedInputs);
   const schemaFields: Record<string, z.ZodTypeAny> = {};
 
   for (const [propertyName, propertySchema] of Object.entries(properties)) {
@@ -119,17 +160,17 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
     // Convert JSON Schema to Zod schema
     let field: z.ZodTypeAny = convertJsonSchemaToZodSimple(jsonSchema);
 
-    // Apply description
-    if (jsonSchema.description) {
-      field = field.describe(jsonSchema.description);
-    }
-
     // Check if this property is required
     // A field with a default, root or branch, is optional: the run fills it.
-    const isRequired =
-      jsonSchema.default === undefined &&
-      !branchDefaults.has(propertyName) &&
-      (normalizedInputs?.required?.includes(propertyName) ?? false);
+    const hasDefault = jsonSchema.default !== undefined || branchDefaults.has(propertyName);
+    const isRequired = !hasDefault && (normalizedInputs?.required?.includes(propertyName) ?? false);
+
+    // Apply description
+    const hints = isRequired || hasDefault ? [] : (requiredHints.get(propertyName) ?? []);
+    const description = [jsonSchema.description, ...hints].filter(Boolean).join(' ');
+    if (description) {
+      field = field.describe(description);
+    }
     if (!isRequired) {
       field = field.optional();
     }

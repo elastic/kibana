@@ -193,9 +193,47 @@ describe('generateSchema', () => {
 
     expect(jsonSchema.properties?.steps).toMatchObject({
       type: 'string',
-      description: 'How to reproduce',
+      description: 'How to reproduce Required when `kind` is `bug`.',
     });
     expect(jsonSchema.required).toEqual(['kind']);
+  });
+
+  it('says when a branch requires a field', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: { kind: { type: 'string' }, count: { type: 'number' } },
+              allOf: [
+                {
+                  if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+                  then: { properties: { steps: { type: 'string' } } },
+                  else: { properties: { use_case: { type: 'string' } }, required: ['use_case'] },
+                },
+                {
+                  if: { properties: { count: { minimum: 10 } }, required: ['count'] },
+                  then: { required: ['steps'] },
+                },
+              ],
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    const { properties } = z.toJSONSchema(generateSchema({ workflow }), { io: 'input' });
+
+    expect(properties?.use_case).toMatchObject({ description: 'Required unless `kind` is `bug`.' });
+    expect(properties?.steps).toMatchObject({
+      description: 'Required when a condition on other fields is met.',
+    });
+    expect(properties?.kind).not.toHaveProperty('description');
   });
 
   it('keeps root field schemas and leaves branch defaults to the run', () => {
