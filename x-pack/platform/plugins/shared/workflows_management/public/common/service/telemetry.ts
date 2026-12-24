@@ -9,6 +9,7 @@ import type { TemplateOriginFieldsSource, WorkflowValidationRuleId } from '@kbn/
 import { pickTemplateOriginFields } from '@kbn/workflows';
 import type { WorkflowYaml } from '@kbn/workflows/spec/schema';
 import type { YamlValidationDiagnostic, YamlValidationResult } from '@kbn/workflows-yaml';
+import type { WorkflowFormResponse } from '../../../common/forms';
 import type {
   WorkflowStepTriggerTab,
   WorkflowTriggerTab,
@@ -17,6 +18,7 @@ import {
   WorkflowAiChatEventTypes,
   workflowEventNames,
   WorkflowExecutionEventTypes,
+  WorkflowFormEventTypes,
   WorkflowImportExportEventTypes,
   WorkflowLifecycleEventTypes,
   WorkflowUIEventTypes,
@@ -26,6 +28,7 @@ import type {
   WorkflowAiChatEntryPoint,
   WorkflowAiSessionType,
 } from '../lib/telemetry/events/workflows/ai_chat/types';
+import type { WorkflowFormLocation } from '../lib/telemetry/events/workflows/forms/types';
 import type { WorkflowExportReferenceResolution } from '../lib/telemetry/events/workflows/import_export/types';
 import type {
   WorkflowEditorType,
@@ -216,6 +219,9 @@ export class WorkflowsBaseTelemetry {
       ...(origin && { origin }),
       ...(aiAssisted !== undefined && { aiAssisted }),
       ...(updatedFields.length > 0 && { updatedFields }),
+      ...(workflowDefinition && {
+        triggerTypes: extractWorkflowMetadata(workflowDefinition).triggerTypes,
+      }),
       ...pickTemplateOriginFields(templateOrigin),
       ...this.getBaseResultParams(error),
     });
@@ -809,6 +815,60 @@ export class WorkflowsBaseTelemetry {
       proposalsDeclined: params.proposalsDeclined,
       proposalsPending: params.proposalsPending,
       autoOpened: params.autoOpened,
+    });
+  };
+
+  // Workflow form authoring actions
+
+  reportWorkflowFormPublished = (params: {
+    workflowId: string;
+    location: WorkflowFormLocation;
+    status: WorkflowFormResponse['status'];
+  }) => {
+    const { workflowId, location, status } = params;
+    this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormPublished, {
+      eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormPublished],
+      workflowId,
+      location,
+      outcome: status.online ? 'online' : 'blocked',
+      blockerReasons: status.reasons,
+    });
+  };
+
+  reportWorkflowFormSharingViewed = (params: {
+    workflowId: string;
+    location: WorkflowFormLocation;
+    form: Pick<WorkflowFormResponse, 'access' | 'status'>;
+  }) => {
+    const { workflowId, location, form } = params;
+    this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormSharingViewed, {
+      eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormSharingViewed],
+      workflowId,
+      location,
+      status: form.status.online ? 'online' : form.access == null ? 'not_published' : 'offline',
+      blockerReasons: form.status.reasons,
+    });
+  };
+
+  reportWorkflowFormLinkCopied = (params: {
+    workflowId: string;
+    location: WorkflowFormLocation;
+  }) => {
+    this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormLinkCopied, {
+      eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormLinkCopied],
+      workflowId: params.workflowId,
+      location: params.location,
+    });
+  };
+
+  reportWorkflowFormPreviewViewed = (params: {
+    workflowId?: string;
+    location: WorkflowFormLocation;
+  }) => {
+    this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormPreviewViewed, {
+      eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormPreviewViewed],
+      ...(params.workflowId && { workflowId: params.workflowId }),
+      location: params.location,
     });
   };
 }

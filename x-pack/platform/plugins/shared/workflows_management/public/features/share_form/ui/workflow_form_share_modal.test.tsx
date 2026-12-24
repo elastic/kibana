@@ -14,6 +14,13 @@ import type { WorkflowFormResponse } from '../../../../common/forms';
 import { createStartServicesMock } from '../../../mocks';
 import { TestProvider } from '../../../shared/mocks/test_providers';
 
+const mockTelemetry = {
+  reportWorkflowFormSharingViewed: jest.fn(),
+  reportWorkflowFormPublished: jest.fn(),
+  reportWorkflowFormLinkCopied: jest.fn(),
+};
+jest.mock('../../../hooks/use_telemetry', () => ({ useTelemetry: () => mockTelemetry }));
+
 const FORM_PATH = '/internal/workflows/workflow/wf-1/forms/default';
 
 const liveForm: WorkflowFormResponse = {
@@ -54,6 +61,8 @@ const setup = (
 };
 
 describe('WorkflowFormShareModal', () => {
+  beforeEach(() => jest.clearAllMocks());
+
   it('shows the link and who submissions run as when the form is live', async () => {
     setup();
 
@@ -127,6 +136,64 @@ describe('WorkflowFormShareModal', () => {
       })
     );
     expect(await screen.findByTestId('workflowFormShareUrl')).toBeInTheDocument();
+  });
+
+  describe('telemetry', () => {
+    it('reports the sharing controls once, with the form status', async () => {
+      setup({ status: { online: false, reasons: ['workflow_disabled'] } });
+
+      await screen.findByTestId('workflowFormShareStatus');
+
+      expect(mockTelemetry.reportWorkflowFormSharingViewed).toHaveBeenCalledTimes(1);
+      expect(mockTelemetry.reportWorkflowFormSharingViewed).toHaveBeenCalledWith({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+        form: expect.objectContaining({
+          status: { online: false, reasons: ['workflow_disabled'] },
+        }),
+      });
+    });
+
+    it('reports a publish with the status of the form loaded again', async () => {
+      const { services } = setup({
+        access: null,
+        status: { online: false, reasons: ['no_access_level'] },
+      });
+      const blockedStatus = { online: false, reasons: ['workflow_disabled'] };
+      services.http.get.mockResolvedValue({ ...liveForm, status: blockedStatus });
+
+      fireEvent.click(await screen.findByTestId('workflowFormSharePublish'));
+
+      await waitFor(() =>
+        expect(mockTelemetry.reportWorkflowFormPublished).toHaveBeenCalledWith({
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          status: blockedStatus,
+        })
+      );
+    });
+
+    it('does not report a publish for an unpublish', async () => {
+      const { services } = setup();
+      fireEvent.click(await screen.findByTestId('workflowFormShareUnpublish'));
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      await waitFor(() => expect(services.http.put).toHaveBeenCalled());
+      expect(mockTelemetry.reportWorkflowFormPublished).not.toHaveBeenCalled();
+    });
+
+    it('reports a copy of the link', async () => {
+      // jsdom has no clipboard command for EuiCopy to call.
+      document.execCommand = jest.fn(() => true);
+      setup();
+
+      fireEvent.click(await screen.findByTestId('workflowFormShareCopy'));
+
+      expect(mockTelemetry.reportWorkflowFormLinkCopied).toHaveBeenCalledWith({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+      });
+    });
   });
 
   it('asks before it rotates the link', async () => {

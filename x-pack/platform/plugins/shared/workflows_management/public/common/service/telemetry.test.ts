@@ -11,6 +11,7 @@ import { WorkflowsBaseTelemetry } from './telemetry';
 import {
   workflowEventNames,
   WorkflowExecutionEventTypes,
+  WorkflowFormEventTypes,
   WorkflowImportExportEventTypes,
   WorkflowLifecycleEventTypes,
   WorkflowUIEventTypes,
@@ -267,6 +268,36 @@ describe('WorkflowsBaseTelemetry', () => {
           result: 'success',
           updatedFields: ['yaml', 'name'],
         })
+      );
+    });
+
+    it('reports the trigger types of the saved workflow definition', () => {
+      telemetry.reportWorkflowUpdated({
+        workflowId: 'wf-1',
+        workflowUpdate: { yaml: 'updated yaml' },
+        workflowDefinition: {
+          triggers: [{ type: 'form' }, { type: 'manual' }],
+        } as Partial<WorkflowYaml>,
+        hasValidationErrors: false,
+        validationErrorCount: 0,
+      });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowLifecycleEventTypes.WorkflowUpdated,
+        expect.objectContaining({ triggerTypes: ['form', 'manual'] })
+      );
+    });
+
+    it('leaves out the trigger types when the update has no workflow definition', () => {
+      telemetry.reportWorkflowUpdated({
+        workflowId: 'wf-1',
+        workflowUpdate: { name: 'New name' },
+        hasValidationErrors: false,
+        validationErrorCount: 0,
+      });
+
+      expect(jest.mocked(mockClient.reportEvent).mock.calls[0][1]).not.toHaveProperty(
+        'triggerTypes'
       );
     });
 
@@ -1745,6 +1776,84 @@ describe('WorkflowsBaseTelemetry', () => {
           workflowId: 'wf-2',
           origin: 'flyout_actions',
         })
+      );
+    });
+  });
+
+  describe('workflow form authoring events', () => {
+    it.each([
+      [{ online: true, reasons: [] }, 'online'],
+      [{ online: false, reasons: ['workflow_disabled'] }, 'blocked'],
+    ] as const)('reports a publish that ends %j as %s', (status, outcome) => {
+      telemetry.reportWorkflowFormPublished({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+        status: { online: status.online, reasons: [...status.reasons] },
+      });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowFormEventTypes.WorkflowFormPublished,
+        {
+          eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormPublished],
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          outcome,
+          blockerReasons: status.reasons,
+        }
+      );
+    });
+
+    it.each([
+      [{ access: { level: 'secret_link' }, status: { online: true, reasons: [] } }, 'online'],
+      [
+        { access: { level: 'secret_link' }, status: { online: false, reasons: ['form_disabled'] } },
+        'offline',
+      ],
+      [{ access: null, status: { online: false, reasons: ['no_access_level'] } }, 'not_published'],
+    ] as const)('reports the sharing controls of form %j as %s', (form, status) => {
+      telemetry.reportWorkflowFormSharingViewed({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+        form: {
+          access: form.access,
+          status: { ...form.status, reasons: [...form.status.reasons] },
+        },
+      });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowFormEventTypes.WorkflowFormSharingViewed,
+        {
+          eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormSharingViewed],
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          status,
+          blockerReasons: form.status.reasons,
+        }
+      );
+    });
+
+    it('reports a copy of the link', () => {
+      telemetry.reportWorkflowFormLinkCopied({ workflowId: 'wf-1', location: 'share_modal' });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowFormEventTypes.WorkflowFormLinkCopied,
+        {
+          eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormLinkCopied],
+          workflowId: 'wf-1',
+          location: 'share_modal',
+        }
+      );
+    });
+
+    it('reports a preview view, without a workflow ID for an unsaved workflow', () => {
+      telemetry.reportWorkflowFormPreviewViewed({ location: 'trigger_panel' });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowFormEventTypes.WorkflowFormPreviewViewed,
+        {
+          eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormPreviewViewed],
+          location: 'trigger_panel',
+        }
       );
     });
   });

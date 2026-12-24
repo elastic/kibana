@@ -23,6 +23,13 @@ import type {
   WorkflowExecutionEventTypes,
 } from './execution/types';
 import type {
+  ReportWorkflowFormLinkCopiedParams,
+  ReportWorkflowFormPreviewViewedParams,
+  ReportWorkflowFormPublishedParams,
+  ReportWorkflowFormSharingViewedParams,
+  WorkflowFormEventTypes,
+} from './forms/types';
+import type {
   ReportWorkflowExportedActionParams,
   ReportWorkflowImportedActionParams,
   WorkflowImportExportEventTypes,
@@ -136,6 +143,10 @@ export interface WorkflowsTelemetryEventsMap {
   [WorkflowAiChatEventTypes.WorkflowAiProposalReceived]: ReportWorkflowAiProposalReceivedParams;
   [WorkflowAiChatEventTypes.WorkflowAiProposalResolved]: ReportWorkflowAiProposalResolvedParams;
   [WorkflowAiChatEventTypes.WorkflowAiSessionCompleted]: ReportWorkflowAiSessionCompletedParams;
+  [WorkflowFormEventTypes.WorkflowFormPublished]: ReportWorkflowFormPublishedParams;
+  [WorkflowFormEventTypes.WorkflowFormSharingViewed]: ReportWorkflowFormSharingViewedParams;
+  [WorkflowFormEventTypes.WorkflowFormLinkCopied]: ReportWorkflowFormLinkCopiedParams;
+  [WorkflowFormEventTypes.WorkflowFormPreviewViewed]: ReportWorkflowFormPreviewViewedParams;
 }
 
 export type AllWorkflowEventTypes =
@@ -144,7 +155,8 @@ export type AllWorkflowEventTypes =
   | WorkflowExecutionEventTypes
   | WorkflowUIEventTypes
   | WorkflowImportExportEventTypes
-  | WorkflowAiChatEventTypes;
+  | WorkflowAiChatEventTypes
+  | WorkflowFormEventTypes;
 
 export interface WorkflowsTelemetryEvent {
   eventType: AllWorkflowEventTypes;

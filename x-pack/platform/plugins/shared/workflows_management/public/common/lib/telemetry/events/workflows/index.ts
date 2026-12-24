@@ -10,6 +10,8 @@ import { workflowAiChatEventNames, workflowAiChatEventSchemas } from './ai_chat'
 import type { WorkflowAiChatEventTypes } from './ai_chat/types';
 import { workflowExecutionEventNames, workflowExecutionEventSchemas } from './execution';
 import type { WorkflowExecutionEventTypes } from './execution/types';
+import { workflowFormEventNames, workflowFormEventSchemas } from './forms';
+import type { WorkflowFormEventTypes } from './forms/types';
 import { workflowImportExportEventNames, workflowImportExportEventSchemas } from './import_export';
 import type { WorkflowImportExportEventTypes } from './import_export/types';
 import { workflowLifecycleEventNames, workflowLifecycleEventSchemas } from './lifecycle';
@@ -24,6 +26,7 @@ import type { WorkflowValidationEventTypes } from './validation/types';
 export type { WorkflowEditorType } from './types';
 export * from './ai_chat/types';
 export * from './execution/types';
+export * from './forms/types';
 export * from './import_export/types';
 export * from './lifecycle/types';
 export * from './ui/types';
@@ -32,6 +35,7 @@ export * from './validation/types';
 export const workflowEventNames = {
   ...workflowAiChatEventNames,
   ...workflowExecutionEventNames,
+  ...workflowFormEventNames,
   ...workflowImportExportEventNames,
   ...workflowLifecycleEventNames,
   ...workflowUIEventNames,
@@ -46,6 +50,7 @@ type WorkflowsTelemetryEventSchemas = {
 const eventSchemas: WorkflowsTelemetryEventSchemas = {
   ...workflowAiChatEventSchemas,
   ...workflowExecutionEventSchemas,
+  ...workflowFormEventSchemas,
   ...workflowImportExportEventSchemas,
   ...workflowLifecycleEventSchemas,
   ...workflowUIEventSchemas,
@@ -57,6 +62,7 @@ export const workflowsTelemetryEvents: WorkflowsTelemetryEvent[] = Object.entrie
     eventType: key as
       | WorkflowAiChatEventTypes
       | WorkflowExecutionEventTypes
+      | WorkflowFormEventTypes
       | WorkflowImportExportEventTypes
       | WorkflowLifecycleEventTypes
       | WorkflowUIEventTypes
