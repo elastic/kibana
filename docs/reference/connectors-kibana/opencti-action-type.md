@@ -15,8 +15,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Prerequisites [opencti-prerequisites]
 
-* OpenCTI, reachable from {{kib}} over `https`. The connector was tested on OpenCTI 7.261210.0. Its requests are valid against the OpenCTI API schema back to version 6.0.0, but its behavior on earlier versions wasn't tested. A platform served over plain `http` needs a reverse proxy that terminates TLS in front of it.
-* A dedicated OpenCTI user for the connector, with an API token. Every action runs as that user, so its capabilities, its allowed markings, and its maximum confidence level decide what the connector can read and change.
+* OpenCTI, reachable from {{kib}} over `https`. The connector ran against OpenCTI 7.261210.0. Its requests match the OpenCTI API schema back to version 6.0.0, but earlier versions might behave differently. Try an earlier version in a test environment first. A platform served over plain `http` needs a reverse proxy that terminates TLS in front of it.
+* An OpenCTI account that can create roles, groups, and users. You use it to set up a dedicated user for the connector. Every action runs as that user. Its capabilities, its allowed markings, and its maximum confidence level decide what the connector can read and change.
 
 ## Create connectors in {{kib}} [define-opencti-ui]
 
@@ -29,7 +29,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
    * **Access knowledge** (`KNOWLEDGE`), for `getIndicators`, `getObservables`, `listLabels`, and `listMarkingDefinitions`.
    * **Create / Update knowledge** (`KNOWLEDGE_KNUPDATE`), for `createIndicator`, `updateIndicator`, `createObservable`, `updateObservable`, `addLabel`, and `removeLabel`.
    * **Delete knowledge** (`KNOWLEDGE_KNUPDATE_KNDELETE`), for `deleteObject`.
-2. Create a group with that role, and set the group's allowed markings and maximum confidence level. The user only reads objects and applies markings its groups allow. It can't update an indicator whose confidence is higher than its maximum confidence level, and a create that matches an object stored at a higher confidence keeps that object's values.
+2. Create a group with that role, and set the group's allowed markings and maximum confidence level. The user only reads objects and applies markings its groups allow, and its maximum confidence level decides which existing objects it can change. See [Usage notes](#opencti-usage-notes).
 3. Create a user for the connector, for example `kibana-connector`, and add it to the group.
 4. Sign in as that user, or open the user as an administrator, and copy the API token from the **API access** section of the profile.
 
@@ -41,7 +41,7 @@ OpenCTI URL
 :   The `https` address you open OpenCTI at in a browser, for example `https://opencti.example.com`. If the platform is served under a base path, include it, for example `https://example.com/opencti`. Leave out `/graphql`, because the connector adds it. The address can't contain a user name, a password, a query (`?`), or a fragment (`#`).
 
 API token
-:   The API token of the connector user. Paste the token only, without a `Bearer` prefix. The user needs the capabilities listed in [Get API credentials](#opencti-api-credentials): **Allow token usage** (`APIACCESS_USETOKEN`) and **Access knowledge** (`KNOWLEDGE`) for the read actions, **Create / Update knowledge** (`KNOWLEDGE_KNUPDATE`) for the create, update, and label actions, and **Delete knowledge** (`KNOWLEDGE_KNUPDATE_KNDELETE`) for `deleteObject`.
+:   The API token of the connector user, from the last step of [Get API credentials](#opencti-api-credentials). Paste the token only, without a `Bearer` prefix.
 
 Server CA certificate (PEM)
 :   Optional. The certificate of the authority that issued the certificate of your OpenCTI address, when a private authority issued it.
@@ -57,11 +57,15 @@ Verification mode
 
 ### Test connectors [opencti-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test reads the OpenCTI version and the name of the user the token belongs to, which checks the address, the certificate, and the token. It doesn't check the knowledge capabilities.
+You can test connectors when you create or edit the connector in {{kib}}. The test checks the address, the certificate, and the token by reading the OpenCTI version and the name of the user the token belongs to. It doesn't check the knowledge capabilities.
 
 ## Connector actions [opencti-connector-actions]
 
-The connector has the following actions. Agents in Agent Builder can't use `updateIndicator`, `removeLabel`, and `deleteObject`, which are marked _(Not exposed to agents)_. Revoking an indicator and removing a label change what OpenCTI streams to detection tools, triggers, and playbooks, and a deleted object can be one that existed before the connector touched it, so these changes need a person's decision. Agents can still use `createIndicator`, which replaces the name, description, and score of an existing indicator with the same pattern but can't revoke it. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
+The connector has the following actions.
+
+Agents in Agent Builder can't use `updateIndicator`, `removeLabel`, and `deleteObject`, which are marked _(Not exposed to agents)_. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Revoking an indicator and removing a label change what OpenCTI streams to detection tools, triggers, and playbooks. A deleted object can be one that existed before the connector touched it. These changes need a person's decision.
+
+Agents can still use `createIndicator`. It replaces the name, description, and score of an existing indicator with the same pattern, but it can't revoke the indicator.
 
 `createIndicator`
 :   Create an indicator from a detection pattern, with a name, a pattern type, a score, and optionally a confidence, start of validity, indicator types, labels, markings, and an author. Returns the indicator with its `id` and `standard_id`.
@@ -94,7 +98,11 @@ The connector has the following actions. Agents in Agent Builder can't use `upda
 :   Detach a label from an object. Returns the labels the object still carries.
 
 `deleteObject` _(Not exposed to agents)_
-:   Delete an indicator, observable, or other object by ID. When the trash is enabled on the platform, OpenCTI moves the object there, and an administrator can restore it. Returns `deleted: true` after a delete. Returns `deleted: false` and `notFound: true`, without failing, when OpenCTI finds no object to delete under that ID: one already deleted, one that never existed, or an ID that isn't a deletable object. A repeated step therefore succeeds. IDs of relationships, labels, marking definitions, and external references are refused.
+:   Delete an indicator, observable, or other object by ID. When the trash is enabled on the platform, OpenCTI moves the object there, and an administrator can restore it. Returns `deleted: true` after a delete.
+
+    If OpenCTI finds no object to delete under that ID, the action returns `deleted: false` and `notFound: true` without failing. This happens for an object that was already deleted, one that never existed, or an ID that isn't a deletable object. A repeated step therefore succeeds.
+
+    IDs of relationships, labels, marking definitions, and external references are refused.
 
 ## Usage notes [opencti-usage-notes]
 
@@ -105,7 +113,7 @@ The connector has the following actions. Agents in Agent Builder can't use `upda
   * When the object is stored at a higher confidence than the connector user's maximum confidence level, OpenCTI keeps its values and reports no error. Only labels are added. `updateIndicator` fails on such an indicator.
 
   `createIndicator` requires a score, because OpenCTI sets a score left out to 50, also on an existing indicator. Compare the returned values with the ones you sent.
-* **OpenCTI sets the end of validity.** OpenCTI computes when an indicator stops being valid from its decay rules, at creation and again after a score change, so the connector doesn't set it.
-* **Labels and markings take IDs.** Get them with `listLabels` and `listMarkingDefinitions`. OpenCTI drops a label given by its text without an error unless the user can create labels, so the connector refuses label text where it expects an ID. The `labels` filter of `getIndicators` and `getObservables` takes IDs or text.
+* **OpenCTI sets the end of validity.** OpenCTI computes when an indicator stops being valid from its decay rules, at creation and again after a score change. The connector doesn't set it.
+* **Labels and markings take IDs.** Get them with `listLabels` and `listMarkingDefinitions`. OpenCTI drops a label given by its text without an error unless the user can create labels. The connector therefore refuses label text where it expects an ID. The `labels` filter of `getIndicators` and `getObservables` takes IDs or text.
 * **Search is fuzzy.** `search` matches loosely related objects too. To find one indicator or observable, use `name` or `pattern` on `getIndicators`, and `value` or `hash` on `getObservables`.
 * **Paging.** List actions return 25 items by default and at most 50. To get the next page, send the `nextCursor` of a result as `after`, with the same filters. An indicator's pattern can be a long detection rule. To keep a page of indicators small, set `includePattern` to `false` on `getIndicators`, then read the pattern of one indicator by its ID or name.
