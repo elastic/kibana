@@ -84,6 +84,26 @@ const scriptGenerateWorkflowTurn = (proxy: LlmProxy, fixedYaml: string) => {
     .completeAfterIntercept();
 };
 
+const DIAGNOSIS_ANSWER = 'The HTTP call fails because nothing listens on that port.';
+
+/** Scripts one agent turn that answers with text only, as a diagnosis does. */
+const scriptDiagnosisTurn = (proxy: LlmProxy) => {
+  void proxy
+    .intercept({
+      name: 'title',
+      when: isTitleRequest,
+      responseMock: createToolCallMessage('set_title', { title: 'Diagnosis' }),
+    })
+    .completeAfterIntercept();
+  void proxy
+    .intercept({
+      name: 'agent: diagnosis',
+      when: (body) => isAgentRequest(body) && !hasToolResult(body),
+      responseMock: DIAGNOSIS_ANSWER,
+    })
+    .completeAfterIntercept();
+};
+
 const getFailingWorkflowYaml = (name: string) => `name: ${name}
 enabled: true
 description: Fails on an unreachable HTTP call
@@ -214,6 +234,30 @@ test.describe(
 
       await pageObjects.workflowEditor.acceptAllProposals();
       expect(await pageObjects.workflowEditor.getYamlEditorValue()).toBe(fixedYaml);
+    });
+
+    test('Diagnose with AI from the executions page, with no workflow editor, opens its own chat', async ({
+      page,
+      apiServices,
+    }) => {
+      const workflow = await apiServices.workflows.create(
+        getFailingWorkflowYaml('Diagnose without editor')
+      );
+      const { workflowExecutionId } = await apiServices.workflows.run(workflow.id, {});
+      const execution = await apiServices.workflows.waitForTermination({ workflowExecutionId });
+      expect(execution?.status).toBe('failed');
+
+      scriptDiagnosisTurn(proxy);
+
+      await page.gotoApp('workflows/executions', { params: { executionId: workflowExecutionId } });
+      await page.testSubj.click('workflowFailedStepDiagnose');
+
+      await expect(page.testSubj.locator('agentBuilderResponseMessage')).toContainText(
+        DIAGNOSIS_ANSWER,
+        { timeout: 60_000 }
+      );
+      // No editor holds the workflow here, so the page stays where it is.
+      await expect(page).toHaveURL(/\/workflows\/executions\?/);
     });
   }
 );
