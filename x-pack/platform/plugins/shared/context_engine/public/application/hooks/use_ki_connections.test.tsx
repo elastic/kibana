@@ -43,6 +43,7 @@ describe('useKiConnections', () => {
 
     expect(core.http.get).not.toHaveBeenCalled();
     expect(result.current.isLoading).toBe(false);
+    expect(result.current.truncated).toBe(false);
   });
 
   it('returns the connections of the KI when enabled', async () => {
@@ -50,12 +51,12 @@ describe('useKiConnections', () => {
     const response: ListKiConnectionsResponse = {
       connections: [
         {
-          relationship: { id: 'rel-1', index: 'ai-index-idx-sample-ki' },
+          relationship: { id: 'rel-1' },
           relation: 'hosts',
           ki: { id: 'ki-2', type: 'entity.service' },
         },
       ],
-      truncated: false,
+      truncated: true,
     };
     jest.mocked(core.http.get).mockResolvedValue(response);
 
@@ -66,6 +67,7 @@ describe('useKiConnections', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(true));
     await waitFor(() => expect(result.current.connections).toEqual(response.connections));
+    expect(result.current.truncated).toBe(true);
     expect(result.current.isLoading).toBe(false);
     expect(core.http.get).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_connections',

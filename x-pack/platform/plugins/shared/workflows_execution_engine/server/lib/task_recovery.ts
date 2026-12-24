@@ -13,6 +13,7 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
+import { finalizeOrphanedCancellation } from '../execution_functions/finalize_workflow_start_failure';
 import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -42,8 +43,8 @@ export function buildTaskAttemptsExhaustedMessage(lastError: string): string {
  * Discriminated result for `workflow:run` interrupt recovery.
  * - `run_workflow`: continue into `runWorkflow`
  * - `task_complete` + `interrupted`: prior claim abandoned; execution marked FAILED
- * - `task_complete` + `noop`: already terminal / waiting_for_input / waiting_for_child / queued — do
- *   not re-run; stamp from execution status when terminal, otherwise omit semantic stamp
+ * - `task_complete` + `noop`: cancellation, terminal status, or parked execution.
+ *   Stamp the execution status when terminal, otherwise omit the semantic stamp.
  */
 export type InterruptedWorkflowRunTaskResult =
   | { action: 'run_workflow' }
@@ -55,10 +56,8 @@ export type InterruptedWorkflowRunTaskResult =
 
 /**
  * When Task Manager retries `workflow:run` (`attempts > 1`), the prior claim did not finish successfully.
- * Fail the persisted execution (same fault-tolerance model as scheduled stale recovery) so operators
- * see a terminal FAILED state instead of a stuck RUNNING execution. `waiting_for_input` is excluded
- * because resumption is human-driven via the resume API, and `waiting_for_child` because the retained
- * wake task armed before the park owns the continuation.
+ * Honor a pending cancellation on a running execution, otherwise fail the interrupted run.
+ * Human input resumes `waiting_for_input`, and the retained wake task resumes `waiting_for_child`.
  */
 export async function resolveInterruptedWorkflowRunTask({
   workflowExecutionRepository,
@@ -89,6 +88,17 @@ export async function resolveInterruptedWorkflowRunTask({
       `workflow:run retry (attempts=${taskAttempts}) but no execution document for ${workflowRunId}; continuing run`
     );
     return { action: 'run_workflow' };
+  }
+
+  // Task Manager has handed us the interrupted run's claim, so we can finish its cancellation.
+  if (execution.status === ExecutionStatus.RUNNING && execution.cancelRequested) {
+    const cancelled = await finalizeOrphanedCancellation({
+      workflowExecutionRepository,
+      stepExecutionRepository,
+      workflowRunId,
+      spaceId,
+    });
+    return { action: 'task_complete', reason: 'noop', execution: cancelled ?? execution };
   }
 
   if (!shouldFailOnWorkflowRunRetry(execution)) {
@@ -188,6 +198,7 @@ export async function resolveInterruptedWorkflowResumeTask({
   }
 
   if (
+    (execution.status === ExecutionStatus.RUNNING && execution.cancelRequested) ||
     execution.status === ExecutionStatus.WAITING_FOR_INPUT ||
     execution.status === ExecutionStatus.WAITING_FOR_CHILD
   ) {

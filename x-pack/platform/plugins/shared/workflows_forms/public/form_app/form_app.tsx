@@ -19,10 +19,6 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
-// The package entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
-// compiles schemas with `new Function`, so the form imports the form component alone.
-import Form from '@rjsf/core/lib/components/Form.js';
-import type { IChangeEvent } from '@rjsf/core';
 import type { ErrorSchema } from '@rjsf/utils';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
@@ -30,15 +26,15 @@ import type { ChromeDocTitle, CoreStart, HttpSetup, IHttpFetchError } from '@kbn
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import type { WorkflowFormDefinition, WorkflowFormSubmitErrorAttributes } from '../../common';
-import { getWorkflowFormApiPath, parseWorkflowFormPath } from '../../common';
+import type {
+  WorkflowFormDefinition,
+  WorkflowFormSubmitErrorAttributes,
+} from '@kbn/workflows/common/forms';
+import type { WorkflowFormData } from '@kbn/workflows-form-renderer';
+import { toErrorSchema, WorkflowFormContent } from '@kbn/workflows-form-renderer';
+import type { WorkflowFormTarget } from '../../common';
+import { getWorkflowFormApiRequest, parseWorkflowFormLocation } from '../../common';
 import { ElasticWordmark } from './elastic_wordmark';
-import { toFormSchema, toFormUiSchema } from './form_schema';
-import type { WorkflowFormData } from './form_validator';
-import { FormValidator, toErrorSchema } from './form_validator';
-import type { FormContext } from './form_templates';
-import { formTemplates } from './form_templates';
-import { formWidgets } from './form_widgets';
 
 type LoadState =
   | { status: 'loading' }
@@ -71,9 +67,15 @@ const getSubmitIssues = (
   return body?.attributes?.issues;
 };
 
-const isNotFound = (error: unknown): boolean => (error as IHttpFetchError).response?.status === 404;
+// A form answers every miss with 404. A resume form link that is wrong, used, or expired gets 404
+// too, a step that has no form gets 400, and a license without workflows gets 403. None of them
+// works on a retry.
+const LINK_UNAVAILABLE_STATUSES: ReadonlySet<number> = new Set([400, 403, 404]);
 
-const ignoreValidationErrors = (): void => {};
+const isLinkUnavailable = (error: unknown): boolean => {
+  const status = (error as IHttpFetchError).response?.status;
+  return status !== undefined && LINK_UNAVAILABLE_STATUSES.has(status);
+};
 
 const componentStyles = {
   form: ({ euiTheme }: UseEuiTheme) =>
@@ -96,17 +98,22 @@ const componentStyles = {
     margin: '0 auto',
     textWrap: 'balance',
   }),
+  // Keeps the line breaks of a multi-line message, such as a YAML block scalar.
+  description: css({ whiteSpace: 'pre-wrap' }),
 };
 
-/** The form heading, form, and the outcome of a submit. */
+/**
+ * The heading, form, and the outcome of a submit, for a workflow form or the external input form
+ * of a `waitForInput` step.
+ */
 export const FormApp = ({
   http,
   docTitle,
-  formLinkId,
+  target,
 }: {
   http: HttpSetup;
   docTitle: ChromeDocTitle;
-  formLinkId: string | undefined;
+  target: WorkflowFormTarget | undefined;
 }) => {
   const styles = useMemoCss(componentStyles);
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' });
@@ -117,31 +124,28 @@ export const FormApp = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
+  const apiRequest = useMemo(() => target && getWorkflowFormApiRequest(target), [target]);
+
   useEffect(() => {
-    if (!formLinkId) {
+    if (!apiRequest) {
       setLoadState({ status: 'not_found' });
       return;
     }
     let isMounted = true;
     http
-      .get<WorkflowFormDefinition>(getWorkflowFormApiPath(formLinkId))
+      .get<WorkflowFormDefinition>(apiRequest.path, { query: apiRequest.query })
       .then((definition) => isMounted && setLoadState({ status: 'ready', definition }))
       .catch(
-        (error) => isMounted && setLoadState({ status: isNotFound(error) ? 'not_found' : 'failed' })
+        (error) =>
+          isMounted && setLoadState({ status: isLinkUnavailable(error) ? 'not_found' : 'failed' })
       );
     return () => {
       isMounted = false;
     };
-  }, [http, formLinkId, loadAttempt]);
-
-  const definition = loadState.status === 'ready' ? loadState.definition : undefined;
-  const inputs = definition?.inputs;
-  const schema = useMemo(() => toFormSchema(inputs), [inputs]);
-  const validator = useMemo(() => new FormValidator(inputs), [inputs]);
-  const uiSchema = useMemo(() => toFormUiSchema(inputs, definition?.ui), [inputs, definition?.ui]);
+  }, [http, apiRequest, loadAttempt]);
 
   // The receipt belongs to the form, so the title stays after a submit.
-  const tabTitle = definition?.title;
+  const tabTitle = loadState.status === 'ready' ? loadState.definition.title : undefined;
   useEffect(() => {
     if (tabTitle) {
       docTitle.change(tabTitle);
@@ -150,25 +154,27 @@ export const FormApp = ({
     }
   }, [docTitle, tabTitle]);
 
-  const formContext = useMemo<FormContext>(() => ({ isSubmitting }), [isSubmitting]);
-
   const onSubmit = useCallback(
-    async ({ formData: submitted }: IChangeEvent<WorkflowFormData>) => {
-      if (!formLinkId) {
+    async (submitted: WorkflowFormData) => {
+      if (!apiRequest) {
         return;
       }
       setIsSubmitting(true);
       setSubmitError(undefined);
       setServerErrors(undefined);
       try {
-        await http.post(getWorkflowFormApiPath(formLinkId), {
-          body: JSON.stringify(submitted ?? {}),
+        await http.post(apiRequest.path, {
+          query: apiRequest.query,
+          body: JSON.stringify(submitted),
         });
         setIsSubmitted(true);
       } catch (error) {
         const issues = getSubmitIssues(error);
         if (issues) {
           setServerErrors(toErrorSchema(issues));
+        } else if (isLinkUnavailable(error)) {
+          // The link went offline, was used, or expired after the form loaded.
+          setLoadState({ status: 'not_found' });
         } else {
           setSubmitError(SUBMIT_FAILED_MESSAGE);
         }
@@ -176,7 +182,7 @@ export const FormApp = ({
         setIsSubmitting(false);
       }
     },
-    [http, formLinkId]
+    [http, apiRequest]
   );
 
   let content: React.ReactNode;
@@ -266,7 +272,7 @@ export const FormApp = ({
           <>
             <EuiSpacer size="s" />
             <EuiText color="subdued" data-test-subj="workflowFormDescription">
-              <p>{loadState.definition.description}</p>
+              <p css={styles.description}>{loadState.definition.description}</p>
             </EuiText>
           </>
         )}
@@ -277,27 +283,14 @@ export const FormApp = ({
             <EuiSpacer size="m" />
           </>
         )}
-        <Form
-          schema={schema}
-          uiSchema={uiSchema}
+        <WorkflowFormContent
+          schema={loadState.definition.inputs}
+          ui={loadState.definition.ui}
           formData={formData}
-          validator={validator}
-          widgets={formWidgets}
-          templates={formTemplates}
-          extraErrors={serverErrors}
-          onChange={({ formData: changed }) => setFormData(changed ?? {})}
+          onChange={setFormData}
           onSubmit={onSubmit}
-          // The fields show the errors. Without a handler, RJSF logs each failed check.
-          onError={ignoreValidationErrors}
-          disabled={isSubmitting}
-          formContext={formContext}
-          showErrorList={false}
-          focusOnFirstError
-          noHtml5Validate
-          // A `const` choice is an option, not a default: start with nothing selected.
-          experimental_defaultFormStateBehavior={{ constAsDefaults: 'never' }}
-          omitExtraData
-          liveOmit
+          isSubmitting={isSubmitting}
+          serverErrors={serverErrors}
         />
       </>
     );
@@ -347,14 +340,18 @@ export const FormApp = ({
   );
 };
 
-/** Mounts the form app. The server checked the secret in the URL before it served the app. */
+/**
+ * Mounts the form app. The server checked the form secret or the resume token in the URL before it
+ * served the app.
+ */
 export const renderFormApp = (coreStart: CoreStart, element: HTMLElement): (() => void) => {
-  const formLinkId = parseWorkflowFormPath(
-    coreStart.http.basePath.remove(window.location.pathname)
+  const target = parseWorkflowFormLocation(
+    coreStart.http.basePath.remove(window.location.pathname),
+    window.location.search
   );
   ReactDOM.render(
     coreStart.rendering.addContext(
-      <FormApp http={coreStart.http} docTitle={coreStart.chrome.docTitle} formLinkId={formLinkId} />
+      <FormApp http={coreStart.http} docTitle={coreStart.chrome.docTitle} target={target} />
     ),
     element
   );

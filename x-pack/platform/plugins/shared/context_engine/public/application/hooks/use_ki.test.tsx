@@ -16,7 +16,7 @@ import { useKi } from './use_ki';
 
 const renderUseKi = (
   core: CoreStart,
-  args: { aiIndexId: string; kiId: string; index: string; enabled?: boolean }
+  args: { aiIndexId: string; kiId: string; enabled?: boolean }
 ) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -33,12 +33,7 @@ describe('useKi', () => {
   it('does not fetch until enabled', () => {
     const core = coreMock.createStart();
 
-    renderUseKi(core, {
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
-      enabled: false,
-    });
+    renderUseKi(core, { aiIndexId: 'sample-ki', kiId: 'ki-1', enabled: false });
 
     expect(core.http.get).not.toHaveBeenCalled();
   });
@@ -51,21 +46,14 @@ describe('useKi', () => {
     };
     (core.http.get as jest.Mock).mockResolvedValue(response);
 
-    const { result } = renderUseKi(core, {
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
-    });
+    const { result } = renderUseKi(core, { aiIndexId: 'sample-ki', kiId: 'ki-1' });
 
     await waitFor(() => expect(result.current.ki).toEqual(response));
     expect(core.http.get).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1',
       expect.objectContaining({
         version: '1',
-        query: {
-          index: 'ai-index-idx-sample-ki',
-          lifecycle_status: [...KI_LIFECYCLE_STATUSES],
-        },
+        query: { lifecycle_status: [...KI_LIFECYCLE_STATUSES] },
       })
     );
   });
@@ -75,27 +63,11 @@ describe('useKi', () => {
     const requestError = new Error('Not found');
     (core.http.get as jest.Mock).mockRejectedValue(requestError);
 
-    const { result } = renderUseKi(core, {
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
-    });
+    const { result } = renderUseKi(core, { aiIndexId: 'sample-ki', kiId: 'ki-1' });
 
     await waitFor(() => {
       expect(result.current.error).toBe(requestError);
     });
     expect(result.current.ki).toBeUndefined();
-  });
-
-  it('does not fetch when index is empty', () => {
-    const core = coreMock.createStart();
-
-    renderUseKi(core, {
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: '',
-    });
-
-    expect(core.http.get).not.toHaveBeenCalled();
   });
 });

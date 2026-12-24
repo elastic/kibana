@@ -38,16 +38,17 @@ export const BoostTimeline = ({
 }: BoostTimelineProps) => {
   const colors = useBoostPeriodColors();
 
-  const periods: LifecycleTimelinePeriod[] = getBoostPeriods(profile)
-    .filter(({ skippedReason }) => !skippedReason)
-    .map(({ id, label, boost, maxAge }) => ({
+  // Skipped periods are passed too: the layout leaves them out and keeps their column collapsed.
+  const periods: LifecycleTimelinePeriod[] = getBoostPeriods(profile).map(
+    ({ id, label, boost, maxAge }) => ({
       id,
       label,
       color: colors[id],
       maxAge,
       size: sizes && formatStorageSize(sizes[id]),
       tooltipContent: formatPeriodBoost(formatBoostRange(boost)),
-    }));
+    })
+  );
   const layout = getLifecycleTimelineLayout(periods);
 
   // Built from the layers, since `LifecycleTimeline` always shows the retention at the end.

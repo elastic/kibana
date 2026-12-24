@@ -24,6 +24,7 @@ import { LockManagerService } from '@kbn/lock-manager';
 import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
+  asServiceAccountIdentity,
   ExecutionStatus,
   isTerminalStatus,
   isWorkflowStepTriggered,
@@ -34,6 +35,7 @@ import type {
   BulkScheduleWorkflowResult,
   EsWorkflow,
   EsWorkflowExecution,
+  WorkflowEffectiveIdentity,
   WorkflowExecutionEngineModel,
   WorkflowSettings,
 } from '@kbn/workflows';
@@ -59,7 +61,11 @@ import { finalizeWorkflowStartFailure } from './execution_functions/finalize_wor
 import { handlePostExecutionLoop } from './execution_functions/handle_post_execution_loop';
 import { resumeWaitingWorkflowExecution } from './execution_functions/resume_waiting_workflow_execution';
 import { isExecutionStorageSource, WORKFLOWS_EXECUTION_STORAGE_SOURCE_FLAG } from './feature_flags';
-import { buildWorkflowExecutionDocument } from './lib/build_workflow_execution_document';
+import type { ExecutionStarter } from './lib/build_workflow_execution_document';
+import {
+  buildWorkflowExecutionDocument,
+  toUserStarter,
+} from './lib/build_workflow_execution_document';
 import { checkLicense } from './lib/check_license';
 import { ensureWorkflowsDataStreamsRolledOver } from './lib/data_streams/ensure_data_streams_rolled_over';
 import { ensureBoundExecutionAdmitted } from './lib/ensure_bound_execution_admitted';
@@ -72,6 +78,8 @@ import { getAuthenticatedUser } from './lib/get_user';
 import { getWorkflowExecutionName } from './lib/get_workflow_execution_name';
 import { checkWorkflowAccess, hasWorkflowAccess } from './lib/has_workflow_access';
 import { logWorkflowTaskFailure } from './lib/log_workflow_task_failure';
+import type { RunRequests } from './lib/resolve_run_request';
+import { assertRunAsModeSupported, resolveRunRequest } from './lib/resolve_run_request';
 import {
   bulkScheduleRunTasksOrMarkFailed,
   scheduleRunTaskOrMarkFailed,
@@ -896,6 +904,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               );
               if (
                 currentExecution?.status === ExecutionStatus.RUNNING &&
+                !currentExecution.cancelRequested &&
                 taskInstance.attempts === 1
               ) {
                 // The initial run can still be executing (including short in-process
@@ -1301,12 +1310,18 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 );
                 span?.end();
 
+                const workflowModel = toWorkflowExecutionEngineModel(workflow);
+                const { effectiveIdentity, runRequest } = await resolveRunRequest({
+                  starterRequest: fakeRequest,
+                  workflow: workflowModel,
+                });
                 const workflowExecution = buildWorkflowExecutionDocument({
-                  workflow: toWorkflowExecutionEngineModel(workflow),
+                  workflow: workflowModel,
+                  effectiveIdentity,
                   spaceId,
                   context: executionContext,
                   defaultTriggeredBy: 'scheduled',
-                  authenticatedUser: executedBy,
+                  starter: toUserStarter(executedBy),
                   now: workflowCreatedAt,
                   maxEventChainDepth: this.config.eventDriven.maxChainDepth,
                   getRunName: (execution) => this.getRunName(execution, coreStart, dependencies),
@@ -1384,7 +1399,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     await handleConcurrencyBlockedExecution({
                       workflowExecutionId: workflowExecution.id,
                       spaceId: workflowExecution.spaceId,
-                      request: fakeRequest,
+                      request: runRequest,
                       workflowExecutionRepository,
                       stepExecutionRepository,
                       workflowTaskManager,
@@ -1431,7 +1446,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     signal: taskAbortController.signal,
                     logger,
                     config,
-                    fakeRequest,
+                    fakeRequest: runRequest,
                     dependencies,
                     workflowsExecutionEngine,
                     meteringService: this.meteringService,
@@ -1632,14 +1647,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
     const buildExecutionDocument = async (args: {
       workflow: WorkflowExecutionEngineModel;
-      inheritedIdentity?: EsWorkflowExecution['effectiveIdentity'];
+      effectiveIdentity?: WorkflowEffectiveIdentity;
       spaceId: string;
       context: Record<string, unknown>;
       defaultTriggeredBy: string;
-      authenticatedUser: ResolvedExecutionIdentity | undefined;
+      starter: ExecutionStarter | undefined;
+      admittedProfileUid?: string;
       now: Date;
     }): Promise<WorkflowExecutionForInputRendering> => {
-      if (!args.inheritedIdentity) {
+      if (!asServiceAccountIdentity(args.effectiveIdentity)?.inheritedFrom) {
         await ensureServiceAccountBinding(args.workflow, args.spaceId);
       }
       return buildWorkflowExecutionDocument({
@@ -1688,10 +1704,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflowExecution: WorkflowExecutionForInputRendering;
       repository: WorkflowExecutionRepository;
       followUp: 'proceed' | 'blocked' | 'stop';
+      runRequests: RunRequests;
     }> => {
-      const request = getWorkflowOriginalRequest(originalRequest);
+      const starterRequest = getWorkflowOriginalRequest(originalRequest);
       const spaceId = (context.spaceId as string | undefined) || 'default';
-      const storedWorkflow = await ensureExecutionAccess(workflow, spaceId, request);
+      const storedWorkflow = await ensureExecutionAccess(workflow, spaceId, starterRequest);
       await ensureWorkflowEnabled(workflow, spaceId);
       const workflowForExecution = storedWorkflow
         ? workflowWithStoredUid(workflow, storedWorkflow.workflowUid)
@@ -1717,6 +1734,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       if (inheritedIdentity) {
         await ensureInheritedBindingCurrent(coreStart, inheritedIdentity, spaceId);
       }
+      const runRequests = await resolveRunRequest({
+        starterRequest,
+        workflow: workflowForExecution,
+        inheritedIdentity,
+      });
 
       // `options.authenticatedUser` is a pre-resolved principal (e.g. a cloud service
       // account username from the actions plugin); use it verbatim as the identity snapshot.
@@ -1726,15 +1748,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               executedBy: options.authenticatedUser,
               user: { name: options.authenticatedUser, username: options.authenticatedUser },
             }
-          : await getAuthenticatedUser(request, coreStart.security, coreStart.elasticsearch.client);
+          : await getAuthenticatedUser(
+              starterRequest,
+              coreStart.security,
+              coreStart.elasticsearch.client
+            );
 
       const workflowExecution = await buildExecutionDocument({
         workflow: workflowForExecution,
-        inheritedIdentity,
+        effectiveIdentity: runRequests.effectiveIdentity,
         spaceId,
         context,
         defaultTriggeredBy,
-        authenticatedUser,
+        starter: toUserStarter(authenticatedUser),
         now: new Date(),
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
@@ -1787,7 +1813,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           return afterPersist(workflowExecution);
         }
       );
-      return { workflowExecution, repository: workflowExecutionRepository, followUp };
+      return { workflowExecution, repository: workflowExecutionRepository, followUp, runRequests };
     };
 
     // Helper function to create a task instance
@@ -1826,37 +1852,38 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       originalRequest: KibanaRequest,
       { forceSchedule = false }: { forceSchedule?: boolean } = {}
     ): Promise<ExecuteWorkflowResponse> => {
-      const request = getWorkflowOriginalRequest(originalRequest);
+      const callerRequest = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
 
-      // AUTO-DETECT: Check if we're already running in a Task Manager context
-      const isRunningInTaskManager =
-        !forceSchedule &&
-        ((context.triggeredBy as string | undefined) === 'scheduled' ||
-          (context.source as string | undefined) === 'task-manager' ||
-          request?.isFakeRequest === true);
+      // AUTO-DETECT: Check if we're already running in a Task Manager context. The starter
+      // decides, not the credential the run uses.
+      const isTaskManagerContext =
+        (context.triggeredBy as string | undefined) === 'scheduled' ||
+        (context.source as string | undefined) === 'task-manager';
+      const isStartedInTaskManager = (starterRequest: KibanaRequest): boolean =>
+        !forceSchedule && (isTaskManagerContext || starterRequest.isFakeRequest === true);
 
       // Child executions (triggered by a workflow step) must always be scheduled in their own task,
       // never run inline in the parent's task. Otherwise the parent's runtime is blocked until the
       // child becomes idle, and cancel/timeout on the parent cannot take effect until then.
       const isChildExecution = isWorkflowStepTriggered(context.triggeredBy as string | undefined);
 
-      if (!isRunningInTaskManager && !request) {
+      if ((forceSchedule || !isTaskManagerContext) && !callerRequest) {
         throw new Error('Workflows cannot be executed without the user context');
       }
 
       // Test-only hook: simulate slow execution creation so Scout API tests
       // can deterministically reproduce the TOCTOU race in hardDeleteWorkflows.
       // Only honoured for internal API requests (KbnClient sets x-elastic-internal-origin).
-      if (request?.isInternalApiRequest) {
-        const raw = request.headers['x-kbn-test-run-delay-ms'];
+      if (callerRequest?.isInternalApiRequest) {
+        const raw = callerRequest.headers['x-kbn-test-run-delay-ms'];
         const delayMs = parseInt(String(Array.isArray(raw) ? raw[0] : (raw ?? '0')), 10);
         if (delayMs > 0) {
           await new Promise((r) => setTimeout(r, delayMs));
         }
       }
 
-      const { workflowExecution, followUp } = await createAndPersistWorkflowExecution(
+      const { workflowExecution, followUp, runRequests } = await createAndPersistWorkflowExecution(
         workflow,
         context,
         'manual',
@@ -1887,6 +1914,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         };
       }
 
+      const { starterRequest, runRequest } = runRequests;
       const runAs = getServiceAccountCallerTaskRunAs(coreStart, originalRequest, workflowExecution);
 
       if (followUp === 'blocked') {
@@ -1894,7 +1922,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           await handleConcurrencyBlockedExecution({
             workflowExecutionId: workflowExecution.id,
             spaceId: workflowExecution.spaceId,
-            request,
+            request: runRequest,
             runAs,
             workflowExecutionRepository,
             stepExecutionRepository,
@@ -1908,7 +1936,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         };
       }
 
-      if (isRunningInTaskManager && !isChildExecution) {
+      if (isStartedInTaskManager(starterRequest) && !isChildExecution) {
         // We're already in a task and this is not a child - execute directly without scheduling another task
         this.logger.debug(
           `Executing workflow directly (already in Task Manager context): ${workflow.id}`
@@ -1920,6 +1948,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         const [, , workflowsExecutionEngine] = await this.coreSetup.getStartServices();
 
         await runWorkflow({
+          inlineExecution: true,
           workflowExecutionRepository,
           stepExecutionRepository,
           workflowRunId: workflowExecution.id,
@@ -1927,7 +1956,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
           logger: this.logger,
           config: this.config,
-          fakeRequest: request,
+          fakeRequest: runRequest,
           dependencies,
           workflowsExecutionEngine,
           meteringService: this.meteringService,
@@ -1936,7 +1965,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       } else {
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
-        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest, {
+        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequest, {
           requestImmediateClaim:
             isWorkflowStepTriggered(workflowExecution.triggeredBy) &&
             isFastResume(workflowExecution.context),
@@ -1991,7 +2020,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       const request = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
 
-      const { workflowExecution, followUp } = await createAndPersistWorkflowExecution(
+      const { workflowExecution, followUp, runRequests } = await createAndPersistWorkflowExecution(
         workflow,
         context,
         'alert',
@@ -2017,7 +2046,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           await handleConcurrencyBlockedExecution({
             workflowExecutionId: workflowExecution.id,
             spaceId: workflowExecution.spaceId,
-            request,
+            request: runRequests.runRequest,
             workflowExecutionRepository,
             stepExecutionRepository,
             workflowTaskManager,
@@ -2036,7 +2065,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         generateExecutionTaskScope(workflowExecution as EsWorkflowExecution)
       );
 
-      await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request);
+      await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequests.runRequest);
       this.logger.debug(
         `Scheduling workflow task with user context for workflow ${workflow.id}, execution ${workflowExecution.id}`
       );
@@ -2116,12 +2145,17 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             }
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
           }
+          const { effectiveIdentity } = await resolveRunRequest({
+            starterRequest: request,
+            workflow: workflowForExecution,
+          });
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,
+            effectiveIdentity,
             spaceId,
             context: item.context,
             defaultTriggeredBy: 'alert',
-            authenticatedUser,
+            starter: toUserStarter(authenticatedUser),
             now,
           });
           ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
@@ -2357,6 +2391,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       request
     ) => {
       await checkLicense(plugins.licensing);
+      assertRunAsModeSupported(workflow);
       if (workflow.definition?.settings?.run_as) {
         throw Boom.badRequest(
           'Service-account step tests could bypass the saved workflow control flow. Run the complete latest saved workflow instead.'
@@ -2376,12 +2411,17 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         coreStart.security,
         coreStart.elasticsearch.client
       );
+      const { effectiveIdentity, runRequest } = await resolveRunRequest({
+        starterRequest: request,
+        workflow,
+      });
       const workflowExecution = await buildExecutionDocument({
         workflow,
+        effectiveIdentity,
         spaceId,
         context,
         defaultTriggeredBy: 'manual',
-        authenticatedUser: executedBy,
+        starter: toUserStarter(executedBy),
         now: new Date(),
       });
       workflowExecution.stepId = stepId;
@@ -2406,7 +2446,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       this.logger.debug(
         `Scheduling workflow step task with user context for workflow ${workflow.id}, step ${stepId}`
       );
-      await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request);
+      await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequest);
 
       return {
         workflowExecutionId: workflowExecution.id as string,

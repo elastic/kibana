@@ -7,6 +7,7 @@
 
 export {
   generateWorkflow,
+  createGenerateWorkflowGraph,
   type GenerateWorkflowOptions,
   type GenerateWorkflowDeps,
   type GenerateWorkflowParams,

@@ -107,7 +107,10 @@ describe('OpenThreadProvider', () => {
 
     act(() => result.current?.openThread('event-1'));
 
-    expect(mutate).toHaveBeenCalledWith({ cutEventId: 'event-1' }, expect.anything());
+    expect(mutate).toHaveBeenCalledWith(
+      { cutEventId: 'event-1', entryPoint: 'message' },
+      expect.anything()
+    );
   });
 
   it('shows the server error in a toast when the thread cannot be created', () => {
