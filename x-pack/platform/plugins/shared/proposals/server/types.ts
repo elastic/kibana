@@ -14,7 +14,6 @@ import type {
 } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import type { ProposalOrigin } from '@kbn/proposals-common';
 import type { ProposalsService } from './services/proposals_service';
 import type { ProposalCreator } from './services/create_proposal';
 import type { ProposalPrivilegesChecker } from './services/check_proposal_privileges';
@@ -77,9 +76,11 @@ export type ActionCatalogClient = Pick<ActionCatalog, 'list'>;
 
 export interface ProposalsPluginSetup {
   /**
-   * Notes each decision on a proposal of this origin in the proposal's conversation, for the
-   * people reading it and the agent continuing it. Off by default: a solution opts in for the
-   * proposals it raises, since an entry per decision changes its chat and what its agent reads.
+   * Notes each decision on a proposal in its conversation, for the people reading it and the
+   * agent continuing it, when that conversation runs on this agent. Off by default: a solution
+   * opts in its own agent, since an entry per decision changes its chat and what its agent reads.
+   * Keyed on the conversation rather than the proposal, so it does not depend on the origin an
+   * agent gives the proposals it creates.
    */
-  noteDecisionsInConversation: (origin: ProposalOrigin) => void;
+  noteDecisionsInAgentConversations: (agentId: string) => void;
 }
