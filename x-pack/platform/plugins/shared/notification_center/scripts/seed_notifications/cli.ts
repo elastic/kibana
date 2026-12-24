@@ -17,6 +17,7 @@ import {
   clearNotifications,
   clearReadHorizon,
   createEsClient,
+  resolveProfileUid,
   setReadHorizon,
   writeNotifications,
   type SeedTarget,
@@ -117,7 +118,10 @@ run(
       return;
     }
 
-    const chunk = buildChunk({ includeUnregistered: flags['include-unregistered'] === true });
+    const chunk = buildChunk({
+      includeUnregistered: flags['include-unregistered'] === true,
+      recipient: { uid: await resolveProfileUid(target), username: target.kibanaAuth.username },
+    });
     chunk.forEach(validateFixture);
     await writeNotifications(esClient, chunk);
     await setReadHorizon(target, readHorizon);

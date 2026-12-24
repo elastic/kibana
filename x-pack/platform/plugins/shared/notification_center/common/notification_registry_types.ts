@@ -5,7 +5,23 @@
  * 2.0.
  */
 
-/** Display metadata shared by every registry entry (namespace or type). */
+import type { Privilege, PrivilegeSet } from '@kbn/core-http-server';
+
+/** EUI icon type shown beside the namespace in the Notification Center. */
+export const NOTIFICATION_NAMESPACE_ICONS = [
+  'machineLearningApp',
+  'productAgent',
+  'workflow',
+  'alert',
+  'casesApp',
+  'reportingApp',
+  'cloud',
+  'bell',
+] as const;
+
+export type NotificationNamespaceIcon = (typeof NOTIFICATION_NAMESPACE_ICONS)[number];
+
+/** Display metadata for one notification type within a namespace. */
 export interface NotificationDisplayMetadata {
   /** Human-readable label shown in UI filters and notification detail. */
   display_name: string;
@@ -31,9 +47,24 @@ export interface NotificationTypeDefinition extends NotificationDisplayMetadata 
   feature_flag?: string;
   /** Notification nature; defaults to `state` when omitted. */
   kind?: NotificationKind;
+  /**
+   * API privilege (or `PrivilegeSet`) a user needs to see this type, such as the one an adopter
+   * registered with `ApiPrivileges.manage('...')` in its Kibana feature. This is a literal that
+   * must match a registered feature API privilege (checked at start). Same shape and semantics as
+   * route `requiredPrivileges`: `anyRequired` / `allRequired`, nested `anyOf` / `allOf`. Omit to
+   * show the type to everyone with Notification Center access.
+   */
+  visible_with_privilege?: Privilege | PrivilegeSet;
 }
 
-/** UI-facing definition of a namespace and the types it owns. */
-export interface NotificationNamespaceDefinition extends NotificationDisplayMetadata {
+/**
+ * An application that is allowed to produce notifications.
+ * Namespaces are product areas (inference, agents, workflows, alerts), not Kibana space ids.
+ */
+export interface NotificationNamespaceDefinition {
+  /** User-facing name of the producing application. */
+  pretty_name: string;
+  /** EUI icon type for the producing application. */
+  icon: NotificationNamespaceIcon;
   types: Readonly<Record<string, NotificationTypeDefinition>>;
 }

@@ -7,10 +7,11 @@
 
 import { inject, injectable } from 'inversify';
 import { Response } from '@kbn/core-di-server';
-import type { KibanaResponseFactory, RouteSecurity } from '@kbn/core/server';
+import type { KibanaResponseFactory } from '@kbn/core/server';
 import { MARK_ALL_READ_PATH } from '../../common/routes';
+import { NOTIFICATION_MARK_AUTHZ } from '../constants';
 import { ReadStateService } from '../lib/read_state';
-import { NC_AUTHZ_OPT_OUT_REASON } from '../constants';
+import { DISABLED_IN_SPACE_MESSAGE, SpaceAvailabilityService } from '../lib/space_availability';
 
 /**
  * `POST /internal/notification_center/notifications/_mark_all_read`
@@ -22,17 +23,20 @@ export class MarkAllReadRoute {
   static method = 'post' as const;
   static path = MARK_ALL_READ_PATH;
   static options = { access: 'internal' } as const;
-  static security: RouteSecurity = {
-    authz: { enabled: false, reason: NC_AUTHZ_OPT_OUT_REASON },
-  };
+  static security = NOTIFICATION_MARK_AUTHZ;
   static validate = false as const;
 
   constructor(
     @inject(ReadStateService) private readonly readState: ReadStateService,
+    @inject(SpaceAvailabilityService) private readonly availability: SpaceAvailabilityService,
     @inject(Response) private readonly response: KibanaResponseFactory
   ) {}
 
   async handle() {
+    if (await this.availability.isDisabled()) {
+      return this.response.forbidden({ body: { message: DISABLED_IN_SPACE_MESSAGE } });
+    }
+
     if (!this.readState.hasUserProfile) {
       return this.response.forbidden({
         body: { message: 'A user profile is required to modify read state.' },
