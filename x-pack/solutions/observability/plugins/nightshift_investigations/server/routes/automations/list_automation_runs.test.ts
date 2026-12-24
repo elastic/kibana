@@ -8,6 +8,8 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { ExecutionStatus } from '@kbn/workflows';
+import { getBoundInvestigationWorkflowId } from '../../lib/service_account/constants';
 import { listAutomationRunsRoute } from './list_automation_runs';
 
 const { handler } = listAutomationRunsRoute['GET /internal/nightshift/automations/{id}/runs'];
@@ -23,12 +25,16 @@ const getAutomationsSoClient = jest.fn().mockReturnValue({
 
 const mockGetWorkflowExecutions = jest.fn();
 const mockSearchStepExecutions = jest.fn();
+const mockGetWorkflowExecutionStatuses = jest.fn();
+const mockGetWorkflowExecution = jest.fn();
 const mockBulkGetUserProfiles = jest.fn();
 const logger = loggingSystemMock.createLogger();
 const getWorkflowsManagement = jest.fn().mockReturnValue({
   management: {
     getWorkflowExecutions: mockGetWorkflowExecutions,
     searchStepExecutions: mockSearchStepExecutions,
+    getWorkflowExecutionStatuses: mockGetWorkflowExecutionStatuses,
+    getWorkflowExecution: mockGetWorkflowExecution,
   },
 });
 
@@ -70,6 +76,8 @@ beforeEach(() => {
     SavedObjectsErrorHelpers.createGenericNotFoundError('nightshift-automation-budget', 'auto-1')
   );
   mockSearchStepExecutions.mockResolvedValue({ results: [] });
+  mockGetWorkflowExecutionStatuses.mockResolvedValue([]);
+  mockGetWorkflowExecution.mockResolvedValue(null);
 });
 
 it.each([{ message: 'Investigate the alert' }, { instructions: 'Investigate the alert' }])(
@@ -590,3 +598,120 @@ it.each(['missing', 'failed'])(
     expect(result.total).toBe(1);
   }
 );
+
+describe('investigation outcome', () => {
+  const investigationWorkflowId = getBoundInvestigationWorkflowId('default');
+
+  const seedRuns = (investigationStatus: ExecutionStatus | undefined) => {
+    mockGet.mockResolvedValue({ attributes: { workflowId: 'wf-1', runtime: {} } });
+    mockGetWorkflowExecutions.mockResolvedValue({
+      results: [
+        { id: 'dispatch-1', status: 'completed' },
+        { id: 'dispatch-2', status: 'completed' },
+      ],
+      total: 2,
+      page: 1,
+      size: 20,
+    });
+    mockSearchStepExecutions.mockResolvedValue({
+      results: [
+        { workflowRunId: 'dispatch-1', output: { execution_id: 'investigation-1' } },
+        { workflowRunId: 'dispatch-2', output: { execution_id: 'investigation-2' } },
+      ],
+    });
+    mockGetWorkflowExecutionStatuses.mockResolvedValue([
+      { id: 'investigation-1', workflowId: investigationWorkflowId, status: investigationStatus },
+      {
+        id: 'investigation-2',
+        workflowId: investigationWorkflowId,
+        status: ExecutionStatus.COMPLETED,
+      },
+    ]);
+  };
+
+  it('reports a run as failed, with the reason, when the investigation it started failed', async () => {
+    seedRuns(ExecutionStatus.FAILED);
+    mockGetWorkflowExecution.mockResolvedValue({
+      error: { type: 'Error', message: 'Sandbox allocate failed' },
+    });
+
+    const { runs } = await call('auto-1');
+
+    expect(runs.map(({ id, status, error }) => ({ id, status, error }))).toEqual([
+      { id: 'dispatch-1', status: 'failed', error: 'Sandbox allocate failed' },
+      { id: 'dispatch-2', status: 'succeeded', error: undefined },
+    ]);
+    expect(mockGetWorkflowExecution).toHaveBeenCalledTimes(1);
+    expect(mockGetWorkflowExecution).toHaveBeenCalledWith('investigation-1', 'default', {
+      omitStepExecutions: true,
+      request: mockRequest,
+    });
+  });
+
+  it.each([
+    [ExecutionStatus.TIMED_OUT, 'The investigation timed out.'],
+    [ExecutionStatus.CANCELLED, 'The investigation was cancelled.'],
+  ])('reports a %s investigation as failed with a reason for the status', async (status, error) => {
+    seedRuns(status);
+
+    const { runs } = await call('auto-1');
+
+    expect(runs[0]).toMatchObject({ status: 'failed', error });
+  });
+
+  it('truncates the investigation failure reason like other run errors', async () => {
+    seedRuns(ExecutionStatus.FAILED);
+    mockGetWorkflowExecution.mockResolvedValue({
+      error: { type: 'Error', message: 'x'.repeat(300) },
+    });
+
+    expect((await call('auto-1')).runs[0].error).toBe('x'.repeat(200));
+  });
+
+  it('keeps the run succeeded while the investigation runs or when its outcome is unreadable', async () => {
+    seedRuns(ExecutionStatus.RUNNING);
+    expect((await call('auto-1')).runs[0].status).toBe('succeeded');
+
+    mockGetWorkflowExecutionStatuses.mockRejectedValue(new Error('unavailable'));
+    expect((await call('auto-1')).runs[0].status).toBe('succeeded');
+  });
+
+  it('ignores executions that are not investigation runs', async () => {
+    seedRuns(ExecutionStatus.FAILED);
+    mockGetWorkflowExecutionStatuses.mockResolvedValue([
+      { id: 'investigation-1', workflowId: 'another-workflow', status: ExecutionStatus.FAILED },
+    ]);
+
+    expect((await call('auto-1')).runs[0].status).toBe('succeeded');
+  });
+
+  it('keeps a failed reason when the failed investigation has no readable error', async () => {
+    seedRuns(ExecutionStatus.FAILED);
+    mockGetWorkflowExecution.mockRejectedValue(new Error('boom'));
+
+    expect((await call('auto-1')).runs[0]).toMatchObject({ status: 'failed', error: undefined });
+  });
+
+  it('does not look up investigations of runs that already failed or were skipped', async () => {
+    mockGet.mockResolvedValue({ attributes: { workflowId: 'wf-1', runtime: {} } });
+    mockGetWorkflowExecutions.mockResolvedValue({
+      results: [
+        { id: 'dispatch-failed', status: 'failed' },
+        { id: 'dispatch-skipped', status: 'completed' },
+      ],
+      total: 2,
+      page: 1,
+      size: 20,
+    });
+    mockSearchStepExecutions.mockResolvedValue({
+      results: [
+        { workflowRunId: 'dispatch-failed', output: { execution_id: 'investigation-1' } },
+        { workflowRunId: 'dispatch-skipped', output: { skip_reason: 'daily_limit' } },
+      ],
+    });
+
+    await call('auto-1');
+
+    expect(mockGetWorkflowExecutionStatuses).not.toHaveBeenCalled();
+  });
+});

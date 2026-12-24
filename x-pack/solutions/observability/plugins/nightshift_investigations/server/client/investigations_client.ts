@@ -44,7 +44,7 @@ import {
   investigationRunFailedEventSchema,
 } from '@kbn/agentic-investigations-plugin/common';
 import { assertNever } from '@kbn/std';
-import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
+import { MAX_TITLE_LENGTH, SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   resolveNightshiftModelForRequest,
   type NightshiftInferenceFeatureEndpoints,
@@ -105,6 +105,7 @@ import {
 } from './build_investigation_message';
 import {
   InvestigationNotFoundError,
+  InvestigationNotRetryableError,
   InvestigationFailureContextError,
   InvestigationQuotaDeniedError,
   InvalidInvestigationContextError,
@@ -156,6 +157,29 @@ const correlationFromContext = (context: unknown): LifecycleCorrelation => {
   return {
     event_id: asLifecycleCorrelationId(context.event_id),
     source_workflow_execution_id: asLifecycleCorrelationId(context.source_workflow_execution_id),
+  };
+};
+
+/**
+ * How a run started, as its `inputs.context` records it, for its started and ended events. Only
+ * `start()` records the trigger type, so a recovery round reads as automatic. A Slack reply records
+ * only its entry point, and its subject is the thread.
+ */
+const runStartOf = (
+  context: Record<string, unknown>
+): {
+  entryPoint?: string;
+  triggerType?: string;
+  subjectType?: string;
+  automationId?: string;
+} => {
+  const entryPoint = asString(context.entry_point);
+  return {
+    entryPoint,
+    triggerType:
+      asString(context.trigger_type) ?? (entryPoint === 'alert_recovery' ? 'automatic' : undefined),
+    subjectType: asString(context.source) ?? (entryPoint === 'slack' ? 'slack_thread' : undefined),
+    automationId: asString(context.nightshift_automation_id),
   };
 };
 
@@ -227,6 +251,14 @@ const withDerivedSubjectSummary = (
 
   return { ...subject, summary };
 };
+
+/**
+ * The question a manual or Slack run was started with, which stands in for its title when the run
+ * fails before Agent Builder titles it, as the list already shows it. An alert's summary is not a
+ * question, so an alert run has none.
+ */
+const questionOf = ([first]: WorkflowSubjectInput[]): string | undefined =>
+  first && first.type !== 'alert' ? first.summary?.trim() || undefined : undefined;
 
 const MAX_SLACK_THREAD_TITLE_LENGTH = 80;
 const DEFAULT_SLACK_THREAD_TITLE = 'Slack investigation';
@@ -801,6 +833,30 @@ export class NightshiftInvestigationsClient {
     }
   }
 
+  /**
+   * Records a run on the investigation as soon as it is accepted, so the investigation reads as in
+   * progress right away instead of when the run's `_ensure` step records itself a few seconds
+   * later, and its failed state clears with it. A failure here does not fail the retry: the run
+   * records itself.
+   */
+  private async recordAcceptedRun(
+    conversations: ConversationPublicClient,
+    { id, workflowExecutionIds }: InvestigationConversation,
+    executionId: string
+  ): Promise<void> {
+    try {
+      await conversations.patchMetadata(id, {
+        workflow_execution_ids: [...workflowExecutionIds, executionId],
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not record the retry run "${executionId}" on investigation "${id}"; the run records itself: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
   private async releaseClaims(
     agenticInvestigations: AgenticInvestigationsPluginStart,
     investigationId: string
@@ -1040,6 +1096,72 @@ export class NightshiftInvestigationsClient {
     return this.ensureInvestigationConversation(investigationId, executionId, true);
   }
 
+  /**
+   * Runs the investigation's latest run again, as a follow-up round on the same investigation:
+   * the same request, subjects and context, with the failed run left on its record. It refuses an
+   * investigation that is closed or whose latest run did not fail, so a retry never doubles a run
+   * that is working. A follow-up adds a round to an investigation that was already paid for, so it
+   * is not charged to the daily limits.
+   *
+   * The refusal is a check, not a claim: two retries that arrive together can both pass it, because
+   * recording a run on the conversation has no compare-and-set. This is accepted. The workflow's
+   * per-investigation `queue` concurrency runs the second after the first, so they never overlap
+   * and the cost is one extra round.
+   */
+  async retry(investigationId: string): Promise<{ investigation_id: string }> {
+    if (!(await this.checkInfrastructureAvailability())) {
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
+    }
+    const { agentBuilder } = this.requireWriteDeps();
+    const conversations = await agentBuilder.conversations.getScopedClient({
+      request: this.request,
+    });
+    const found = await findInvestigationConversation(conversations, investigationId);
+    if (!found) throw new InvestigationNotFoundError(investigationId);
+    const latestExecutionId = found.workflowExecutionIds.at(-1);
+    if (found.status === 'closed' || !latestExecutionId) {
+      throw new InvestigationNotRetryableError(investigationId);
+    }
+
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      latestExecutionId
+    );
+    if (!UNSUCCESSFUL_EXECUTION_STATUSES.includes(execution.status)) {
+      throw new InvestigationNotRetryableError(investigationId);
+    }
+
+    const spaceId = this.getSpaceId();
+    const workflow = await this.getInvestigationWorkflow(spaceId);
+    await this.installAgents(agentBuilder, spaceId);
+    const context = isPlainObject(inputs?.context) ? inputs.context : {};
+    // The run is a follow-up: its investigation exists, and the failure handler must not report it
+    // as one that could not be created.
+    const executionId = await this.runInvestigationWorkflow(workflow, spaceId, {
+      ...inputs,
+      investigation_id: investigationId,
+      context: { ...context, is_follow_up: true },
+    });
+    await this.recordAcceptedRun(conversations, found, executionId);
+    // As the run it retries started, so its start joins its end, which reads the same context. A
+    // run started some other way may lack these; a retry is the user's, so it reads as manual.
+    const { entryPoint, triggerType, subjectType, automationId } = runStartOf(context);
+    this.telemetry?.reportInvestigationStarted({
+      investigation_id: investigationId,
+      workflow_execution_id: executionId,
+      trigger_type: triggerType ?? 'manual',
+      entry_point: entryPoint ?? 'unknown',
+      subject_type: subjectType ?? 'unknown',
+      is_follow_up: true,
+      ...(automationId ? { automation_id: automationId } : {}),
+      ...correlationFromContext(context),
+    });
+    this.logger.info(
+      `Retried investigation "${investigationId}" after execution "${latestExecutionId}", execution_id=${executionId}`
+    );
+    return { investigation_id: investigationId };
+  }
+
   /** Records a failed run and its context without reopening a conversation the user has closed. */
   async ensureForFailure(
     investigationId: string,
@@ -1068,8 +1190,9 @@ export class NightshiftInvestigationsClient {
       throw new InvestigationNotFoundError(investigationId);
     }
 
-    // Agent Builder titles the conversation on the run's first round; the run's `title` input is
-    // not stored.
+    // Agent Builder titles the conversation on the run's first round; the run's `title` input, or
+    // else its question, becomes its title only when the run fails before that (see
+    // `titleUntitledInvestigation`).
     const conversations = await agentBuilder.conversations.getScopedClient({
       request: this.request,
     });
@@ -1099,8 +1222,14 @@ export class NightshiftInvestigationsClient {
         : {}),
     });
 
+    const subjects = recoverSubjectsFromInputs(inputs, investigationId);
     let failureEventError: Error | undefined;
     if (failureReason !== undefined) {
+      await this.titleUntitledInvestigation(
+        conversations,
+        conversation,
+        asString(inputs?.title) ?? questionOf(subjects)
+      );
       failureEventError = await this.recordInvestigationRunFailure({
         conversations,
         conversationId: conversation.id,
@@ -1114,7 +1243,6 @@ export class NightshiftInvestigationsClient {
       });
     }
 
-    const subjects = recoverSubjectsFromInputs(inputs, investigationId);
     if (subjects.length > 0) {
       const subjectsClient = agenticInvestigations.getSubjectsClient(this.request);
       const recorded = conversation.created
@@ -1151,6 +1279,40 @@ export class NightshiftInvestigationsClient {
     // Preserve subject recovery while allowing the sweep to retry a missing timeline entry.
     if (failureEventError) throw new InvestigationFailureContextError(failureEventError);
     return conversation.id;
+  }
+
+  /**
+   * Gives an investigation whose run failed before Agent Builder titled it the title the run
+   * started with, or its question, so lists show and search it by that instead of the placeholder.
+   * Agent Builder titles only an untitled conversation, so this happens only on failure: a run that
+   * succeeds keeps the title Agent Builder generates. A failure here is logged and does not fail
+   * the caller.
+   */
+  private async titleUntitledInvestigation(
+    conversations: ConversationPublicClient,
+    { id, title }: InvestigationConversation,
+    runTitle: string | undefined
+  ): Promise<void> {
+    const trimmed = runTitle?.trim() ?? '';
+    if (!isInvestigationTitlePending(title) || trimmed.length === 0) {
+      return;
+    }
+    try {
+      // Cut, because a run started outside the start API may bring a longer title. With `converse`
+      // access: the start creates the conversation as its caller (a user or the automations
+      // account), while this runs as the agent account, which only converses in it, as it does for
+      // every other write to a public investigation.
+      await conversations.update(
+        { id, title: trimmed.slice(0, MAX_TITLE_LENGTH) },
+        { access: 'converse' }
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not title failed investigation "${id}" with its run's title: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   private async recordInvestigationRunFailure({
@@ -1460,18 +1622,11 @@ export class NightshiftInvestigationsClient {
         investigationId,
         executionId
       );
-      const context = isPlainObject(inputs?.context) ? inputs?.context : {};
-      const entryPoint = asString(context?.entry_point);
+      const context = isPlainObject(inputs?.context) ? inputs.context : {};
+      const { entryPoint, triggerType, subjectType, automationId } = runStartOf(context);
       const parentExecutionId = isPlainObject(execution.context)
         ? asString(execution.context.parentWorkflowExecutionId)
         : undefined;
-      // Only `start()` records the trigger type; a recovery round is always automatic.
-      const triggerType =
-        asString(context?.trigger_type) ??
-        (entryPoint === 'alert_recovery' ? 'automatic' : undefined);
-      // A Slack reply records only its entry point, and its subject is the thread.
-      const subjectType =
-        asString(context?.source) ?? (entryPoint === 'slack' ? 'slack_thread' : undefined);
       runStartedAt = Date.parse(execution.startedAt);
       Object.assign(event, {
         ...(parentExecutionId ? { parent_workflow_execution_id: parentExecutionId } : {}),
@@ -1481,14 +1636,12 @@ export class NightshiftInvestigationsClient {
         ...(subjectType ? { subject_type: subjectType } : {}),
         // Replaced below by what the conversation shows, when it can be read. Alert recovery
         // rounds always continue an investigation but predate the flag.
-        ...(typeof context?.is_follow_up === 'boolean'
+        ...(typeof context.is_follow_up === 'boolean'
           ? { is_follow_up: context.is_follow_up }
           : entryPoint === 'alert_recovery'
             ? { is_follow_up: true }
             : {}),
-        ...(asString(context?.nightshift_automation_id)
-          ? { automation_id: asString(context?.nightshift_automation_id) }
-          : {}),
+        ...(automationId ? { automation_id: automationId } : {}),
       });
     } catch (error) {
       this.logger.debug(

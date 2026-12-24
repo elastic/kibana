@@ -8,18 +8,59 @@
 import { serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import type { KibanaRequest } from '@kbn/core/server';
 import { ExecutionStatus } from '@kbn/workflows';
+import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { mapRunStatus } from './map_run_status';
 import type { AutomationRunStatus } from './map_run_status';
-import { getSkippedRunIds } from './count_skipped_runs';
+import { getTriggerRunOutcomes } from './trigger_run_outcomes';
+import {
+  EXECUTION_ID_CHUNK_SIZE,
+  findUnsuccessfulInvestigationExecutions,
+} from './investigation_run_outcome';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
 
+type WorkflowsManagement = WorkflowsServerPluginSetup['management'];
+
 type RunCounts = Record<AutomationRunStatus, number>;
 
-const EXECUTION_ID_CHUNK_SIZE = 1000;
+/** How many of the given dispatch runs completed within the time range. */
+const countCompletedRuns = async ({
+  management,
+  workflowId,
+  runIds,
+  startedAfter,
+  startedBefore,
+  request,
+  spaceId,
+}: {
+  management: WorkflowsManagement;
+  workflowId: string;
+  runIds: string[];
+  startedAfter?: string;
+  startedBefore?: string;
+  request: KibanaRequest;
+  spaceId: string;
+}): Promise<number> => {
+  let completed = 0;
+  for (let i = 0; i < runIds.length; i += EXECUTION_ID_CHUNK_SIZE) {
+    const chunkCounts = await management.getWorkflowExecutionStatusCounts(
+      {
+        workflowIds: [workflowId],
+        executionIds: runIds.slice(i, i + EXECUTION_ID_CHUNK_SIZE),
+        startedAfter,
+        startedBefore,
+        request,
+      },
+      spaceId
+    );
+    completed += chunkCounts[workflowId]?.[ExecutionStatus.COMPLETED] ?? 0;
+  }
+  return completed;
+};
 
 const emptyCounts = (): RunCounts => ({ succeeded: 0, running: 0, failed: 0, skipped: 0 });
 
@@ -87,30 +128,42 @@ export const getAutomationsRunCountsRoute = createNightshiftInvestigationsServer
             runCounts[mapRunStatus(status)] += statusCounts[status] ?? 0;
           }
           if (runCounts.succeeded === 0) return [id, runCounts];
-          const skippedRunIds = await getSkippedRunIds({
+          const { skippedRunIds, investigationExecutionIds } = await getTriggerRunOutcomes({
             management: workflowsManagement.management,
             workflowId,
             startedAfter,
             request,
             spaceId,
           });
-          let skipped = 0;
-          for (let i = 0; i < skippedRunIds.length; i += EXECUTION_ID_CHUNK_SIZE) {
-            const chunkCounts =
-              await workflowsManagement.management.getWorkflowExecutionStatusCounts(
-                {
-                  workflowIds: [workflowId],
-                  executionIds: skippedRunIds.slice(i, i + EXECUTION_ID_CHUNK_SIZE),
-                  startedAfter,
-                  startedBefore,
-                  request,
-                },
-                spaceId
-              );
-            skipped += chunkCounts[workflowId]?.[ExecutionStatus.COMPLETED] ?? 0;
-          }
+          const countCompleted = (runIds: string[]) =>
+            countCompletedRuns({
+              management: workflowsManagement.management,
+              workflowId,
+              runIds,
+              startedAfter,
+              startedBefore,
+              request,
+              spaceId,
+            });
+          const skipped = await countCompleted(skippedRunIds);
           runCounts.succeeded -= skipped;
           runCounts.skipped += skipped;
+
+          // The dispatch run only starts the investigation and finishes, so it counts as
+          // succeeded even when the investigation it started did not finish.
+          const unsuccessful = await findUnsuccessfulInvestigationExecutions({
+            management: workflowsManagement.management,
+            executionIds: [...investigationExecutionIds.values()],
+            request,
+            spaceId,
+          });
+          const investigationFailed = await countCompleted(
+            [...investigationExecutionIds].flatMap(([runId, executionId]) =>
+              unsuccessful.has(executionId) ? [runId] : []
+            )
+          );
+          runCounts.succeeded -= investigationFailed;
+          runCounts.failed += investigationFailed;
           return [id, runCounts];
         })
       )

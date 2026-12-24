@@ -44,7 +44,21 @@ const hasSkipReason = (output: unknown) =>
   output !== null &&
   SKIP_REASONS.some((reason) => reason === (output as Record<string, unknown>).skip_reason);
 
-export const getSkippedRunIds = async ({
+const getInvestigationExecutionId = (output: unknown): string | undefined => {
+  if (typeof output !== 'object' || output === null) return undefined;
+  const executionId = (output as Record<string, unknown>).execution_id;
+  return typeof executionId === 'string' && executionId.length > 0 ? executionId : undefined;
+};
+
+export interface TriggerRunOutcomes {
+  /** The dispatch runs that did not start an investigation because a limit denied them. */
+  skippedRunIds: string[];
+  /** The investigation execution each dispatch run started, by dispatch run id. */
+  investigationExecutionIds: Map<string, string>;
+}
+
+/** What the trigger steps of an automation's dispatch runs report, from one scan of them. */
+export const getTriggerRunOutcomes = async ({
   management,
   workflowId,
   startedAfter,
@@ -56,8 +70,9 @@ export const getSkippedRunIds = async ({
   startedAfter?: string;
   request: KibanaRequest;
   spaceId: string;
-}): Promise<string[]> => {
+}): Promise<TriggerRunOutcomes> => {
   const skippedRunIds = new Set<string>();
+  const investigationExecutionIds = new Map<string, string>();
   let page = 1;
   let total = 0;
   do {
@@ -66,7 +81,7 @@ export const getSkippedRunIds = async ({
         workflowId,
         stepId: TRIGGER_STEP_IDS,
         includeOutput: true,
-        sourceIncludes: ['workflowRunId', 'output.skip_reason'],
+        sourceIncludes: ['workflowRunId', 'output.skip_reason', 'output.execution_id'],
         page,
         size: PAGE_SIZE,
         startedAfter,
@@ -76,9 +91,14 @@ export const getSkippedRunIds = async ({
     );
     total = stepTotal;
     for (const { workflowRunId, output } of results) {
-      if (hasSkipReason(output)) skippedRunIds.add(workflowRunId);
+      if (hasSkipReason(output)) {
+        skippedRunIds.add(workflowRunId);
+        continue;
+      }
+      const executionId = getInvestigationExecutionId(output);
+      if (executionId) investigationExecutionIds.set(workflowRunId, executionId);
     }
     page++;
   } while ((page - 1) * PAGE_SIZE < total);
-  return [...skippedRunIds];
+  return { skippedRunIds: [...skippedRunIds], investigationExecutionIds };
 };

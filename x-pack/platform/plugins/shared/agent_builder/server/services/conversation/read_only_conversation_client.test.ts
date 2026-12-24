@@ -189,6 +189,18 @@ describe('createConversationPublicClient', () => {
     );
   });
 
+  it('renames with owner access by default and with converse access when asked', async () => {
+    internalClient.update.mockResolvedValue(createEmptyConversation({ id: 'conv-1' }));
+
+    await publicClient.update({ id: 'conv-1', title: 'Renamed' });
+    await publicClient.update({ id: 'conv-1', title: 'Renamed' }, { access: 'converse' });
+
+    expect(internalClient.update.mock.calls.map(([, { access }]) => access)).toEqual([
+      'owner',
+      'converse',
+    ]);
+  });
+
   it('does not expose upsertRound or exists methods', () => {
     const clientKeys = Object.keys(publicClient);
     expect(clientKeys).toEqual(

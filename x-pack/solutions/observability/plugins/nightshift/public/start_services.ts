@@ -13,6 +13,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/public';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
+import type { NightshiftInvestigationsPublicStart } from '@kbn/nightshift-investigations-plugin/public';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { catchError, from, map, of, Subscription, tap, type BehaviorSubject } from 'rxjs';
 import type { FocusedSignificantEventService } from './chat/focused_significant_event_service';
@@ -23,6 +24,21 @@ const LazySlackDeliveryFailureCallout = React.lazy(async () => {
     await import('./components/entities/investigation/slack_delivery_failure_callout');
   return { default: SlackDeliveryFailureCallout };
 });
+
+/**
+ * Retries an investigation from its flyout. Loaded on first use, because this file loads on every
+ * page and the retry is rarely clicked.
+ */
+const retryFromFlyout = async (
+  investigationsClient: NightshiftInvestigationsPublicStart['investigationsClient'],
+  investigationId: string
+): Promise<void> => {
+  const [{ retryInvestigation }, { nightshiftQueryClient }] = await Promise.all([
+    import('./data/investigations/retry_investigation'),
+    import('./data/query_client'),
+  ]);
+  await retryInvestigation(investigationsClient, nightshiftQueryClient, investigationId);
+};
 
 /** Starts focused-event auto-attach and updates app visibility from the detection availability API. */
 export const startNightshiftServices = ({
@@ -59,6 +75,11 @@ export const startNightshiftServices = ({
               getUrlForApp: application.getUrlForApp,
             })
           )
+      )
+    );
+    subscription.add(
+      agenticInvestigations.registerInvestigationRetry(NIGHTSHIFT_INVESTIGATION_AGENT_ID, (id) =>
+        retryFromFlyout(nightshiftInvestigations.investigationsClient, id)
       )
     );
   }

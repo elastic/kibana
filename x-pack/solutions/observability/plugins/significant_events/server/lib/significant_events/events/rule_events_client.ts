@@ -394,35 +394,33 @@ const topologyFeatureIdsIntersects = (values: string[]): ESQLAstExpression => {
 const INVESTIGATION_STATE_COLUMN = 'investigation_state';
 
 /**
- * Derives `not_started` / `in_progress` / `completed` from the episode id (`alert.id`) of the
- * current revision: the episodes of a running investigation, then the ones of a finished one, and
- * `not_started` for any other. An empty list is left out because `IN ()` is not valid ES|QL.
+ * Derives `not_started` / `in_progress` / `failed` / `completed` from the episode id (`alert.id`)
+ * of the current revision: the episodes of a running investigation, then the ones of a failed one,
+ * then the ones of a finished one, and `not_started` for any other. An empty list is left out
+ * because `IN ()` is not valid ES|QL.
  */
 const withInvestigationState = (
   query: ComposerQuery,
-  { inProgress, completed }: InvestigationEpisodes
+  { inProgress, failed, completed }: InvestigationEpisodes
 ): ComposerQuery => {
   const stateCol = esql.col(INVESTIGATION_STATE_COLUMN);
   const episode = esql.col('alert.id');
-  const ids = (episodeIds: string[]) => episodeIds.map((id) => esql.str(id));
   const notStarted = esql.str('not_started');
 
-  if (inProgress.length && completed.length) {
-    return query.pipe`EVAL ${stateCol} = CASE(${episode} IN (${ids(inProgress)}), ${esql.str(
-      'in_progress'
-    )}, ${episode} IN (${ids(completed)}), ${esql.str('completed')}, ${notStarted})`;
+  const states: ReadonlyArray<readonly [string, string[]]> = [
+    ['in_progress', inProgress],
+    ['failed', failed],
+    ['completed', completed],
+  ];
+  const branches = states.flatMap(([state, episodeIds]) =>
+    episodeIds.length
+      ? [esql.exp`${episode} IN (${episodeIds.map((id) => esql.str(id))})`, esql.str(state)]
+      : []
+  );
+  if (branches.length === 0) {
+    return query.pipe`EVAL ${stateCol} = ${notStarted}`;
   }
-  if (inProgress.length) {
-    return query.pipe`EVAL ${stateCol} = CASE(${episode} IN (${ids(inProgress)}), ${esql.str(
-      'in_progress'
-    )}, ${notStarted})`;
-  }
-  if (completed.length) {
-    return query.pipe`EVAL ${stateCol} = CASE(${episode} IN (${ids(completed)}), ${esql.str(
-      'completed'
-    )}, ${notStarted})`;
-  }
-  return query.pipe`EVAL ${stateCol} = ${notStarted}`;
+  return query.pipe`EVAL ${stateCol} = CASE(${[...branches, notStarted]})`;
 };
 
 /** Orders the latest revisions for the paginated list; ties fall back to newest first. */

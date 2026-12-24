@@ -186,6 +186,40 @@ describe('InvestigationCard', () => {
       'New investigation',
     ],
     [
+      "the question of a manual start whose run did not finish, cut to a headline's length",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        last_run_status: 'failed',
+        subjects: [
+          {
+            type: 'manual',
+            id: 'manual',
+            summary: `Why is checkout slow? ${'x'.repeat(200)}`,
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      `Why is checkout slow? ${'x'.repeat(78)}…`,
+    ],
+    [
+      "a generic title rather than an alert's summary when its run did not finish",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        last_run_status: 'failed',
+        subjects: [
+          {
+            type: 'alert',
+            id: 'alert-1',
+            summary: 'p99 latency above 2s on checkout for 5 minutes',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
+    ],
+    [
       "a generic title rather than a manual start's question",
       investigation({
         title: 'New conversation',

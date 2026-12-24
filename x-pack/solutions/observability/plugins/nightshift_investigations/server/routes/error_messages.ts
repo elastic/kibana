@@ -177,3 +177,13 @@ export const getAlertSourceFiltersTooLongMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.alertSourceFiltersTooLong', {
     defaultMessage: 'The alert source filters are too long. Remove some sources.',
   });
+
+export const getInvestigationTimedOutMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.investigationTimedOut', {
+    defaultMessage: 'The investigation timed out.',
+  });
+
+export const getInvestigationCancelledMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.investigationCancelled', {
+    defaultMessage: 'The investigation was cancelled.',
+  });

@@ -22,6 +22,7 @@ const getChatHref = jest.fn(
 const addSuccess = jest.fn();
 const addError = jest.fn();
 const httpDelete = jest.fn();
+const investigationsFetch = jest.fn();
 const setInvestigationStatus = jest.fn();
 let isAgentBuilderAdmin = true;
 let canManageInvestigations = true;
@@ -53,6 +54,7 @@ jest.mock('../../../hooks/use_kibana', () => ({
     services: {
       application: { capabilities: { agentBuilder: { isAdmin: isAgentBuilderAdmin } } },
       http: { delete: httpDelete },
+      nightshiftInvestigations: { investigationsClient: { fetch: investigationsFetch } },
       notifications: { toasts: { addSuccess, addError } },
     },
   }),
@@ -117,6 +119,7 @@ describe('InvestigationCardActions', () => {
     addSuccess.mockReset();
     addError.mockReset();
     httpDelete.mockReset().mockResolvedValue({ success: true });
+    investigationsFetch.mockReset().mockResolvedValue({ investigation_id: 'investigation-1' });
     setInvestigationStatus.mockReset().mockResolvedValue({});
     isAgentBuilderAdmin = true;
     canManageInvestigations = true;
@@ -377,5 +380,24 @@ describe('InvestigationCardActions', () => {
     fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
     expect(screen.queryByTestId('nightshiftInvestigationCardOpen')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftInvestigationCardCopyLink')).toBeInTheDocument();
+  });
+  it('offers a retry instead of assigning and chatting on a run that recorded nothing', async () => {
+    renderActions(<span>assignees</span>, '/', {
+      ...investigation,
+      metadata: { status: 'open' },
+      last_run_status: 'failed',
+    });
+
+    expect(screen.queryByTestId('nightshiftInvestigationCardOpenInChat')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftInvestigationCardAssignees')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardRetry'));
+
+    await waitFor(() =>
+      expect(investigationsFetch).toHaveBeenCalledWith(
+        'POST /internal/nightshift/investigations/{id}/_retry',
+        expect.objectContaining({ params: { path: { id: 'investigation-1' } } })
+      )
+    );
   });
 });

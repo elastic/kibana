@@ -52,7 +52,7 @@ import { registerInvestigationRoutes } from './investigations/routes/register_ro
 import { createInvestigationsPrivilegesReader } from './investigations/services/check_investigations_privileges';
 import { deleteInvestigationDataAcrossSpaces } from './investigations/services/delete_investigation_data_across_spaces';
 import { countPendingProposals } from './investigations/services/count_pending_proposals';
-import { InProgressResolver } from './investigations/services/in_progress';
+import { InProgressResolver, type IsInvestigationRun } from './investigations/services/in_progress';
 import { InvestigationsQueryService } from './investigations/services/investigations_query_service';
 import { createInvestigationsClient } from './investigations/services/investigations_client';
 import { createConversationReadCheck } from './investigation_attachments';
@@ -84,6 +84,7 @@ export class AgenticInvestigationsPlugin implements Plugin<
   private resolveUser?: ResolveUser;
   private agentBuilder?: AgenticInvestigationsStartDependencies['agentBuilder'];
   private workflowsManagement?: WorkflowsServerPluginSetup['management'];
+  private readonly investigationRunWorkflows: IsInvestigationRun[] = [];
 
   constructor(context: PluginInitializerContext<AgenticInvestigationsConfig>) {
     this.logger = context.logger.get();
@@ -217,7 +218,11 @@ export class AgenticInvestigationsPlugin implements Plugin<
       getConversationClient: (request) => this.getConversationClient(request),
     });
 
-    return {};
+    return {
+      registerInvestigationRunWorkflows: (isInvestigationRun) => {
+        this.investigationRunWorkflows.push(isInvestigationRun);
+      },
+    };
   }
 
   start(
@@ -268,6 +273,8 @@ export class AgenticInvestigationsPlugin implements Plugin<
       getProposals: () => plugins.proposals,
       inProgress: new InProgressResolver({
         getWorkflowsManagement: () => this.workflowsManagement,
+        isInvestigationRun: (workflowId, spaceId) =>
+          this.investigationRunWorkflows.some((isRun) => isRun(workflowId, spaceId)),
         logger: this.logger,
       }),
       logger: this.logger,
