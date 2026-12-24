@@ -126,6 +126,24 @@ describe('PubSubService durable topics', () => {
     ]);
   });
 
+  it('starts no drain for a broadcast consumer of a topic no plugin registered', async () => {
+    const { service, setup, topic } = createHarness();
+    const unregistered = defineTopic<Topic<{ total: number }, 'refunds'>>('refunds');
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    setup.subscribe(
+      'auditPlugin',
+      unregistered,
+      { consumer: 'refunds', handler: () => {} },
+      BROADCAST
+    );
+
+    await service.start(startDeps);
+
+    expect(
+      mockRunBroadcast.mock.calls.map(([{ topic: name, consumer }]) => [name, consumer])
+    ).toEqual([['orders', 'auditPlugin.audit']]);
+  });
+
   it('ends the drains when Kibana stops', async () => {
     const { service, setup, topic } = createHarness();
     setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);

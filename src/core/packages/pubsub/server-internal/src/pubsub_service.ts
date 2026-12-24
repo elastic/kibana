@@ -268,7 +268,11 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       logger: this.logger.get('durable', 'supervisor'),
       signal,
     });
-    supervisor.setOwnedKeys(this.subscriptions.filter(({ mode }) => mode === 'broadcast'));
+    supervisor.setOwnedKeys(
+      this.subscriptions.filter(
+        ({ mode, topic }) => mode === 'broadcast' && this.topics.get(topic)?.durable === true
+      )
+    );
   }
 
   private registerTopic<TData>(
