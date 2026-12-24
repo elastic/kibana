@@ -7,11 +7,36 @@
 
 import React from 'react';
 import { render } from '../../../utils/testing/rtl_helpers';
-import * as formContext from 'react-hook-form';
+import { FormProvider, useForm } from 'react-hook-form';
+import { useSyntheticsSettingsContext } from '../../../contexts';
 import { Disclaimer } from './disclaimer';
-import { ServiceLocations } from '../types';
+import type { MonitorServiceLocation } from '../types';
+import { ConfigKey } from '../types';
 
-export const mockLocation = {
+jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  ...jest.requireActual('@kbn/kibana-react-plugin/public'),
+  useKibana: () => ({
+    services: {
+      docLinks: {
+        links: {
+          cloud: {
+            syntheticsBillingDimensions: {
+              cloudHosted: 'https://docs.elastic.co/hosted-billing',
+              serverless: 'https://docs.elastic.co/serverless-billing',
+            },
+          },
+        },
+      },
+    },
+  }),
+}));
+
+jest.mock('../../../contexts', () => ({
+  ...jest.requireActual('../../../contexts'),
+  useSyntheticsSettingsContext: jest.fn(),
+}));
+
+const managedLocation = {
   label: 'US Central',
   id: 'us_central',
   geo: {
@@ -21,25 +46,97 @@ export const mockLocation = {
   url: 'url',
   isServiceManaged: true,
 };
+
+const otherManagedLocation = { ...managedLocation, id: 'us_east', label: 'US East' };
+
+const DisclaimerForm = ({
+  locations,
+  ...props
+}: React.ComponentProps<typeof Disclaimer> & { locations: MonitorServiceLocation[] }) => {
+  const methods = useForm({ defaultValues: { [ConfigKey.LOCATIONS]: locations } });
+
+  return (
+    <FormProvider {...methods}>
+      <Disclaimer {...props} />
+    </FormProvider>
+  );
+};
+
 describe('<Disclaimer />', () => {
+  const billingWarning = 'Elastic managed locations may incur additional charges';
+  const consentNotice = /You consent/;
+
   beforeEach(() => {
-    jest.spyOn(formContext, 'useFormContext').mockReturnValue({
-      watch: () => [[mockLocation] as ServiceLocations],
-    } as unknown as formContext.UseFormReturn);
+    (useSyntheticsSettingsContext as jest.Mock).mockReturnValue({ isServerless: false });
   });
 
-  it('shows disclaimer when ', () => {
-    const { getByText } = render(<Disclaimer />);
+  it('shows the billing warning and data transfer notice for a new monitor with a managed location', () => {
+    const { getByRole, getByText } = render(
+      <DisclaimerForm readOnly={false} locations={[managedLocation]} />
+    );
 
-    expect(getByText(/You consent/)).toBeInTheDocument();
+    expect(getByText(billingWarning)).toBeInTheDocument();
+    expect(getByRole('status')).toHaveTextContent(billingWarning);
+    expect(getByText(consentNotice)).toBeInTheDocument();
+    expect(getByText(/View Synthetics billing details/).closest('a')).toHaveAttribute(
+      'href',
+      'https://docs.elastic.co/hosted-billing'
+    );
   });
 
-  it('does not show disclaimer when locations are not service managed', () => {
-    jest.spyOn(formContext, 'useFormContext').mockReturnValue({
-      watch: () => [[{ ...mockLocation, isServiceManaged: false }] as ServiceLocations],
-    } as unknown as formContext.UseFormReturn);
-    const { queryByText } = render(<Disclaimer />);
+  it('links to Serverless billing details in Serverless', () => {
+    (useSyntheticsSettingsContext as jest.Mock).mockReturnValue({ isServerless: true });
+    const { getByText } = render(<DisclaimerForm readOnly={false} locations={[managedLocation]} />);
 
-    expect(queryByText(/You consent/)).not.toBeInTheDocument();
+    expect(getByText(/View Synthetics billing details/).closest('a')).toHaveAttribute(
+      'href',
+      'https://docs.elastic.co/serverless-billing'
+    );
+  });
+
+  it('does not show either disclaimer for private locations', () => {
+    const { queryByText } = render(
+      <DisclaimerForm
+        readOnly={false}
+        locations={[{ ...managedLocation, isServiceManaged: false }]}
+      />
+    );
+
+    expect(queryByText(billingWarning)).not.toBeInTheDocument();
+    expect(queryByText(consentNotice)).not.toBeInTheDocument();
+  });
+
+  it('shows the consent notice without a billing warning when the managed location was saved', () => {
+    const { getByText, queryByText } = render(
+      <DisclaimerForm
+        readOnly={false}
+        locations={[{ ...managedLocation, label: 'Updated label' }]}
+        savedLocations={[managedLocation]}
+      />
+    );
+
+    expect(queryByText(billingWarning)).not.toBeInTheDocument();
+    expect(getByText(consentNotice)).toBeInTheDocument();
+  });
+
+  it('shows the billing warning when an edit adds another managed location', () => {
+    const { getByText } = render(
+      <DisclaimerForm
+        readOnly={false}
+        locations={[managedLocation, otherManagedLocation]}
+        savedLocations={[managedLocation]}
+      />
+    );
+
+    expect(getByText(billingWarning)).toBeInTheDocument();
+  });
+
+  it('shows the consent notice without a billing warning for a read-only monitor', () => {
+    const { getByText, queryByText } = render(
+      <DisclaimerForm readOnly locations={[managedLocation]} />
+    );
+
+    expect(queryByText(billingWarning)).not.toBeInTheDocument();
+    expect(getByText(consentNotice)).toBeInTheDocument();
   });
 });

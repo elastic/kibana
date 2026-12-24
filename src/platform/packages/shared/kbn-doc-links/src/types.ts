@@ -51,6 +51,10 @@ export interface DocLinks {
     readonly guide: string;
   };
   readonly cloud: {
+    readonly syntheticsBillingDimensions: {
+      readonly cloudHosted: string;
+      readonly serverless: string;
+    };
     readonly beatsAndLogstashConfiguration: string;
     readonly indexManagement: string;
   };
