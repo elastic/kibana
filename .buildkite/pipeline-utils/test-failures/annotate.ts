@@ -191,7 +191,7 @@ export const annotateTestFailures = async () => {
 
   buildkite.setAnnotation(
     'test_failures',
-    failures.length > 0 ? 'error' : 'warning',
+    'error',
     getAnnotation([...failures, ...flakyTests], failureHtmlArtifacts)
   );
 
