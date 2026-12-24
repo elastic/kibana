@@ -90,7 +90,48 @@ export const TIERS_TITLE = i18n.translate('xpack.evals.leaderboard.methodology.t
 
 export const TIERS_BODY = i18n.translate('xpack.evals.leaderboard.methodology.tiersBody', {
   defaultMessage:
-    'Scores from a limited number of examples are noisy, so a small lead can be luck. To check, the leaderboard reruns the calculation 500 times on random re-draws of the examples. A model drops to the next tier only when the top model of its tier beats it in at least 95% of those re-draws. Models in the same tier cannot be reliably told apart, so treat them as equally good.',
+    'Scores from a limited number of examples and runs are noisy, so a small lead can be luck. To check, the leaderboard reruns the calculation 500 times, each time re-drawing the examples and adding run-to-run noise. A model drops to the next tier only when the top model of its tier beats it in at least 95% of those re-draws. Models in the same tier cannot be reliably told apart, so treat them as equally good.',
+});
+
+export const CERTAINTY_TITLE = i18n.translate(
+  'xpack.evals.leaderboard.methodology.certaintyTitle',
+  {
+    defaultMessage: 'How sure are we, and how many runs is enough?',
+  }
+);
+
+export const CERTAINTY_INTRO = i18n.translate(
+  'xpack.evals.leaderboard.methodology.certaintyIntro',
+  {
+    defaultMessage:
+      'Each Overall score comes with a 95% interval, such as 72% (65–79%): with other examples and other runs, the score would very likely land in that range. Two kinds of noise widen it:',
+  }
+);
+
+export const CERTAINTY_EXAMPLES = i18n.translate(
+  'xpack.evals.leaderboard.methodology.certaintyExamples',
+  {
+    defaultMessage:
+      'Which examples are in the dataset. A dataset of 15 examples is a small sample; a different 15 could rank models differently. Only more examples reduce this.',
+  }
+);
+
+export const CERTAINTY_RUNS = i18n.translate('xpack.evals.leaderboard.methodology.certaintyRuns', {
+  defaultMessage:
+    'Run-to-run randomness. The same model can pass an example in one run and fail it in the next. How much runs disagree is measured from examples that ran more than once, so a model with one run gets a wider interval than one with ten. More runs reduce this.',
+});
+
+export const CERTAINTY_ENOUGH = i18n.translate(
+  'xpack.evals.leaderboard.methodology.certaintyEnough',
+  {
+    defaultMessage:
+      'Enough runs is when more runs stop narrowing the interval: when most of what is left comes from the examples. A "More runs would help" badge marks models where run noise is still the larger part. Failed runs, such as infrastructure errors, never widen or skew the interval: they are left out of quality and shown in the Completed column.',
+  }
+);
+
+export const CERTAINTY_SWAP = i18n.translate('xpack.evals.leaderboard.methodology.certaintySwap', {
+  defaultMessage:
+    'To decide whether to swap one model for another, compare their bars in "How certain is the ranking?". If they overlap, the data does not show that either is better.',
 });
 
 export const FAIR_TITLE = i18n.translate('xpack.evals.leaderboard.methodology.fairTitle', {

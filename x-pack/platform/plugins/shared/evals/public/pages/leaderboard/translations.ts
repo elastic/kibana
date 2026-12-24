@@ -446,9 +446,70 @@ export const COLUMN_OVERALL_TOOLTIP = i18n.translate(
   'xpack.evals.leaderboard.columns.overallTooltip',
   {
     defaultMessage:
-      'How often this model beats the other ranked models, averaged over every evaluator. 100% means it was best on every evaluator; 50% is the middle of the pack.',
+      'How often this model beats the other ranked models, averaged over every evaluator. 100% means it was best on every evaluator; 50% is the middle of the pack. The range below is the 95% interval: where the score would likely land with other examples and other runs.',
   }
 );
+
+export const getIntervalTooltip = ({
+  interval,
+  rankLower,
+  rankUpper,
+}: {
+  interval: string;
+  rankLower: number;
+  rankUpper: number;
+}) =>
+  rankLower === rankUpper
+    ? i18n.translate('xpack.evals.leaderboard.intervalTooltipSingleRank', {
+        defaultMessage:
+          '95% interval {interval}. It ranks #{rankLower} in nearly every resample of the examples and runs.',
+        values: { interval, rankLower },
+      })
+    : i18n.translate('xpack.evals.leaderboard.intervalTooltip', {
+        defaultMessage:
+          '95% interval {interval}. Across resamples of the examples and runs it ranks anywhere from #{rankLower} to #{rankUpper}.',
+        values: { interval, rankLower, rankUpper },
+      });
+
+export const RUNS_HINT_MORE_RUNS = i18n.translate('xpack.evals.leaderboard.runsHintMoreRuns', {
+  defaultMessage:
+    'Most of this uncertainty is run-to-run noise: more runs of this model would narrow the range.',
+});
+
+export const RUNS_HINT_MORE_EXAMPLES = i18n.translate(
+  'xpack.evals.leaderboard.runsHintMoreExamples',
+  {
+    defaultMessage:
+      'Most of this uncertainty comes from which examples are in the dataset: more runs would barely narrow it, more examples would.',
+  }
+);
+
+// Score intervals
+
+export const INTERVALS_TITLE = i18n.translate('xpack.evals.leaderboard.intervalsTitle', {
+  defaultMessage: 'How certain is the ranking?',
+});
+
+export const INTERVALS_DESCRIPTION = i18n.translate(
+  'xpack.evals.leaderboard.intervalsDescription',
+  {
+    defaultMessage:
+      'Each bar is a ranked model’s 95% interval: where its score would likely land with other examples and other runs. Overlapping bars mean the data cannot tell those models apart, so swapping one for the other is not clearly better or worse.',
+  }
+);
+
+export const INTERVALS_MORE_RUNS_BADGE = i18n.translate(
+  'xpack.evals.leaderboard.intervalsMoreRunsBadge',
+  {
+    defaultMessage: 'More runs would help',
+  }
+);
+
+export const getIntervalAriaLabel = (modelId: string, score: string, interval: string) =>
+  i18n.translate('xpack.evals.leaderboard.intervalAriaLabel', {
+    defaultMessage: '{modelId}: score {score}, 95% interval {interval}',
+    values: { modelId, score, interval },
+  });
 
 export const getEvaluatorTooltip = (
   evaluator: string,

@@ -19,6 +19,28 @@ export const BY_SUITE = 'by-suite' as const;
 export const formatPercent = (value: number | null | undefined): string =>
   value === null || value === undefined ? '—' : `${Math.round(value * 100)}%`;
 
+/** A score's 95% interval as "65–79%", or null for models without one. */
+export const formatInterval = ({ scoreLower, scoreUpper }: LeaderboardModel): string | null =>
+  scoreLower === null || scoreUpper === null
+    ? null
+    : `${Math.round(scoreLower * 100)}–${formatPercent(scoreUpper)}`;
+
+/** Run-noise share above which more runs, rather than more examples, would narrow an interval. */
+export const RUN_NOISE_SHARE_FOR_MORE_RUNS = 0.5;
+
+export type RunsHint = 'more_runs' | 'more_examples';
+
+/**
+ * Whether more runs would narrow a model's interval (most of its uncertainty is run-to-run
+ * noise) or only more examples would (most of it is which examples are in the dataset).
+ */
+export const getRunsHint = ({ runNoiseShare }: LeaderboardModel): RunsHint | null => {
+  if (runNoiseShare === null) {
+    return null;
+  }
+  return runNoiseShare >= RUN_NOISE_SHARE_FOR_MORE_RUNS ? 'more_runs' : 'more_examples';
+};
+
 /** Joins names as "a, b and c". */
 export const joinList = (items: string[], separator: string, lastSeparator: string): string =>
   items.length <= 1

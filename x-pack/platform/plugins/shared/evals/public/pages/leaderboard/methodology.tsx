@@ -89,6 +89,16 @@ export const LeaderboardMethodology: React.FC = () => (
       <p>{i18n.TIERS_BODY}</p>
     </Section>
 
+    <Section title={i18n.CERTAINTY_TITLE}>
+      <p>{i18n.CERTAINTY_INTRO}</p>
+      <ul>
+        <li>{i18n.CERTAINTY_EXAMPLES}</li>
+        <li>{i18n.CERTAINTY_RUNS}</li>
+      </ul>
+      <p>{i18n.CERTAINTY_ENOUGH}</p>
+      <p>{i18n.CERTAINTY_SWAP}</p>
+    </Section>
+
     <Section title={i18n.FAIR_TITLE}>
       <ul>
         <li>{i18n.FAIR_RUNS}</li>
