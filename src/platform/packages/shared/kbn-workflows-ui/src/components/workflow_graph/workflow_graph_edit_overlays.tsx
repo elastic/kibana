@@ -21,6 +21,7 @@ import type { Edge, Node } from '@xyflow/react';
 import React, { useCallback, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { LayoutDirection } from '@kbn/workflows';
+import { getWorkflowCallOwnerId } from '@kbn/workflows';
 import { buildMergeBusPath } from './compute_edge_path';
 import type { InsertionPoints } from './compute_insertion_points';
 import { computeWireInsertionControls } from './compute_wire_insertion_controls';
@@ -117,8 +118,8 @@ export function WorkflowGraphEditOverlays({
   const wireControls = useMemo(
     () =>
       computeWireInsertionControls({
-        nodes,
-        edges,
+        nodes: nodes.filter((node) => !getWorkflowCallOwnerId(node.id)),
+        edges: edges.filter((edge) => !getWorkflowCallOwnerId(edge.source)),
         insertionPoints,
         direction,
         forkNodeToJoinId,

@@ -19,6 +19,7 @@ export type {
   WorkflowGraphAnchorRect,
   WorkflowGraphEditActions,
   WorkflowGraphInsertionContext,
+  WorkflowGraphSectionProposal,
 } from './workflow_graph_actions_context';
 export type { PendingInsertVisual, PendingInsertStepContext } from './pending_insert';
 export { ReactFlowProvider } from '@xyflow/react';
@@ -35,6 +36,7 @@ export {
   type WorkflowVisualEditorFlyoutTarget,
 } from './workflow_visual_editor_flyout';
 export { resolveNodeChipStyle, type NodeChipStyle } from './resolve_node_chip_style';
+export { getSectionTitle } from './get_section_title';
 export { aiIconTileCss } from './ai_icon_tile';
 
 export { stepSupportsErrorHandlingSettings } from './step_supports_error_handling';

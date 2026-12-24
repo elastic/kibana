@@ -23,7 +23,7 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
   }
@@ -82,16 +82,22 @@ export function useInsertLayoutAnimation({
   nodes,
   edges,
   flashNodeId,
+  disabled = false,
 }: {
   readonly nodes: Node[];
   readonly edges: WorkflowEdge[];
   readonly flashNodeId?: string;
+  /** Snap to every new layout, because something else is animating the move. */
+  readonly disabled?: boolean;
 }): {
   readonly nodes: Node[];
   readonly edges: WorkflowEdge[];
   readonly isSliding: boolean;
 } {
   const prevPositionsRef = useRef<Map<string, TrackedNode>>(new Map());
+  // Read inside the layout effect, so turning it on or off never re-runs a slide.
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const layoutRef = useRef(prevPositionsRef.current);
   const nextPositions = useMemo(() => {
     const positions = new Map<string, TrackedNode>();
@@ -148,7 +154,7 @@ export function useInsertLayoutAnimation({
       rafRef.current = null;
     }
 
-    if (prefersReducedMotion() || prev.size === 0) {
+    if (disabledRef.current || prefersReducedMotion() || prev.size === 0) {
       finish();
       return;
     }

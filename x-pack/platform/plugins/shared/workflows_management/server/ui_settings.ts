@@ -14,6 +14,7 @@ import {
   WORKFLOWS_FORMS_ENABLED_SETTING_ID,
   WORKFLOWS_GLOBAL_EXECUTIONS_VIEW_ENABLED_SETTING_ID,
   WORKFLOWS_LIBRARY_ENABLED_SETTING_ID,
+  WORKFLOWS_UI_SEMANTIC_ZOOM_SETTING_ID,
   WORKFLOWS_UI_SETTING_ID,
   WORKFLOWS_UI_SHOW_MANAGED_WORKFLOWS_SETTING_ID,
 } from '@kbn/workflows/common/constants';
@@ -77,6 +78,21 @@ export const registerUISettings = (
       }),
       name: i18n.translate('workflows.uiSettings.experimentalFeatures.name', {
         defaultMessage: 'Elastic Workflows: Experimental Features',
+      }),
+      schema: schema.boolean(),
+      value: false,
+      experimental: true,
+      requiresPageReload: true,
+      readonly: false,
+      category: ['workflows'],
+    },
+    [WORKFLOWS_UI_SEMANTIC_ZOOM_SETTING_ID]: {
+      description: i18n.translate('workflows.uiSettings.semanticZoom.description', {
+        defaultMessage:
+          'Folds the workflow graph into cards of related steps when zoomed out. Steps are tagged by the browser’s on-device model where it is available. Requires experimental features.',
+      }),
+      name: i18n.translate('workflows.uiSettings.semanticZoom.name', {
+        defaultMessage: 'Elastic Workflows: Semantic zoom',
       }),
       schema: schema.boolean(),
       value: false,

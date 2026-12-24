@@ -199,6 +199,28 @@ export class WorkflowGraphAuthoringPage {
     await node.getByTestId('workflowGraphPort-error').click();
   }
 
+  /** Opens the Actions menu to add the first step inside an empty section. */
+  async openAddFirstStepInSection(): Promise<void> {
+    await this.page.testSubj.click('workflowGraphSectionAddFirstStep');
+  }
+
+  /** The collapse (expanded section) or expand (collapsed section) toggle of a section, by its label. */
+  sectionToggle(label: string, state: 'expanded' | 'collapsed'): Locator {
+    return this.page.getByRole('button', {
+      name: `${state === 'expanded' ? 'Collapse' : 'Expand'} section ${label}`,
+    });
+  }
+
+  workflowCallToggle(stepName: string): Locator {
+    return this.page.testSubj.locator(`workflowGraphCallToggle-${graphNodeId(stepName)}`);
+  }
+
+  workflowCallChild(callName: string, childStepName: string): Locator {
+    return this.page.testSubj.locator(
+      `workflowGraphNode-${graphNodeId(callName)}/${graphNodeId(childStepName)}`
+    );
+  }
+
   /**
    * Picks a step/connector action from the currently open Actions menu by
    * its exact display label. Narrows via the search box first so the match

@@ -225,6 +225,13 @@ export interface WorkflowValidationRules {
     values: Record<string, never>;
   };
 
+  /** A section inside another section, at any depth. */
+  nestedSection: {
+    owner: 'section-nesting-validation';
+    defaultSeverity: 'error';
+    values: Record<string, never>;
+  };
+
   // -- await executions ---------------------------------------------------------
   /** A `from-steps` entry naming a step that does not exist. */
   unknownAwaitedStep: {
@@ -404,6 +411,7 @@ export const WORKFLOW_VALIDATION_RULES: {
     defaultSeverity: 'warning',
   },
   invalidParallelMode: { owner: 'parallel-mode-validation', defaultSeverity: 'error' },
+  nestedSection: { owner: 'section-nesting-validation', defaultSeverity: 'error' },
 
   unknownAwaitedStep: { owner: 'await-executions-validation', defaultSeverity: 'error' },
   awaitedStepNotFinished: { owner: 'await-executions-validation', defaultSeverity: 'error' },
