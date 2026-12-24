@@ -81,9 +81,9 @@ spec:
         kibana-tech-leads:
           access_level: MANAGE_BUILD_AND_READ
       schedules:
-        Flaky tests every 2 hours (Kibana on-merge and Elastic Cloud testing pipelines):
+        Flaky test report (every 2 hours):
           cronline: 0 */2 * * *
-          message: Flaky test report for the on-merge and Elastic Cloud testing pipelines
+          message: Flaky test report
           branch: main
       tags:
         - kibana
