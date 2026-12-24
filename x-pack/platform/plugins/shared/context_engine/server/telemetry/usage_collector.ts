@@ -73,7 +73,7 @@ const kiLifecycleCountsQuery = (dest: AiIndexDest, columns: Set<string>): string
   const has = (field: string) => columns.has(field);
   return [
     `FROM ${JSON.stringify(dest.value)} METADATA _id, _index`,
-    ...latestRevisionPipeline(dest, has),
+    ...latestRevisionPipeline(has),
     lifecycleStatusEvalClause(has),
     kiStatusEvalClause(has),
     `STATS count = COUNT(*) BY ${KI_STATUS_ALIAS}`,

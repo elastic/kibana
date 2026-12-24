@@ -7,7 +7,7 @@
 
 import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
-import { gatherMaintenance, type GatherOptions } from './gather';
+import { gatherMaintenance, parseRelationship, type GatherOptions } from './gather';
 import type { ChangeCursor, ChangedPage, MaintenanceReader } from './reader';
 
 const WRITER = 'workflow://system-context-engine-maintenance-a';
@@ -52,13 +52,13 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 
 const relationship = (from: string, relation: string, to: string, overrides = {}): DreamedKi => ({
   id: `rel-${from}-${relation}-${to}`,
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
-  attributes: { 'memory.key': `${from}|${relation}|${to}` },
-  references: [
-    { uri: `ki://${from}`, relation: 'relates_to', description: 'from' },
-    { uri: `ki://${to}`, relation: 'relates_to', description: 'to' },
-  ],
+  attributes: {
+    'relationship.from': from,
+    'relationship.relation': relation,
+    'relationship.to': to,
+  },
   ...overrides,
 });
 
@@ -98,11 +98,18 @@ const fakeReader = (
       ...(resume && { resume }),
     }),
     latestByIds: byIds,
-    citing: async (uris, kind) =>
+    citing: async (uris) =>
       stored.filter(
         (ki) =>
-          (kind === 'items' ? kindOf(ki) !== undefined : ki.type === 'memory.relationship') &&
-          (ki.references ?? []).some(({ uri }) => uris.includes(uri))
+          kindOf(ki) !== undefined && (ki.references ?? []).some(({ uri }) => uris.includes(uri))
+      ),
+    linking: async (kiIds) =>
+      stored.filter(
+        ({ type, attributes }) =>
+          type === 'relationship' &&
+          [attributes?.['relationship.from'], attributes?.['relationship.to']].some((endId) =>
+            kiIds.includes(String(endId))
+          )
       ),
     sweep: async (afterId, size) =>
       stored
@@ -131,6 +138,31 @@ const options: GatherOptions = {
   maxModelRemovalsPercent: 30,
   since: '2026-11-01T00:00:00.000Z',
 };
+
+describe('parseRelationship', () => {
+  it('reads the ends and type of a relationship, whatever its ids contain', () => {
+    const ki = relationship('entity|a', 'knows', 'entity|b', { description: 'They met.' });
+
+    expect(parseRelationship(ki)).toEqual({
+      ki,
+      id: ki.id,
+      from: 'entity|a',
+      relation: 'knows',
+      to: 'entity|b',
+      description: 'They met.',
+    });
+  });
+
+  it.each(['relationship.from', 'relationship.relation', 'relationship.to'])(
+    'ignores a relationship without %s',
+    (attribute) => {
+      const ki = relationship('entity-a', 'knows', 'entity-b');
+      const { [attribute]: _missing, ...attributes } = ki.attributes ?? {};
+
+      expect(parseRelationship({ ...ki, attributes })).toBeUndefined();
+    }
+  );
+});
 
 describe('gatherMaintenance', () => {
   it('reviews changed items with their similar items, skipping its own writes', async () => {
