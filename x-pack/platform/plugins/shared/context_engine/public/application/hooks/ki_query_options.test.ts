@@ -13,18 +13,13 @@ describe('createKiQueryOptions', () => {
   const http = coreMock.createStart().http;
 
   it('returns the viewKi query key and stale time', () => {
-    const options = createKiQueryOptions(http, {
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
-    });
+    const options = createKiQueryOptions(http, { aiIndexId: 'sample-ki', kiId: 'ki-1' });
 
     expect(options.queryKey).toEqual([
       'context_engine',
       'ai_index',
       'sample-ki',
       'ki',
-      'ai-index-idx-sample-ki',
       'ki-1',
       'active,deleted,verification_failed',
     ]);
@@ -36,11 +31,7 @@ describe('createKiQueryOptions', () => {
     http.get.mockResolvedValue(response);
     const signal = new AbortController().signal;
 
-    const { queryFn } = createKiQueryOptions(http, {
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-sample-ki',
-    });
+    const { queryFn } = createKiQueryOptions(http, { aiIndexId: 'sample-ki', kiId: 'ki-1' });
 
     const result = await queryFn({ signal });
 
@@ -49,10 +40,7 @@ describe('createKiQueryOptions', () => {
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1',
       expect.objectContaining({
         version: '1',
-        query: {
-          index: 'ai-index-idx-sample-ki',
-          lifecycle_status: [...KI_LIFECYCLE_STATUSES],
-        },
+        query: { lifecycle_status: [...KI_LIFECYCLE_STATUSES] },
         signal,
       })
     );

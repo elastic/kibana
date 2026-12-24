@@ -10,7 +10,7 @@ import type {
   UsageCollectionSetup,
 } from '@kbn/usage-collection-plugin/server';
 import type { Logger } from '@kbn/logging';
-import { QueryUtils } from './query_utils';
+import { QueryUtils, emptyThreadMetrics, type ThreadMetrics } from './query_utils';
 import { AGENTBUILDER_USAGE_DOMAIN } from './usage_counters';
 
 /**
@@ -79,6 +79,10 @@ export interface AgentBuilderTelemetry {
   };
   conversations: ConversationMetrics;
   daily: ConversationMetrics;
+  threads: {
+    all_time: ThreadMetrics;
+    daily: ThreadMetrics;
+  };
   query_to_result_time: {
     p50: number;
     p75: number;
@@ -298,7 +302,7 @@ export function registerTelemetryCollector(
             items: {
               bucket: {
                 type: 'keyword',
-                _meta: { description: 'Round count bucket (1-5, 6-10, 11-20, 21-50, 51+)' },
+                _meta: { description: 'Round count bucket (0, 1-5, 6-10, 11-20, 21-50, 51+)' },
               },
               count: {
                 type: 'long',
@@ -341,7 +345,7 @@ export function registerTelemetryCollector(
             items: {
               bucket: {
                 type: 'keyword',
-                _meta: { description: 'Round count bucket (1-5, 6-10, 11-20, 21-50, 51+)' },
+                _meta: { description: 'Round count bucket (0, 1-5, 6-10, 11-20, 21-50, 51+)' },
               },
               count: {
                 type: 'long',
@@ -364,6 +368,103 @@ export function registerTelemetryCollector(
           average_tokens_per_conversation: {
             type: 'float',
             _meta: { description: 'Average tokens per conversation (daily, last 24h)' },
+          },
+        },
+        threads: {
+          all_time: {
+            total: {
+              type: 'long',
+              _meta: { description: 'Number of threads (all-time)' },
+            },
+            parents_with_threads: {
+              type: 'long',
+              _meta: { description: 'Number of conversations with at least one thread (all-time)' },
+            },
+            threads_per_parent: {
+              type: 'array',
+              items: {
+                bucket: {
+                  type: 'keyword',
+                  _meta: {
+                    description: 'Threads per parent conversation bucket (1, 2-3, 4-10, 11+)',
+                  },
+                },
+                count: {
+                  type: 'long',
+                  _meta: { description: 'Number of parent conversations in this bucket' },
+                },
+              },
+            },
+            total_rounds: {
+              type: 'long',
+              _meta: {
+                description:
+                  'Rounds run inside threads, without the rounds a thread copied from its parent (all-time)',
+              },
+            },
+            share_of_all_rounds: {
+              type: 'float',
+              _meta: {
+                description:
+                  'Rounds run inside threads as a share of all rounds, from 0 to 1 (all-time)',
+              },
+            },
+            parents_truncated: {
+              type: 'boolean',
+              _meta: {
+                description:
+                  'True when there are more parents than one collection reads, so parents_with_threads and threads_per_parent undercount (all-time)',
+              },
+            },
+          },
+          daily: {
+            total: {
+              type: 'long',
+              _meta: { description: 'Number of threads (daily, threads created in the last 24h)' },
+            },
+            parents_with_threads: {
+              type: 'long',
+              _meta: {
+                description:
+                  'Number of conversations with at least one thread (daily, threads created in the last 24h)',
+              },
+            },
+            threads_per_parent: {
+              type: 'array',
+              items: {
+                bucket: {
+                  type: 'keyword',
+                  _meta: {
+                    description: 'Threads per parent conversation bucket (1, 2-3, 4-10, 11+)',
+                  },
+                },
+                count: {
+                  type: 'long',
+                  _meta: { description: 'Number of parent conversations in this bucket' },
+                },
+              },
+            },
+            total_rounds: {
+              type: 'long',
+              _meta: {
+                description:
+                  'Rounds run inside threads, without the rounds a thread copied from its parent (daily, threads created in the last 24h)',
+              },
+            },
+            share_of_all_rounds: {
+              type: 'float',
+              _meta: {
+                description:
+                  'Rounds run inside threads as a share of all rounds, from 0 to 1 (daily, threads created in the last 24h)',
+              },
+            },
+            parents_truncated: {
+              type: 'boolean',
+              _meta: {
+                description:
+                  'True when there are more parents than one collection reads, so parents_with_threads and threads_per_parent undercount (daily, threads created in the last 24h)',
+              },
+            },
           },
         },
         query_to_result_time: {
@@ -663,12 +764,16 @@ export function registerTelemetryCollector(
           const skillsMetrics = await queryUtils.getSkillsMetrics();
           const pluginsCount = await queryUtils.getPluginsCount();
 
-          const conversations = await queryUtils.getConversationMetrics();
+          const { threads: allTimeThreads, ...conversations } =
+            await queryUtils.getConversationMetrics();
 
           const dailyDateFilter = {
             gte: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
           };
-          const daily = await queryUtils.getConversationMetrics(dailyDateFilter);
+          const { threads: dailyThreads, ...daily } =
+            await queryUtils.getConversationMetrics(dailyDateFilter);
+
+          const threads = { all_time: allTimeThreads, daily: dailyThreads };
 
           // Round-level metrics (daily — last 24h)
           const roundMetrics = await queryUtils.getAllRoundMetrics(dailyDateFilter);
@@ -834,6 +939,7 @@ export function registerTelemetryCollector(
             },
             conversations,
             daily,
+            threads,
             query_to_result_time: queryToResultTime,
             time_to_first_token: timeToFirstToken,
             tokens_by_model: tokensByModel,
@@ -892,6 +998,10 @@ export function registerTelemetryCollector(
             },
             conversations: emptyConversationMetrics,
             daily: emptyConversationMetrics,
+            threads: {
+              all_time: emptyThreadMetrics(),
+              daily: emptyThreadMetrics(),
+            },
             query_to_result_time: {
               p50: 0,
               p75: 0,

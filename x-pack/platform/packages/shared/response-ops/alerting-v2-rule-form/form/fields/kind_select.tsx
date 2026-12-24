@@ -46,7 +46,7 @@ const SIGNAL_TITLE = i18n.translate('xpack.alertingV2.ruleForm.kindField.signal.
 
 const ALERT_DESCRIPTION = i18n.translate('xpack.alertingV2.ruleForm.kindField.alert.description', {
   defaultMessage:
-    'Tracks each problem as an alert episode and its lifecycle, link it to workflows to notify your team.',
+    'Tracks each problem as an alert and its lifecycle, link it to workflows to notify your team.',
 });
 
 const SIGNAL_DESCRIPTION = i18n.translate(

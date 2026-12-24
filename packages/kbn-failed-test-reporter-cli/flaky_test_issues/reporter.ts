@@ -81,6 +81,8 @@ export interface ReportFlakySuiteIssuesOptions {
   closedSince: Date;
   /** Suite issues created per run, worst suites first; the rest is reported as skipped. */
   maxNewIssues: number;
+  /** A new issue needs a failure in this many hours before the report window's end; 0 disables. */
+  recentFailureHours: number;
   /** Leave out flaky tests that were skipped since (`isSkippedTest`). */
   omitSkippedTests: boolean;
   /**
@@ -122,6 +124,8 @@ export interface IssueRef {
 export type SkipReason =
   /** The suite has no issue, but this run already created `maxNewIssues`. */
   | 'max-new-issues'
+  /** The suite has no issue, and last failed more than `recentFailureHours` before the report. */
+  | 'no-recent-failure'
   /**
    * Every test of the suite has an issue in `githubRepo`: a per-test issue about it (an open one
    * only when not replacing them), or an issue about the suite or its file, open or closed
@@ -162,7 +166,14 @@ export type FlakySuiteAction = SuiteRef &
         reopened: boolean;
         replaced?: IssueRef[];
       }
-    | { action: 'skipped'; reason: SkipReason; issue?: IssueRef; match?: IssueMatch }
+    | {
+        action: 'skipped';
+        reason: SkipReason;
+        issue?: IssueRef;
+        match?: IssueMatch;
+        /** The suite's newest failure, for `no-recent-failure`. */
+        lastFailedAt?: Date;
+      }
     | { action: 'failed'; attempted: 'create' | 'update'; error: string; issue?: IssueRef }
   );
 
@@ -254,6 +265,10 @@ const lastFailedAt = (suite: FlakySuite): Date | undefined => {
 };
 
 const MS_PER_HOUR = 60 * 60 * 1000;
+
+/** Hours from a time to the end of the report window. */
+const hoursBeforeReport = (at: Date, report: FlakyTestReport): number =>
+  (report.window.to.getTime() - at.getTime()) / MS_PER_HOUR;
 
 /** The suite failed more than `graceHours` after the issue was closed. */
 const failedAfterClose = (suite: FlakySuite, closedAt: string, graceHours: number): boolean => {
@@ -483,7 +498,8 @@ export const issueLabels = (
 
 /**
  * Files a GitHub `failed-test` issue for every flaky suite of a report that no issue tracks yet,
- * worst suites first and at most `maxNewIssues` per run. A suite is tracked when every one of
+ * worst suites first and at most `maxNewIssues` per run, as long as the suite failed in the last
+ * `recentFailureHours` of the report window. A suite is tracked when every one of
  * its tests has an issue, in `githubRepo` or in the tracking repository, open or closed after the
  * test last failed: an issue about the suite or its file covers them all, a per-test issue only
  * its own test. Issues about some of the tests, or merely mentioning the file, are linked from
@@ -503,6 +519,7 @@ export const reportFlakySuiteIssues = async (
     githubRepo,
     closedSince,
     maxNewIssues,
+    recentFailureHours,
     omitSkippedTests,
     updateIssues,
     commentCooldownDays,
@@ -799,8 +816,31 @@ export const reportFlakySuiteIssues = async (
       });
       continue;
     }
+    const failedAt = lastFailedAt(suite);
+    if (
+      recentFailureHours > 0 &&
+      failedAt &&
+      hoursBeforeReport(failedAt, report) > recentFailureHours
+    ) {
+      log.info(
+        `skip, last failed ${Math.round(hoursBeforeReport(failedAt, report))} hours before the ` +
+          `report, more than ${recentFailureHours}: ${describeSuite(suite)}`
+      );
+      record({ action: 'skipped', ...ref, reason: 'no-recent-failure', lastFailedAt: failedAt });
+      continue;
+    }
     // Issues that merely mention the file are not about the suite; they are linked, not updated
     await create(suite, matches, supersededIssues);
+  }
+
+  const overLimit = actions.filter(
+    (action) => action.action === 'skipped' && action.reason === 'max-new-issues'
+  ).length;
+  if (overLimit > 0 && recentFailureHours > 0) {
+    log.warning(
+      `${overLimit} suites got no issue as ${maxNewIssues} were already created: each gets one ` +
+        `only once it fails again, raise --max-new-issues to file them in one run`
+    );
   }
 
   return {
