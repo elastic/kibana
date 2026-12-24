@@ -203,9 +203,12 @@ export class TriggerQuotaAdmission {
       return result;
     } finally {
       const expiresAt = Date.now() + LOCAL_ADMISSION_TTL_MS;
-      runs.forEach(({ id }) => {
+      runs.forEach(({ id, status }) => {
         const admission = this.recent.get(id);
-        if (admission) {
+        if (status === ExecutionStatus.SKIPPED) {
+          // Concurrency dropped it before the write, so it uses no quota.
+          this.recent.delete(id);
+        } else if (admission) {
           admission.expiresAt = expiresAt;
         }
       });

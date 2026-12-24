@@ -173,6 +173,20 @@ describe('trigger quota admission', () => {
     expect(next.status).toBe(ExecutionStatus.SKIPPED);
   });
 
+  it('stops counting a run that concurrency skipped before the write', async () => {
+    countQuotaUsage.mockResolvedValue([0]);
+    const dropped = run({ id: 'dropped', concurrencyGroupKey: 'host-a' });
+    const next = run({ id: 'next', concurrencyGroupKey: 'host-b' });
+    await quotas.withExecutionAdmission(repository, dropped, async () => {
+      expect(dropped.quotaKey).toBe('manual');
+      dropped.status = ExecutionStatus.SKIPPED;
+    });
+
+    await quotas.withExecutionAdmission(repository, next, async () => {});
+    expect(next.status).toBe(ExecutionStatus.PENDING);
+    expect(next.quotaKey).toBe('manual');
+  });
+
   it('counts a run whose stored condition is broken, so it cannot bypass the quota', async () => {
     const [first, second] = ['first', 'second'].map((id) =>
       run({
