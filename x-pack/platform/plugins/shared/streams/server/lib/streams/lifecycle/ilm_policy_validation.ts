@@ -87,9 +87,9 @@ export const assertValidPolicyPhases = ({
   }
 
   const hasExistingPolicy = Boolean(existingPolicy);
-  const existingAlreadyMissingHot = !Boolean(existingPolicy?.policy?.phases?.hot);
+  const existingAlreadyMissingHot = !existingPolicy?.policy?.phases?.hot;
   const hasSourcePolicy = Boolean(sourcePolicy);
-  const sourceAlreadyMissingHot = !Boolean(sourcePolicy?.policy?.phases?.hot);
+  const sourceAlreadyMissingHot = !sourcePolicy?.policy?.phases?.hot;
 
   // Updating: valid only when the original policy was already missing hot
   const isValidUpdate = hasExistingPolicy && existingAlreadyMissingHot;

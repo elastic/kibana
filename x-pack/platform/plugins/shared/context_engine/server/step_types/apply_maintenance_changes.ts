@@ -14,7 +14,6 @@ import {
   type MaintenanceChangeSet,
 } from '../../common/step_types/apply_maintenance_changes';
 import { MIN_MAINTENANCE_BATCH_REMOVALS } from '../../common/dreaming';
-import { kiUri } from '../../common/ki_uri';
 import {
   MAX_MAINTENANCE_BATCH_REMOVALS_PERCENT,
   MAX_MAINTENANCE_LISTED_CHANGES,
@@ -131,9 +130,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
       );
       const mergedIds = mergedIdsOf(changeSet);
       const linking = mergedIds.length
-        ? (await reader.citing(mergedIds.map(kiUri), 'relationships')).filter(
-            (ki) => !isKiDeleted(ki)
-          )
+        ? (await reader.linking(mergedIds)).filter((ki) => !isKiDeleted(ki))
         : [];
       const links = new Map<string, DreamedKi[]>();
       const endIds: string[] = [];

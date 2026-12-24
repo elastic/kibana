@@ -108,6 +108,7 @@ describe('SiemRuleMigrationsService', () => {
           request,
           dataClient: mockDataCreateClient(),
           dependencies,
+          spaceId: createClientParams.spaceId,
         });
       });
 
