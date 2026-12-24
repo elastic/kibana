@@ -8,7 +8,6 @@
  */
 
 import type { PubSubEvent } from '@kbn/core-pubsub-server';
-import type { StoredEvent } from '../durable/event_reader';
 import { createDeliver, type DeliverParams, type EventHandler } from './deliver';
 
 describe('createDeliver', () => {
@@ -23,33 +22,22 @@ describe('createDeliver', () => {
       ...overrides,
     });
 
-  const storedEvent: StoredEvent = {
-    type: 'event',
-    seqNo: 3,
+  const event: PubSubEvent<unknown> = Object.freeze({
     id: 'order-1',
     topic: 'orders',
     publisher: 'ordersPlugin',
     acceptedAt: '2026-12-01T00:00:00.000Z',
-    serializedData: '{"total":10}',
-  };
+    data: { total: 10 },
+  });
 
-  it('hands the handler the parsed event', async () => {
+  it('hands the handler the event', async () => {
     const received: Array<PubSubEvent<unknown>> = [];
-    const deliver = deliverTo((event) => {
-      received.push(event);
+    const deliver = deliverTo((delivered) => {
+      received.push(delivered);
     });
 
-    await expect(deliver(storedEvent)).resolves.toEqual({ type: 'handled' });
-    expect(received).toEqual([
-      {
-        id: 'order-1',
-        topic: 'orders',
-        publisher: 'ordersPlugin',
-        acceptedAt: '2026-12-01T00:00:00.000Z',
-        data: { total: 10 },
-      },
-    ]);
-    expect(Object.isFrozen(received[0])).toBe(true);
+    await expect(deliver(event)).resolves.toEqual({ type: 'handled' });
+    expect(received).toEqual([event]);
   });
 
   it('reports a failing handler instead of throwing', async () => {
@@ -57,41 +45,10 @@ describe('createDeliver', () => {
       throw new Error('busy');
     });
 
-    await expect(deliver(storedEvent)).resolves.toEqual({
+    await expect(deliver(event)).resolves.toEqual({
       type: 'handler_failed',
       message: 'busy',
     });
-  });
-
-  it('reports data that does not parse, without calling the handler', async () => {
-    const handler = jest.fn();
-    const deliver = deliverTo(handler);
-
-    await expect(deliver({ ...storedEvent, serializedData: '{"total":' })).resolves.toEqual({
-      type: 'invalid_event',
-      message: expect.stringContaining('its data does not parse'),
-    });
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('reports a document it cannot read, without calling the handler', async () => {
-    const handler = jest.fn();
-    const deliver = deliverTo(handler);
-
-    await expect(
-      deliver({ type: 'unreadable', seqNo: 3, documentId: 'doc-3', reason: 'it has no source' })
-    ).resolves.toEqual({ type: 'invalid_event', message: 'it has no source' });
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('reports a document from a newer version, without calling the handler', async () => {
-    const handler = jest.fn();
-    const deliver = deliverTo(handler);
-
-    await expect(
-      deliver({ type: 'newer_version', seqNo: 3, documentId: 'doc-3', schemaVersion: 2 })
-    ).resolves.toEqual({ type: 'newer_version', schemaVersion: 2 });
-    expect(handler).not.toHaveBeenCalled();
   });
 
   it('runs no handler before delivery is ready', async () => {
@@ -99,7 +56,7 @@ describe('createDeliver', () => {
     const ready = Promise.withResolvers<void>();
     const deliver = deliverTo(handler, { ready: ready.promise });
 
-    const delivered = deliver(storedEvent);
+    const delivered = deliver(event);
     await new Promise((resolve) => setImmediate(resolve));
     expect(handler).not.toHaveBeenCalled();
 
@@ -113,10 +70,10 @@ describe('createDeliver', () => {
     const onHandlerTimeout = jest.fn();
     const deliver = deliverTo(() => handlerDone.promise, { onHandlerTimeout, handlerTimeoutMs: 5 });
 
-    const delivered = deliver(storedEvent);
+    const delivered = deliver(event);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(onHandlerTimeout).toHaveBeenCalledTimes(1);
-    expect(onHandlerTimeout).toHaveBeenCalledWith(storedEvent, 5);
+    expect(onHandlerTimeout).toHaveBeenCalledWith(event, 5);
 
     handlerDone.resolve();
     await expect(delivered).resolves.toEqual({ type: 'handled' });
@@ -126,7 +83,7 @@ describe('createDeliver', () => {
     const onHandlerTimeout = jest.fn();
     const deliver = deliverTo(() => {}, { onHandlerTimeout, handlerTimeoutMs: 5 });
 
-    await deliver(storedEvent);
+    await deliver(event);
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     expect(onHandlerTimeout).not.toHaveBeenCalled();

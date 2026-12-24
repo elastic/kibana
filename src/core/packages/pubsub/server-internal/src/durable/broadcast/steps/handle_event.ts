@@ -7,12 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DeliverResult } from '../../../delivery/deliver';
 import { skippedEvent, type DeliveryEvent } from '../../../delivery/events';
 import type { DeliveryPolicy } from '../../../delivery/policy';
 import { retryAs } from '../../../delivery/retry';
 import { assertNever, type StepDefinition } from '../../../delivery/step';
 import type { BaseState } from '../../../delivery/transitions';
+import type { DeliverDocumentResult } from '../../deliver_document';
 import type { ReadDocument } from '../../event_reader';
 import { EVENT_SCHEMA_VERSION } from '../../events_index';
 import type { ConsumerIO } from '../../io';
@@ -35,7 +35,7 @@ export const step = (
   state: State,
   io: ConsumerIO,
   { maxHandlerRetries }: DeliveryPolicy
-): StepDefinition<Transition<SuccessorsOf<typeof Name>>, DeliverResult> => ({
+): StepDefinition<Transition<SuccessorsOf<typeof Name>>, DeliverDocumentResult> => ({
   action: () => io.deliver(state.events[0]),
   transition: (result) => {
     const subject = describe(state.events[0]);

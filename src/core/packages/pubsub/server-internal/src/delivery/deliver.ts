@@ -8,19 +8,14 @@
  */
 
 import type { PubSubEvent } from '@kbn/core-pubsub-server';
-import type { ReadDocument, StoredEvent } from '../durable/event_reader';
 import { runWithoutRequestContext } from '../run_without_request_context';
 
 export type DeliverResult =
   | { readonly type: 'handled' }
-  | { readonly type: 'handler_failed'; readonly message: string }
-  /** The stored document or its data does not parse: no retry can deliver it. */
-  | { readonly type: 'invalid_event'; readonly message: string }
-  /** Written by a newer Kibana: this node can deliver it once it is upgraded. */
-  | { readonly type: 'newer_version'; readonly schemaVersion: number };
+  | { readonly type: 'handler_failed'; readonly message: string };
 
 /** Runs the consumer's handler on one event, outside of any request context. */
-export type Deliver = (document: ReadDocument) => Promise<DeliverResult>;
+export type Deliver = (event: PubSubEvent<unknown>) => Promise<DeliverResult>;
 
 export type EventHandler = (event: PubSubEvent<unknown>) => void | Promise<void>;
 
@@ -32,11 +27,11 @@ export interface DeliverParams {
   /** Resolves once every plugin started; no handler runs before. Rejects when Kibana stops. */
   readonly ready: Promise<void>;
   /** Called once per handler call that outlives the timeout. */
-  readonly onHandlerTimeout: (event: StoredEvent, timeoutMs: number) => void;
+  readonly onHandlerTimeout: (event: PubSubEvent<unknown>, timeoutMs: number) => void;
   readonly handlerTimeoutMs?: number;
 }
 
-/** Hands one document to the consumer's handler, whichever machine read it. */
+/** Hands one event to the consumer's handler, wherever the event came from. */
 export const createDeliver =
   ({
     handler,
@@ -44,26 +39,13 @@ export const createDeliver =
     onHandlerTimeout,
     handlerTimeoutMs = HANDLER_TIMEOUT_MS,
   }: DeliverParams): Deliver =>
-  async (document) => {
+  async (event) => {
     await ready;
-    switch (document.type) {
-      case 'unreadable':
-        return { type: 'invalid_event', message: document.reason };
-      case 'newer_version':
-        return { type: 'newer_version', schemaVersion: document.schemaVersion };
-    }
-    const parsed = parseEvent(document);
-    if (parsed.type === 'invalid_event') {
-      return parsed;
-    }
     // A handler cannot be stopped: waiting for it keeps the consumer's events in order.
-    const timeout = setTimeout(
-      () => onHandlerTimeout(document, handlerTimeoutMs),
-      handlerTimeoutMs
-    );
+    const timeout = setTimeout(() => onHandlerTimeout(event, handlerTimeoutMs), handlerTimeoutMs);
     timeout.unref();
     try {
-      await runWithoutRequestContext(() => handler(parsed.event));
+      await runWithoutRequestContext(() => handler(event));
       return { type: 'handled' };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'unknown failure';
@@ -72,20 +54,3 @@ export const createDeliver =
       clearTimeout(timeout);
     }
   };
-
-const parseEvent = ({
-  id,
-  topic,
-  publisher,
-  acceptedAt,
-  serializedData,
-}: StoredEvent):
-  | { readonly type: 'parsed'; readonly event: PubSubEvent<unknown> }
-  | Extract<DeliverResult, { type: 'invalid_event' }> => {
-  try {
-    const data = JSON.parse(serializedData);
-    return { type: 'parsed', event: Object.freeze({ id, topic, publisher, acceptedAt, data }) };
-  } catch (error) {
-    return { type: 'invalid_event', message: `its data does not parse (${error.message})` };
-  }
-};

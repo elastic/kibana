@@ -9,7 +9,8 @@
 
 import { errors as esErrors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { createDeliver, type Deliver, type DeliverParams } from '../delivery/deliver';
+import { createDeliver, type DeliverParams } from '../delivery/deliver';
+import { createDeliverDocument, type DeliverDocument } from './deliver_document';
 import { readEvents, type EventsPage, type ReadEventsRequest } from './event_reader';
 import { EVENTS_INDEX } from './events_index';
 
@@ -56,7 +57,7 @@ export interface EventsIO {
 
 /** The operations of one consumer's machine. */
 export interface ConsumerIO extends EventsIO {
-  readonly deliver: Deliver;
+  readonly deliver: DeliverDocument;
 }
 
 export interface CreateIOParams {
@@ -169,7 +170,7 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
 /** Adds the consumer's handler to the node's operations. */
 export const createConsumerIO = (io: EventsIO, params: DeliverParams): ConsumerIO => ({
   ...io,
-  deliver: createDeliver(params),
+  deliver: createDeliverDocument(createDeliver(params)),
 });
 
 const fetchCheckpoint = async (

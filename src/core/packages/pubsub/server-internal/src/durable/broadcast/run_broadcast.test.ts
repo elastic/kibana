@@ -534,7 +534,7 @@ describe('runBroadcast', () => {
 
     expect(received).toEqual(['slow', 'order-2']);
     expect(logger.error).toHaveBeenCalledWith(
-      `${LOG_PREFIX}Handler still running on event "slow" at 0 after 0.005s; later events wait for it.`,
+      `${LOG_PREFIX}Handler still running on event "slow" after 0.005s; later events wait for it.`,
       { tags: ['pubsub', 'handler_timeout'] }
     );
     expect(handlerTimeouts.add).toHaveBeenCalledWith(1, {

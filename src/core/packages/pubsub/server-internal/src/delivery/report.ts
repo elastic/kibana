@@ -52,10 +52,10 @@ export const createReporter = ({
           break;
       }
     },
-    onHandlerTimeout: ({ id, seqNo }, timeoutMs) => {
+    onHandlerTimeout: ({ id }, timeoutMs) => {
       logger.error(
         prefixed(
-          `Handler still running on event "${id}" at ${seqNo} after ${
+          `Handler still running on event "${id}" after ${
             timeoutMs / 1000
           }s; later events wait for it.`
         ),
