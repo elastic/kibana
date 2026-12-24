@@ -89,7 +89,7 @@ type PartitionLensWithoutQueryAndFilters = Omit<PartitionLens, 'state'> & {
 
 const ACCESSOR = 'partition_value_accessor';
 
-export type AccessorType = 'group_by' | 'metric' | 'group_breakdown_by';
+export type AccessorType = 'group_by' | 'metric' | 'metric_ref' | 'group_breakdown_by';
 export function getAccessorName(type: AccessorType, index: number) {
   return `${ACCESSOR}_${type}_${index}`;
 }
@@ -142,7 +142,7 @@ function buildFormBasedPartitionLayer(layer: unknown) {
   const { metricColumns, referencesColumns } = processMetricColumnsWithReferences(
     dslMetricsArray.map((metric) => fromMetricAPItoLensState(metric)),
     (index) => getAccessorName('metric', index),
-    (index) => `${getAccessorName('metric', index)}_ref`
+    (index) => getAccessorName('metric_ref', index)
   );
   const bucketColumns =
     layer.group_by
