@@ -792,7 +792,6 @@ src/platform/packages/shared/kbn-visualization-utils @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-visualizations-common @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-visualizations-components @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-workflows @elastic/workflows-eng
-src/platform/packages/shared/kbn-workflows-form-renderer @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-library @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-topics @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-ui @elastic/workflows-eng
@@ -1043,7 +1042,6 @@ x-pack/platform/packages/private/kbn-random-sampling @elastic/kibana-dashboards
 x-pack/platform/packages/private/kbn-scout-release-testing @elastic/appex-qa
 x-pack/platform/packages/private/kbn-secrets @elastic/workflows-eng
 x-pack/platform/packages/private/kbn-secrets-ui @elastic/workflows-eng
-x-pack/platform/packages/private/kbn-streams-dev-cli @elastic/streams-ui
 x-pack/platform/packages/private/maps/vector_tile_utils @elastic/kibana-dashboards
 x-pack/platform/packages/private/ml/agg_utils @elastic/search-ml-ux
 x-pack/platform/packages/private/ml/aiops_components @elastic/search-ml-ux
@@ -2816,7 +2814,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/google_workspace_admi
 src/platform/packages/shared/kbn-connector-specs/src/specs/graphql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/greynoise/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/hubspot/** @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/idira_pam_saas/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/idira_pam_saas/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/inbound_webhook/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/jenkins/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/jina/** @elastic/jinastic
