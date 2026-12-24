@@ -15,7 +15,7 @@ import type { InvestigatorServiceAccountStatus } from '@kbn/nightshift-investiga
 import { getNightshiftCapabilities, getNightshiftServiceAccountName } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
-import { useSetUpNightshiftServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
+import { useEnableNightshift } from '../../../data/setup/use_nightshift_setup';
 import { IntroBannerVideo } from './intro_banner_video';
 
 /** The accounts, roles and privileges `_enable` grants, until product docs exist. */
@@ -25,22 +25,25 @@ export const NIGHTSHIFT_SERVICE_ACCOUNT_PRIVILEGES_HREF =
 /**
  * The "Enable Elastic nightshift" step content, shown until the space is set up: the intro video
  * pitches Nightshift above the setup copy, so it goes away with the first step. A single click binds
- * the space to its service accounts and installs the investigation agent. Nightshift runs as its
+ * the space to its service accounts and installs the investigation agent, then starts the automatic
+ * setup; `onEnabled` runs once the space is enabled. Nightshift runs as its
  * service account, so nothing else works before an admin does it. Enabling requires Nightshift
  * manage, the Manage engines sub-privilege and `manage_security`; everyone else sees why the
  * button is disabled.
  */
 export const NightshiftSetupPrompt = ({
   status,
+  onEnabled,
 }: {
   status: InvestigatorServiceAccountStatus | undefined;
+  onEnabled?: () => void;
 }) => {
   const { euiTheme } = useEuiTheme();
   const { application } = useKibana().services;
   const { canManage, canManageAndConfigure } = getNightshiftCapabilities(
     application.capabilities.nightshift
   );
-  const setUp = useSetUpNightshiftServiceAccount();
+  const { enable, isEnabling } = useEnableNightshift();
   // The account is found or created by name; the backend assigns its id on setup.
   const account = getNightshiftServiceAccountName('agent');
   const serviceAccountsOff = status?.serviceAccountsEnabled === false;
@@ -148,8 +151,8 @@ export const NightshiftSetupPrompt = ({
           fill
           iconType={canEnable ? undefined : 'lock'}
           isDisabled={!canEnable}
-          isLoading={setUp.isLoading}
-          onClick={() => setUp.mutate()}
+          isLoading={isEnabling}
+          onClick={() => void enable({ onEnabled })}
           css={css`
             margin-top: ${euiTheme.size.l};
           `}

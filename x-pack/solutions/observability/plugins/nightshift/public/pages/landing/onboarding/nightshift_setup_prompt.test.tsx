@@ -6,18 +6,24 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { NightshiftSetupPrompt } from './nightshift_setup_prompt';
 
-const mockMutate = jest.fn();
+const mockSetUpServiceAccount = jest.fn();
+const mockStartSetup = jest.fn();
+const mockEnsureAutomation = jest.fn();
 
 jest.mock('./intro_banner_video', () => ({
   IntroBannerVideo: () => <div data-test-subj="introVideoStub" />,
 }));
 
 jest.mock('../../../data/service_accounts/use_investigator_service_account', () => ({
-  useSetUpNightshiftServiceAccount: () => ({ mutate: mockMutate, isLoading: false }),
+  useSetUpNightshiftServiceAccount: () => ({
+    mutateAsync: mockSetUpServiceAccount,
+    isLoading: false,
+  }),
 }));
 
 let canManage = true;
@@ -28,6 +34,9 @@ jest.mock('../../../hooks/use_kibana', () => ({
       application: {
         capabilities: { nightshift: { show: true, manage: canManage, configure: canConfigure } },
       },
+      notifications: { toasts: { addError: jest.fn() } },
+      significantEvents: { significantEventsRepositoryClient: { fetch: mockStartSetup } },
+      nightshiftInvestigations: { investigationsClient: { fetch: mockEnsureAutomation } },
     },
   }),
 }));
@@ -46,10 +55,14 @@ const status = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const onEnabled = jest.fn();
+
 const renderPrompt = (overrides: Record<string, unknown> = {}) =>
   render(
     <I18nProvider>
-      <NightshiftSetupPrompt status={status(overrides)} />
+      <QueryClientProvider client={new QueryClient()}>
+        <NightshiftSetupPrompt status={status(overrides)} onEnabled={onEnabled} />
+      </QueryClientProvider>
     </I18nProvider>
   );
 
@@ -58,6 +71,9 @@ describe('NightshiftSetupPrompt', () => {
     jest.clearAllMocks();
     canManage = true;
     canConfigure = true;
+    mockSetUpServiceAccount.mockResolvedValue({});
+    mockStartSetup.mockResolvedValue({ status: 'running' });
+    mockEnsureAutomation.mockResolvedValue({ created: true, automationId: 'automation-1' });
   });
 
   it('pitches Nightshift with the intro video above the setup copy', () => {
@@ -69,13 +85,41 @@ describe('NightshiftSetupPrompt', () => {
     );
   });
 
-  it('enables Nightshift in one click for a user with manage_security', () => {
+  it('enables Nightshift and starts the automatic setup in one click for a user with manage_security', async () => {
     renderPrompt();
 
     expect(screen.getByText('nightshift_agent')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftSetupPrivilegesLink')).toHaveAttribute('target', '_blank');
     fireEvent.click(screen.getByTestId('nightshiftSetUpServiceAccount'));
-    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => expect(onEnabled).toHaveBeenCalledTimes(1));
+    expect(mockSetUpServiceAccount).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(mockStartSetup).toHaveBeenCalledWith(
+        'POST /internal/significant_events/nightshift_setup/_start',
+        expect.anything()
+      )
+    );
+    expect(mockEnsureAutomation).toHaveBeenCalledWith(
+      'POST /internal/nightshift/automations/_ensure_default_significant_events',
+      expect.anything()
+    );
+  });
+
+  it('starts nothing else when the space could not be enabled', async () => {
+    mockSetUpServiceAccount.mockRejectedValue(new Error('no privileges'));
+    renderPrompt();
+
+    fireEvent.click(screen.getByTestId('nightshiftSetUpServiceAccount'));
+
+    await waitFor(() => expect(mockSetUpServiceAccount).toHaveBeenCalledTimes(1));
+    // Lets the rejection settle before checking that nothing followed it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(onEnabled).not.toHaveBeenCalled();
+    expect(mockStartSetup).not.toHaveBeenCalled();
+    expect(mockEnsureAutomation).not.toHaveBeenCalled();
   });
 
   it('tells users without manage_security to ask an administrator', () => {

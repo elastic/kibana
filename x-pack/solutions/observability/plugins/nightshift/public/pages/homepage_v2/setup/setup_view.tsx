@@ -42,7 +42,7 @@ const labels = {
       'One click sets nightshift up for you. It finds your data sources, starts learning from them and investigates high and critical alerts on its own. You only connect what needs your accounts.',
   }),
   enableButton: i18n.translate('xpack.nightshift.homepageV2.setup.enable.button', {
-    defaultMessage: 'Set up nightshift',
+    defaultMessage: 'Enable nightshift',
   }),
   toolsNote: i18n.translate('xpack.nightshift.homepageV2.setup.enable.toolsNote', {
     defaultMessage:

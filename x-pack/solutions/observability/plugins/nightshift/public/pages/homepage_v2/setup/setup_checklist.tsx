@@ -233,7 +233,7 @@ const SetupProgress = ({ canConfigure }: { canConfigure: boolean }) => {
 };
 
 /**
- * The homepage setup: the "Set up nightshift" call to action while the space is not set up, then
+ * The homepage setup: the "Enable nightshift" call to action while the space is not set up, then
  * the result of the automatic steps and the tools left for the user.
  */
 export const NightshiftSetupChecklist = (): React.ReactElement | null => {

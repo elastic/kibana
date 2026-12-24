@@ -296,6 +296,8 @@ export function NightshiftPage(): React.ReactElement | null {
     dismissOnboarding();
   }, [dismissOnboarding, history]);
   const isOnboarding = !canUseAutomationsPage && onboarding.showOnboarding;
+  // Enabling also starts the automatic setup, and the homepage's setup section shows its progress.
+  const openHomepage = useCallback(() => history.push('/'), [history]);
   const previousIsOnboarding = useRef(isOnboarding);
   const [onboardingFinishedSpace, setOnboardingFinishedSpace] = useState<string | undefined>(() =>
     onboardingFinishedSpacesThisLoad.has(spaceBasePath) ? spaceBasePath : undefined
@@ -462,7 +464,7 @@ export function NightshiftPage(): React.ReactElement | null {
           ) : (
             <>
               <NightshiftModelBanners />
-              <SetupNightshiftOnboarding onFinish={finishOnboarding} />
+              <SetupNightshiftOnboarding onFinish={finishOnboarding} onEnabled={openHomepage} />
             </>
           )}
         </EuiPageTemplate.Section>

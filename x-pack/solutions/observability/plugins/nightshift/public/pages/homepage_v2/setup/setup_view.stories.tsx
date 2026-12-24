@@ -137,7 +137,7 @@ interface StoryProps {
   disabledReason?: string;
 }
 
-/** "Set up nightshift" plays a fake run of about 4 seconds, from the intro to the results. */
+/** "Enable nightshift" plays a fake run of about 4 seconds, from the intro to the results. */
 const SetupStory = ({ stage: initialStage, disabledReason }: StoryProps): React.ReactElement => {
   const [stage, setStage] = useState<Stage>(initialStage);
   const [isGithubEnabled, setIsGithubEnabled] = useState(false);

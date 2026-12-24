@@ -121,11 +121,14 @@ export function NightshiftOnboarding({
   latestInvestigation,
   automationsHref,
   onFinish,
+  onEnabled,
 }: {
   latestInvestigation?: InvestigationSummary;
   automationsHref?: string;
   /** "Skip this step" / Done on the last step. */
   onFinish: () => void;
+  /** Runs once the "Enable Elastic nightshift" step has enabled the space. */
+  onEnabled?: () => void;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const isMobile = useIsMobile();
@@ -491,7 +494,7 @@ export function NightshiftOnboarding({
           `}
           data-test-subj="nightshiftOnboardingEnableCard"
         >
-          <NightshiftSetupPrompt status={serviceAccount.data} />
+          <NightshiftSetupPrompt status={serviceAccount.data} onEnabled={onEnabled} />
           <div
             css={css`
               border-${isMobile ? 'top' : 'left'}: ${euiTheme.border.thin};

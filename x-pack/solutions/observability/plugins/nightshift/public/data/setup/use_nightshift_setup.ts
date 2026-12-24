@@ -113,7 +113,8 @@ export const useEnsureDefaultAutomation = () => {
  * "Enable Nightshift" in one click: binds the space to its service accounts and installs the
  * investigation agent, then, in parallel, starts the server-side setup and adds the default
  * automation. Each part reports its own failure, and a click on a space that is already set up
- * only fills in what is missing.
+ * only fills in what is missing. `onEnabled` runs as soon as the space is enabled, while the rest
+ * goes on in the background.
  */
 export const useEnableNightshift = () => {
   const setUpServiceAccount = useSetUpNightshiftServiceAccount();
@@ -121,13 +122,14 @@ export const useEnableNightshift = () => {
   const ensureAutomation = useEnsureDefaultAutomation();
 
   return {
-    enable: async (): Promise<void> => {
+    enable: async ({ onEnabled }: { onEnabled?: () => void } = {}): Promise<void> => {
       try {
         await setUpServiceAccount.mutateAsync();
       } catch {
         // The mutation already showed why; nothing else can work without the account.
         return;
       }
+      onEnabled?.();
       await Promise.allSettled([startSetup.mutateAsync(), ensureAutomation.mutateAsync()]);
     },
     /** Starts only the automatic part, for a space that is enabled but was never set up. */

@@ -39,7 +39,9 @@ jest.mock('../pages/homepage_v2/page', () => ({
   HomepageV2Page: () => <div data-test-subj="homepageV2PageStub" />,
 }));
 jest.mock('../pages/landing/onboarding/onboarding', () => ({
-  NightshiftOnboarding: () => <div data-test-subj="nightshiftOnboardingStub" />,
+  NightshiftOnboarding: ({ onEnabled }: { onEnabled?: () => void }) => (
+    <button data-test-subj="nightshiftOnboardingStub" onClick={onEnabled} />
+  ),
 }));
 jest.mock('../pages/landing/onboarding/use_onboarding_visibility');
 jest.mock('../pages/landing/model_banners', () => ({
@@ -225,6 +227,20 @@ describe('NightshiftPage', () => {
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
       expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
+    });
+
+    it('opens the homepage once the setup step has enabled the space', async () => {
+      withInvestigations();
+      mockServiceAccount = {
+        isLoading: false,
+        isSuccess: true,
+        data: { installed: false, enabled: null, serviceAccountsEnabled: true },
+      };
+      renderPage();
+
+      fireEvent.click(await screen.findByTestId('nightshiftOnboardingStub'));
+
+      expect(await screen.findByTestId('homepageV2PageStub')).toBeInTheDocument();
     });
 
     it('shows the app once the space is set up', async () => {
