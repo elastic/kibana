@@ -30,11 +30,7 @@ telemetry.tracing.exporters:
 
 ### Configure AI Connectors
 
-Define the models to evaluate as inference endpoint definitions in the `KIBANA_TESTING_INFERENCE_ENDPOINTS` environment variable (raw or base64-encoded JSON; `node scripts/evals init` can generate it for EIS and OpenRouter)
-
-Alternatively, declare a preconfigured `.inference` connector in `kibana.dev.yml`.
-
-See [Connector definitions and inference endpoints](../../../../platform/packages/shared/kbn-evals/README.md#connector-definitions-and-inference-endpoints) for the full shape.
+Configure the models to evaluate as described in [Connector definitions and inference endpoints](../../../../platform/packages/shared/kbn-evals/README.md#connector-definitions-and-inference-endpoints).
 
 ### Enable Agent Builder
 

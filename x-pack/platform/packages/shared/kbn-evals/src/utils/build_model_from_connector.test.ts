@@ -10,13 +10,13 @@ import type { InferenceEndpointDefinition } from './inference_endpoint_definitio
 import type { StackConnectorDefinition } from './eval_connector';
 import { buildModelFromConnector } from './build_model_from_connector';
 
-const openRouterConnector: StackConnectorDefinition = {
+const llmGatewayConnector: StackConnectorDefinition = {
   type: 'stack_connector',
-  id: 'openrouter-anthropic-claude-sonnet-4-6',
-  name: 'OpenRouter anthropic/claude-sonnet-4.6',
+  id: 'llm-gateway-anthropic-claude-sonnet-4-6',
+  name: 'LLM Gateway anthropic/claude-sonnet-4.6',
   actionTypeId: '.gen-ai',
   config: {
-    apiUrl: 'https://openrouter.ai/api/v1/chat/completions',
+    apiUrl: 'https://llm-gateway.example/v1/chat/completions',
     defaultModel: 'anthropic/claude-sonnet-4.6',
   },
   secrets: { apiKey: 'secret' },
@@ -49,7 +49,7 @@ const eisEndpoint: InferenceEndpointDefinition = {
 describe('buildModelFromConnector', () => {
   describe('stack connectors', () => {
     it('attributes a .gen-ai connector from its defaultModel, not the connector type', () => {
-      expect(buildModelFromConnector(openRouterConnector)).toEqual({
+      expect(buildModelFromConnector(llmGatewayConnector)).toEqual({
         family: ModelFamily.Claude,
         provider: ModelProvider.OpenAI,
         id: 'anthropic/claude-sonnet-4.6',
@@ -59,8 +59,8 @@ describe('buildModelFromConnector', () => {
     it('falls back to the connector-type family when the .gen-ai defaultModel is unknown', () => {
       expect(
         buildModelFromConnector({
-          ...openRouterConnector,
-          config: { ...openRouterConnector.config, defaultModel: 'mistralai/mistral-large' },
+          ...llmGatewayConnector,
+          config: { ...llmGatewayConnector.config, defaultModel: 'mistralai/mistral-large' },
         })
       ).toEqual({
         family: ModelFamily.Unknown,
@@ -109,22 +109,22 @@ describe('buildModelFromConnector', () => {
       });
     });
 
-    const openRouterEndpoint: InferenceEndpointDefinition = {
+    const llmGatewayEndpoint: InferenceEndpointDefinition = {
       type: 'inference_endpoint',
-      id: 'openrouter-anthropic-claude-sonnet-4-6',
-      name: 'OpenRouter anthropic/claude-sonnet-4.6',
-      inferenceId: 'openrouter-anthropic-claude-sonnet-4-6',
+      id: 'llm-gateway-anthropic-claude-sonnet-4-6',
+      name: 'LLM Gateway anthropic/claude-sonnet-4.6',
+      inferenceId: 'llm-gateway-anthropic-claude-sonnet-4-6',
       provider: 'openai',
       taskType: 'chat_completion',
       providerConfig: { model_id: 'anthropic/claude-sonnet-4.6' },
     };
 
     it('attributes a non-EIS endpoint to its own provider, not Elastic', () => {
-      expect(buildModelFromConnector(openRouterEndpoint).provider).toBe(ModelProvider.OpenAI);
+      expect(buildModelFromConnector(llmGatewayEndpoint).provider).toBe(ModelProvider.OpenAI);
     });
 
     it('derives the family from model_id, not from the OpenAI-compatible transport', () => {
-      expect(buildModelFromConnector(openRouterEndpoint)).toEqual({
+      expect(buildModelFromConnector(llmGatewayEndpoint)).toEqual({
         family: ModelFamily.Claude,
         provider: ModelProvider.OpenAI,
         id: 'anthropic/claude-sonnet-4.6',
@@ -132,7 +132,7 @@ describe('buildModelFromConnector', () => {
 
       expect(
         buildModelFromConnector({
-          ...openRouterEndpoint,
+          ...llmGatewayEndpoint,
           providerConfig: { model_id: 'google/gemini-2.5-pro' },
         })
       ).toEqual({
@@ -143,7 +143,7 @@ describe('buildModelFromConnector', () => {
 
       expect(
         buildModelFromConnector({
-          ...openRouterEndpoint,
+          ...llmGatewayEndpoint,
           providerConfig: { model_id: 'openai/gpt-5.6-sol' },
         })
       ).toEqual({
@@ -156,7 +156,7 @@ describe('buildModelFromConnector', () => {
     it('reports Unknown when model_id matches no known family', () => {
       expect(
         buildModelFromConnector({
-          ...openRouterEndpoint,
+          ...llmGatewayEndpoint,
           providerConfig: { model_id: 'mistralai/mistral-large' },
         })
       ).toEqual({
@@ -167,11 +167,11 @@ describe('buildModelFromConnector', () => {
     });
 
     it('falls back to the provider default family when model_id is absent', () => {
-      const { providerConfig, ...withoutModel } = openRouterEndpoint;
+      const { providerConfig, ...withoutModel } = llmGatewayEndpoint;
       expect(buildModelFromConnector(withoutModel)).toEqual({
         family: ModelFamily.GPT,
         provider: ModelProvider.OpenAI,
-        id: 'OpenRouter anthropic/claude-sonnet-4.6',
+        id: 'LLM Gateway anthropic/claude-sonnet-4.6',
       });
     });
 

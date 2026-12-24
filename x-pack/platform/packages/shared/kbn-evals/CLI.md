@@ -22,7 +22,7 @@ EDOT and Scout run as **persistent background daemons**. They survive between `s
 
 ### `init` -- Set up custom config and connectors (optional)
 
-Interactive wizard that creates a custom config file and discovers EIS models or validates existing connectors. Running `init` separately is **optional** -- `start` auto-triggers setup when config or connectors are missing.
+Interactive wizard that creates a custom config file and discovers EIS or LLM Gateway models, or validates existing connectors. Running `init` separately is **optional** -- `start` auto-triggers setup when config or connectors are missing.
 
 Use `init` when you want to create a config file for a bespoke (non-golden-cluster, non-local) setup, or to export `KIBANA_TESTING_INFERENCE_ENDPOINTS` to your shell.
 
@@ -32,7 +32,7 @@ node scripts/evals init
 
 EIS connector discovery is automatically skipped when a valid cache exists at `~/.elastic/eis-connectors-cache.json` (7-day TTL). To force re-discovery, delete the cache file and run `init` again.
 
-Discovered EIS models and generated OpenRouter entries are emitted as **inference endpoint definitions** (flat `{ name, inferenceId, provider, taskType, providerConfig, secrets }` entries), not stack connectors: EIS ids bind to endpoints provisioned by EIS/CCM, and OpenRouter endpoints are created on demand during the run. Legacy `.gen-ai` definitions are no longer treated as LLM definitions and silently fall back to a deprecated stack connector, see [Connector definitions and inference endpoints](./README.md#connector-definitions-and-inference-endpoints).
+Discovered EIS and LLM Gateway models are emitted as **inference endpoint definitions** (flat `{ name, inferenceId, provider, taskType, providerConfig, secrets }` entries), not stack connectors: EIS ids bind to endpoints provisioned by EIS/CCM, and LLM Gateway endpoints are created on demand during the run. Legacy `.gen-ai` definitions are no longer treated as LLM definitions and silently fall back to a deprecated stack connector, see [Connector definitions and inference endpoints](./README.md#connector-definitions-and-inference-endpoints).
 
 #### `init config` -- Create a custom config file
 

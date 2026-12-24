@@ -59,7 +59,7 @@ Config files live in `scripts/vault/config.<profile>.json`. The golden cluster p
 
 #### EIS connector setup
 
-`start` auto-detects missing connectors and walks you through EIS model discovery (Vault auth, model selection, connector generation). To run setup separately and discover connectors to use across terminals:
+`start` auto-detects missing connectors and walks you through connector setup. Choose **EIS** (Vault auth, model selection, connector generation) or the [LLM Gateway](#advanced-options). To run setup separately and discover connectors to use across terminals:
 
 ```bash
 node scripts/evals init
@@ -90,15 +90,22 @@ node scripts/evals start --suite agent-builder --concurrency 8
 #### Advanced options
 
 <details>
-<summary>OpenRouter setup</summary>
+<summary>LLM Gateway setup</summary>
 
-If you have an OpenRouter API key (from vault config or `OPENROUTER_API_KEY`):
+You sign in to the LLM Gateway (Agent Router) with Okta through the `els` CLI.
+
+1. **Get access and install `els`.** Follow [Get started](https://backstage.idea.elastichosting.ai/docs/default/component/llm-gateway/manual/#get-started) in the gateway manual.
+2. **Set up the connectors.** Run `node scripts/evals init` (or `start`) and choose **Agent Router (els CLI)**:
 
 ```bash
-bash x-pack/platform/packages/shared/kbn-evals/scripts/openrouter/dev_env.sh
+node scripts/evals init
 ```
 
-This generates connectors from the OpenRouter catalog and prints `export` lines for `OPENROUTER_BASE_URL`, `OPENROUTER_API_KEY`, and `KIBANA_TESTING_INFERENCE_ENDPOINTS`.
+It runs `els auth login --env prod` (the browser opens for Okta sign-in when you have no cached login), lists the models you can use, and creates a connector for each, named `llm-gateway-<model>`. Only the models in `llmGateway.models` of your config are listed: the gateway reports more than these connectors can run, such as GPT models, which need the Responses API. A new `config.local.json` starts with the supported ones from `config.example.json`. Then start an eval with one of them:
+
+```bash
+node scripts/evals start --suite smoke-tests --model llm-gateway-gemini-3-7-flash --judge llm-gateway-gemini-3-7-flash
+```
 
 </details>
 
