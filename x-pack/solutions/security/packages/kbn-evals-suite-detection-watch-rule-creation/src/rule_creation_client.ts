@@ -199,6 +199,13 @@ export class RuleCreationClient {
     const { rule, skipped, skipReason, failure } = extractDraftFromSteps(steps);
     const draft = stepOutput(steps, DRAFT_STEP_ID);
     const { connectorId, usage } = extractUsage(steps);
+    // The draft step always returns output, so a run that ended well without it was not measured.
+    if (!draft && execution.status === ExecutionStatus.COMPLETED) {
+      throw new Error(
+        `Workflow ${workflowExecutionId} completed without a draft_creation result, so the run ` +
+          `cannot be scored`
+      );
+    }
     if (draft) {
       this.assertModel({ workflowExecutionId, connectorId, reason: failure ?? skipReason });
     }

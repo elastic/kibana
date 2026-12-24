@@ -157,6 +157,14 @@ describe('addRuleMetadataNode', () => {
     });
   });
 
+  it('rejects a JSON null answer', async () => {
+    mockChainInvoke.mockResolvedValue(null);
+
+    expect(await node()(state())).toMatchObject({
+      rejectionReason: { code: 'INVALID_OUTPUT' },
+    });
+  });
+
   it('rejects malformed JSON', async () => {
     mockChainInvoke.mockRejectedValue(new OutputParserException('bad json'));
 

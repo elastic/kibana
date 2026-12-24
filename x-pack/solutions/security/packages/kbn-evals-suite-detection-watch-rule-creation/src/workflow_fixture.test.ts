@@ -54,7 +54,11 @@ describe('pinDraftModel', () => {
   } as unknown as EvalConnector;
 
   const settingsFetch = () => {
-    let features: Array<{ feature_id: string; endpoints: Array<{ id: string }> }> = [
+    interface Endpoint {
+      id: string;
+      parameters?: Record<string, unknown>;
+    }
+    let features: Array<{ feature_id: string; endpoints: Endpoint[] }> = [
       { feature_id: 'alertzero_frontier', endpoints: [{ id: 'default' }] },
     ];
     const fetch = jest.fn(async (_path: string, options: { method: string; body?: string }) => {
@@ -67,8 +71,8 @@ describe('pinDraftModel', () => {
     return {
       fetch: fetch as unknown as HttpHandler,
       frontier: () => features.find(({ feature_id: id }) => id === 'alertzero_frontier'),
-      set: (id: string) => {
-        features = [{ feature_id: 'alertzero_frontier', endpoints: [{ id }] }];
+      set: (endpoint: Endpoint) => {
+        features = [{ feature_id: 'alertzero_frontier', endpoints: [endpoint] }];
       },
     };
   };
@@ -86,10 +90,21 @@ describe('pinDraftModel', () => {
   it('leaves the model as is when it changed during the run', async () => {
     const settings = settingsFetch();
     const { restore } = await pinDraftModel({ fetch: settings.fetch, log, connector });
-    settings.set('other');
+    settings.set({ id: 'other' });
 
     await restore();
 
     expect(settings.frontier()?.endpoints).toEqual([{ id: 'other' }]);
+  });
+
+  it('keeps a parameter change made during the run on the same model', async () => {
+    const settings = settingsFetch();
+    const { restore } = await pinDraftModel({ fetch: settings.fetch, log, connector });
+    const tuned = { id: SOL, parameters: { reasoning: { effort: 'high' } } };
+    settings.set(tuned);
+
+    await restore();
+
+    expect(settings.frontier()?.endpoints).toEqual([tuned]);
   });
 });

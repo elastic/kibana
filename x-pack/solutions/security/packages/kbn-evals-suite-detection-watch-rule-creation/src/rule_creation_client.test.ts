@@ -132,10 +132,17 @@ describe('RuleCreationClient.run', () => {
       },
       { stepId: DRAFT_READY_STEP_ID, output: { ok: true } },
     ];
+    return clientWith(ExecutionStatus.COMPLETED, steps);
+  };
+
+  const clientWith = (
+    status: ExecutionStatus,
+    steps: Array<{ stepId: string; output: unknown }>
+  ) => {
     const fetch = jest.fn(async (path: string) =>
       path.endsWith('/run')
         ? { workflowExecutionId: 'exec-1' }
-        : { status: ExecutionStatus.COMPLETED, stepExecutions: steps, traceId: 't-1' }
+        : { status, stepExecutions: steps, traceId: 't-1' }
     ) as unknown as HttpHandler;
     return new RuleCreationClient(fetch, log, SOL);
   };
@@ -168,5 +175,23 @@ describe('RuleCreationClient.run', () => {
     await expect(clientFor(undefined).run({ input: gap, pollIntervalMs: 1 })).rejects.toThrow(
       'draft_creation called no model'
     );
+  });
+
+  it('fails when a completed run has no draft', async () => {
+    const steps = [
+      { stepId: DRAFT_STEP_ID, output: null },
+      { stepId: DRAFT_READY_STEP_ID, output: { ok: true } },
+    ];
+    await expect(
+      clientWith(ExecutionStatus.COMPLETED, steps).run({ input: gap, pollIntervalMs: 1 })
+    ).rejects.toThrow('completed without a draft_creation result');
+  });
+
+  it('reports a failed run with no draft as a failure to score', async () => {
+    const result = await clientWith(ExecutionStatus.FAILED, []).run({
+      input: gap,
+      pollIntervalMs: 1,
+    });
+    expect(result).toMatchObject({ rule: undefined, skipped: false });
   });
 });

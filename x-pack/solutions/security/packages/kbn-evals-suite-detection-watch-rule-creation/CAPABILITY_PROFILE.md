@@ -31,6 +31,8 @@ The drafting cost baseline for [security-team#21340](https://github.com/elastic/
 node scripts/evals run --suite detection-watch-rule-creation --model eis-openai-gpt-6-sol --judge eis-anthropic-claude-4-7-opus --repetitions 3
 ```
 
+The suite pins `alertzero_frontier` to the subject model for the run. A lock stops a second run of this suite on the same stack, but other AlertZero suites, such as Hunt Watch, set the same feature without it. Don't run them on the same stack at the same time.
+
 The baseline below is the second run of the day. It came after the eval change that adds Ignores Benign Events, tightens Gap Addressed and drops the canary's confidence.
 
 ### Quality

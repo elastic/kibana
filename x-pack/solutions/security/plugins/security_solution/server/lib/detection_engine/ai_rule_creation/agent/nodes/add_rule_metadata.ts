@@ -118,7 +118,8 @@ export const addRuleMetadataNode = ({
       ),
     ]);
 
-    let result: RuleMetadataResponse;
+    // The JSON parser accepts a bare `null`.
+    let result: RuleMetadataResponse | null;
     try {
       result = await chain.invoke({
         user_request: state.userQuery,
@@ -137,7 +138,7 @@ export const addRuleMetadataNode = ({
       return { errors: [`Failed to generate rule metadata: ${error.message}`] };
     }
 
-    if (!isValidOutput(result)) {
+    if (!result || !isValidOutput(result)) {
       return {
         rejectionReason: {
           code: 'INVALID_OUTPUT' as RejectionCode,

@@ -12,6 +12,7 @@
  */
 
 import { getInferenceEndpointId, inferenceEndpointExists, type EvalConnector } from '@kbn/evals';
+import { isEqual } from 'lodash';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID } from '@kbn/alertzero-common';
@@ -238,15 +239,17 @@ export const pinDraftModel = async ({
     );
   }
   log.info(`Pinning ${ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID} to ${inferenceId}`);
-  await writeFrontier(fetch, {
+  const pinned: InferenceFeatureSetting = {
     feature_id: ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
     endpoints: [{ id: inferenceId }],
-  });
+  };
+  await writeFrontier(fetch, pinned);
   const restore = async () => {
     const current = (await readFeatures(fetch)).find(
       ({ feature_id: id }) => id === ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID
     );
-    if (current?.endpoints[0]?.id !== inferenceId) {
+    // Any edit, such as a new reasoning effort on the same endpoint, is someone else's to keep.
+    if (!isEqual(current, pinned)) {
       log.warning(
         `${ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID} changed during the run, so it is left as is`
       );
