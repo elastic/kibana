@@ -74,12 +74,4 @@ describe('EndpointUrl', () => {
 
     expect(screen.queryByTestId('endpointUrlTypeSelector')).not.toBeInTheDocument();
   });
-
-  it('forwards panel props onto the surrounding panel', () => {
-    renderEndpointUrl({ panelProps: { 'data-test-subj': 'endpointUrlPanel' } });
-
-    expect(screen.getByTestId('endpointUrlPanel')).toContainElement(
-      screen.getByTestId('endpointUrlValue')
-    );
-  });
 });

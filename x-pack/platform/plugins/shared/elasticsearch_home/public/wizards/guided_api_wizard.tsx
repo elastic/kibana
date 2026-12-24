@@ -25,6 +25,8 @@ import { GUIDED_API_WIZARD_TITLE } from './translations';
 import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
 
+const WIZARD_ID = 'guidedApi';
+
 const GUIDED_API_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
   {
     id: 'elasticsearchHomeGuidedApiDocsSemanticText',
@@ -67,6 +69,7 @@ export const GuidedApiWizard = () => {
   const canRunExample = method === 'generate';
   const addDataStatus = hasIngested ? 'complete' : 'current';
   const searchStatus = hasIngested ? 'current' : 'incomplete';
+  const pageTelemetryPrefix = getTelemetryId(WIZARD_ID);
 
   const steps: WizardStep[] = [
     {
@@ -82,6 +85,7 @@ export const GuidedApiWizard = () => {
           isRunning={isRunning}
           hasIngested={hasIngested}
           onRun={() => runExample()}
+          telemetryPrefix={pageTelemetryPrefix}
         />
       ),
     },
@@ -91,14 +95,19 @@ export const GuidedApiWizard = () => {
       }),
       status: canRunExample ? searchStatus : undefined,
       children: (
-        <SearchStep method={method} hasIngested={hasIngested} elasticsearchUrl={elasticsearchUrl} />
+        <SearchStep
+          method={method}
+          hasIngested={hasIngested}
+          elasticsearchUrl={elasticsearchUrl}
+          telemetryPrefix={pageTelemetryPrefix}
+        />
       ),
     },
   ];
 
   return (
     <WizardPage
-      wizardId="guidedApi"
+      wizardId={WIZARD_ID}
       title={GUIDED_API_WIZARD_TITLE}
       intro={
         <>
@@ -111,7 +120,7 @@ export const GuidedApiWizard = () => {
             </p>
           </EuiText>
           <EuiSpacer size="l" />
-          <InstallClient />
+          <InstallClient telemetryPrefix={pageTelemetryPrefix} />
         </>
       }
       steps={steps}
@@ -128,7 +137,7 @@ export const GuidedApiWizard = () => {
                   ?.navigate({ page: 'index_details', indexName: SEMANTIC_INDEX_NAME })
               }
               data-test-subj="elasticsearchHomeGuidedApiViewIndexButton"
-              data-telemetry-id={getTelemetryId('guidedApi-viewIndex')}
+              data-telemetry-id={`${pageTelemetryPrefix}-viewIndex`}
             >
               {i18n.translate('xpack.elasticsearchHome.guidedApiWizard.viewIndexButtonLabel', {
                 defaultMessage: 'View index',

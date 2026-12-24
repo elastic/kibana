@@ -18,9 +18,13 @@ import {
   EuiText,
   EuiToolTip,
 } from '@elastic/eui';
-import type { EuiPanelProps } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { flexItemStyle, typeSelectorStyle, urlStyle } from './endpoint_url_styles';
+import {
+  controlSizePanelStyle,
+  flexItemStyle,
+  typeSelectorStyle,
+  urlStyle,
+} from './endpoint_url_styles';
 
 export interface EndpointUrlProps {
   url: string | null;
@@ -33,11 +37,8 @@ export interface EndpointUrlProps {
   typeSelector?: ReactNode;
   /** Helper text below the panel. Omit it for the compact form. */
   description?: ReactNode;
-  /**
-   * Forwarded to the surrounding panel so a host can restyle it.
-   * Defaults to `paddingSize="xs"` and `hasBorder`. The panel stays a div.
-   */
-  panelProps?: Omit<Extract<EuiPanelProps, { element?: 'div' }>, 'children'>;
+  /** `m` matches the height and corner radius of a default-size button. Defaults to `s`. */
+  size?: 's' | 'm';
 }
 
 export const EndpointUrl = ({
@@ -48,15 +49,21 @@ export const EndpointUrl = ({
   copyTestSubj,
   typeSelector,
   description,
-  panelProps,
+  size = 's',
 }: EndpointUrlProps) => {
   if (isLoading) {
     return <EuiLoadingSpinner size="m" data-test-subj="endpointUrlLoading" />;
   }
 
+  const isControlSize = size === 'm';
+
   return (
     <EuiFlexGroup direction="column" gutterSize="s">
-      <EuiPanel paddingSize="xs" hasBorder {...panelProps}>
+      <EuiPanel
+        paddingSize={isControlSize ? 's' : 'xs'}
+        hasBorder
+        css={isControlSize ? controlSizePanelStyle : undefined}
+      >
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
           {typeSelector && (
             <EuiFlexItem

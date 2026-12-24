@@ -39,22 +39,22 @@ import { PromptModal } from './prompt_modal';
 
 const PROMPT_AGENT_ICONS = [
   {
+    key: 'anthropic',
     icon: anthropicIcon,
-    testSubj: 'elasticsearchHomeHeaderAnthropicIcon',
     title: i18n.translate('xpack.elasticsearchHome.integratedHome.header.anthropicIconAriaLabel', {
       defaultMessage: 'Anthropic Claude logo',
     }),
   },
   {
+    key: 'cursor',
     icon: cursorIcon,
-    testSubj: 'elasticsearchHomeHeaderCursorIcon',
     title: i18n.translate('xpack.elasticsearchHome.integratedHome.header.cursorIconAriaLabel', {
       defaultMessage: 'Cursor logo',
     }),
   },
   {
+    key: 'openai',
     icon: openaiIcon,
-    testSubj: 'elasticsearchHomeHeaderOpenAIIcon',
     title: i18n.translate('xpack.elasticsearchHome.integratedHome.header.openAIIconAriaLabel', {
       defaultMessage: 'OpenAI logo',
     }),
@@ -79,11 +79,7 @@ export const IntegratedHomeHeader = () => {
 
   return (
     <div css={headerContainer}>
-      <div
-        aria-hidden
-        css={headerDotField(theme)}
-        data-test-subj="elasticsearchHomeHeaderBackground"
-      />
+      <div aria-hidden css={headerDotField(theme)} />
       <EuiPanel
         paddingSize="none"
         data-test-subj="elasticsearchHomeHeader"
@@ -128,7 +124,7 @@ export const IntegratedHomeHeader = () => {
                     iconType="sparkles"
                     onClick={() => setIsPromptModalOpen(true)}
                     data-test-subj="elasticsearchHomeHeaderPromptAgentButton"
-                    data-telemetry-id={getTelemetryId('header-promptAgent')}
+                    data-telemetry-id={getTelemetryId('promptAgent')}
                   >
                     {i18n.translate('xpack.elasticsearchHome.integratedHome.header.promptAgent', {
                       defaultMessage: 'Prompt your agent',
@@ -144,7 +140,7 @@ export const IntegratedHomeHeader = () => {
                         href={docLinks.links.agentBuilder.mcpServer}
                         target="_blank"
                         data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
-                        data-telemetry-id={getTelemetryId('header-installMcp')}
+                        data-telemetry-id={getTelemetryId('installMcp')}
                       >
                         {i18n.translate(
                           'xpack.elasticsearchHome.integratedHome.header.installMcp',
@@ -154,12 +150,11 @@ export const IntegratedHomeHeader = () => {
                     </EuiFlexItem>
                     <EuiFlexItem grow={false}>
                       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                        {PROMPT_AGENT_ICONS.map(({ icon, testSubj, title }) => (
-                          <EuiFlexItem grow={false} key={testSubj}>
+                        {PROMPT_AGENT_ICONS.map(({ key, icon, title }) => (
+                          <EuiFlexItem grow={false} key={key}>
                             <span
                               role="img"
                               aria-label={title}
-                              data-test-subj={testSubj}
                               css={brandIcon(icon, 'textSubdued')}
                             />
                           </EuiFlexItem>
@@ -180,7 +175,6 @@ export const IntegratedHomeHeader = () => {
                 width={390}
                 height={271}
                 css={agentIllustration}
-                data-test-subj="elasticsearchHomeAgentIllustration"
               />
             </picture>
           </EuiFlexItem>

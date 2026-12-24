@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiCard, EuiFlexGroup, EuiFlexItem, EuiIllustration } from '@elastic/eui';
+import { EuiCard, EuiFlexGroup, EuiFlexItem, EuiIllustration, useEuiTheme } from '@elastic/eui';
 import { openSourceAi, coding, insightsFiles } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { HOME_PATHS } from '../../common/constants';
@@ -24,6 +24,7 @@ export const OnboardingWizardCards = () => {
   const { cloud } = useHomeServices();
   const getAppHref = useHomeAppHref();
   const getTelemetryId = useTelemetryId();
+  const { euiTheme } = useEuiTheme();
 
   const wizardCards = [
     {
@@ -70,7 +71,7 @@ export const OnboardingWizardCards = () => {
             paddingSize="l"
             hasBorder
             href={getAppHref(path)}
-            icon={<EuiIllustration type={image} alt="" css={{ maxWidth: 64, height: 'auto' }} />}
+            icon={<EuiIllustration type={image} alt="" css={{ maxWidth: euiTheme.size.xxxxl }} />}
             data-test-subj={`elasticsearchHomeWizardCard-${key}`}
             data-telemetry-id={getTelemetryId(`wizardCard-${key}`)}
           />

@@ -8,6 +8,10 @@
 import { css } from '@emotion/react';
 import { euiTextTruncate, type UseEuiTheme } from '@elastic/eui';
 
+export const controlSizePanelStyle = ({ euiTheme }: UseEuiTheme) => css`
+  border-radius: ${euiTheme.border.radius.control};
+`;
+
 export const urlStyle = ({ euiTheme }: UseEuiTheme) => css`
   ${euiTextTruncate()}
   color: ${euiTheme.colors.textParagraph};

@@ -34,6 +34,23 @@ export const IntegratedHomePage = () => {
   const { docsLink, solutionNav } = useHomeConfig();
   const getTelemetryId = useTelemetryId();
 
+  const documentationLinks = [
+    {
+      telemetryId: 'apiDocumentationLink',
+      testSubj: 'elasticsearchHomeApiDocumentationLink',
+      href: docLinks.links.apiReference,
+      label: i18n.translate('xpack.elasticsearchHome.integratedHome.apiDocumentationLink', {
+        defaultMessage: 'API documentation',
+      }),
+    },
+    {
+      telemetryId: 'documentationLink',
+      testSubj: 'elasticsearchHomeDocumentationLink',
+      href: docsLink.href,
+      label: docsLink.label,
+    },
+  ];
+
   return (
     <KibanaPageTemplate
       restrictWidth
@@ -67,32 +84,20 @@ export const IntegratedHomePage = () => {
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGroup gutterSize="l" responsive={false} wrap>
-              <EuiFlexItem grow={false}>
-                <EuiLink
-                  href={docLinks.links.apiReference}
-                  target="_blank"
-                  external
-                  color="subdued"
-                  data-test-subj="elasticsearchHomeApiDocumentationLink"
-                  data-telemetry-id={getTelemetryId('apiDocumentationLink')}
-                >
-                  {i18n.translate('xpack.elasticsearchHome.integratedHome.apiDocumentationLink', {
-                    defaultMessage: 'API documentation',
-                  })}
-                </EuiLink>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiLink
-                  href={docsLink.href}
-                  target="_blank"
-                  external
-                  color="subdued"
-                  data-test-subj="elasticsearchHomeDocumentationLink"
-                  data-telemetry-id={getTelemetryId('documentationLink')}
-                >
-                  {docsLink.label}
-                </EuiLink>
-              </EuiFlexItem>
+              {documentationLinks.map(({ telemetryId, testSubj, href, label }) => (
+                <EuiFlexItem grow={false} key={telemetryId}>
+                  <EuiLink
+                    href={href}
+                    target="_blank"
+                    external
+                    color="subdued"
+                    data-test-subj={testSubj}
+                    data-telemetry-id={getTelemetryId(telemetryId)}
+                  >
+                    {label}
+                  </EuiLink>
+                </EuiFlexItem>
+              ))}
             </EuiFlexGroup>
           </EuiFlexItem>
         </EuiFlexGroup>

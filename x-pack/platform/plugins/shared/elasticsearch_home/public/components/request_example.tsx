@@ -22,7 +22,6 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useCodeLanguage } from '../code_language_context';
-import { useTelemetryId } from '../context';
 import { LANGUAGES } from '../code_examples/languages';
 import type { Language } from '../code_examples/languages';
 
@@ -45,7 +44,6 @@ export const RequestExample = ({
   testSubjPrefix,
   telemetryPrefix,
 }: RequestExampleProps): JSX.Element => {
-  const getTelemetryId = useTelemetryId();
   const { language, setLanguage } = useCodeLanguage();
   const [isLanguagePopoverOpen, setIsLanguagePopoverOpen] = useState(false);
 
@@ -62,7 +60,7 @@ export const RequestExample = ({
         setIsLanguagePopoverOpen(false);
       }}
       data-test-subj={`${testSubjPrefix}LanguageOption-${id}`}
-      data-telemetry-id={getTelemetryId(`${telemetryPrefix}-selectLanguage-${id}`)}
+      data-telemetry-id={`${telemetryPrefix}-selectLanguage-${id}`}
     >
       {label}
     </EuiContextMenuItem>
@@ -106,7 +104,7 @@ export const RequestExample = ({
                         iconSide="right"
                         onClick={() => setIsLanguagePopoverOpen(!isLanguagePopoverOpen)}
                         data-test-subj={`${testSubjPrefix}LanguagePicker`}
-                        data-telemetry-id={getTelemetryId(`${telemetryPrefix}-openLanguagePicker`)}
+                        data-telemetry-id={`${telemetryPrefix}-openLanguagePicker`}
                       >
                         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                           <EuiFlexItem grow={false}>
@@ -138,7 +136,7 @@ export const RequestExample = ({
                       iconType="copy"
                       onClick={copy}
                       data-test-subj={`${testSubjPrefix}CopyButton`}
-                      data-telemetry-id={getTelemetryId(`${telemetryPrefix}-copyRequest`)}
+                      data-telemetry-id={`${telemetryPrefix}-copyRequest`}
                     >
                       {i18n.translate('xpack.elasticsearchHome.requestExample.copyButtonLabel', {
                         defaultMessage: 'Copy',
