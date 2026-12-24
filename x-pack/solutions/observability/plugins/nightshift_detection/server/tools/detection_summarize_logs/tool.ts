@@ -10,11 +10,14 @@ import { ToolType } from '@kbn/agent-builder-common';
 import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import type { BuiltinToolDefinition, ToolAvailabilityConfig } from '@kbn/agent-builder-server';
 import { GROUNDING_BOUNDS } from '../../lib/grounding/grounding_limits';
-import { fitGroundingResult } from '../../lib/grounding/fit_grounding_result';
+import {
+  fitGroundingResult,
+  fitOutcomeSeriesToBudget,
+} from '../../lib/grounding/fit_grounding_result';
 import { resolveScope } from '../../lib/grounding/scope/resolve_scope';
 import { groundingScopeSchema } from '../../lib/grounding/scope/scope_schema';
 import { summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
-import type { LogSummary, GroundingOutcome } from '../../lib/grounding/types';
+import type { SummaryOutcome } from '../../lib/grounding/types';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
@@ -36,13 +39,15 @@ export const summarizeLogsInputSchema = lazySchema(() =>
 
 export type SummarizeLogsInput = z.infer<typeof summarizeLogsInputSchema>;
 
-export type SummarizeLogsToolResult = GroundingOutcome<LogSummary>;
+export type SummarizeLogsToolResult = SummaryOutcome;
 
 const toResult = (data: SummarizeLogsToolResult) => {
-  const fitted = fitGroundingResult(data);
+  const fitted = fitGroundingResult(fitOutcomeSeriesToBudget(data));
+  // A failed lines read that still holds the series is data the agent reads, not only a message.
+  const holdsSeries = 'series' in fitted || 'series_error' in fitted;
   return {
     results: [
-      fitted.status === 'error'
+      fitted.status === 'error' && !holdsSeries
         ? createErrorResult({ message: fitted.reason })
         : createOtherResult(fitted),
     ],

@@ -136,6 +136,12 @@ export interface CaseEvidence {
   ki_id?: string;
   query: string;
   /**
+   * E1 of a signal whose evidence is lines: the same query's matches per bucket from before the
+   * signal's window, read with the lines. `split_at` is the window's start, so the buckets before
+   * it are the level before the change.
+   */
+  series?: { query: string; split_at: string };
+  /**
    * Another case of the batch planned this query first, so reading it there is reading it here.
    * Set when the batch is planned; one case alone never has it.
    */

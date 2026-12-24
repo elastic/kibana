@@ -65,6 +65,14 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   its reason in the attachment's `unmapped` and the server log, and the rest of the batch is
   triaged; the message fails only when no detection maps. The triager and the reply never show
   `unmapped`, so a missing answer may be a skipped detection: sending it alone returns the reason.
+- The detection keeps no count, so E1 also plans the query's matches per minute from the hour
+  before the change point through the bucket, with the bucket's start as its split. Summarizing E1
+  reads that series too, and its digest's `before` and `after` give the lowest, highest and median
+  matches per minute before the split and from it on. A rise is `after.highest` above
+  `before.highest`; the digest's `peak` can sit in either part. The series comes back even when the
+  bucket has no lines (a drop to zero) or the lines read failed. A query that cannot be counted, or
+  whose series is too long to store, plans no series, the signal still maps, and the server log
+  names it at debug level.
 - Knowledge indicators and the dependency map are read as the space's detection service account,
   as the engine reads them. Building a case runs no evidence query: the data tools read evidence as
   the caller, so the triager never sees rows the caller can't read.
@@ -72,7 +80,7 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   the same batch (see below), and a case with no candidates is a `new_event` case.
 - An evidence item whose query an earlier item of the batch already has carries `same_as`. When
   the triager reads that original, it skips the repeat and cites the original's refs under the
-  repeat's evidence id.
+  repeat's evidence id. An item planned with a series repeats only an item with the same series.
 
 ```json
 POST /api/agent_builder/converse
@@ -93,7 +101,7 @@ The three tools are read-only and read the conversation's cases. The topology to
 `detection_id` of the case and puts it in its result, and an evidence scope names it, because
 evidence ids (`E1`) repeat across cases:
 
-- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item, its digest. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
+- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item or an item planned with a series, its digest. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
 - `platform.nightshift.detection_sample_logs`: up to 20 rows of the named columns, newest or oldest first, each with a ref the triager cites in `row_refs`. Omit `fields` to preview up to 10 populated fields per row after the indicator's projection. The preview favors fields that vary across rows and reports `fields_omitted` when it leaves out populated fields. Use explicit names to focus a follow-up.
 - `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case. Cases in a batch can reuse a lookup for the same name and source.
 

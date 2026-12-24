@@ -22,7 +22,7 @@ import {
 import { getInvalidCaseOriginMessage } from '../../lib/error_messages';
 import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
-import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
+import type { CaseEvidence, JudgeCase } from '../../lib/judge_case/judge_case_types';
 
 /** One case, with its planned evidence queries, and the answer schema fit under it. */
 const MAX_CASE_CONTENT_LENGTH = 120_000;
@@ -43,6 +43,12 @@ const judgeCaseShape = lazySchema(() =>
         z.looseObject({
           id: z.string().max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length),
           query: z.string().max(MAX_CASE_CONTENT_LENGTH).optional(),
+          series: z
+            .object({
+              query: z.string().max(MAX_CASE_CONTENT_LENGTH),
+              split_at: z.iso.datetime(),
+            })
+            .optional(),
         })
       )
       .max(TRIAGER_ANSWER_LIMITS.max_verdicts),
@@ -50,7 +56,7 @@ const judgeCaseShape = lazySchema(() =>
 );
 
 type AttachedJudgeCase = Omit<JudgeCase, 'evidence'> & {
-  evidence: Array<{ id: string; query?: string }>;
+  evidence: Array<{ id: string; query?: string; series?: CaseEvidence['series'] }>;
 };
 
 const detectionCaseDataSchema = lazySchema(() =>

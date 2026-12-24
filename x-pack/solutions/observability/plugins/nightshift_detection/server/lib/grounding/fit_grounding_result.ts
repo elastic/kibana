@@ -7,7 +7,14 @@
 
 import { cutText } from '../../utils/string_utils';
 import { GROUNDING_BOUNDS } from './grounding_limits';
-import type { GroundingOutcome, LogSummary, SampledRow, SampledRows } from './types';
+import type {
+  GroundingOutcome,
+  LogSummary,
+  SampledRow,
+  SampledRows,
+  SeriesBucket,
+  SummaryOutcome,
+} from './types';
 
 const ELLIPSIS = '…';
 const { min_cell_chars: minCellChars, min_patterns_before_trimming_columns: minPatterns } =
@@ -74,6 +81,30 @@ export const fitSampleToBudget = ({ rows, truncated, ...metadata }: SampledRows)
     rows: cutRows.slice(0, kept),
     truncated: truncated || kept < rows.length,
     ...metadata,
+  };
+};
+
+/**
+ * Cuts the series of a summary outcome that has no summary to cut (an empty window, a failed
+ * read): buckets go oldest first until the result fits, and the digest always stays. Without it,
+ * a long series would turn the outcome into a bare budget error, which loses the digest.
+ */
+export const fitOutcomeSeriesToBudget = (outcome: SummaryOutcome): SummaryOutcome => {
+  if (!('series' in outcome) || outcome.series === undefined) return outcome;
+  const { series } = outcome;
+  const fitsWith = (buckets: SeriesBucket[]): boolean =>
+    sizeOf({ ...outcome, series: { ...series, buckets } }) <= GROUNDING_BOUNDS.max_result_chars;
+  let buckets = series.buckets;
+  while (buckets.length > 0 && !fitsWith(buckets)) {
+    buckets = buckets.slice(0, -1);
+  }
+  return {
+    ...outcome,
+    series: {
+      ...series,
+      buckets,
+      buckets_omitted: series.buckets_omitted + series.buckets.length - buckets.length,
+    },
   };
 };
 

@@ -201,22 +201,26 @@ const getLinkedCandidates = ({
   });
 };
 
-/** Mark repeated queries across the batch; evidence ids and citations remain case-local. */
+/**
+ * Mark repeated queries across the batch; evidence ids and citations remain case-local. An item
+ * planned with a series repeats only an item with the same series, so its series is still read; an
+ * item without one may repeat an item with one, whose read holds the same lines.
+ */
 const markSharedEvidence = (cases: DetectionCaseData[]): DetectionCaseData[] => {
-  const firstByQuery = new Map<string, EvidenceLocation>();
+  const firstByKey = new Map<string, EvidenceLocation>();
   return cases.map((detectionCase) => ({
     ...detectionCase,
     case: {
       ...detectionCase.case,
       evidence: detectionCase.case.evidence.map((item) => {
-        const first = firstByQuery.get(item.query);
+        const key = item.series ? `${item.query}\n${item.series.query}` : item.query;
+        const first = firstByKey.get(key);
         if (first) {
           return { ...item, same_as: first };
         }
-        firstByQuery.set(item.query, {
-          detection_id: detectionCase.detection_id,
-          evidence_id: item.id,
-        });
+        const location = { detection_id: detectionCase.detection_id, evidence_id: item.id };
+        firstByKey.set(key, location);
+        if (!firstByKey.has(item.query)) firstByKey.set(item.query, location);
         return item;
       }),
     },
@@ -362,13 +366,18 @@ export class DetectionCaseBuilder {
       knowledge.listQueries({ sourceIds }),
       knowledge.listFeatures({ sourceIds, types: ['entity'] }),
     ]);
-    const { signals, unmapped } = detectionsToSignals({
+    const { signals, unmapped, seriesOmitted } = detectionsToSignals({
       detections,
       knowledgeIndicators,
       features,
       spaceId,
       cpsEnabled: this.cps?.getCpsEnabled() ?? false,
     });
+    if (seriesOmitted.length > 0) {
+      this.logger.debug(
+        `Detections mapped without a count series, so their cases show no level before the change: ${seriesOmitted.join(', ')}`
+      );
+    }
     const skipped = unmapped.map(({ detection_id: detectionId, reason, note }): UnmappedCase => ({
       detection_id: detectionId,
       reason: (note ?? reason ?? 'unmapped').slice(0, UNMAPPED_REASON_MAX_LENGTH),

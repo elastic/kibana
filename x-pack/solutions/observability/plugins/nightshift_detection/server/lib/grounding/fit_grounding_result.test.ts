@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { fitGroundingResult, fitSampleToBudget, fitSummaryToBudget } from './fit_grounding_result';
+import {
+  fitGroundingResult,
+  fitOutcomeSeriesToBudget,
+  fitSampleToBudget,
+  fitSummaryToBudget,
+} from './fit_grounding_result';
 import { GROUNDING_BOUNDS } from './grounding_limits';
 import type { LogSummary } from './types';
 
@@ -124,6 +129,36 @@ describe('fitSummaryToBudget', () => {
     expect(fitted.series?.buckets[0]).toEqual(buckets[0]);
     expect(fitted.series?.buckets_omitted).toBe(200 - (fitted.series?.buckets.length ?? 0));
     expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(3_000);
+  });
+
+  it('keeps the digest and the newest buckets of a series whose read has no summary to cut', () => {
+    const buckets = Array.from({ length: 200 }, (_, index) => ({
+      period: `2026-12-01T10:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
+      matches: index,
+    }));
+    const digest = {
+      buckets: 200,
+      total: 19_900,
+      peak: { period: '2026-12-01T10:00:00.000Z', matches: 199 },
+    };
+
+    const fitted = fitGroundingResult(
+      fitOutcomeSeriesToBudget({
+        status: 'empty',
+        series: { digest, buckets, buckets_omitted: 0 },
+      })
+    );
+
+    expect(fitted).toMatchObject({ status: 'empty', series: { digest } });
+    expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(3_000);
+    // 200 buckets cannot fit 3,000 characters, so some were cut, newest first kept.
+    expect(fitted).toMatchObject({
+      series: {
+        buckets: expect.arrayContaining([buckets[0]]),
+        buckets_omitted: expect.any(Number),
+      },
+    });
+    expect(JSON.stringify(fitted)).not.toContain(JSON.stringify(buckets[199]));
   });
 
   it('keeps fallback examples but drops context rather than clipping identifiers to fit', () => {

@@ -113,6 +113,22 @@ describe('resolveScope, evidence scope', () => {
     });
   });
 
+  it('reads the lines of an item planned with its series, and its series for the digest', async () => {
+    const { resolve } = setup();
+    const withSeries = caseData();
+    withSeries.case.evidence[0] = {
+      ...withSeries.case.evidence[0],
+      series: { query: SERIES_QUERY, split_at: '2026-12-01T10:25:00.000Z' },
+    };
+
+    expect(await resolve({ type: 'evidence', evidence_id: 'E1' }, [withSeries])).toMatchObject({
+      kind: 'lines',
+      population: `FROM logs-* | WHERE MATCH_PHRASE(message, "boom") | ${TIME_RANGE}`,
+      seriesQuery: SERIES_QUERY,
+      seriesSplitAt: '2026-12-01T10:25:00.000Z',
+    });
+  });
+
   it.each([
     ['an item the case does not have', { type: 'evidence', evidence_id: 'E9' }, 'unknown_evidence'],
     [

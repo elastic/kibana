@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { MAD_SCALE } from '../../../utils/stats_utils';
+import { MAD_SCALE, medianOf as median } from '../../../utils/stats_utils';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import type { KnownFailureChange, KnownFailureMeasurement } from './known_failure_row';
 import type { StoredSeries } from './stored_series';
@@ -143,11 +143,4 @@ function measureChange({
     before_minutes: before.length,
     after_median: median(after),
   };
-}
-
-/** The middle count, or the mean of the two middle ones, as Elasticsearch's `MEDIAN` gives it. */
-export function median(counts: number[]): number {
-  const sorted = [...counts].sort((left, right) => left - right);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }

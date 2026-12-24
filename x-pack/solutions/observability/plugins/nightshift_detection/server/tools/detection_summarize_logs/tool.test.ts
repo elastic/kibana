@@ -10,6 +10,7 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
+import type { SummaryOutcome } from '../../lib/grounding/types';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import { createEsqlClient, tableOf } from '../../test_utils/esql_client';
 import { attachmentsOf, readableBatchData } from '../../test_utils/triager_case';
@@ -86,6 +87,24 @@ describe('detection_summarize_logs', () => {
         logger,
       })
     );
+  });
+
+  it('returns a failed read that still holds the series as data, not a bare message', async () => {
+    const failed: SummaryOutcome = {
+      status: 'error',
+      reason: 'shards failed',
+      series: {
+        digest: { buckets: 1, total: 3, peak: { period: FROM, matches: 3 } },
+        buckets: [{ period: FROM, matches: 3 }],
+        buckets_omitted: 0,
+      },
+    };
+    summarizeLogsMock.mockResolvedValue(failed);
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
+
+    expect(result).toMatchObject({ type: ToolResultType.other, data: failed });
   });
 
   it('returns a failed read as an error result', async () => {
