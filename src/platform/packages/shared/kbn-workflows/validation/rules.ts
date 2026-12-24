@@ -27,11 +27,11 @@ export interface WorkflowValidationRules {
     values: { reason: string };
   };
   /**
-   * The document parses but violates the workflow schema. The editor also emits it from
-   * `schema-refinement-validation`, for the refinements JSON Schema can't express.
+   * The document parses but violates the workflow schema. `schema-refinement-validation`
+   * emits it for the refinements JSON Schema can't express.
    */
   schemaViolation: {
-    owner: 'yaml';
+    owner: 'yaml' | 'schema-refinement-validation';
     defaultSeverity: 'error';
     values: { reason: string };
   };

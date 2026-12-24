@@ -168,6 +168,17 @@ describe('validateSchemaRefinements', () => {
     );
   });
 
+  it('returns no results when a refinement throws', () => {
+    const throwingSchema = z.object({ name: z.string() }).refine(() => {
+      throw new Error('refine failed');
+    });
+    const yaml = 'name: refinements';
+    const lineCounter = new LineCounter();
+    parseDocument(yaml, { lineCounter });
+
+    expect(validateSchemaRefinements(yaml, lineCounter, throwingSchema)).toEqual([]);
+  });
+
   it('marks refinements in nested steps', () => {
     const yaml = workflowYaml([
       '  - name: check',

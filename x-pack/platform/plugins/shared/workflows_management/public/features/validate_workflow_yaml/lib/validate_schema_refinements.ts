@@ -56,7 +56,13 @@ export const validateSchemaRefinements = (
   lineCounter: LineCounter,
   workflowZodSchema: z.ZodType
 ): YamlValidationResult[] => {
-  const parseResult = parseWorkflowYaml(yamlString, workflowZodSchema);
+  let parseResult: ReturnType<typeof parseWorkflowYaml>;
+  try {
+    parseResult = parseWorkflowYaml(yamlString, workflowZodSchema);
+  } catch {
+    // Zod doesn't catch a throwing plugin refine, and letting it through clears every validator's markers.
+    return [];
+  }
   if (parseResult.success || !(parseResult.error instanceof InvalidYamlSchemaError)) {
     return [];
   }
