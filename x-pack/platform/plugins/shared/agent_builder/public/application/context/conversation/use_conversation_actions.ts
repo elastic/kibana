@@ -66,6 +66,16 @@ export const createConversationActions = ({
   const refreshParentThreads = () => {
     invalidateParentThreads(queryClient, queryClient.getQueryData<Conversation>(queryKey));
   };
+  // A thread reads its parent's attachments and the server reads them fresh on every run, so the
+  // cached parent is read again with the thread. Started first so it is in flight when the thread
+  // lands.
+  const refreshParentConversation = () => {
+    const conversation = queryClient.getQueryData<Conversation>(queryKey);
+    const parentId = isThread(conversation) ? conversation?.parent_conversation?.id : undefined;
+    if (parentId) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId(parentId) });
+    }
+  };
 
   return {
     invalidateConversation: () => {
@@ -84,7 +94,10 @@ export const createConversationActions = ({
 
     // A request already in flight was sent before the execution was persisted and would be
     // returned by `fetchQuery` as-is; cancel it so the response reflects the completed execution.
-    refetchConversation: () => queryClient.cancelQueries({ queryKey }).then(fetchConversation),
+    refetchConversation: () => {
+      refreshParentConversation();
+      return queryClient.cancelQueries({ queryKey }).then(fetchConversation);
+    },
 
     deleteConversation: async (id: string) => {
       await conversationsService.delete({ conversationId: id });

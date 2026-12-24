@@ -8,17 +8,10 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/server';
-import { extractReferences, parseSearchSourceJSON } from '@kbn/data-plugin/common';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
-import { SavedSearchType } from '@kbn/saved-search-plugin/common';
-import { SAVED_SEARCH_SAVED_OBJECT_REF_NAME } from './constants';
-import { isSearchEmbeddableByValueState, isSearchEmbeddableLegacyPanelState } from './type_guards';
-import { toStoredSearchEmbeddable } from './transform_utils';
-import type {
-  SearchEmbeddablePanelApiState,
-  SearchEmbeddableState,
-  StoredSearchEmbeddableState,
-} from './types';
+import { isSearchEmbeddableLegacyPanelState } from './type_guards';
+import { fromStoredSearchEmbeddable, toStoredSearchEmbeddable } from './transform_utils';
+import type { SearchEmbeddablePanelApiState, StoredSearchEmbeddableState } from './types';
 
 export function getTransformIn(transformDrilldownsIn: DrilldownTransforms['transformIn']) {
   return function transformIn(apiState: SearchEmbeddablePanelApiState): {
@@ -26,64 +19,11 @@ export function getTransformIn(transformDrilldownsIn: DrilldownTransforms['trans
     references: SavedObjectReference[];
   } {
     const { state, references } = transformDrilldownsIn(apiState);
-    return isSearchEmbeddableLegacyPanelState(state)
-      ? legacyTransformIn(state, references)
-      : toStoredSearchEmbeddable(state, references);
-  };
-}
+    // Old Canvas workpads can still send a legacy panel, which is saved in the new format too
+    const declarativeState = isSearchEmbeddableLegacyPanelState(state)
+      ? fromStoredSearchEmbeddable(state, references)
+      : state;
 
-function legacyTransformIn(
-  storedState: SearchEmbeddableState,
-  drilldownReferences: SavedObjectReference[] = []
-): { state: StoredSearchEmbeddableState; references: SavedObjectReference[] } {
-  if (!isSearchEmbeddableByValueState(storedState)) {
-    const { savedObjectId, ...rest } = storedState;
-    return {
-      state: rest,
-      references: [
-        {
-          name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
-          type: SavedSearchType,
-          id: savedObjectId,
-        },
-        ...drilldownReferences,
-      ],
-    };
-  }
-
-  // by value
-  const tabReferences: SavedObjectReference[] = [];
-  const tabs = storedState.attributes.tabs.map((tab) => {
-    try {
-      const searchSourceValues = parseSearchSourceJSON(
-        tab.attributes.kibanaSavedObjectMeta.searchSourceJSON
-      );
-      const [searchSourceFields, searchSourceReferences] = extractReferences(searchSourceValues);
-      tabReferences.push(...searchSourceReferences);
-      return {
-        ...tab,
-        attributes: {
-          ...tab.attributes,
-          kibanaSavedObjectMeta: {
-            ...tab.attributes.kibanaSavedObjectMeta,
-            searchSourceJSON: JSON.stringify(searchSourceFields),
-          },
-        },
-      };
-    } catch (e) {
-      return tab;
-    }
-  });
-
-  const { references = [], ...otherAttrs } = storedState.attributes;
-  return {
-    state: {
-      ...storedState,
-      attributes: {
-        ...otherAttrs,
-        tabs,
-      },
-    },
-    references: [...references, ...tabReferences, ...drilldownReferences],
+    return toStoredSearchEmbeddable(declarativeState, references);
   };
 }

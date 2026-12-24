@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { EuiFlexGroup, EuiText, useEuiTheme } from '@elastic/eui';
+import { getPeriodFadeInCss, useGridColumnsTransitionCss } from './animations';
 import { getTicksStyles } from './styles';
 import type {
   LifecycleTimelineEndLabel,
@@ -20,6 +21,8 @@ export interface LifecycleTimelineTicksProps {
   /** Shown at the end of the last tick's column. Leave it out for no label and no line at the end. */
   endLabel?: LifecycleTimelineEndLabel;
   testSubjPrefix?: string;
+  /** Set it to false for changes that should snap instead of animating the widths. */
+  animateGridChanges?: boolean;
 }
 
 /** Boundary labels under the track. Hidden from screen readers: the bars carry their age range. */
@@ -28,15 +31,22 @@ export const LifecycleTimelineTicks = ({
   grid,
   endLabel,
   testSubjPrefix = 'lifecycleTimeline',
+  animateGridChanges = true,
 }: LifecycleTimelineTicksProps) => {
   const { euiTheme } = useEuiTheme();
   const styles = getTicksStyles(euiTheme, grid);
+  const gridTransitionCss = useGridColumnsTransitionCss(
+    euiTheme,
+    grid.gridTemplateColumns,
+    animateGridChanges
+  );
+  const fadeInCss = getPeriodFadeInCss(euiTheme);
   const lastIndex = ticks.length - 1;
 
   return (
-    <div css={styles.ticks} aria-hidden={true}>
+    <div css={[styles.ticks, gridTransitionCss]} aria-hidden={true}>
       {ticks.map(({ id, label, gridColumn, isInvalid, 'data-test-subj': tickTestSubj }, index) => (
-        <div key={id} css={{ gridColumn }}>
+        <div key={id} css={[{ gridColumn }, fadeInCss]}>
           <div
             css={[
               styles.tickLine,
@@ -45,21 +55,23 @@ export const LifecycleTimelineTicks = ({
             ]}
           />
           <EuiFlexGroup
-            justifyContent="spaceBetween"
+            justifyContent={label === '' ? 'flexEnd' : 'spaceBetween'}
             gutterSize="none"
             responsive={false}
             css={styles.tickLabels}
           >
-            <EuiText
-              size="xs"
-              color={isInvalid ? 'danger' : 'subdued'}
-              css={styles.startLabel}
-              data-test-subj={
-                tickTestSubj ?? `${testSubjPrefix}-tick-${id}${isInvalid ? '-invalid' : ''}`
-              }
-            >
-              {label}
-            </EuiText>
+            {label !== '' && (
+              <EuiText
+                size="xs"
+                color={isInvalid ? 'danger' : 'subdued'}
+                css={styles.startLabel}
+                data-test-subj={
+                  tickTestSubj ?? `${testSubjPrefix}-tick-${id}${isInvalid ? '-invalid' : ''}`
+                }
+              >
+                {label}
+              </EuiText>
+            )}
             {index === lastIndex && endLabel !== undefined && (
               <EuiText
                 size="xs"
