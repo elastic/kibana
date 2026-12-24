@@ -30,12 +30,10 @@ import {
   buildJoinedPageSteps,
   buildStatsByEntityClause,
   getAlertsIndex,
-  getEntityAlias,
-  SET_UNMAPPED_NULLIFY,
-  toList,
   type EntityAggregation,
   fetchInChunks,
 } from './esql';
+import { getEntityAlias, SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import {
   buildRollUpOverAliasesSteps,
   getMergedRowsByEntity,

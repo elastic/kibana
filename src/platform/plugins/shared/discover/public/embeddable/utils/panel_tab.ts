@@ -27,8 +27,7 @@ import {
   type StateComparators,
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
-import { fromStoredTableSettings } from '../../../common/embeddable/transform_utils';
-import type { EsqlTab } from '../../../common/embeddable/types';
+import { fromStoredTableSettings } from '../../../common/embeddable/tab_mapping';
 import {
   getInlineDataView,
   restoreInlineDataViewId,
@@ -83,7 +82,7 @@ const pickEsqlTabFields = (tab: EsqlTab) =>
 /** Reads a session tab returned by the HTTP API as a linked panel shows it. */
 export const fromSessionApiTab = (
   sessionTab: DiscoverSessionInternalData['tabs'][number]
-): SearchEmbeddableSessionTab => {
+): SearchEmbeddableSessionTab & { tab: DiscoverSessionApiEmbeddableTab } => {
   const { id, label } = sessionTab;
 
   if (isDiscoverSessionEsqlTab(sessionTab)) {

@@ -21,7 +21,7 @@ export const DREAMING_CURSOR_SOURCES = ['memories', 'transcripts'] as const;
 export type DreamingCursorSource = (typeof DREAMING_CURSOR_SOURCES)[number];
 
 const MAX_CURSOR_FROM_LENGTH = 64;
-// The most each reader takes back as its tie-breaker: a transcript cursor is a JSON pair of session and event ids.
+// The most each reader takes back as its tie-breaker: a transcript cursor is a JSON array of session id, seq and event id.
 const MAX_CURSOR_AFTER_LENGTH: Record<DreamingCursorSource, number> = {
   memories: MAX_SESSION_MEMORIES_CURSOR_LENGTH,
   transcripts: MAX_SESSION_TRANSCRIPTS_CURSOR_LENGTH,
