@@ -42,6 +42,7 @@ import { buildIngestRequest, toScoreModel } from './utils/build_ingest_request';
 import { buildModelFromConnector } from './utils/build_model_from_connector';
 import { getConnectorReasoningEffort, isInferenceEndpointDefinition } from './utils/eval_connector';
 import { withConnectorReasoningEffort } from './utils/with_connector_reasoning_effort';
+import { assertRunReasoningEffortApplies } from './utils/reasoning_effort';
 import type {
   DefaultEvaluators,
   EvaluationDataset,
@@ -136,6 +137,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           'The `connectorParam` option must be set per-project in the Playwright config.'
         );
       }
+      assertRunReasoningEffortApplies(connectorParam);
       await createConnectorFixture({ predefinedConnector: connectorParam, fetch, log, use });
     },
     {
