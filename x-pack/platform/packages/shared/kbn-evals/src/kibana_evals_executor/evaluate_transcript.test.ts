@@ -112,7 +112,10 @@ describe('evaluateTranscript', () => {
       'checkout',
     ]);
     expect(result.score).toBe(0.5);
-    expect(result.metadata).toMatchObject({ scope: { scope: 'turn', combine: 'mean' } });
+    expect(result.metadata).toMatchObject({
+      completed: true,
+      scope: { scope: 'turn', combine: 'mean' },
+    });
     expect(turnResults).toEqual([
       {
         conversationId: 'session-1',
@@ -155,6 +158,33 @@ describe('evaluateTranscript', () => {
     expect(result.score).toBe(0.25);
     expect(result.metadata).toMatchObject({ scope: { combine: 'min', turn_ids: ['q1', 'q2'] } });
     expect(turnResults?.map(({ turnId }) => turnId)).toEqual(['q1', 'q2']);
+  });
+
+  it('reports chosen turns that do not exist as an error instead of failing the run', async () => {
+    const { name, result, calls } = await run(
+      withScope(
+        createEvaluator(() => 1),
+        'turn',
+        { turns: ['q1', 'nope'] }
+      )
+    );
+
+    expect(name).toBe('groundedness (turns nope q1)');
+    expect(result).toEqual({
+      score: null,
+      label: 'error',
+      explanation: 'Turns not found in the transcript: nope',
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects a scope whose score name is too long when the suite sets it', () => {
+    expect(() =>
+      withScope(
+        createEvaluator(() => 1, { name: 'x'.repeat(250) }),
+        'turn'
+      )
+    ).toThrow('over the 256 the scores stream accepts');
   });
 
   it('sums trace metrics over every turn and keeps the name', async () => {
@@ -257,6 +287,7 @@ describe('evaluateTranscript', () => {
     });
 
     expect(result.score).toBe(7);
+    expect(result.metadata).toMatchObject({ completed: false });
   });
 });
 

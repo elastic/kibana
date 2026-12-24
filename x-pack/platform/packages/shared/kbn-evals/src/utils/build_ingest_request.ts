@@ -7,7 +7,7 @@
 
 import type { Model as InferenceModel } from '@kbn/inference-common';
 import type { IngestScoresRequestBodyInput } from '@kbn/evals-common';
-import { isTranscript } from '@kbn/evals-runner';
+import { isTranscript, limitTranscriptSize } from '@kbn/evals-runner';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import type { BuildkiteCiMetadata } from './ci_metadata';
 import type { GitMetadata } from './git_metadata';
@@ -154,13 +154,16 @@ function buildTranscriptPayload(event: TaskCompleteEvent): IngestTranscript | un
   if (!isTranscript(taskRun.output)) {
     return undefined;
   }
+  // Shortened here as well as on the server, which rejects a body over its limit before it can
+  // shorten anything. One that still doesn't fit is sent as it is, so the rejection is reported.
+  const limited = limitTranscriptSize(taskRun.output);
   return {
     example: toExampleRef(event),
     task: {
       repetition_index: taskRun.repetition,
       ...(taskRun.traceId != null && { trace_id: taskRun.traceId }),
     },
-    transcript: taskRun.output,
+    transcript: limited.status === 'ok' ? limited.transcript : taskRun.output,
   };
 }
 

@@ -539,6 +539,33 @@ describe('buildIngestRequest', () => {
       ).toEqual([]);
     });
 
+    it('shortens a transcript that is too large to send', () => {
+      const [conversation] = transcript.conversations;
+      const [firstTurn] = conversation.turns;
+      const largeTranscript = {
+        conversations: [
+          {
+            ...conversation,
+            turns: [
+              { ...firstTurn, steps: [{ type: 'tool_call', result: 'x'.repeat(6 * 1024 * 1024) }] },
+            ],
+          },
+        ],
+      };
+      const event = createEvent();
+
+      const [request] = buildIngestRequest({
+        ...baseArgs,
+        source: {
+          kind: 'task',
+          event: { ...event, taskRun: { ...event.taskRun, output: largeTranscript } },
+        },
+      });
+
+      expect(request.transcripts?.[0].transcript.truncated).toBe(true);
+      expect(JSON.stringify(request).length).toBeLessThan(1024 * 1024);
+    });
+
     it('exports transcripts and turn scores of finished experiments', () => {
       const experiment: DatasetRunResult = {
         id: 'exp-1',

@@ -7,9 +7,9 @@
 
 import type {
   MultiTurnExampleInput,
-  MultiTurnSeedingData,
-  MultiTurnSeedingTurn,
   RunKey,
+  SeedingData,
+  SeedingTurn,
   Transcript,
   TranscriptConversation,
   TranscriptFailure,
@@ -37,14 +37,14 @@ interface HookContext {
 
 export interface ConversationHooks {
   /** Before the first conversation, for example to load `seeding_data.history_ref`. */
-  beforeExample?: (context: HookContext & { seedingData?: MultiTurnSeedingData }) => unknown;
+  beforeExample?: (context: HookContext & { seedingData?: SeedingData }) => unknown;
   beforeConversation?: (context: HookContext & { conversationId: string }) => unknown;
   /** Before each turn, with the turn's entry in `seeding_data.turns` when it has one. */
   beforeTurn?: (
     context: HookContext & {
       conversationId: string;
       turnId: string;
-      seeding?: MultiTurnSeedingTurn;
+      seeding?: SeedingTurn;
     }
   ) => unknown;
   /** After the example, whether or not it failed. Always runs. */
@@ -57,7 +57,11 @@ export interface ConversationTaskOptions {
   userPolicy?: UserPolicy;
   hooks?: ConversationHooks;
   prompts?: PromptPolicy;
-  /** Most turns sent across every conversation of an example. Defaults to 50. */
+  /**
+   * Most turns sent across every conversation of an example. Reaching it before the
+   * conversations end is recorded as a failure, since the last turn sent isn't the final one.
+   * Defaults to 50, or to the number of scripted turns when there are more.
+   */
   maxTurns?: number;
   /** Most automatic confirmations within one turn. Defaults to 3. */
   maxPromptContinuations?: number;
@@ -100,6 +104,32 @@ const runPhase = async <T>(
   }
 };
 
+/**
+ * Adds the steps of an approved prompt's continuation. The target reports a tool call again once
+ * the approval completes it, so it replaces the pending one instead of being listed twice.
+ */
+const mergeSteps = (
+  steps: ConversationTurnResult['steps'],
+  continued: ConversationTurnResult['steps']
+): ConversationTurnResult['steps'] => {
+  const merged = [...steps];
+  for (const step of continued) {
+    const { type, tool_call_id: toolCallId } = step;
+    const index =
+      type === 'tool_call' && toolCallId !== undefined
+        ? merged.findIndex(
+            (earlier) => earlier.type === type && earlier.tool_call_id === toolCallId
+          )
+        : -1;
+    if (index === -1) {
+      merged.push(step);
+    } else {
+      merged[index] = step;
+    }
+  }
+  return merged;
+};
+
 const addUsage = (
   total: ConversationTurnUsage | undefined,
   usage: ConversationTurnUsage | undefined
@@ -130,7 +160,7 @@ export const createConversationTask = ({
   userPolicy = scripted(),
   hooks = {},
   prompts: promptPolicy = {},
-  maxTurns = DEFAULT_MAX_TURNS,
+  maxTurns: requestedMaxTurns,
   maxPromptContinuations = DEFAULT_MAX_PROMPT_CONTINUATIONS,
   turnTimeoutMs = DEFAULT_TURN_TIMEOUT_MS,
   exampleTimeoutMs = DEFAULT_EXAMPLE_TIMEOUT_MS,
@@ -204,7 +234,7 @@ export const createConversationTask = ({
           let result = await send(
             pendingPrompts.length > 0 ? answer(pendingPrompts, turn.message) : undefined
           );
-          const steps = [...result.steps];
+          let { steps } = result;
           const traceIds = [...result.traceIds];
           let usage = result.usage;
 
@@ -221,7 +251,7 @@ export const createConversationTask = ({
               `[conversation] Approving ${result.prompts.length} prompt(s) in turn ${turn.id}`
             );
             result = await send(answer(result.prompts, undefined));
-            steps.push(...result.steps);
+            steps = mergeSteps(steps, result.steps);
             traceIds.push(...result.traceIds);
             usage = addUsage(usage, result.usage);
           }
@@ -272,6 +302,11 @@ export const createConversationTask = ({
       const exampleConversations = await runPhase('setup', {}, () =>
         getExampleConversations(input)
       );
+      const scriptedTurnCount = exampleConversations.reduce(
+        (total, { turns }) => total + turns.length,
+        0
+      );
+      const maxTurns = requestedMaxTurns ?? Math.max(DEFAULT_MAX_TURNS, scriptedTurnCount);
       const { seeding_data: seedingData } = input;
       await runPhase('setup', {}, () => hooks.beforeExample?.({ ...hookContext, seedingData }));
 
@@ -295,7 +330,7 @@ export const createConversationTask = ({
         );
         let pendingPrompts: AgentPrompt[] = [];
 
-        while (turnCount < maxTurns) {
+        while (true) {
           if (Date.now() >= deadline) {
             throw new ConversationFailure('agent_call', 'The example passed its deadline', {
               conversationId,
@@ -317,6 +352,13 @@ export const createConversationTask = ({
             return turn;
           });
           if (!nextTurn) break;
+          if (turnCount >= maxTurns) {
+            throw new ConversationFailure(
+              'next_message',
+              `The example reached its limit of ${maxTurns} turns before its conversations ended`,
+              { conversationId, turnId: nextTurn.id }
+            );
+          }
           usedTurnIds.add(nextTurn.id);
 
           await runPhase('setup', { conversationId, turnId: nextTurn.id }, () =>

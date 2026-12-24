@@ -14,7 +14,7 @@ export const MAX_TRANSCRIPT_BYTES = 1024 * 1024;
 const STEP_VALUE_LIMITS = [4096, 512] as const;
 const MESSAGE_LIMIT = 8192;
 
-const measure = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+const measure = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
 const shorten = (value: string, limit: number): string =>
   value.length <= limit

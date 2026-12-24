@@ -96,7 +96,7 @@ const resolveTraceIds = (
   };
 };
 
-export function createTraceBasedEvaluator({
+function createSingleOutputEvaluator({
   traceEsClient,
   log,
   config,
@@ -343,5 +343,56 @@ export function createTraceBasedEvaluator({
     },
     kind: 'CODE',
     name,
+  };
+}
+
+/**
+ * Creates an evaluator that scores a metric read from the task's trace.
+ *
+ * For multi-turn examples it is graded per turn and summed. A turn resumed after a prompt spans
+ * several traces, so the executor sets `output.sumTraces` and the metric is read from each trace
+ * and added up. Single-turn tasks that report `traceIds` don't set it: they keep reading their
+ * main trace, except for metrics that query every trace themselves (`requiresEveryTrace`).
+ */
+export function createTraceBasedEvaluator(params: {
+  traceEsClient: EsClient;
+  log: ToolingLog;
+  config: TraceBasedEvaluatorConfig;
+}): Evaluator {
+  const evaluator = createSingleOutputEvaluator(params);
+  return {
+    ...evaluator,
+    defaultScope: 'summed',
+    evaluate: async (evaluatorParams) => {
+      const { sumTraces, traceIds } = (evaluatorParams.output ?? {}) as {
+        sumTraces?: unknown;
+        traceIds?: unknown;
+      };
+      if (
+        sumTraces !== true ||
+        params.config.requiresEveryTrace ||
+        !Array.isArray(traceIds) ||
+        traceIds.length <= 1
+      ) {
+        return evaluator.evaluate(evaluatorParams);
+      }
+
+      const results = await Promise.all(
+        traceIds.map((traceId) => evaluator.evaluate({ ...evaluatorParams, output: { traceId } }))
+      );
+      // A partial sum would read as a cheaper or faster turn, so one bad trace decides the result.
+      const incomplete = results.find(
+        ({ score, metadata }) => typeof score !== 'number' || metadata?.incomplete === true
+      );
+      if (incomplete) {
+        return { ...incomplete, score: null };
+      }
+      return {
+        score: results.reduce((total, { score }) => total + (score ?? 0), 0),
+        metadata: {
+          traces: results.map(({ score }, index) => ({ trace_id: traceIds[index], score })),
+        },
+      };
+    },
   };
 }

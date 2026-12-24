@@ -13,6 +13,7 @@ import {
   mapWithConcurrency,
   resolveExpected,
   resolveScopeConfig,
+  ranToCompletion,
   selectTurns,
   type ResolvedScopeConfig,
 } from '@kbn/evals-runner';
@@ -43,6 +44,7 @@ export const toTurnOutput = (turn: TranscriptTurn): Record<string, unknown> => (
   messages: toMessages([turn]),
   traceId: turn.trace_ids.at(-1),
   traceIds: turn.trace_ids,
+  sumTraces: true,
 });
 
 /** What an evaluator sees as the task output for the whole conversation. */
@@ -54,6 +56,7 @@ export const toConversationOutput = (transcript: Transcript): Record<string, unk
     messages: toMessages(turns),
     traceId: traceIds.at(-1),
     traceIds,
+    sumTraces: true,
   };
 };
 
@@ -93,7 +96,8 @@ const COMBINE_LABELS = { sum: 'Sum', mean: 'Average', min: 'Lowest' } as const;
 
 const combineResults = (
   turnResults: TurnEvaluationResult[],
-  config: ResolvedScopeConfig
+  config: ResolvedScopeConfig,
+  completed: boolean
 ): EvaluationResult => {
   const method = config.scope === 'summed' ? 'sum' : config.combine;
   const scores = turnResults.map(({ result }) => result.score);
@@ -104,6 +108,7 @@ const combineResults = (
     ...(score === null ? { label: scored > 0 ? 'incomplete' : 'unavailable' } : {}),
     explanation: `${COMBINE_LABELS[method]} of ${scored} of ${turnResults.length} turn scores`,
     metadata: {
+      completed,
       scope: {
         scope: config.scope,
         combine: method,
@@ -145,7 +150,21 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
     config,
   });
   const metadata = (example.metadata ?? {}) as TExample['metadata'];
-  const turns = selectTurns(transcript, config);
+  // Chosen turns that don't exist are a mistake in the suite, reported on the score they affect.
+  let turns: TranscriptTurn[];
+  try {
+    turns = selectTurns(transcript, config);
+  } catch (error) {
+    return {
+      name,
+      config,
+      result: {
+        score: null,
+        label: 'error',
+        explanation: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
 
   const evaluateTurn = (turn: TranscriptTurn, scope: EvaluatorScope) =>
     runEvaluate({
@@ -197,5 +216,10 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
     { concurrency: TURN_CONCURRENCY }
   );
 
-  return { name, config, result: combineResults(turnResults, config), turnResults };
+  return {
+    name,
+    config,
+    result: combineResults(turnResults, config, ranToCompletion(transcript)),
+    turnResults,
+  };
 };

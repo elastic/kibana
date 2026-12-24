@@ -354,7 +354,11 @@ describe('createTraceBasedEvaluator', () => {
 
       const result = await evaluator.evaluate({
         input: {},
-        output: { traceId: SECOND_TRACE_ID, traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID] },
+        output: {
+          traceId: SECOND_TRACE_ID,
+          traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID],
+          sumTraces: true,
+        },
         expected: {},
         metadata: {},
       });
@@ -370,6 +374,58 @@ describe('createTraceBasedEvaluator', () => {
       });
     });
 
+    it('reads only the main trace of a single-turn task that reports several', async () => {
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: mockConfig,
+      });
+      (mockEsClient.esql.query as jest.Mock).mockImplementation(async ({ query }) => ({
+        columns: [{ name: 'result', type: 'number' }],
+        values: [[query.includes(VALID_TRACE_ID) ? 30 : 12]],
+      }));
+
+      const result = await evaluator.evaluate({
+        input: {},
+        output: { traceId: SECOND_TRACE_ID, traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID] },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result.score).toBe(12);
+      expect(mockEsClient.esql.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves summing to metrics that query every trace themselves', async () => {
+      const buildQuery = jest.fn((_traceId: string, traceIds: readonly string[]) =>
+        traceIds.join(',')
+      );
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: { ...mockConfig, buildQuery, requiresEveryTrace: true },
+      });
+      (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
+        columns: [{ name: 'result', type: 'number' }],
+        values: [[42]],
+      });
+
+      const result = await evaluator.evaluate({
+        input: {},
+        output: {
+          traceId: SECOND_TRACE_ID,
+          traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID],
+          sumTraces: true,
+        },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result.score).toBe(42);
+      expect(buildQuery).toHaveBeenCalledTimes(1);
+      expect(buildQuery).toHaveBeenCalledWith(SECOND_TRACE_ID, [VALID_TRACE_ID, SECOND_TRACE_ID]);
+    });
+
     it('returns the first unscored trace instead of a partial sum', async () => {
       const evaluator = createTraceBasedEvaluator({
         traceEsClient: mockEsClient,
@@ -383,7 +439,7 @@ describe('createTraceBasedEvaluator', () => {
 
       const result = await evaluator.evaluate({
         input: {},
-        output: { traceIds: [VALID_TRACE_ID, 'not-a-trace'] },
+        output: { traceIds: [VALID_TRACE_ID, 'not-a-trace'], sumTraces: true },
         expected: {},
         metadata: {},
       });

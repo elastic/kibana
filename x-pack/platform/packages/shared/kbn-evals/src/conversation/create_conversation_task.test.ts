@@ -330,6 +330,25 @@ describe('createConversationTask', () => {
       });
     });
 
+    it('replaces a tool call completed by an approval instead of listing it twice', async () => {
+      const call = { type: 'tool_call', tool_call_id: 'c1' };
+      const { target } = createTarget(({ promptResponses }) =>
+        promptResponses
+          ? { reply: 'Done.', steps: [{ ...call, results: ['ok'] }, { type: 'reasoning' }] }
+          : { prompts: [{ id: 'p1', type: 'confirmation' }], steps: [{ ...call, results: [] }] }
+      );
+
+      const transcript = await createConversationTask({ target })(
+        { input: { turns: [{ id: 't1', message: 'Create a rule.' }] } },
+        CONTEXT
+      );
+
+      expect(transcript.conversations[0].turns[0].steps).toEqual([
+        { ...call, results: ['ok'] },
+        { type: 'reasoning' },
+      ]);
+    });
+
     it('leaves confirmations for the next message when automatic approval is off', async () => {
       const { target, requests } = createTarget(({ turnId }) =>
         turnId === 't1' ? { prompts: [{ id: 'p1', type: 'confirmation' }] } : { reply: 'done' }
@@ -387,7 +406,7 @@ describe('createConversationTask', () => {
       expect(transcript.failure).toMatchObject({ phase: 'agent_call' });
     });
 
-    it('stops after the maximum number of turns', async () => {
+    it('records reaching the maximum number of turns early as a failure', async () => {
       const { target } = createTarget();
 
       const transcript = await createConversationTask({ target, maxTurns: 2 })(
@@ -396,6 +415,33 @@ describe('createConversationTask', () => {
       );
 
       expect(turnIds(transcript)).toEqual(['s1-t1', 's1-t2']);
+      expect(transcript.failure).toEqual({
+        phase: 'next_message',
+        message: 'The example reached its limit of 2 turns before its conversations ended',
+        conversation_id: 'question',
+        turn_id: 'q1',
+      });
+    });
+
+    it('completes when the conversations end exactly at the maximum', async () => {
+      const { target } = createTarget();
+
+      const transcript = await createConversationTask({ target, maxTurns: 3 })(
+        sessionsThenQuestion,
+        CONTEXT
+      );
+
+      expect(turnIds(transcript)).toHaveLength(3);
+      expect(transcript.failure).toBeUndefined();
+    });
+
+    it('runs every scripted turn of an example longer than the default maximum', async () => {
+      const { target } = createTarget();
+      const turns = Array.from({ length: 60 }, (_, index) => ({ id: `t${index}`, message: 'hi' }));
+
+      const transcript = await createConversationTask({ target })({ input: { turns } }, CONTEXT);
+
+      expect(turnIds(transcript)).toHaveLength(60);
       expect(transcript.failure).toBeUndefined();
     });
   });
