@@ -122,6 +122,7 @@ const setup = ({
   const run = (event: SourceChangeEvent, overrides: Partial<Omit<SyncParams, 'event'>> = {}) =>
     syncScheduledDiscovery({
       event,
+      isDiscoveryEnabled: true,
       workflowService,
       maintenanceService,
       getStartServices,
@@ -187,6 +188,15 @@ describe('syncScheduledDiscovery', () => {
     await run(makeEvent('deleted'));
 
     expect(maintenanceService.clearScheduledDiscoveryRestore).not.toHaveBeenCalled();
+  });
+
+  it('leaves scheduled discovery off for the first source when Discovery is off', async () => {
+    const { run, uiSettingsClient, workflowService } = setup({ previousEnabled: false });
+
+    await run(makeEvent('created'), { isDiscoveryEnabled: false });
+
+    expect(uiSettingsClient.set).not.toHaveBeenCalled();
+    expect(workflowService.ensureWorkflow).not.toHaveBeenCalled();
   });
 
   it('enables discovery for the first source using stored cadence and the registered defaults', async () => {

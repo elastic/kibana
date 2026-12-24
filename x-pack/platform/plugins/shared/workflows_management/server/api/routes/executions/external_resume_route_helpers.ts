@@ -35,7 +35,7 @@ export const EXTERNAL_RESUME_POST_ROUTE_OPTIONS = {
   xsrfRequired: false,
 } as const;
 
-const EXTERNAL_RESUME_UNEXPECTED_ERROR_MESSAGE = i18n.translate(
+export const EXTERNAL_RESUME_UNEXPECTED_ERROR_MESSAGE = i18n.translate(
   'workflows.externalResume.unexpectedError',
   {
     defaultMessage:
@@ -56,29 +56,46 @@ export const EXTERNAL_RESUME_HTML_HEADERS = {
   'cache-control': 'no-store',
   // Core replaces this header with its default. The page templates also set a referrer meta tag.
   'referrer-policy': 'no-referrer',
-  // Belt-and-suspenders: block script execution if schema-derived markup is ever mishandled.
-  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
+  // The pages are static text: block scripts and forms.
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'",
 } as const;
 
-export function htmlOk(response: KibanaResponseFactory, body: string) {
+function htmlOk(response: KibanaResponseFactory, body: string) {
   return response.ok({
     body,
     headers: EXTERNAL_RESUME_HTML_HEADERS,
   });
 }
 
+interface ExternalResumeErrorOptions {
+  /**
+   * The status of a hidden reason, the same as a wrong token. The default is 401. A route of the
+   * page app uses 404: Kibana answers a 401 there with a login redirect.
+   */
+  missStatusCode?: number;
+}
+
+/** The status and message the visitor sees. A hidden reason gets the same status as a wrong token. */
+export function getExternalResumeErrorResponse(
+  error: ExternalResumeError,
+  logger?: Logger,
+  { missStatusCode = 401 }: ExternalResumeErrorOptions = {}
+): { statusCode: number; message: string } {
+  logger?.debug(() => `External resume failed: ${error.message}`);
+  return error.expose
+    ? { statusCode: error.statusCode, message: error.message }
+    : { statusCode: missStatusCode, message: EXTERNAL_RESUME_INVALID_LINK_MESSAGE };
+}
+
 export function handleExternalResumeError(
   response: KibanaResponseFactory,
   error: unknown,
-  logger?: Logger
+  logger?: Logger,
+  options?: ExternalResumeErrorOptions
 ) {
   if (error instanceof ExternalResumeError) {
-    logger?.debug(() => `External resume failed: ${error.message}`);
-    return htmlError(
-      response,
-      error.expose ? error.statusCode : 401,
-      error.expose ? error.message : EXTERNAL_RESUME_INVALID_LINK_MESSAGE
-    );
+    const { statusCode, message } = getExternalResumeErrorResponse(error, logger, options);
+    return htmlError(response, statusCode, message);
   }
 
   logger?.debug(

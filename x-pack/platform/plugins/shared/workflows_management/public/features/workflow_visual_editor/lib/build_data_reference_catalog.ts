@@ -16,7 +16,7 @@ import {
   WorkflowExecutionContextSchema,
 } from '@kbn/workflows';
 import { unwrapSchema } from '@kbn/workflows/common/utils/zod';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { buildFieldsZodShape } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   extractNormalizedInputsFromYaml,
   normalizeFieldsToJsonSchema,
@@ -400,7 +400,7 @@ const schemaToItems = (
 const buildManualInputsSchema = (definition: WorkflowYaml): z.ZodType => {
   const inputs = extractNormalizedInputsFromYaml(definition);
   const normalized = normalizeFieldsToJsonSchema(inputs);
-  return buildFieldsZodValidator(normalized);
+  return buildFieldsZodShape(normalized);
 };
 
 /** Per-trigger event schema, merged the way validation and autocomplete merge it. */
@@ -429,7 +429,7 @@ const buildTriggerItems = (
   const eventSchema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
   const eventItems = schemaToItems(unwrapSchema(eventSchema) as z.ZodType, 'event', originLabel);
   if (!isFormTrigger(trigger)) return eventItems;
-  const formSchema = z.object({ inputs: buildFieldsZodValidator(trigger.inputs) });
+  const formSchema = z.object({ inputs: buildFieldsZodShape(trigger.inputs) });
   return [...eventItems, ...schemaToItems(formSchema, 'form', originLabel)];
 };
 

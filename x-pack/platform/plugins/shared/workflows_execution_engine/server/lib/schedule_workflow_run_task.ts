@@ -61,11 +61,13 @@ const markExecutionsFailed = async (
   );
   try {
     await workflowExecutionRepository.bulkUpdateWorkflowExecutions(
-      executions.map(({ id }) => ({
+      executions.map(({ id }, index) => ({
         id,
         status: ExecutionStatus.FAILED,
         error,
         finishedAt,
+        // The run never started, so it does not use the quota.
+        ...(existing[index]?.quotaKey && { quotaKey: null }),
       }))
     );
   } catch (updateError) {

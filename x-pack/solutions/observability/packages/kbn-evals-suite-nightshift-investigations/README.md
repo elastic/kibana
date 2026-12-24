@@ -175,6 +175,12 @@ whose ingestion request has a 5 MiB limit. Acceptance fetches the saved conversa
 checks every round against the exported trace. Each score links the agent's conversation trace;
 the placeholder has a separate evaluator trace.
 
+Efficiency scores are raw, minimized CODE scores, `null` when the run never measured them.
+`latency_seconds` sums the agent's time over every round. `time_to_report_seconds` is the
+wall-clock time from the request until the runner saw the investigation finished, so it also
+counts Task Manager queueing and the time between rounds. `traceIds` keeps every round's traces;
+`traceId` is the last of them.
+
 Reports above 512 KiB are represented in the score by their summary, conclusion and severity,
 with `report_truncated: true`; summary and conclusion are limited to 10,000 characters in that
 fallback. Full report evidence remains available through the investigation and agent trace.

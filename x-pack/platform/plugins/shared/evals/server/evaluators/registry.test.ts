@@ -62,6 +62,7 @@ describe('createEvaluatorRegistry', () => {
           'input_tokens',
           'output_tokens',
           'tool_calls',
+          'estimated_cost_usd',
         ])
       );
     });
@@ -91,6 +92,7 @@ describe('createEvaluatorRegistry', () => {
           input_tokens: 'minimize',
           output_tokens: 'minimize',
           tool_calls: 'neutral',
+          estimated_cost_usd: 'minimize',
           tone: 'maximize',
         })
       );

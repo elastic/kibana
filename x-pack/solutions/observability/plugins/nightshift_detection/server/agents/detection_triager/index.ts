@@ -12,7 +12,8 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../../common/constants';
 import { TRIAGER_FIELD_CONTRACTS } from '../../../common/detection_triager_answer';
-import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../../tools/detection_read_case_evidence/tool';
+import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../../tools/detection_sample_logs/tool';
+import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../../tools/detection_summarize_logs/tool';
 import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../../tools/lookup_service_topology/tool';
 import instructions from './instructions/detection_triager.md.text';
 
@@ -20,20 +21,13 @@ export { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, NIGHTSHIFT_DETECTION_TRIAGER_AGE
 
 export const DETECTION_TRIAGER_AGENT_NAME = 'Nightshift Detection Triager';
 export const DETECTION_TRIAGER_AGENT_DESCRIPTION =
-  'Reads one detection signal with its candidate events and evidence, checks the evidence, ' +
-  'decides whether it joins an event, sets its severity and writes the title, summary and hypothesis.';
-
-/**
- * Stored with each answer. Bump it whenever the instructions change. They adapt the grounding and
- * hypothesis steps of the Discovery agent (significant_events, source commit `ce35fdd7fb31`).
- */
-export const DETECTION_TRIAGER_INSTRUCTIONS_VERSION = '1';
-
-/** Tool calls one case may make; a call past it returns `capped`. A starting point, not measured. */
-export const DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE = 6;
+  'Reads a batch of detection signals with their candidate events and evidence, checks the evidence, ' +
+  'decides whether each joins an event or another signal of the batch, sets its severity and ' +
+  'writes the title, summary and hypothesis.';
 
 export const DETECTION_TRIAGER_TOOL_IDS = [
-  DETECTION_READ_CASE_EVIDENCE_TOOL_ID,
+  DETECTION_SUMMARIZE_LOGS_TOOL_ID,
+  DETECTION_SAMPLE_LOGS_TOOL_ID,
   LOOKUP_SERVICE_TOPOLOGY_TOOL_ID,
 ] as const;
 
@@ -47,9 +41,12 @@ export const detectionTriagerAgentType = {
     skill_ids: [],
     // The tool set is explicit and read-only: the generic platform tools only add noise.
     enable_elastic_capabilities: false,
-    // `enable_elastic_capabilities` does not cover these, so turn them off explicitly.
+    // `enable_elastic_capabilities` does not cover these, so set them explicitly. The cases arrive
+    // as an attachment, and a model sees an attachment's content only through `attachment_read`:
+    // with the attachment tools off it sees metadata and answers that no case was attached.
+    // The type is read-only, so no tool can change the cases.
     capabilities: {
-      attachment_tools: { enabled: false },
+      attachment_tools: { enabled: true },
       api_tools: { enabled: false },
       bash_tool: { enabled: false },
     },

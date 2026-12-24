@@ -13,9 +13,14 @@ import userEvent from '@testing-library/user-event';
 import axe, { type AxeResults } from 'axe-core';
 
 import { DataGrid } from './data_grid';
+import type { DataGridAppearance } from './data_grid';
 import type { DataGridCellAction, DataGridCellContext, DataGridColumn } from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 import { mockDataGridLayout } from './data_grid_layout_mock';
+import {
+  ROOM_ABOVE_ATTRIBUTE,
+  ROWS_OVER_HEADER_ATTRIBUTE,
+} from './use_data_grid_first_row_tab_room';
 
 // Like the layout mock suite, this suite uses the real virtualizer and focus libraries. EUI's Jest
 // build renders the focus trap that EuiPopover imports as a plain element, so test against its
@@ -55,12 +60,14 @@ const fieldColumn = columnHelper.accessor({
 
 interface ValueColumnOptions {
   readonly getActions?: (context: ValueContext) => readonly DataGridCellAction[];
+  readonly visibleActions?: number;
   readonly renderDetails?: (context: ValueContext) => React.ReactNode;
   readonly renderCell?: (context: ValueContext) => React.ReactNode;
 }
 
 const createColumns = ({
   getActions,
+  visibleActions,
   renderDetails,
   renderCell = ({ value }) => value,
 }: ValueColumnOptions): Array<DataGridColumn<FieldRow>> => [
@@ -72,6 +79,7 @@ const createColumns = ({
     getTextValue: ({ value }) => value,
     renderCell,
     getActions,
+    visibleActions,
     renderDetails,
   }),
 ];
@@ -109,6 +117,7 @@ const columnsWithActions = createColumns({ getActions: createValueActions });
 interface TestGridProps {
   readonly columns?: ReadonlyArray<DataGridColumn<FieldRow>>;
   readonly rows?: readonly FieldRow[];
+  readonly appearance?: DataGridAppearance;
   readonly onHostKeyDown?: (key: string) => void;
 }
 
@@ -117,11 +126,18 @@ interface TestGridProps {
 const TestGrid = ({
   columns = columnsWithActionsAndDetails,
   rows = buildRows(1000),
+  appearance,
   onHostKeyDown = () => undefined,
 }: TestGridProps) => (
   <div role="presentation" onKeyDown={({ key }) => onHostKeyDown(key)}>
     <button type="button">Outside the grid</button>
-    <DataGrid ariaLabel="Fields" columns={columns} rows={rows} getRowId={({ id }) => id} />
+    <DataGrid
+      ariaLabel="Fields"
+      columns={columns}
+      rows={rows}
+      getRowId={({ id }) => id}
+      appearance={appearance}
+    />
   </div>
 );
 
@@ -133,8 +149,15 @@ const renderGrid = (props: TestGridProps = {}) => {
 
 const getValueCell = (rowIndex: number) =>
   screen.getByRole('gridcell', { name: `value_${rowIndex}` });
-const getTrigger = (cell: HTMLElement) => cell.querySelector('[data-euiicon-type="ellipsis"]');
+const getTab = (cell: HTMLElement) => within(cell).getByRole('group', { name: 'Cell actions' });
+const queryTab = (cell: HTMLElement) => within(cell).queryByRole('group', { name: 'Cell actions' });
+const getTabActionNames = (cell: HTMLElement) =>
+  within(getTab(cell))
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label'));
 const getDetails = () => screen.getByRole('dialog', { name: 'Cell details' });
+// Holds the details' content and scrolls it. Focus starts on it, so that keys scroll it.
+const getDetailsBody = () => within(getDetails()).getByTestId('discoverDataGridCellDetailsBody');
 
 const enterCell = async (user: ReturnType<typeof userEvent.setup>, cell: HTMLElement) => {
   await user.click(cell);
@@ -146,22 +169,7 @@ const openDetailsWithKeyboard = async (
   cell: HTMLElement
 ) => {
   await enterCell(user, cell);
-  await waitFor(() => expect(getDetails()).toHaveFocus());
-};
-
-// user-event sets no related target on mouse events, so the pointer seems to leave the cell on its
-// way to the trigger. Focus keeps the trigger shown meanwhile.
-const expandToolbarWithPointer = async (
-  user: ReturnType<typeof userEvent.setup>,
-  cell: HTMLElement
-) => {
-  await user.click(cell);
-  const trigger = getTrigger(cell);
-  if (!(trigger instanceof HTMLElement)) {
-    throw new Error('Expected the cell to show its actions trigger.');
-  }
-  await user.hover(trigger);
-  return within(cell).findByRole('group', { name: 'Cell actions' });
+  await waitFor(() => expect(getDetailsBody()).toHaveFocus());
 };
 
 describe('DataGrid cell actions and details', () => {
@@ -177,9 +185,11 @@ describe('DataGrid cell actions and details', () => {
   });
 
   describe('actions', () => {
-    it('looks up actions only for the hovered cell and shows its trigger', async () => {
+    it('looks up actions only for the hovered cell, and shows its tab of every action and Expand cell until the pointer leaves', async () => {
       const getActions = jest.fn(createValueActions);
-      const { user } = renderGrid({ columns: createColumns({ getActions }) });
+      const { user } = renderGrid({
+        columns: createColumns({ getActions, renderDetails: renderValueDetails }),
+      });
       expect(getActions).not.toHaveBeenCalled();
 
       const cell = getValueCell(3);
@@ -188,26 +198,30 @@ describe('DataGrid cell actions and details', () => {
       expect(new Set(getActions.mock.calls.map(([{ rowId }]) => rowId))).toEqual(
         new Set(['row-3'])
       );
-      expect(getTrigger(cell)).not.toBeNull();
+      expect(getTab(cell)).toBeVisible();
+      expect(getTabActionNames(cell)).toEqual([
+        'Filter for value',
+        'Filter out value',
+        'Copy value',
+        'Expand cell',
+      ]);
 
       await user.unhover(cell);
 
-      expect(getTrigger(cell)).toBeNull();
+      expect(queryTab(cell)).toBeNull();
     });
 
-    it('shows the trigger on the focused cell, and Enter in a column without details expands the toolbar and focuses its first action', async () => {
+    it('shows the tab on the focused cell, and Enter in a column without details focuses its first action', async () => {
       const { user } = renderGrid({ columns: columnsWithActions });
       const cell = getValueCell(0);
 
       await user.click(cell);
       await user.unhover(cell);
-      expect(getTrigger(cell)).not.toBeNull();
+      expect(getTab(cell)).toBeVisible();
 
       await user.keyboard('{Enter}');
 
-      expect(within(cell).getByRole('group', { name: 'Cell actions' })).toBeVisible();
       expect(within(cell).getByRole('button', { name: 'Filter for value' })).toHaveFocus();
-      expect(getTrigger(cell)).toBeNull();
     });
 
     it('moves into the focusable content before the actions on Enter, and wraps Tab and Shift+Tab', async () => {
@@ -234,7 +248,7 @@ describe('DataGrid cell actions and details', () => {
       expect(within(cell).getByRole('button', { name: 'Copy value' })).toHaveFocus();
     });
 
-    it('moves into the content, then the actions and Expand cell, with F2 in a column with details, and returns to the cell with F2', async () => {
+    it('moves into the content alone with F2 in a column with details, where Tab skips the tab, and returns to the cell with F2', async () => {
       const { user } = renderGrid({
         columns: createColumns({
           getActions: createValueActions,
@@ -243,26 +257,39 @@ describe('DataGrid cell actions and details', () => {
         }),
       });
       const cell = getValueCell(0);
-      const tabOrder = ['Filter for value', 'Filter out value', 'Copy value', 'Expand cell'].map(
-        (name) => () => within(cell).getByRole('button', { name })
-      );
+      const link = within(cell).getByRole('link', { name: 'value_0' });
 
       await user.click(cell);
       await user.keyboard('{F2}');
-      expect(within(cell).getByRole('link', { name: 'value_0' })).toHaveFocus();
-      for (const getButton of tabOrder) {
-        await user.tab();
-        expect(getButton()).toHaveFocus();
-      }
+      expect(link).toHaveFocus();
+      // The details hold every action, so Tab wraps within the content, past the tab's buttons.
+      await user.tab();
+      expect(link).toHaveFocus();
+      expect(getTabActionNames(cell)).toEqual([
+        'Filter for value',
+        'Filter out value',
+        'Copy value',
+        'Expand cell',
+      ]);
 
       await user.keyboard('{F2}');
 
       expect(cell).toHaveFocus();
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
     });
 
-    it('returns to the cell on Escape and collapses the toolbar back to the trigger', async () => {
+    it('keeps focus on a cell without focusable content on F2 in a column with details', async () => {
+      const { user } = renderGrid();
+      const cell = getValueCell(0);
+
+      await user.click(cell);
+      await user.keyboard('{F2}');
+
+      expect(cell).toHaveFocus();
+      expect(getTab(cell)).toBeVisible();
+    });
+
+    it('returns to the cell on Escape, which keeps showing its tab', async () => {
       const { user } = renderGrid({ columns: columnsWithActions });
       const cell = getValueCell(0);
       await enterCell(user, cell);
@@ -270,8 +297,7 @@ describe('DataGrid cell actions and details', () => {
       await user.keyboard('{Escape}');
 
       expect(cell).toHaveFocus();
-      expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
-      expect(getTrigger(cell)).not.toBeNull();
+      expect(getTab(cell)).toBeVisible();
     });
 
     it('runs an action on Enter and keeps focus on it', async () => {
@@ -334,73 +360,130 @@ describe('DataGrid cell actions and details', () => {
       expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
     });
 
-    it('expands the toolbar while the pointer rests on the trigger', async () => {
+    it('runs an action on a click, keeps the tab, and returns focus to the cell', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(1);
-      // user-event sets no related target on mouse events, so moving from the cell to its trigger
-      // looks like leaving the cell. Focus keeps the trigger shown meanwhile.
+      // user-event sets no related target on mouse events, so the pointer seems to leave the cell on
+      // its way to the tab. Focus keeps the tab shown meanwhile.
       await user.click(cell);
-      const trigger = getTrigger(cell);
-      if (!(trigger instanceof HTMLElement)) {
-        throw new Error('Expected the cell to show its actions trigger.');
-      }
 
-      await user.hover(trigger);
-
-      const toolbar = await within(cell).findByRole('group', { name: 'Cell actions' });
-      expect(toolbar).toBeVisible();
-      expect(
-        within(toolbar)
-          .getAllByRole('button')
-          .map((button) => button.getAttribute('aria-label'))
-      ).toEqual(['Filter for value', 'Filter out value', 'Copy value', 'Expand cell']);
-
-      // The toolbar replaced the trigger under the pointer, which then leaves the toolbar.
-      await user.hover(toolbar);
-      await user.unhover(toolbar);
-
-      expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
-      expect(getTrigger(cell)).not.toBeNull();
-    });
-
-    it('collapses the toolbar after a click runs an action, and returns focus to the cell', async () => {
-      const { user } = renderGrid();
-      const cell = getValueCell(1);
-      await user.click(cell);
-      const trigger = getTrigger(cell);
-      if (!(trigger instanceof HTMLElement)) {
-        throw new Error('Expected the cell to show its actions trigger.');
-      }
-      await user.hover(trigger);
-      const toolbar = await within(cell).findByRole('group', { name: 'Cell actions' });
-
-      await user.click(within(toolbar).getByRole('button', { name: 'Filter out value' }));
+      await user.click(within(getTab(cell)).getByRole('button', { name: 'Filter out value' }));
 
       expect(executedActions).toEqual(['filter-out row-1']);
       await waitFor(() => expect(cell).toHaveFocus());
-      expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
-      expect(getTrigger(cell)).not.toBeNull();
+      expect(getTab(cell)).toBeVisible();
     });
 
-    it('names the active cell from its content only, with the trigger shown and with the toolbar expanded by hover', async () => {
+    it('names the active cell from its content only, with its tab shown', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);
 
       await user.click(cell);
 
-      expect(getTrigger(cell)).not.toBeNull();
+      expect(getTab(cell)).toBeVisible();
       expect(cell).toHaveFocus();
       expect(cell).toHaveAccessibleName('value_0');
+    });
 
-      const trigger = getTrigger(cell);
-      if (!(trigger instanceof HTMLElement)) {
-        throw new Error('Expected the cell to show its actions trigger.');
-      }
-      await user.hover(trigger);
-      expect(await within(cell).findByRole('group', { name: 'Cell actions' })).toBeVisible();
+    it('keeps the tab while the details are open and after they close, without showing it again', async () => {
+      const { user } = renderGrid();
+      const cell = getValueCell(0);
+      await user.click(cell);
+      const tab = getTab(cell);
 
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(getDetailsBody()).toHaveFocus());
+      expect(getTab(cell)).toBe(tab);
+
+      await user.keyboard('{Escape}');
       expect(cell).toHaveFocus();
-      expect(cell).toHaveAccessibleName('value_0');
+      expect(getTab(cell)).toBe(tab);
+    });
+
+    it('lends a grid without a visible header room above its first row while it shows all its rows, where that row shows its tab', () => {
+      const { rerender } = renderGrid({ appearance: { header: 'hidden' }, rows: buildRows(3) });
+      const grid = screen.getByRole('grid');
+      expect(grid).toHaveAttribute(ROOM_ABOVE_ATTRIBUTE);
+      expect(grid).toHaveStyleRule('padding-block-start', '21px', {
+        target: `[${ROOM_ABOVE_ATTRIBUTE}]`,
+      });
+      // The tab shows over the border of a container that draws it over its content.
+      expect(grid).toHaveStyleRule('z-index', '1', { target: `[${ROOM_ABOVE_ATTRIBUTE}]` });
+
+      // The grid now scrolls its rows, which would show in the room, so it takes the room back.
+      rerender(<TestGrid appearance={{ header: 'hidden' }} rows={buildRows(30)} />);
+      expect(grid).not.toHaveAttribute(ROOM_ABOVE_ATTRIBUTE);
+
+      // A visible header gives the first row's tab room of its own.
+      rerender(<TestGrid rows={buildRows(3)} />);
+      expect(grid).not.toHaveAttribute(ROOM_ABOVE_ATTRIBUTE);
+    });
+
+    it('raises the rows over the header while the grid is scrolled to the very top, where the first row shows its tab', async () => {
+      renderGrid();
+      const grid = screen.getByRole('grid');
+      expect(grid).toHaveAttribute(ROWS_OVER_HEADER_ATTRIBUTE);
+
+      // user-event cannot scroll.
+      act(() => {
+        grid.scrollTop = ROW_HEIGHT;
+        fireEvent.scroll(grid);
+      });
+      expect(grid).not.toHaveAttribute(ROWS_OVER_HEADER_ATTRIBUTE);
+
+      act(() => {
+        grid.scrollTop = 0;
+        fireEvent.scroll(grid);
+      });
+      // The rows rise again once the scroll ends.
+      await waitFor(() => expect(grid).toHaveAttribute(ROWS_OVER_HEADER_ATTRIBUTE));
+    });
+
+    it('leaves room above a cell for its tab when focus scrolls the cell into view', () => {
+      renderGrid();
+      expect(screen.getAllByRole('gridcell')[0]).toHaveStyleRule(
+        'scroll-margin-block-start',
+        '21px'
+      );
+    });
+
+    it('shows the first actions of a column that limits them in the tab, and every action in the details', async () => {
+      const { user } = renderGrid({
+        columns: createColumns({
+          getActions: createValueActions,
+          visibleActions: 2,
+          renderDetails: renderValueDetails,
+        }),
+      });
+      const cell = getValueCell(0);
+
+      await openDetailsWithKeyboard(user, cell);
+
+      expect(getTabActionNames(cell)).toEqual([
+        'Filter for value',
+        'Filter out value',
+        'Expand cell',
+      ]);
+      expect(
+        within(getDetails())
+          .getAllByRole('button')
+          .map((button) => button.textContent || button.getAttribute('aria-label'))
+      ).toEqual(['Close cell details', 'Filter for value', 'Filter out value', 'Copy value']);
+    });
+
+    it('shows every action in the tab of a column without details, whatever its limit', async () => {
+      const { user } = renderGrid({
+        columns: createColumns({ getActions: createValueActions, visibleActions: 1 }),
+      });
+      const cell = getValueCell(0);
+
+      await user.hover(cell);
+
+      expect(getTabActionNames(cell)).toEqual([
+        'Filter for value',
+        'Filter out value',
+        'Copy value',
+      ]);
     });
 
     it('describes how to enter a cell with actions', async () => {
@@ -421,7 +504,7 @@ describe('DataGrid cell actions and details', () => {
       expect(cell).toHaveAccessibleDescription(EXPAND_HINT);
     });
 
-    it('shows neither a trigger nor the Enter description when a cell has no actions and its column no details', async () => {
+    it('shows neither a tab nor the Enter description when a cell has no actions and its column no details', async () => {
       const getActions = jest.fn(() => []);
       const { user } = renderGrid({ columns: createColumns({ getActions }) });
       const cell = getValueCell(0);
@@ -430,7 +513,7 @@ describe('DataGrid cell actions and details', () => {
       await user.keyboard('{Enter}');
 
       expect(getActions).toHaveBeenCalled();
-      expect(getTrigger(cell)).toBeNull();
+      expect(queryTab(cell)).toBeNull();
       expect(cell).toHaveAccessibleDescription('');
       expect(cell).toHaveFocus();
     });
@@ -439,19 +522,16 @@ describe('DataGrid cell actions and details', () => {
       const { user } = renderGrid({
         columns: createColumns({ renderDetails: renderValueDetails }),
       });
+      const cell = getValueCell(0);
 
-      const toolbar = await expandToolbarWithPointer(user, getValueCell(0));
+      await user.hover(cell);
 
-      expect(
-        within(toolbar)
-          .getAllByRole('button')
-          .map((button) => button.getAttribute('aria-label'))
-      ).toEqual(['Expand cell']);
+      expect(getTabActionNames(cell)).toEqual(['Expand cell']);
     });
   });
 
   describe('details', () => {
-    it('opens on Enter with focus on the dialog, which shows the content, Close, and every action', async () => {
+    it('opens on Enter with focus on its scrolling body, and shows the content, Close, and every action', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);
 
@@ -470,32 +550,17 @@ describe('DataGrid cell actions and details', () => {
       );
     });
 
-    it('opens from Expand cell in the toolbar', async () => {
+    it('opens from Expand cell in the tab', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(2);
-      const toolbar = await expandToolbarWithPointer(user, cell);
-
-      await user.click(within(toolbar).getByRole('button', { name: 'Expand cell' }));
-
-      await waitFor(() => expect(getDetails()).toHaveFocus());
-      expect(within(getDetails()).getByText('All of value_2')).toBeVisible();
-    });
-
-    it('opens from the trigger', async () => {
-      const { user } = renderGrid();
-      const cell = getValueCell(4);
-      // user-event sets no related target on mouse events, so the pointer seems to leave the cell
-      // on its way to the trigger. Focus keeps the trigger shown meanwhile.
+      // user-event sets no related target on mouse events, so the pointer seems to leave the cell on
+      // its way to the tab. Focus keeps the tab shown meanwhile.
       await user.click(cell);
-      const trigger = getTrigger(cell);
-      if (!(trigger instanceof HTMLElement)) {
-        throw new Error('Expected the cell to show its actions trigger.');
-      }
 
-      await user.click(trigger);
+      await user.click(within(getTab(cell)).getByRole('button', { name: 'Expand cell' }));
 
-      await waitFor(() => expect(getDetails()).toHaveFocus());
-      expect(within(getDetails()).getByText('All of value_4')).toBeVisible();
+      await waitFor(() => expect(getDetailsBody()).toHaveFocus());
+      expect(within(getDetails()).getByText('All of value_2')).toBeVisible();
     });
 
     it('runs an action from the details', async () => {
@@ -536,7 +601,6 @@ describe('DataGrid cell actions and details', () => {
       await user.keyboard('{Escape}');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(cell).toHaveFocus();
-      expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
       expect(hostKeys).toEqual([]);
 
       await user.keyboard('{Escape}');
@@ -554,7 +618,7 @@ describe('DataGrid cell actions and details', () => {
       expect(cell).toHaveFocus();
     });
 
-    it('closes from Expand cell in the toolbar and returns focus to the cell', async () => {
+    it('closes from Expand cell in the tab and returns focus to the cell', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);
       await openDetailsWithKeyboard(user, cell);
@@ -574,7 +638,7 @@ describe('DataGrid cell actions and details', () => {
       const navigationKeys =
         '{ArrowLeft}{ArrowRight}{ArrowUp}{ArrowDown}{Home}{End}{PageUp}{PageDown}';
 
-      // On the dialog itself, as right after opening, and on a control inside it.
+      // On the body, as right after opening, and on a control inside it.
       await user.keyboard(navigationKeys);
       await user.tab();
       await waitFor(() =>
@@ -601,7 +665,7 @@ describe('DataGrid cell actions and details', () => {
       expect(screen.getByRole('button', { name: 'Outside the grid' })).toHaveFocus();
     });
 
-    it('collapses the toolbar of its cell when a pointer down on nothing focusable closes it', async () => {
+    it('hides the tab of its cell when a pointer down on nothing focusable closes it', async () => {
       const { user } = renderGrid();
       await openDetailsWithKeyboard(user, getValueCell(0));
 
@@ -609,7 +673,7 @@ describe('DataGrid cell actions and details', () => {
 
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.body).toHaveFocus();
-      expect(within(getValueCell(0)).queryByRole('group', { name: 'Cell actions' })).toBeNull();
+      expect(queryTab(getValueCell(0))).toBeNull();
     });
 
     it('closes when another cell is clicked, which becomes the active cell', async () => {
