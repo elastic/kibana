@@ -141,8 +141,34 @@ describe('createEvaluationService', () => {
     expect(groundedness.evaluate).toHaveBeenCalledWith(
       expect.objectContaining({
         trace: expect.objectContaining({ traceId: TRACE_ID, esClient: traceReader }),
+        traceReadiness: 'complete',
         round: ROUND,
         log: logger,
+      })
+    );
+  });
+
+  it('tells evaluators when the trace was graded before it was complete', async () => {
+    awaitTraceReadyMock.mockResolvedValueOnce({
+      round: ROUND,
+      profile: 'elastic-inference',
+      readiness: 'best_effort',
+      shortfall: 'no_response_text',
+      evidence: {
+        user_query: { status: 'found' },
+        agent_response: { status: 'found' },
+        tool_calls: { status: 'not_found' },
+      },
+    });
+    const latency = buildEvaluator({ name: 'latency' });
+    const { evaluate } = setup([latency]);
+
+    await evaluate({ evaluators: [{ name: 'latency' }] });
+
+    expect(latency.evaluate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        traceReadiness: 'best_effort',
+        traceShortfall: 'no_response_text',
       })
     );
   });

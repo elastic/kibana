@@ -14,6 +14,7 @@ import { CircuitBreakerError } from './circuit_breaker_error';
 import { createEsError } from './create_es_error';
 import { EsError } from './es_error';
 import { renderSearchError } from './render_search_error';
+import { UnknownColumnError } from './unknown_column_error';
 import { UnknownIndexError } from './unknown_index_error';
 
 const services = {
@@ -160,14 +161,30 @@ describe('createEsError', () => {
     });
   });
 
+  it('returns an UnknownColumnError with the missing columns', () => {
+    const error = createEsError(
+      verificationError(
+        'Found 2 problems\nline 1:61: Unknown column [nope_a]\nline 1:78: Unknown column [nope_b]'
+      ),
+      jest.fn(),
+      services
+    );
+
+    expect(error).toBeInstanceOf(UnknownColumnError);
+    expect(error).toHaveProperty('columnNames', ['nope_a', 'nope_b']);
+  });
+
   it('returns a plain EsError for other verification problems', () => {
     const error = createEsError(
-      verificationError('Found 1 problem\nline 1:51: Unknown column [not_a_field]'),
+      verificationError(
+        'Found 1 problem\nline 1:56: argument of [ABS(Carrier)] must be [numeric], found value [Carrier] type [keyword]'
+      ),
       jest.fn(),
       services
     );
 
     expect(error).toBeInstanceOf(EsError);
     expect(error).not.toBeInstanceOf(UnknownIndexError);
+    expect(error).not.toBeInstanceOf(UnknownColumnError);
   });
 });
