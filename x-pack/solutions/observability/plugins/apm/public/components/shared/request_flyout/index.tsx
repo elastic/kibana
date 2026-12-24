@@ -92,7 +92,8 @@ export function RequestFlyout({
           size="m"
           childSession="inherit"
           historyKey={historyKey}
-          childFlyoutKey={title}
+          // Direction, not the title: a service and its queue can share a label (`orders → orders`).
+          childFlyoutKey={reversed ? 'reverse' : 'forward'}
           flyoutMenuProps={
             directionLabel
               ? {

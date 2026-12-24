@@ -13,8 +13,10 @@ import { useOptionalRequestFlyoutContext } from '../request_flyout_context';
 export function RequestFlyoutLevel({
   title,
   flyoutMenuProps,
+  childFlyoutKey,
 }: {
   title: React.ReactNode;
+  childFlyoutKey?: string;
   flyoutMenuProps?: {
     trailingActions?: Array<{
       onClick?: () => void;
@@ -29,7 +31,7 @@ export function RequestFlyoutLevel({
 
   return (
     <RequestFlyoutChildProvider render={() => null}>
-      <div data-test-subj="requestFlyoutLevel">
+      <div data-test-subj="requestFlyoutLevel" data-child-flyout-key={childFlyoutKey}>
         <span data-test-subj="requestFlyoutTitle">{title}</span>
         {directionSwitch ? (
           <button

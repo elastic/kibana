@@ -161,4 +161,35 @@ describe('RequestFlyout', () => {
     expect(screen.getByTestId('requestFlyoutNoMetricsMessage')).toBeInTheDocument();
     expect(screen.queryByTestId('requestFlyoutQueriedConnection')).not.toBeInTheDocument();
   });
+
+  it('changes the child flyout key when both directions share a title', () => {
+    render(
+      <I18nProvider>
+        <RequestFlyout
+          {...baseProps}
+          connection={{
+            sourceServiceName: 'orders',
+            sourceLabel: 'orders',
+            targetLabel: 'orders',
+            dependencies: ['orders'],
+          }}
+          reverseConnection={{ sourceLabel: 'orders', targetLabel: 'orders' }}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('orders → orders');
+    expect(screen.getByTestId('requestFlyoutLevel')).toHaveAttribute(
+      'data-child-flyout-key',
+      'forward'
+    );
+
+    fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));
+
+    expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('orders → orders');
+    expect(screen.getByTestId('requestFlyoutLevel')).toHaveAttribute(
+      'data-child-flyout-key',
+      'reverse'
+    );
+  });
 });
