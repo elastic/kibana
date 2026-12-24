@@ -11,6 +11,7 @@ import { parseManifest } from '../common/manifest';
 import { HttpStatusError } from './http_status_error';
 import {
   credentialVariable,
+  secretsOf,
   SourceCredentialError,
   withSourceCredentials,
 } from './source_credentials';
@@ -139,5 +140,21 @@ describe('withSourceCredentials', () => {
     await expect(
       withSourceCredentials(manifest, fetchWith, env)('https://api.vendor.example.com/x')
     ).rejects.toBe(failure);
+  });
+});
+
+describe('secretsOf', () => {
+  it('names the secrets of the authenticated sources only', () => {
+    const mixed = parseManifest(
+      JSON.stringify({
+        sources: {
+          v1: source,
+          v2: { ...source, authenticated: undefined },
+        },
+        operations: {},
+      })
+    );
+
+    expect(secretsOf(mixed)).toEqual(['vendor']);
   });
 });

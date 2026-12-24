@@ -98,3 +98,9 @@ export const withSourceCredentials = (
     }
   };
 };
+
+/** The secrets the `authenticated` sources of a manifest name, for the pipeline to read from Vault. */
+export const secretsOf = (manifest: VendorApiManifest): string[] =>
+  Object.values(manifest.sources).flatMap(({ authenticated }) =>
+    authenticated === undefined ? [] : [authenticated.secret]
+  );
