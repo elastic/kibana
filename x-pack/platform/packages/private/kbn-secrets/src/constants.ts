@@ -17,3 +17,6 @@ export const SECRET_VALUE_MAX_LENGTH = 16384;
 export const SECRETS_MAX_PER_SPACE = 10_000;
 /** Bounds the reads of a resolve, which reads each name on its own. */
 export const SECRETS_MAX_PER_RESOLVE = 100;
+export const SECRET_PROVIDER_NAME_MAX_LENGTH = 255;
+/** Bounds the work of a list, which returns every secret provider of a space. */
+export const SECRET_PROVIDERS_MAX_PER_SPACE = 100;

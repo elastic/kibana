@@ -7,10 +7,12 @@
 import type {
   CoreSetup,
   CoreStart,
+  KibanaRequest,
   Logger,
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
+import type { SecretsPluginStart } from '@kbn/secrets-plugin/server';
 
 import { registerHitlLifecycleAuditor } from '@kbn/workflows-execution-engine/server';
 import { defineRoutes } from './api/routes';
@@ -148,6 +150,18 @@ export class WorkflowsPlugin implements Plugin<
     this.audit = audit;
     api.setAuditLog(audit);
 
+    /** Returns the start contract of the secrets plugin for a request to a space that exists. */
+    const getSecretsStart = async (request: KibanaRequest): Promise<SecretsPluginStart> => {
+      const [, { secrets, spaces: spacesStart }] = await core.getStartServices();
+      if (!secrets) {
+        throw new Error('The secrets plugin is set up but did not start');
+      }
+      // Route authorization checks the privileges of the space in the URL, not that it
+      // exists. Throws a not found error for a space that does not exist.
+      await spacesStart.spacesService.getActiveSpace(request);
+      return secrets;
+    };
+
     defineRoutes({
       router,
       httpResources: core.http.resources,
@@ -158,16 +172,10 @@ export class WorkflowsPlugin implements Plugin<
       audit,
       analytics: core.analytics,
       getSecretsClient: plugins.secrets
-        ? async (request) => {
-            const [, { secrets, spaces: spacesStart }] = await core.getStartServices();
-            if (!secrets) {
-              throw new Error('The secrets plugin is set up but did not start');
-            }
-            // Route authorization checks the privileges of the space in the URL, not that it
-            // exists. Throws a not found error for a space that does not exist.
-            await spacesStart.spacesService.getActiveSpace(request);
-            return secrets.getClient({ request });
-          }
+        ? async (request) => (await getSecretsStart(request)).getClient({ request })
+        : undefined,
+      getSecretProvidersClient: plugins.secrets
+        ? async (request) => (await getSecretsStart(request)).getProvidersClient({ request })
         : undefined,
     });
 
