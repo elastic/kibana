@@ -26,7 +26,7 @@ case "$TARGET" in
     ;;
 esac
 
-# `all` runs every group of the target one after the other, for local runs.
+# `all`, the default when no group is given, runs every group of the target in one job.
 GROUP="${2:-all}"
 case "$GROUP" in
   all | shared_host) ;;

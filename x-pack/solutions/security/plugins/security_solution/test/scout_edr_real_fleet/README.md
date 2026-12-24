@@ -60,11 +60,15 @@ node scripts/playwright test \
 
 Swap that config path for `shared_host/api/playwright.config.ts` to run the HTTP-only specs against the same stack.
 
-To reproduce one CI step, run the CI script with a target and a group (`all` when omitted). It needs the same tools as CI (Vagrant + VirtualBox, Docker, a Kibana build):
+To run the specs of one tamper protection CI job locally, pass its file filter to Playwright against the stack started above:
 
 ```bash
-.buildkite/scripts/steps/test/scout_edr_real_fleet.sh stateful tamper_uninstall
+node scripts/playwright test \
+  --config x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/tamper_protection/api/playwright.config.ts \
+  tests/uninstall_agent_ --project local
 ```
+
+This is what the `ECH - tamper uninstall` CI job runs. Use `tests/unenroll_agent_` for `ECH - tamper unenroll`. The CI script itself (`.buildkite/scripts/steps/test/scout_edr_real_fleet.sh`) only runs inside a Buildkite job: it downloads the CI Kibana build and calls `buildkite-agent`.
 
 ## CI
 
