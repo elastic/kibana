@@ -21,7 +21,9 @@ set -euo pipefail
 # GITHUB_TOKEN (kibanamachine) comes from Vault via .buildkite/scripts/common/setup_job_env.sh.
 # Sources a manifest marks `authenticated` are fetched with a credential from Vault: the secret each
 # names is read from the field of that name in CONNECTOR_VENDOR_API_VAULT_PATH, and handed to the
-# check as CONNECTOR_VENDOR_API_SECRET_<NAME>. A secret that can't be read is left unset, which the
+# check as CONNECTOR_VENDOR_API_SECRET_<NAME>. (A source whose credential is an OAuth client names
+# several fields: <secret>_client_id, <secret>_client_secret and <secret>_refresh_token.) A field
+# that can't be read is left unset, which, when it is required, the
 # drift report names as a missing credential and opens the connector's issue for, instead of
 # failing the step. Values are registered with the log redactor before they are exported.
 
@@ -106,7 +108,9 @@ while IFS= read -r secret; do
   [[ -z "$secret" ]] && continue
   variable="CONNECTOR_VENDOR_API_SECRET_$(tr '[:lower:]' '[:upper:]' <<< "$secret")"
   if ! value="$(vault_get "$VAULT_PATH" "$secret" 2> /dev/null)" || [[ -z "$value" ]]; then
-    echo "No credential for $secret in Vault ($VAULT_PATH); its sources will be reported as missing one"
+    # Some fields are optional (an OAuth app without a client secret); a required one that is
+    # missing is reported by the check as a missing credential
+    echo "No value for $secret in Vault ($VAULT_PATH)"
     continue
   fi
   # Never export what the redactor didn't take, as the logs would show it

@@ -43,7 +43,7 @@ import { hasManifest, MANIFEST, readManifest } from '../src/shared/common/vendor
 import { secretsOf } from '../src/shared/spec/source_credentials';
 import { JSON_HEADERS } from '../src/emulator/contract/json_headers';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
-import type { PostJson } from '../src/shared/spec/live_protocol_sources';
+import type { PostForm, PostJson, PostResponse } from '../src/shared/spec/live_protocol_sources';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -98,15 +98,19 @@ const fetchWith = async (url: string, headers: Record<string, string>): Promise<
   }
 };
 
-const postJson: PostJson = async (url, headers, body) => {
+const send = async (
+  url: string,
+  headers: Record<string, string>,
+  body: string
+): Promise<PostResponse> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       method: 'POST',
       signal: deadline,
       redirect: 'error',
-      headers: { ...headers, ...JSON_HEADERS },
-      body: JSON.stringify(body),
+      headers,
+      body,
     });
     if (!response.ok) {
       throw new HttpStatusError(response.status, response.statusText);
@@ -120,6 +124,16 @@ const postJson: PostJson = async (url, headers, body) => {
     deadline.dispose();
   }
 };
+
+const postJson: PostJson = (url, headers, body) =>
+  send(url, { ...headers, ...JSON_HEADERS }, JSON.stringify(body));
+
+const postForm: PostForm = (url, headers, form) =>
+  send(
+    url,
+    { ...headers, 'content-type': 'application/x-www-form-urlencoded' },
+    new URLSearchParams(form).toString()
+  );
 
 // Specs choose the URLs this reads, through their `$ref`s, so it sends no credentials.
 const fetchText = (url: string): Promise<string> => fetchWith(url, {});
@@ -329,6 +343,7 @@ run(
             fetchText,
             fetchWithHeaders: fetchWith,
             postJson,
+            postForm,
             fetchLatestPage,
             now,
             log,

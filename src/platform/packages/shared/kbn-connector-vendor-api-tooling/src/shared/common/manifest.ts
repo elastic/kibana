@@ -147,6 +147,29 @@ const sourceSchema = lazySchema(() =>
            * its tools.
            */
           fetch: z.enum(['get', 'introspection', 'tools_list']).optional(),
+          /**
+           * Set when the credential is an OAuth client, not a token: the check exchanges it for an
+           * access token at `tokenUrl` once per run and sends that, as the `header` and `scheme`
+           * say. The Vault fields are then `<secret>_client_id` and, for `client_credentials`,
+           * `<secret>_client_secret`; for `refresh_token`, `<secret>_refresh_token`, and
+           * `<secret>_client_secret` where the app has one. A refresh token the vendor rotates
+           * can't be kept up to date, so it needs one that stays valid. `params` are extra form
+           * fields the vendor's token request needs and that aren't secret, such as Box's
+           * `box_subject_type` and `box_subject_id`.
+           */
+          oauth: z
+            .object({
+              grant: z.enum(['client_credentials', 'refresh_token']),
+              tokenUrl: z.url().refine((url) => url.startsWith('https://'), {
+                message: 'The token URL has to be https, as the client secret goes to it',
+              }),
+              scope: z.string().min(1).optional(),
+              params: z.record(z.string().min(1), z.string()).optional(),
+              /** Where the client ID and secret go: the form body (default) or a Basic header. */
+              clientAuth: z.enum(['body', 'basic']).optional(),
+            })
+            .strict()
+            .optional(),
         })
         .strict()
         .optional(),

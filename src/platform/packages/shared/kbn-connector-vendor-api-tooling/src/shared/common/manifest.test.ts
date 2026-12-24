@@ -259,6 +259,34 @@ describe('MCP sources', () => {
     ).toThrow(/captured or authenticated, not both/);
   });
 
+  it('takes an OAuth client only with an https token URL', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
+    const oauth = { grant: 'client_credentials', tokenUrl: 'https://vendor.example.com/token' };
+
+    expect(() =>
+      parseManifest(withSource({ ...openapi, authenticated: { secret: 'x', oauth } }))
+    ).not.toThrow();
+    expect(() =>
+      parseManifest(
+        withSource({
+          ...openapi,
+          authenticated: {
+            secret: 'x',
+            oauth: { ...oauth, tokenUrl: 'http://vendor.example.com/t' },
+          },
+        })
+      )
+    ).toThrow(/has to be https/);
+    expect(() =>
+      parseManifest(
+        withSource({
+          ...openapi,
+          authenticated: { secret: 'x', oauth: { ...oauth, grant: 'password' } },
+        })
+      )
+    ).toThrow();
+  });
+
   it('takes a fetch kind only where it fits the format', () => {
     const graphql = {
       format: 'graphql',

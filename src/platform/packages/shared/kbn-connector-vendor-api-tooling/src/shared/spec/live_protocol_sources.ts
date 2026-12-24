@@ -24,6 +24,13 @@ export type PostJson = (
   body: unknown
 ) => Promise<PostResponse>;
 
+/** Posts a form, as an OAuth token endpoint expects; an error status throws `HttpStatusError`. */
+export type PostForm = (
+  url: string,
+  headers: Record<string, string>,
+  form: Record<string, string>
+) => Promise<PostResponse>;
+
 // A server that pages `tools/list` this far is not one a connector can sensibly call.
 const MAX_TOOL_PAGES = 50;
 const MCP_PROTOCOL_VERSION = '2025-06-18';
