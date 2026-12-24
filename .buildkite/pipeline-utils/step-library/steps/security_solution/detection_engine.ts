@@ -14,7 +14,8 @@ import type { Step } from '../../types.ts';
 export const detectionEngineSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_detection_engine.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:run:serverless',
     label: 'Serverless Detection Engine - Security Solution Cypress Tests',
     key: 'security-serverless-detection-engine',
     if: mainTargetBranchOnly,
@@ -23,7 +24,7 @@ export const detectionEngineSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_serverless_detection_engine_exceptions.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:exceptions:run:serverless',
     label: 'Serverless Detection Engine - Exceptions - Security Solution Cypress Tests',
     key: 'security-serverless-detection-engine-exceptions',
     if: mainTargetBranchOnly,
@@ -31,14 +32,16 @@ export const detectionEngineSteps = (): readonly Step[] => [
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_detection_engine.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:run:ess',
     label: 'Detection Engine - Security Solution Cypress Tests',
     key: 'security-detection-engine',
     parallelism: 7,
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_detection_engine_exceptions.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:exceptions:run:ess',
     label: 'Detection Engine - Exceptions - Security Solution Cypress Tests',
     key: 'security-detection-engine-exceptions',
     parallelism: 2,

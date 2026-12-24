@@ -2,127 +2,189 @@
   "groups": [
     {
       "key": "cypress/security_solution_entity_analytics",
-      "name": "Security Solution Entity Analytics - Cypress"
+      "name": "Security Solution Entity Analytics - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:entity_analytics:run:ess"
     },
     {
       "key": "cypress/security_serverless_entity_analytics",
-      "name": "[Serverless] Security Solution Entity Analytics - Cypress"
+      "name": "[Serverless] Security Solution Entity Analytics - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:entity_analytics:run:serverless"
     },
     {
       "key": "cypress/security_solution_investigations",
-      "name": "Security Solution Investigations - Cypress"
+      "name": "Security Solution Investigations - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:investigations:run:ess"
     },
     {
       "key": "cypress/security_serverless_investigations",
-      "name": "[Serverless] Security Solution Investigations - Cypress"
+      "name": "[Serverless] Security Solution Investigations - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:investigations:run:serverless"
     },
     {
       "key": "cypress/security_solution_explore",
-      "name": "Security Solution Explore - Cypress"
+      "name": "Security Solution Explore - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:explore:run:ess",
+      "env": {
+        "CYPRESS_SHARE_STACKS": "true"
+      }
     },
     {
       "key": "cypress/security_serverless_explore",
-      "name": "[Serverless] Security Solution Explore - Cypress"
+      "name": "[Serverless] Security Solution Explore - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:explore:run:serverless"
     },
     {
       "key": "cypress/security_solution_rule_management",
-      "name": "Security Solution Rule Management - Cypress"
+      "name": "Security Solution Rule Management - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:run:ess"
     },
     {
       "key": "cypress/security_serverless_rule_management",
-      "name": "[Serverless] Security Solution Rule Management - Cypress"
+      "name": "[Serverless] Security Solution Rule Management - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:run:serverless"
     },
     {
       "key": "cypress/security_solution_rule_management_prebuilt_rules_customization",
-      "name": "Security Solution Rule Management - Prebuilt Rules Customization - Cypress"
+      "name": "Security Solution Rule Management - Prebuilt Rules Customization - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:customization:run:ess",
+      "env": {
+        "CYPRESS_SHARE_STACKS": "true"
+      }
     },
     {
       "key": "cypress/security_serverless_rule_management_prebuilt_rules_customization",
-      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Customization - Cypress"
+      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Customization - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:customization:run:serverless"
     },
     {
       "key": "cypress/security_solution_rule_management_prebuilt_rules_installation",
-      "name": "Security Solution Rule Management - Prebuilt Rules Installation - Cypress"
+      "name": "Security Solution Rule Management - Prebuilt Rules Installation - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:installation:run:ess",
+      "env": {
+        "CYPRESS_SHARE_STACKS": "true"
+      }
     },
     {
       "key": "cypress/security_serverless_rule_management_prebuilt_rules_installation",
-      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Installation - Cypress"
+      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Installation - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:installation:run:serverless"
     },
     {
       "key": "cypress/security_solution_rule_management_prebuilt_rules_management",
-      "name": "Security Solution Rule Management - Prebuilt Rules Management - Cypress"
+      "name": "Security Solution Rule Management - Prebuilt Rules Management - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:management:run:ess",
+      "env": {
+        "CYPRESS_SHARE_STACKS": "true"
+      }
     },
     {
       "key": "cypress/security_serverless_rule_management_prebuilt_rules_management",
-      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Management - Cypress"
+      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Management - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:management:run:serverless"
     },
     {
       "key": "cypress/security_solution_rule_management_prebuilt_rules_upgrade",
-      "name": "Security Solution Rule Management - Prebuilt Rules Upgrade - Cypress"
+      "name": "Security Solution Rule Management - Prebuilt Rules Upgrade - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:upgrade:run:ess",
+      "env": {
+        "CYPRESS_SHARE_STACKS": "true"
+      }
     },
     {
       "key": "cypress/security_serverless_rule_management_prebuilt_rules_upgrade",
-      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Upgrade - Cypress"
+      "name": "[Serverless] Security Solution Rule Management - Prebuilt Rules Upgrade - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:upgrade:run:serverless"
     },
     {
       "key": "cypress/security_solution_detection_engine",
-      "name": "Security Solution Detection Engine - Cypress"
+      "name": "Security Solution Detection Engine - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:run:ess"
     },
     {
       "key": "cypress/security_serverless_detection_engine",
-      "name": "[Serverless] Security Solution Detection Engine - Cypress"
+      "name": "[Serverless] Security Solution Detection Engine - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:run:serverless"
     },
     {
       "key": "cypress/security_solution_detection_engine_exceptions",
-      "name": "Security Solution Detection Engine - Exceptions - Cypress"
+      "name": "Security Solution Detection Engine - Exceptions - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:exceptions:run:ess"
     },
     {
       "key": "cypress/security_serverless_detection_engine_exceptions",
-      "name": "[Serverless] Security Solution Detection Engine - Exceptions - Cypress"
+      "name": "[Serverless] Security Solution Detection Engine - Exceptions - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:exceptions:run:serverless"
     },
     {
       "key": "cypress/security_solution_ai_assistant",
-      "name": "Security Solution AI Assistant - Cypress"
+      "name": "Security Solution AI Assistant - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai_assistant:run:ess"
     },
     {
       "key": "cypress/security_serverless_ai_assistant",
-      "name": "[Serverless] Security Solution AI Assistant - Cypress"
+      "name": "[Serverless] Security Solution AI Assistant - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai_assistant:run:serverless"
     },
     {
       "key": "cypress/defend_workflows",
-      "name": "Security Solution Defend Workflows - Cypress"
+      "name": "Security Solution Defend Workflows - Cypress",
+      "command": ".buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:run"
     },
     {
       "key": "cypress/defend_workflows_serverless",
-      "name": "[Serverless] Security Solution Defend Workflows - Cypress"
+      "name": "[Serverless] Security Solution Defend Workflows - Cypress",
+      "command": ".buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:serverless:run"
     },
     {
       "key": "cypress/osquery_cypress",
-      "name": "Osquery - Cypress"
+      "name": "Osquery - Cypress",
+      "command": ".buildkite/scripts/steps/functional/osquery_cypress.sh cypress:run"
     },
     {
       "key": "cypress/security_serverless_osquery",
-      "name": "[Serverless] Osquery - Cypress"
+      "name": "[Serverless] Osquery - Cypress",
+      "command": ".buildkite/scripts/steps/functional/osquery_cypress.sh cypress:serverless:run"
     },
     {
       "key": "cypress/fleet_cypress",
-      "name": "Fleet - Cypress"
+      "name": "Fleet - Cypress",
+      "command": ".buildkite/scripts/steps/functional/fleet_cypress.sh"
     },
     {
       "key": "cypress/cloud_security_posture",
-      "name": "Cloud Security Posture - Cypress"
+      "name": "Cloud Security Posture - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:cloud_security_posture:run:ess",
+      "env": {
+        "JOB": "kibana-cloud-security-posture-cypress",
+        "SKIP_BK_ANALYTICS": "true"
+      }
     },
     {
       "key": "cypress/cloud_security_posture_serverless",
-      "name": "[Serverless] Cloud Security Posture - Cypress"
+      "name": "[Serverless] Cloud Security Posture - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:cloud_security_posture:run:serverless",
+      "env": {
+        "JOB": "kibana-cloud-security-posture-serverless-cypress",
+        "SKIP_BK_ANALYTICS": "true"
+      }
     },
     {
       "key": "cypress/asset_inventory",
-      "name": "Asset Inventory - Cypress"
+      "name": "Asset Inventory - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:asset_inventory:run:ess",
+      "env": {
+        "JOB": "kibana-asset-inventory-cypress",
+        "SKIP_BK_ANALYTICS": "true"
+      }
     },
     {
       "key": "cypress/asset_inventory_serverless",
-      "name": "[Serverless] Asset Inventory - Cypress"
+      "name": "[Serverless] Asset Inventory - Cypress",
+      "command": ".buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:asset_inventory:run:serverless",
+      "env": {
+        "JOB": "kibana-asset-inventory-serverless-cypress",
+        "SKIP_BK_ANALYTICS": "true"
+      }
     }
   ]
 }

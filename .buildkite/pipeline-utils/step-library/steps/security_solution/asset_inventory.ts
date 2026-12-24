@@ -14,17 +14,27 @@ import type { Step } from '../../types.ts';
 export const assetInventorySteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/asset_inventory.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:asset_inventory:run:ess',
     label: 'Asset Inventory Cypress Tests',
     key: 'asset-inventory',
+    env: {
+      JOB: 'kibana-asset-inventory-cypress',
+      SKIP_BK_ANALYTICS: 'true',
+    },
     parallelism: 1,
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/asset_inventory.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:asset_inventory:run:serverless',
     label: 'Asset Inventory Cypress Tests on Serverless',
     key: 'asset-inventory-serverless',
     if: mainTargetBranchOnly,
+    env: {
+      JOB: 'kibana-asset-inventory-serverless-cypress',
+      SKIP_BK_ANALYTICS: 'true',
+    },
     parallelism: 1,
   }),
 ];
