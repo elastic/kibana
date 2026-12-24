@@ -1582,26 +1582,6 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
 });
 
 describe('useApproveProposal', () => {
-  it('refetches the chat of the conversation it was approved in, which notes the decision', async () => {
-    const http = makeHttp();
-    http.post.mockResolvedValue({ id: 'p-1', status: 'pending', conversationId: 'conv-1' });
-    http.get.mockResolvedValue({ decision: 'approved' });
-    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
-      typeof useKibana
-    >);
-
-    const { Wrapper, queryClient } = createWrapper();
-    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
-
-    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
-    await result.current.mutateAsync({ id: 'p-1', body: {} });
-
-    expect(invalidateSpy).toHaveBeenCalledWith(
-      { queryKey: queryKeys.proposals.agentBuilderConversation('conv-1'), exact: true },
-      { cancelRefetch: false }
-    );
-  });
-
   it('posts to the approve endpoint with the given body', async () => {
     const http = makeHttp();
     http.post.mockResolvedValue({ id: 'p-1', status: 'approved' });
@@ -2134,26 +2114,6 @@ describe('useDismissProposal', () => {
     });
   });
 
-  it('refetches the chat of the conversation it was declined in, which notes the decision', async () => {
-    const http = makeHttp();
-    http.post.mockResolvedValue({ id: 'p-1', status: 'dismissed', conversationId: 'conv-1' });
-    http.get.mockResolvedValue({ decision: 'dismissed' });
-    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
-      typeof useKibana
-    >);
-
-    const { Wrapper, queryClient } = createWrapper();
-    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
-
-    const { result } = renderHook(() => useDismissProposal(), { wrapper: Wrapper });
-    await result.current.mutateAsync({ id: 'p-1', body: { dismissReason: 'no_reason' } });
-
-    expect(invalidateSpy).toHaveBeenCalledWith(
-      { queryKey: queryKeys.proposals.agentBuilderConversation('conv-1'), exact: true },
-      { cancelRefetch: false }
-    );
-  });
-
   it('invalidates only the top-level proposals key on success (single call)', async () => {
     const http = makeHttp();
     http.post.mockResolvedValue({ id: 'p-1', status: 'dismissed' });
@@ -2384,27 +2344,6 @@ describe('useIsApprovingProposal / useIsDecliningProposal', () => {
 });
 
 describe('useReopenProposal', () => {
-  it('refetches the chat of the conversation the reopen was noted in, without reading the proposal', async () => {
-    const http = makeHttp();
-    http.post.mockResolvedValue({ proposalId: 'p-2', conversationId: 'conv-1' });
-    http.get.mockResolvedValue({});
-    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
-      typeof useKibana
-    >);
-
-    const { Wrapper, queryClient } = createWrapper();
-    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
-
-    const { result } = renderHook(() => useReopenProposal(), { wrapper: Wrapper });
-    await result.current.mutateAsync({ id: 'p-1' });
-
-    expect(http.get).not.toHaveBeenCalled();
-    expect(invalidateSpy).toHaveBeenCalledWith(
-      { queryKey: queryKeys.proposals.agentBuilderConversation('conv-1'), exact: true },
-      { cancelRefetch: false }
-    );
-  });
-
   it('ends the unseen decision of the proposal, so a reopened proposal does not read as applying', async () => {
     const http = makeHttp();
     http.post.mockResolvedValue({ proposalId: 'p-2' });

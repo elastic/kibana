@@ -89,6 +89,7 @@ import {
   reportProposalReopened,
 } from '../telemetry/proposal_decided_event';
 import type { ResolveProposalUser } from './resolve_proposal_user';
+import type { ConversationAgentLookup } from './conversation_agent_lookup';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
 
@@ -168,6 +169,8 @@ export interface ProposalsServiceDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
   /** The agents whose conversations get a note for each decision (opt-in, empty by default). */
   decisionNoteAgentIds: ReadonlySet<string>;
+  /** The agent a conversation runs on, remembered once read. */
+  getConversationAgentId: ConversationAgentLookup;
   conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
@@ -535,13 +538,13 @@ export class ProposalsService {
       );
       return;
     }
+    // Keyed on the conversation's agent, not the proposal's origin, which an agent chooses itself.
+    const agentId = await this.deps.getConversationAgentId(conversationId);
+    if (agentId === undefined || !this.deps.decisionNoteAgentIds.has(agentId)) {
+      return;
+    }
     try {
       const client = await this.deps.getConversationClient(request);
-      // Keyed on the conversation's agent, not the proposal's origin, which an agent chooses itself.
-      const conversation = (await client.bulkGet([conversationId])).get(conversationId);
-      if (!conversation || !this.deps.decisionNoteAgentIds.has(conversation.agent_id)) {
-        return;
-      }
       await client.addEvents({
         conversationId,
         events: [
@@ -1539,7 +1542,7 @@ export class ProposalsService {
     id: string,
     spaceId: string,
     request: KibanaRequest
-  ): Promise<{ proposalId: string; conversationId: string }> {
+  ): Promise<{ proposalId: string }> {
     const { proposal, seqNo, primaryTerm } = await this.load(id, spaceId);
 
     if (!isTodoProposal(proposal)) {
@@ -1629,8 +1632,7 @@ export class ProposalsService {
       request
     );
 
-    // The conversation lets the caller refresh the chat the reopen was noted in, without a read.
-    return { proposalId: successorId, conversationId: document.conversationId };
+    return { proposalId: successorId };
   }
 
   /**

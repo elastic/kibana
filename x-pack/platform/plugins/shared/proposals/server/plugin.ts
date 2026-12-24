@@ -19,6 +19,7 @@ import { registerFeatures } from './features';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
 import { registerRoutes } from './routes/register_routes';
 import { createConversationExists } from './services/create_conversation_exists';
+import { createConversationAgentLookup } from './services/conversation_agent_lookup';
 import { createProposalCreator } from './services/create_proposal';
 import { ProposalsService } from './services/proposals_service';
 import { ActionCatalog } from './services/action_catalog';
@@ -189,6 +190,11 @@ export class ProposalsPlugin implements Plugin<
       getConversationClient: (request) =>
         plugins.agentBuilder.conversations.getScopedClient({ request }),
       decisionNoteAgentIds: this.decisionNoteAgentIds,
+      // Internal user, like `conversationExists`: only the agent id is read.
+      getConversationAgentId: createConversationAgentLookup({
+        esClient: coreStart.elasticsearch.client.asInternalUser,
+        logger: this.logger,
+      }),
       // Internal user: the step's acting user may lack access, and only existence matters.
       conversationExists: createConversationExists({
         esClient: coreStart.elasticsearch.client.asInternalUser,

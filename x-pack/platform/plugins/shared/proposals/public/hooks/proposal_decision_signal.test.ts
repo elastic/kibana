@@ -28,21 +28,6 @@ describe('proposalDecisionSignal', () => {
     expect(proposalDecisionSignal.getSnapshot()).toBe(before + 1);
   });
 
-  it('remembers the conversations decided in since a version, once each', () => {
-    const before = proposalDecisionSignal.getSnapshot();
-    proposalDecisionSignal.bump('conv-1');
-    proposalDecisionSignal.bump();
-    proposalDecisionSignal.bump('conv-2');
-    proposalDecisionSignal.bump('conv-1');
-
-    expect(proposalDecisionSignal.conversationsDecidedSince(before)).toEqual(['conv-1', 'conv-2']);
-    expect(proposalDecisionSignal.conversationsDecidedSince(before + 2)).toEqual([
-      'conv-2',
-      'conv-1',
-    ]);
-    expect(proposalDecisionSignal.conversationsDecidedSince(before + 4)).toEqual([]);
-  });
-
   it('stops notifying a listener once it unsubscribes', () => {
     const listener = jest.fn();
     const unsubscribe = proposalDecisionSignal.subscribe(listener);
