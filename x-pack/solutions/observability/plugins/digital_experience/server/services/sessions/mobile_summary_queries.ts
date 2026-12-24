@@ -50,7 +50,7 @@ import {
   reportOsVersion,
   reportRelease,
 } from '../../../common/mobile/crash_fingerprint';
-import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
+import { FREEZE_KINDS, MOBILE_FIELDS, nonEmptyOr } from '../../../common/mobile/fields';
 import {
   HTTP_CANCELLED_ERROR_TYPES,
   httpRequestFailedCondition,
@@ -205,11 +205,15 @@ const BACKGROUND_APP_STATES = {
   android: ['background'],
 } as const;
 
-/** `is_foreground_lifecycle` or `is_background_lifecycle`: a lifecycle event of one of the states. */
+/**
+ * `is_foreground_lifecycle` or `is_background_lifecycle`: a lifecycle event of one of the states.
+ * Null for an event without an app state, which the filters that read it count as false: a
+ * `COALESCE` to false filtered every column of the page for each such event.
+ */
 const lifecycleCondition = (states: typeof FOREGROUND_APP_STATES | typeof BACKGROUND_APP_STATES) =>
-  `event == ${escapeStringValue(EVENT_DEVICE_APP_LIFECYCLE)} AND COALESCE(TO_STRING(${IOS_APP_STATE}) IN (${texts(
+  `event == ${escapeStringValue(EVENT_DEVICE_APP_LIFECYCLE)} AND (TO_STRING(${IOS_APP_STATE}) IN (${texts(
     states.ios
-  )}) OR TO_STRING(${ANDROID_APP_STATE}) IN (${texts(states.android)}), false)`;
+  )}) OR TO_STRING(${ANDROID_APP_STATE}) IN (${texts(states.android)}))`;
 
 /** The hang duration bins as conditions over `hang_duration_ms`: each from the end of the last. */
 const HANG_BIN_CONDITIONS = HANG_DURATION_BINS.map((bin) => {
@@ -232,7 +236,7 @@ const START_EVALS = START_TYPE_LIST.map(
 );
 
 const fromIosReport = (field: string, value: ESQLAstExpression): string =>
-  `${field} = COALESCE(${BasicPrettyPrinter.expression(nonEmpty(value))}, ${field})`;
+  `${field} = ${BasicPrettyPrinter.expression(nonEmptyOr(value, esql.exp(field)))}`;
 
 // An EDOT iOS report carries the release and OS that crashed, which the launch sending it may have
 // updated: a session with nothing but the report must not take the next launch's.
