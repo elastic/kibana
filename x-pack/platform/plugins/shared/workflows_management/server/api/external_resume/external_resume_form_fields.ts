@@ -135,7 +135,8 @@ export function validateExternalResumeInput(
   input: Record<string, unknown>,
   schema: JsonModelSchemaType | undefined
 ): Record<string, unknown> {
-  const validator = buildFieldsZodValidator(schema);
+  // The values are untrusted, so a pattern that RE2 can't compile fails every value.
+  const validator = buildFieldsZodValidator(schema, { unsupportedPattern: 'reject' });
   const result = validator.safeParse(input);
   if (!result.success) {
     const firstIssue = result.error.issues[0];

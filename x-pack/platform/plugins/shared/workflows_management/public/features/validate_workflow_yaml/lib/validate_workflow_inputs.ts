@@ -174,7 +174,9 @@ function validateInputValueType(
   schema: JsonModelSchemaType
 ): string | null {
   try {
-    const zodSchema = convertJsonSchemaToZodWithRefs(propSchema, schema);
+    const zodSchema = convertJsonSchemaToZodWithRefs(propSchema, schema, {
+      unsupportedPattern: 'native',
+    });
     const parseResult = zodSchema.safeParse(rawValue);
     if (!parseResult.success) {
       return parseResult.error.issues.map((issue) => issue.message).join('; ');

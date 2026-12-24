@@ -25,7 +25,7 @@ export interface WorkflowFieldValidationError {
 export function makeWorkflowFieldsValidator(fields: NormalizableFieldSchema) {
   const normalized = normalizeFieldsToJsonSchema(fields);
   if (normalized?.properties && Object.keys(normalized.properties).length > 0) {
-    return buildFieldsZodValidator(normalized);
+    return buildFieldsZodValidator(normalized, { unsupportedPattern: 'native' });
   }
   return z.object({}) as z.ZodObject<Record<string, z.ZodType>>;
 }

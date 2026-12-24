@@ -11,8 +11,13 @@ import { z } from 'zod/v4';
 import { isoDateTime } from '../iso_datetime';
 import type { JsonSchema } from './types';
 import { applyPattern } from './re2_pattern';
+import type { UnsupportedPatternMode } from './re2_pattern';
 
-const applyStringConstraints = <T extends z._ZodString>(zs: T, schema: JsonSchema): T => {
+const applyStringConstraints = <T extends z._ZodString>(
+  zs: T,
+  schema: JsonSchema,
+  unsupportedPattern?: UnsupportedPatternMode
+): T => {
   let result = zs;
   if (schema.minLength !== undefined) {
     result = result.min(schema.minLength) as T;
@@ -22,18 +27,21 @@ const applyStringConstraints = <T extends z._ZodString>(zs: T, schema: JsonSchem
     result = result.max(schema.maxLength, { abort: true }) as T;
   }
   if (schema.pattern) {
-    result = applyPattern(result, schema.pattern);
+    result = applyPattern(result, schema.pattern, unsupportedPattern);
   }
   return result;
 };
 
-export function parseString(schema: JsonSchema): z.ZodType {
+export function parseString(
+  schema: JsonSchema,
+  unsupportedPattern?: UnsupportedPatternMode
+): z.ZodType {
   // z.url() returns ZodURL, not ZodString, so it can't share the format switch below.
   if (schema.format === 'uri') {
-    return applyStringConstraints(z.url(), schema);
+    return applyStringConstraints(z.url(), schema, unsupportedPattern);
   }
 
-  let zs = applyStringConstraints(z.string(), schema);
+  let zs = applyStringConstraints(z.string(), schema, unsupportedPattern);
 
   if (schema.format) {
     switch (schema.format) {
@@ -44,7 +52,7 @@ export function parseString(schema: JsonSchema): z.ZodType {
         zs = zs.uuid();
         break;
       case 'date-time':
-        return applyStringConstraints(isoDateTime(), schema);
+        return applyStringConstraints(isoDateTime(), schema, unsupportedPattern);
       case 'date':
         zs = zs.date();
         break;

@@ -170,7 +170,8 @@ const getCalledWorkflowOutputSchema = (
     (name) => !declaredNames.includes(name)
   );
   const declaredSchema = buildFieldsZodValidator(
-    openNestedObjects(declaredOutputs) as typeof declaredOutputs
+    openNestedObjects(declaredOutputs) as typeof declaredOutputs,
+    { unsupportedPattern: 'native' }
   );
   if (undeclaredNames.length > 0 && !(declaredSchema instanceof z.ZodObject)) {
     return undefined;
@@ -207,7 +208,7 @@ export const getOutputSchemaForStepType = (
 
     if (jsonSchema) {
       try {
-        const zodSchema = fromJSONSchema(jsonSchema);
+        const zodSchema = fromJSONSchema(jsonSchema, { unsupportedPattern: 'native' });
         if (zodSchema) {
           return z.object({
             response: zodSchema as z.ZodSchema,

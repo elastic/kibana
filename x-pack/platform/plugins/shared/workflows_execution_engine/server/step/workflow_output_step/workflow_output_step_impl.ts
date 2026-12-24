@@ -74,7 +74,9 @@ export class WorkflowOutputStepImpl implements NodeImplementation {
       const normalizedOutputs = normalizeFieldsToJsonSchema(declaredOutputs);
 
       if (normalizedOutputs?.properties && Object.keys(normalizedOutputs.properties).length > 0) {
-        const validator = buildFieldsZodValidator(normalizedOutputs);
+        const validator = buildFieldsZodValidator(normalizedOutputs, {
+          unsupportedPattern: 'native',
+        });
         const validationResult = validator.safeParse(outputValues);
 
         if (!validationResult.success) {

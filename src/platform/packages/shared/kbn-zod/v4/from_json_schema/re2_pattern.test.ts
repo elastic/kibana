@@ -9,9 +9,10 @@
 
 import { z } from '..';
 import { fromJSONSchema, getUnsupportedJsonSchemaPatterns } from '.';
+import type { FromJSONSchemaOptions } from '.';
 
-const stringSchema = (props: Record<string, unknown>) => {
-  const schema = fromJSONSchema({ type: 'string', ...props });
+const stringSchema = (props: Record<string, unknown>, options?: FromJSONSchemaOptions) => {
+  const schema = fromJSONSchema({ type: 'string', ...props }, options);
   if (!schema) {
     throw new Error('fromJSONSchema returned undefined');
   }
@@ -51,8 +52,59 @@ describe('from_json_schema string patterns (RE2)', () => {
     expect(result.error?.issues[0].message).toContain('is not supported');
   });
 
+  describe.each(['reject', 'native'] as const)('unsupportedPattern: %s', (unsupportedPattern) => {
+    it('matches a pattern that RE2 can compile with RE2', () => {
+      const schema = stringSchema({ pattern: '^(a+)+$' }, { unsupportedPattern });
+      const start = performance.now();
+      // V8 needs minutes for this input; RE2 does not backtrack.
+      const result = schema.safeParse(`${'a'.repeat(40)}b`);
+      expect(performance.now() - start).toBeLessThan(100);
+      expect(result.success).toBe(false);
+      expect(schema.safeParse('aaaa').success).toBe(true);
+    });
+  });
+
+  it('rejects every value of an unsupported pattern by default', () => {
+    const byDefault = stringSchema({ pattern: '^(?=a)a$' });
+    const rejecting = stringSchema({ pattern: '^(?=a)a$' }, { unsupportedPattern: 'reject' });
+    expect(byDefault.safeParse('a').success).toBe(false);
+    expect(rejecting.safeParse('a').success).toBe(false);
+  });
+
+  it.each([
+    ['backreference', '^(a)\\1$', 'aa', 'ab'],
+    ['lookahead', '^(?=a)a$', 'a', 'b'],
+    ['lookbehind', '(?<=a)b', 'ab', 'cb'],
+    ['repeat count over 1000', '^a{1,2000}$', 'aaa', 'b'],
+  ])(
+    'matches a %s with JavaScript RegExp when unsupportedPattern is native',
+    (_name, pattern, match, mismatch) => {
+      const schema = stringSchema({ pattern }, { unsupportedPattern: 'native' });
+      expect(schema.safeParse(match).success).toBe(true);
+      expect(schema.safeParse(mismatch).success).toBe(false);
+      expect(z.toJSONSchema(schema)).toMatchObject({ type: 'string', pattern });
+    }
+  );
+
+  it('applies the option to nested string schemas', () => {
+    const schema = fromJSONSchema(
+      {
+        type: 'object',
+        properties: {
+          tags: { type: 'array', items: { type: 'string', pattern: '^(?!-)[a-z-]+$' } },
+        },
+      },
+      { unsupportedPattern: 'native' }
+    );
+    expect(schema?.safeParse({ tags: ['a-b'] }).success).toBe(true);
+    expect(schema?.safeParse({ tags: ['-ab'] }).success).toBe(false);
+  });
+
   it('fails the conversion when the pattern is invalid in JavaScript too', () => {
     expect(fromJSONSchema({ type: 'string', pattern: '[' })).toBeUndefined();
+    expect(
+      fromJSONSchema({ type: 'string', pattern: '[' }, { unsupportedPattern: 'native' })
+    ).toBeUndefined();
   });
 
   it('skips the pattern check when the value exceeds maxLength', () => {

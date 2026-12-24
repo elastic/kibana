@@ -53,7 +53,7 @@ export const validateWorkflowInputs = async (
     return true;
   }
   const normalizedSchema = getInputsFromDefinition(workflowExecution.workflowDefinition);
-  const validator = buildFieldsZodValidator(normalizedSchema);
+  const validator = buildFieldsZodValidator(normalizedSchema, { unsupportedPattern: 'native' });
   const additionalProperties = normalizedSchema?.additionalProperties;
   // A typed `additionalProperties` alone still checks undeclared inputs and the keys it requires.
   const hasTypedAdditionalProperties =

@@ -55,4 +55,17 @@ describe('external_resume_form_fields', () => {
       expect(validateExternalResumeInput(parsed, schema)).toEqual({ levels: [1, 3] });
     });
   });
+
+  describe('validateExternalResumeInput', () => {
+    it('rejects every value of a field whose pattern RE2 can not compile', () => {
+      const schema = {
+        type: 'object',
+        properties: { code: { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' } },
+      } as JsonModelSchemaType;
+
+      expect(() => validateExternalResumeInput({ code: 'abc1' }, schema)).toThrow(
+        'is not supported by the RE2 regex engine'
+      );
+    });
+  });
 });

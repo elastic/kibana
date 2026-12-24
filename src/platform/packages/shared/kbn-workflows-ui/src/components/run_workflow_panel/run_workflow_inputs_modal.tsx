@@ -37,7 +37,7 @@ export const RunWorkflowInputsModal = ({
     try {
       const jsonSchema = inputs as JSONSchema7;
       return {
-        schema: convertJsonSchemaToZod(jsonSchema),
+        schema: convertJsonSchemaToZod(jsonSchema, { unsupportedPattern: 'native' }),
         stepContext: generateSampleFromJsonSchema(jsonSchema) as Partial<StepContext>,
         rawJsonSchema: inputs,
       };

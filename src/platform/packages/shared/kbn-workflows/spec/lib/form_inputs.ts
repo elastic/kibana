@@ -57,7 +57,10 @@ export const validateFormInputs = (
       .filter((name) => Object.hasOwn(input, name) && input[name] !== undefined)
       .map((name) => [name, input[name]])
   );
-  const result = buildFieldsZodValidator(schema).safeParse(picked);
+  // The values are untrusted, so a pattern that RE2 can't compile fails every value.
+  const result = buildFieldsZodValidator(schema, { unsupportedPattern: 'reject' }).safeParse(
+    picked
+  );
   // Checked on the parsed values too, so a `default: []` does not fill a required list.
   const emptyLists = getEmptyRequiredLists(schema, result.success ? result.data : picked);
   if (result.success && emptyLists.length === 0) {

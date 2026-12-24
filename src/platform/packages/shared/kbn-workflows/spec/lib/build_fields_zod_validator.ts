@@ -10,7 +10,14 @@
 import type { JSONSchema7 } from 'json-schema';
 import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
+import type { FromJSONSchemaOptions } from '@kbn/zod/v4/from_json_schema';
 import { resolveRef } from './field_conversion';
+
+/**
+ * `unsupportedPattern` selects what happens to a `pattern` that RE2 can't compile. It defaults to
+ * `reject`: the field fails every value. Pass `native` only where the caller is authenticated.
+ */
+export type FieldsZodValidatorOptions = Pick<FromJSONSchemaOptions, 'unsupportedPattern'>;
 
 const schemaTypeList = (jsonSchema: JSONSchema7): string[] => {
   if (Array.isArray(jsonSchema.type)) {
@@ -23,15 +30,26 @@ const schemaTypeList = (jsonSchema: JSONSchema7): string[] => {
  * `fromJSONSchema` compiles a type array without the node's `additionalProperties`, so a
  * typed map on that node has to be rebuilt as a union of one branch per type.
  */
-const compileTypedMapBranch = (jsonSchema: JSONSchema7, valueSchema: z.ZodType): z.ZodType => {
-  const compiled = fromJSONSchema({ ...jsonSchema, type: 'object' } as Record<string, unknown>);
+const compileTypedMapBranch = (
+  jsonSchema: JSONSchema7,
+  valueSchema: z.ZodType,
+  options: FieldsZodValidatorOptions
+): z.ZodType => {
+  const compiled = fromJSONSchema(
+    { ...jsonSchema, type: 'object' } as Record<string, unknown>,
+    options
+  );
   return compiled instanceof z.ZodObject
     ? compiled.catchall(valueSchema)
     : z.object({}).catchall(valueSchema);
 };
 
-const compileScalarBranch = (jsonSchema: JSONSchema7, type: string): z.ZodType | null => {
-  const compiled = fromJSONSchema({ ...jsonSchema, type } as Record<string, unknown>);
+const compileScalarBranch = (
+  jsonSchema: JSONSchema7,
+  type: string,
+  options: FieldsZodValidatorOptions
+): z.ZodType | null => {
+  const compiled = fromJSONSchema({ ...jsonSchema, type } as Record<string, unknown>, options);
   if (compiled === undefined || compiled instanceof z.ZodUnknown) {
     return null;
   }
@@ -64,6 +82,7 @@ const unionBranches = (branches: z.ZodType[]): z.ZodType => {
 function applyAdditionalProperties(
   jsonSchema: JSONSchema7,
   zodResult: z.ZodType,
+  options: FieldsZodValidatorOptions,
   convertValue?: (schema: JSONSchema7) => z.ZodType
 ): z.ZodType {
   if (jsonSchema.additionalProperties === false && zodResult instanceof z.ZodObject) {
@@ -91,10 +110,10 @@ function applyAdditionalProperties(
     (types.length === 0 && (!!jsonSchema.properties || !!jsonSchema.additionalProperties));
   if (impliedObject && (zodResult instanceof z.ZodUnknown || Array.isArray(jsonSchema.type))) {
     const branches = [
-      compileTypedMapBranch(jsonSchema, valueSchema),
+      compileTypedMapBranch(jsonSchema, valueSchema, options),
       ...types
         .filter((type) => type !== 'object')
-        .map((type) => compileScalarBranch(jsonSchema, type))
+        .map((type) => compileScalarBranch(jsonSchema, type, options))
         .filter((branch): branch is z.ZodType => branch !== null),
     ];
     return unionBranches(branches);
@@ -110,9 +129,10 @@ function applyAdditionalProperties(
 function enrichZodSchema(
   jsonSchema: JSONSchema7,
   zodResult: z.ZodType,
+  options: FieldsZodValidatorOptions,
   convertValue?: (schema: JSONSchema7) => z.ZodType
 ): z.ZodType {
-  return applyAdditionalProperties(jsonSchema, zodResult, convertValue);
+  return applyAdditionalProperties(jsonSchema, zodResult, options, convertValue);
 }
 
 /** Root schema type for $ref resolution (same as resolveRef's second parameter). */
@@ -122,16 +142,21 @@ type RootSchemaType = Parameters<typeof resolveRef>[1];
  * Converts a JSON Schema to a Zod schema using fromJSONSchema.
  * Used as fallback when fromJSONSchema returns undefined or for $ref placeholders.
  */
-export function convertJsonSchemaToZod(jsonSchema: JSONSchema7 | null | undefined): z.ZodType {
+export function convertJsonSchemaToZod(
+  jsonSchema: JSONSchema7 | null | undefined,
+  options: FieldsZodValidatorOptions = {}
+): z.ZodType {
   if (!jsonSchema || typeof jsonSchema !== 'object') {
     return z.any();
   }
   if (jsonSchema.$ref) {
     return z.any();
   }
-  const zodSchema = fromJSONSchema(jsonSchema as Record<string, unknown>);
+  const zodSchema = fromJSONSchema(jsonSchema as Record<string, unknown>, options);
   if (zodSchema !== undefined) {
-    return enrichZodSchema(jsonSchema, zodSchema, convertJsonSchemaToZod);
+    return enrichZodSchema(jsonSchema, zodSchema, options, (valueSchema) =>
+      convertJsonSchemaToZod(valueSchema, options)
+    );
   }
   return z.any();
 }
@@ -142,7 +167,8 @@ export function convertJsonSchemaToZod(jsonSchema: JSONSchema7 | null | undefine
  */
 export function convertJsonSchemaToZodWithRefs(
   jsonSchema: JSONSchema7,
-  rootSchema: RootSchemaType
+  rootSchema: RootSchemaType,
+  options: FieldsZodValidatorOptions = {}
 ): z.ZodType {
   let schemaToConvert = jsonSchema;
   if (jsonSchema.$ref) {
@@ -153,18 +179,18 @@ export function convertJsonSchemaToZodWithRefs(
   }
 
   const convertValue = (schema: JSONSchema7): z.ZodType =>
-    convertJsonSchemaToZodWithRefs(schema, rootSchema);
+    convertJsonSchemaToZodWithRefs(schema, rootSchema, options);
 
-  const zodSchema = fromJSONSchema(schemaToConvert as Record<string, unknown>);
+  const zodSchema = fromJSONSchema(schemaToConvert as Record<string, unknown>, options);
   if (zodSchema !== undefined) {
-    return enrichZodSchema(schemaToConvert, zodSchema, convertValue);
+    return enrichZodSchema(schemaToConvert, zodSchema, options, convertValue);
   }
 
   if (schemaToConvert.type === 'object' && schemaToConvert.properties) {
     const shape: Record<string, z.ZodType> = {};
     for (const [key, propSchema] of Object.entries(schemaToConvert.properties)) {
       const prop = propSchema as JSONSchema7;
-      let zodProp = convertJsonSchemaToZodWithRefs(prop, rootSchema);
+      let zodProp = convertJsonSchemaToZodWithRefs(prop, rootSchema, options);
       const isRequired = schemaToConvert.required?.includes(key) ?? false;
       if (prop.default !== undefined) {
         zodProp = zodProp.default(prop.default);
@@ -173,10 +199,10 @@ export function convertJsonSchemaToZodWithRefs(
       }
       shape[key] = zodProp;
     }
-    return enrichZodSchema(schemaToConvert, z.object(shape), convertValue);
+    return enrichZodSchema(schemaToConvert, z.object(shape), options, convertValue);
   }
 
-  return convertJsonSchemaToZod(schemaToConvert);
+  return convertJsonSchemaToZod(schemaToConvert, options);
 }
 
 /**
@@ -185,7 +211,8 @@ export function convertJsonSchemaToZodWithRefs(
  * Use after normalizeFieldsToJsonSchema when validating field payloads.
  */
 export function buildFieldsZodValidator(
-  schema: RootSchemaType | null | undefined
+  schema: RootSchemaType | null | undefined,
+  options: FieldsZodValidatorOptions = {}
 ): z.ZodType<Record<string, unknown>> {
   const jsonRoot = schema as JSONSchema7 | null | undefined;
   const hasProperties =
@@ -208,7 +235,7 @@ export function buildFieldsZodValidator(
       const resolvedSchema = jsonSchema.$ref
         ? resolveRef(jsonSchema.$ref, schema) || jsonSchema
         : jsonSchema;
-      let zodSchema: z.ZodType = convertJsonSchemaToZodWithRefs(jsonSchema, schema);
+      let zodSchema: z.ZodType = convertJsonSchemaToZodWithRefs(jsonSchema, schema, options);
       if (resolvedSchema.default !== undefined) {
         zodSchema = zodSchema.default(resolvedSchema.default);
       }
@@ -224,12 +251,12 @@ export function buildFieldsZodValidator(
     const additionalSchema = jsonRoot.additionalProperties as JSONSchema7;
     for (const requiredKey of schema.required) {
       if (!Object.hasOwn(shape, requiredKey)) {
-        shape[requiredKey] = convertJsonSchemaToZodWithRefs(additionalSchema, schema);
+        shape[requiredKey] = convertJsonSchemaToZodWithRefs(additionalSchema, schema, options);
       }
     }
   }
 
-  return enrichZodSchema(schema as JSONSchema7, z.object(shape), (valueSchema) =>
-    convertJsonSchemaToZodWithRefs(valueSchema, schema)
+  return enrichZodSchema(schema as JSONSchema7, z.object(shape), options, (valueSchema) =>
+    convertJsonSchemaToZodWithRefs(valueSchema, schema, options)
   ) as z.ZodType<Record<string, unknown>>;
 }

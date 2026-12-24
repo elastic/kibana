@@ -47,13 +47,32 @@ const isValidJsRegExp = (pattern: string): boolean => {
 const unsupportedPatternMessage = (pattern: string) =>
   `Pattern "${pattern}" is not supported by the RE2 regex engine (for example lookarounds, backreferences, or repeat counts over 1000)`;
 
-/** Adds a JSON Schema `pattern` check to a string schema, matched with RE2. */
-export const applyPattern = <T extends z._ZodString>(schema: T, pattern: string): T => {
+/**
+ * What to do with a `pattern` that is valid JavaScript but that RE2 can't compile.
+ *
+ * - `reject`: the field fails every value. Use it where the value comes from an untrusted caller.
+ * - `native`: the pattern matches with JavaScript `RegExp`, which can backtrack. Use it only where
+ *   the caller is authenticated.
+ */
+export type UnsupportedPatternMode = 'reject' | 'native';
+
+/**
+ * Adds a JSON Schema `pattern` check to a string schema. A pattern that RE2 can compile always
+ * matches with RE2. `unsupportedPattern` selects what happens to the rest.
+ */
+export const applyPattern = <T extends z._ZodString>(
+  schema: T,
+  pattern: string,
+  unsupportedPattern: UnsupportedPatternMode = 'reject'
+): T => {
   const compiled = compileRe2(pattern);
   if ('error' in compiled) {
     // A pattern that is invalid in JavaScript too throws, as before.
     if (!isValidJsRegExp(pattern)) {
       throw new Error(`Invalid pattern "${pattern}": ${compiled.error}`);
+    }
+    if (unsupportedPattern === 'native') {
+      return schema.regex(new RegExp(pattern)) as T;
     }
     // Valid JavaScript that RE2 rejects fails closed. Throwing would make `fromJSONSchema`
     // return `undefined`, and most consumers then skip validation entirely.
