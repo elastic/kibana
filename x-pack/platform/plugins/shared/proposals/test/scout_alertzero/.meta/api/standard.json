@@ -1,59 +1,20 @@
 {
-  "sha1": "7b4c9497b3458fae8aa6666d7a9ec5465cf5dd9d",
+  "sha1": "8b97b21c318808216682a2bd7118e96ae4271205",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "ad5006f255b4711-fea920cadfeda0f",
-      "title": "A decision on a proposed action is noted in its conversation marking a to-do as applied notes it, attributed to who applied it",
+      "id": "ad5006f255b4711-918ff523a4b33a4",
+      "title": "A decision on a proposed action is noted only where the conversation agent opted in applying a to-do in a conversation whose agent did not opt in notes nothing, even for a nightshift proposal",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 62,
-        "column": 13
-      }
-    },
-    {
-      "id": "ad5006f255b4711-c0f6b59299bafd9",
-      "title": "A decision on a proposed action is noted in its conversation declining notes it with the reason and rationale",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 74,
-        "column": 15
-      }
-    },
-    {
-      "id": "ad5006f255b4711-b5d6df9826faf43",
-      "title": "A decision on a proposed action is noted in its conversation marking an applied to-do as not applied notes it after the applied note",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 90,
-        "column": 29
-      }
-    },
-    {
-      "id": "ad5006f255b4711-c6fb3a0dcf62319",
-      "title": "A decision on a proposed action is noted in its conversation applying a to-do of an origin that did not opt in notes nothing",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 112,
-        "column": 28
+        "line": 37,
+        "column": 7
       }
     },
     {
