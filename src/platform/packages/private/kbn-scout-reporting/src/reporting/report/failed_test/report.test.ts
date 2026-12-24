@@ -82,10 +82,19 @@ describe('ScoutFailureReport', () => {
     report.save(destination, { flakyTestIds: new Set(['passed-on-retry']) });
 
     const [passedOnRetry, failedEveryAttempt] = readSummary();
-    expect(passedOnRetry).toMatchObject({
+    // A flaky row also carries what identifies the test, to look up the issue that tracks it.
+    expect(passedOnRetry).toEqual({
+      name: 'local - My Suite - should work',
       htmlReportFilename: 'passed-on-retry.html',
       flaky: true,
+      target: 'local',
+      suite: 'My Suite',
+      title: 'should work',
+      location: 'path/to/file.spec.ts:1:1',
     });
-    expect(failedEveryAttempt).not.toHaveProperty('flaky');
+    expect(failedEveryAttempt).toEqual({
+      name: 'local - My Suite - should work',
+      htmlReportFilename: 'failed-every-attempt.html',
+    });
   });
 });

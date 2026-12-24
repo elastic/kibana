@@ -98,11 +98,12 @@ export class ScoutFailureReport extends ScoutReport {
       this.saveAttachmentsAsPngFiles(failure, testArtifactsDir);
     }
 
-    const summaryContent = testFailures.map((failure) => {
+    const summaryContent = testFailures.map(({ id, target, suite, title, location }) => {
       return {
-        name: `${failure.target} - ${failure.suite} - ${failure.title}`,
-        htmlReportFilename: `${failure.id}.html`,
-        ...(flakyTestIds?.has(failure.id) ? { flaky: true } : {}),
+        name: `${target} - ${suite} - ${title}`,
+        htmlReportFilename: `${id}.html`,
+        // Flaky tests are not in the tracking file, so their issue is looked up from these
+        ...(flakyTestIds?.has(id) ? { flaky: true, target, suite, title, location } : {}),
       };
     });
 

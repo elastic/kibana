@@ -121,6 +121,7 @@ export function runFailedTestsReporterCli() {
         await generateScoutTestFailureArtifacts({
           log,
           bkMeta: getBuildkiteMetadata(),
+          existingIssues: new ExistingFailedTestIssues(log),
           flakyOnly: true,
         });
         return;
@@ -238,7 +239,7 @@ export function runFailedTestsReporterCli() {
           const scoutFailures = await processScoutReports(scoutReports, processParams);
 
           // Generate Scout test failure artifacts after reports are updated (GH issue info, html reports, etc.)
-          await generateScoutTestFailureArtifacts({ log, bkMeta });
+          await generateScoutTestFailureArtifacts({ log, bkMeta, existingIssues });
 
           if (reportFailingSuites && typeof failingSuitesRepo === 'string') {
             log.info(

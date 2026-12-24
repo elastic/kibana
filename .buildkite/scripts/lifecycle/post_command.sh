@@ -85,7 +85,7 @@ if [[ "$IS_TEST_EXECUTION_STEP" == "true" ]]; then
   elif compgen -G '.scout/reports/scout-playwright-test-failures-*/test-failures-summary.json' > /dev/null; then
     # The job passed, but some Scout tests failed before passing on a retry
     echo "--- Report flaky Scout tests"
-    node scripts/report_failed_tests --scout-flaky-only || echo "Failed to report flaky Scout tests"
+    timeout 2m node scripts/report_failed_tests --scout-flaky-only || echo "Failed to report flaky Scout tests"
   fi
 
   if [[ -d 'target/test_failures' ]]; then
