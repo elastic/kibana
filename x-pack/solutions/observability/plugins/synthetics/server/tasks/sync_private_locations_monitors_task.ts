@@ -172,6 +172,14 @@ export class SyncPrivateLocationMonitorsTask {
 
       const { privateLocationId, previousAgentPolicyId } = taskInstance.state;
       if (privateLocationId) {
+        await pruneDuplicateIdlePerLocationSyncTasks({
+          server: this.serverSetup,
+          currentTaskId: taskInstance.id,
+          privateLocationId,
+          previousAgentPolicyId,
+          startedAt: taskInstance.startedAt ?? new Date(),
+        });
+
         // This instance is one-shot, so never return a schedule: task manager
         // would turn a failed run into a recurring task. A failed run keeps the
         // location in state so the retry re-runs this branch instead of the MW sync.
@@ -580,6 +588,79 @@ export const disableSyncPrivateLocationTask = async ({
     disableAutoSync,
   }));
   logger.debug(`Synthetics sync private location monitors disableAutoSync set successfully`);
+};
+
+/**
+ * Removes redundant idle one-shot sync tasks for the same location that were
+ * already queued before this run started (e.g. a backlog built up while sync
+ * was excluded prior to upgrading). Leaves tasks scheduled after this run
+ * started and tasks carrying a different `previousAgentPolicyId` untouched.
+ */
+const pruneDuplicateIdlePerLocationSyncTasks = async ({
+  server,
+  currentTaskId,
+  privateLocationId,
+  previousAgentPolicyId,
+  startedAt,
+}: {
+  server: SyntheticsServerSetup;
+  currentTaskId: string;
+  privateLocationId: string;
+  previousAgentPolicyId?: string;
+  startedAt: Date;
+}): Promise<void> => {
+  const {
+    logger,
+    pluginsStart: { taskManager },
+  } = server;
+  try {
+    const idleTasks = await fetchIdlePerLocationSyncTasks(taskManager);
+    const candidateIds = idleTasks
+      .filter((doc) => {
+        if (doc.id === currentTaskId) {
+          return false;
+        }
+        if (doc.scheduledAt.getTime() > startedAt.getTime()) {
+          return false;
+        }
+        const state = doc.state as Partial<SyncTaskState> | undefined;
+        if (state?.privateLocationId !== privateLocationId) {
+          return false;
+        }
+        return (
+          !state.previousAgentPolicyId || state.previousAgentPolicyId === previousAgentPolicyId
+        );
+      })
+      .map(({ id }) => id);
+
+    if (candidateIds.length === 0) {
+      return;
+    }
+
+    // `_search` can lag behind recent claims by up to ES's refresh interval; re-read
+    // via realtime `_mget` so we never delete a sibling task already claimed and running.
+    const fetched = await taskManager.bulkGet(candidateIds);
+    const duplicateIds = fetched
+      .filter(
+        (item): item is { tag: 'ok'; value: ConcreteTaskInstance } =>
+          item.tag === 'ok' && item.value.status === TaskStatus.Idle
+      )
+      .map(({ value }) => value.id);
+
+    if (duplicateIds.length === 0) {
+      return;
+    }
+
+    await taskManager.bulkRemove(duplicateIds);
+    logger.info(
+      `[SyncPrivateLocationMonitorsTask] Pruned ${duplicateIds.length} duplicate idle sync task(s) for private location [${privateLocationId}]`
+    );
+  } catch (error) {
+    logger.warn(
+      `[SyncPrivateLocationMonitorsTask] Failed to prune duplicate idle sync tasks for private location [${privateLocationId}]`,
+      { error }
+    );
+  }
 };
 
 /** Fetches idle per-location sync tasks so callers can skip queuing duplicates. */

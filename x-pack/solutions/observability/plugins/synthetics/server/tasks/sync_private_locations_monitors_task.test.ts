@@ -100,6 +100,9 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([]);
+    mockTaskManagerStart.bulkRemove.mockResolvedValue({ saved_objects: [] } as any);
     task = new SyncPrivateLocationMonitorsTask(
       mockServerSetup as any,
       mockSyntheticsMonitorClient as unknown as SyntheticsMonitorClient
@@ -1038,6 +1041,130 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       // the recreate did not fully succeed, so cleanup must be able to re-attempt it
       expect(result.error).toBeDefined();
       expect(scheduleOf(result)).toBeUndefined();
+    });
+
+    it('prunes older duplicate idle tasks for the same location before syncing, keeping newer tasks and agent-policy moves', async () => {
+      const startedAt = new Date('2026-12-24T12:00:00.000Z');
+      const taskInstance = {
+        ...getMockTaskInstance({ privateLocationId: 'pl-1' }),
+        id: 'current-task',
+        startedAt,
+      };
+      (mockServerSetup.coreStart.savedObjects as any).createInternalRepository = jest
+        .fn()
+        .mockReturnValue(mockSoClient as any);
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+        {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        },
+      ]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+        .mockResolvedValue({ failedCreatesBySpace: [] });
+
+      mockTaskManagerStart.fetch.mockResolvedValue({
+        docs: [
+          taskManagerMock.createTask({
+            id: 'current-task',
+            scheduledAt: new Date('2026-12-23T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'dup-old-1',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'dup-old-2',
+            scheduledAt: startedAt,
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'just-claimed-sibling',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'newer-request',
+            scheduledAt: new Date('2026-12-24T12:00:01.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'move-task-keep',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'old-ap' },
+          }),
+          taskManagerMock.createTask({
+            id: 'other-location',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-2' },
+          }),
+          taskManagerMock.createTask({
+            id: 'singleton-keep',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { lastStartedAt: '2026-12-20T00:00:00.000Z' },
+          }),
+        ],
+        versionMap: new Map(),
+      });
+      mockTaskManagerStart.bulkGet.mockResolvedValue([
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({ id: 'dup-old-1', status: TaskStatus.Idle }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({ id: 'dup-old-2', status: TaskStatus.Idle }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'just-claimed-sibling',
+            status: TaskStatus.Running,
+          }),
+        },
+      ]);
+
+      const result = await task.runTask({ taskInstance });
+
+      expect(result.error).toBeUndefined();
+      expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledWith([
+        'dup-old-1',
+        'dup-old-2',
+        'just-claimed-sibling',
+      ]);
+      expect(mockTaskManagerStart.bulkRemove).toHaveBeenCalledWith(['dup-old-1', 'dup-old-2']);
+      expect(mockTaskManagerStart.bulkRemove.mock.invocationCallOrder[0]).toBeLessThan(
+        syncSpy.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('still syncs if pruning duplicate idle tasks fails', async () => {
+      const taskInstance = getMockTaskInstance({ privateLocationId: 'pl-1' });
+      (mockServerSetup.coreStart.savedObjects as any).createInternalRepository = jest
+        .fn()
+        .mockReturnValue(mockSoClient as any);
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+        {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        },
+      ]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+        .mockResolvedValue({ failedCreatesBySpace: [] });
+      mockTaskManagerStart.fetch.mockRejectedValueOnce(new Error('es unavailable'));
+
+      const result = await task.runTask({ taskInstance });
+
+      expect(result.error).toBeUndefined();
+      expect(mockLogger.warn).toHaveBeenCalled();
+      expect(syncSpy).toHaveBeenCalledTimes(1);
     });
   });
 
