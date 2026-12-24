@@ -199,7 +199,7 @@ export const getESQLControlFactory = <
         setDataLoading,
 
         makeSelection(key?: string) {
-          if (!key) return;
+          if (typeof key !== 'string') return;
           const singleSelect = selections.api.singleSelect$.value;
           if (singleSelect) {
             selections.internalApi.setSelectedOptions([key]);
@@ -220,11 +220,10 @@ export const getESQLControlFactory = <
         invalidSelections$: selections.internalApi.invalidSelections$,
         deselectOption: (key?: string) => {
           const incompatibleSelections = selections.internalApi.invalidSelections$.value;
-          const isIncompatible = key ? incompatibleSelections.has(key) : false;
-          if (isIncompatible) {
+          if (typeof key === 'string' && incompatibleSelections.has(key)) {
             // remove from incompatible selections
             const newIncompatibleSelections = new Set(incompatibleSelections);
-            newIncompatibleSelections.delete(key!);
+            newIncompatibleSelections.delete(key);
             selections.internalApi.setInvalidSelections(newIncompatibleSelections);
 
             // remove from selected options

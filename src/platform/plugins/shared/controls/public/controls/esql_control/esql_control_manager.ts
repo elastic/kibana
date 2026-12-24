@@ -263,6 +263,8 @@ export function initializeESQLControlManager(
     const isSingleSelect = singleSelect$.value;
     const selectedValues = selectedOptions$.value;
     const columnType = isEsqlQueryControl ? valuesColumnType : undefined;
+    const castSelection = (option: string) =>
+      option === '' ? option : castESQLValue(option, columnType);
 
     // For single select, return the first value; for multi-select, return the array
     let value: ESQLControlVariable['value'];
@@ -271,13 +273,13 @@ export function initializeESQLControlManager(
       // Single select: return the first value or empty string if none selected
       const firstValue = selectedValues[0];
       if (firstValue !== undefined) {
-        value = castESQLValue(firstValue, columnType);
+        value = castSelection(firstValue);
       } else {
         value = '';
       }
     } else {
       // Multi select: return array with numbers converted from strings when possible
-      value = selectedValues.map((val) => castESQLValue(val, columnType));
+      value = selectedValues.map(castSelection);
     }
 
     return {
