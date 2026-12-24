@@ -136,7 +136,7 @@ describe('ImportTab', () => {
 
     await waitFor(() =>
       expect(screen.getByTestId('dashboardPanelJsonMissingRelatedItemsSummary')).toHaveTextContent(
-        'This panel uses a data view that doesn’t exist in this space.'
+        "The JSON uses a data view that doesn't exist in this space."
       )
     );
     // Warnings are shown above the editor, like in the import dashboard flyout
@@ -156,7 +156,7 @@ describe('ImportTab', () => {
     paste(lensPanel.config);
 
     await waitFor(() =>
-      expect(screen.getByText(/The JSON doesn’t describe a dashboard panel/)).toBeInTheDocument()
+      expect(screen.getByText(/The JSON doesn't describe a dashboard panel/)).toBeInTheDocument()
     );
     expect(mockPost).not.toHaveBeenCalled();
     expect(screen.getByTestId('dashboardPanelJsonImportButton')).toHaveAttribute(

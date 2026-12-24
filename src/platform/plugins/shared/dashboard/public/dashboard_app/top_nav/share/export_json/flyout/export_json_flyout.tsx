@@ -19,14 +19,13 @@ import { KbnInfoCallout } from '@kbn/ui-callout';
 import { DASHBOARD_API_PATH } from '../../../../../../common';
 import type { DashboardSanitizeResponseBody } from '../../../../../../server';
 import { coreServices, shareService } from '../../../../../services/kibana_services';
+import { getNewDashboardTitle } from '../../../../_dashboard_app_strings';
 
 /** Builds a Console request that creates a new dashboard from the exported panel or panels. */
 const getCreateDashboardRequest = (jsonValue: string): string => {
   const exported = JSON.parse(jsonValue);
   const body = {
-    title: i18n.translate('dashboard.exportJson.openInConsoleDashboardTitle', {
-      defaultMessage: 'New dashboard',
-    }),
+    title: getNewDashboardTitle(),
     panels: Array.isArray(exported) ? exported : [exported],
   };
   return `POST kbn:${DASHBOARD_API_PATH}\n${JSON.stringify(body, null, 2)}`;

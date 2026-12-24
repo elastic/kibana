@@ -152,11 +152,14 @@ export const pastePanels = async (dashboardApi: DashboardApi, raw: unknown): Pro
     });
   } catch (error) {
     if (error instanceof ImportJsonValidationError) {
-      toasts.addDanger({ title: panelJsonStrings.getImportPanelErrorTitle(), text: error.message });
+      toasts.addDanger({
+        title: panelJsonStrings.getImportPanelsErrorTitle(),
+        text: error.message,
+      });
       return;
     }
     toasts.addError(error instanceof Error ? error : new Error(String(error)), {
-      title: panelJsonStrings.getImportPanelErrorTitle(),
+      title: panelJsonStrings.getImportPanelsErrorTitle(),
     });
   }
 };
@@ -194,7 +197,8 @@ export const usePanelClipboardShortcuts = ({ enabled }: { enabled: boolean }): v
       event.preventDefault();
       if (!canCopyAny) {
         coreServices.notifications.toasts.addWarning({
-          title: panelJsonStrings.getNoPanelsCanBeCopiedError(),
+          title: panelJsonStrings.getCopyPanelsErrorTitle(),
+          text: panelJsonStrings.getNoPanelsCanBeCopiedError(),
         });
         return;
       }

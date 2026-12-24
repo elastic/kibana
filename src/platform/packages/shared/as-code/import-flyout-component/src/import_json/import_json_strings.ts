@@ -119,11 +119,11 @@ export const importJsonFlyoutStrings = {
   getMissingRelatedItemsSummary: (count: number) =>
     i18n.translate('asCodeImport.importJson.missingRelatedItemsSummary', {
       defaultMessage:
-        '{count} related {count, plural, one {item doesn’t} other {items don’t}} exist in this cluster or space.',
+        "{count} related {count, plural, one {item doesn't} other {items don't}} exist in this cluster or space.",
       values: { count },
     }),
   getMissingRelatedItemsTableCaption: () =>
     i18n.translate('asCodeImport.importJson.missingRelatedItemsTableCaption', {
-      defaultMessage: 'Related items that don’t exist in this cluster or space',
+      defaultMessage: "Related items that don't exist in this cluster or space",
     }),
 };

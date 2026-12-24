@@ -128,7 +128,7 @@ describe('ImportDashboardJsonFlyout', () => {
 
     await waitFor(() =>
       expect(screen.getByTestId('importDashboardJsonMissingRelatedItemsSummary')).toHaveTextContent(
-        'This dashboard uses a data view that doesn’t exist in this space.'
+        "This dashboard uses a data view that doesn't exist in this space."
       )
     );
     expect(screen.queryByTestId('importDashboardJsonRelatedItemsSummary')).not.toBeInTheDocument();

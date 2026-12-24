@@ -90,7 +90,7 @@ export const ImportTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) => {
     onTextChange,
     onImport,
   } = useImportJsonFlyoutState<ImportedPanels>({
-    title: panelJsonStrings.getImportPanelErrorTitle(),
+    title: panelJsonStrings.getImportPanelsErrorTitle(),
     closeFlyout,
     services: coreServices,
     sanitizeImportJson: sanitizeImportedPanels,

@@ -13,11 +13,11 @@ export const panelJsonStrings = {
   getNotAPanelError: () =>
     i18n.translate('dashboard.panelJson.notAPanelError', {
       defaultMessage:
-        'The JSON doesn’t describe a dashboard panel. Use the JSON from the Export JSON option of a panel, which includes the panel "type" and its "config".',
+        'The JSON doesn\'t describe a dashboard panel. Use the JSON from the "Export JSON" option of a panel, which includes the panel "type" and its "config".',
     }),
   getNoPanelsError: () =>
     i18n.translate('dashboard.panelJson.noPanelsError', {
-      defaultMessage: 'The JSON doesn’t contain any panels.',
+      defaultMessage: "The JSON doesn't contain any panels.",
     }),
   getTooManyPanelsError: (count: number, maxPanels: number) =>
     i18n.translate('dashboard.panelJson.tooManyPanelsError', {
@@ -27,22 +27,25 @@ export const panelJsonStrings = {
     }),
   getPanelTypeNotAvailableError: (type: string) =>
     i18n.translate('dashboard.panelJson.panelTypeNotAvailableError', {
-      defaultMessage: 'Panels of type "{type}" aren’t available in this deployment.',
+      defaultMessage: 'Panels of type "{type}" aren\'t available.',
       values: { type },
     }),
-  getPanelNotSupportedError: (reason?: string) =>
+  getPanelsNotSupportedError: (count: number, reason?: string) =>
     reason
-      ? i18n.translate('dashboard.panelJson.panelNotSupportedWithReasonError', {
-          defaultMessage: 'This panel can’t be imported: {reason}',
-          values: { reason },
+      ? i18n.translate('dashboard.panelJson.panelsNotSupportedWithReasonError', {
+          defaultMessage:
+            "{count, plural, one {This panel can't} other {These panels can't}} be imported: {reason}",
+          values: { count, reason },
         })
-      : i18n.translate('dashboard.panelJson.panelNotSupportedError', {
-          defaultMessage: 'This panel can’t be imported.',
+      : i18n.translate('dashboard.panelJson.panelsNotSupportedError', {
+          defaultMessage:
+            "{count, plural, one {This panel can't} other {These panels can't}} be imported.",
+          values: { count },
         }),
   getTabDescription: () =>
     i18n.translate('dashboard.panelJson.tabDescription', {
       defaultMessage:
-        'Use JSON obtained from the "Export JSON" option available in a panel’s menu or when several panels are selected.',
+        'Use JSON obtained from the "Export JSON" option available in a panel\'s menu or when several panels are selected.',
     }),
   getEditorLabel: () =>
     i18n.translate('dashboard.panelJson.editorLabel', {
@@ -80,7 +83,7 @@ export const panelJsonStrings = {
   getPanelsNotCopiedHeading: (count: number) =>
     i18n.translate('dashboard.panelJson.panelsNotCopiedHeading', {
       defaultMessage:
-        '{count, plural, one {This panel can’t be copied:} other {These panels can’t be copied:}}',
+        "{count, plural, one {This panel can't be copied:} other {These panels can't be copied:}}",
       values: { count },
     }),
   getNoPanelsCanBeCopiedError: () =>
@@ -89,7 +92,7 @@ export const panelJsonStrings = {
     }),
   getCopyPanelsErrorTitle: () =>
     i18n.translate('dashboard.panelJson.copyPanelsErrorTitle', {
-      defaultMessage: 'Unable to copy the panels',
+      defaultMessage: 'Unable to copy panels',
     }),
   getCancelButtonLabel: () =>
     i18n.translate('dashboard.panelJson.cancelButtonLabel', {
@@ -107,9 +110,9 @@ export const panelJsonStrings = {
     i18n.translate('dashboard.panelJson.fixErrorsStatus', {
       defaultMessage: 'Fix the JSON to continue',
     }),
-  getImportPanelErrorTitle: () =>
-    i18n.translate('dashboard.panelJson.importPanelErrorTitle', {
-      defaultMessage: 'Unable to import the panel',
+  getImportPanelsErrorTitle: () =>
+    i18n.translate('dashboard.panelJson.importPanelsErrorTitle', {
+      defaultMessage: 'Unable to import panels',
     }),
   getServerValidationErrorTitle: () =>
     i18n.translate('dashboard.panelJson.serverValidationErrorTitle', {
@@ -122,19 +125,19 @@ export const panelJsonStrings = {
     }),
   getWarningsSummary: (count: number) =>
     i18n.translate('dashboard.panelJson.warningsSummary', {
-      defaultMessage: '{count} item{count, plural, one {} other {s}} removed from the panel.',
+      defaultMessage: '{count} item{count, plural, one {} other {s}} removed from the copied JSON.',
       values: { count },
     }),
   getImportWarningsSummary: (count: number) =>
     i18n.translate('dashboard.panelJson.importWarningsSummary', {
       defaultMessage:
-        '{count} item{count, plural, one {} other {s}} removed from the imported panel.',
+        '{count} item{count, plural, one {} other {s}} removed from the imported JSON.',
       values: { count },
     }),
   getMissingDataViewsSummary: (count: number) =>
     i18n.translate('dashboard.panelJson.missingDataViewsSummary', {
       defaultMessage:
-        'This panel uses {count, plural, one {a data view that doesn’t} other {# data views that don’t}} exist in this space. The panel shows an error until you create {count, plural, one {it} other {them}} or edit the panel.',
+        "The JSON uses {count, plural, one {a data view that doesn't} other {# data views that don't}} exist in this space. Panels that use {count, plural, one {it} other {them}} show an error until you create {count, plural, one {it} other {them}} or edit those panels.",
       values: { count },
     }),
 };

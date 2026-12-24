@@ -106,11 +106,11 @@ describe('sanitizeImportedPanels', () => {
     expect(result.warnings).toEqual(['Removed "legacy_setting"']);
   });
 
-  it('rejects panel types that are not available in this deployment', async () => {
+  it('rejects panel types that are not available', async () => {
     mockGetEmbeddableDefinition.mockResolvedValue(undefined);
 
     expect(await getValidationError({ ...esqlChart, type: 'unknown_panel' })).toBe(
-      'Panels of type "unknown_panel" aren’t available in this deployment.'
+      'Panels of type "unknown_panel" aren\'t available.'
     );
     expect(mockPost).not.toHaveBeenCalled();
   });
@@ -129,7 +129,10 @@ describe('sanitizeImportedPanels', () => {
     });
 
     expect(await getValidationError(esqlChart)).toBe(
-      'This panel can’t be imported: Lens "lnsChoropleth" chart type is not supported'
+      'This panel can\'t be imported: Lens "lnsChoropleth" chart type is not supported'
+    );
+    expect(await getValidationError([esqlChart, esqlChart])).toBe(
+      'These panels can\'t be imported: Lens "lnsChoropleth" chart type is not supported'
     );
   });
 });

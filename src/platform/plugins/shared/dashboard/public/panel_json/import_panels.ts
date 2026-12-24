@@ -56,7 +56,7 @@ export const sanitizeImportedPanels: SanitizeImportJson<ImportedPanels> = async 
   if (sanitizedPanels.length === 0) {
     const droppedPanelWarning = warnings.find(({ type }) => type === 'dropped_panel');
     throw new ImportJsonValidationError(
-      panelJsonStrings.getPanelNotSupportedError(droppedPanelWarning?.message)
+      panelJsonStrings.getPanelsNotSupportedError(entries.length, droppedPanelWarning?.message)
     );
   }
 

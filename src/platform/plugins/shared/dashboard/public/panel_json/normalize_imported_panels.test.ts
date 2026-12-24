@@ -116,18 +116,18 @@ describe('normalizeImportedPanels', () => {
   });
 
   it('rejects values that are not panel entries', () => {
-    expect(getValidationError('a string')).toMatch(/doesn’t describe a dashboard panel/);
-    expect(getValidationError(null)).toMatch(/doesn’t describe a dashboard panel/);
+    expect(getValidationError('a string')).toMatch(/doesn't describe a dashboard panel/);
+    expect(getValidationError(null)).toMatch(/doesn't describe a dashboard panel/);
     expect(getValidationError({ type: 'vis', config: 'not an object' })).toMatch(
-      /doesn’t describe a dashboard panel/
+      /doesn't describe a dashboard panel/
     );
   });
 
   it('rejects JSON without panels', () => {
     expect(getValidationError({ title: 'Empty dashboard', panels: [] })).toBe(
-      'The JSON doesn’t contain any panels.'
+      "The JSON doesn't contain any panels."
     );
-    expect(getValidationError([])).toBe('The JSON doesn’t contain any panels.');
+    expect(getValidationError([])).toBe("The JSON doesn't contain any panels.");
   });
 
   it('keeps the arrangement of several panels when moving them to the first row', () => {
