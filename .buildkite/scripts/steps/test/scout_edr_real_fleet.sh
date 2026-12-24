@@ -4,8 +4,11 @@ set -euo pipefail
 
 # Live Elastic Defend Scout: Docker Fleet Server + Endpoint VM (Vagrant/VirtualBox).
 # Must not run in the default Scout lane — see scout_ci_config.yml excluded_configs.
-# CI passes one target per step so ECH and Serverless retry independently.
-# Resolve it before sourcing CI setup, which bootstraps the workspace.
+# CI passes one target and one group per step, so each step runs on its own machine and retries
+# on its own. ECH runs three groups in parallel; Serverless runs `shared_host` only.
+# Resolve both before sourcing CI setup, which bootstraps the workspace.
+
+USAGE="Usage: $0 stateful|serverless [all|shared_host|tamper_uninstall|tamper_unenroll]"
 
 TARGET="${1:-}"
 case "$TARGET" in
@@ -18,29 +21,76 @@ case "$TARGET" in
     DOMAIN=security_complete
     ;;
   *)
-    echo "Usage: $0 stateful|serverless" >&2
+    echo "$USAGE" >&2
     exit 1
     ;;
 esac
 
-source .buildkite/scripts/steps/functional/common.sh
-source .buildkite/scripts/steps/functional/ensure_virtualbox.sh
+# `all` runs every group of the target one after the other, for local runs.
+GROUP="${2:-all}"
+case "$GROUP" in
+  all | shared_host) ;;
+  tamper_uninstall | tamper_unenroll)
+    if [[ "$TARGET" != "stateful" ]]; then
+      echo "Group $GROUP runs on stateful only: its specs have no serverless tag" >&2
+      echo "$USAGE" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "$USAGE" >&2
+    exit 1
+    ;;
+esac
 
 # shared_host UI drives the browser and shared_host API talks to Kibana over HTTP; both run
 # on every target. tamper_protection API runs on stateful only: its specs have no serverless
-# tag, so a serverless run would find no tests. All configs run against the same Elasticsearch,
-# Kibana and Fleet Server; each creates its own VMs.
-# Keep all of them out of default Scout (excluded_configs).
-CONFIGS=(
-  "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts"
-  "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/playwright.config.ts"
-)
-STATEFUL_ONLY_CONFIGS=(
-  "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/tamper_protection/api/playwright.config.ts"
-)
-if [[ "$TARGET" == "stateful" ]]; then
-  CONFIGS+=("${STATEFUL_ONLY_CONFIGS[@]}")
+# tag, so a serverless run would find no tests. Each tamper spec boots its own Endpoint VM, so
+# the config is split by spec file into two groups that run on separate machines.
+# Configs of one step run against the same Elasticsearch, Kibana and Fleet Server; each creates
+# its own VMs. Keep all of them out of default Scout (excluded_configs).
+SHARED_HOST_UI_CONFIG="x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts"
+SHARED_HOST_API_CONFIG="x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/playwright.config.ts"
+TAMPER_PROTECTION_CONFIG="x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/tamper_protection/api/playwright.config.ts"
+# Playwright file filters (matched against the spec path) for the two tamper groups.
+TAMPER_UNINSTALL_FILTER="tests/uninstall_agent_"
+TAMPER_UNENROLL_FILTER="tests/unenroll_agent_"
+
+# Each run is "<config>|<file filter>"; an empty filter runs the whole config.
+RUNS=()
+if [[ "$GROUP" == "all" || "$GROUP" == "shared_host" ]]; then
+  RUNS+=("${SHARED_HOST_UI_CONFIG}|" "${SHARED_HOST_API_CONFIG}|")
 fi
+if [[ "$GROUP" == "all" && "$TARGET" == "stateful" ]]; then
+  RUNS+=("${TAMPER_PROTECTION_CONFIG}|")
+fi
+if [[ "$GROUP" == "tamper_uninstall" ]]; then
+  RUNS+=("${TAMPER_PROTECTION_CONFIG}|${TAMPER_UNINSTALL_FILTER}")
+fi
+if [[ "$GROUP" == "tamper_unenroll" ]]; then
+  RUNS+=("${TAMPER_PROTECTION_CONFIG}|${TAMPER_UNENROLL_FILTER}")
+fi
+
+# A tamper spec that matches neither filter would run in no CI job, so fail instead of skipping it.
+if [[ "$GROUP" == tamper_* ]]; then
+  TAMPER_TESTS_DIR="$(dirname "$TAMPER_PROTECTION_CONFIG")/tests"
+  UNMATCHED_SPECS=()
+  for spec in "$TAMPER_TESTS_DIR"/*.spec.ts; do
+    case "$spec" in
+      *"/$TAMPER_UNINSTALL_FILTER"* | *"/$TAMPER_UNENROLL_FILTER"*) ;;
+      *) UNMATCHED_SPECS+=("$spec") ;;
+    esac
+  done
+  if [[ ${#UNMATCHED_SPECS[@]} -gt 0 ]]; then
+    echo "These tamper protection specs match neither ${TAMPER_UNINSTALL_FILTER} nor ${TAMPER_UNENROLL_FILTER}, so no CI job would run them:" >&2
+    printf '  %s\n' "${UNMATCHED_SPECS[@]}" >&2
+    echo "Rename them, or add a group for them in this script and the Buildkite steps." >&2
+    exit 1
+  fi
+fi
+
+source .buildkite/scripts/steps/functional/common.sh
+source .buildkite/scripts/steps/functional/ensure_virtualbox.sh
 
 # All configs use the `edr_real_fleet` server config set, so one Elasticsearch and Kibana serve them all.
 SCOUT_SERVER_CONFIG_SET="edr_real_fleet"
@@ -49,8 +99,9 @@ SCOUT_SERVER_START_TIMEOUT_SECONDS=300
 SCOUT_SERVER_PID=""
 PLAYWRIGHT_GREP_TAG="@local-${ARCH}-${DOMAIN}"
 # Each tamper protection spec boots and enrolls its own Endpoint VM (~4 min), so that config takes
-# 29-33 min and would hit the default 30 min Playwright global timeout. Only that config gets more
-# time; PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS from the environment still wins.
+# 29-33 min when run whole (group `all`) and would hit the default 30 min Playwright global timeout.
+# Only that config gets more time, also when split, as headroom for slow VMs;
+# PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS from the environment still wins.
 TAMPER_PROTECTION_GLOBAL_TIMEOUT_SECONDS=2700
 # Written by `scout start-server`: the URLs and credentials the Scout fixtures use.
 SCOUT_SERVERS_CONFIG=".scout/servers/local.json"
@@ -207,11 +258,20 @@ trap 'stop_fleet_server; stop_server' EXIT
 start_server
 start_fleet_server
 
-for CONFIG_PATH in "${CONFIGS[@]}"; do
+for RUN in "${RUNS[@]}"; do
+  CONFIG_PATH="${RUN%%|*}"
+  FILE_FILTER="${RUN#*|}"
+  # An empty filter adds no argument (the `+` expansion also keeps `set -u` happy on old bash).
+  FILE_FILTER_ARGS=()
+  if [[ -n "$FILE_FILTER" ]]; then
+    FILE_FILTER_ARGS=("$FILE_FILTER")
+  fi
+
   ensure_server_running
 
   echo "--- Scout EDR Real Fleet Tests"
   echo "Config: $CONFIG_PATH"
+  echo "Group: $GROUP${FILE_FILTER:+ (specs matching $FILE_FILTER)}"
   echo "Mode: --arch $ARCH --domain $DOMAIN"
 
   # Empty means the Scout default.
@@ -225,7 +285,9 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
   set +e
   SCOUT_TARGET_LOCATION=local SCOUT_TARGET_ARCH="$ARCH" SCOUT_TARGET_DOMAIN="$DOMAIN" SCOUT_LOG_LEVEL=debug \
     PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS="$GLOBAL_TIMEOUT_SECONDS" \
-    node scripts/playwright test --config="$CONFIG_PATH" --grep="$PLAYWRIGHT_GREP_TAG" --project=local
+    node scripts/playwright test --config="$CONFIG_PATH" \
+    ${FILE_FILTER_ARGS[@]+"${FILE_FILTER_ARGS[@]}"} \
+    --grep="$PLAYWRIGHT_GREP_TAG" --project=local
   EXIT_CODE=$?
   set -e
 
@@ -241,11 +303,11 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
   upload_events_if_available
 
   if [[ $EXIT_CODE -ne 0 ]]; then
-    echo "Playwright exited with code $EXIT_CODE for EDR Real Fleet ($CONFIG_PATH, ${ARCH}/${DOMAIN}, ${duration})"
+    echo "Playwright exited with code $EXIT_CODE for EDR Real Fleet ($CONFIG_PATH, group $GROUP, ${ARCH}/${DOMAIN}, ${duration})"
     echo "^^^ +++"
     SUITE_EXIT_CODE=10
   else
-    echo "EDR Real Fleet passed for $CONFIG_PATH (${ARCH}/${DOMAIN}, ${duration})"
+    echo "EDR Real Fleet passed for $CONFIG_PATH (group $GROUP, ${ARCH}/${DOMAIN}, ${duration})"
   fi
 done
 
