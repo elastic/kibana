@@ -471,9 +471,15 @@ const getDiscoveryQueriesRoute = createServerRoute({
     const queryOccurrences: QueryOccurrences = { queryLinks: pageLinks, ...occurrences };
     const queriesPage = pageLinks.map((queryLink) => {
       const row = toQueryWithOccurrences({ queryLink, queryOccurrences });
-      return enabledStates && row.rule_backed
-        ? { ...row, rule_enabled: enabledStates.get(queryLink.rule_id) ?? false }
-        : row;
+      if (!enabledStates || !row.rule_backed) {
+        return row;
+      }
+      const ruleEnabled = enabledStates.get(queryLink.rule_id);
+      // With Discovery off, a watched query has no rule on purpose: its status is unknown, not disabled.
+      if (ruleEnabled === undefined && !server.isDiscoveryEnabled) {
+        return row;
+      }
+      return { ...row, rule_enabled: ruleEnabled ?? false };
     });
 
     return { queries: queriesPage, page, perPage, total };

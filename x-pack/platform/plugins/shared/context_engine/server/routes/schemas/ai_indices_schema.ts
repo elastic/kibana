@@ -33,7 +33,6 @@ import {
   MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-  MAX_INDEX_NAME_BYTES,
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
@@ -494,25 +493,7 @@ export const listKiTypeCountsResponseSchema = () =>
   });
 
 export const getKiQuerySchema = schema.object({
-  index: schema.string({
-    minLength: 1,
-    maxLength: MAX_INDEX_NAME_BYTES,
-    meta: { description: 'The Elasticsearch index that stores the Knowledge Indicator.' },
-  }),
   lifecycle_status: schema.maybe(kiLifecycleStatusesQuerySchema),
-});
-
-export const updateKiQuerySchema = schema.object({
-  index: schema.maybe(
-    schema.string({
-      minLength: 1,
-      maxLength: MAX_INDEX_NAME_BYTES,
-      meta: {
-        description:
-          'The backing Elasticsearch index for this Knowledge Indicator. Only needed when the AI index destination matches more than one physical index; omit it otherwise.',
-      },
-    })
-  ),
 });
 
 export const updateKiBodySchema = schema.object({

@@ -9,7 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import type { KiLifecycleStatus } from '../../common/step_types/ki';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { KiConflictError, KiNotFoundError, KiValidationError } from './errors';
+import { KiConflictError, KiNotFoundError } from './errors';
 import { findKiHits, pickCurrentRevision } from './ki_get';
 
 /** A writer as recorded under `governance.provenance`. */
@@ -124,7 +124,6 @@ export const findKiRevision = async ({
   dest,
   kiId,
   abortSignal,
-  backingIndex,
   includeSource,
 }: {
   esClient: ElasticsearchClient;
@@ -132,7 +131,6 @@ export const findKiRevision = async ({
   dest: AiIndexDest;
   kiId: string;
   abortSignal?: AbortSignal;
-  backingIndex?: string;
   /** Fetches the full `_source` for an index-type dest instead of just `id`/`governance`. */
   includeSource?: boolean;
 }): Promise<KiRevision | undefined> => {
@@ -140,16 +138,9 @@ export const findKiRevision = async ({
     esClient,
     dest,
     kiId,
-    backingIndex,
     includeSource,
     abortSignal,
   });
-
-  if (!resolveNewestRevision && hits.length > 1) {
-    throw new KiValidationError(
-      `KI '${kiId}' is ambiguous in AI index '${aiIndexId}': it exists in multiple backing indices`
-    );
-  }
 
   const hit = resolveNewestRevision ? pickCurrentRevision(hits) : hits[0];
   if (!hit?._index) {

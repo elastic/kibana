@@ -40,6 +40,7 @@ describe('Transform attack discoveries to alert documents', () => {
       authenticatedUser: mockAuthenticatedUser,
       connectorId: 'test-connector-1',
       createAttackDiscoveryAlertsParams: mockCreateAttackDiscoveryAlertsParams,
+      index: '.adhoc.alerts-security.attack.discovery.alerts-test-space-1',
       now: mockNow,
       spaceId: 'test-space-1',
     };
