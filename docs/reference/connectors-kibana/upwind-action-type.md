@@ -47,7 +47,7 @@ To give a credential read-only access to everything, use the Global Reader role.
 1. Sign in to the Upwind console.
 2. Go to **Settings** → **Credentials**, and select **Create** → **Single credential**.
 3. Under **Select what credential is used for**, select **API**.
-4. Under **Set permissions**, keep **Global Scope**, or select **Custom** and choose the roles from [Required permissions](#upwind-permissions).
+4. Under **Set permissions**, select **Custom**, then select the roles from [Required permissions](#upwind-permissions). To give the credential access to every action instead, keep the default, **Global Scope**.
 5. Enter a name and select **Generate credentials**.
 6. Copy the client ID and client secret. Upwind shows the secret only once, and a reset invalidates the old one. Leave the optional **Groups** step empty.
 7. Copy your organization ID. Open the organization menu in the top-right bar of the console. The card shows the organization ID and the **Data residency** country.
