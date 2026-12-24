@@ -118,6 +118,7 @@ import {
   runNamespacePreflightCheck,
   runAndLogNamespacePreflightCheck,
 } from '../../services/epm/packages/namespace_datastream_templates';
+import { scheduleColumnarRecovery, withColumnarLock } from '../../tasks/columnar_recovery_task';
 import { scheduleSyncNamespaceTemplatesTask } from '../../tasks/sync_namespace_templates_task';
 import { scheduleSyncIlmPolicyTask } from '../../tasks/sync_ilm_policy_task';
 import { getGpgKeyIdOrUndefined } from '../../services/epm/packages/package_verification';
@@ -417,11 +418,32 @@ export const updatePackageHandler: FleetRequestHandler<
     }
   }
 
-  const { packageInfo, namespaceCustomizationDiff, ilmPolicyChanges } = await updatePackage({
-    savedObjectsClient,
-    pkgName,
-    ...request.body,
-  });
+  const applyUpdate = async () =>
+    updatePackage({
+      savedObjectsClient,
+      // Needed to apply a `logsdb_columnar` change to the package's index templates.
+      esClient: (await context.core).elasticsearch.client.asInternalUser,
+      logger: appContextService.getLogger(),
+      pkgName,
+      ...request.body,
+      ...(request.body.logsdb_columnar !== undefined && {
+        // Recovery protects a saved choice whose reply was lost. A no-op request saves nothing.
+        beforeColumnarMutation: async ({ version, install_started_at }, { persistsChoice }) => {
+          if (!persistsChoice) return;
+          await scheduleColumnarRecovery(getTaskManagerStart(), {
+            spaceId,
+            pkgName,
+            version,
+            startedAt: install_started_at,
+          });
+        },
+      }),
+    });
+
+  const { packageInfo, namespaceCustomizationDiff, ilmPolicyChanges } =
+    request.body.logsdb_columnar === undefined
+      ? await applyUpdate()
+      : await withColumnarLock(pkgName, applyUpdate);
 
   let warnings: UpdatePackageResponse['warnings'];
   if (namespaceCustomizationDiff.addedNamespaces.length > 0) {
@@ -915,6 +937,7 @@ const soToInstallationInfo = (pkg: PackageListItem | PackageInfo) => {
       is_rollback_ttl_expired: isIntegrationRollbackTTLExpired(attributes.install_started_at),
       pending_upgrade_review: attributes.pending_upgrade_review,
       keep_policies_up_to_date: attributes.keep_policies_up_to_date,
+      logsdb_columnar_enabled: attributes.logsdb_columnar_enabled,
       namespace_customization_enabled_for: attributes.namespace_customization_enabled_for,
       namespace_customization_settings: attributes.namespace_customization_settings,
     };

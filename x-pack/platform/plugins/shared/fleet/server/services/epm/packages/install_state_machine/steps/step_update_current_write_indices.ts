@@ -20,6 +20,7 @@ export async function stepUpdateCurrentWriteIndices(context: InstallContext) {
     updateCurrentWriteIndices(esClient, logger, indexTemplates || [], {
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
+      rolloverOnIndexModeReset: true,
     })
   );
 }

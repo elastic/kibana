@@ -189,6 +189,7 @@ export const InstallationInfoSchema = schema.object(
     previous_version: schema.maybe(schema.oneOf([schema.string(), schema.literal(null)])),
     rolled_back: schema.maybe(schema.boolean()),
     is_rollback_ttl_expired: schema.maybe(schema.boolean()),
+    logsdb_columnar_enabled: schema.maybe(schema.boolean()),
   },
   { meta: { id: 'installation_info' } }
 );
@@ -947,6 +948,14 @@ export const UpdatePackageRequestSchema = {
         })
       ),
       namespace_customization_settings: schema.maybe(NamespaceCustomizationSettingsSchema),
+      logsdb_columnar: schema.maybe(
+        schema.boolean({
+          meta: {
+            description:
+              'Use logsdb_columnar for eligible logs data streams on the next rollover. Enabling it requires columnar readiness on every logs data stream without a fixed index mode. Disabling it skips this readiness check. Both operations require the managed index templates. If a template is missing, reinstall the package and retry.',
+          },
+        })
+      ),
     },
     { meta: { id: 'update_package_request' } }
   ),

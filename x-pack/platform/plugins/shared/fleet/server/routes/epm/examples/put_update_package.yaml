@@ -34,3 +34,14 @@ responses:
               statusCode: 400
               error: 'Bad Request'
               message: 'An error message describing what went wrong'
+  409:
+    description: 'A package change is in progress or a managed index template is missing. Retry after the change completes. Reinstall the package to restore missing templates before enabling or disabling columnar mode.'
+    content:
+      application/json:
+        examples:
+          conflictErrorResponseExample:
+            description: 'Example of a conflict error response'
+            value:
+              statusCode: 409
+              error: 'Conflict'
+              message: 'A columnar update is in progress for aws. Retry later.'

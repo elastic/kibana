@@ -164,6 +164,10 @@ Array [
   },
   Object {
     "cost": 4,
+    "taskType": "fleet:reconcile_columnar_writers",
+  },
+  Object {
+    "cost": 4,
     "taskType": "nightshiftInvestigations:knowledgePurge",
   },
 ]

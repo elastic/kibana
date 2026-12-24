@@ -16,6 +16,8 @@ import {
   isNamespaceAllowedByPrefixes,
 } from '../../services/spaces/policy_namespaces';
 
+import { scheduleColumnarRecovery } from '../../tasks/columnar_recovery_task';
+
 import { getListHandler, rollbackPackageHandler, updatePackageHandler } from './handlers';
 
 const mockGlobalSoClient = { find: jest.fn() };
@@ -29,6 +31,9 @@ jest.mock('../../services', () => {
       getTaskManagerStart: jest.fn().mockReturnValue({}),
       getIsFipsEnabled: jest.fn().mockReturnValue(false),
       getInternalUserSOClientWithoutSpaceExtension: jest.fn(),
+      getLogger: jest
+        .fn()
+        .mockReturnValue({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }),
     },
   };
 });
@@ -65,6 +70,13 @@ jest.mock('../../tasks/sync_namespace_templates_task', () => {
 jest.mock('../../tasks/sync_ilm_policy_task', () => {
   return {
     scheduleSyncIlmPolicyTask: jest.fn(),
+  };
+});
+
+jest.mock('../../tasks/columnar_recovery_task', () => {
+  return {
+    scheduleColumnarRecovery: jest.fn(),
+    withColumnarLock: jest.fn((_pkgName: string, run: () => Promise<unknown>) => run()),
   };
 });
 
@@ -210,6 +222,46 @@ describe('updatePackageHandler — ILM policy validation', () => {
     expect(hasPrivileges).not.toHaveBeenCalled();
     expect(getLifecycle).not.toHaveBeenCalled();
     expect(updatePackage).toHaveBeenCalled();
+  });
+});
+
+describe('updatePackageHandler — logsdb_columnar recovery scheduling', () => {
+  const updateContext = {
+    core: Promise.resolve({ elasticsearch: { client: { asInternalUser: {} } } }),
+    fleet: Promise.resolve({
+      internalSoClient: { getCurrentNamespace: () => 'default' },
+      spaceId: 'default',
+    }),
+  } as any;
+  const updateResponse = { ok: jest.fn() } as any;
+  const attributes = { version: '1.0.0', install_started_at: '2026-12-01T00:00:00.000Z' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getInstallation as jest.Mock).mockResolvedValue({});
+  });
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])('persistsChoice=%s schedules %i recovery task(s)', async (persistsChoice, expected) => {
+    (updatePackage as jest.Mock).mockImplementation(async ({ beforeColumnarMutation }) => {
+      await beforeColumnarMutation(attributes, { persistsChoice });
+      return {
+        packageInfo: {},
+        namespaceCustomizationDiff: { addedNamespaces: [], removedNamespaces: [] },
+        ilmPolicyChanges: [],
+      };
+    });
+
+    await updatePackageHandler(
+      updateContext,
+      { params: { pkgName: 'nginx' }, body: { logsdb_columnar: true } } as any,
+      updateResponse
+    );
+
+    expect(scheduleColumnarRecovery).toHaveBeenCalledTimes(expected);
+    expect(updateResponse.ok).toHaveBeenCalled();
   });
 });
 

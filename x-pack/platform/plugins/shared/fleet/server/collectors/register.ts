@@ -262,6 +262,13 @@ export function registerFleetUsageCollector(
           version: { type: 'keyword' },
           enabled: { type: 'boolean' },
           agent_based: { type: 'boolean' },
+          logsdb_columnar: {
+            type: 'boolean',
+            _meta: {
+              description:
+                'Saved logsdb_columnar preference, including package defaults. The active mode also depends on readiness.',
+            },
+          },
         },
       },
       agentless_agents: {

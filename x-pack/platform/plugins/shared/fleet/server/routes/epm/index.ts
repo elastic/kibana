@@ -633,6 +633,11 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
               description: 'A bad request.',
               body: genericErrorResponse,
             },
+            409: {
+              description:
+                'A package change is in progress or a managed index template is missing. Retry after the change completes. Reinstall the package to restore missing templates before enabling or disabling columnar mode.',
+              body: genericErrorResponse,
+            },
           },
         },
       },
@@ -664,6 +669,11 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
             },
             400: {
               description: 'A bad request.',
+              body: genericErrorResponse,
+            },
+            409: {
+              description:
+                'A package change is in progress or a managed index template is missing. Retry after the change completes. Reinstall the package to restore missing templates before enabling or disabling columnar mode.',
               body: genericErrorResponse,
             },
           },

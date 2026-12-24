@@ -5,18 +5,20 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
 
 import type { ExperimentalIndexingFeature } from '../../../../common/types';
 
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../constants';
 import type { Installation, UpdatePackageRequestSchema } from '../../../types';
-import { PackageNotFoundError } from '../../../errors';
+import { FleetError, FleetErrorWithStatusCode, PackageNotFoundError } from '../../../errors';
 
 import { auditLoggingService } from '../../audit_logging';
 
 import { getInstallationObject, getPackageInfo } from './get';
+import { isInstallationInProgress } from './install_state_machine/steps/step_create_restart_installation';
+import { setLogsdbColumnarChoice } from './update_logsdb_columnar';
 
 export interface NamespaceCustomizationDiff {
   addedNamespaces: string[];
@@ -33,6 +35,13 @@ export async function updatePackage(
     savedObjectsClient: SavedObjectsClientContract;
     pkgName: string;
     keepPoliciesUpToDate?: boolean;
+    /** Required when `logsdb_columnar` is set: the change is applied to the index templates. */
+    esClient?: ElasticsearchClient;
+    logger?: Logger;
+    beforeColumnarMutation?: (
+      installation: Installation,
+      context: { persistsChoice: boolean }
+    ) => Promise<void>;
   } & TypeOf<typeof UpdatePackageRequestSchema.body>
 ): Promise<{
   packageInfo: Awaited<ReturnType<typeof getPackageInfo>>;
@@ -41,10 +50,13 @@ export async function updatePackage(
 }> {
   const {
     savedObjectsClient,
+    esClient,
+    logger,
     pkgName,
     keepPoliciesUpToDate,
     namespace_customization_enabled_for: newNamespaceCustomization,
     namespace_customization_settings: newNamespaceCustomizationSettings,
+    logsdb_columnar: newLogsdbColumnar,
   } = options;
   const installedPackage = await getInstallationObject({ savedObjectsClient, pkgName });
 
@@ -65,6 +77,61 @@ export async function updatePackage(
     removedNamespaces: [],
   };
   const ilmPolicyChanges: IlmPolicyChange[] = [];
+
+  // The user's columnar choice is stored once per installation and goes through the same path
+  // as the package policy editor. It runs before anything else is written so an unsupported
+  // package is rejected without leaving the saved object and the Elasticsearch templates out of
+  // sync.
+  if (newLogsdbColumnar !== undefined) {
+    if (!esClient || !logger) {
+      throw new FleetError(
+        `An Elasticsearch client and a logger are required to change logsdb_columnar for ${pkgName}`
+      );
+    }
+    await setLogsdbColumnarChoice({
+      savedObjectsClient,
+      esClient,
+      logger,
+      pkgName,
+      enabled: newLogsdbColumnar,
+      installation: installedPackage,
+      beforeMutation: async (attributes, context) => {
+        await options.beforeColumnarMutation?.(attributes, context);
+        // Installation and removal do not take the toggle lock. Check for a changed
+        // saved object after template reads and scheduling, before writing any assets.
+        const current = await getInstallationObject({
+          savedObjectsClient,
+          pkgName,
+          failOnUnexpectedError: true,
+        });
+        if (
+          !current ||
+          current.version !== installedPackage.version ||
+          isInstallationInProgress(current)
+        ) {
+          throw new FleetErrorWithStatusCode(
+            `Installation changed while updating ${pkgName}. Retry the change.`,
+            409
+          );
+        }
+      },
+    });
+    // Namespace restore inside `setLogsdbColumnarChoice` (including its no-op reconciliation
+    // branch) can update `installed_es`, and the full-document replacement below spreads
+    // `installedPackage.attributes`: refresh before merging namespace changes.
+    if (newNamespaceCustomization || newNamespaceCustomizationSettings) {
+      const refreshed = await getInstallationObject({
+        savedObjectsClient,
+        pkgName,
+        failOnUnexpectedError: true,
+      });
+      if (!refreshed) {
+        throw new PackageNotFoundError(`Error while updating package: ${pkgName} is not installed`);
+      }
+      installedPackage.attributes = refreshed.attributes;
+      installedPackage.version = refreshed.version;
+    }
+  }
 
   if (keepPoliciesUpToDate !== undefined) {
     updateAttrs.keep_policies_up_to_date = keepPoliciesUpToDate;
@@ -145,7 +212,7 @@ export async function updatePackage(
       PACKAGES_SAVED_OBJECT_TYPE,
       installedPackage.id,
       { ...installedPackage.attributes, ...updateAttrs },
-      { mergeAttributes: false }
+      { mergeAttributes: false, version: installedPackage.version }
     );
   } else {
     await savedObjectsClient.update<Installation>(

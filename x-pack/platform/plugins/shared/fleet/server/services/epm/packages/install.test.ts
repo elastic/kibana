@@ -302,6 +302,60 @@ describe('createInstallation', () => {
       });
     });
   });
+
+  describe('logsdb_columnar_enabled', () => {
+    beforeEach(() => {
+      soClient.create.mockClear();
+    });
+
+    it('stores logsdb_columnar_enabled: true for a package whose logs data streams all default to columnar', async () => {
+      await createInstallation({
+        savedObjectsClient: soClient,
+        packageInfo: {
+          ...packageInfo,
+          elasticsearch: { logsdb_columnar: 'default' },
+          data_streams: [
+            {
+              type: 'logs',
+              dataset: 'test-package.access',
+              path: 'access',
+              title: 'access',
+              release: 'ga',
+            } as any,
+          ],
+        },
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+      });
+
+      const [, savedObject] = soClient.create.mock.calls[0];
+      expect((savedObject as Installation).logsdb_columnar_enabled).toBe(true);
+    });
+
+    it('leaves logsdb_columnar_enabled unset for an opt_in package', async () => {
+      await createInstallation({
+        savedObjectsClient: soClient,
+        packageInfo: {
+          ...packageInfo,
+          elasticsearch: { logsdb_columnar: 'opt_in' },
+          data_streams: [
+            {
+              type: 'logs',
+              dataset: 'test-package.access',
+              path: 'access',
+              title: 'access',
+              release: 'ga',
+            } as any,
+          ],
+        },
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+      });
+
+      const [, savedObject] = soClient.create.mock.calls[0];
+      expect((savedObject as Installation).logsdb_columnar_enabled).toBeUndefined();
+    });
+  });
 });
 
 describe('install', () => {

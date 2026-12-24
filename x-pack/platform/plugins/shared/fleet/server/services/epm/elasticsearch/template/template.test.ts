@@ -3110,6 +3110,193 @@ describe('EPM template', () => {
       );
     });
 
+    describe('index mode reset (rolloverOnIndexModeReset)', () => {
+      const DATA_STREAM = 'logs.prefix1-default';
+      const ROLLOVER_REQUEST = expect.objectContaining({
+        path: `/${DATA_STREAM}/_rollover`,
+        querystring: {
+          lazy: true,
+        },
+      });
+
+      const setupEsClient = ({
+        currentIndexMode,
+        templateIndexMode,
+      }: {
+        currentIndexMode?: string;
+        templateIndexMode?: string;
+      }) => {
+        const esClient = elasticsearchServiceMock.createElasticsearchClient();
+        esClient.indices.getDataStream.mockResponse({
+          data_streams: [{ name: DATA_STREAM }],
+        } as any);
+        esClient.indices.get.mockResponse({
+          [DATA_STREAM]: {
+            mappings: {},
+            settings: {
+              index: currentIndexMode ? { mode: currentIndexMode } : {},
+            },
+          },
+        } as any);
+        esClient.indices.simulateTemplate.mockResponse({
+          template: {
+            settings: {
+              index: templateIndexMode ? { mode: templateIndexMode } : {},
+            },
+            mappings: {},
+          },
+        } as any);
+
+        return esClient;
+      };
+
+      const runUpdate = (
+        esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>,
+        options?: {
+          rolloverOnIndexModeReset?: boolean;
+          reconcileColumnarOnly?: boolean;
+          signal?: AbortSignal;
+        }
+      ) =>
+        updateCurrentWriteIndices(
+          esClient,
+          loggerMock.create(),
+          [
+            {
+              templateName: 'logs.prefix1',
+              indexTemplate: {
+                index_patterns: ['logs.prefix1-*'],
+                template: {
+                  settings: { index: {} },
+                  mappings: {},
+                },
+              } as any,
+            },
+          ],
+          options
+        );
+
+      it('carries cancellation through discovery, template simulation and lazy rollover', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+        const { signal } = new AbortController();
+        await runUpdate(esClient, { reconcileColumnarOnly: true, signal });
+        expect(esClient.indices.getDataStream).toHaveBeenCalledWith(expect.anything(), { signal });
+        expect(esClient.indices.get).toHaveBeenCalledWith(expect.anything(), { signal });
+        expect(esClient.indices.simulateTemplate).toHaveBeenCalledWith(expect.anything(), {
+          signal,
+        });
+        expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST, { signal });
+      });
+
+      it('stops before touching Elasticsearch when recovery has been cancelled', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+        await expect(
+          runUpdate(esClient, { reconcileColumnarOnly: true, signal: AbortSignal.abort() })
+        ).rejects.toMatchObject({ name: 'AbortError' });
+        expect(esClient.indices.getDataStream).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        { currentIndexMode: 'logsdb_columnar', templateIndexMode: undefined, rolls: true },
+        { currentIndexMode: 'logsdb', templateIndexMode: 'logsdb_columnar', rolls: true },
+        { currentIndexMode: 'logsdb_columnar', templateIndexMode: 'logsdb_columnar', rolls: false },
+        { currentIndexMode: 'logsdb', templateIndexMode: undefined, rolls: false },
+      ])(
+        'repairs $currentIndexMode to $templateIndexMode without modifying mappings',
+        async ({ currentIndexMode, templateIndexMode, rolls }) => {
+          const esClient = setupEsClient({ currentIndexMode, templateIndexMode });
+          await runUpdate(esClient, { reconcileColumnarOnly: true });
+          expect(esClient.indices.putMapping).not.toHaveBeenCalled();
+          if (rolls) {
+            expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST);
+          } else {
+            expect(esClient.transport.request).not.toHaveBeenCalled();
+          }
+        }
+      );
+
+      it('reconciles a live namespace when a sibling has never received data', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+        esClient.indices.getDataStream.mockRejectedValueOnce(
+          new errors.ResponseError({
+            statusCode: 404,
+            body: { error: { type: 'resource_not_found_exception' } },
+          } as ConstructorParameters<typeof errors.ResponseError>[0])
+        );
+        await updateCurrentWriteIndices(
+          esClient,
+          loggerMock.create(),
+          ['missing', 'prefix1'].map((dataset) => ({
+            templateName: `logs-${dataset}@namespace.default`,
+            indexTemplate: {
+              index_patterns: [`logs-${dataset}-default`],
+              priority: 250,
+              data_stream: {},
+              _meta: {},
+              composed_of: [],
+              template: { settings: {}, mappings: {} },
+            },
+          })),
+          { rolloverOnIndexModeReset: true }
+        );
+        expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST);
+      });
+
+      it('should rollover when the template no longer defines an index mode and the write index is logsdb_columnar', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+
+        await runUpdate(esClient, { rolloverOnIndexModeReset: true });
+
+        expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST);
+      });
+
+      // The time series reset keeps its existing behaviour: the write index switches at the next
+      // natural rollover.
+      it.each(['logsdb', 'time_series'])(
+        'should not rollover on index mode reset when the write index is %s',
+        async (currentIndexMode) => {
+          const esClient = setupEsClient({ currentIndexMode });
+
+          await runUpdate(esClient, { rolloverOnIndexModeReset: true });
+
+          expect(esClient.transport.request).not.toHaveBeenCalledWith(ROLLOVER_REQUEST);
+        }
+      );
+
+      it('should not rollover on index mode reset when the write index has no index mode', async () => {
+        const esClient = setupEsClient({});
+
+        await runUpdate(esClient, { rolloverOnIndexModeReset: true });
+
+        expect(esClient.transport.request).not.toHaveBeenCalledWith(ROLLOVER_REQUEST);
+      });
+
+      it('should not rollover on index mode reset when rolloverOnIndexModeReset is not enabled', async () => {
+        const esClient = setupEsClient({ currentIndexMode: 'logsdb_columnar' });
+
+        await runUpdate(esClient);
+
+        expect(esClient.transport.request).not.toHaveBeenCalledWith(ROLLOVER_REQUEST);
+      });
+
+      it.each([
+        ['without the option', undefined],
+        ['with the option', { rolloverOnIndexModeReset: true }],
+      ])(
+        'should rollover when the template declares a new index mode (%s)',
+        async (_name, options) => {
+          const esClient = setupEsClient({
+            currentIndexMode: 'logsdb',
+            templateIndexMode: 'logsdb_columnar',
+          });
+
+          await runUpdate(esClient, options as { rolloverOnIndexModeReset?: boolean } | undefined);
+
+          expect(esClient.transport.request).toHaveBeenCalledWith(ROLLOVER_REQUEST);
+        }
+      );
+    });
+
     it('should complete successfully when packageInstallation.maxConcurrentDatastreamOperations is set in config', async () => {
       appContextService.start(
         createAppContextStartContractMock({
