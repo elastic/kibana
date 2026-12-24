@@ -71,7 +71,7 @@ export const JsonModelSchema = JsonModelRootShapeSchema.refine(
       return blocks.every(
         ({ properties, required }) =>
           // A root map or `$ref` without `properties` supplies its own keys.
-          (!data.properties && !properties) ||
+          (!data.properties && !properties && Boolean(data.additionalProperties || data.$ref)) ||
           (required ?? []).every((field) => declared.has(field))
       );
     },

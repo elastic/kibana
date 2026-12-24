@@ -186,19 +186,21 @@ const childSchemas = (schema: Record<string, unknown>): unknown[] => [
  * True when the schema is a password field or holds one, through refs too. A ref that does not
  * resolve counts as a password: the form cannot prove its default is safe to send.
  */
-const hasPassword = (schema: unknown, root: RootSchema, seen = new Set<string>()): boolean => {
-  if (!isRecord(schema)) {
+const hasPassword = (schema: unknown, root: RootSchema, visited = new Set<unknown>()): boolean => {
+  // Each schema is checked once, so refs that share definitions stay linear.
+  if (!isRecord(schema) || visited.has(schema)) {
     return false;
   }
+  visited.add(schema);
   const { $ref: ref, format } = schema;
-  if (typeof ref === 'string' && !seen.has(ref)) {
+  if (typeof ref === 'string') {
     const target = resolveRef(ref, root);
-    if (!target || hasPassword(target, root, new Set([...seen, ref]))) {
+    if (!target || hasPassword(target, root, visited)) {
       return true;
     }
   }
   return (
-    format === 'password' || childSchemas(schema).some((child) => hasPassword(child, root, seen))
+    format === 'password' || childSchemas(schema).some((child) => hasPassword(child, root, visited))
   );
 };
 
@@ -251,31 +253,45 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   return result;
 };
 
-/** True when the schema or a schema inside it, through refs too, has a `default`. */
-const hasDefault = (schema: unknown, root: RootSchema, seen = new Set<string>()): boolean => {
-  if (!isRecord(schema)) {
+/**
+ * True when the schema or a schema inside it, through refs too, has a `default`. Visits each schema
+ * once, so refs that share definitions stay linear.
+ */
+const hasDefault = (schema: unknown, root: RootSchema, visited = new Set<unknown>()): boolean => {
+  if (!isRecord(schema) || visited.has(schema)) {
     return false;
   }
+  visited.add(schema);
   const { $ref: ref } = schema;
-  const target = typeof ref === 'string' && !seen.has(ref) ? resolveRef(ref, root) : undefined;
   return (
     schema.default !== undefined ||
-    (target !== undefined && hasDefault(target, root, new Set([...seen, ref as string]))) ||
-    childSchemas(schema).some((child) => hasDefault(child, root, seen))
+    (typeof ref === 'string' && hasDefault(resolveRef(ref, root), root, visited)) ||
+    childSchemas(schema).some((child) => hasDefault(child, root, visited))
   );
 };
 
-/** Removes every `default` in the schema and the schemas inside it, through refs too. */
-const omitAllDefaults = (schema: unknown, root: RootSchema, seen = new Set<string>()): void => {
-  if (!isRecord(schema)) {
+/**
+ * Removes every `default` in the schema and the schemas inside it, through refs too. A field that
+ * had one leaves its `required` list: the run still fills it. Visits each schema once.
+ */
+const omitAllDefaults = (schema: unknown, root: RootSchema, visited = new Set<unknown>()): void => {
+  if (!isRecord(schema) || visited.has(schema)) {
     return;
+  }
+  visited.add(schema);
+  const { properties, required } = schema;
+  if (isRecord(properties) && Array.isArray(required)) {
+    schema.required = required.filter((name) => {
+      const field = resolveField(properties[name], root);
+      return !(isRecord(field) && field.default !== undefined);
+    });
   }
   delete schema.default;
   const { $ref: ref } = schema;
-  if (typeof ref === 'string' && !seen.has(ref)) {
-    omitAllDefaults(resolveRef(ref, root), root, new Set([...seen, ref]));
+  if (typeof ref === 'string') {
+    omitAllDefaults(resolveRef(ref, root), root, visited);
   }
-  childSchemas(schema).forEach((child) => omitAllDefaults(child, root, seen));
+  childSchemas(schema).forEach((child) => omitAllDefaults(child, root, visited));
 };
 
 /** The root and every `then`/`else` branch that declares fields. */
@@ -310,9 +326,14 @@ const omitBranchPasswordDefaults = (
       .filter(([name, field]) => passwords.has(name) && hasDefault(field, root))
       .map(([name]) => name)
   );
+  const visited = new Set<unknown>();
   for (const block of fieldBlocks(result)) {
     for (const name of passwords) {
-      omitAllDefaults((block.properties as Record<string, unknown>)[name], result as RootSchema);
+      omitAllDefaults(
+        (block.properties as Record<string, unknown>)[name],
+        result as RootSchema,
+        visited
+      );
     }
     if (Array.isArray(block.required)) {
       block.required = block.required.filter((name) => !hadDefault.has(name));

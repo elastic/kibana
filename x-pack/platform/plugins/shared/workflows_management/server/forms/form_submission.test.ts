@@ -358,6 +358,58 @@ describe('toFormDefinition', () => {
     expect(definition.inputs?.required).toEqual([]);
   });
 
+  it('removes a nested `required` key whose default a branch password hides', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string' },
+          config: {
+            type: 'object',
+            properties: { token: { type: 'string', default: 'nested-secret' } },
+            required: ['token'],
+          },
+        },
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: { properties: { config: { properties: { token: { format: 'password' } } } } },
+      },
+    } as unknown as FormTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('nested-secret');
+    expect(definition.inputs?.properties?.config).toHaveProperty('required', []);
+  });
+
+  it('visits shared definitions once', () => {
+    // Each level refers to the one before it twice: a walk per path would take 2^40 steps.
+    const definitions: Record<string, unknown> = { L0: { type: 'string', default: 'leaf' } };
+    for (let i = 1; i <= 40; i++) {
+      definitions[`L${i}`] = {
+        type: 'object',
+        properties: {
+          a: { $ref: `#/definitions/L${i - 1}` },
+          b: { $ref: `#/definitions/L${i - 1}` },
+        },
+      };
+    }
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        definitions,
+        properties: { kind: { type: 'string' }, deep: { $ref: '#/definitions/L40' } },
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: { properties: { deep: { format: 'password' } } },
+      },
+    } as unknown as FormTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('leaf');
+  });
+
   it('leaves out the optional keys the trigger does not set', () => {
     expect(toFormDefinition({ type: 'form', id: 'default', title: 'Only a title' })).toEqual({
       title: 'Only a title',

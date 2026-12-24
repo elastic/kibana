@@ -368,6 +368,17 @@ describe('JsonModelSchema with rules', () => {
     ).toBe(true);
   });
 
+  it('rejects an undeclared `required` key when only branches declare fields', () => {
+    const branchOnly = {
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { kind: { type: 'string' } } },
+    };
+    expect(JsonModelSchema.safeParse({ ...branchOnly, else: { required: ['typo'] } }).success).toBe(
+      false
+    );
+    expect(JsonModelSchema.safeParse({ ...branchOnly, required: ['typo'] }).success).toBe(false);
+  });
+
   it('rejects a branch that requires an undeclared field', () => {
     const result = JsonModelSchema.safeParse({
       properties: { a: { type: 'string' } },
