@@ -14,7 +14,7 @@ import { gap } from './gap';
  * rules, when you tune the review prompt. A holdout that shaped the prompt measures nothing.
  *
  * The answer key was written by an agent from the `security_detection_engine` 9.6.6 catalog,
- * not by the product team. It needs a product review before it is used to rank models.
+ * not by the product team.
  */
 export const holdoutDataset: CoverageExample[] = [
   {

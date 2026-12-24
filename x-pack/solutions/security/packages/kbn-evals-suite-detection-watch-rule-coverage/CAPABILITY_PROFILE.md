@@ -83,8 +83,8 @@ with `node scripts/evals compare` for that.
 - **Counterfactual.** How often does an analyst pick the same rule from the same gap? The answer
   key comes from one product manager.
 - **Dataset breadth.** The `breadth` dataset adds 12 Windows, cloud and identity gaps with a
-  prebuilt rule, and 3 gaps with no rule. An agent wrote its answer key from the 9.6.6 catalog,
-  so a product review is still open. It has no baseline yet.
+  prebuilt rule, and 3 gaps with no rule. An agent wrote its answer key from the 9.6.6 catalog.
+  It has no baseline yet.
 - **Judge family.** The judge (Claude Opus) and the task model (Claude Sonnet) are the same family.
   A judge from another family would tell whether the Rationale scores hold.
 - **Holdout.** The `holdout` dataset has 8 gaps that must stay out of prompt tuning. With 8

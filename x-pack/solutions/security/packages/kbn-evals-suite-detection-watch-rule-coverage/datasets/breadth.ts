@@ -17,7 +17,7 @@ const OKTA_INDEX = 'logs-okta.system-*';
  * covers, and gaps that no rule covers. No rule is installed.
  *
  * The answer key was written by an agent from the `security_detection_engine` 9.6.6 catalog,
- * not by the product team. It needs a product review before it is used to rank models.
+ * not by the product team.
  */
 export const breadthDataset: CoverageExample[] = [
   {

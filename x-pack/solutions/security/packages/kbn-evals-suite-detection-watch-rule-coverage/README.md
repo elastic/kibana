@@ -56,7 +56,7 @@ thresholds.
 - `breadth` (15 examples): 4 Windows, 4 cloud (AWS, Azure, GCP) and 4 identity (Okta, Entra ID,
   Google Workspace) gaps that only a prebuilt rule covers, and 3 gaps that no rule covers (Modbus
   on an OT network, RACF on z/OS, Snowflake). An agent wrote this answer key from the prebuilt
-  catalog. It needs a product review.
+  catalog.
 - `holdout` (8 examples): Windows, cloud, identity and Linux gaps, 7 with a prebuilt rule and 1
   with no rule. They check that prompt tuning does not overfit the other datasets, so do not read
   them when you tune the review prompt. An agent wrote this answer key too.
