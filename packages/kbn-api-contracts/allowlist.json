@@ -1372,6 +1372,22 @@
       "approvedBy": "@elastic/workflows-eng",
       "oasdiffId": "response-success-status-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/311874"
+    },
+    {
+      "path": "/api/discover_sessions",
+      "method": "post",
+      "reason": "oasdiff misreports this as removed anyOf subschemas because the classic and ES|QL tab branches raised the column_order maxItems from 100 to 10000, matching the Discover session saved object. The change only accepts more columns, so every previously valid request is still valid.",
+      "approvedBy": "@elastic/kibana-discover",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/312723"
+    },
+    {
+      "path": "/api/discover_sessions/{id}",
+      "method": "put",
+      "reason": "oasdiff misreports this as removed anyOf subschemas because the classic and ES|QL tab branches raised the column_order maxItems from 100 to 10000, matching the Discover session saved object. The change only accepts more columns, so every previously valid request is still valid.",
+      "approvedBy": "@elastic/kibana-discover",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/312723"
     }
   ]
 }
