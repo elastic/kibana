@@ -27,7 +27,7 @@ import {
   type StateComparators,
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
-import { fromStoredTableSettings } from '../../../common/embeddable/transform_utils';
+import { fromStoredTableSettings } from '../../../common/embeddable/tab_mapping';
 import { getInlineDataView } from '../../../common/session/inline_data_view';
 import {
   fromStoredQueryField,
@@ -75,7 +75,7 @@ const METRICS_TAB_KEYS = metricsTabSchema.omit({ sample_size: true }).keyof().op
 /** Reads a session tab returned by the HTTP API as a linked panel shows it. */
 export const fromSessionApiTab = (
   sessionTab: DiscoverSessionInternalData['tabs'][number]
-): SearchEmbeddableSessionTab => {
+): SearchEmbeddableSessionTab & { tab: DiscoverSessionApiEmbeddableTab } => {
   const { id, label } = sessionTab;
 
   if (isDiscoverSessionEsqlTab(sessionTab)) {

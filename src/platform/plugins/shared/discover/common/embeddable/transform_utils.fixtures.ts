@@ -27,3 +27,31 @@ export const toByValuePanelState = (
     tabs: [{ id: 'panel-tab', label: 'Panel tab', attributes: tabAttributes }],
   },
 });
+
+/** Legacy panel with one filter on the inline data view and one on a saved data view. */
+export const createLegacyInlinePanel = (externalDataViewId: string) => {
+  const indexRefName = 'kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index';
+  const query = { match_phrase: { response: '200' } };
+  const state = toByValuePanelState({
+    sort: [],
+    columns: ['response'],
+    grid: {},
+    hideChart: false,
+    hideTable: false,
+    isTextBasedQuery: false,
+    kibanaSavedObjectMeta: {
+      searchSourceJSON: JSON.stringify({
+        index: { id: 'inline', title: 'logs-*' },
+        filter: [
+          { meta: { type: 'phrase', key: 'response', index: 'inline' }, query },
+          { meta: { type: 'phrase', key: 'response', indexRefName }, query },
+        ],
+      }),
+    },
+  });
+
+  return {
+    state,
+    reference: { name: indexRefName, type: 'index-pattern', id: externalDataViewId },
+  };
+};

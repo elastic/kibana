@@ -17,6 +17,7 @@ import type {
 import { TRIAGER_ANSWER_LIMITS } from '../../../common/detection_triager_answer';
 import { getBatchCase } from '../../agents/detection_triager/detection_case_attachment';
 import { DEPENDENCY_MAP_SETTINGS } from '../../lib/dependency_map/constants';
+import { GROUNDING_BOUNDS } from '../../lib/grounding/grounding_limits';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
@@ -31,15 +32,24 @@ export const READ_DEPENDENCIES_MAX_NAME_LENGTH = 256;
  */
 export const readDependenciesInputSchema = lazySchema(() =>
   z.object({
-    name: z.string().min(1).max(READ_DEPENDENCIES_MAX_NAME_LENGTH),
-    detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length).optional(),
+    name: z
+      .string()
+      .min(1)
+      .max(READ_DEPENDENCIES_MAX_NAME_LENGTH)
+      .describe('Exact service or feature name from a row or a dependency lookup.'),
+    detection_id: z
+      .string()
+      .min(1)
+      .max(TRIAGER_ANSWER_LIMITS.event_id_max_length)
+      .optional()
+      .describe('Case whose source supplies the map. Omit only when a single case is attached.'),
   })
 );
 
 export type ReadDependenciesInput = z.infer<typeof readDependenciesInputSchema>;
 
 /**
- * Edges around a name, bounded as the dependency map's neighborhood is (5 hops, 100 edges).
+ * Edges around a name, bounded by the map neighborhood and the grounding result budget.
  * It carries the `detection_id` of the case it was read for: `in_topology` is relative to that
  * case's map. `no_case` when the conversation has no such case: no batch, an id outside it, or no id
  * with several cases.
@@ -87,11 +97,7 @@ export const createLookupServiceTopologyTool = ({
   type: ToolType.builtin,
   description: `Look up a service or feature name in the dependency map of the signal's source.
 
-Returns whether the map holds the name (in_topology), how complete the map is (coverage) and the calls and dependencies around the name, up to ${DEPENDENCY_MAP_SETTINGS.max_graph_depth} hops and ${DEPENDENCY_MAP_SETTINGS.max_graph_edges} edges. Call it for the names that decide a join, the severity or the origin.
-
-Args:
-    name: A service or feature name seen in the rows.
-    detection_id: The detection_id of the case the name was seen in. Cases can come from different sources, so name the case; leave it out only when a single case is attached.`,
+Returns whether the map holds the name (in_topology), coverage and nearby dependencies, up to ${DEPENDENCY_MAP_SETTINGS.max_graph_depth} hops and ${DEPENDENCY_MAP_SETTINGS.max_graph_edges} edges. omitted_edges counts edges left out.`,
   tags: ['nightshift', 'detection'],
   schema: readDependenciesInputSchema,
   annotations: {
@@ -118,7 +124,7 @@ Args:
     });
     const inTopology = graph.in_topology ?? null;
 
-    return toResult({
+    const result: ReadDependenciesToolResult = {
       status: 'read',
       detection_id: detectionCase.detection_id,
       in_topology: inTopology,
@@ -130,6 +136,14 @@ Args:
         direction,
       })),
       omitted_edges: graph.omitted_edges ?? 0,
-    });
+    };
+    while (
+      result.edges.length &&
+      JSON.stringify(result).length > GROUNDING_BOUNDS.max_result_chars
+    ) {
+      result.edges.pop();
+      result.omitted_edges++;
+    }
+    return toResult(result);
   },
 });

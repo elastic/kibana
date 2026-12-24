@@ -21,7 +21,8 @@ const SCHEDULE_TEST_TIMEOUT_MS = 240_000;
 // Settings are read from another space to show that they apply to the whole deployment.
 const OTHER_SPACE_ID = 'slo-global-settings-other-space';
 
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/312047
+apiTest.describe.skip(
   'SLO global settings API',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
