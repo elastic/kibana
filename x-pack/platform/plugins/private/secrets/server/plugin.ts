@@ -24,8 +24,7 @@ import type { SecretsConfig } from './config';
 import { createSecretProvidersClient } from './providers/client';
 import type { SecretProvidersClient } from './providers/client_types';
 import { createSecretProviderHttpClient } from './providers/http_client';
-import { DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS } from './providers/network_settings';
-import type { GetSecretProviderNetworkSettings } from './providers/network_settings';
+import { getSecretProviderNetworkSettings } from './providers/network_settings';
 import { createUnavailableSecretProvidersClient } from './providers/unavailable_client';
 import { createSecretsResolver } from './resolver/secrets_resolver';
 import type { SecretsResolver } from './resolver/types';
@@ -51,11 +50,12 @@ export class SecretsPlugin implements Plugin<
   SecretsPluginStartDependencies
 > {
   private readonly logger: Logger;
+  private readonly config: SecretsConfig;
   private canEncrypt = false;
-  private getProviderNetworkSettings?: GetSecretProviderNetworkSettings;
 
   constructor(initializerContext: PluginInitializerContext<SecretsConfig>) {
     this.logger = initializerContext.logger.get();
+    this.config = initializerContext.config.get();
   }
 
   public setup(
@@ -68,14 +68,7 @@ export class SecretsPlugin implements Plugin<
     }
     registerSecretType({ savedObjects, encryptedSavedObjects });
     registerSecretProviderType({ savedObjects, encryptedSavedObjects });
-    return {
-      setProviderNetworkSettings: (getNetworkSettings) => {
-        if (this.getProviderNetworkSettings) {
-          throw new Error('The network settings of secret providers are already set');
-        }
-        this.getProviderNetworkSettings = getNetworkSettings;
-      },
-    };
+    return {};
   }
 
   public start(
@@ -142,13 +135,9 @@ export class SecretsPlugin implements Plugin<
       encryptedSavedObjects,
       logger,
     });
+    const networkSettings = getSecretProviderNetworkSettings(this.config.providers);
     const createHttpFor = (request: KibanaRequest) => () =>
-      createSecretProviderHttpClient({
-        networkSettings:
-          this.getProviderNetworkSettings?.() ?? DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS,
-        logger,
-        kibanaRequest: request,
-      });
+      createSecretProviderHttpClient({ networkSettings, logger, kibanaRequest: request });
 
     return {
       getClient: ({ request }) =>

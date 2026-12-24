@@ -28,8 +28,7 @@
       "monitoringCollection",
       "serverless",
       "cloud",
-      "usageApi",
-      "secrets"
+      "usageApi"
     ],
     "extraPublicDirs": [
       "common"

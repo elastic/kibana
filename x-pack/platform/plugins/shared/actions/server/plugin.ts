@@ -48,7 +48,6 @@ import type { ServerlessPluginSetup, ServerlessPluginStart } from '@kbn/serverle
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { AxiosInstance } from 'axios';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
-import type { SecretsPluginSetup } from '@kbn/secrets-plugin/server';
 import type { ConnectorSigningKey, CredentialAccessor } from '@kbn/connector-specs';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import { type ActionsConfig, type EnabledConnectorTypes } from './config';
@@ -296,7 +295,6 @@ export interface ActionsPluginsSetup {
   serverless?: ServerlessPluginSetup;
   cloud: CloudSetup;
   usageApi?: UsageApiSetup;
-  secrets?: SecretsPluginSetup;
 }
 
 export interface ActionsPluginsStart {
@@ -404,19 +402,6 @@ export class ActionsPlugin implements Plugin<
     // get executions count
     const taskRunnerFactory = new TaskRunnerFactory(actionExecutor, this.inMemoryMetrics);
     const actionsConfigUtils = getActionsConfigurationUtilities(this.actionsConfig);
-    // Secret providers follow the allowed hosts, proxy, TLS and response settings of connectors,
-    // so that an operator sets them in one place.
-    plugins.secrets?.setProviderNetworkSettings(() => {
-      const { timeout, maxContentLength } = actionsConfigUtils.getResponseSettings();
-      return {
-        proxySettings: actionsConfigUtils.getProxySettings(),
-        sslSettings: actionsConfigUtils.getSSLSettings(),
-        timeoutInMs: timeout,
-        maxResponseContentLengthInBytes: maxContentLength,
-        getCustomHostSettings: actionsConfigUtils.getCustomHostSettings,
-        ensureUriAllowed: actionsConfigUtils.ensureUriAllowed,
-      };
-    });
     this.relayClient = this.actionsConfig.relay
       ? new RelayClient({
           baseUrl: this.actionsConfig.relay.url,
