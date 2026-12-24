@@ -10,8 +10,9 @@ import type {
   AgentBuilderExecutionsClient,
 } from '../../utils/agent_builder_client';
 
-type TargetClient = AgentBuilderClient & AgentBuilderExecutionsClient;
 import { agentBuilderTarget } from './agent_builder_target';
+
+type TargetClient = AgentBuilderClient & AgentBuilderExecutionsClient;
 
 const RUN_KEY = { execution_id: 'exec', model: 'model', example_id: 'example-1', repetition: 0 };
 const ALREADY_EXISTS_MESSAGE =
@@ -89,6 +90,20 @@ describe('agentBuilderTarget', () => {
       prompts: [],
       usage: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 5 },
     });
+  });
+
+  it("shortens a long example id to fit Agent Builder's title limit", async () => {
+    const client = createClient();
+    const target = agentBuilderTarget({ client, agentId: 'agent-1' });
+
+    await target.startConversation({
+      runKey: { ...RUN_KEY, example_id: 'x'.repeat(1024) },
+      conversationId: 'default',
+    });
+
+    const [{ title }] = client.createConversation.mock.calls[0];
+    expect(title).toHaveLength(500);
+    expect(title).toMatch(/^eval x+ \/ default \/ rep 0$/);
   });
 
   it('follows the turn when the stream drops, without starting it again', async () => {

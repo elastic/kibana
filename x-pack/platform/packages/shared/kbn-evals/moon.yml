@@ -17,6 +17,7 @@ project:
   owner: '@elastic/nightshift-context-and-research-team'
   sourceRoot: x-pack/platform/packages/shared/kbn-evals
 dependsOn:
+  - '@kbn/agent-builder-common'
   - '@kbn/sse-utils'
   - '@kbn/sse-utils-client'
   - '@kbn/dev-cli-runner'

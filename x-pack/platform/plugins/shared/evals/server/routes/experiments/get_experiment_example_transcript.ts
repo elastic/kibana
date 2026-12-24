@@ -27,6 +27,7 @@ import { handleMaximumResponseSizeExceededError } from '../utils/handle_response
 const MAX_TURN_SCORES = 10_000;
 
 interface TranscriptSource {
+  experiment_id?: string;
   transcript?: Transcript;
 }
 
@@ -117,26 +118,33 @@ export const registerGetExperimentExampleTranscriptRoute = ({
             repetitionIndex,
           });
 
-          const [transcriptResponse, turnScoresResponse] = await Promise.all([
-            transcriptService.search({
-              query,
-              size: 1,
-              sort: [{ '@timestamp': { order: 'desc' } }],
-              _source_includes: ['transcript'],
-              track_total_hits: false,
-            }),
-            turnScoreService.search({
-              query,
-              size: MAX_TURN_SCORES,
-              sort: [{ 'turn.index': { order: 'asc' } }, { 'evaluator.name': { order: 'asc' } }],
-              _source_includes: ['conversation', 'turn', 'evaluator'],
-              track_total_hits: MAX_TURN_SCORES + 1,
-            }),
-          ]);
+          const transcriptResponse = await transcriptService.search({
+            query,
+            size: 1,
+            sort: [{ '@timestamp': { order: 'desc' } }],
+            _source_includes: ['experiment_id', 'transcript'],
+            track_total_hits: false,
+          });
+          const { transcript, experiment_id: transcriptExperimentId } = (transcriptResponse.hits
+            ?.hits[0]?._source ?? {}) as TranscriptSource;
 
-          const transcript = (
-            transcriptResponse.hits?.hits[0]?._source as TranscriptSource | undefined
-          )?.transcript;
+          // An execution can hold several experiments on the same example, so only the turn
+          // scores of the transcript's own experiment belong with it. The path's experiment id
+          // can't tell them apart: the UI links to an execution with the execution id there.
+          const turnScoresResponse = await turnScoreService.search({
+            query: transcriptExperimentId
+              ? {
+                  bool: {
+                    must: [...query.bool.must, { term: { experiment_id: transcriptExperimentId } }],
+                  },
+                }
+              : query,
+            size: MAX_TURN_SCORES,
+            sort: [{ 'turn.index': { order: 'asc' } }, { 'evaluator.name': { order: 'asc' } }],
+            _source_includes: ['conversation', 'turn', 'evaluator'],
+            track_total_hits: MAX_TURN_SCORES + 1,
+          });
+
           const turnScores = (turnScoresResponse.hits?.hits ?? []).flatMap((hit) => {
             const turnScore = toTurnScore((hit._source ?? {}) as TurnScoreSource);
             return turnScore ? [turnScore] : [];

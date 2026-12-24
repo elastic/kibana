@@ -66,7 +66,12 @@ export const limitTranscriptSize = (
 ): LimitTranscriptResult => {
   const originalSize = measure(transcript);
   if (originalSize <= maxBytes) {
-    return { status: 'ok', transcript, truncated: false, sizeBytes: originalSize };
+    return {
+      status: 'ok',
+      transcript,
+      truncated: transcript.truncated ?? false,
+      sizeBytes: originalSize,
+    };
   }
 
   const reductions: Array<(turn: TranscriptTurn) => TranscriptTurn> = [

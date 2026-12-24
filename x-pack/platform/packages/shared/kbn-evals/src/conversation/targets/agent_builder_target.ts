@@ -7,6 +7,7 @@
 
 import { isEqual } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
+import { CONVERSATION_TITLE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   isExecutionAlreadyExistsError,
@@ -74,6 +75,14 @@ const sleep = (ms: number, signal: AbortSignal) =>
 
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+// Agent Builder rejects longer titles, and an example id alone can exceed the limit, so only
+// the example id is shortened.
+const toConversationTitle = ({ runKey, conversationId }: StartConversationParams): string => {
+  const suffix = ` / ${conversationId} / rep ${runKey.repetition}`;
+  const prefix = `eval ${runKey.example_id}`;
+  return `${prefix.slice(0, CONVERSATION_TITLE_MAX_LENGTH - suffix.length)}${suffix}`;
+};
 
 const toTraceIds = (traceId: StoredRound['trace_id']): string[] =>
   (Array.isArray(traceId) ? traceId : traceId ? [traceId] : []).filter(Boolean);
@@ -225,7 +234,7 @@ export const agentBuilderTarget = ({
   }: StartConversationParams): Promise<ConversationSession> => {
     const { id } = await client.createConversation({
       agentId,
-      title: `eval ${runKey.example_id} / ${conversationId} / rep ${runKey.repetition}`,
+      title: toConversationTitle({ runKey, conversationId }),
     });
     let targetConversationId = id;
     // The last round a turn of this conversation reported.

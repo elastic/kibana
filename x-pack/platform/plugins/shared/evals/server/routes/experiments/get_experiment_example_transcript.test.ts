@@ -92,7 +92,7 @@ describe('GET experiment example transcript', () => {
   it('reads the transcript and turn scores of one repetition in the active space', async () => {
     const { handler, context, transcriptService, turnScoreService } = setup();
     transcriptService.search.mockResolvedValueOnce({
-      hits: { hits: [{ _source: { transcript } }] },
+      hits: { hits: [{ _source: { experiment_id: 'experiment-a', transcript } }] },
     });
     turnScoreService.search.mockResolvedValueOnce({
       hits: {
@@ -129,8 +129,15 @@ describe('GET experiment example transcript', () => {
     expect(transcriptService.search).toHaveBeenCalledWith(
       expect.objectContaining({ query: expectedQuery, size: 1 })
     );
+    // Only the turn scores of the experiment the transcript came from.
     expect(turnScoreService.search).toHaveBeenCalledWith(
-      expect.objectContaining({ query: expectedQuery })
+      expect.objectContaining({
+        query: {
+          bool: {
+            must: [...expectedQuery.bool.must, { term: { experiment_id: 'experiment-a' } }],
+          },
+        },
+      })
     );
     expect(response.status).toBe(200);
     expect(response.payload).toEqual({

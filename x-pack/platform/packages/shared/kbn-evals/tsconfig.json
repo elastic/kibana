@@ -7,6 +7,7 @@
   "include": ["**/*.ts", "**/*.json"],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/agent-builder-common",
     "@kbn/sse-utils",
     "@kbn/sse-utils-client",
     "@kbn/dev-cli-runner",

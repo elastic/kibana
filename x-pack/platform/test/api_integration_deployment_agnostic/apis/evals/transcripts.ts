@@ -187,6 +187,55 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       ]);
     });
 
+    it('returns one experiment when an execution ran several on the same example', async () => {
+      const executionId = `execution-${suiteId}`;
+      const sharedExample = { ...example, id: 'example-shared' };
+      const [turn] = transcript.conversations[0].turns;
+      for (const name of ['first', 'second']) {
+        await adminClient
+          .post(EVALS_SCORES_URL)
+          .send({
+            ...buildScoresRequestBody({
+              experimentId: `${experimentId}-${name}`,
+              executionId,
+              suiteId,
+              scores: [],
+            }),
+            turn_scores: [
+              {
+                example: sharedExample,
+                task: { repetition_index: 0 },
+                conversation: { key: 'default' },
+                turn: { id: turn.id, index: turn.index, trace_ids: turn.trace_ids },
+                evaluator: { name: 'groundedness (per turn)', score: 1, explanation: name },
+              },
+            ],
+            transcripts: [
+              {
+                example: sharedExample,
+                task: { repetition_index: 0 },
+                transcript: {
+                  conversations: [{ id: 'default', turns: [{ ...turn, reply: name }] }],
+                },
+              },
+            ],
+          })
+          .expect(200);
+      }
+
+      // The UI opens an execution with its id in place of the experiment id.
+      const path = transcriptPath(0)
+        .replace(encodeURIComponent(experimentId), encodeURIComponent(executionId))
+        .replace(`/examples/${exampleId}/`, `/examples/${sharedExample.id}/`);
+      const { body } = await adminClient
+        .get(`${path}?execution_id=${encodeURIComponent(executionId)}`)
+        .expect(200);
+
+      const result = body as GetEvaluationExperimentExampleTranscriptResponse;
+      expect(result.transcript?.conversations[0].turns[0].reply).to.eql('second');
+      expect(result.turn_scores.map(({ evaluator }) => evaluator.explanation)).to.eql(['second']);
+    });
+
     it('returns no transcript for a repetition that has none', async () => {
       const { body } = await adminClient.get(transcriptPath(5)).expect(200);
       expect(body).to.eql({ turn_scores: [], turn_scores_truncated: false });

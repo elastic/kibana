@@ -32,6 +32,12 @@ describe('limitTranscriptSize', () => {
     expect(result).toMatchObject({ status: 'ok', transcript, truncated: false });
   });
 
+  it('keeps the mark of a small transcript that was truncated before it was sent', () => {
+    const transcript = { ...buildTranscript([buildTurn('t1')]), truncated: true };
+    const result = limitTranscriptSize(transcript, 10_000);
+    expect(result).toMatchObject({ status: 'ok', transcript, truncated: true });
+  });
+
   it('shortens large tool results first and marks the turns that changed', () => {
     const transcript = buildTranscript([
       buildTurn('t1', { steps: [{ type: 'tool_call', result: 'x'.repeat(20_000) }] }),
