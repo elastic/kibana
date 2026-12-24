@@ -1,5 +1,5 @@
 {
-  "sha1": "bf0569ff6a46fb7e725a0afd3c1a76ddd95e199d",
+  "sha1": "bb1e4572324378eb677dce289a9d27e5a14ce204",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -214,6 +214,58 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflow_runs_with_secrets.spec.ts",
         "line": 353,
         "column": 23
+      }
+    },
+    {
+      "id": "f4f3cc865a00d93-1e9b1ac5459c8f5",
+      "title": "Workflows that use secrets tells the browser that secrets are enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflows_using_secrets.spec.ts",
+        "line": 53,
+        "column": 32
+      }
+    },
+    {
+      "id": "f4f3cc865a00d93-7d744af4f3620ba",
+      "title": "Workflows that use secrets saves a workflow that uses a secret where it may as valid, even when the secret does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflows_using_secrets.spec.ts",
+        "line": 62,
+        "column": 9
+      }
+    },
+    {
+      "id": "f4f3cc865a00d93-b8adc264b08564d",
+      "title": "Workflows that use secrets saves a workflow that breaks a secret rule as invalid and disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflows_using_secrets.spec.ts",
+        "line": 69,
+        "column": 13
+      }
+    },
+    {
+      "id": "f4f3cc865a00d93-b885577308f0a13",
+      "title": "Workflows that use secrets reports a broken secret rule when it validates a workflow",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflows_using_secrets.spec.ts",
+        "line": 74,
+        "column": 76
       }
     }
   ]
