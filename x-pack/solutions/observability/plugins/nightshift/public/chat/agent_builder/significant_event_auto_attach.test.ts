@@ -21,7 +21,7 @@ import {
   type IdGenerator,
 } from './significant_event_auto_attach';
 
-const AGENT_BUILDER_APP_ID = 'agentBuilder';
+const AGENT_BUILDER_APP_ID = 'agent_builder';
 
 const createEvent = (overrides?: Partial<SignificantEvent>): SignificantEvent => ({
   '@timestamp': '2026-01-01T00:00:00.000Z',
@@ -81,7 +81,7 @@ describe('registerSignificantEventAutoAttach', () => {
 
     const chrome = {
       sidebar: {
-        getCurrentAppId$: () => currentAppId$.asObservable(),
+        getCurrentAppId$: () => new BehaviorSubject('agentBuilder'),
       },
     } as unknown as ChromeStart;
 
@@ -95,6 +95,7 @@ describe('registerSignificantEventAutoAttach', () => {
     cleanup = registerSignificantEventAutoAttach({
       agentBuilder,
       chrome,
+      secondaryAppId$: currentAppId$,
       focusedSignificantEventService,
       draftAttachmentId,
     });
@@ -161,7 +162,7 @@ describe('registerSignificantEventAutoAttach', () => {
 
   it('rotates the draft id once the active conversation contains it', () => {
     focusedSignificantEventService.setFocusedEvent(createEvent());
-    currentAppId$.next('agentBuilder');
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
     jest.runOnlyPendingTimers();
 
@@ -171,7 +172,7 @@ describe('registerSignificantEventAutoAttach', () => {
     });
 
     currentAppId$.next(null);
-    currentAppId$.next('agentBuilder');
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
     jest.runOnlyPendingTimers();
 
@@ -180,7 +181,7 @@ describe('registerSignificantEventAutoAttach', () => {
 
   it('does not rotate the draft id when the active conversation does not contain it', () => {
     focusedSignificantEventService.setFocusedEvent(createEvent());
-    currentAppId$.next('agentBuilder');
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
     jest.runOnlyPendingTimers();
 
@@ -190,18 +191,31 @@ describe('registerSignificantEventAutoAttach', () => {
     });
 
     currentAppId$.next(null);
-    currentAppId$.next('agentBuilder');
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
     jest.runOnlyPendingTimers();
 
     expect(addAttachment).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'draft-id-2' }));
   });
 
+  it('cancels a pending attachment and rotates the draft when another app takes the panel', () => {
+    focusedSignificantEventService.setFocusedEvent(createEvent());
+    activeConversation$.next({ id: undefined });
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
+    currentAppId$.next('otherApp');
+    jest.runOnlyPendingTimers();
+    expect(addAttachment).not.toHaveBeenCalled();
+
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
+    jest.runOnlyPendingTimers();
+    expect(addAttachment).toHaveBeenCalledWith(expect.objectContaining({ id: 'draft-id-2' }));
+  });
+
   it('unsubscribes on cleanup', () => {
     cleanup();
 
     focusedSignificantEventService.setFocusedEvent(createEvent());
-    currentAppId$.next('agentBuilder');
+    currentAppId$.next(AGENT_BUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
     jest.runOnlyPendingTimers();
 

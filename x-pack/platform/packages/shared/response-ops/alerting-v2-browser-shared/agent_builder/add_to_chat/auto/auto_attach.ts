@@ -8,11 +8,11 @@
 import { combineLatest, Subscription, type Observable } from 'rxjs';
 import type { ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
-import { AGENTBUILDER_FEATURE_ID } from '@kbn/agent-builder-plugin/public';
+import { AGENTBUILDER_APP_ID, AGENTBUILDER_FEATURE_ID } from '@kbn/agent-builder-plugin/public';
 import type { AttachmentConverter } from '../../types';
 
 /*
- * Auto-stage the focused item when the AI Agent sidebar is bound.
+ * Auto-stage the focused item while an Agent Builder conversation is active.
  * Stage once per item per conversation: first focus attaches even to an
  * existing chat, but later turns must not restage the same origin. A new
  * composer draft clears that memory so the current item can attach again.
@@ -20,14 +20,17 @@ import type { AttachmentConverter } from '../../types';
 export const registerAutoAttach = <FocusedItem>({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   focusedItem$,
   converter,
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   focusedItem$: Observable<FocusedItem | undefined>;
   converter: AttachmentConverter<FocusedItem>;
 }): (() => void) => {
+  const agentBuilderId = secondaryAppId$ ? AGENTBUILDER_APP_ID : AGENTBUILDER_FEATURE_ID;
   const subscription = new Subscription();
   let pendingAddAttachmentTimeout: ReturnType<typeof setTimeout> | undefined;
   let lastStagedOrigin: string | undefined;
@@ -43,7 +46,7 @@ export const registerAutoAttach = <FocusedItem>({
   };
 
   /* Stage the focused item when all three conditions are met: the Agent Builder
-   * sidebar is open, a conversation exists, and a focused item is present.
+   * panel is open, a conversation exists, and a focused item is present.
    * Deduplicates by origin so the same item is not restaged, and resets when
    * the user starts a new conversation draft. When the focused item changes,
    * the previous staged attachment is removed first so only one draft pill of
@@ -51,11 +54,11 @@ export const registerAutoAttach = <FocusedItem>({
    */
   subscription.add(
     combineLatest([
-      chrome.sidebar.getCurrentAppId$(),
+      secondaryAppId$ ?? chrome.sidebar.getCurrentAppId$(),
       focusedItem$,
       agentBuilder.events.ui.activeConversation$,
     ]).subscribe(([appId, focused, conversation]) => {
-      isAgentBuilderOpen = appId === AGENTBUILDER_FEATURE_ID && conversation !== null;
+      isAgentBuilderOpen = appId === agentBuilderId && conversation !== null;
 
       if (conversation !== null) {
         const conversationId = conversation.id;
@@ -80,19 +83,15 @@ export const registerAutoAttach = <FocusedItem>({
         return;
       }
 
+      cancelPendingAddAttachment();
       const origin = converter.getOrigin(focused);
 
       if (origin === lastStagedOrigin) {
         return;
       }
 
-      cancelPendingAddAttachment();
-
       const previousStagedId = lastStagedId;
       const attachment = converter.toAttachment(focused);
-
-      lastStagedOrigin = origin;
-      lastStagedId = attachment.id;
 
       /*
        * Defer until the active conversation change has fully propagated. The AI Agent
@@ -106,6 +105,9 @@ export const registerAutoAttach = <FocusedItem>({
           agentBuilder.removeAttachment(previousStagedId);
         }
 
+        // A panel switch can cancel this callback before the item is staged.
+        lastStagedOrigin = origin;
+        lastStagedId = attachment.id;
         agentBuilder.addAttachment(attachment);
       });
     })

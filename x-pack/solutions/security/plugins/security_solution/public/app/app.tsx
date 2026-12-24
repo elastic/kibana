@@ -11,6 +11,7 @@ import React, { memo, useEffect } from 'react';
 import type { Store, Action } from 'redux-v4';
 import { Provider as ReduxStoreProvider } from 'react-redux-v7';
 
+import { AGENTBUILDER_APP_ID } from '@kbn/agent-builder-plugin/public';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import { useDarkMode } from '@kbn/kibana-react-plugin/public';
 import type { AppMountParameters } from '@kbn/core/public';
@@ -127,10 +128,15 @@ const SecurityAppComponent: React.FC<SecurityAppComponentProps> = ({
   });
 
   // Set conversation flyout active config on mount, clear on unmount.
-  // Skip if the sidebar is already open (e.g. navigating from Agent Builder
+  // Skip if Agent Builder is already open (e.g. navigating from Agent Builder
   // with an active conversation) to avoid clobbering its props.
   useEffect(() => {
-    if (services.agentBuilder?.setChatConfig && !services.chrome.sidebar.isOpen()) {
+    const isAgentBuilderOpen = () =>
+      services.application.secondary
+        ? services.application.secondary.getCurrentAppId() === AGENTBUILDER_APP_ID
+        : services.chrome.sidebar.isOpen();
+
+    if (services.agentBuilder?.setChatConfig && !isAgentBuilderOpen()) {
       services.agentBuilder.setChatConfig({
         sessionTag: 'security',
         newConversation: false,
@@ -144,11 +150,16 @@ const SecurityAppComponent: React.FC<SecurityAppComponentProps> = ({
       }
       // Re-read at teardown time: the Agent Builder panel may have opened after this effect
       // ran; using a stale `isOpen` from mount would incorrectly clear chat config mid-session.
-      if (services.agentBuilder?.clearChatConfig && !services.chrome.sidebar.isOpen()) {
+      if (services.agentBuilder?.clearChatConfig && !isAgentBuilderOpen()) {
         services.agentBuilder.clearChatConfig();
       }
     };
-  }, [services.agentBuilder, services.chrome.sidebar, services.uiSettings]);
+  }, [
+    services.agentBuilder,
+    services.application.secondary,
+    services.chrome.sidebar,
+    services.uiSettings,
+  ]);
 
   return (
     <KibanaContextProvider

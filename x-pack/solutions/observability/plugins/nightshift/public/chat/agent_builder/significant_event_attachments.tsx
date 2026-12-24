@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import type { Observable } from 'rxjs';
 import { EuiPanel } from '@elastic/eui';
 import {
   ActionButtonType,
@@ -114,12 +115,14 @@ export const createSignificantEventAttachmentDefinition = ({
 export const registerNightshiftAgentBuilderAttachments = ({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   share,
   focusedSignificantEventService,
   logger,
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   share: SharePluginStart;
   focusedSignificantEventService: FocusedSignificantEventService;
   logger: Logger;
@@ -155,6 +158,7 @@ export const registerNightshiftAgentBuilderAttachments = ({
   return registerSignificantEventAutoAttach({
     agentBuilder,
     chrome,
+    secondaryAppId$,
     focusedSignificantEventService,
   });
 };

@@ -86,10 +86,15 @@ export const RuleDetailPage: React.FunctionComponent = () => {
 
   const canWrite = useService(UserCapabilities).canWrite('rules');
   const chrome = useService(CoreStart('chrome'));
+  const application = useService(CoreStart('application'));
   const agentBuilder = useService(PluginStart('agentBuilder'), { optional: true }) as
     | AgentBuilderPluginStart
     | undefined;
-  useRuleAutoAttach(rule, { chrome, agentBuilder });
+  useRuleAutoAttach(rule, {
+    chrome,
+    agentBuilder,
+    secondaryAppId$: application.secondary?.currentAppId$,
+  });
 
   const smallMediaQuery = useEuiMaxBreakpoint('s');
   const largeMediaQuery = useEuiMinBreakpoint('m');

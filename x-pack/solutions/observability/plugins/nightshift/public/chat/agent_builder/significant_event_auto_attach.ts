@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { combineLatest, Subscription } from 'rxjs';
+import { combineLatest, map, type Observable, Subscription } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import type { ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
@@ -18,8 +18,9 @@ import {
 import type { FocusedSignificantEventService } from '../focused_significant_event_service';
 import { formatChatAttachmentDescription } from '../chat_attachment_description';
 
-/** Matches `@kbn/agent-builder-plugin` feature/app id without a public value import. */
-const AGENT_BUILDER_APP_ID = 'agentBuilder';
+// Match the routed app and legacy sidebar IDs without importing the plugin at runtime.
+const AGENT_BUILDER_APP_ID = 'agent_builder';
+const AGENT_BUILDER_SIDEBAR_ID = 'agentBuilder';
 
 export interface IdGenerator {
   readonly current: string;
@@ -61,20 +62,18 @@ const isNewConversation = (conversation: ActiveConversation | null): boolean => 
  */
 export const createSignificantEventAttachmentIdRegenerationSubscription = ({
   agentBuilder,
-  chrome,
+  isAgentBuilderOpen$,
   draftAttachmentId,
 }: {
   agentBuilder: AgentBuilderPluginStart;
-  chrome: ChromeStart;
+  isAgentBuilderOpen$: Observable<boolean>;
   draftAttachmentId: IdGenerator;
 }): Subscription => {
   const subscription = new Subscription();
   let wasAgentBuilderOpen = false;
 
   subscription.add(
-    chrome.sidebar.getCurrentAppId$().subscribe((appId) => {
-      const isAgentBuilderOpen = appId === AGENT_BUILDER_APP_ID;
-
+    isAgentBuilderOpen$.subscribe((isAgentBuilderOpen) => {
       if (wasAgentBuilderOpen && !isAgentBuilderOpen) {
         draftAttachmentId.next();
       }
@@ -107,16 +106,22 @@ export const createSignificantEventAttachmentIdRegenerationSubscription = ({
 export const registerSignificantEventAutoAttach = ({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   focusedSignificantEventService,
   draftAttachmentId = createIdGenerator(),
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   focusedSignificantEventService: FocusedSignificantEventService;
   draftAttachmentId?: IdGenerator;
 }): (() => void) => {
   const subscription = new Subscription();
   let pendingAddAttachmentTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  const isAgentBuilderOpen$ = secondaryAppId$
+    ? secondaryAppId$.pipe(map((id) => id === AGENT_BUILDER_APP_ID))
+    : chrome.sidebar.getCurrentAppId$().pipe(map((id) => id === AGENT_BUILDER_SIDEBAR_ID));
 
   const addAttachment = (event: SignificantEvent) => {
     agentBuilder.addAttachment(toAttachment(event, draftAttachmentId.current));
@@ -125,23 +130,23 @@ export const registerSignificantEventAutoAttach = ({
   subscription.add(
     createSignificantEventAttachmentIdRegenerationSubscription({
       agentBuilder,
-      chrome,
+      isAgentBuilderOpen$,
       draftAttachmentId,
     })
   );
 
   subscription.add(
     combineLatest([
-      chrome.sidebar.getCurrentAppId$(),
+      isAgentBuilderOpen$,
       focusedSignificantEventService.focusedEvent$,
       agentBuilder.events.ui.activeConversation$,
-    ]).subscribe(([appId, event, conversation]) => {
+    ]).subscribe(([isAgentBuilderOpen, event, conversation]) => {
       if (pendingAddAttachmentTimeout !== undefined) {
         clearTimeout(pendingAddAttachmentTimeout);
         pendingAddAttachmentTimeout = undefined;
       }
 
-      if (appId !== AGENT_BUILDER_APP_ID || !event || !isNewConversation(conversation)) {
+      if (!isAgentBuilderOpen || !event || !isNewConversation(conversation)) {
         return;
       }
 

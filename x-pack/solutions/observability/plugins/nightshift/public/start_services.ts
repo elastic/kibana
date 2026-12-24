@@ -100,6 +100,7 @@ export const startNightshiftServices = ({
         const cleanup = registerNightshiftAgentBuilderAttachments({
           agentBuilder,
           chrome,
+          secondaryAppId$: application.secondary?.currentAppId$,
           share: pluginsStart.share,
           focusedSignificantEventService,
           logger,

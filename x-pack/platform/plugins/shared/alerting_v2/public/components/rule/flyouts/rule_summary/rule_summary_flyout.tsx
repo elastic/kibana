@@ -83,7 +83,11 @@ export const RuleSummaryFlyout = ({
     | AgentBuilderPluginStart
     | undefined;
   const { rulesLocators } = useAlertingLocators();
-  useRuleAutoAttach(rule, { chrome, agentBuilder });
+  useRuleAutoAttach(rule, {
+    chrome,
+    agentBuilder,
+    secondaryAppId$: application.secondary?.currentAppId$,
+  });
   const { addToChat, isAddToChatAvailable } = useRuleManualAddToChat(rule, {
     agentBuilder,
     application,

@@ -48,15 +48,18 @@ export const actionPolicyAttachmentConverter: AttachmentConverter<ActionPolicyRe
 export const registerActionPolicyAutoAttach = ({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   focusedActionPolicy$,
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   focusedActionPolicy$: Observable<ActionPolicyResponse | undefined>;
 }): (() => void) =>
   registerAutoAttach({
     agentBuilder,
     chrome,
+    secondaryAppId$,
     focusedItem$: focusedActionPolicy$,
     converter: actionPolicyAttachmentConverter,
   });

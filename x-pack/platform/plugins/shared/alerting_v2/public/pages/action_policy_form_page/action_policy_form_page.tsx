@@ -139,6 +139,7 @@ const ActionPolicyFormPageContent = ({
 }) => {
   useActionPolicyAutoAttach(initialPolicy, {
     chrome: useService(CoreStart('chrome')),
+    secondaryAppId$: useService(CoreStart('application')).secondary?.currentAppId$,
     agentBuilder: useService(PluginStart('agentBuilder'), { optional: true }) as
       | AgentBuilderPluginStart
       | undefined,

@@ -175,6 +175,7 @@ export function EpisodeDetailsPage({
     },
     {
       chrome: useService(CoreStart('chrome')),
+      secondaryAppId$: services.application.secondary?.currentAppId$,
       agentBuilder: useService(PluginStart('agentBuilder'), { optional: true }) as
         | AgentBuilderPluginStart
         | undefined,

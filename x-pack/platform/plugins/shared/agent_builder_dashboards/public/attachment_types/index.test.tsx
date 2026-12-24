@@ -160,7 +160,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
   let currentAppId$: BehaviorSubject<string | null>;
 
   const createMockDeps = () => {
-    currentAppId$ = new BehaviorSubject<string | null>('agentBuilder');
+    currentAppId$ = new BehaviorSubject<string | null>('agent_builder');
     const chatEventsByConversationId = new Map<string, Subject<ChatEvent>>();
     const getChatEvents = (conversationId: string) => {
       let chatEvents$ = chatEventsByConversationId.get(conversationId);
@@ -199,7 +199,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
 
     const chrome: ChromeStart = {
       sidebar: {
-        getCurrentAppId$: () => currentAppId$.asObservable(),
+        getCurrentAppId$: () => new BehaviorSubject('agentBuilder'),
       },
     } as unknown as ChromeStart;
 
@@ -218,6 +218,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
     return {
       agentBuilder,
       chrome,
+      secondaryAppId$: currentAppId$,
       addAttachment: mockAddAttachment,
       canWriteDashboards: true,
       data,
@@ -518,26 +519,31 @@ describe('registerDashboardAttachmentUiDefinition', () => {
       );
     });
 
-    it('waits for the chat to open before activating dashboard integration', async () => {
-      const mockApi = createMockDashboardApi();
+    it.each([null, 'otherApp'])(
+      'waits for Agent Builder when the secondary app is %s',
+      async (appId) => {
+        const mockApi = createMockDashboardApi();
 
-      deps.currentAppId$.next(null);
-      deps.dashboardAppClientApi$.next(mockApi as unknown as DashboardApi);
-      deps.emitConversationChange({ id: undefined });
+        deps.currentAppId$.next(appId);
+        deps.dashboardAppClientApi$.next(mockApi as unknown as DashboardApi);
+        deps.emitConversationChange({ id: undefined });
 
-      expect(deps.addAttachment).not.toHaveBeenCalled();
+        await flushAsyncServices();
+        jest.runOnlyPendingTimers();
+        expect(deps.addAttachment).not.toHaveBeenCalled();
 
-      deps.currentAppId$.next('agentBuilder');
-      await flushAsyncServices();
-      jest.runOnlyPendingTimers();
+        deps.currentAppId$.next('agent_builder');
+        await flushAsyncServices();
+        jest.runOnlyPendingTimers();
 
-      expect(deps.addAttachment).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: DASHBOARD_ATTACHMENT_TYPE,
-          origin: undefined,
-        })
-      );
-    });
+        expect(deps.addAttachment).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: DASHBOARD_ATTACHMENT_TYPE,
+            origin: undefined,
+          })
+        );
+      }
+    );
   });
 
   describe('dashboard app integration - live changes from Agent Builder events', () => {

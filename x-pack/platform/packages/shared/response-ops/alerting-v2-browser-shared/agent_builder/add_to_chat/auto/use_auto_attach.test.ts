@@ -11,7 +11,7 @@ import type { ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { ActiveConversation } from '@kbn/agent-builder-browser/events';
 import type { ChatEvent } from '@kbn/agent-builder-common';
-import { AGENTBUILDER_FEATURE_ID } from '@kbn/agent-builder-plugin/public';
+import { AGENTBUILDER_APP_ID } from '@kbn/agent-builder-plugin/public';
 import type { AttachmentConverter } from '../../types';
 import { useAutoAttach, type AutoAttachServices } from './use_auto_attach';
 
@@ -47,9 +47,10 @@ describe('useAutoAttach', () => {
     chatEvents$ = new Subject<ChatEvent>();
 
     services = {
+      secondaryAppId$: currentAppId$,
       chrome: {
         sidebar: {
-          getCurrentAppId$: () => currentAppId$.asObservable(),
+          getCurrentAppId$: () => new BehaviorSubject('agentBuilder'),
         },
       } as unknown as ChromeStart,
       agentBuilder: {
@@ -67,8 +68,8 @@ describe('useAutoAttach', () => {
     jest.useRealTimers();
   });
 
-  it('stages the item when sidebar is open on mount', () => {
-    currentAppId$.next(AGENTBUILDER_FEATURE_ID);
+  it('stages the item when the panel is open on mount', () => {
+    currentAppId$.next(AGENTBUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
 
     renderHook(() => useAutoAttach({ id: 'item-1' }, converter, services));
@@ -80,7 +81,7 @@ describe('useAutoAttach', () => {
     );
   });
 
-  it('does not stage when sidebar is closed', () => {
+  it('does not stage when the panel is closed', () => {
     activeConversation$.next({ id: undefined });
 
     renderHook(() => useAutoAttach({ id: 'item-1' }, converter, services));
@@ -89,7 +90,21 @@ describe('useAutoAttach', () => {
     expect(addAttachment).not.toHaveBeenCalled();
   });
 
-  it('stages when sidebar opens after mount', () => {
+  it('retries a pending attachment when Agent Builder returns to the panel', () => {
+    activeConversation$.next({ id: undefined });
+    currentAppId$.next(AGENTBUILDER_APP_ID);
+    renderHook(() => useAutoAttach({ id: 'item-1' }, converter, services));
+
+    currentAppId$.next('otherApp');
+    jest.runOnlyPendingTimers();
+    expect(addAttachment).not.toHaveBeenCalled();
+
+    currentAppId$.next(AGENTBUILDER_APP_ID);
+    jest.runOnlyPendingTimers();
+    expect(addAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  it('stages when the panel opens after mount', () => {
     activeConversation$.next({ id: undefined });
 
     renderHook(() => useAutoAttach({ id: 'item-1' }, converter, services));
@@ -98,7 +113,7 @@ describe('useAutoAttach', () => {
     expect(addAttachment).not.toHaveBeenCalled();
 
     act(() => {
-      currentAppId$.next(AGENTBUILDER_FEATURE_ID);
+      currentAppId$.next(AGENTBUILDER_APP_ID);
       jest.runOnlyPendingTimers();
     });
 
@@ -106,7 +121,7 @@ describe('useAutoAttach', () => {
   });
 
   it('stages a new item when it changes', () => {
-    currentAppId$.next(AGENTBUILDER_FEATURE_ID);
+    currentAppId$.next(AGENTBUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
 
     const { rerender } = renderHook(({ item }) => useAutoAttach(item, converter, services), {
@@ -123,8 +138,24 @@ describe('useAutoAttach', () => {
     expect(addAttachment).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'test:item-2' }));
   });
 
+  it('cancels a queued replacement when focus returns to the staged item', () => {
+    currentAppId$.next(AGENTBUILDER_APP_ID);
+    activeConversation$.next({ id: undefined });
+    const { rerender } = renderHook((id: string) => useAutoAttach({ id }, converter, services), {
+      initialProps: 'item-1',
+    });
+    jest.runOnlyPendingTimers();
+
+    rerender('item-2');
+    rerender('item-1');
+    jest.runOnlyPendingTimers();
+
+    expect(addAttachment).toHaveBeenCalledTimes(1);
+    expect(removeAttachment).not.toHaveBeenCalled();
+  });
+
   it('does not stage when item is undefined', () => {
-    currentAppId$.next(AGENTBUILDER_FEATURE_ID);
+    currentAppId$.next(AGENTBUILDER_APP_ID);
     activeConversation$.next({ id: undefined });
 
     renderHook(() => useAutoAttach(undefined, converter, services));
@@ -134,7 +165,7 @@ describe('useAutoAttach', () => {
   });
 
   it('does not stage when Agent Builder is unavailable', () => {
-    currentAppId$.next(AGENTBUILDER_FEATURE_ID);
+    currentAppId$.next(AGENTBUILDER_APP_ID);
 
     renderHook(() =>
       useAutoAttach({ id: 'item-1' }, converter, { ...services, agentBuilder: undefined })
@@ -151,7 +182,7 @@ describe('useAutoAttach', () => {
     unmount();
 
     act(() => {
-      currentAppId$.next(AGENTBUILDER_FEATURE_ID);
+      currentAppId$.next(AGENTBUILDER_APP_ID);
       jest.runOnlyPendingTimers();
     });
 

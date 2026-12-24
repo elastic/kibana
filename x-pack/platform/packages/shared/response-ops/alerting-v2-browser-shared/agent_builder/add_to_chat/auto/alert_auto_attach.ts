@@ -15,15 +15,18 @@ import type { FocusedEpisode } from '../../types';
 export const registerAlertAutoAttach = ({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   focusedEpisode$,
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   focusedEpisode$: Observable<FocusedEpisode | undefined>;
 }): (() => void) =>
   registerAutoAttach({
     agentBuilder,
     chrome,
+    secondaryAppId$,
     focusedItem$: focusedEpisode$,
     converter: alertAttachmentConverter,
   });

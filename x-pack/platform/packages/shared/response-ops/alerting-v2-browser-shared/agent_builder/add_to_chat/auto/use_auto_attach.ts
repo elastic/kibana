@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, type Observable } from 'rxjs';
 import type { ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import { registerAutoAttach } from './auto_attach';
@@ -14,6 +14,7 @@ import type { AttachmentConverter } from '../../types';
 
 export interface AutoAttachServices {
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   agentBuilder?: AgentBuilderPluginStart;
 }
 
@@ -22,7 +23,7 @@ export const useAutoAttach = <FocusedItem>(
   converter: AttachmentConverter<FocusedItem>,
   services: AutoAttachServices
 ): void => {
-  const { chrome, agentBuilder } = services;
+  const { chrome, secondaryAppId$, agentBuilder } = services;
 
   const focusedItem$ = useRef(new BehaviorSubject<FocusedItem | undefined>(undefined)).current;
 
@@ -41,10 +42,11 @@ export const useAutoAttach = <FocusedItem>(
     const teardown = registerAutoAttach({
       agentBuilder,
       chrome,
+      secondaryAppId$,
       focusedItem$,
       converter: converterRef.current,
     });
 
     return teardown;
-  }, [agentBuilder, chrome, focusedItem$]);
+  }, [agentBuilder, chrome, secondaryAppId$, focusedItem$]);
 };

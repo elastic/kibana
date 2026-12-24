@@ -52,6 +52,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
     this.cleanupAttachmentUi = registerDashboardAttachmentUiDefinition({
       agentBuilder: plugins.agentBuilder,
       chrome: core.chrome,
+      secondaryAppId$: core.application.secondary?.currentAppId$,
       canWriteDashboards,
       dashboardLocator: plugins.share.url.locators.get(DASHBOARD_APP_LOCATOR),
       unifiedSearch: plugins.unifiedSearch,

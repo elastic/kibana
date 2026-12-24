@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { AGENTBUILDER_APP_ID, AGENTBUILDER_FEATURE_ID } from '@kbn/agent-builder-plugin/public';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { CoreStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
@@ -39,8 +40,6 @@ import { isFlyoutCapableIdentifierType } from './entity_attachment/types';
 const INVALID_PLACEHOLDER_ENTITY_NAME = 'name';
 
 const USER_EUID_PREFIX = 'user:';
-
-const AGENT_BUILDER_SIDEBAR_APP_ID = 'agentBuilder' as const;
 
 const getEntityAnalyticsStateSearchParams = (): URLSearchParams => {
   if (!window.location.pathname.includes(ENTITY_ANALYTICS_HOME_PAGE_PATH)) {
@@ -228,12 +227,14 @@ const getEntityAnalyticsNavigationPathWithFlyout = (
 
 export type SecurityAgentBuilderChrome = CoreStart['chrome'];
 
-/**
- * True when the Chrome sidebar is showing the Agent Builder app (used to coordinate
- * close → navigate → reopen around in-app Security navigation).
- */
-export const isAgentBuilderSidebarOpen = (chrome?: SecurityAgentBuilderChrome): boolean =>
-  chrome?.sidebar.getCurrentAppId() === AGENT_BUILDER_SIDEBAR_APP_ID;
+/** Checks whether Security needs to close Agent Builder before navigating. */
+export const isAgentBuilderSidebarOpen = (
+  chrome?: SecurityAgentBuilderChrome,
+  secondary?: ApplicationStart['secondary']
+): boolean =>
+  secondary
+    ? secondary.getCurrentAppId() === AGENTBUILDER_APP_ID
+    : chrome?.sidebar.getCurrentAppId() === AGENTBUILDER_FEATURE_ID;
 
 /** Exported for unit tests — mirrors agent_builder `getLastAgentId` storage shape. */
 export const getAgentBuilderLastAgentIdForSecurityOpenChat =
@@ -515,7 +516,7 @@ export const navigateToEntityAnalyticsWithFlyoutInApp = ({
   const alreadyOnEaHomePage = window.location.pathname.includes(ENTITY_ANALYTICS_HOME_PAGE_PATH);
   if (!alreadyOnEaHomePage) {
     markPreserveAgentBuilderSessionDuringNextSecurityNavigation();
-    if (isAgentBuilderSidebarOpen(chrome) && agentBuilder?.toggleChat) {
+    if (isAgentBuilderSidebarOpen(chrome, application.secondary) && agentBuilder?.toggleChat) {
       agentBuilder.toggleChat();
     }
     clearSearchSessionBeforeSecurityNavigation(searchSession);
@@ -575,7 +576,7 @@ export const navigateToEntityAnalyticsHomePageInApp = ({
   // no remount), so the sidebar does not need to close and reopen.
   if (!alreadyOnEaHomePage) {
     markPreserveAgentBuilderSessionDuringNextSecurityNavigation();
-    if (isAgentBuilderSidebarOpen(chrome) && agentBuilder?.toggleChat) {
+    if (isAgentBuilderSidebarOpen(chrome, application.secondary) && agentBuilder?.toggleChat) {
       agentBuilder.toggleChat();
     }
     clearSearchSessionBeforeSecurityNavigation(searchSession);

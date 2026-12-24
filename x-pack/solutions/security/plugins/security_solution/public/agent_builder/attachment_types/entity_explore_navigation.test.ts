@@ -316,9 +316,10 @@ describe('entity_explore_navigation', () => {
     const EA_HOME_PATH = '/app/security/entity_analytics_home_page';
     const OTHER_PATH = '/app/security/alerts';
 
-    const buildApplicationMock = (): jest.Mocked<ApplicationStart> =>
+    const buildApplicationMock = (secondaryId?: string | null): jest.Mocked<ApplicationStart> =>
       ({
         navigateToApp: jest.fn(),
+        secondary: secondaryId === undefined ? undefined : { getCurrentAppId: () => secondaryId },
       }) as unknown as jest.Mocked<ApplicationStart>;
 
     const buildSearchSessionMock = (): jest.Mocked<Pick<ISessionService, 'clear'>> => ({
@@ -510,6 +511,24 @@ describe('entity_explore_navigation', () => {
     });
 
     describe('navigateToEntityAnalyticsHomePageInApp', () => {
+      it.each([
+        { secondaryId: 'agent_builder', sidebarId: null, toggles: 1 },
+        { secondaryId: 'otherApp', sidebarId: 'agentBuilder', toggles: 0 },
+        { secondaryId: null, sidebarId: 'agentBuilder', toggles: 0 },
+      ])(
+        'uses the secondary app ($secondaryId) to decide whether to close chat',
+        ({ secondaryId, sidebarId, toggles }) => {
+          const agentBuilder = buildAgentBuilderNavigationMock();
+          navigateToEntityAnalyticsHomePageInApp({
+            application: buildApplicationMock(secondaryId),
+            appId: 'securitySolutionUI',
+            agentBuilder: agentBuilder as unknown as AgentBuilderPluginStart,
+            chrome: buildChromeMock(sidebarId),
+          });
+          expect(agentBuilder.toggleChat).toHaveBeenCalledTimes(toggles);
+        }
+      );
+
       it('clears the search session before navigateToApp is called (cross-app)', () => {
         const application = buildApplicationMock();
         const searchSession = buildSearchSessionMock();

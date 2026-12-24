@@ -7,6 +7,7 @@
 
 import React from 'react';
 import {
+  type Observable,
   BehaviorSubject,
   combineLatest,
   distinctUntilChanged,
@@ -62,6 +63,7 @@ const LazyDashboardCanvasAttachment = React.lazy(async () => {
 export const registerDashboardAttachmentUiDefinition = ({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   dashboardLocator,
   unifiedSearch,
   data,
@@ -72,6 +74,7 @@ export const registerDashboardAttachmentUiDefinition = ({
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   dashboardLocator?: DashboardRendererProps['locator'];
   unifiedSearch: UnifiedSearchPublicPluginStart;
   data: DataPublicPluginStart;
@@ -105,14 +108,14 @@ export const registerDashboardAttachmentUiDefinition = ({
 
   const dashboardAppApiSubscription = combineLatest([
     dashboardPlugin.dashboardAppClientApi$,
-    chrome.sidebar.getCurrentAppId$(),
+    secondaryAppId$ ?? chrome.sidebar.getCurrentAppId$(),
   ])
     .pipe(
       switchMap(([api, appId]) => {
         // maintains a dashboardApi reference for access in getActionButtons
         dashboardApi = api;
         // integrates dashboard app with agent only when both dashboard and chat are active
-        const isAgentOpen = appId === 'agentBuilder';
+        const isAgentOpen = appId === (secondaryAppId$ ? 'agent_builder' : 'agentBuilder');
         return api && isAgentOpen
           ? from(import('./async_services')).pipe(
               switchMap(({ createDashboardAppIntegration$ }) =>

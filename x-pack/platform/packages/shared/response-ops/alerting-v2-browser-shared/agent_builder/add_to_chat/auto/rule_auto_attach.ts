@@ -29,15 +29,18 @@ export const ruleAttachmentConverter: AttachmentConverter<RuleResponse> = {
 export const registerRuleAutoAttach = ({
   agentBuilder,
   chrome,
+  secondaryAppId$,
   focusedRule$,
 }: {
   agentBuilder: AgentBuilderPluginStart;
   chrome: ChromeStart;
+  secondaryAppId$?: Observable<string | null>;
   focusedRule$: Observable<RuleResponse | undefined>;
 }): (() => void) =>
   registerAutoAttach({
     agentBuilder,
     chrome,
+    secondaryAppId$,
     focusedItem$: focusedRule$,
     converter: ruleAttachmentConverter,
   });
