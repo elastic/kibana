@@ -20,7 +20,8 @@ import {
 import { scopeConsumerName } from './consumer_name';
 import { createSupervisor } from './delivery/supervisor';
 import { runBroadcast } from './durable/broadcast/run_broadcast';
-import { createIO } from './durable/io';
+import { createIO, type EventsIO } from './durable/io';
+import { readStartCheckpoint } from './durable/start_checkpoint';
 import { createEventStore, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
@@ -80,7 +81,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private eventStore?: EventStore;
   /** Aborted by `stop`: ends the drains of durable topics and cancels their requests. */
   private readonly lifetime = new AbortController();
-  /** Resolved by `startDelivery`, rejected by `stop`. Durable consumers deliver once it resolves. */
+  /** Resolved by `startDelivery`, rejected by `stop`. Durable consumers start once it resolves. */
   private readonly delivery = Promise.withResolvers<void>();
   /** Set by `startDelivery`: no handler runs before every plugin started. */
   private delivering = false;
@@ -246,19 +247,33 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   }
 
   /**
-   * Every node delivers each event of a durable topic to its own broadcast consumers, reading the
-   * events index from the checkpoint it started at. Handlers run once delivery starts.
+   * Every node delivers each event of a durable topic to its own broadcast consumers, from the
+   * checkpoint it read at start. The read does not wait for the plugins to start, so the events
+   * they publish while starting get delivered; the drains start once both are done.
    */
   private startDrains(client: PubSubStartDeps['elasticsearchClient']): void {
     const { signal } = this.lifetime;
     const io = createIO({ client, signal });
+    const logger = this.logger.get('durable');
+    Promise.all([readStartCheckpoint({ io, logger, signal }), this.delivery.promise]).then(
+      ([from]) => {
+        logger.debug(`Delivering durable topics after global checkpoint ${from}.`);
+        this.superviseDrains(io, from);
+      },
+      // Kibana stopped first: no drain starts.
+      () => {}
+    );
+  }
+
+  private superviseDrains(io: EventsIO, from: number): void {
+    const { signal } = this.lifetime;
     const supervisor = createSupervisor<Subscription>({
       run: ({ topic, consumer, handler }, drainSignal) =>
         runWithoutRequestContext(() =>
           runBroadcast({
             io,
             handler,
-            ready: this.delivery.promise,
+            from,
             topic,
             consumer,
             logger: this.logger.get('durable', 'drain'),

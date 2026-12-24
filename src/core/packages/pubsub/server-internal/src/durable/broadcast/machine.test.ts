@@ -28,7 +28,7 @@ const TOPIC = 'orders';
 const CONSUMER = 'auditPlugin.audit';
 const IDENTITY = { topic: TOPIC, consumer: CONSUMER };
 
-const readCheckpoint = (position: number | null, retryCount = 0): State => ({
+const readCheckpoint = (position: number, retryCount = 0): State => ({
   ...IDENTITY,
   controlState: 'READ_CHECKPOINT',
   position,
@@ -83,8 +83,7 @@ const delivered = (result: DeliverDocumentResult): Outcome => ({
   result,
 });
 
-const isPosition = (value: number | null): boolean =>
-  value === null || (Number.isSafeInteger(value) && value >= -1);
+const isPosition = (value: number): boolean => Number.isSafeInteger(value) && value >= -1;
 
 /** What must be true in every reachable state (Inv); one message per violation. */
 const invariantViolations = (state: State): readonly string[] => {
@@ -138,14 +137,13 @@ const unexpectedCall = (method: keyof ConsumerIO) => async (): Promise<never> =>
 /** Answers only what a test sets; any other call is a test bug. */
 const NO_IO: ConsumerIO = {
   readCheckpoint: unexpectedCall('readCheckpoint'),
-  readStartCheckpoint: unexpectedCall('readStartCheckpoint'),
   waitForCheckpointChange: unexpectedCall('waitForCheckpointChange'),
   readEvents: unexpectedCall('readEvents'),
   deliver: unexpectedCall('deliver'),
 };
 
 const machineWith = (io: Partial<ConsumerIO> = {}, policy?: DeliveryPolicy) =>
-  createBroadcastMachine({ ...IDENTITY, io: { ...NO_IO, ...io }, policy });
+  createBroadcastMachine({ ...IDENTITY, from: 5, io: { ...NO_IO, ...io }, policy });
 
 /** `model` on an outcome: no action runs, so the step depends on the state and outcome alone. */
 const stepFrom = (state: State, outcome: Outcome, policy?: DeliveryPolicy) =>
@@ -168,14 +166,6 @@ interface Row {
 }
 
 const ROWS: readonly Row[] = [
-  {
-    title: 'READ_CHECKPOINT starts at the start checkpoint',
-    from: readCheckpoint(null),
-    outcome: checkpointRead({ type: 'checkpoint', checkpoint: 5 }),
-    to: waitForChange(5),
-    event: log('debug'),
-    wait: 0,
-  },
   {
     title: 'READ_CHECKPOINT reads up to a higher checkpoint, still backing off',
     from: readCheckpoint(3, 2),
@@ -321,7 +311,6 @@ const ROWS: readonly Row[] = [
 
 /** Every state recovers from a thrown action at the position it reached. */
 const RECOVERY_ROWS = [
-  { from: readCheckpoint(null, 1), to: readCheckpoint(null, 2) },
   { from: readCheckpoint(3, 1), to: readCheckpoint(3, 2) },
   { from: waitForChange(4, 1), to: readCheckpoint(4, 2) },
   { from: readEvents(3, 9, 1), to: readCheckpoint(3, 2) },
@@ -334,8 +323,9 @@ const RECOVERY_ROWS = [
 }));
 
 describe('broadcast machine', () => {
-  it('starts in a state that satisfies the invariants', () => {
+  it('starts waiting for the checkpoint to move past its given position', () => {
     const { initialState } = machineWith();
+    expect(initialState).toEqual(waitForChange(5));
     expect(invariantViolations(initialState)).toEqual([]);
   });
 
@@ -384,14 +374,12 @@ describe('broadcast machine', () => {
   describe('runs the action of its state', () => {
     const IO: Partial<ConsumerIO> = {
       readCheckpoint: async () => ({ type: 'checkpoint', checkpoint: 7 }),
-      readStartCheckpoint: async () => ({ type: 'checkpoint', checkpoint: 5 }),
       waitForCheckpointChange: async () => ({ type: 'unchanged' }),
       readEvents: async () => ({ type: 'events', events: [], nextAfter: 9 }),
       deliver: async () => ({ type: 'handled' }),
     };
 
     it.each([
-      [readCheckpoint(null), checkpointRead({ type: 'checkpoint', checkpoint: 5 })],
       [readCheckpoint(3), checkpointRead({ type: 'checkpoint', checkpoint: 7 })],
       [waitForChange(4), waited({ type: 'unchanged' })],
       [readEvents(3, 9), eventsRead({ type: 'events', events: [], nextAfter: 9 })],
@@ -449,7 +437,6 @@ describe('broadcast machine', () => {
       };
       return {
         readCheckpoint: readCheckpointAnswer,
-        readStartCheckpoint: readCheckpointAnswer,
         waitForCheckpointChange: async (after) => {
           moveCheckpoint();
           return (
@@ -490,7 +477,11 @@ describe('broadcast machine', () => {
     };
 
     const statesOf = async (seed: number): Promise<readonly State[]> => {
-      const machine = createBroadcastMachine({ ...IDENTITY, io: randomIO(seededRandom(seed)) });
+      const machine = createBroadcastMachine({
+        ...IDENTITY,
+        from: -1,
+        io: randomIO(seededRandom(seed)),
+      });
       const states: State[] = [];
       for await (const { state } of run(machine, virtualClock())) {
         states.push(state);

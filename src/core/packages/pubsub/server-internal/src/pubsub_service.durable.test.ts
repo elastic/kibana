@@ -27,16 +27,56 @@ jest.mock('./durable/broadcast/run_broadcast', () => ({
 
 const PLUGIN = 'ordersPlugin';
 const BROADCAST = { mode: 'broadcast' } as const;
+const START_CHECKPOINT = 5;
 
 type OrdersTopic = Topic<{ total: number }, 'orders'>;
 type InvoicesTopic = Topic<{ amount: number }, 'invoices'>;
 
-const startDeps = {
-  elasticsearchClient: elasticsearchClientMock.createElasticsearchClient(),
-  esCapabilities: { serverless: false },
-};
+const elasticsearchClient = elasticsearchClientMock.createElasticsearchClient();
+const startDeps = { elasticsearchClient, esCapabilities: { serverless: false } };
+const answerCheckpoint = (checkpoint: number | undefined) =>
+  elasticsearchClient.fleet.globalCheckpoints.mockResolvedValue({
+    global_checkpoints: checkpoint === undefined ? [] : [checkpoint],
+    timed_out: false,
+  });
 
 const flushDispatch = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+const waitFor = async (condition: () => boolean): Promise<void> => {
+  const deadline = Date.now() + 3_000;
+  while (!condition()) {
+    if (Date.now() > deadline) {
+      throw new Error('Timed out waiting for the condition.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+};
+
+/** The topic, consumer and start position of every drain started so far. */
+const startedDrains = () =>
+  mockRunBroadcast.mock.calls.map(([{ topic, consumer, from }]) => [topic, consumer, from]);
+
+/** Every service a test creates is stopped after it, so no drain outlives its test. */
+const services: PubSubService[] = [];
+const createService = () => {
+  const service = new PubSubService(mockCoreContext.create());
+  services.push(service);
+  return service;
+};
+
+beforeEach(() => {
+  answerCheckpoint(START_CHECKPOINT);
+  mockRunBroadcast
+    .mockReset()
+    .mockImplementation(
+      ({ signal }) =>
+        new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+    );
+});
+
+afterEach(() => {
+  services.splice(0).forEach((service) => service.stop());
+});
 
 /** Keeps the first event per `(topic, publisher, id)`, like the Elasticsearch store. */
 const createInMemoryEventStore = () => {
@@ -78,9 +118,8 @@ const createInMemoryEventStore = () => {
 
 const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
   const eventStore = createInMemoryEventStore();
-  mockRunBroadcast.mockReset().mockResolvedValue(undefined);
   mockCreateEventStore.mockReset().mockReturnValue(eventStore.store);
-  const service = new PubSubService(mockCoreContext.create());
+  const service = createService();
   const setup = service.setup();
   const topic = defineTopic<OrdersTopic>('orders');
   setup.registerTopic(PLUGIN, topic, { durable });
@@ -107,9 +146,8 @@ describe('PubSubService durable topics', () => {
   });
 
   it('starts one drain per consumer of a durable topic, in whatever order they registered', async () => {
-    mockRunBroadcast.mockReset().mockResolvedValue(undefined);
     mockCreateEventStore.mockReset().mockReturnValue(createInMemoryEventStore().store);
-    const service = new PubSubService(mockCoreContext.create());
+    const service = createService();
     const setup = service.setup();
     const topic = defineTopic<OrdersTopic>('orders');
     setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
@@ -117,12 +155,12 @@ describe('PubSubService durable topics', () => {
     setup.subscribe('billingPlugin', topic, { consumer: 'billing', handler: () => {} }, BROADCAST);
 
     await service.start(startDeps);
+    service.startDelivery();
+    await waitFor(() => mockRunBroadcast.mock.calls.length === 2);
 
-    expect(
-      mockRunBroadcast.mock.calls.map(([{ topic: name, consumer }]) => [name, consumer])
-    ).toEqual([
-      ['orders', 'auditPlugin.audit'],
-      ['orders', 'billingPlugin.billing'],
+    expect(startedDrains()).toEqual([
+      ['orders', 'auditPlugin.audit', START_CHECKPOINT],
+      ['orders', 'billingPlugin.billing', START_CHECKPOINT],
     ]);
   });
 
@@ -138,16 +176,19 @@ describe('PubSubService durable topics', () => {
     );
 
     await service.start(startDeps);
+    service.startDelivery();
+    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+    await flushDispatch();
 
-    expect(
-      mockRunBroadcast.mock.calls.map(([{ topic: name, consumer }]) => [name, consumer])
-    ).toEqual([['orders', 'auditPlugin.audit']]);
+    expect(startedDrains()).toEqual([['orders', 'auditPlugin.audit', START_CHECKPOINT]]);
   });
 
   it('ends the drains when Kibana stops', async () => {
     const { service, setup, topic } = createHarness();
     setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
     await service.start(startDeps);
+    service.startDelivery();
+    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
     const [[{ signal }]] = mockRunBroadcast.mock.calls;
     expect(signal.aborted).toBe(false);
 
@@ -218,33 +259,74 @@ describe('PubSubService durable topics', () => {
     expect(received.map(({ data }) => data)).toEqual([{ amount: 5 }]);
   });
 
-  it('lets the drains deliver only once delivery starts', async () => {
+  it('reads the start checkpoint at start, but starts the drains only once delivery starts', async () => {
     const { service, setup, topic } = createHarness();
     setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
-    await service.start(startDeps);
-    const [[{ ready }]] = mockRunBroadcast.mock.calls;
-    let delivering = false;
-    void ready.then(() => {
-      delivering = true;
-    });
 
+    await service.start(startDeps);
     await flushDispatch();
-    expect(delivering).toBe(false);
+    expect(elasticsearchClient.fleet.globalCheckpoints).toHaveBeenCalled();
+    expect(mockRunBroadcast).not.toHaveBeenCalled();
 
     service.startDelivery();
-    await expect(ready).resolves.toBeUndefined();
+    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
   });
 
-  it('never lets the drains deliver when Kibana stops before delivery started', async () => {
+  it('starts the drains at the checkpoint read at start, so events published while plugins start are delivered', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    const { publish } = await service.start(startDeps);
+    await flushDispatch();
+
+    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
+    answerCheckpoint(START_CHECKPOINT + 1);
+    service.startDelivery();
+    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+
+    expect(startedDrains()).toEqual([['orders', 'auditPlugin.audit', START_CHECKPOINT]]);
+  });
+
+  it('keeps reading the start checkpoint until a read succeeds', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    answerCheckpoint(undefined);
+
+    await service.start(startDeps);
+    service.startDelivery();
+    await flushDispatch();
+    expect(mockRunBroadcast).not.toHaveBeenCalled();
+
+    answerCheckpoint(START_CHECKPOINT);
+    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+    expect(startedDrains()).toEqual([['orders', 'auditPlugin.audit', START_CHECKPOINT]]);
+  });
+
+  it('starts no drain when Kibana stops before delivery started', async () => {
     const { service, setup, topic } = createHarness();
     setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
     await service.start(startDeps);
-    const [[{ ready }]] = mockRunBroadcast.mock.calls;
+    await flushDispatch();
 
     service.stop();
     service.startDelivery();
+    await flushDispatch();
 
-    await expect(ready).rejects.toThrow('Pubsub stopped before delivery started.');
+    expect(mockRunBroadcast).not.toHaveBeenCalled();
+  });
+
+  it('starts no drain when Kibana stops while the start checkpoint cannot be read', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    answerCheckpoint(undefined);
+    await service.start(startDeps);
+    service.startDelivery();
+    await flushDispatch();
+
+    service.stop();
+    answerCheckpoint(START_CHECKPOINT);
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+
+    expect(mockRunBroadcast).not.toHaveBeenCalled();
   });
 
   it('resolves publish only once the event is stored', async () => {

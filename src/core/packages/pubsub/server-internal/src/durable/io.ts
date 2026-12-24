@@ -43,11 +43,6 @@ export interface EventsIO {
   /** Reads the global checkpoint of the events index without waiting. */
   readCheckpoint(): Promise<ReadCheckpointResult>;
   /**
-   * The checkpoint every consumer of the node starts at: the first one this read returns. A
-   * failure is not kept, so the next call reads again.
-   */
-  readStartCheckpoint(): Promise<ReadCheckpointResult>;
-  /**
    * Waits for the global checkpoint to differ from `after`, for about 20 seconds. Every caller on
    * the node shares one request, and a caller behind the last checkpoint seen gets it at once.
    */
@@ -74,7 +69,6 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
   let requestsStarted = 0;
   let latestRequest = 0;
   let sharedPoll: Promise<ReadCheckpointResult> | undefined;
-  let start: Promise<ReadCheckpointResult> | undefined;
 
   const settle = <T>(request: Promise<T>): Promise<T | RetryableFailure> =>
     request.catch((error: Error) => {
@@ -109,25 +103,6 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
   const readCheckpoint = (): Promise<ReadCheckpointResult> =>
     requestCheckpoint(() => fetchCheckpoint(client, signal));
 
-  const readStartCheckpoint = (): Promise<ReadCheckpointResult> => {
-    const forget = () => {
-      start = undefined;
-    };
-    start ??= readCheckpoint().then(
-      (result) => {
-        if (result.type !== 'checkpoint') {
-          forget();
-        }
-        return result;
-      },
-      (error: Error) => {
-        forget();
-        throw error;
-      }
-    );
-    return start;
-  };
-
   /** Polls on the last checkpoint seen, or reads at once when there is none. */
   const poll = (): Promise<ReadCheckpointResult> => {
     const seen = latestCheckpoint();
@@ -160,7 +135,6 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
 
   return {
     readCheckpoint,
-    readStartCheckpoint,
     waitForCheckpointChange,
     readEvents: (request) =>
       settle(readEvents(client, request, signal).then((page) => ({ type: 'events', ...page }))),

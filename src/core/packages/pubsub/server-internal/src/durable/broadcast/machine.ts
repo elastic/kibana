@@ -12,7 +12,6 @@ import type { DeliveryEvent } from '../../delivery/events';
 import type { DeliveryPolicy } from '../../delivery/policy';
 import { retryAs } from '../../delivery/retry';
 import { assertNever } from '../../delivery/step';
-import type { BaseState } from '../../delivery/transitions';
 import type { DeliverDocumentResult } from '../deliver_document';
 import type {
   ConsumerIO,
@@ -20,7 +19,13 @@ import type {
   ReadEventsResult,
   WaitForChangeResult,
 } from '../io';
-import { createInitialState, transitionTo, type State, type Transition } from './state';
+import {
+  createInitialState,
+  transitionTo,
+  type InitialStateParams,
+  type State,
+  type Transition,
+} from './state';
 import * as HandleEvent from './steps/handle_event';
 import * as ReadCheckpoint from './steps/read_checkpoint';
 import * as ReadEvents from './steps/read_events';
@@ -42,7 +47,7 @@ export type BroadcastMachine = StateActionMachine<State, Outcome, DeliveryEvent>
 /** About a minute of retries (1 + 2 + 4 + 8 + 16 + 32 seconds) before a failing event is skipped. */
 export const BROADCAST_POLICY: DeliveryPolicy = { maxHandlerRetries: 6 };
 
-export interface BroadcastMachineParams extends Pick<BaseState, 'topic' | 'consumer'> {
+export interface BroadcastMachineParams extends InitialStateParams {
   readonly io: ConsumerIO;
   readonly policy?: DeliveryPolicy;
 }
@@ -52,9 +57,10 @@ export const createBroadcastMachine = ({
   io,
   topic,
   consumer,
+  from,
   policy = BROADCAST_POLICY,
 }: BroadcastMachineParams): BroadcastMachine => ({
-  initialState: createInitialState({ topic, consumer }),
+  initialState: createInitialState({ topic, consumer, from }),
   next: (state) => () => act(state, io),
   model: (state, result) =>
     result.ok ? transition(state, result.value, policy) : recover(state, result.error),
@@ -118,7 +124,7 @@ const recover = (state: State, error: Error): Transition<typeof RECOVERY_TARGET>
   );
 
 /** The last position the consumer is known to be done with. */
-const positionOf = (state: State): number | null => {
+const positionOf = (state: State): number => {
   switch (state.controlState) {
     case ReadCheckpoint.Name:
     case WaitForChange.Name:

@@ -28,13 +28,19 @@ export type Transition<TControlState extends ControlState = ControlState> = Tran
 
 export const { transitionTo } = transitionsFor<State>();
 
+export interface InitialStateParams extends Pick<BaseState, 'topic' | 'consumer'> {
+  /** Every event up to this position is behind the consumer: it delivers the ones after it. */
+  readonly from: number;
+}
+
 export const createInitialState = ({
   topic,
   consumer,
-}: Pick<BaseState, 'topic' | 'consumer'>): ReadCheckpoint.State => ({
-  controlState: 'READ_CHECKPOINT',
+  from,
+}: InitialStateParams): WaitForChange.State => ({
+  controlState: 'WAIT_FOR_CHANGE',
   topic,
   consumer,
-  position: null,
+  position: from,
   retryCount: 0,
 });

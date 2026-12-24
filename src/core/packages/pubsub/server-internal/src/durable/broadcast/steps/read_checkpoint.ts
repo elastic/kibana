@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { logEvent } from '../../../delivery/events';
 import { keepRetryCount, retryAs } from '../../../delivery/retry';
 import { assertNever } from '../../../delivery/step';
 import type { BaseState } from '../../../delivery/transitions';
@@ -18,34 +17,23 @@ import { followCheckpoint } from './follow_checkpoint';
 
 export const Name = 'READ_CHECKPOINT' as const;
 
-/** Reads the current checkpoint: to start the drain, and to resync after a failure. */
+/** Reads the current checkpoint again, to resync after a failure. */
 export interface State extends BaseState {
   readonly controlState: typeof Name;
-  /** `null` until the drain started; every consumer of the node starts at the same checkpoint. */
-  readonly position: number | null;
+  readonly position: number;
 }
 
-export const action = (state: State, io: ConsumerIO): Promise<ReadCheckpointResult> =>
-  state.position === null ? io.readStartCheckpoint() : io.readCheckpoint();
+export const action = (_state: State, io: ConsumerIO): Promise<ReadCheckpointResult> =>
+  io.readCheckpoint();
 
 export const transition = (
   state: State,
   result: ReadCheckpointResult
 ): Transition<SuccessorsOf<typeof Name>> => {
   switch (result.type) {
-    case 'checkpoint': {
-      const { checkpoint } = result;
-      if (state.position === null) {
-        return transitionTo(
-          state,
-          'WAIT_FOR_CHANGE',
-          { position: checkpoint },
-          { event: logEvent('debug', `Started at global checkpoint ${checkpoint}.`) }
-        );
-      }
+    case 'checkpoint':
       // The failures that led here were not the checkpoint's: keep backing off if they repeat.
-      return keepRetryCount(state, followCheckpoint(state, state.position, checkpoint));
-    }
+      return keepRetryCount(state, followCheckpoint(state, state.position, result.checkpoint));
     case 'retryable_failure':
       return retryAs(
         state,

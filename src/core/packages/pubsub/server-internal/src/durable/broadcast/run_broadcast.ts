@@ -31,13 +31,14 @@ export interface RunBroadcastParams extends Omit<DeliverParams, 'onHandlerTimeou
   readonly signal: AbortSignal;
   readonly clock?: Clock;
   readonly counters?: DeliveryCounters;
+  /** The node's start checkpoint: the consumer delivers the events after it. */
+  readonly from: number;
 }
 
 /** Delivers the topic's events to the consumer until `signal` aborts, logging what each step did. */
 export const runBroadcast = async ({
   io,
   handler,
-  ready,
   handlerTimeoutMs,
   topic,
   consumer,
@@ -45,10 +46,11 @@ export const runBroadcast = async ({
   signal,
   clock = withJitter(realClock),
   counters,
+  from,
 }: RunBroadcastParams): Promise<void> => {
   const { report, onHandlerTimeout } = createReporter({ topic, consumer, logger, counters });
-  const consumerIO = createConsumerIO(io, { handler, ready, handlerTimeoutMs, onHandlerTimeout });
-  const machine = createBroadcastMachine({ io: consumerIO, topic, consumer });
+  const consumerIO = createConsumerIO(io, { handler, handlerTimeoutMs, onHandlerTimeout });
+  const machine = createBroadcastMachine({ io: consumerIO, topic, consumer, from });
   for await (const { event } of run(machine, clock, signal)) {
     report(event);
   }

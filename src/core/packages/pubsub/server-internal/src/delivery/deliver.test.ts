@@ -17,7 +17,6 @@ describe('createDeliver', () => {
   ) =>
     createDeliver({
       handler,
-      ready: Promise.resolve(),
       onHandlerTimeout: () => {},
       ...overrides,
     });
@@ -49,20 +48,6 @@ describe('createDeliver', () => {
       type: 'handler_failed',
       message: 'busy',
     });
-  });
-
-  it('runs no handler before delivery is ready', async () => {
-    const handler = jest.fn();
-    const ready = Promise.withResolvers<void>();
-    const deliver = deliverTo(handler, { ready: ready.promise });
-
-    const delivered = deliver(event);
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(handler).not.toHaveBeenCalled();
-
-    ready.resolve();
-    await expect(delivered).resolves.toEqual({ type: 'handled' });
-    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('reports a handler that outlives the timeout once, and still waits for it', async () => {

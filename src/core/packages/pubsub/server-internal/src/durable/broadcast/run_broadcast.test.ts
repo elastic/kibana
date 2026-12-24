@@ -91,7 +91,6 @@ const createFakeEventsIndex = (signal: AbortSignal) => {
 
   const io: EventsIO = {
     readCheckpoint,
-    readStartCheckpoint: readCheckpoint,
     waitForCheckpointChange: async (after): Promise<WaitForChangeResult> => {
       const failure = failing('waitForCheckpointChange');
       if (failure) {
@@ -132,6 +131,7 @@ const createFakeEventsIndex = (signal: AbortSignal) => {
   return {
     io,
     calls,
+    checkpoint: () => checkpoint,
     publish: (id: string, { topic = TOPIC, serializedData = '{}' } = {}) => {
       checkpoint += 1;
       documents.push({
@@ -184,12 +184,10 @@ const waitFor = async (condition: () => boolean): Promise<void> => {
 
 interface HarnessOptions {
   readonly handler?: EventHandler;
-  /** Runs on the index before the drain starts. */
+  /** Runs on the index before the drain starts, which then starts at the index's checkpoint. */
   readonly arrange?: (fake: ReturnType<typeof createFakeEventsIndex>) => void;
   /** Records the waits and resolves at once, unless another clock is given. */
   readonly clock?: Clock;
-  /** False holds delivery until the test calls `startDelivery`, as before every plugin started. */
-  readonly deliveryStarted?: boolean;
   readonly handlerTimeoutMs?: number;
 }
 
@@ -197,16 +195,9 @@ const createHarness = ({
   handler = () => {},
   arrange,
   clock,
-  deliveryStarted = true,
   handlerTimeoutMs,
 }: HarnessOptions = {}) => {
   const lifetime = new AbortController();
-  const delivery = Promise.withResolvers<void>();
-  delivery.promise.catch(() => {});
-  if (deliveryStarted) {
-    delivery.resolve();
-  }
-  lifetime.signal.addEventListener('abort', () => delivery.reject(lifetime.signal.reason));
   const fake = createFakeEventsIndex(lifetime.signal);
   arrange?.(fake);
   const logger = loggerMock.create();
@@ -221,7 +212,7 @@ const createHarness = ({
   const drain = runBroadcast({
     io: fake.io,
     handler,
-    ready: delivery.promise,
+    from: fake.checkpoint(),
     handlerTimeoutMs,
     topic: TOPIC,
     consumer: CONSUMER,
@@ -237,7 +228,6 @@ const createHarness = ({
     waits,
     skippedEvents: counters.skippedEvents,
     handlerTimeouts: counters.handlerTimeouts,
-    startDelivery: () => delivery.resolve(),
     stop: async () => {
       lifetime.abort();
       await drain;
@@ -258,7 +248,7 @@ const recordingHandler = (fail: (id: string, attempt: number) => boolean = () =>
 };
 
 describe('runBroadcast', () => {
-  it('starts at the current checkpoint and delivers the later events of the topic, in order, across pages', async () => {
+  it('delivers the events of the topic after its start position, in order, across pages', async () => {
     const { received, handler } = recordingHandler();
     const { fake, stop } = createHarness({
       handler,
@@ -399,8 +389,7 @@ describe('runBroadcast', () => {
     fake.publish('order-1');
     await waitFor(() => received.length === 1);
 
-    expect(fake.calls.slice(0, 5)).toEqual([
-      'readCheckpoint',
+    expect(fake.calls.slice(0, 4)).toEqual([
       'waitForCheckpointChange',
       'readEvents',
       'readCheckpoint',
@@ -430,17 +419,6 @@ describe('runBroadcast', () => {
     await waitFor(fake.isWaiting);
 
     expect(waits).toEqual([1_000, 2_000, 4_000]);
-    await stop();
-  });
-
-  it('retries the checkpoint read until it succeeds', async () => {
-    const { fake, waits, stop } = createHarness({
-      arrange: (index) => index.fail('readCheckpoint', 2),
-    });
-
-    await waitFor(fake.isWaiting);
-
-    expect(waits).toEqual([1_000, 2_000]);
     await stop();
   });
 
@@ -479,33 +457,6 @@ describe('runBroadcast', () => {
       `${LOG_PREFIX}Global checkpoint went back from 1 to 0; continuing from 0.`
     );
     await stop();
-  });
-
-  it('reads its start checkpoint at once, but delivers only once delivery starts', async () => {
-    const { received, handler } = recordingHandler();
-    const { fake, startDelivery, stop } = createHarness({ handler, deliveryStarted: false });
-    await waitFor(fake.isWaiting);
-
-    fake.publish('order-1');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(received).toEqual([]);
-
-    startDelivery();
-    await waitFor(() => received.length === 1);
-
-    expect(received).toEqual(['order-1']);
-    await stop();
-  });
-
-  it('ends without delivering when Kibana stops before delivery started', async () => {
-    const { received, handler } = recordingHandler();
-    const { fake, stop } = createHarness({ handler, deliveryStarted: false });
-    await waitFor(fake.isWaiting);
-    fake.publish('order-1');
-
-    await stop();
-
-    expect(received).toEqual([]);
   });
 
   it('logs and counts a handler still running after the timeout, and delivers the next event once it finishes', async () => {

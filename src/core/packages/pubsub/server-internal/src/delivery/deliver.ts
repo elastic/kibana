@@ -24,8 +24,6 @@ export const HANDLER_TIMEOUT_MS = 10_000;
 
 export interface DeliverParams {
   readonly handler: EventHandler;
-  /** Resolves once every plugin started; no handler runs before. Rejects when Kibana stops. */
-  readonly ready: Promise<void>;
   /** Called once per handler call that outlives the timeout. */
   readonly onHandlerTimeout: (event: PubSubEvent<unknown>, timeoutMs: number) => void;
   readonly handlerTimeoutMs?: number;
@@ -33,14 +31,8 @@ export interface DeliverParams {
 
 /** Hands one event to the consumer's handler, wherever the event came from. */
 export const createDeliver =
-  ({
-    handler,
-    ready,
-    onHandlerTimeout,
-    handlerTimeoutMs = HANDLER_TIMEOUT_MS,
-  }: DeliverParams): Deliver =>
+  ({ handler, onHandlerTimeout, handlerTimeoutMs = HANDLER_TIMEOUT_MS }: DeliverParams): Deliver =>
   async (event) => {
-    await ready;
     // A handler cannot be stopped: waiting for it keeps the consumer's events in order.
     const timeout = setTimeout(() => onHandlerTimeout(event, handlerTimeoutMs), handlerTimeoutMs);
     timeout.unref();

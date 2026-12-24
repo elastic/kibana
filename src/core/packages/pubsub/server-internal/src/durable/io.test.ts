@@ -162,38 +162,6 @@ describe('createIO', () => {
     });
   });
 
-  describe('readStartCheckpoint', () => {
-    it('gives every consumer of the node the same start, even after the checkpoint moved', async () => {
-      const { fake, io } = createHarness();
-      fake.setCheckpoint(4);
-      await expect(io.readStartCheckpoint()).resolves.toEqual({
-        type: 'checkpoint',
-        checkpoint: 4,
-      });
-
-      fake.setCheckpoint(9);
-
-      await expect(io.readStartCheckpoint()).resolves.toEqual({
-        type: 'checkpoint',
-        checkpoint: 4,
-      });
-      expect(fake.requests()).toBe(1);
-    });
-
-    it('reads again after a failed start read', async () => {
-      const { fake, io } = createHarness();
-      fake.failNextRequest(connectionError());
-      await expect(io.readStartCheckpoint()).resolves.toEqual(retryableFailure);
-
-      fake.setCheckpoint(2);
-
-      await expect(io.readStartCheckpoint()).resolves.toEqual({
-        type: 'checkpoint',
-        checkpoint: 2,
-      });
-    });
-  });
-
   describe('waitForCheckpointChange', () => {
     it('reads without waiting when the node has seen no checkpoint yet', async () => {
       const { fake, io } = createHarness();
