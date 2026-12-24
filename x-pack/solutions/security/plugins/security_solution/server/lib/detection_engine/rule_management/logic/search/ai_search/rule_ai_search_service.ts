@@ -36,6 +36,7 @@ import {
   ruleSearchSyncTaskId,
   scheduleRuleSearchSyncTask,
 } from './rule_search_sync_task';
+import { RuleSearchWaker } from './rule_search_wake';
 
 // "Use AI features: off" writes a different value on each settings page.
 const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
@@ -100,8 +101,11 @@ interface RuleAiSearchStartDeps {
 
 export class RuleAiSearchService {
   private startDeps?: RuleAiSearchStartDeps;
+  private readonly waker: RuleSearchWaker;
 
-  constructor(private readonly setupDeps: RuleAiSearchSetupDeps) {}
+  constructor(private readonly setupDeps: RuleAiSearchSetupDeps) {
+    this.waker = new RuleSearchWaker(() => this.startDeps?.taskManager, setupDeps.logger);
+  }
 
   public start(deps: RuleAiSearchStartDeps): void {
     this.startDeps = deps;
@@ -233,6 +237,10 @@ export class RuleAiSearchService {
       );
     }
     await requestRuleSearchFullSync(this.taskManager, request);
+  }
+
+  public notifyRulesChanged(spaceId: string): void {
+    this.waker.notify(spaceId);
   }
 
   public async disable({ spaceId }: { spaceId: string }): Promise<void> {

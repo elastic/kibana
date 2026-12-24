@@ -569,6 +569,9 @@ export class Plugin implements ISecuritySolutionPlugin {
       kibanaBranch: pluginContext.env.packageInfo.branch,
       buildFlavor: pluginContext.env.packageInfo.buildFlavor,
       productFeaturesService,
+      ruleAiSearch: config.experimentalFeatures.rulesAiSearchEnabled
+        ? this.ruleAiSearch
+        : undefined,
     });
 
     const router = core.http.createRouter<SecuritySolutionRequestHandlerContext>();
