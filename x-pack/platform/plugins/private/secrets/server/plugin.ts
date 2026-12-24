@@ -142,11 +142,12 @@ export class SecretsPlugin implements Plugin<
       encryptedSavedObjects,
       logger,
     });
-    const createHttp = () =>
+    const createHttpFor = (request: KibanaRequest) => () =>
       createSecretProviderHttpClient({
         networkSettings:
           this.getProviderNetworkSettings?.() ?? DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS,
         logger,
+        kibanaRequest: request,
       });
 
     return {
@@ -163,7 +164,7 @@ export class SecretsPlugin implements Plugin<
           request,
           createSecretProvidersClient({
             storage: getProvidersStorage({ spaceId: request.spaceId }),
-            createHttp,
+            createHttp: createHttpFor(request),
             logger,
             profileId: security.authc.getCurrentUser(request)?.profile_uid ?? null,
           })

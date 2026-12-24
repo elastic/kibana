@@ -14,7 +14,7 @@ import {
 import type { SecretProvider, SecretProviderTestResult } from '@kbn/secrets';
 import { createAuditedSecretProvidersClient } from './audited_secret_providers_client';
 import type { SecretProvidersClient } from '../providers/client_types';
-import { createAwsSsmProviderRequest } from '../providers/test_fixtures';
+import { AWS_SECRET_ACCESS_KEY, createAwsSsmProviderRequest } from '../providers/test_fixtures';
 import {
   getSecretProviderSavedObjectId,
   SECRET_PROVIDER_SAVED_OBJECT_TYPE,
@@ -139,14 +139,33 @@ describe('createAuditedSecretProvidersClient', () => {
     await operation(client);
 
     const savedObject = savedObjectOf('aws-production');
+    const fields = action === 'secret_provider_update' ? ' [fields=name]' : '';
     expect(events()).toEqual([
       {
-        message: `User has ${past} secret provider [id=${savedObject.id}] [name=aws-production]`,
+        message: `User has ${past} secret provider [id=${savedObject.id}] [name=aws-production]${fields}`,
         event: { action, category: ['database'], type: [type], outcome: 'success' },
         kibana: { saved_object: savedObject },
         error: undefined,
       },
     ]);
+  });
+
+  it('names the fields an update supplies, never their values, also when it fails', async () => {
+    const { credentials } = CREATE;
+    const change = { id: 'aws-production', name: undefined, description: '', credentials };
+    const succeeding = setup();
+    const refusing = setup({ update: failing(new SecretValidationError('no')) });
+
+    await succeeding.client.update(change);
+    await expect(refusing.client.update(change)).rejects.toThrow('no');
+
+    const [{ message: updated }] = succeeding.events();
+    const [{ message: refused }] = refusing.events();
+    expect(updated).toMatch(/^User has updated .* \[fields=credentials,description\]$/);
+    expect(refused).toMatch(/^Failed attempt to update .* \[fields=credentials,description\]$/);
+    expect(JSON.stringify([succeeding.events(), refusing.events()])).not.toContain(
+      AWS_SECRET_ACCESS_KEY
+    );
   });
 
   it('names the provider a create produced, whose id the request did not have', async () => {
@@ -227,14 +246,31 @@ describe('createAuditedSecretProvidersClient', () => {
     ]);
   });
 
-  it('leaves out the provider ids and the error messages when names are left out', async () => {
+  it('records an operation on an id that cannot be one without a provider', async () => {
+    const { client, events } = setup({ delete: failing(new SecretValidationError('no')) });
+
+    await expect(client.delete({ id: 'Not An Id' })).rejects.toThrow('no');
+
+    expect(events()).toEqual([
+      expect.objectContaining({
+        message: 'Failed attempt to delete a secret provider',
+        kibana: { saved_object: undefined },
+      }),
+    ]);
+  });
+
+  it('leaves out the provider ids and the error messages when names are left out, but keeps why a test failed', async () => {
     const { client, events } = setup(
-      { delete: failing(new SecretProviderNotFoundError('missing')) },
+      {
+        delete: failing(new SecretProviderNotFoundError('missing')),
+        test: async () => ({ ok: false, message: 'AWS refused to check the access key' }),
+      },
       { includeSavedObjectNames: false }
     );
 
     await client.update({ id: 'aws-production', name: 'x' });
     await client.delete({ id: 'missing' }).catch(() => {});
+    await client.test({ id: 'aws-production' });
 
     expect(events()).toEqual([
       expect.objectContaining({
@@ -243,6 +279,9 @@ describe('createAuditedSecretProvidersClient', () => {
       expect.objectContaining({
         kibana: { saved_object: savedObjectOf('missing', { named: false }) },
         error: { code: 'SecretProviderNotFoundError' },
+      }),
+      expect.objectContaining({
+        error: { code: 'SecretProviderTestFailed', message: 'AWS refused to check the access key' },
       }),
     ]);
     expect(JSON.stringify(events())).not.toMatch(/aws-production|missing/);

@@ -10,6 +10,8 @@ import { createServer } from 'http';
 import type { Server } from 'http';
 import { createServer as createHttpsServer } from 'https';
 import { CA_CERT_PATH, KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
+import { NEVER, Subject } from 'rxjs';
+import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ProxySettings } from '@kbn/actions-utils';
 import { createSecretProviderHttpClient } from './http_client';
@@ -17,10 +19,14 @@ import { DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS } from './network_settings';
 import { SecretProviderRequestError } from './provider_definition';
 import type { SecretProviderNetworkSettings } from './network_settings';
 
-const clientOf = (networkSettings: Partial<SecretProviderNetworkSettings> = {}) =>
+const clientOf = (
+  networkSettings: Partial<SecretProviderNetworkSettings> = {},
+  kibanaRequest?: Pick<KibanaRequest, 'events'>
+) =>
   createSecretProviderHttpClient({
     networkSettings: { ...DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS, ...networkSettings },
     logger: loggingSystemMock.createLogger(),
+    kibanaRequest,
   });
 
 const proxyTo = (proxyUrl: string, overrides: Partial<ProxySettings> = {}): ProxySettings => ({
@@ -185,6 +191,16 @@ describe('createSecretProviderHttpClient', () => {
     await expect(clientOf({ maxResponseContentLengthInBytes: 10 }).get(targetUrl)).rejects.toThrow(
       /maxContentLength size of 10 exceeded/
     );
+  });
+
+  it('stops a request when the caller it works for disconnects', async () => {
+    const aborted$ = new Subject<void>();
+    const http = clientOf({ timeoutInMs: 2000 }, { events: { aborted$, completed$: NEVER } });
+
+    const answer = http.get(`${targetUrl}/slow`);
+    aborted$.next();
+
+    await expect(answer).rejects.toThrow('canceled');
   });
 
   it('gives up after the response timeout', async () => {

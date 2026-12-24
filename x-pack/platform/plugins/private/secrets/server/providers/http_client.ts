@@ -8,6 +8,7 @@
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { getCustomAgents } from '@kbn/actions-utils';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import type { SecretProviderNetworkSettings } from './network_settings';
 import { SecretProviderRequestError } from './provider_definition';
@@ -23,11 +24,19 @@ export const createSecretProviderHttpClient = ({
     ensureUriAllowed,
   },
   logger,
+  kibanaRequest,
 }: {
   networkSettings: SecretProviderNetworkSettings;
   logger: Logger;
+  /** The request the client works for. When its caller disconnects, the requests of the client stop. */
+  kibanaRequest?: Pick<KibanaRequest, 'events'>;
 }): AxiosInstance => {
+  const abortController = new AbortController();
+  // Nobody is left to read the answer, so the secret manager is not kept waiting for the timeout.
+  kibanaRequest?.events.aborted$.subscribe(() => abortController.abort());
+
   const http = axios.create({
+    signal: abortController.signal,
     // The proxy comes from the settings of secret providers only, never from the environment of Kibana.
     proxy: false,
     // A redirect would send the request, with its credentials, to a host the provider did not choose.

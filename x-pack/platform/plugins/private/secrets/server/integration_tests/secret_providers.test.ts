@@ -177,12 +177,12 @@ describe('secret providers on Elasticsearch', () => {
     const events = log.mock.calls.map(([event]) => event);
     expect(events).toEqual(
       [
-        ['secret_provider_create', 'creation', 'created'],
-        ['secret_provider_find', 'access', 'accessed'],
-        ['secret_provider_update', 'change', 'updated'],
-        ['secret_provider_delete', 'deletion', 'deleted'],
-      ].map(([action, type, past]) => ({
-        message: `User has ${past} secret provider [id=${savedObject.id}] [name=${created.id}]`,
+        ['secret_provider_create', 'creation', 'created', ''],
+        ['secret_provider_find', 'access', 'accessed', ''],
+        ['secret_provider_update', 'change', 'updated', ' [fields=name]'],
+        ['secret_provider_delete', 'deletion', 'deleted', ''],
+      ].map(([action, type, past, fields]) => ({
+        message: `User has ${past} secret provider [id=${savedObject.id}] [name=${created.id}]${fields}`,
         event: { action, category: ['database'], type: [type], outcome: 'success' },
         kibana: { saved_object: savedObject },
       }))

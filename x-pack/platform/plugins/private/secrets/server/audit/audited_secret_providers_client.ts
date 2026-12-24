@@ -8,7 +8,10 @@
 import type { AuditLogger } from '@kbn/core/server';
 import type { SecretProvidersClient } from '../providers/client_types';
 import { toError } from './secret_audit_log';
-import { createSecretProviderAuditLog } from './secret_provider_audit_log';
+import {
+  createSecretProviderAuditLog,
+  SECRET_PROVIDER_TEST_FAILED_ERROR_CODE,
+} from './secret_provider_audit_log';
 import type { SecretProviderAuditAction } from './secret_provider_audit_log';
 
 export interface CreateAuditedSecretProvidersClientParams {
@@ -18,12 +21,10 @@ export interface CreateAuditedSecretProvidersClientParams {
   readonly spaceId: string;
 }
 
-/** The error code of the event of a test that the secret manager refused or that did not reach it. */
-const TEST_FAILED_ERROR_CODE = 'SecretProviderTestFailed';
-
 /**
  * Wraps a secret providers client so that every operation is recorded in the audit log. An event
- * names the provider by its id and its saved object, never its config or its credentials.
+ * names the provider by its id and its saved object, and an update names the fields it supplies.
+ * No event has the config or the credentials of a provider.
  */
 export const createAuditedSecretProvidersClient = ({
   client,
@@ -36,16 +37,18 @@ export const createAuditedSecretProvidersClient = ({
   const recordingFailure = async <T>({
     action,
     id,
+    fields,
     operation,
   }: {
     action: SecretProviderAuditAction;
     id?: string;
+    fields?: readonly string[];
     operation: () => Promise<T>;
   }): Promise<T> => {
     try {
       return await operation();
     } catch (thrown) {
-      log({ action, id, error: toError(thrown) });
+      log({ action, id, fields, error: toError(thrown) });
       throw thrown;
     }
   };
@@ -73,13 +76,20 @@ export const createAuditedSecretProvidersClient = ({
 
     update: async (params) => {
       const action = 'secret_provider_update';
-      const { id } = params;
+      const { id, ...changes } = params;
+      // Says whether an update replaces the config or the credentials, or only relabels the
+      // provider. Read from the request, so that a field that becomes updatable is named too.
+      const fields = Object.entries(changes)
+        .filter(([, value]) => value !== undefined)
+        .map(([field]) => field)
+        .sort();
       const updated = await recordingFailure({
         action,
         id,
+        fields,
         operation: () => client.update(params),
       });
-      log({ action, id });
+      log({ action, id, fields });
       return updated;
     },
 
@@ -98,7 +108,9 @@ export const createAuditedSecretProvidersClient = ({
       log({
         action,
         id,
-        error: result.ok ? undefined : { name: TEST_FAILED_ERROR_CODE, message: result.message },
+        error: result.ok
+          ? undefined
+          : { name: SECRET_PROVIDER_TEST_FAILED_ERROR_CODE, message: result.message },
       });
       return result;
     },
