@@ -42,7 +42,8 @@ import { ColumnControlWithSummary } from './column_control_with_summary';
 import { renderCustomToolbar } from './custom_toolbar/render_custom_toolbar';
 import { dataViewsMock } from '../../__mocks__/data_views';
 import { defaultTimeColumnWidth } from '../constants';
-import { EuiButton, EuiThemeProvider } from '@elastic/eui';
+import { copyToClipboard, EuiButton, EuiThemeProvider } from '@elastic/eui';
+import { createAction, type Action } from '@kbn/ui-actions-plugin/public';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import {
   mockRowAdditionalLeadingControls,
@@ -50,7 +51,7 @@ import {
 } from '../../__mocks__/external_control_columns';
 import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { StaticLookupFormat } from '@kbn/field-formats-plugin/common';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { servicesMock } from '../../__mocks__/services';
 import { useColumns } from '../hooks/use_data_grid_columns';
 import { UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS } from '../hooks/use_full_screen_watcher';
@@ -73,6 +74,7 @@ jest.mock('@elastic/eui', () => {
 
   return {
     ...actual,
+    copyToClipboard: jest.fn(() => true),
     EuiDataGrid: ReactActual.forwardRef((props: EuiDataGridProps, ref: React.Ref<unknown>) => {
       mockEuiDataGrid(props);
       return <actual.EuiDataGrid {...props} ref={ref} />;
@@ -328,6 +330,237 @@ describe('UnifiedDataTable', () => {
         rerender(<DataTableWithI18n {...props} />);
         expect(screen.getByTestId('discoverDocTable')).toHaveAttribute('data-table-loaded', 'true');
         expect(await screen.findByText('Tromsø')).toBeVisible();
+      }
+    );
+
+    const enterCell = async (name: string) => {
+      const cell = await screen.findByRole('gridcell', { name });
+      await userEvent.click(cell);
+      await userEvent.keyboard('{Enter}');
+      return within(cell);
+    };
+
+    it('filters using the raw value and copies the formatted value after sorting and paging', async () => {
+      const props = getRendererProps();
+      render(
+        <DataTableWithI18n
+          {...props}
+          useDiscoverDataGrid
+          rowsPerPageState={1}
+          rowsPerPageOptions={[1, 3]}
+          sort={[['bytes', 'asc']]}
+        />
+      );
+      expect(await screen.findByRole('gridcell', { name: 'Oslo' })).toBeVisible();
+      await userEvent.click(screen.getByTestId('pagination-button-2'));
+      const cell = await enterCell('Tromsø');
+      const include = cell.getByRole('button', { name: 'Filter for this name' });
+      expect(include).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      await userEvent.click(cell.getByRole('button', { name: 'Filter out this name' }));
+      expect(props.onFilter).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ name: 'name' }),
+        'Tromso',
+        '+'
+      );
+      expect(props.onFilter).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ name: 'name' }),
+        'Tromso',
+        '-'
+      );
+      await userEvent.keyboard('{Enter}');
+      await userEvent.click(cell.getByRole('button', { name: 'Copy value of name' }));
+      expect(copyToClipboard).toHaveBeenCalledWith('Tromsø');
+      expect(props.services.toastNotifications.addInfo).toHaveBeenCalledWith({
+        title: 'Copied to clipboard',
+      });
+    });
+
+    it('keeps copy available for ignored values while hiding both filters', async () => {
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          rows={[{ ...rows[0], raw: { _ignored: ['name'] } }, rows[1]]}
+        />
+      );
+      const cell = await enterCell('Bergen');
+      expect(cell.getByRole('button', { name: 'Copy value of name' })).toBeVisible();
+      expect(cell.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
+      const indexed = await enterCell('Oslo');
+      expect(indexed.getByRole('button', { name: 'Filter for this name' })).toBeVisible();
+    });
+
+    it('uses the original message and query for Find similar values on a text field and its Summary', async () => {
+      const props = getRendererProps();
+      const executeTriggerActions = jest.fn();
+      const uiActions = { ...servicesMock.uiActions, hasAction: () => true, executeTriggerActions };
+      const query = { esql: 'FROM logs-*' };
+      const onOpenInNewTab = jest.fn();
+      const table = (column: string) => (
+        <DataTableWithI18n
+          {...props}
+          useDiscoverDataGrid
+          dataView={dataViewMock}
+          dataSource={createMockEsqlSource([
+            { name: 'message', type: 'string', esType: 'text', source: 'index' },
+          ])}
+          columns={[column]}
+          rows={[{ id: 'log', raw: {}, flattened: { message: 'connection ended' } }]}
+          copyValueConverters={{ _source: () => 'Summary text', message: () => 'Copied text' }}
+          services={{ ...props.services, uiActions }}
+          queryContext={{ query }}
+          onOpenInNewTab={onOpenInNewTab}
+        />
+      );
+      const { rerender } = render(table('message'));
+      const message = await enterCell('connection ended');
+      await userEvent.click(message.getByRole('button', { name: 'Find similar values' }));
+      rerender(table('_source'));
+      const summary = await enterCell('Summary text');
+      expect(summary.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
+      await userEvent.click(summary.getByRole('button', { name: 'Find similar values' }));
+      for (const call of [1, 2]) {
+        expect(executeTriggerActions).toHaveBeenNthCalledWith(
+          call,
+          'REVERSE_CATEGORIZE_FIELD_TRIGGER',
+          expect.objectContaining({
+            field: expect.objectContaining({ name: 'message' }),
+            fieldValue: 'connection ended',
+            query,
+            openInNewTab: onOpenInNewTab,
+          })
+        );
+      }
+    });
+
+    it('hides filters on computed columns when requested and keeps the configured copy converter', async () => {
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          hideFilteringOnComputedColumns
+          columns={['name']}
+          dataSource={createMockEsqlSource([
+            { name: 'name', type: 'string', esType: 'keyword', source: 'esql-result' },
+          ])}
+          copyValueConverters={{ name: ({ row }) => `City ${row.id}` }}
+        />
+      );
+      const cell = await enterCell('Bergen');
+      expect(cell.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
+      await userEvent.click(cell.getByRole('button', { name: 'Copy value of name' }));
+      expect(copyToClipboard).toHaveBeenCalledWith('City bergen');
+    });
+
+    it.each(['append', 'replace'] as const)(
+      'uses %s for compatible trigger actions on the selected cell',
+      async (handling) => {
+        const props = getRendererProps();
+        const execute = jest.fn().mockResolvedValue(undefined);
+        const getTriggerCompatibleActions = jest.fn().mockResolvedValue([
+          createAction({
+            id: 'inspect',
+            type: 'inspect',
+            getDisplayName: () => 'Inspect value',
+            getIconType: () => 'inspect',
+            execute,
+          }),
+        ]);
+        const uiActions = { ...servicesMock.uiActions, getTriggerCompatibleActions };
+        render(
+          <DataTableWithI18n
+            {...props}
+            useDiscoverDataGrid
+            columns={['name']}
+            services={{ ...props.services, uiActions }}
+            cellActionsTriggerId="myTrigger"
+            cellActionsHandling={handling}
+            cellActionsMetadata={{ queryId: 'query-1' }}
+          />
+        );
+        const cell = await enterCell('Tromsø');
+        const action = await cell.findByRole('button', { name: 'Inspect value' });
+        const metadata = { dataViewId: props.dataView.id, queryId: 'query-1' };
+        expect(getTriggerCompatibleActions).toHaveBeenCalledWith('myTrigger', {
+          trigger: { id: 'myTrigger' },
+          metadata,
+          data: [{ field: expect.objectContaining({ name: 'name' }) }],
+        });
+        expect(Boolean(cell.queryByRole('button', { name: 'Copy value of name' }))).toBe(
+          handling === 'append'
+        );
+        await userEvent.click(action);
+        expect(execute).toHaveBeenCalledWith({
+          trigger: { id: 'myTrigger' },
+          metadata,
+          data: [{ field: expect.objectContaining({ name: 'name' }), value: 'Tromso' }],
+          nodeRef: { current: screen.getByText('Tromsø') },
+        });
+      }
+    );
+
+    it('drops the previous trigger actions while checking compatibility for a new trigger', async () => {
+      const props = getRendererProps();
+      const pending = Promise.withResolvers<Action[]>();
+      const getTriggerCompatibleActions = jest
+        .fn()
+        .mockResolvedValueOnce([
+          createAction({
+            id: 'previous',
+            type: 'previous',
+            getDisplayName: () => 'Previous action',
+            execute: jest.fn(),
+          }),
+        ])
+        .mockReturnValueOnce(pending.promise);
+      const services = {
+        ...props.services,
+        uiActions: { ...servicesMock.uiActions, getTriggerCompatibleActions },
+      };
+      const table = (triggerId: string) => (
+        <DataTableWithI18n
+          {...props}
+          columns={['name']}
+          useDiscoverDataGrid
+          services={services}
+          cellActionsTriggerId={triggerId}
+        />
+      );
+      const { rerender } = render(table('first'));
+      const cell = await enterCell('Bergen');
+      expect(await cell.findByRole('button', { name: 'Previous action' })).toBeVisible();
+
+      rerender(table('second'));
+      expect(screen.queryByRole('button', { name: 'Previous action' })).not.toBeInTheDocument();
+      await act(async () => pending.resolve([]));
+      const current = await enterCell('Bergen');
+      expect(current.getByRole('button', { name: 'Copy value of name' })).toBeVisible();
+      expect(getTriggerCompatibleActions).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['print', 'non-interactive'] as const)(
+      'omits cell actions and trigger lookups in %s mode',
+      async (renderMode) => {
+        const props = getRendererProps();
+        const getTriggerCompatibleActions = jest.fn().mockResolvedValue([]);
+        render(
+          <DataTableWithI18n
+            {...props}
+            useDiscoverDataGrid
+            renderMode={renderMode}
+            services={{
+              ...props.services,
+              uiActions: { ...servicesMock.uiActions, getTriggerCompatibleActions },
+            }}
+            cellActionsTriggerId="myTrigger"
+          />
+        );
+        const cell = await enterCell('Bergen');
+        expect(cell.queryByRole('group', { name: 'Cell actions' })).not.toBeInTheDocument();
+        expect(getTriggerCompatibleActions).not.toHaveBeenCalled();
       }
     );
 

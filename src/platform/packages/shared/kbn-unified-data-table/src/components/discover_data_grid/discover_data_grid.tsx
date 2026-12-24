@@ -22,7 +22,7 @@ import {
 } from '@kbn/discover-utils';
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
-import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
+import type { UseDataGridColumnsCellActionsProps } from '@kbn/cell-actions';
 import { UnifiedDataTableContext } from '../../table_context';
 import type { UnifiedDataTableSettings } from '../../types';
 import { SOURCE_COLUMN } from '../../utils/columns';
@@ -30,6 +30,9 @@ import { CELL_CLASS } from '../../utils/get_render_cell_value';
 import { getColumnDisplayName, OPEN_DETAILS, SELECT_ROW } from '../data_table_columns';
 import { DocumentSelectionCheckbox } from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
+import type { UnifiedDataTableProps } from '../data_table';
+import { useDefaultCellActions } from './use_default_cell_actions';
+import { useTriggerActions } from './use_trigger_actions';
 
 const columnHelper = createDataGridColumnHelper<DataTableRecord>();
 const getDocumentId = (row: DataTableRecord) => row.id;
@@ -60,12 +63,19 @@ const createGetRowId = (sourceRows: DataTableRecord[]) => {
   return (row: DataTableRecord) => duplicateIds.get(row) ?? row.id;
 };
 
-interface DiscoverDataGridProps {
+interface DiscoverDataGridProps extends Pick<
+  UnifiedDataTableProps,
+  'cellActionsTriggerId' | 'cellActionsMetadata' | 'cellActionsHandling'
+> {
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
   visibleColumns: string[];
   settings?: UnifiedDataTableSettings;
-  fieldFormats: FieldFormatsStart;
+  services: Pick<
+    UnifiedDataTableProps['services'],
+    'fieldFormats' | 'toastNotifications' | 'uiActions'
+  >;
+  getCellValue: UseDataGridColumnsCellActionsProps['getCellValue'];
   isInteractive: boolean;
   showSelection: boolean;
   showExpand: boolean;
@@ -78,7 +88,11 @@ export const DiscoverDataGrid = ({
   displayedRows,
   visibleColumns,
   settings,
-  fieldFormats,
+  services,
+  cellActionsTriggerId,
+  cellActionsMetadata,
+  cellActionsHandling,
+  getCellValue,
   isInteractive,
   showSelection,
   showExpand,
@@ -102,10 +116,29 @@ export const DiscoverDataGrid = ({
     [displayedRows, offset, pageSize]
   );
 
+  const { fieldFormats, uiActions, toastNotifications } = services;
+  const fields = useMemo(
+    () =>
+      visibleColumns.map((fieldName) =>
+        getDataViewFieldFromDataSource({ dataView, dataSource, fieldName })
+      ),
+    [dataView, dataSource, visibleColumns]
+  );
+  const allowActions = isInteractive && documentsDisplayMode !== 'json';
+  const getDefaultActions = useDefaultCellActions(services);
+  const triggerActions = useTriggerActions({
+    fields,
+    triggerId: allowActions ? cellActionsTriggerId : undefined,
+    metadata: cellActionsMetadata,
+    uiActions,
+    toastNotifications,
+  });
+
   const columns = useMemo(
     () =>
-      visibleColumns.map((columnId) => {
-        const field = getDataViewFieldFromDataSource({ dataView, dataSource, fieldName: columnId });
+      visibleColumns.map((columnId, columnIndex) => {
+        const field = fields[columnIndex];
+        const registered = triggerActions?.[columnIndex];
         const columnSettings = settings?.columns?.[columnId];
         const getText = (index: number) =>
           valueToStringConverter(offset + index, columnId).formattedString;
@@ -125,8 +158,19 @@ export const DiscoverDataGrid = ({
           },
           getValue: (row) => row.flattened[columnId],
           getTextValue: ({ displayIndex }) => getText(displayIndex),
+          getActions: allowActions
+            ? ({ row, displayIndex }) => {
+                const rowIndex = offset + displayIndex;
+                const extra = registered?.getActions(row, getCellValue(columnId, rowIndex));
+                if (extra && cellActionsHandling === 'replace') {
+                  return extra;
+                }
+                const defaults = getDefaultActions(columnId, field, row, rowIndex);
+                return extra ? [...defaults, ...extra] : defaults;
+              }
+            : undefined,
           renderCell: ({ row, value, displayIndex }) => (
-            <span className={CELL_CLASS}>
+            <span className={CELL_CLASS} ref={registered?.getCellRef(row)}>
               {columnId === SOURCE_COLUMN
                 ? getText(displayIndex)
                 : formatFieldValueReact({
@@ -145,7 +189,12 @@ export const DiscoverDataGrid = ({
     [
       visibleColumns,
       dataView,
-      dataSource,
+      fields,
+      allowActions,
+      cellActionsHandling,
+      getCellValue,
+      getDefaultActions,
+      triggerActions,
       settings,
       documentsDisplayMode,
       offset,
