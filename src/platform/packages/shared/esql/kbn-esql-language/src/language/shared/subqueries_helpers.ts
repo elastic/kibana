@@ -18,7 +18,8 @@ import type { ESQLAstQueryExpression } from '@elastic/esql/types';
  */
 export function findSubquery(
   queryAst: ESQLAstQueryExpression,
-  offset: number
+  offset: number,
+  queryString?: string
 ): { subQuery: ESQLAstQueryExpression | null; queryContainsSubqueries: boolean } {
   let subQuery: ESQLAstQueryExpression | null = null;
   let queryContainsSubqueries = false;
@@ -35,16 +36,32 @@ export function findSubquery(
         parent?.type === 'function' &&
         !(parent.subtype === 'binary-expression' && parent.args[1] === node);
 
-      if (isSubQuery(node) && within(offset, node) && !isForkBranch && !isNonBinaryRhsSubquery) {
-        const candidate = node.child;
+      if (!isSubQuery(node) || isForkBranch || isNonBinaryRhsSubquery || !node.child?.commands) {
+        return;
+      }
 
-        // Skip non-ES|QL subqueries (e.g. PromQL nodes) which don't have commands.
-        if (candidate?.commands) {
-          subQuery = candidate;
-        }
+      if (isCursorWithinQuery(node.child, offset, queryString)) {
+        subQuery = node.child;
       }
     },
   });
 
   return { subQuery, queryContainsSubqueries };
+}
+
+export function isCursorWithinQuery(
+  query: ESQLAstQueryExpression,
+  offset: number,
+  queryString?: string
+): boolean {
+  if (within(offset, query)) return true;
+
+  // The parser may omit trailing whitespace and an unfinished quoted identifier.
+  return (
+    query.incomplete &&
+    query.commands.length > 0 &&
+    offset > query.location.max &&
+    queryString !== undefined &&
+    /^\s*(?:`(?:[^`]|``)*)?$/.test(queryString.slice(query.location.max + 1, offset))
+  );
 }

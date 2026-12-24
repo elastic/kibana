@@ -113,8 +113,19 @@ export function parsePromqlAutocompleteQuery(query: string): {
 export function getAutocompleteCursorContext(fullText: string, offset: number) {
   const parsed = parseAutocompleteQuery(fullText, offset);
 
+  const header = parsed.root.header ?? [];
+  const active = header.at(-1);
+  // A prefix parse inside a LET omits later declarations that can shadow index names.
+  const laterBindings =
+    active?.name === 'let' && active.incomplete && fullText.includes(';', offset)
+      ? (parseCorrectedQuery(fullText).header?.filter(
+          (command) => command.name === 'let' && command.location.min >= offset
+        ) ?? [])
+      : [];
+
   return {
     ...parsed,
+    columnHeader: [...header, ...laterBindings],
     astContext: getCursorContext(parsed.innerText, parsed.root, offset),
   };
 }

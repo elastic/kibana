@@ -8,7 +8,7 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
-import { within, isOptionNode } from '@elastic/esql';
+import { Builder, within, isOptionNode, isSource, isSubQuery } from '@elastic/esql';
 import type {
   ESQLAstAllCommands,
   ESQLAstJoinCommand,
@@ -16,6 +16,11 @@ import type {
   ESQLCommandOption,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
+import {
+  findNamedSubqueryForSource,
+  isNamedSubqueryDeclaredBefore,
+  type NamedSubquery,
+} from '../../definitions/utils/named_subqueries';
 import { buildFieldsDefinitionsWithMetadata } from '../../definitions/utils';
 
 import type { ICommand } from '../registry';
@@ -23,6 +28,8 @@ import type { GetColumnsByTypeFn, ICommandContext, ISuggestionItem } from '../ty
 import type { JoinCommandPosition, JoinStaticPosition } from './types';
 import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { getLookupJoinSource } from '../../definitions/utils/sources';
+import { isNumericType } from '../../definitions/types';
+import { areCompatibleStringTypes } from '../../definitions/utils/signatures';
 import { endsWithComma } from '../../definitions/utils/regex';
 
 const REGEX =
@@ -45,7 +52,7 @@ const positions: JoinStaticPosition[] = [
 export const getFullCommandMnemonics = (
   command: ICommand
 ): Array<[mnemonic: string, description: string]> => {
-  const types = command.metadata.types ?? [];
+  const types = (command.metadata.types ?? []).filter(({ hidden }) => !hidden);
 
   if (!types.length) {
     return [[command.name, command.metadata.description]];
@@ -103,6 +110,34 @@ export const getStaticPosition = (text: string): JoinStaticPosition => {
   return pos;
 };
 
+const isSignedNumeric = (type: string) => type !== 'unsigned_long' && isNumericType(type);
+
+export const areJoinKeyTypesCompatible = (left: string, right: string): boolean =>
+  left === right ||
+  areCompatibleStringTypes(left, right) ||
+  (isSignedNumeric(left) && isSignedNumeric(right));
+
+export const supportsRegularJoinTarget = (
+  command: ESQLAstAllCommands
+): command is ESQLAstJoinCommand & { commandType: 'inner' | 'left outer' } =>
+  command.type === 'command' &&
+  command.name === 'join' &&
+  (command.commandType === 'inner' || command.commandType === 'left outer');
+
+export const getJoinTargetQuery = (
+  command: ESQLAstJoinCommand,
+  namedSubqueries: readonly NamedSubquery[] = []
+) => {
+  const target = command.args[0];
+  if (!isSource(target) && !isSubQuery(target)) return;
+  if (isSource(target)) {
+    const binding = findNamedSubqueryForSource(target, namedSubqueries);
+    if (binding && !isNamedSubqueryDeclaredBefore(binding, target)) return;
+  }
+  const from = Builder.command({ name: 'from', args: [target] });
+  return Builder.expression.query([from]);
+};
+
 export const getOnOption = (command: ESQLAstJoinCommand): ESQLCommandOption | undefined => {
   return command.args?.find((arg) => isOptionNode(arg) && arg.name === 'on') as
     | ESQLCommandOption
@@ -117,6 +152,20 @@ export const getPosition = (
   const pos = getStaticPosition(text);
   const joinCommand = command as ESQLAstJoinCommand;
   const onOption = getOnOption(joinCommand);
+
+  // The target may be a whole pipeline, so use its AST boundary to locate ON.
+  if (supportsRegularJoinTarget(command) && /\bjoin\s/i.test(text)) {
+    const target = command.args[0];
+    if (isSource(target) || isSubQuery(target)) {
+      const afterTarget = text
+        .slice(target.location.max + 1 - command.location.min)
+        .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
+      if (/^\s+(?:on?)?$/i.test(afterTarget)) return { pos: 'after_index' };
+      if (isSource(target) && cursorPosition <= target.location.max + 1) return { pos: 'index' };
+    } else if (!onOption) {
+      return { pos: 'after_mnemonic' };
+    }
+  }
 
   if (onOption) {
     const expressions = onOption.args as ESQLSingleAstItem[];

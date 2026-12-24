@@ -22,6 +22,7 @@ export interface ReferenceMaps {
   sources: ESQLSourceResult[];
   namedSubqueries?: readonly NamedSubquery[];
   columns: Map<string, ESQLColumnData>;
+  joinRightColumns?: Map<string, ESQLColumnData>;
   policies: Map<string, ESQLPolicy>;
   query: string;
   joinIndices: IndexAutocompleteItem[];

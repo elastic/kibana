@@ -91,7 +91,7 @@ describe('JOIN Autocomplete', () => {
   describe('... <index> ...', () => {
     test('can suggest lookup indices (and aliases), and a create index command', async () => {
       const suggestions = await suggest(
-        'FROM index | LEFT JOIN ',
+        'FROM index | LOOKUP JOIN ',
         mockContext,
         'join',
         mockCallbacks,
@@ -116,7 +116,7 @@ describe('JOIN Autocomplete', () => {
         expect.objectContaining({
           category: SuggestionCategory.CUSTOM_ACTION,
           command: {
-            arguments: [{ indexName: '' }],
+            arguments: [{ indexName: '', targetStart: '25' }],
             id: 'esql.lookup_index.create',
             title: 'Click to create',
           },
@@ -149,7 +149,7 @@ describe('JOIN Autocomplete', () => {
 
     test('does not suggest the create index command when the index already exists', async () => {
       await joinExpectSuggestions(
-        'FROM index | LEFT JOIN join_index',
+        'FROM index | LOOKUP JOIN join_index',
         { notContains: ['Create lookup index join_index'] },
         mockCallbacks
       );
@@ -157,7 +157,7 @@ describe('JOIN Autocomplete', () => {
 
     test('does not suggest the create index command when the index already exists as an alias', async () => {
       await joinExpectSuggestions(
-        'FROM index | LEFT JOIN join_index_alias_1',
+        'FROM index | LOOKUP JOIN join_index_alias_1',
         { notContains: ['Create lookup index join_index_alias_1'] },
         mockCallbacks
       );
@@ -166,7 +166,7 @@ describe('JOIN Autocomplete', () => {
     test('does not suggest the create index command when a user does not have required privileges', async () => {
       (mockCallbacks.canCreateLookupIndex as jest.Mock).mockResolvedValueOnce(false);
       await joinExpectSuggestions(
-        'FROM index | LEFT JOIN ',
+        'FROM index | LOOKUP JOIN ',
         { notContains: ['Create lookup index'] },
         mockCallbacks
       );
@@ -174,7 +174,7 @@ describe('JOIN Autocomplete', () => {
 
     test('suggests create index command with the user input', async () => {
       const suggestions = await suggest(
-        'FROM index | LEFT JOIN new_join_index',
+        'FROM index | LOOKUP JOIN new_join_index',
         mockContext,
         'join',
         mockCallbacks,
@@ -188,7 +188,7 @@ describe('JOIN Autocomplete', () => {
       expect(createIndexCommandSuggestion).toEqual({
         category: SuggestionCategory.CUSTOM_ACTION,
         command: {
-          arguments: [{ indexName: 'new_join_index' }],
+          arguments: [{ indexName: 'new_join_index', targetStart: '25' }],
           id: 'esql.lookup_index.create',
           title: 'Click to create',
         },
@@ -198,8 +198,8 @@ describe('JOIN Autocomplete', () => {
         kind: 'Issue',
         label: 'Create lookup index "new_join_index"',
         rangeToReplace: {
-          end: 37,
-          start: 23,
+          end: 39,
+          start: 25,
         },
         text: 'new_join_index',
       });
@@ -221,7 +221,7 @@ describe('JOIN Autocomplete', () => {
       ).toEqual(
         expect.objectContaining({
           command: expect.objectContaining({
-            arguments: [{ indexName: 'new_join_index' }],
+            arguments: [{ indexName: 'new_join_index', targetStart: '38' }],
           }),
           filterText: 'new_join_index',
           text: 'new_join_index',
@@ -231,7 +231,7 @@ describe('JOIN Autocomplete', () => {
 
     test('discriminates between indices and aliases', async () => {
       const suggestions = await suggest(
-        'FROM index | LEFT JOIN ',
+        'FROM index | LOOKUP JOIN ',
         mockContext,
         'join',
         mockCallbacks,

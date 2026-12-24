@@ -63,6 +63,22 @@ describe('named subquery columns', () => {
     expect(getColumnsFor).toHaveBeenCalledWith({ query: 'FROM logs-*' });
   });
 
+  it.each(['INNER JOIN selected', 'LEFT OUTER JOIN (FROM selected | KEEP host, size)'])(
+    'resolves projected LET columns after %s',
+    async (join) => {
+      const getColumnsFor = mockGetColumnsFor({ 'FROM logs-*': sourceColumns });
+      const columns = await getColumns(
+        `LET selected = (FROM logs-* | EVAL size = TO_STRING(bytes) | KEEP host, size); ROW host = "a" | ${join} ON host`,
+        getColumnsFor
+      );
+
+      expect(columns.map(({ name }) => name).sort()).toEqual(['host', 'size']);
+      expect(columns.find(({ name }) => name === 'size')?.type).toBe('keyword');
+      expect(getColumnsFor).toHaveBeenCalledTimes(1);
+      expect(getColumnsFor).toHaveBeenCalledWith({ query: 'FROM logs-*' });
+    }
+  );
+
   it('resolves references to earlier LET bindings', async () => {
     const getColumnsFor = mockGetColumnsFor({ 'FROM logs-*': sourceColumns });
 

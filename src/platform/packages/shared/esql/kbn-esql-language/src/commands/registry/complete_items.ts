@@ -668,6 +668,7 @@ export const getCommandAutocompleteDefinitions = (commands: string[]): ISuggesti
     ];
 
     for (const type of types) {
+      if (type.hidden) continue;
       let detail = type.description || commandDefinition.metadata.description;
       if (commandDefinition.metadata.preview) {
         detail = `**[${techPreviewLabel}]** ${detail}`;

@@ -24,44 +24,33 @@ export const joinCommand = {
   methods: joinCommandMethods,
   metadata: {
     types: [
-      // TODO: uncomment, when in the future LEFT JOIN and RIGHT JOIN are supported.
-      // {
-      //   name: 'left',
-      //   description: i18n.translate(
-      //     'esqlLanguage.esql.definitions.joinLeftDoc',
-      //     {
-      //       defaultMessage:
-      //         'Join index with another index, keep only matching documents from the right index',
-      //     }
-      //   ),
-      // },
-      // {
-      //   name: 'right',
-      //   description: i18n.translate(
-      //     'esqlLanguage.esql.definitions.joinRightDoc',
-      //     {
-      //       defaultMessage:
-      //         'Join index with another index, keep only matching documents from the left index',
-      //     }
-      //   ),
-      // },
       {
         name: 'lookup',
         description: i18n.translate('esqlLanguage.esql.definitions.joinLookupDoc', {
           defaultMessage: 'Join with a "lookup" mode index',
         }),
       },
+      // Hidden until Elasticsearch releases the syntax outside snapshot builds. When unhiding,
+      // add their forms to the declaration and examples.
+      {
+        name: 'left outer',
+        hidden: true,
+        description: i18n.translate('esqlLanguage.esql.definitions.joinLeftOuterDoc', {
+          defaultMessage: 'Join matching rows and keep unmatched rows from the left side.',
+        }),
+      },
+      {
+        name: 'inner',
+        hidden: true,
+        description: i18n.translate('esqlLanguage.esql.definitions.joinInnerDoc', {
+          defaultMessage: 'Return rows with a match on both sides of the join.',
+        }),
+      },
     ],
     description: i18n.translate('esqlLanguage.esql.definitions.joinDoc', {
       defaultMessage: 'Join table with another table.',
     }),
-    declaration: `LOOKUP JOIN <lookup_index> ON <field_name>`,
-    examples: [
-      '… | LOOKUP JOIN lookup_index ON join_field',
-      // TODO: Uncomment when other join types are implemented
-      // '… | <LEFT | RIGHT | LOOKUP> JOIN index ON index.field = index2.field',
-      // '… | <LEFT | RIGHT | LOOKUP> JOIN index AS alias ON index.field = index2.field',
-      // '… | <LEFT | RIGHT | LOOKUP> JOIN index AS alias ON index.field = index2.field, index.field2 = index2.field2',
-    ],
+    declaration: `LOOKUP JOIN <lookup_index> ON <condition>`,
+    examples: ['… | LOOKUP JOIN lookup_index ON join_field'],
   },
 };

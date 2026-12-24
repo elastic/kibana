@@ -29,7 +29,7 @@ export function getCursorContext(
   queryAst: ESQLAstQueryExpression,
   offset: number
 ) {
-  const { subQuery, queryContainsSubqueries } = findSubquery(queryAst, offset);
+  const { subQuery, queryContainsSubqueries } = findSubquery(queryAst, offset, queryString);
   const astForContext = subQuery ?? queryAst;
   const isCursorInSubquery = subQuery !== null;
 

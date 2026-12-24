@@ -15,13 +15,12 @@ import {
   type EditLookupIndexContentContext,
   type IndexAutocompleteItem,
 } from '@kbn/esql-types';
-import { getLookupIndicesFromQuery } from '@kbn/esql-utils';
+import { getLookupJoinTargets } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import { monaco } from '@kbn/code-editor';
 import { useDebounceFn } from '@kbn/react-hooks';
-import { isEqual } from 'lodash';
 import type React from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 import { firstValueFrom, of } from 'rxjs';
@@ -41,6 +40,7 @@ export const COMMAND_ID = 'esql.lookup_index.create';
 
 export interface IndexEditorCommandArgs {
   indexName: string;
+  targetStart?: string;
   doesIndexExist?: boolean;
   canEditIndex?: boolean;
   triggerSource?: string;
@@ -71,7 +71,8 @@ export function getMonacoCommandString(
   isExistingIndex: boolean,
   indexPrivileges: LookupIndexPrivileges,
   isClosedIndex?: boolean,
-  canOpenEditor = true
+  canOpenEditor = true,
+  targetStart?: number
 ): string | undefined {
   if (isClosedIndex) {
     return i18n.translate('esqlEditor.lookupIndex.closed', {
@@ -118,6 +119,7 @@ export function getMonacoCommandString(
       canEditIndex,
       triggerSource: 'esql_hover',
       highestPrivilege,
+      targetStart: targetStart?.toString(),
     })
   )})`;
 }
@@ -175,18 +177,7 @@ export const useLookupIndexCommand = (
   } = useKibana<ESQLEditorDeps>();
   const { getPermissions } = useLookupIndexPrivileges();
 
-  const inQueryLookupIndices = useRef<string[]>([]);
   const decorationIdsRef = useRef<string[]>([]);
-
-  useEffect(
-    function parseIndicesOnChange() {
-      const updated = getLookupIndicesFromQuery(query.esql);
-      if (!isEqual(updated, inQueryLookupIndices.current)) {
-        inQueryLookupIndices.current = updated;
-      }
-    },
-    [query.esql]
-  );
 
   const lookupIndexBaseBadgeClassName = 'lookupIndexBadge';
   const lookupIndexAddBadgeClassName = 'lookupIndexAddBadge';
@@ -217,30 +208,42 @@ export const useLookupIndexCommand = (
       return false;
     }
 
+    const model = editorModel.current;
+    if (!model) return;
+    const version = model.getVersionId();
+    const targets = getLookupJoinTargets(model.getValue());
+    if (!targets.length) {
+      decorationIdsRef.current = model.deltaDecorations(decorationIdsRef.current, []);
+      return;
+    }
+
     const existingIndices = getLookupIndices ? await getLookupIndices() : { indices: [] };
-    const lookupIndices: string[] = inQueryLookupIndices.current;
-    const nonClosedIndices = lookupIndices.filter(
-      (name) => !existingIndices.indices.find((i) => i.name === name)?.isClosed
-    );
-    const permissions = await getPermissions(nonClosedIndices);
+    const indicesByName = new Map<string, IndexAutocompleteItem>();
+    for (const index of existingIndices.indices) {
+      indicesByName.set(index.name, index);
+      for (const alias of index.aliases ?? []) {
+        indicesByName.set(alias, index);
+      }
+    }
+    const lookupIndices = [...new Set(targets.map(({ name }) => name))];
+    const nonClosedIndices = lookupIndices.filter((name) => !indicesByName.get(name)?.isClosed);
+    const permissions = nonClosedIndices.length ? await getPermissions(nonClosedIndices) : {};
+    if (editorModel.current !== model || model.getVersionId() !== version) return;
     const canOpenEditor = uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX);
     const newDecorations: monaco.editor.IModelDeltaDecoration[] = [];
 
-    for (let i = 0; i < lookupIndices.length; i++) {
-      const lookupIndex = lookupIndices[i];
-
-      const existingIndex = existingIndices.indices.find((index) => index.name === lookupIndex);
+    for (const { name: lookupIndex, location } of targets) {
+      const existingIndex = indicesByName.get(lookupIndex);
       const isExistingIndex = !!existingIndex;
       const isClosedIndex = existingIndex?.isClosed;
-      const matches =
-        editorModel.current?.findMatches(lookupIndex, true, false, true, ' ', true) || [];
 
       const commandString = getMonacoCommandString(
         lookupIndex,
         isExistingIndex,
         permissions[lookupIndex],
         isClosedIndex,
-        canOpenEditor
+        canOpenEditor,
+        isExistingIndex ? undefined : location.min
       );
 
       if (!commandString) continue;
@@ -254,33 +257,33 @@ export const useLookupIndexCommand = (
         badgeClassName = lookupIndexAddBadgeClassName;
       }
 
-      matches.forEach((match) => {
-        newDecorations.push({
-          range: match.range,
-          options: {
-            isWholeLine: false,
-            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-            hoverMessage: {
-              value: commandString,
-              isTrusted: true,
-            },
-
-            inlineClassName: lookupIndexBaseBadgeClassName + ' ' + badgeClassName,
+      const start = model.getPositionAt(location.min);
+      const end = model.getPositionAt(location.max + 1);
+      newDecorations.push({
+        range: {
+          startLineNumber: start.lineNumber,
+          startColumn: start.column,
+          endLineNumber: end.lineNumber,
+          endColumn: end.column,
+        },
+        options: {
+          isWholeLine: false,
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          hoverMessage: {
+            value: commandString,
+            isTrusted: true,
           },
-        });
+
+          inlineClassName: lookupIndexBaseBadgeClassName + ' ' + badgeClassName,
+        },
       });
     }
-    if (editorModel.current) {
-      decorationIdsRef.current = editorModel.current.deltaDecorations(
-        decorationIdsRef.current,
-        newDecorations
-      );
-    }
+    decorationIdsRef.current = model.deltaDecorations(decorationIdsRef.current, newDecorations);
   }, DEBOUNCE_OPTIONS_FOR_DECORATOR);
 
   const onFlyoutClose = useCallback(
     async (
-      initialIndexName: string | undefined,
+      { indexName: initialIndexName, targetStart }: IndexEditorCommandArgs,
       resultIndexName: string | null,
       indexCreated: boolean,
       indexHasNewFields: boolean
@@ -291,41 +294,55 @@ export const useLookupIndexCommand = (
 
       if (!indexCreated || resultIndexName === null) return;
 
-      const cursorPosition = editorRef.current?.getPosition();
-
-      if (!initialIndexName && !cursorPosition) {
-        throw new Error('Could not find a cursor position in the editor');
-      }
-
+      const currentQuery = editorModel.current?.getValue() ?? query.esql;
+      const offset = targetStart === undefined ? undefined : Number(targetStart);
       let resultQuery: string;
       if (initialIndexName) {
-        resultQuery = appendIndexToJoinCommandByName(query.esql, initialIndexName, resultIndexName);
+        resultQuery = appendIndexToJoinCommandByName(
+          currentQuery,
+          initialIndexName,
+          resultIndexName,
+          offset
+        );
       } else {
+        const cursorPosition =
+          offset === undefined
+            ? editorRef.current?.getPosition()
+            : editorModel.current?.getPositionAt(offset);
+        if (!cursorPosition) throw new Error('Could not find a cursor position in the editor');
         resultQuery = appendIndexToJoinCommandByPosition(
-          query.esql,
-          cursorPosition!,
+          currentQuery,
+          cursorPosition,
           resultIndexName
         );
       }
 
       await onIndexCreated(resultQuery);
 
-      if (query.esql === resultQuery) {
+      if (currentQuery === resultQuery) {
         // The query might be unchanged, but the lookup index is created,
         // so we need to force an update of the lookup index decorators.
         await addLookupIndicesDecorator();
       }
     },
-    [editorRef, onIndexCreated, query.esql, onNewFieldsAddedToIndex, addLookupIndicesDecorator]
+    [
+      editorRef,
+      editorModel,
+      onIndexCreated,
+      query.esql,
+      onNewFieldsAddedToIndex,
+      addLookupIndicesDecorator,
+    ]
   );
 
   const openFlyout = useCallback(
-    async (
-      indexName: string,
-      doesIndexExist = false,
-      canEditIndex = true,
-      triggerSource = 'esql_autocomplete'
-    ) => {
+    async (args: IndexEditorCommandArgs) => {
+      const {
+        indexName,
+        doesIndexExist = false,
+        canEditIndex = true,
+        triggerSource = 'esql_autocomplete',
+      } = args;
       await uiActions.executeTriggerActions('EDIT_LOOKUP_INDEX_CONTENT_TRIGGER_ID', {
         indexName,
         doesIndexExist,
@@ -336,12 +353,7 @@ export const useLookupIndexCommand = (
           indexCreatedDuringFlyout,
           indexHasNewFields,
         }) => {
-          await onFlyoutClose(
-            indexName,
-            resultIndexName,
-            indexCreatedDuringFlyout,
-            indexHasNewFields
-          );
+          await onFlyoutClose(args, resultIndexName, indexCreatedDuringFlyout, indexHasNewFields);
         },
         onOpenIndexInDiscover,
       } satisfies EditLookupIndexContentContext);
@@ -358,8 +370,7 @@ export const useLookupIndexCommand = (
     const disposable = monaco.editor.registerCommand(
       COMMAND_ID,
       async (_, args: IndexEditorCommandArgs) => {
-        const { indexName, doesIndexExist, canEditIndex, triggerSource } = args;
-        await openFlyoutRef.current(indexName, doesIndexExist, canEditIndex, triggerSource);
+        await openFlyoutRef.current(args);
       }
     );
     return () => {

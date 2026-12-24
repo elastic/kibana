@@ -211,8 +211,12 @@ export interface ESQLPolicy {
 }
 
 export interface ICommandCallbacks {
+  getSources?: ESQLCallbacks['getSources'];
+  getViews?: ESQLCallbacks['getViews'];
+  getDatasets?: ESQLCallbacks['getDatasets'];
   getByType?: GetColumnsByTypeFn;
   getSuggestedUserDefinedColumnName?: (extraFieldNames?: string[] | undefined) => string;
+  getColumnsForSubquery?: (query: ESQLAstQueryExpression) => Promise<ICommandContext['columns']>;
   getColumnsForQuery?: (query: string) => Promise<ESQLColumnData[]>;
   hasMinimumLicenseRequired?: (minimumLicenseRequired: LicenseType) => boolean;
   getJoinIndices?: () => Promise<{ indices: IndexAutocompleteItem[] }>;
@@ -224,6 +228,7 @@ export interface ICommandCallbacks {
 
 export interface ICommandContext {
   columns: Map<string, ESQLColumnData>;
+  joinRightColumns?: Map<string, ESQLColumnData>;
   sources?: ESQLSourceResult[];
   joinSources?: IndexAutocompleteItem[];
   timeSeriesSources?: IndexAutocompleteItem[];

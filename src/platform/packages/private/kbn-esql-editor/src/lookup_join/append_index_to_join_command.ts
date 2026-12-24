@@ -7,147 +7,64 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { BasicPrettyPrinter, Parser, isSource, mutate } from '@elastic/esql';
-import type {
-  ESQLAstItem,
-  ESQLAstJoinCommand,
-  ESQLAstQueryExpression,
-  ESQLSingleAstItem,
-  ESQLSource,
-} from '@elastic/esql/types';
 import type { monaco } from '@kbn/code-editor';
+import { formatEsqlSources, getLookupJoinTargets } from '@kbn/esql-utils';
 
-interface SelectedJoin {
-  joinCmd: ESQLAstJoinCommand;
-  src: ESQLSource | undefined;
-  firstArg: ESQLAstItem;
-}
-
-type JoinCommandSelector = (root: ESQLAstQueryExpression) => SelectedJoin | undefined;
-
-function modifyJoinCommand(
-  root: ESQLAstQueryExpression,
-  selectedJoin: SelectedJoin,
-  createdIndexName: string
-): string {
-  const { joinCmd, src, firstArg } = selectedJoin;
-
-  const newSource: ESQLSource = {
-    type: 'source',
-    sourceType: 'index',
-    incomplete: false,
-    location: src?.location ?? {
-      min: joinCmd.location?.min ?? 0,
-      max: (joinCmd.location?.min ?? 0) + createdIndexName.length,
-    },
-    text: createdIndexName,
-    name: createdIndexName,
-  };
-
-  if (src) {
-    const idx = joinCmd.args.indexOf(firstArg);
-    // remove the original argument (source or AS option) from the JOIN command
-    mutate.generic.commands.args.remove(root, firstArg as unknown as ESQLSingleAstItem);
-    mutate.generic.commands.args.insert(joinCmd, newSource, idx);
-  } else {
-    mutate.generic.commands.args.insert(joinCmd, newSource, 0);
-  }
-
-  return BasicPrettyPrinter.multiline(root);
-}
-
-function getJoinSourceInfo(joinCmd: ESQLAstJoinCommand) {
-  const firstArg = joinCmd.args[0];
-  let src: ESQLSource | undefined;
-  if (isSource(firstArg)) {
-    src = firstArg;
-  } else if (
-    firstArg &&
-    !Array.isArray(firstArg) &&
-    firstArg.type === 'option' &&
-    firstArg.name === 'as'
-  ) {
-    src = firstArg.args[0] as unknown as ESQLSource;
-  }
-  return { src, firstArg };
-}
-
-function byNameSelector(targetName: string): JoinCommandSelector {
-  const trimmedTargetName = targetName.trim();
-  return (root: ESQLAstQueryExpression) => {
-    for (const joinCmd of mutate.commands.join.list(root)) {
-      const { src, firstArg } = getJoinSourceInfo(joinCmd);
-      if (src?.name === trimmedTargetName) {
-        return { joinCmd, src, firstArg };
-      }
-    }
-    return undefined;
-  };
-}
-
-function byPositionSelector(position: monaco.Position, query: string): JoinCommandSelector {
-  const cursorOffset = (() => {
-    const { lineNumber, column } = position;
-    const lines = query.split('\n');
-    let off = 0;
-    for (let i = 0; i < lineNumber - 1; i++) {
-      off += lines[i].length + 1;
-    }
-    return off + column - 1;
-  })();
-
-  return (root: ESQLAstQueryExpression) => {
-    let selectedJoin: SelectedJoin | undefined;
-    let smallestDistance = Number.MAX_SAFE_INTEGER;
-
-    for (const joinCmd of mutate.commands.join.list(root)) {
-      if (joinCmd.location) {
-        const { min, max } = joinCmd.location;
-        let distance = 0;
-        if (cursorOffset < min) distance = min - cursorOffset;
-        else if (cursorOffset > max) distance = cursorOffset - max;
-
-        if (distance < smallestDistance) {
-          smallestDistance = distance;
-          const { src, firstArg } = getJoinSourceInfo(joinCmd);
-          selectedJoin = { joinCmd, src, firstArg };
-        }
-      }
-    }
-    return selectedJoin;
-  };
-}
-
-function appendIndexToJoinCommand(
-  query: string,
-  createdIndexName: string,
-  selector: JoinCommandSelector
-): string {
-  if (!createdIndexName) return query;
-
-  const { root } = Parser.parse(query);
-  const selectedJoin = selector(root);
-
-  if (!selectedJoin) return query;
-
-  if (selectedJoin.src && selectedJoin.src.name === createdIndexName) return query;
-
-  return modifyJoinCommand(root, selectedJoin, createdIndexName);
+function replaceTarget(query: string, start: number, end: number, indexName: string): string {
+  return query.slice(0, start) + formatEsqlSources(indexName) + query.slice(end);
 }
 
 export function appendIndexToJoinCommandByName(
   query: string,
   targetName: string,
-  createdIndexName: string
+  createdIndexName: string,
+  targetStart?: number
 ): string {
-  if (targetName.trim() === createdIndexName) return query;
-  return appendIndexToJoinCommand(query, createdIndexName, byNameSelector(targetName));
+  const name = targetName.trim();
+  if (!createdIndexName || name === createdIndexName) return query;
+
+  const matches = getLookupJoinTargets(query).filter(
+    (item) => item.name === name && (targetStart === undefined || item.location.min === targetStart)
+  );
+  if (matches.length !== 1) return query;
+  const [target] = matches;
+
+  return replaceTarget(query, target.location.min, target.location.max + 1, createdIndexName);
 }
 
 export function appendIndexToJoinCommandByPosition(
   query: string,
-  position: monaco.Position,
+  { lineNumber, column }: Pick<monaco.Position, 'lineNumber' | 'column'>,
   createdIndexName: string
 ): string {
-  return appendIndexToJoinCommand(query, createdIndexName, byPositionSelector(position, query));
+  if (!createdIndexName) return query;
+
+  const lines = query.split('\n');
+  const line = lines[lineNumber - 1];
+  if (line === undefined || column < 1 || column > line.length + 1) return query;
+
+  let offset = column - 1;
+  for (let i = 0; i < lineNumber - 1; i++) {
+    offset += lines[i].length + 1;
+  }
+
+  const target = getLookupJoinTargets(query).find(
+    ({ location }) =>
+      offset <= location.max + 1 &&
+      (offset >= location.min || query.slice(offset, location.min).trim() === '')
+  );
+  if (target) {
+    if (target.name === createdIndexName) return query;
+    return replaceTarget(query, target.location.min, target.location.max + 1, createdIndexName);
+  }
+
+  // An empty nested target can change how the parser groups the outer pipeline.
+  // Verify the insertion against the edited text and preserve everything around it.
+  const suffix = query.slice(offset);
+  const separator = /^ON\b/i.test(suffix) ? ' ' : '';
+  const edited = query.slice(0, offset) + formatEsqlSources(createdIndexName) + separator + suffix;
+  const inserted = getLookupJoinTargets(edited).some(
+    ({ name, location }) => location.min === offset && name === createdIndexName
+  );
+  return inserted ? edited : query;
 }

@@ -37,6 +37,8 @@ import { applyImplicitUnionCastArgTypes } from './implicit_union_cast_args';
 
 // #region type detection
 
+export const UNRESOLVED_TYPES = new Set(['unknown', 'unsupported', 'param']);
+
 /**
  * Determines the type of the expression
  * @param root The root AST node of the expression

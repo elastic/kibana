@@ -496,6 +496,22 @@ interface ValidationErrors {
     message: string;
     type: {};
   };
+  joinOnFieldsOnly: {
+    message: string;
+    type: {};
+  };
+  duplicateJoinKey: {
+    message: string;
+    type: { name: string };
+  };
+  joinKeyMissing: {
+    message: string;
+    type: { name: string; side: 'left' | 'right' };
+  };
+  joinKeyTypeMismatch: {
+    message: string;
+    type: { name: string; left: string; right: string };
+  };
   joinOnSingleExpression: {
     message: string;
     type: {};

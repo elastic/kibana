@@ -100,7 +100,7 @@ export interface ICommandMetadata {
   declaration: string; // The pattern for declaring this command statement. Displayed in the autocomplete.
   examples: string[]; // A list of examples of how to use the command. Displayed in the autocomplete.
   hidden?: boolean; // Optional property to indicate if the command should be hidden in UI
-  types?: Array<{ name: string; description: string }>; // Optional property for command-specific types
+  types?: Array<{ name: string; description: string; hidden?: boolean }>; // Optional property for command-specific types; hidden types are parsed and validated but not suggested
   license?: LicenseType; // Optional property indicating the license for the command's availability
   observabilityTier?: string; // Optional property indicating the observability tier availability
   type?: 'source' | 'header' | 'processing'; // Optional property to classify the command type

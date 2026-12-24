@@ -38,6 +38,7 @@ export const columnsAfter = (
         location: expression.args[0].location,
         userDefined: true,
       };
+      columnMap.set(name, newColumn);
       newColumns.push(newColumn);
     } else if (!Array.isArray(expression)) {
       const newColumn: ESQLUserDefinedColumn = {

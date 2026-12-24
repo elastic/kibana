@@ -49,6 +49,372 @@ const getRecommendedQueriesSuggestionsFromTemplates = (
   });
 
 describe('autocomplete', () => {
+  it.each(['', 'LEFT ', 'INNER J'])(
+    'does not suggest hidden JOIN types for "%s"',
+    async (prefix) => {
+      const { suggest: suggestAtCaret } = await setup();
+      const labels = (await suggestAtCaret('FROM index | ' + prefix + '/')).map(
+        ({ label }) => label
+      );
+      expect(labels).not.toContain('LEFT OUTER JOIN');
+      expect(labels).not.toContain('INNER JOIN');
+    }
+  );
+
+  describe('with the hidden JOIN types shown', () => {
+    beforeEach(() => {
+      for (const type of esqlCommandRegistry.getCommandByName('join')?.metadata.types ?? []) {
+        if (type.hidden) jest.replaceProperty(type, 'hidden', false);
+      }
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+      ['', 'LEFT OUTER JOIN'],
+      ['', 'INNER JOIN'],
+      ['', 'LOOKUP JOIN'],
+      ['LEFT OU', 'LEFT OUTER JOIN'],
+      ['LEFT   OUTER J', 'LEFT OUTER JOIN'],
+      ['LEFT ', 'LEFT OUTER JOIN'],
+      ['left outer ', 'LEFT OUTER JOIN'],
+      ['LEFT OUTER J', 'LEFT OUTER JOIN'],
+      ['INNER J', 'INNER JOIN'],
+    ])('completes JOIN prefix "%s" as %s', async (prefix, mnemonic) => {
+      const pipeline = 'FROM index | ';
+      const query = pipeline + prefix;
+      const { suggest: suggestAtCaret } = await setup();
+      const suggestions = await suggestAtCaret(query + '/');
+      const item = suggestions.find(({ label }) => label === mnemonic);
+      expect(item?.text.trimEnd().replace(/ \$0$/, '')).toBe(mnemonic);
+      if (prefix) {
+        expect(item?.rangeToReplace).toEqual({ start: pipeline.length, end: query.length });
+      }
+    });
+
+    it.each([
+      ['LEFT OU/TER JOIN', 'LEFT OUTER JOIN'],
+      ['INNER JO/IN', 'INNER JOIN'],
+    ])('replaces the full command in %s', async (input, mnemonic) => {
+      const { suggest: atCaret } = await setup();
+      const prefix = 'FROM index | ';
+      const items = await atCaret(prefix + input + ' users ON id');
+      expect(items.find(({ label }) => label === mnemonic)?.rangeToReplace).toEqual({
+        start: prefix.length,
+        end: prefix.length + mnemonic.length,
+      });
+    });
+  });
+
+  it.each(['', 'new_idx'])(
+    'anchors lookup creation at the selected target "%s"',
+    async (indexName) => {
+      const prefix = 'ROW id = 1 | LOOKUP JOIN new_idx ON id | LOOKUP JOIN ';
+      const query = prefix + indexName + ' ON id';
+      const items = await suggest(query, prefix.length + indexName.length, {
+        ...createCustomCallbackMocks(),
+        canCreateLookupIndex: async () => true,
+      });
+      const create = items.find(({ command }) => command?.id === 'esql.lookup_index.create');
+      expect(create?.command?.arguments).toEqual([
+        { indexName, targetStart: String(prefix.length) },
+      ]);
+    }
+  );
+
+  describe.each(['INNER JOIN', 'LEFT OUTER JOIN'])('%s inside FORK', (mnemonic) => {
+    it('suggests ON after the target closes and branch actions after the branch closes', async () => {
+      const { assertSuggestions, suggest: atCaret } = await setup();
+      const prefix = `ROW k = 1 | FORK (${mnemonic} (ROW k = 1)`;
+      await assertSuggestions(prefix + ' /', ['ON ']);
+      const items = await atCaret(prefix + ' ON k) /');
+      expect(items.map(({ label }) => label)).toContain('New branch');
+    });
+
+    it.each([
+      ['us^ers ON id', 'users'],
+      ['(ROW id = 1) ON i^d', 'id'],
+    ])('replaces the full token in %s', async (input, label) => {
+      const prefix = `ROW id = 1 | FORK (${mnemonic} `;
+      const query = prefix + input.replace('^', '') + ') (WHERE id > 0)';
+      const callbacks = createCustomCallbackMocks(undefined, [{ name: 'users', hidden: false }]);
+      const items = await suggest(query, prefix.length + input.indexOf('^'), callbacks);
+      const start = prefix.length + input.replace('^', '').lastIndexOf(label);
+      expect(items.find((item) => item.label === label)?.rangeToReplace).toEqual({
+        start,
+        end: start + label.length,
+      });
+    });
+  });
+
+  it.each([
+    'INNER JOIN current ON /',
+    'LEFT OUTER JOIN later ON /',
+    'INNER JOIN (FROM later) ON /',
+    'INNER JOIN later ON id | KEEP /',
+    'LEFT OUTER JOIN current ON id | KEEP /',
+  ])('does not request columns for invalid bindings in %s', async (join) => {
+    const { suggest: atCaret } = await setup();
+    const getColumnsFor = jest.fn(async () => []);
+    const items = await atCaret(
+      `LET current = (ROW id = 1 | ${join}); LET later = (ROW id = 2, hidden = 1); FROM current`,
+      { callbacks: { ...createCustomCallbackMocks(), getColumnsFor } }
+    );
+    expect(getColumnsFor).not.toHaveBeenCalled();
+    expect(items.map(({ label }) => label)).not.toContain('hidden');
+  });
+
+  describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s target completion', (mnemonic) => {
+    const prefix = `FROM events | ${mnemonic} `;
+    const callbacks = {
+      ...createCustomCallbackMocks(undefined, [{ name: 'departments', hidden: false }]),
+      canCreateLookupIndex: jest.fn(async () => true),
+    };
+    it('suggests regular sources and subquery snippets', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(prefix + '/', { callbacks });
+      expect(items.map(({ label }) => label)).toEqual(
+        expect.arrayContaining(['departments', 'view_1', 'dataset_1', '(FROM ...)'])
+      );
+      expect(callbacks.getJoinIndices).not.toHaveBeenCalled();
+      expect(callbacks.canCreateLookupIndex).not.toHaveBeenCalled();
+    });
+
+    it.each(['dep^old', '"dep^old"', '^old', '^(FROM users | KEEP id)'])(
+      'preserves ON when replacing %s',
+      async (input) => {
+        const query = prefix + input.replace('^', '') + ' ON id';
+        const items = await suggest(query, prefix.length + input.indexOf('^'), callbacks);
+        const item = items.find(({ label }) => label === 'departments');
+        expect(item?.rangeToReplace).toEqual({
+          start: prefix.length,
+          end: query.indexOf(' ON id'),
+        });
+      }
+    );
+
+    it('suggests a visible LET binding before the closing parenthesis', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(
+        'LET deps = (ROW id = 1); LET joined = (' + prefix + '/); FROM joined',
+        { callbacks }
+      );
+      expect(items.find(({ label }) => label === 'deps')?.detail).toBe('LET');
+    });
+
+    it.each(['/* keep */ users', '(ROW id=1\n | KEEP id)'])(
+      'avoids unsafe replacement of %s',
+      async (target) => {
+        expect(await suggest(prefix + target + ' ON id', prefix.length, callbacks)).toEqual([]);
+      }
+    );
+
+    it('replaces the full partially typed index name', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(prefix + 'logs-dep/', { callbacks });
+      expect(items.find(({ label }) => label === 'departments')?.rangeToReplace).toEqual({
+        start: prefix.length,
+        end: prefix.length + 'logs-dep'.length,
+      });
+    });
+
+    it.each([
+      ['dep/', 'departments'],
+      ['departments O/', 'ON'],
+      ['(ROW id = 1) /', 'ON'],
+      ['departments /', 'ON'],
+      ['(/)', 'FROM'],
+      ['(FROM /)', 'departments'],
+      ['(FROM departments | /)', 'KEEP'],
+      ['(FROM departments | KEEP id) /', 'ON'],
+    ])('suggests %s at the target cursor', async (target, label) => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(prefix + target, { callbacks });
+      expect(items.map((item) => item.label)).toContain(label);
+    });
+  });
+
+  it.each([
+    ['INNER JOIN', 'O^N id', 'ON id'],
+    ['INNER JOIN', '^ON id', 'ON id'],
+    ['INNER JOIN', 'ON^ id', 'ON id'],
+    ['INNER JOIN', 'O^', 'ON '],
+    ['INNER JOIN', '/* keep */ ^', '/* keep */ ON '],
+    ['LEFT OUTER JOIN', '^ON id', 'ON id'],
+    ['LEFT OUTER JOIN', '/* keep */ ^', '/* keep */ ON '],
+    ['LOOKUP JOIN', '^ON id', 'ON id'],
+    ['LOOKUP JOIN', '/* keep */ ^', '/* keep */ ON '],
+  ])('accepting ON in %s departments %s gives %s', async (mnemonic, input, expected) => {
+    const prefix = `FROM events | ${mnemonic} departments `;
+    const query = prefix + input.replace('^', '');
+    const callbacks = createCustomCallbackMocks(undefined, [
+      { name: 'departments', hidden: false },
+    ]);
+    const items = await suggest(query, prefix.length + input.indexOf('^'), callbacks);
+    const on = items.find(({ label }) => label === 'ON');
+    const { start, end } = on?.rangeToReplace ?? { start: -1, end: -1 };
+    expect(query.slice(0, start) + on?.text + query.slice(end)).toBe(prefix + expected);
+  });
+
+  describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('columns after %s', (mnemonic) => {
+    it('suggests the projected columns from both sides once', async () => {
+      const { suggest: atCaret } = await setup();
+      const items = await atCaret(
+        `ROW id = 1, original = 2 | ${mnemonic} (ROW id = 1, raw = 3 | RENAME raw AS joined) ON id | KEEP /`
+      );
+      expect(items.map(({ label }) => label).sort()).toEqual(['id', 'joined', 'original']);
+    });
+
+    it('resolves a regular source using its FROM query', async () => {
+      const query = `ROW id = 1 | ${mnemonic} departments ON id | KEEP `;
+      const items = await suggest(query, query.length, {
+        getColumnsFor: async (request) =>
+          request?.query === 'FROM departments'
+            ? [
+                { name: 'id', type: 'integer', userDefined: false },
+                { name: 'department', type: 'keyword', userDefined: false },
+              ]
+            : [],
+      });
+      expect(items.map(({ label }) => label).sort()).toEqual(['department', 'id']);
+    });
+
+    it('offers fields from the first join as keys for the next join', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(
+        `ROW id = 1 | ${mnemonic} (ROW id = 1, dept = "A") ON id | INNER JOIN (ROW dept = "A") ON /`,
+        ['dept ']
+      );
+    });
+  });
+
+  describe.each(['LEFT OUTER JOIN', 'INNER JOIN'])('%s ON completion', (mnemonic) => {
+    const prefix = `ROW k = 1, s = "a", left_only = 1, bad = 1 | ${mnemonic} (ROW k = 2.0, s = "b", right_only = 2, bad = "x") ON `;
+    it.each([
+      ['', ['k ', 's ']],
+      ['k ', [', ', '| ', '\n']],
+      ['k, ', ['s ']],
+      ['k, s ', ['| ', '\n']],
+      ['k, s', ['s ']],
+      ['(k) ', [', ', '| ', '\n']],
+      ['((k)), ', ['s ']],
+      ['(k), (s) ', ['| ', '\n']],
+      ['(', ['k ', 's ']],
+      ['left_only, ', []],
+      ['right_only, k ', []],
+      ['missing, s', []],
+      ['bad, ', []],
+      ['bad, k ', []],
+      ['k, , ', []],
+      ['k, , s ', []],
+      [', k ', []],
+      ['k, k ', []],
+      ['k, k, ', []],
+      ['k, s, k ', []],
+      ['k == ', []],
+    ] as const)('suggests only valid continuations after ON %s', async (input, expected) => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(prefix + input + '/', [...expected]);
+    });
+
+    it.each(['/, s', '/k, s', 'k/, s'])('excludes later keys in %s', async (keys) => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(prefix + keys, ['k']);
+    });
+
+    it.each(['i^d', '^id', '`i^d`'])('replaces the full key in %s', async (key) => {
+      const row = 'ROW id = 1, k = 1';
+      const before = row + ' | ' + mnemonic + ' (' + row + ') ON ';
+      const query = before + key.replace('^', '') + ', k';
+      const items = await suggest(
+        query,
+        before.length + key.indexOf('^'),
+        createCustomCallbackMocks()
+      );
+      expect(items.map(({ text }) => text)).toEqual(['id']);
+      expect(items[0].rangeToReplace).toEqual({
+        start: before.length,
+        end: query.indexOf(', k', before.length),
+      });
+    });
+
+    it('matches text with keyword but keeps unsigned and signed integers separate', async () => {
+      const query = 'FROM left_keys | ' + mnemonic + ' right_keys ON ';
+      const items = await suggest(query, query.length, {
+        getColumnsFor: async (request) => {
+          const left = request?.query === 'FROM left_keys';
+          return [
+            { name: 'label', type: left ? 'keyword' : 'text', userDefined: false },
+            { name: 'count', type: left ? 'unsigned_long' : 'long', userDefined: false },
+          ];
+        },
+      });
+      expect(items.map(({ label }) => label)).toEqual(['label']);
+    });
+
+    it('keeps continuation edits after comments', async () => {
+      const query = prefix + 'k /* keep */ ';
+      const items = await suggest(query, query.length, createCustomCallbackMocks());
+      expect(items.find(({ label }) => label === ',')?.rangeToReplace).toEqual({
+        start: query.length,
+        end: query.length,
+      });
+    });
+
+    it('preserves a comment before a key', async () => {
+      const query = prefix + '/* keep */ ';
+      const items = await suggest(query, query.length, createCustomCallbackMocks());
+      expect(items.find(({ label }) => label === 'k')?.rangeToReplace).toEqual({
+        start: query.length,
+        end: query.length,
+      });
+    });
+
+    it('ignores commas inside quoted keys', async () => {
+      const { assertSuggestions } = await setup();
+      const row = 'ROW `a,,b` = 1, k = 1';
+      await assertSuggestions(`${row} | ${mnemonic} (${row}) ON \`a,,b\`, /`, ['k ']);
+    });
+
+    it.each(['user.', '`user'])('completes a partial second key %s', async (partial) => {
+      const row = 'ROW id = 1, user.id = 1';
+      const before = row + ' | ' + mnemonic + ' (' + row + ') ON id, ';
+      const query = before + partial;
+      const items = await suggest(query, query.length, createCustomCallbackMocks());
+      expect(items.map(({ label }) => label)).toEqual(['user.id']);
+      expect(items[0].rangeToReplace).toEqual({ start: before.length, end: query.length });
+    });
+
+    it('suggests a compatible key derived from an earlier EVAL assignment', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(
+        'ROW k = 1 | ' + mnemonic + ' (ROW id = 1 | EVAL a = id, k = a) ON /',
+        ['k ']
+      );
+    });
+
+    it('filters keys by the types inferred from earlier EVAL assignments in a LET target', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(
+        `LET deps = (ROW id = 1 | EVAL a = "x", k = a); ROW id = 1, k = 1 | ${mnemonic} deps ON /`,
+        ['id ']
+      );
+    });
+
+    it('uses the projected right-hand fields', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(`FROM index | ${mnemonic} (FROM index | KEEP booleanField) ON /`, [
+        'booleanField ',
+      ]);
+    });
+
+    it('suggests common fields for bare targets', async () => {
+      const { assertSuggestions } = await setup();
+      await assertSuggestions(`ROW booleanField = true, other = 1 | ${mnemonic} index ON /`, [
+        'booleanField ',
+      ]);
+    });
+  });
+
   type TestArgs = [
     string,
     Array<string | PartialSuggestionWithText>,
@@ -116,6 +482,7 @@ describe('autocomplete', () => {
         if (metadata.types && metadata.types.length) {
           const cmds: string[] = [];
           for (const type of metadata.types) {
+            if (type.hidden) continue;
             const cmd = type.name.toUpperCase() + ' ' + name.toUpperCase() + ' ';
             cmds.push(cmd);
           }
