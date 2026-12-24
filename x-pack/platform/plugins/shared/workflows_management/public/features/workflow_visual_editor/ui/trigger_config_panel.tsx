@@ -418,14 +418,34 @@ export function TriggerConfigPanel({
             paddingBottom: 0,
           }}
         >
+          {/* Before the title row, so the panel focuses ✕ on open and not the badge tooltip. */}
+          <EuiToolTip
+            content={closeLabel}
+            disableScreenReaderOutput
+            anchorProps={{
+              css: {
+                position: 'absolute',
+                top: euiTheme.size.s,
+                right: euiTheme.size.s,
+                zIndex: 1,
+              },
+            }}
+          >
+            <EuiButtonIcon
+              iconType="cross"
+              color="text"
+              aria-label={closeLabel}
+              onClick={handleClose}
+              data-test-subj="workflowTriggerConfigPanelClose"
+            />
+          </EuiToolTip>
           <div
             css={{
               display: 'flex',
               alignItems: 'center',
               gap: euiTheme.size.m,
               // Leave room on the right for the absolutely positioned ✕.
-              // No bottom padding — tabs sit flush under the title row.
-              padding: `${euiTheme.size.base} ${euiTheme.size.xl} 0 ${euiTheme.size.base}`,
+              padding: `${euiTheme.size.base} ${euiTheme.size.xl} ${euiTheme.size.base} ${euiTheme.size.base}`,
             }}
           >
             <div
@@ -488,21 +508,6 @@ export function TriggerConfigPanel({
               {showFormSettings ? <FormsTechnicalPreviewBadge /> : null}
             </div>
           </div>
-          <EuiToolTip content={closeLabel} disableScreenReaderOutput>
-            <EuiButtonIcon
-              iconType="cross"
-              color="text"
-              aria-label={closeLabel}
-              onClick={handleClose}
-              data-test-subj="workflowTriggerConfigPanelClose"
-              css={{
-                position: 'absolute',
-                top: euiTheme.size.s,
-                right: euiTheme.size.s,
-                zIndex: 1,
-              }}
-            />
-          </EuiToolTip>
           <EuiTabs
             size="s"
             bottomBorder={false}
