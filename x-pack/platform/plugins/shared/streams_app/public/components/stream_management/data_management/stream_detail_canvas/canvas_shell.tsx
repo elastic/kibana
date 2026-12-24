@@ -64,7 +64,7 @@ export const getCanvasContainerStyles = (euiTheme: UseEuiTheme['euiTheme']) => c
   flex: 1 1 auto;
   min-height: 0;
   width: auto;
-  margin-inline: ${euiTheme.size.m};
+  margin-inline: ${euiTheme.size.base};
   margin-bottom: ${euiTheme.size.m};
   background: ${euiTheme.colors.backgroundBaseSubdued};
 

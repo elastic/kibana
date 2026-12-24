@@ -151,6 +151,8 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
 
   // Nightshift – Detection triager
   `${internalNamespaces.platformNightshift}.detection_read_case_evidence`,
+  `${internalNamespaces.platformNightshift}.detection_summarize_logs`,
+  `${internalNamespaces.platformNightshift}.detection_sample_logs`,
   `${internalNamespaces.platformNightshift}.lookup_service_topology`,
 
   // Nightshift – Decision trees
@@ -474,6 +476,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
 
   // Observability – Nightshift
   'nightshift.notification_routing',
+  // gated behind xpack.nightshiftDetection.enabled
+  'platform.nightshift_detection_case',
 ] as const;
 
 export type AgentBuilderBuiltinAttachment = (typeof AGENT_BUILDER_BUILTIN_ATTACHMENTS)[number];

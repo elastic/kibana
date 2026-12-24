@@ -138,6 +138,7 @@ import { WorkflowExecutionService } from './lib/workflows/workflow_execution_ser
 import { createSourceChangeListener } from './routes/internal/knowledge_indicators/reconcile_source_catalog';
 import { syncContinuousOnboarding } from './lib/continuous_onboarding/sync_continuous_onboarding';
 import { syncScheduledDiscovery } from './lib/scheduled_discovery/sync_scheduled_discovery';
+import type { SignificantEventsConfig } from './config';
 
 const SIGNIFICANT_EVENTS_MANAGED_WORKFLOW_OWNER = 'significantEvents';
 const RULE_CREATION_APP = 'nightshift';
@@ -151,6 +152,7 @@ export class SignificantEventsPlugin implements Plugin<
   public logger: Logger;
   public server?: SignificantEventsServer;
   private isDev: boolean;
+  private readonly config: SignificantEventsConfig;
   private ebtTelemetryService = new EbtTelemetryService();
   private getScopedClients?: GetScopedClients;
   private subscriptions: Subscription[] = [];
@@ -162,6 +164,7 @@ export class SignificantEventsPlugin implements Plugin<
   private knowledgeIndicatorService?: KnowledgeIndicatorService;
   constructor(context: PluginInitializerContext) {
     this.isDev = context.env.mode.dev;
+    this.config = context.config.get<SignificantEventsConfig>();
     this.logger = context.logger.get();
   }
 
@@ -169,8 +172,18 @@ export class SignificantEventsPlugin implements Plugin<
     core: CoreSetup<SignificantEventsPluginStartDependencies>,
     plugins: SignificantEventsPluginSetupDependencies
   ): void {
+    const isDiscoveryEnabled = this.config.discovery.enabled;
+    if (!isDiscoveryEnabled) {
+      // significant_events can't read the engine's config, so it can only remind whoever sets this.
+      this.logger.warn(
+        'Discovery is off (xpack.significantEvents.discovery.enabled: false): scheduled discovery ' +
+          "can't be turned on and no rule is created for knowledge indicator queries. Detection " +
+          'runs only where xpack.nightshiftDetection.enabled is true and the engine is set up.'
+      );
+    }
     this.server = {
       logger: this.logger,
+      isDiscoveryEnabled,
       workflowsManagement: plugins.workflowsManagement,
       cloud: plugins.cloud,
       severitySync: createSeveritySync({
@@ -264,7 +277,11 @@ export class SignificantEventsPlugin implements Plugin<
     );
 
     const significantEventsServices = createSignificantEventsServices();
-    const knowledgeIndicatorService = new KnowledgeIndicatorService(core, this.logger);
+    const knowledgeIndicatorService = new KnowledgeIndicatorService(
+      core,
+      this.logger,
+      isDiscoveryEnabled
+    );
     this.knowledgeIndicatorService = knowledgeIndicatorService;
     this.getScopedClients = async ({
       request,
@@ -698,6 +715,7 @@ export class SignificantEventsPlugin implements Plugin<
         syncScheduledDiscovery: (event) =>
           syncScheduledDiscovery({
             event,
+            isDiscoveryEnabled,
             workflowService: significantEventsScheduledWorkflowsService,
             maintenanceService: this.maintenanceService,
             getStartServices: async () => {

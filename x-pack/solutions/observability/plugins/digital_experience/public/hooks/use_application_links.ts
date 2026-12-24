@@ -40,6 +40,8 @@ export interface ApplicationLinks {
   overviewPath: string;
   errorsHref: string;
   networkHref: string;
+  /** The Journeys tab, with the Overview's filters and query, which narrow its sessions. */
+  journeysHref: string;
   reportsHref: string;
   /**
    * The frustration dashboard, in the selected time range and environment, with the Overview's
@@ -67,6 +69,8 @@ export interface ApplicationLinks {
    */
   pageErrorsHref: (page: string) => string;
   crashesHref: string;
+  /** The Crashes tab with a specific crash/freeze group flyout open. */
+  crashesGroupHref: (crashGroup: string) => string;
   alertsHref: string;
   scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
@@ -74,7 +78,8 @@ export interface ApplicationLinks {
   sessionHref: (
     sessionId: string,
     sessionsQuery?: SessionsListUrlQuery,
-    focus?: SessionDetailFocus
+    focus?: SessionDetailFocus,
+    options?: { fromCrash?: string; cluster?: string }
   ) => string;
 }
 
@@ -90,7 +95,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { mobileFilters, compare, crashKind, crashesKuery, networkKuery },
+    query: { mobileFilters, compare, crashKind, sessionsKuery, crashesKuery, networkKuery },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -107,10 +112,16 @@ export const useApplicationLinks = (
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters, its crash kind and its Crashes and Network tabs' queries; the list's
+      // The mobile page's filters, its crash kind and its Sessions, Crashes and Network tabs' queries; the list's
       // `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery, networkKuery }
+        ? {
+            [MOBILE_FILTERS_URL_PARAM]: mobileFilters,
+            crashKind,
+            sessionsKuery,
+            crashesKuery,
+            networkKuery,
+          }
         : {}),
       source,
     };
@@ -127,6 +138,9 @@ export const useApplicationLinks = (
       ),
       networkHref: toHref(
         router.link('/{serviceName}/network', { path: { serviceName }, query: tabQuery })
+      ),
+      journeysHref: toHref(
+        router.link('/{serviceName}/journeys', { path: { serviceName }, query: tabQuery })
       ),
       reportsHref: toHref(
         router.link('/{serviceName}/reports', { path: { serviceName }, query: baseQuery })
@@ -169,6 +183,13 @@ export const useApplicationLinks = (
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),
+      crashesGroupHref: (crashGroup) =>
+        toHref(
+          router.link('/{serviceName}/crashes', {
+            path: { serviceName },
+            query: { ...tabQuery, crashGroup },
+          })
+        ),
       alertsHref: toHref(
         router.link('/{serviceName}/alerts', { path: { serviceName }, query: tabQuery })
       ),
@@ -183,17 +204,23 @@ export const useApplicationLinks = (
         toHref(
           router.link('/{serviceName}/sessions', {
             path: { serviceName },
-            query: { ...baseQuery, ...withSharedFilters(sessionsQuery) },
+            query:
+              listQuery.applicationType === APPLICATION_TYPE.mobile
+                ? { ...tabQuery, ...sessionsQuery }
+                : { ...baseQuery, ...withSharedFilters(sessionsQuery) },
           })
         ),
-      sessionHref: (sessionId, sessionsQuery, focus) =>
+      sessionHref: (sessionId, sessionsQuery, focus, options) =>
         toHref(
           router.link('/{serviceName}/sessions/{sessionId}', {
             path: { serviceName, sessionId },
             query: {
-              ...baseQuery,
-              ...withSharedFilters(sessionsQuery),
+              ...(listQuery.applicationType === APPLICATION_TYPE.mobile
+                ? { ...tabQuery, ...sessionsQuery }
+                : { ...baseQuery, ...withSharedFilters(sessionsQuery) }),
               ...(focus ? { focus } : {}),
+              ...(options?.fromCrash ? { fromCrash: options.fromCrash } : {}),
+              ...(options?.cluster ? { cluster: options.cluster } : {}),
             },
           })
         ),
@@ -210,6 +237,7 @@ export const useApplicationLinks = (
     mobileFilters,
     compare,
     crashKind,
+    sessionsKuery,
     crashesKuery,
     networkKuery,
   ]);

@@ -339,4 +339,27 @@ describe('DistributionBar', () => {
   });
 
   // todo: test tooltip visibility logic
+
+  it('should let hidden labels catch the pointer by default, and not when isLabelInteractive is false', () => {
+    const stats = [
+      { key: 'a', count: 1, color: 'red' },
+      { key: 'b', count: 9, color: 'green' },
+    ];
+    const getLabelBox = (isLabelInteractive?: boolean) => {
+      const { container, unmount } = render(
+        <DistributionBar
+          stats={stats}
+          isLabelInteractive={isLabelInteractive}
+          data-test-subj={testSubj}
+        />
+      );
+      const box = container.querySelector(`[data-test-subj="${testSubj}__part"] > div`);
+      const pointerEvents = box ? getComputedStyle(box).pointerEvents : undefined;
+      unmount();
+      return pointerEvents;
+    };
+
+    expect(getLabelBox()).not.toEqual('none');
+    expect(getLabelBox(false)).toEqual('none');
+  });
 });

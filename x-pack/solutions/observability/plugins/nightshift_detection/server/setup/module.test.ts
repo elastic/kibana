@@ -19,10 +19,13 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../common/constants';
-import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
-import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../tools/detection_read_case_evidence/tool';
+import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../common/detection_case';
+import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../tools/detection_sample_logs/tool';
+import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../tools/detection_summarize_logs/tool';
 import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../tools/lookup_service_topology/tool';
 import { module } from '..';
+import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
+import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
 import { DependencyMap } from '../lib/dependency_map/tokens';
@@ -47,9 +50,10 @@ import { StrategyCatalog } from '../lib/strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../test_utils/in_memory_saved_objects_repository';
 import { DETECTION_ENGINE_WORKLOAD_TYPE } from '../lib/service_account/workload';
 
-function createContainer() {
+function createContainer({ withAgentBuilder = true }: { withAgentBuilder?: boolean } = {}) {
   const agentBuilderSetup = {
     agents: { registerType: jest.fn() },
+    attachments: { registerType: jest.fn() },
     tools: { register: jest.fn() },
   };
   const agentBuilderStart = { agents: { ensure: jest.fn().mockResolvedValue(undefined) } };
@@ -119,8 +123,10 @@ function createContainer() {
   });
   container.bind(PluginSetup('nightshiftSources')).toConstantValue({ onSourceChange: jest.fn() });
   container.bind(PluginSetup('workflowsManagement')).toConstantValue({});
-  container.bind(PluginSetup('agentBuilder')).toConstantValue(agentBuilderSetup);
-  container.bind(PluginStart('agentBuilder')).toConstantValue(agentBuilderStart);
+  if (withAgentBuilder) {
+    container.bind(PluginSetup('agentBuilder')).toConstantValue(agentBuilderSetup);
+    container.bind(PluginStart('agentBuilder')).toConstantValue(agentBuilderStart);
+  }
   container.load(module);
 
   return { container, core, coreSetup, alerting, agentBuilderSetup, agentBuilderStart };
@@ -158,7 +164,8 @@ describe('module', () => {
     container.get(SpaceReconcileLock);
     container.get(EngineHealthService);
     container.get(NightshiftSpaceGate);
-    container.get(CaseRunRegistry);
+    container.get(DetectionCaseBuilder);
+    container.get(DetectionCaseBuilderRef);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
@@ -176,10 +183,12 @@ describe('module', () => {
     );
   });
 
-  it('registers the triager type and its tools at setup and installs the agent at start', async () => {
+  it('registers the triager type, its case attachment and its tools at setup and installs the agent at start', async () => {
     const { container, agentBuilderSetup, agentBuilderStart } = createContainer();
 
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    // Before start the ref holds no builder, so a case asked for then is refused (503).
+    expect(() => container.get(DetectionCaseBuilderRef).get()).toThrow();
     container.getAll(OnStart).forEach((onStart) => onStart(container));
     // `OnStart` does not await the install, which first asks the space gate.
     await new Promise((resolve) => setImmediate(resolve));
@@ -187,19 +196,40 @@ describe('module', () => {
     expect(agentBuilderSetup.agents.registerType).toHaveBeenCalledWith(
       expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID })
     );
-    expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(2);
+    expect(agentBuilderSetup.attachments.registerType).toHaveBeenCalledWith(
+      expect.objectContaining({ id: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(3);
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
-      expect.objectContaining({ id: DETECTION_READ_CASE_EVIDENCE_TOOL_ID })
+      expect.objectContaining({ id: DETECTION_SUMMARIZE_LOGS_TOOL_ID })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DETECTION_SAMPLE_LOGS_TOOL_ID })
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
       expect.objectContaining({ id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID })
     );
+    expect(container.get(DetectionCaseBuilderRef).get()).toBe(container.get(DetectionCaseBuilder));
     expect(agentBuilderStart.agents.ensure).toHaveBeenCalledWith(
       expect.objectContaining({
         spaceId: 'default',
         agent: expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID }),
       })
     );
+  });
+
+  it('runs setup and start without Agent Builder, registering and installing nothing', () => {
+    const { container, agentBuilderSetup, agentBuilderStart } = createContainer({
+      withAgentBuilder: false,
+    });
+
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    container.getAll(OnStart).forEach((onStart) => onStart(container));
+
+    expect(agentBuilderSetup.agents.registerType).not.toHaveBeenCalled();
+    expect(agentBuilderSetup.tools.register).not.toHaveBeenCalled();
+    expect(agentBuilderStart.agents.ensure).not.toHaveBeenCalled();
+    expect(() => container.get(DetectionCaseBuilderRef).get()).toThrow();
   });
 
   it('gates the triager tools on the engine requirements, resolved from the module container', async () => {

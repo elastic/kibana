@@ -18,7 +18,7 @@ const casesResult: ActionResult = {
   ok: true,
   outcome: {
     view: 'cases',
-    response: { cases: [], reader: { max_queries: 40, started: 0, skipped: 0 } },
+    response: { cases: [] },
   },
 };
 
@@ -26,10 +26,10 @@ describe('ResultCard', () => {
   it('builds the raw response only once it is opened', () => {
     render(<ResultCard result={casesResult} />);
 
-    expect(screen.queryByText(/"max_queries": 40/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/"cases": \[\]/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Raw response'));
 
-    expect(screen.getByText(/"max_queries": 40/)).toBeInTheDocument();
+    expect(screen.getByText(/"cases": \[\]/)).toBeInTheDocument();
   });
 });

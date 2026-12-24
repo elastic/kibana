@@ -40,7 +40,7 @@ export const createSavedQueryService = (http: HttpStart) => {
     return response.isDuplicate;
   };
 
-  const createQuery = async (attributes: SavedQueryAttributes, { overwrite = false } = {}) => {
+  const createQuery = async (attributes: SavedQueryAttributes) => {
     const savedQuery = await http.post<SavedQuery>(`${SAVED_QUERY_BASE_URL}/_create`, {
       body: JSON.stringify(attributes),
       version,
