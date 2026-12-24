@@ -9,7 +9,7 @@ import { isDuplicateFeature } from '@kbn/significant-events-schema';
 import { type ExcludedFeatureSummary, sumTokens } from '@kbn/nightshift-ai';
 import { sortBy } from 'lodash';
 import type { Client } from '@elastic/elasticsearch';
-import type { HttpHandler } from '@kbn/core/public';
+import type { AgentBuilderClient } from '@kbn/evals';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { MANAGED_STREAM_NAME } from '../../src/datasets';
 import type { ExcludeExperimentOutput } from '../../src/evaluators/ki_feature_exclusion/evaluators';
@@ -20,16 +20,14 @@ export async function runExcludeExperiment({
   esClient,
   excludeCount,
   followUpRuns,
-  fetch,
-  connectorId,
+  agentBuilderClient,
   sampleSize,
   log,
 }: {
   esClient: Client;
   excludeCount: number;
   followUpRuns: number;
-  fetch: HttpHandler;
-  connectorId: string;
+  agentBuilderClient: AgentBuilderClient;
   sampleSize: number;
   log: ToolingLog;
 }): Promise<ExcludeExperimentOutput> {
@@ -40,10 +38,8 @@ export async function runExcludeExperiment({
   });
 
   const initialResult = await runFeatureIdentificationAgent({
-    fetch,
-    log,
+    agentBuilderClient,
     streamName: MANAGED_STREAM_NAME,
-    connectorId,
     sampleDocuments,
   });
 
@@ -80,10 +76,8 @@ export async function runExcludeExperiment({
 
   for (let i = 0; i < followUpRuns; i++) {
     const followUpResult = await runFeatureIdentificationAgent({
-      fetch,
-      log,
+      agentBuilderClient,
       streamName: MANAGED_STREAM_NAME,
-      connectorId,
       sampleDocuments,
       excludedFeatures,
     });

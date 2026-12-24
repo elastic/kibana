@@ -40,6 +40,7 @@ export {
   chatCompletionReasoningEfforts,
   type ChatCompletionReasoning,
   type ChatCompletionReasoningEffort,
+  isReasoningEffort,
   type ChatCompletionTokenCountEvent,
   type ChatCompletionEvent,
   type ChatCompletionChunkEvent,

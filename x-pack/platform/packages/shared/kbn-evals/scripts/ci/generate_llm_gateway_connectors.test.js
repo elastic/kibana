@@ -373,7 +373,56 @@ describe('the supported model list', () => {
   });
 });
 
+describe('reasoning effort variants', () => {
+  const models = [{ id: 'openai/gpt-5.4' }];
+
+  it('generates the base definition plus one variant per @<level>', async () => {
+    const connectors = await generateLlmGatewayConnectors({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ALLOWED,
+      modelsRaw: 'llm-gateway/openai-gpt-5.4@low,llm-gateway/openai-gpt-5.4@high',
+      httpJsonFn: httpJsonFor(models),
+    });
+
+    expect(Object.keys(connectors)).toEqual([
+      'llm-gateway-openai-gpt-5-4',
+      'llm-gateway-openai-gpt-5-4-effort-low',
+      'llm-gateway-openai-gpt-5-4-effort-high',
+    ]);
+    expect(connectors['llm-gateway-openai-gpt-5-4-effort-high']).toEqual({
+      ...connectors['llm-gateway-openai-gpt-5-4'],
+      name: 'LLM Gateway openai/gpt-5.4 (high)',
+      reasoningEffort: 'high',
+    });
+  });
+
+  it('resolves a judge named as a variant through its base model and generates the variant', async () => {
+    const connectors = await generateLlmGatewayConnectors({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ALLOWED,
+      modelsRaw: 'llm-gateway/openai-gpt-5.4',
+      evaluationConnectorId: 'llm-gateway-openai-gpt-5-4-effort-low',
+      httpJsonFn: httpJsonFor(models),
+    });
+
+    expect(Object.keys(connectors)).toEqual([
+      'llm-gateway-openai-gpt-5-4',
+      'llm-gateway-openai-gpt-5-4-effort-low',
+    ]);
+  });
+});
+
 describe('filterRequestedModels', () => {
+  it('strips @<level> and dedupes, so a variant resolves to its base model', () => {
+    expect(
+      filterRequestedModels(
+        parseModelList('llm-gateway/openai-gpt-5.4@low,llm-gateway/openai-gpt-5.4@high')
+      )
+    ).toEqual(['llm-gateway/openai-gpt-5.4']);
+  });
+
   it('drops EIS groups and keeps LLM Gateway groups and native ids', () => {
     expect(
       filterRequestedModels(

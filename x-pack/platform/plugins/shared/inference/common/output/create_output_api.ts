@@ -55,6 +55,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
     maxRetries,
     retryConfiguration,
     metadata,
+    reasoning,
     retry,
   }: DefaultOutputOptions): OutputCompositeResponse<string, ToolSchema | undefined, boolean> {
     if (stream && retry !== undefined) {
@@ -69,7 +70,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
       },
     ]);
 
-    const target = featureId !== undefined ? { featureId } : { connectorId };
+    const target = featureId !== undefined ? { featureId } : { connectorId, reasoning };
 
     const response = chatCompleteApi({
       ...target,
@@ -170,6 +171,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
               ),
               functionCalling,
               modelName,
+              reasoning,
               stream: false,
               retry: {
                 onValidationError: retriesLeft - 1,

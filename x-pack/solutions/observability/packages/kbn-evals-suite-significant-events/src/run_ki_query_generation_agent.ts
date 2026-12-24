@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import type { HttpHandler } from '@kbn/core/public';
-import type { ToolingLog } from '@kbn/tooling-log';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import {
   EMPTY_TOKENS,
@@ -16,7 +14,7 @@ import {
   type QueryAttempt,
   type SignificantEventsToolUsage,
 } from '@kbn/nightshift-ai';
-import { createAgentBuilderClient, type ConverseStep } from '@kbn/evals';
+import type { AgentBuilderClient, ConverseStep } from '@kbn/evals';
 import {
   KI_QUERY_GENERATION_AGENT_ID,
   SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID,
@@ -24,11 +22,9 @@ import {
 import type { AcceptedQuery } from '@kbn/significant-events-plugin/server';
 
 export interface RunKIQueryGenerationAgentParams {
-  fetch: HttpHandler;
-  log: ToolingLog;
+  agentBuilderClient: AgentBuilderClient;
   target: AnalysisTarget;
   sourceSlug: string;
-  connectorId: string;
   existingQueries?: ExistingQuerySummary[];
 }
 
@@ -237,14 +233,11 @@ export const getFinalizedQueries = (
 };
 
 export async function runKIQueryGenerationAgent({
-  fetch,
-  log,
+  agentBuilderClient,
   target,
   sourceSlug,
-  connectorId,
   existingQueries,
 }: RunKIQueryGenerationAgentParams): Promise<RunKIQueryGenerationAgentResult> {
-  const agentBuilderClient = createAgentBuilderClient({ fetch, log, connectorId });
   const conversation = await agentBuilderClient.createConversation({
     agentId: KI_QUERY_GENERATION_AGENT_ID,
     title: `KI query generation: ${target.name}`,
