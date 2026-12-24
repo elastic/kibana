@@ -98,7 +98,9 @@ export const scopeSyntheticsQuery = (
       ids = values('location.id');
     }
 
-    const clauses = ids.map((id) => `${key}: "${id.replace(/["\\]/g, '\\$&')}"`);
+    // TLS alerts store the configuration ID in monitor.id, unlike check documents.
+    const target = key === 'monitor.id' && field === 'tls.server.hash.sha256' ? 'config_id' : key;
+    const clauses = ids.map((id) => `${target}: "${id.replace(/["\\]/g, '\\$&')}"`);
     if (clauses.length) {
       filters.push(clauses.length === 1 ? clauses[0] : `(${clauses.join(' OR ')})`);
     }

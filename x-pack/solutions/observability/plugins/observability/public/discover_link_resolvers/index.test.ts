@@ -97,7 +97,7 @@ describe('OBSERVABILITY_DISCOVER_LINK_RESOLVERS', () => {
         })
       ).toMatchObject({
         locatorParams: {
-          query: { query: '(monitor.id: "monitor-1" AND tls.server.hash.sha256: "abc123")' },
+          query: { query: '(config_id: "monitor-1" AND tls.server.hash.sha256: "abc123")' },
         },
       });
     });
@@ -137,11 +137,11 @@ describe('OBSERVABILITY_DISCOVER_LINK_RESOLVERS', () => {
       expect(
         resolve(SYNTHETICS_TLS_RULE, {
           [ALERT_RULE_PARAMETERS]: { monitorIds: ['first', 'second'] },
-          'monitor.id': ['second'],
+          'monitor.id': ['config-2'],
         })
       ).toMatchObject({
         locatorParams: {
-          query: { query: '((monitor.id: first OR monitor.id: second) AND monitor.id: "second")' },
+          query: { query: '((monitor.id: first OR monitor.id: second) AND config_id: "config-2")' },
         },
       });
     });
