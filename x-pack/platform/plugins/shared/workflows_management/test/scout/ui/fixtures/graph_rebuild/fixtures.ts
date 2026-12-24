@@ -122,6 +122,18 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so the firewall is never reached.
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
+      {
+        placeholder: '__MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__',
+        name: 'scout-rebuild-microsoft-exchange-online',
+        connectorTypeId: '.microsoft_exchange_online',
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://login.microsoftonline.com/scout/oauth2/v2.0/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },

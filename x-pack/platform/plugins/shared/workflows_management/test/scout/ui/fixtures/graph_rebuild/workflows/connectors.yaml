@@ -47,3 +47,8 @@ steps:
     with:
       name: blk-192.0.2.10
       shared: true
+  - name: list_mailbox_rules
+    type: microsoft_exchange_online.listMailboxRules
+    connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
+    with:
+      mailbox: scout@example.com

@@ -683,6 +683,15 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.microsoft_exchange_online',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconmicrosoftexchangeonline" */ './specs/microsoft_exchange_online/icon'
+        )
+    ),
+  ],
+  [
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
