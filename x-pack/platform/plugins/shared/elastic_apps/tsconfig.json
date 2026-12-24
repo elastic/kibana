@@ -18,6 +18,7 @@
     "@kbn/core-security-common",
     "@kbn/core-spaces-common",
     "@kbn/licensing-plugin",
+    "@kbn/projects-solutions-groups",
     "@kbn/security-plugin",
     "@kbn/server-route-repository",
     "@kbn/server-route-repository-utils",

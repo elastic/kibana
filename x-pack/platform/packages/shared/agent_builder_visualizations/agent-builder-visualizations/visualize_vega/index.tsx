@@ -9,6 +9,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { TimeRange } from '@kbn/es-query';
 import { EmbeddableRenderer } from '@kbn/embeddable-plugin/public';
+import { BehaviorSubject } from 'rxjs';
 import { useSearchApi } from '@kbn/presentation-publishing';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import {
@@ -84,15 +85,20 @@ export function VisualizeVega({
   const { searchBarProps, effectiveTimeRange } = useVisPreviewUnifiedSearch({ timeRange });
 
   const searchApi = useSearchApi({ ...searchContext, timeRange: effectiveTimeRange });
+  const esqlVariables$ = useMemo(
+    () => new BehaviorSubject(searchContext?.esqlVariables),
+    [searchContext]
+  );
 
   const getParentApi = useCallback(
     () => ({
       ...searchApi,
+      esqlVariables$,
       getSerializedStateForChild: () => ({
         savedVis: buildVegaSavedVis(vegaConfig, panelSearchSource),
       }),
     }),
-    [vegaConfig, panelSearchSource, searchApi]
+    [vegaConfig, panelSearchSource, searchApi, esqlVariables$]
   );
 
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);

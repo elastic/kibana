@@ -46,6 +46,7 @@ export function registerSetupRoute({
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: 'Get Universal Profiling setup status',
         description: 'Check if Universal Profiling has been set up and configured properly',
@@ -117,6 +118,7 @@ export function registerSetupRoute({
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: 'Initialize Universal Profiling setup',
         description: 'Set up Universal Profiling resources and configuration',

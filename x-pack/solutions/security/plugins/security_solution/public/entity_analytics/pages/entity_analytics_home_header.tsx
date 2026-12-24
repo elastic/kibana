@@ -14,10 +14,6 @@ import { SecurityAppHeader } from '../../common/components/app_header';
 import { useKibana } from '../../common/lib/kibana';
 import { useGetSecuritySolutionUrl } from '../../common/components/link_to';
 
-const PAGE_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.homePage.pageTitle', {
-  defaultMessage: 'Entity analytics',
-});
-
 const SETTINGS_LABEL = i18n.translate(
   'xpack.securitySolution.entityAnalytics.homePage.settingsMenuItemLabel',
   { defaultMessage: 'Settings' }
@@ -34,12 +30,14 @@ export const ENTITY_ANALYTICS_HOME_PRODUCT_TOUR_MENU_ITEM_TEST_ID =
   'entityAnalyticsHomeProductTourMenuItem';
 
 export interface EntityAnalyticsHomeHeaderProps {
+  title: string;
   /** Adds a Product tour menu item that starts the page tour. */
   onStartTour?: () => void;
+  primaryActionItem?: AppHeaderMenu['primaryActionItem'];
 }
 
 export const EntityAnalyticsHomeHeader = React.memo(
-  ({ onStartTour }: EntityAnalyticsHomeHeaderProps) => {
+  ({ onStartTour, title, primaryActionItem }: EntityAnalyticsHomeHeaderProps) => {
     const getSecuritySolutionUrl = useGetSecuritySolutionUrl();
     const { docLinks, featureFlags } = useKibana().services;
     // The new page's route drops the template padding that `largeBleed` reaches out of.
@@ -50,6 +48,7 @@ export const EntityAnalyticsHomeHeader = React.memo(
 
     const menu = useMemo<AppHeaderMenu>(
       () => ({
+        primaryActionItem,
         items: [
           {
             id: 'entityAnalyticsSettings',
@@ -77,12 +76,12 @@ export const EntityAnalyticsHomeHeader = React.memo(
             : []),
         ],
       }),
-      [getSecuritySolutionUrl, onStartTour]
+      [getSecuritySolutionUrl, onStartTour, primaryActionItem]
     );
 
     return (
       <SecurityAppHeader
-        title={PAGE_TITLE}
+        title={title}
         menu={menu}
         spacing={isNewHomePageEnabled ? 'standard' : 'largeBleed'}
         docLink={docLinks.links.securitySolution.entityAnalytics.entityRiskScoring}
