@@ -83,7 +83,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
       size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
       status: ['active'],
       sort: 'updated',
-      excludeTypes: ['memory.relationship'],
+      excludeTypes: ['relationship'],
     });
   });
 
@@ -104,7 +104,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     const [firstLink, secondLink] = screen.getAllByTestId('contextOverviewRecentDocumentTitle');
     expect(firstLink).toHaveAttribute(
       'href',
-      '/app/context_engine/ai_index/my-index/knowledge_documents/ai-index-idx-my-index?doc=doc-1'
+      '/app/context_engine/ai_index/my-index/knowledge_documents?doc=doc-1'
     );
     expect(secondLink).toHaveAttribute(
       'href',
@@ -114,7 +114,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     fireEvent.click(firstLink);
 
     expect(mockNavigateToContextEngine).toHaveBeenCalledWith(
-      '/ai_index/my-index/knowledge_documents/ai-index-idx-my-index',
+      '/ai_index/my-index/knowledge_documents',
       { doc: 'doc-1' }
     );
   });

@@ -28,6 +28,7 @@ export interface RuleMigrationTaskCreateClientParams {
   currentUser: AuthenticatedUser;
   dataClient: RuleMigrationsDataClient;
   dependencies: SiemMigrationsClientDependencies;
+  spaceId: string;
 }
 
 export interface RuleMigrationTaskStartParams {

@@ -5,15 +5,30 @@
  * 2.0.
  */
 
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
+import {
+  RELATIONSHIP_FROM_ATTRIBUTE,
+  RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_TO_ATTRIBUTE,
+} from '../../common/dreaming';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted, type StoredKi } from './ki_revision';
 
 const PAGE_SIZE = 500;
 
 type RelationshipRevision = Pick<StoredKi, 'id' | 'governance'>;
+
+/** Matches the relationships that go from or to any of the KIs. */
+export const relationshipEndsFilter = (kiIds: readonly string[]): QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      { terms: { [`attributes.${RELATIONSHIP_FROM_ATTRIBUTE}`]: [...kiIds] } },
+      { terms: { [`attributes.${RELATIONSHIP_TO_ATTRIBUTE}`]: [...kiIds] } },
+    ],
+    minimum_should_match: 1,
+  },
+});
 
 /** The ids of the relationships that link a KI and are not deleted. */
 export const findLinkingRelationshipIds = async ({
@@ -49,10 +64,7 @@ export const findLinkingRelationshipIds = async ({
         ...(after !== undefined && { search_after: [after] }),
         query: {
           bool: {
-            filter: [
-              { term: { type: RELATIONSHIP_KI_TYPE } },
-              { term: { 'references.uri': kiUri(kiId) } },
-            ],
+            filter: [{ term: { type: RELATIONSHIP_KI_TYPE } }, relationshipEndsFilter([kiId])],
           },
         },
       },

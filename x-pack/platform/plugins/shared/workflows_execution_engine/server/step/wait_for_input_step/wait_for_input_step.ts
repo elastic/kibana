@@ -34,6 +34,7 @@ import {
   shouldSkipHitlWaitEntry,
   tryEnterHitlWait,
 } from './hitl_wait_helpers';
+import { keepValidFormUi } from './keep_valid_form_ui';
 import type { ConnectorExecutor } from '../../connector_executor';
 import { getKibanaUrl } from '../../utils/get_kibana_url';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
@@ -103,11 +104,26 @@ export class WaitForInputStepImpl implements NodeImplementation, CancellableNode
       return;
     }
 
+    const { ui, dropped } =
+      withConfig.ui !== undefined
+        ? keepValidFormUi(ctx.renderValueAccordingToContext(withConfig.ui))
+        : { ui: undefined, dropped: [] };
+    if (dropped.length > 0) {
+      this.workflowLogger.logWarn(
+        `Step '${this.node.stepId}' left out form layout hints the form cannot show: ${dropped
+          .slice(0, 5)
+          .map((key) => key.slice(0, 64))
+          .join(', ')}${dropped.length > 5 ? ', …' : ''}`,
+        { event: { action: 'hitl:ui-hints-dropped' } }
+      );
+    }
+
     const stepInput: Record<string, unknown> = {
       ...(message.length > 0 && { message }),
       ...(withConfig.schema !== undefined && {
         schema: ctx.renderValueAccordingToContext(withConfig.schema),
       }),
+      ...(ui !== undefined && { ui }),
     };
 
     this.stepExecutionRuntime.setInput(stepInput);

@@ -22,6 +22,7 @@ import {
   generateAttackDiscoveryAlertHash,
   transformToBaseAlertDocument,
 } from '../persistence/transforms/transform_to_alert_documents';
+import { getScheduledIndexPattern } from '../persistence/get_scheduled_index_pattern';
 
 export interface AttackDiscoveryDataGeneratorExecutorParams {
   logger: Logger;
@@ -76,6 +77,7 @@ export const attackDiscoveryDataGeneratorExecutor = async ({
       alertInstanceId,
       attackDiscovery,
       alertsParams,
+      index: getScheduledIndexPattern(spaceId),
       publicBaseUrl,
       spaceId,
       timestamp: startedAt.toISOString(),

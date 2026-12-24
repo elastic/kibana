@@ -32,7 +32,7 @@ describe('ProjectDefaultCard', () => {
     );
     expect(
       screen.getByText(
-        'Consistently low average latency, scaling to high query throughput as load grows.'
+        'Consistently low latency for steady query loads, at a predictable cost. Resources stay fixed when load spikes.'
       )
     ).toBeInTheDocument();
     expect(screen.getByTestId('searchBoostProjectDefaultCount-indices')).toHaveTextContent(
@@ -57,7 +57,7 @@ describe('ProjectDefaultCard', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the name without a description for a built-in profile with no managed text', () => {
+  it('shows the name and the converted description for a converted profile', () => {
     render(
       <ProjectDefaultCard
         {...defaultProps}
@@ -68,6 +68,9 @@ describe('ProjectDefaultCard', () => {
     expect(screen.getByTestId('searchBoostProjectDefaultValue-indices')).toHaveTextContent(
       '_converted_indices'
     );
+    expect(
+      screen.getByText('This custom profile was converted from its previous Search Power settings.')
+    ).toBeInTheDocument();
     expect(screen.queryByText('Using a selected custom boost profile.')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('searchBoostProjectDefaultProfileLink-indices')
