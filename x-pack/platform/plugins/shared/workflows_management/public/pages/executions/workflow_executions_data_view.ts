@@ -8,6 +8,11 @@
 import type { DataViewSpec, FieldSpec } from '@kbn/data-views-plugin/common';
 import { DataView } from '@kbn/data-views-plugin/common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
+import {
+  EXECUTOR_FILTER_FIELDS,
+  RAN_AS_PROFILE_FIELD,
+  RUN_AS_MODE_FIELD,
+} from './workflow_executions_page_constants';
 import { WORKFLOWS_EXECUTIONS_DATA_VIEW_TITLE } from '../../../common';
 
 export const WORKFLOW_EXECUTIONS_DATA_VIEW_ID = 'workflows-executions-adhoc';
@@ -53,12 +58,14 @@ const WORKFLOW_EXECUTIONS_FIELD_SPECS: Record<string, FieldSpec> = {
   triggeredBy: keywordField('triggeredBy'),
   executedBy: keywordField('executedBy'),
   'executedByUser.name': keywordField('executedByUser.name'),
+  [RAN_AS_PROFILE_FIELD]: keywordField(RAN_AS_PROFILE_FIELD),
+  [RUN_AS_MODE_FIELD]: keywordField(RUN_AS_MODE_FIELD),
+  'effectiveIdentity.id': keywordField('effectiveIdentity.id'),
+  'effectiveIdentity.type': keywordField('effectiveIdentity.type'),
   createdBy: keywordField('createdBy'),
   isTestRun: booleanField('isTestRun'),
   spaceId: keywordField('spaceId'),
 };
-
-const EXECUTOR_DATA_VIEW_FIELDS = ['executedBy', 'executedByUser.name'] as const;
 
 export const WORKFLOW_EXECUTIONS_DATA_VIEW_SPEC: DataViewSpec = {
   id: WORKFLOW_EXECUTIONS_DATA_VIEW_ID,
@@ -75,7 +82,7 @@ export function getWorkflowExecutionsFilterDataViewSpec(showExecutor: boolean): 
   }
 
   const fields = { ...WORKFLOW_EXECUTIONS_FIELD_SPECS };
-  for (const fieldName of EXECUTOR_DATA_VIEW_FIELDS) {
+  for (const fieldName of EXECUTOR_FILTER_FIELDS) {
     delete fields[fieldName];
   }
 

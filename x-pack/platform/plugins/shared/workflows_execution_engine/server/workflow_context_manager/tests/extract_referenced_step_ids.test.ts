@@ -58,7 +58,16 @@ const blankContext = (): ContextReferences => ({
     url: false,
     executedBy: false,
     triggeredBy: false,
-    effectiveIdentity: { type: false, id: false, inheritedFrom: { workloadId: false } },
+    effectiveIdentity: {
+      type: false,
+      mode: false,
+      username: false,
+      realm: false,
+      profileUid: false,
+      activationId: false,
+      id: false,
+      inheritedFrom: { workloadId: false },
+    },
     usage: { inputTokens: false, outputTokens: false, cachedTokens: false, totalTokens: false },
   },
   context: {
@@ -436,6 +445,45 @@ describe('analyzeConditionString', () => {
     expect(analyzeConditionString('{{ inputs.rule_name }}')).toEqual(
       expected({}, { inputs: true })
     );
+  });
+
+  it.each(['type', 'mode', 'username', 'realm', 'profileUid', 'activationId', 'id'] as const)(
+    'records only the referenced execution.effectiveIdentity.%s field',
+    (field) => {
+      const execution = blankContext().execution;
+      execution.effectiveIdentity[field] = true;
+      expect(analyzeConditionString(`{{ execution.effectiveIdentity.${field} }}`)).toEqual(
+        expected({}, { execution })
+      );
+    }
+  );
+
+  it.each(['execution', 'execution.effectiveIdentity'])(
+    'records both identity variants when reading all of %s',
+    (path) => {
+      expect(analyzeConditionString(`{{ ${path} }}`).execution.effectiveIdentity).toEqual({
+        type: true,
+        mode: true,
+        username: true,
+        realm: true,
+        profileUid: true,
+        activationId: true,
+        id: true,
+        inheritedFrom: { workloadId: true },
+      });
+    }
+  );
+
+  it('records the inherited workload without marking user fields', () => {
+    const execution = blankContext().execution;
+    execution.effectiveIdentity.inheritedFrom.workloadId = true;
+    expect(
+      analyzeConditionString('{{ execution.effectiveIdentity.inheritedFrom.workloadId }}')
+    ).toEqual(expected({}, { execution }));
+  });
+
+  it('ignores the internal admission profile', () => {
+    expect(analyzeConditionString('{{ execution.admittedProfileUid }}')).toEqual(blankContext());
   });
 
   it('records a nested execution usage field', () => {

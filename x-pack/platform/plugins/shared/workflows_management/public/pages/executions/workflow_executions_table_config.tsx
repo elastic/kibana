@@ -14,6 +14,8 @@ export const DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS = [
   'runName',
   'tags',
   'triggers',
+  'executedBy',
+  'effectiveIdentity',
   'startedAt',
   'duration',
 ] as const;
@@ -23,13 +25,12 @@ export type WorkflowExecutionsTableColumnId =
 
 /**
  * Fixed widths for predictable columns so Workflow can absorb leftover space.
- * Restored to the pre-tightening 250px spacing for a roomier table layout.
  */
-export const EXECUTIONS_TABLE_COLUMN_WIDTH_TAGS = 250;
+export const EXECUTIONS_TABLE_COLUMN_WIDTH_TAGS = 210;
 export const EXECUTIONS_TABLE_COLUMN_WIDTH_RUN_NAME = 250;
-export const EXECUTIONS_TABLE_COLUMN_WIDTH_TRIGGER = 250;
-export const EXECUTIONS_TABLE_COLUMN_WIDTH_STARTED = 250;
-export const EXECUTIONS_TABLE_COLUMN_WIDTH_DURATION = 250;
+export const EXECUTIONS_TABLE_COLUMN_WIDTH_TRIGGER = 140;
+export const EXECUTIONS_TABLE_COLUMN_WIDTH_STARTED = 180;
+export const EXECUTIONS_TABLE_COLUMN_WIDTH_DURATION = 110;
 
 /** Floor width so fixed columns + Actions + a usable Workflow column (~200px) still fit; below this we scroll. */
 export const EXECUTIONS_TABLE_MIN_WIDTH_PX = 1550;
@@ -69,6 +70,18 @@ export const WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS: Record<
     }),
     initialWidth: EXECUTIONS_TABLE_COLUMN_WIDTH_TRIGGER,
   },
+  executedBy: {
+    display: i18n.translate('workflows.executionsPage.column.startedBy', {
+      defaultMessage: 'Started by',
+    }),
+    initialWidth: 160,
+  },
+  effectiveIdentity: {
+    display: i18n.translate('workflows.executionsPage.column.ranAs', {
+      defaultMessage: 'Ran as',
+    }),
+    initialWidth: 200,
+  },
   startedAt: {
     display: i18n.translate('workflows.executionsPage.column.started', {
       defaultMessage: 'Started',
@@ -95,10 +108,18 @@ const SORTABLE_COLUMNS = new Set<WorkflowExecutionsTableColumnId>([
   'duration',
 ]);
 
+export const getWorkflowExecutionsTableColumns = (
+  showExecutor: boolean
+): readonly WorkflowExecutionsTableColumnId[] =>
+  showExecutor
+    ? DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS
+    : DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS.filter((columnId) => columnId !== 'executedBy');
+
 export const buildWorkflowExecutionsGridColumns = (
-  columnWidths: Partial<Record<string, number>>
+  columnWidths: Partial<Record<string, number>>,
+  showExecutor = true
 ): EuiDataGridProps['columns'] =>
-  DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS.map((columnId) => {
+  getWorkflowExecutionsTableColumns(showExecutor).map((columnId) => {
     const settings = WORKFLOW_EXECUTIONS_TABLE_COLUMN_SETTINGS[columnId];
     const column: EuiDataGridColumn = {
       id: columnId,

@@ -37,6 +37,7 @@ import { WorkflowExecutionsSelectionBar } from './workflow_executions_selection_
 import { useWorkflowExecutionsTrailingControlColumns } from './workflow_executions_table_actions';
 import {
   WorkflowExecutionDurationCell,
+  WorkflowExecutionIdentityCell,
   WorkflowExecutionRunNameCell,
   WorkflowExecutionStartedAtCell,
   WorkflowExecutionTagsCell,
@@ -176,6 +177,9 @@ const RenderCellValue = ({
       return <WorkflowExecutionTagsCell execution={execution} />;
     case 'triggers':
       return <WorkflowExecutionTriggersCell execution={execution} />;
+    case 'executedBy':
+    case 'effectiveIdentity':
+      return <WorkflowExecutionIdentityCell execution={execution} field={columnId} />;
     case 'startedAt':
       return <WorkflowExecutionStartedAtCell execution={execution} />;
     case 'duration':
@@ -189,6 +193,7 @@ export interface WorkflowExecutionsDataGridProps {
   ariaLabelledBy: string;
   executions: WorkflowExecutionListItemDto[];
   visibleColumns: string[];
+  showExecutor?: boolean;
   columnWidths: Partial<Record<string, number>>;
   sort: ExecutionTableSortOrder;
   selectedExecutionId?: string;
@@ -217,6 +222,7 @@ export const WorkflowExecutionsDataGrid = ({
   ariaLabelledBy,
   executions,
   visibleColumns,
+  showExecutor = true,
   columnWidths,
   sort,
   selectedExecutionId,
@@ -246,8 +252,8 @@ export const WorkflowExecutionsDataGrid = ({
   );
 
   const gridColumns = useMemo(
-    () => buildWorkflowExecutionsGridColumns(columnWidths),
-    [columnWidths]
+    () => buildWorkflowExecutionsGridColumns(columnWidths, showExecutor),
+    [columnWidths, showExecutor]
   );
 
   const sorting = useMemo<EuiDataGridSorting>(

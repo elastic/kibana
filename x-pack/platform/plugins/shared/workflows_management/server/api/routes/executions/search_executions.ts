@@ -18,6 +18,7 @@ import {
   ExecutionTypeValues,
   WorkflowExecutionCollapseFields,
 } from '@kbn/workflows';
+import { executionIdentityFilters } from './execution_identity_filters';
 import { isResultWindowTooLargeError } from '../../lib/es_error_helpers';
 import type { SearchExecutionsViewParams } from '../../workflows_management_service';
 import type { RouteDependencies } from '../types';
@@ -74,6 +75,7 @@ const querySchema = schema.object(
         { defaultValue: [], meta: { description: 'Filter by execution type.' } }
       )
     ),
+    ...executionIdentityFilters,
     executedBy: schema.maybe(
       schema.oneOf(
         [
@@ -212,6 +214,9 @@ export function registerSearchExecutionsRoute({ router, api }: RouteDependencies
             statuses: parseArray(statuses) as ExecutionStatus[] | undefined,
             executionTypes: parseArray(executionTypes) as ExecutionType[] | undefined,
             executedBy: parseArray(executedBy),
+            ranAsProfileUid: request.query.ranAsProfileUid,
+            ranAsServiceAccountId: request.query.ranAsServiceAccountId,
+            runAsMode: request.query.runAsMode,
             concurrencyGroupKey,
             startedAfter,
             startedBefore,

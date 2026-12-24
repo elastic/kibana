@@ -186,6 +186,8 @@ export const WorkflowExecutionList = ({
                       : undefined
                   }
                   executedByLabel={showUnresolvedExecutors ? execution.executedBy : undefined}
+                  effectiveIdentity={execution.effectiveIdentity}
+                  executedBy={execution.executedBy}
                   triggeredBy={execution.triggeredBy}
                   showExecutor={showExecutor}
                   selected={execution.id === selectedId}

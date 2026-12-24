@@ -36,13 +36,15 @@ const createExecution = (
 
 const renderGroupedView = (
   executions: WorkflowExecutionListItemDto[],
-  totalHits: number = executions.length
+  totalHits: number = executions.length,
+  showExecutor = true
 ) =>
   render(
     <WorkflowExecutionsGroupedView
       executions={executions}
       totalHits={totalHits}
       groupBy="workflow"
+      showExecutor={showExecutor}
       onOpenExecution={jest.fn()}
     />,
     { wrapper: getTestProvider({}) }
@@ -108,5 +110,15 @@ describe('WorkflowExecutionsGroupedView', () => {
     expect(
       within(screen.getByTestId('executionsTableGroup-wf-b')).getByRole('table')
     ).toBeInTheDocument();
+  });
+
+  it('omits the Started by column when showExecutor is false', () => {
+    const executions = [createExecution({ id: '1', workflowId: 'wf-a', workflowName: 'Alpha' })];
+
+    renderGroupedView(executions, 1, false);
+    fireEvent.click(within(screen.getByTestId('executionsTableGroup-wf-a')).getByRole('button'));
+
+    expect(screen.queryByRole('columnheader', { name: 'Started by' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Ran as' })).toBeInTheDocument();
   });
 });

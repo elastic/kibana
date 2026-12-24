@@ -24,10 +24,11 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { getUserDisplayName, UserAvatar } from '@kbn/user-profile-components';
-import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
 import { getExecutionStatusColors, getExecutionStatusIcon } from './shared/status_badge';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations';
+import { getRunIdentityLabel, scheduleStarter } from '../../../shared/ui/execution_identity';
 import { FormattedRelativeEnhanced } from '../../../shared/ui/formatted_relative_enhanced/formatted_relative_enhanced';
 import { useGetFormattedDateTime } from '../../../shared/ui/use_formatted_date';
 
@@ -47,6 +48,8 @@ interface WorkflowExecutionListItemProps {
   duration: number | null;
   executedByProfile?: UserProfileWithAvatar;
   executedByLabel?: string;
+  executedBy?: string;
+  effectiveIdentity?: WorkflowExecutionListItemDto['effectiveIdentity'];
   triggeredBy?: string;
   showExecutor?: boolean;
   selected?: boolean;
@@ -60,6 +63,8 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
     duration,
     executedByProfile,
     executedByLabel,
+    executedBy,
+    effectiveIdentity,
     triggeredBy,
     showExecutor = false,
     selected,
@@ -69,6 +74,7 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
     const styles = useMemoCss(componentStyles);
     const getFormattedDate = useGetFormattedDateTime();
     const formattedDate = startedAt ? getFormattedDate(startedAt) : null;
+    const scheduleLabel = scheduleStarter({ executedBy, triggeredBy });
     const executedByDisplayName = executedByProfile?.user
       ? getUserDisplayName(executedByProfile.user)
       : executedByLabel;
@@ -130,6 +136,17 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
                   </EuiText>
                 )}
               </EuiFlexItem>
+              {effectiveIdentity && (
+                <EuiFlexItem>
+                  <EuiText size="xs" color="subdued">
+                    <FormattedMessage
+                      id="workflows.workflowExecutionListItemOld.ranAs"
+                      defaultMessage="Ran as: {identity}"
+                      values={{ identity: getRunIdentityLabel(effectiveIdentity, showExecutor) }}
+                    />
+                  </EuiText>
+                </EuiFlexItem>
+              )}
             </EuiFlexGroup>
           </EuiFlexItem>
           <EuiFlexItem grow={false} css={styles.metadataContainer}>
@@ -155,6 +172,13 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
                       }
                     )}
                   />
+                </EuiFlexItem>
+              )}
+              {scheduleLabel && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    {scheduleLabel}
+                  </EuiText>
                 </EuiFlexItem>
               )}
               {showExecutor && executedByDisplayName && (

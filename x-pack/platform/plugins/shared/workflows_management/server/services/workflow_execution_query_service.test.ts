@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
@@ -88,7 +89,44 @@ describe('WorkflowExecutionQueryService', () => {
   });
 
   describe('getWorkflowExecutions', () => {
-    const emptyResponse = { hits: { hits: [], total: { value: 0 } } };
+    const emptyResponse: SearchResponse = {
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: { hits: [], total: { value: 0, relation: 'eq' } },
+    };
+
+    it.each(['getWorkflowExecutions', 'searchExecutionsView'] as const)(
+      '%s combines starter, exact profile UID and mode filters',
+      async (method) => {
+        mockEsClient.search.mockResolvedValue(emptyResponse);
+        await service[method](
+          { executedBy: ['bob'], ranAsProfileUid: 'u_alice', runAsMode: 'owner' },
+          'my-space'
+        );
+        expect(mockWorkflowDataClient.search.mock.calls[0][0].query?.bool?.must).toEqual(
+          expect.arrayContaining([
+            { terms: { executedBy: ['bob'] } },
+            { term: { 'effectiveIdentity.profileUid': 'u_alice' } },
+            { term: { 'effectiveIdentity.mode': 'owner' } },
+          ])
+        );
+      }
+    );
+
+    it('matches direct and inherited accounts by type and ID, not user mode', async () => {
+      mockEsClient.search.mockResolvedValue(emptyResponse);
+      await service.getWorkflowExecutions(
+        { ranAsServiceAccountId: 'kibana/reader', runAsMode: 'service_account' },
+        'my-space'
+      );
+      expect(mockWorkflowDataClient.search.mock.calls[0][0].query?.bool?.must).toEqual(
+        expect.arrayContaining([
+          { term: { 'effectiveIdentity.type': 'service_account' } },
+          { term: { 'effectiveIdentity.id': 'kibana/reader' } },
+        ])
+      );
+    });
 
     it('builds query with workflowId and spaceId filter', async () => {
       mockEsClient.search.mockResolvedValue(emptyResponse as any);

@@ -394,6 +394,8 @@ export type WorkflowExecutionListItemDto = Omit<
 > & {
   tags?: string[];
   managed?: boolean;
+  /** Display name of `executedBy` captured at trigger time from `executedByUser.name`. */
+  executedByName?: string;
 };
 
 export interface WorkflowExecutionListDto {

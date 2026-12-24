@@ -18,6 +18,10 @@ import { createQueryClientWrapper } from '../../../shared/test_utils/query_clien
 import { buildOverviewStepExecutionFromContext } from '../../workflow_execution_detail/ui/workflow_pseudo_step_context';
 
 jest.mock('../../../hooks/use_kibana');
+jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  ...jest.requireActual('@kbn/kibana-react-plugin/public'),
+  useUiSetting: () => true,
+}));
 
 const renderWithIntl = (component: React.ReactElement) => {
   return render(<I18nProvider>{component}</I18nProvider>, { wrapper: createQueryClientWrapper() });
@@ -120,7 +124,7 @@ describe('WorkflowExecutionOverview', () => {
     renderWithIntl(
       <WorkflowExecutionOverview stepExecution={buildOverviewStepExecutionFromContext(execution)} />
     );
-    expect(screen.getByText('Triggered by')).toBeInTheDocument();
+    expect(screen.getByText('Started by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Run as')).toBeInTheDocument();
     expect(screen.getByText('sa-proof')).toBeInTheDocument();
@@ -136,7 +140,7 @@ describe('WorkflowExecutionOverview', () => {
       },
     });
     renderWithIntl(<WorkflowExecutionOverview stepExecution={stepExecution} />);
-    expect(screen.getByText('Triggered by')).toBeInTheDocument();
+    expect(screen.getByText('Started by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Run as')).toBeInTheDocument();
     expect(screen.getByText('sa-proof')).toBeInTheDocument();

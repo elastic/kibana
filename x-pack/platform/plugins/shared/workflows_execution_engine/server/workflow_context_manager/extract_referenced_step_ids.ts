@@ -113,6 +113,11 @@ export interface ParentReference {
 /** Fields of `execution.effectiveIdentity`. */
 export interface EffectiveIdentityReference {
   type: boolean;
+  mode: boolean;
+  username: boolean;
+  realm: boolean;
+  profileUid: boolean;
+  activationId: boolean;
   id: boolean;
   inheritedFrom: { workloadId: boolean };
 }
@@ -205,6 +210,15 @@ const EXECUTION_FIELDS = [
   'executedBy',
   'triggeredBy',
 ] as const;
+const IDENTITY_FIELDS = [
+  'type',
+  'mode',
+  'username',
+  'realm',
+  'profileUid',
+  'activationId',
+  'id',
+] as const;
 const USAGE_FIELDS = ['inputTokens', 'outputTokens', 'cachedTokens', 'totalTokens'] as const;
 const HITL_FIELDS = [
   'externalFormLink',
@@ -245,10 +259,15 @@ const blankParent = (): ParentReference => ({
   depth: false,
 });
 
-const blankIdentity = (): EffectiveIdentityReference => ({
-  type: false,
-  id: false,
-  inheritedFrom: { workloadId: false },
+const identityReference = (referenced: boolean): EffectiveIdentityReference => ({
+  type: referenced,
+  mode: referenced,
+  username: referenced,
+  realm: referenced,
+  profileUid: referenced,
+  activationId: referenced,
+  id: referenced,
+  inheritedFrom: { workloadId: referenced },
 });
 
 const blankUsage = (): UsageReference => ({
@@ -265,7 +284,7 @@ const blankExecution = (): ExecutionReference => ({
   url: false,
   executedBy: false,
   triggeredBy: false,
-  effectiveIdentity: blankIdentity(),
+  effectiveIdentity: identityReference(false),
   usage: blankUsage(),
 });
 
@@ -302,11 +321,7 @@ const UNKNOWN_REFERENCES: ContextReferences = {
   parent: filled<ParentReference>(PARENT_FIELDS),
   execution: {
     ...filled<Pick<ExecutionReference, (typeof EXECUTION_FIELDS)[number]>>(EXECUTION_FIELDS),
-    effectiveIdentity: {
-      type: true,
-      id: true,
-      inheritedFrom: { workloadId: true },
-    },
+    effectiveIdentity: identityReference(true),
     usage: filled<UsageReference>(USAGE_FIELDS),
   },
   context: { hitl: filled<HitlReference>(HITL_FIELDS) },
@@ -521,18 +536,9 @@ function markIdentity(
   nested: string | undefined
 ): void {
   const identity = state.execution.effectiveIdentity;
-  if (field === undefined) {
-    identity.type = true;
-    identity.id = true;
-    identity.inheritedFrom.workloadId = true;
-    return;
-  }
-  if (field === 'type' || field === 'id') {
-    identity[field] = true;
-    return;
-  }
-  if (field === 'inheritedFrom' && (nested === undefined || nested === 'workloadId')) {
-    identity.inheritedFrom.workloadId = true;
+  markFields(identity, field, IDENTITY_FIELDS);
+  if (field === undefined || field === 'inheritedFrom') {
+    markFields(identity.inheritedFrom, nested, ['workloadId']);
   }
 }
 

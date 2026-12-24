@@ -21,6 +21,7 @@ import {
   isIndexNotFoundError,
   isResultWindowTooLargeError,
 } from './es_error_helpers';
+import { getExecutionStarter } from './get_execution_starter';
 
 /** Filter aggregation: at least one non-empty `runName` in the full query, not just this page. */
 export const NAMED_EXECUTION_AGGREGATION = 'namedExecutions';
@@ -58,6 +59,7 @@ export const WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES = [
   'runName',
   'triggeredBy',
   'executedBy',
+  'executedByUser.name',
   'effectiveIdentity',
   'createdBy',
   'concurrencyGroupKey',
@@ -174,6 +176,7 @@ function transformToWorkflowExecutionListModel(
     const source = hit._source;
     const id = hit._id;
     if (id != null && source != null) {
+      const executedBy = getExecutionStarter(source);
       acc.push({
         spaceId: source.spaceId,
         id,
@@ -195,7 +198,10 @@ function transformToWorkflowExecutionListModel(
         tags: source.workflowDefinition?.tags,
         triggeredBy: source.triggeredBy,
         effectiveIdentity: source.effectiveIdentity,
-        executedBy: source.executedBy ?? source.createdBy,
+        executedBy,
+        ...(executedBy && source.executedByUser?.name
+          ? { executedByName: source.executedByUser.name }
+          : {}),
         concurrencyGroupKey: source.concurrencyGroupKey,
         ...pickWorkflowDocumentVersion(source),
       });

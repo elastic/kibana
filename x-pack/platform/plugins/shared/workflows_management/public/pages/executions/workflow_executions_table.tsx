@@ -20,6 +20,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useUiSetting } from '@kbn/kibana-react-plugin/public';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { RerunWorkflowExecutionParams } from './build_replay_inputs_from_execution_context';
 import { useWorkflowExecutionsGridSelection } from './use_workflow_executions_grid_selection';
 import { useWorkflowExecutionsSearch } from './use_workflow_executions_search';
@@ -80,9 +82,17 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     spaceId,
     timeRange,
   }) => {
+    const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
     const [visibleColumns, setVisibleColumns] = useState<string[]>([
       ...DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS,
     ]);
+    const effectiveVisibleColumns = useMemo(
+      () =>
+        showExecutor
+          ? visibleColumns
+          : visibleColumns.filter((columnId) => columnId !== 'executedBy'),
+      [showExecutor, visibleColumns]
+    );
     const [columnWidths, setColumnWidths] = useState<Partial<Record<string, number>>>(() =>
       Object.fromEntries(
         Object.entries(WORKFLOW_EXECUTIONS_TABLE_GRID_SETTINGS.columns)
@@ -303,7 +313,8 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
             <WorkflowExecutionsDataGrid
               ariaLabelledBy="workflowExecutionsTableLabel"
               executions={executions}
-              visibleColumns={visibleColumns}
+              visibleColumns={effectiveVisibleColumns}
+              showExecutor={showExecutor}
               columnWidths={columnWidths}
               sort={sort}
               selectedExecutionId={selectedExecutionId}
@@ -330,6 +341,7 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
                 executions={executions}
                 totalHits={total}
                 groupBy={groupBy}
+                showExecutor={showExecutor}
                 onOpenExecution={handleOpenExecution}
                 onReRunExecution={onReRunExecution}
                 onViewAllExecutionsForWorkflow={onViewAllExecutionsForWorkflow}

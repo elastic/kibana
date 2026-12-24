@@ -16,6 +16,7 @@ import type { WorkflowExecutionDto, WorkflowYaml } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { WorkflowExecutionFlyout } from './workflow_execution_flyout';
 import { useWorkflowExecutionPolling } from '../../../entities/workflows/model/use_workflow_execution_polling';
+import { createStartServicesMock } from '../../../mocks';
 import { getTestProvider } from '../../../shared/mocks/test_providers';
 import {
   createMockStepExecutionDto,
@@ -220,6 +221,41 @@ describe('WorkflowExecutionFlyout details', () => {
       renderFlyout();
 
       expect(screen.getByTestId('workflowExecutionFlyoutResultLink')).toHaveTextContent(/^Failed$/);
+    });
+
+    it.each([
+      { executedBy: 'bob', triggeredBy: 'manual', label: 'bob' },
+      { executedBy: undefined, triggeredBy: 'scheduled', label: 'Schedule' },
+    ])('shows $label as the starter and Alice as owner', ({ executedBy, triggeredBy, label }) => {
+      setExecution({
+        executedBy,
+        triggeredBy,
+        effectiveIdentity: {
+          type: 'user',
+          mode: 'owner',
+          username: 'Alice',
+          realm: 'native',
+          profileUid: 'u_alice',
+        },
+      });
+      const services = createStartServicesMock();
+      services.settings.client.get.mockImplementation((_key, defaultValue) => defaultValue);
+      render(<WorkflowExecutionFlyout executionId="exec-1" onClose={jest.fn()} />, {
+        wrapper: getTestProvider({ services }),
+      });
+      expect(screen.getByTestId('workflowExecutionFlyoutExecutedBy')).toHaveTextContent(label);
+      expect(screen.getByTestId('workflowExecutionFlyoutRunAs')).toHaveTextContent('Alice (Owner)');
+      if (!executedBy) {
+        expect(
+          screen.queryByTestId('workflowExecutionFlyoutExecutedByCopy')
+        ).not.toBeInTheDocument();
+      }
+    });
+
+    it('does not assume an identity for legacy runs', () => {
+      setExecution({ executedBy: 'bob', effectiveIdentity: undefined });
+      renderFlyout();
+      expect(screen.queryByTestId('workflowExecutionFlyoutRunAs')).not.toBeInTheDocument();
     });
 
     it('shows who the run executes as for a service account', () => {
