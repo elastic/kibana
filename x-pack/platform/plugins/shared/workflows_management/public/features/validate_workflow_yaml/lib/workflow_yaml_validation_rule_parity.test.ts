@@ -110,6 +110,7 @@ const SETTINGS_TIMEZONE_YAML = [
   '  timezone: Europe/Rome',
   'triggers:',
   '  - type: manual',
+  '    quota: { max: 2, window: 1d }',
   'steps:',
   '  - name: hello',
   '    type: console',
@@ -254,7 +255,7 @@ const ruleParityCases: RuleParityCase[] = [
     getServerRuleIds: () => getServerRuleIds(KIBANA_FETCHER_YAML),
   },
   {
-    name: 'deprecated settings.timezone',
+    name: 'settings.timezone even when a trigger has a quota',
     expectedRuleId: 'ignoredTimezoneSetting',
     getClientRuleIds: () => {
       const lineCounter = new LineCounter();

@@ -148,6 +148,27 @@ describe('markExecutionFailedTaskRecovery', () => {
     expect(workflowExecutionsDataClient.bulk).toHaveBeenCalled();
     expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { status: ExecutionStatus.PENDING, releases: true },
+    { status: ExecutionStatus.RUNNING, releases: false },
+  ])('frees the quota only if the run never started ($status)', async ({ status, releases }) => {
+    const { workflowExecutionsDataClient, repository, stepExecutionRepository } =
+      createRecoveryTestHarness();
+
+    await markExecutionFailedTaskRecovery(
+      repository,
+      stepExecutionRepository,
+      'exec-1',
+      { message: taskRecoveryMessages.scheduledStale },
+      {},
+      { id: 'exec-1', status, quotaKey: 'scheduled' }
+    );
+
+    const [{ items, refresh }] = workflowExecutionsDataClient.bulk.mock.calls[0];
+    expect(items[0]?.document?.quotaKey).toBe(releases ? null : undefined);
+    expect(refresh).toBe(releases ? 'wait_for' : false);
+  });
 });
 
 describe('shouldFailOnWorkflowRunRetry', () => {
