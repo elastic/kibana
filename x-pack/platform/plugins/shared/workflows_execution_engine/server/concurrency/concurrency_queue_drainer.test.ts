@@ -341,6 +341,28 @@ describe('drainConcurrencyQueueSlots', () => {
         'exec-expired': ExecutionStatus.SKIPPED,
         'exec-valid': ExecutionStatus.PENDING,
       });
+      // One attempt: retrying would only hold the group lock longer before the same skip.
+      expect(
+        promoteQueuedRunTask.mock.calls.filter(
+          ([{ executionId }]) => executionId === 'exec-expired'
+        )
+      ).toHaveLength(1);
+    });
+
+    it('leaves it to its task when that task is already running', async () => {
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
+        if (executionId === 'exec-expired') {
+          throw new TaskAlreadyRunningError(executionId);
+        }
+      });
+
+      await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.QUEUED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
     });
   });
 

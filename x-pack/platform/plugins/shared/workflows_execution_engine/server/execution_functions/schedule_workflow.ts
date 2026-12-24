@@ -15,11 +15,7 @@ import {
   pickTemplateOriginFields,
 } from '@kbn/workflows';
 
-import {
-  getRecoveryWriteRefresh,
-  markExecutionFailedTaskRecovery,
-  taskRecoveryMessages,
-} from '../lib/task_recovery';
+import { markExecutionFailedTaskRecovery, taskRecoveryMessages } from '../lib/task_recovery';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
@@ -139,7 +135,7 @@ export async function checkAndSkipIfExistingScheduledExecution(
         {
           message: taskRecoveryMessages.scheduledStale,
         },
-        getRecoveryWriteRefresh(existingExecution),
+        {},
         existingExecution
       );
       return { skipped: false };

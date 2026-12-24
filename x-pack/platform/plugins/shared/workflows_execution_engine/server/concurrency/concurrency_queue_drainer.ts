@@ -124,11 +124,15 @@ const handleQueuedRunIfOverdue = async (
   }
 
   try {
-    await promoteQueuedRunTaskWithRetry(workflowTaskManager, {
+    // A single attempt: this runs under the group lock, and a task that cannot be run is skipped below.
+    await workflowTaskManager.promoteQueuedRunTask({
       executionId,
       triggeredBy: execution.triggeredBy || 'manual',
     });
   } catch (error) {
+    if (error instanceof TaskAlreadyRunningError) {
+      return true;
+    }
     if (!isRecoverablePromoteRunSoonError(error)) {
       // Its task cannot be run, and promoting it could still start it once the task can.
       await skipQueuedRunPastTtl({

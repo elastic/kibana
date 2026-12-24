@@ -126,7 +126,7 @@ export async function resolveInterruptedWorkflowRunTask({
     {
       message: taskRecoveryMessages.workflowRunInterrupted,
     },
-    getRecoveryWriteRefresh(execution),
+    {},
     execution
   );
 
@@ -221,7 +221,7 @@ export async function resolveInterruptedWorkflowResumeTask({
     {
       message: taskRecoveryMessages.workflowResumeInterrupted,
     },
-    getRecoveryWriteRefresh(execution),
+    {},
     execution
   );
 
@@ -262,6 +262,9 @@ export async function markExecutionFailedTaskRecovery(
 ): Promise<void> {
   const error = { type, message };
   const finishedAt = new Date().toISOString();
+  // Concurrency counts slots through search, so a drain or concurrency check that follows must
+  // already see that a run in a concurrency group has left its slot.
+  const releasesSlot = Boolean(sourceExecution?.concurrencyGroupKey);
 
   await workflowExecutionRepository.updateWorkflowExecution(
     {
@@ -270,7 +273,7 @@ export async function markExecutionFailedTaskRecovery(
       error,
       finishedAt,
     },
-    { refresh: options.refresh ?? false }
+    { refresh: options.refresh ?? (releasesSlot ? 'wait_for' : false) }
   );
 
   await publishFinishedWorkflowExecution(sourceExecution, {
@@ -343,15 +346,6 @@ export async function resolveExhaustedWorkflowRunTask({
     );
   }
 }
-
-/**
- * Concurrency counts slots through search, so the failed status of a run in a concurrency group must
- * be searchable before the drain or concurrency check that follows. Other runs need no wait.
- */
-export const getRecoveryWriteRefresh = ({
-  concurrencyGroupKey,
-}: Pick<EsWorkflowExecution, 'concurrencyGroupKey'>): { refresh?: 'wait_for' } =>
-  concurrencyGroupKey ? { refresh: 'wait_for' } : {};
 
 /** For `workflow:run` retry path after `taskAttempts > 1` with a loaded execution; exported for tests. */
 export function shouldFailOnWorkflowRunRetry(execution: EsWorkflowExecution): boolean {
