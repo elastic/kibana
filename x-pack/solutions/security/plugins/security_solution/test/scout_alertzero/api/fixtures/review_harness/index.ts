@@ -45,6 +45,7 @@ export {
   startScriptedModel,
   type ScriptedModel,
   type ScriptedReview,
+  type StepScript,
   type StructuredAnswerPicker,
 } from './scripted_model';
 export {

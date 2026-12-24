@@ -30,32 +30,9 @@ export const PROPOSE_STEP_ID = 'propose_creation';
 
 export const SCORING_INVESTIGATION_ID = '00000000-0000-4000-8000-000000000000';
 
-/**
- * Agent Builder tool the workflow's `ai.agent` step is instructed to call. Consumed by the
- * Tool Routing evaluator (src/evaluators/tool_routing.ts) via tool-span counting on the
- * execution's trace.
- */
-export const RULE_CREATION_TOOL_ID = 'security.create_detection_rule';
-
-/** Agent Builder tool the detection-rule-edit skill directs the agent to call after drafting. */
-export const RULE_PREVIEW_TOOL_ID = 'security.run_rule_preview';
-
-/** Skill the workflow's `ai.agent` step is instructed to route through. */
-export const RULE_CREATION_SKILL_ID = 'detection-rule-edit';
-
 /** Data steps of the managed workflow the suite reads. */
 export const DRAFT_READY_STEP_ID = 'draft_ready';
 export const PREVIEW_STEP_ID = 'preview_creation';
-
-/** Agent Builder stores the draft's conversation here. Each round records its model calls. */
-export const CONVERSATIONS_INDEX = '.chat-conversations';
-
-/**
- * How the workflow drafts the rule (`drafting_mode` input), from `RULE_DRAFTING_MODE`. `agent`
- * lets an agent call the rule creation tool; `direct` runs the tool's rule graph as a step.
- */
-export const DRAFTING_MODES = ['agent', 'direct'] as const;
-export type DraftingMode = (typeof DRAFTING_MODES)[number];
 
 /** Settings route that pins an inference feature to an endpoint. Not exported from a package. */
 export const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';

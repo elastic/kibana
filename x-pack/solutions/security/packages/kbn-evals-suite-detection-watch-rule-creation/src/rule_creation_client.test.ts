@@ -12,15 +12,14 @@ import { DRAFT_READY_STEP_ID, DRAFT_STEP_ID } from './constants';
 import { ModelMismatchError } from './model_mismatch_error';
 import {
   extractDraftFromSteps,
-  readDraftingMode,
   RuleCreationClient,
   toWorkflowInputs,
 } from './rule_creation_client';
 
-const draftSteps = (structuredOutput: Record<string, unknown>) =>
+const draftSteps = (output: Record<string, unknown>) =>
   [
     { stepId: DRAFT_STEP_ID, output: null },
-    { stepId: DRAFT_STEP_ID, output: { structured_output: structuredOutput } },
+    { stepId: DRAFT_STEP_ID, output },
   ] as unknown as WorkflowStepExecutionDto[];
 
 const emptyRule = {
@@ -38,10 +37,10 @@ const emptyRule = {
 };
 
 describe('extractDraftFromSteps', () => {
-  it('returns the drafted rule when the agent built one', () => {
+  it('returns the drafted rule', () => {
     const rule = { ...emptyRule, name: 'Sudo brute force', query: 'FROM logs-* | LIMIT 1' };
 
-    expect(extractDraftFromSteps(draftSteps({ rule, attachment_id: 'a-1', reason: '' }))).toEqual({
+    expect(extractDraftFromSteps(draftSteps({ rule, reason: '' }))).toEqual({
       rule,
       skipped: false,
       skipReason: undefined,
@@ -53,7 +52,6 @@ describe('extractDraftFromSteps', () => {
       extractDraftFromSteps(
         draftSteps({
           rule: emptyRule,
-          attachment_id: '',
           reason: 'The data source does not exist.',
         })
       )
@@ -61,15 +59,17 @@ describe('extractDraftFromSteps', () => {
   });
 
   it('reports a refusal without a reason as skipped with no reason', () => {
-    expect(
-      extractDraftFromSteps(draftSteps({ rule: emptyRule, attachment_id: '', reason: '' }))
-    ).toEqual({ rule: undefined, skipped: true, skipReason: undefined });
+    expect(extractDraftFromSteps(draftSteps({ rule: emptyRule, reason: '' }))).toEqual({
+      rule: undefined,
+      skipped: true,
+      skipReason: undefined,
+    });
   });
 
   it('keeps a partial draft that has a query, so evaluators can score it', () => {
     const rule = { ...emptyRule, query: 'FROM logs-* | LIMIT 1' };
 
-    expect(extractDraftFromSteps(draftSteps({ rule, attachment_id: '' }))).toEqual({
+    expect(extractDraftFromSteps(draftSteps({ rule }))).toEqual({
       rule,
       skipped: false,
       skipReason: undefined,
@@ -93,30 +93,9 @@ const gap = {
   data_sources: ['logs-endpoint.events.process-*'],
 };
 
-describe('readDraftingMode', () => {
-  it('keeps the workflow default when unset', () => {
-    expect(readDraftingMode('')).toBeUndefined();
-  });
-
-  it('accepts a known mode', () => {
-    expect(readDraftingMode('direct')).toBe('direct');
-  });
-
-  it('rejects an unknown mode', () => {
-    expect(() => readDraftingMode('fast')).toThrow('RULE_DRAFTING_MODE must be one of');
-  });
-});
-
 describe('toWorkflowInputs', () => {
-  it("sends the gap with Hunt's attributes, as the coverage review does, and no mode by default", () => {
-    expect(toWorkflowInputs(gap, 'inv-1', undefined)).toEqual({
-      ...gap,
-      investigation_id: 'inv-1',
-    });
-  });
-
-  it('passes the mode when one is set', () => {
-    expect(toWorkflowInputs(gap, 'inv-1', 'direct')).toMatchObject({ drafting_mode: 'direct' });
+  it("sends the gap with Hunt's attributes, as the coverage review does", () => {
+    expect(toWorkflowInputs(gap, 'inv-1')).toEqual({ ...gap, investigation_id: 'inv-1' });
   });
 });
 
@@ -124,18 +103,20 @@ describe('RuleCreationClient.run', () => {
   const SOL = '.openai-gpt-6-sol-chat_completion';
   const log = new ToolingLog();
 
-  const clientFor = (connectorId: string, calls = 7) => {
+  const clientFor = (connectorId: string) => {
     const steps = [
       {
         stepId: DRAFT_STEP_ID,
         output: {
-          conversation_id: 'conv-1',
-          structured_output: {
-            rule: { ...emptyRule, name: 'Fodhelper', query: 'FROM logs-* | LIMIT 1' },
-            rejection_code: '',
-          },
-          metadata: {
-            usage: { connectorId, inputTokens: 100, outputTokens: 10, cachedTokens: 40 },
+          rule: { ...emptyRule, name: 'Fodhelper', query: 'FROM logs-* | LIMIT 1' },
+          rejection_code: '',
+          usage: {
+            connectorId,
+            inputTokens: 100,
+            outputTokens: 10,
+            cachedTokens: 40,
+            cacheWriteTokens: 20,
+            llmCalls: 4,
           },
         },
       },
@@ -146,21 +127,21 @@ describe('RuleCreationClient.run', () => {
         ? { workflowExecutionId: 'exec-1' }
         : { status: ExecutionStatus.COMPLETED, stepExecutions: steps, traceId: 't-1' }
     ) as unknown as HttpHandler;
-    const search = jest.fn(async () => ({
-      hits: {
-        hits: [{ _source: { conversation_rounds: [{ model_usage: { llm_calls: calls } }] } }],
-      },
-    }));
-    return new RuleCreationClient(fetch, { search } as never, log, SOL, undefined);
+    return new RuleCreationClient(fetch, log, SOL);
   };
 
   it('returns the model, tokens and calls of the draft', async () => {
     const result = await clientFor(SOL).run({ input: gap, pollIntervalMs: 1 });
     expect(result).toMatchObject({
       connectorId: SOL,
-      draftingMode: 'agent',
       draftReady: true,
-      usage: { inputTokens: 100, outputTokens: 10, cachedTokens: 40, modelCalls: 7 },
+      usage: {
+        inputTokens: 100,
+        outputTokens: 10,
+        cachedTokens: 40,
+        cacheWriteTokens: 20,
+        modelCalls: 4,
+      },
     });
   });
 

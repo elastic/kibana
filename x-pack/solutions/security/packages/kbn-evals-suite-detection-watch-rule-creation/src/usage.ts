@@ -13,7 +13,6 @@ export interface DraftUsage {
   inputTokens?: number;
   outputTokens?: number;
   cachedTokens?: number;
-  /** Reported by the direct drafting step only. */
   cacheWriteTokens?: number;
   modelCalls?: number;
 }
@@ -36,11 +35,11 @@ export const stepOutput = (
 ): Record<string, unknown> | undefined =>
   asRecord(steps.find((record) => record.stepId === stepId && record.output != null)?.output);
 
-/** The model and tokens `draft_creation` reports in `metadata.usage`. */
+/** The model, tokens and model calls `draft_creation` reports. */
 export const extractUsage = (
   steps: WorkflowStepExecutionDto[]
 ): { connectorId?: string; usage?: DraftUsage } => {
-  const usage = asRecord(asRecord(stepOutput(steps, DRAFT_STEP_ID)?.metadata)?.usage);
+  const usage = asRecord(stepOutput(steps, DRAFT_STEP_ID)?.usage);
   if (!usage) {
     return {};
   }
@@ -56,23 +55,11 @@ export const extractUsage = (
   };
 };
 
-/** Sums the model calls of every round, as Agent Builder records them on the conversation. */
-export const countRoundCalls = (source: unknown): number | undefined => {
-  const rounds = asRecord(source)?.conversation_rounds;
-  if (!Array.isArray(rounds)) {
-    return undefined;
-  }
-  return rounds.reduce<number>(
-    (sum, round) => sum + (asCount(asRecord(asRecord(round)?.model_usage)?.llm_calls) ?? 0),
-    0
-  );
-};
-
 /** EIS price key of a preconfigured endpoint: `.openai-gpt-6-sol-chat_completion` is `openai-gpt-6-sol`. */
 export const toPriceModel = (inferenceId: string): string =>
   inferenceId.replace(/^\./, '').replace(/-chat_completion$/, '');
 
-/** The draft's cost in USD at EIS list prices. A lower bound when the usage has no cache writes. */
+/** The draft's cost in USD at EIS list prices. */
 export const estimateDraftCost = (
   connectorId: string | undefined,
   usage: DraftUsage | undefined

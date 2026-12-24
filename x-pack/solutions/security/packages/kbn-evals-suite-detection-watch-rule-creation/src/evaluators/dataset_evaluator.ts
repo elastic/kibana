@@ -15,14 +15,11 @@ import type {
   EvalsExecutorClient,
   Evaluator,
 } from '@kbn/evals';
-import type { Client as TraceEsClient } from '@elastic/elasticsearch';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { PRICE_SNAPSHOT_DATE } from '@kbn/eis-model-pricing';
 import type { RuleCreationExample } from '../../datasets/golden';
 import type { RuleCreationClient, RuleCreationResult } from '../rule_creation_client';
-import { createToolRoutingEvaluator } from './tool_routing';
-import { createTrajectoryEvaluators } from './trajectory';
 import { logRunSummary, withScoreCollection, type ScoreSink } from './run_summary';
 import {
   extractMitreTechniques,
@@ -61,19 +58,6 @@ const skipNoRule = (evaluator: RuleEvaluator): RuleEvaluator => ({
     if (!args.output?.rule) return NO_RULE_NA;
     return evaluator.evaluate(args);
   },
-});
-
-const NO_AGENT_NA = {
-  score: null as null,
-  label: 'N/A' as const,
-  explanation: 'The direct drafting mode runs no agent, so it calls no tool to score',
-};
-
-/** Tool and trajectory scores judge the agent's tool calls, which the direct mode does not make. */
-const skipWithoutAgent = (evaluator: RuleEvaluator): RuleEvaluator => ({
-  ...evaluator,
-  evaluate: async (args) =>
-    args.output?.draftingMode === 'direct' ? NO_AGENT_NA : evaluator.evaluate(args),
 });
 
 // ---------------------------------------------------------------------------
@@ -138,7 +122,7 @@ export const createMitreAccuracyEvaluator = (): RuleEvaluator =>
       //
       // Exception: an optional technique that is the *parent* of a required sub-technique (e.g.
       // T1078 when T1078.001 is required) must be kept in the scored set so ordinalMitreF1 can
-      // award the 0.5 parent-credit tier. Stripping it from the precision set (so the agent isn't
+      // award the 0.5 parent-credit tier. Stripping it from the precision set (so the model isn't
       // penalised for tagging only the sub) would leave generated empty, producing NaN precision
       // and an F1 of 0 — the opposite of the intended near-miss credit.
       const expectedParentsOfRequired = new Set(
@@ -243,7 +227,7 @@ export const createQueryExecutabilityEvaluator = (esClient: EsClient): RuleEvalu
         return { score: 1, metadata: { rowCount } };
       } catch (err) {
         // ES throws on unknown fields, index patterns that resolve to nothing, or type errors —
-        // all of which indicate the agent hallucinated something the seeded data can't satisfy.
+        // all of which indicate the model hallucinated something the seeded data can't satisfy.
         const error = err instanceof Error ? err.message : String(err);
         return { score: 0, metadata: { error } };
       }
@@ -260,10 +244,7 @@ const createUsageEvaluator = (name: string, field: keyof DraftUsage): RuleEvalua
   direction: 'minimize',
   evaluate: async ({ output }) => ({
     score: output?.usage?.[field] ?? null,
-    explanation:
-      field === 'modelCalls'
-        ? 'Model calls Agent Builder recorded on the draft_creation conversation'
-        : 'Reported by draft_creation in metadata.usage',
+    explanation: 'Reported by draft_creation in its usage',
     metadata: { model: output?.connectorId },
   }),
 });
@@ -279,9 +260,7 @@ export const createCostEvaluator = (): RuleEvaluator => ({
       explanation:
         cost === undefined
           ? `No EIS list price for ${output?.connectorId ?? 'an unknown model'}, or no usage`
-          : output?.usage?.cacheWriteTokens === undefined
-            ? `Lower bound: draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}, with cache writes priced as uncached input because Agent Builder does not report them`
-            : `draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}`,
+          : `draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}`,
       metadata: { model: output?.connectorId, priceSnapshot: PRICE_SNAPSHOT_DATE },
     };
   },
@@ -435,7 +414,6 @@ export const createEvaluateDataset =
     evaluators,
     executorClient,
     esClient,
-    traceEsClient,
     log,
     judgeProvenance,
   }: {
@@ -443,7 +421,6 @@ export const createEvaluateDataset =
     evaluators: DefaultEvaluators;
     executorClient: EvalsExecutorClient;
     esClient: EsClient;
-    traceEsClient: TraceEsClient;
     log: ToolingLog;
     judgeProvenance?: { judgeConnectorId: string; judgeConnectorName?: string };
   }) =>
@@ -467,10 +444,6 @@ export const createEvaluateDataset =
         createLookbackGapEvaluator(),
         createQueryExecutabilityEvaluator(esClient),
         createIgnoresBenignEvaluator(esClient),
-        ...[
-          createToolRoutingEvaluator({ traceEsClient, log }),
-          ...createTrajectoryEvaluators({ traceEsClient, log }),
-        ].map(skipWithoutAgent),
         createGapAddressedEvaluator(evaluators, judgeProvenance),
       ]),
       ...createUsageEvaluators(),

@@ -43,8 +43,8 @@ export const evaluate = base.extend<
     { scope: 'worker', auto: true },
   ],
   ruleCreationClient: [
-    async ({ fetch, esClient, log, draftModel }, use) => {
-      const client = new RuleCreationClient(fetch, esClient, log, draftModel.inferenceId);
+    async ({ fetch, log, draftModel }, use) => {
+      const client = new RuleCreationClient(fetch, log, draftModel.inferenceId);
       await use(client);
       await client.cancelPending();
     },

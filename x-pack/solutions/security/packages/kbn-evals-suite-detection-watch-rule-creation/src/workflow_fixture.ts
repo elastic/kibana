@@ -26,7 +26,7 @@ import {
   SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
 } from './constants';
 
-// The model connector (used by the workflow's ai.agent step) is not checked here — if it is
+// The model connector (used by the workflow's draft step) is not checked here — if it is
 // misconfigured the workflow execution will fail loudly on its own. Only the judge connector
 // can fail silently: a missing judge causes LLM evaluators to return N/A with no obvious error.
 export const ensureJudgeConnectorAccessible = async ({

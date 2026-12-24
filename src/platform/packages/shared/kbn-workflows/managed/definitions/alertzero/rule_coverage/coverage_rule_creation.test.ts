@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JSONSchema7 } from 'json-schema';
 import { parse } from 'yaml';
 import {
   ALERTZERO_ACTION_CREATE_RULE_WORKFLOW,
@@ -16,7 +15,6 @@ import {
   ALERTZERO_RULE_CREATION_WORKFLOW,
 } from '..';
 import { createWorkflowLiquidEngine } from '../../../../common/utils';
-import { convertJsonSchemaToZod } from '../../../../spec/lib/build_fields_zod_validator';
 
 interface YamlStep {
   name: string;
@@ -51,8 +49,8 @@ const evaluate = (expression: string, context: Record<string, unknown>): unknown
   return createWorkflowLiquidEngine().evalValueSync(trimmed.slice(3, -2).trim(), context);
 };
 
-const draftContext = (structured: Record<string, unknown>) => ({
-  steps: { draft_creation: { output: { structured_output: structured } } },
+const draftContext = (draft: Record<string, unknown>) => ({
+  steps: { draft_creation: { output: draft } },
 });
 
 describe('Detection Rule Creation worker', () => {
@@ -77,7 +75,7 @@ describe('Detection Rule Creation worker', () => {
       expect(proposal?.with?.['workflow-id']).toBe(ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID);
       const inputs = inputsOf(proposal);
       expect(inputs.actionWorkflowId).toBe(ALERTZERO_ACTION_CREATE_RULE_WORKFLOW_ID);
-      expect(inputs.actionInput).toBe('${{ steps.draft_creation.output.structured_output.rule }}');
+      expect(inputs.actionInput).toBe('${{ steps.draft_creation.output.rule }}');
       expect(inputs.autoApprove).toBe(false);
       // A failed or timed-out gate must not read as a decision.
       expect(proposal).not.toHaveProperty('on-failure');
@@ -136,11 +134,10 @@ describe('Detection Rule Creation worker', () => {
       expect(comment).not.toContain('disabled');
     });
 
-    // A draft is reviewable only with a query, a name, a description, an interval and an
-    // attachment.
+    // A draft is reviewable only with a query, a name, a description and an interval.
     // The create action requires a name and a description, so proposing a draft without
     // them would ask the analyst to approve a rule that can never be created.
-    it('previews and attaches only a complete draft with an attachment', () => {
+    it('previews and attaches only a complete draft', () => {
       const ready = flagOf('draft_ready', 'ok');
       const complete = {
         query: 'FROM x',
@@ -148,8 +145,7 @@ describe('Detection Rule Creation worker', () => {
         description: 'Covers T1055',
         interval: '5m',
       };
-      const attached = (rule: Partial<typeof complete>) =>
-        draftContext({ attachment_id: 'a1', rule });
+      const attached = (rule: Partial<typeof complete>) => draftContext({ rule });
       const without = (field: keyof typeof complete) =>
         Object.fromEntries(Object.entries(complete).filter(([key]) => key !== field));
 
@@ -171,8 +167,7 @@ describe('Detection Rule Creation worker', () => {
       expect(evaluate(ready, attached({ ...complete, interval: 'unknown' }))).toBe(false);
       expect(evaluate(ready, attached({ ...complete, interval: 'Unknown' }))).toBe(false);
 
-      expect(evaluate(ready, draftContext({ attachment_id: '', rule: complete }))).toBe(false);
-      expect(evaluate(ready, draftContext({ rule: complete }))).toBe(false);
+      expect(evaluate(ready, draftContext({}))).toBe(false);
 
       for (const name of ['preview_creation', 'attach_draft', 'proposal_ready']) {
         expect(JSON.stringify(stepByName(name))).toContain('steps.draft_ready.output.ok == true');
@@ -213,9 +208,9 @@ describe('Detection Rule Creation worker', () => {
       expect(String(stepByName('proposal_ready')?.with?.ok)).not.toContain('(');
     });
 
-    // NO_DATA comes back the same on every run. INVALID_OUTPUT, a tool error (no code)
-    // or a missing code may not. The gap text is built by the workflow, so INCOHERENT and
-    // NOT_SECURITY_RELEVANT are not expected; if the tool ever returns them, the gap is
+    // NO_DATA comes back the same on every run. INVALID_OUTPUT, an error (no code) or a
+    // missing code may not. The gap text is built by the workflow, so INCOHERENT and
+    // NOT_SECURITY_RELEVANT are not expected; if the step ever returns them, the gap is
     // retried.
     it.each([
       ['NO_DATA', true],
@@ -230,29 +225,22 @@ describe('Detection Rule Creation worker', () => {
       );
     });
 
-    it('asks the agent to copy the tool rejection code into a required field', () => {
-      const draft = stepByName('draft_agent');
-      const schema = draft?.with?.schema as JSONSchema7;
-      expect(schema.required).toContain('rejection_code');
-      expect((schema.properties?.rejection_code as JSONSchema7).enum).toEqual([
-        '',
-        'NO_DATA',
-        'INCOHERENT',
-        'NOT_SECURITY_RELEVANT',
-        'INVALID_OUTPUT',
-      ]);
-      expect(draft?.with?.message).toContain('copy its rejectionCode exactly');
+    it('drafts with the rule creation step on the frontier model, without an agent', () => {
+      const draft = stepByName('draft_creation');
+      expect(draft?.type).toBe('security.draftDetectionRule');
+      expect(draft?.with).toMatchObject({
+        feature_id: 'alertzero_frontier',
+        plugin_id: 'alertzero_rule_creation',
+        aggregate_by: 'alertzero_parent',
+        combine_metadata: true,
+      });
+      expect(worker.steps.map(({ type }) => type)).not.toContain('ai.agent');
     });
 
-    // The no-draft answer the prompt asks for has to satisfy the output schema, or
-    // the agent step fails validation instead of handing draft_ready a draft to
-    // reject. Empty strings in every field would not: several are enums, a number
-    // or lists.
-    it('asks for a no-draft answer the schema accepts and draft_ready rejects', () => {
-      const schema = convertJsonSchemaToZod(stepByName('draft_agent')?.with?.schema as JSONSchema7);
+    // The step returns an empty rule when it drafted nothing, and draft_ready has to reject it.
+    it('rejects the empty rule the step returns when it drafted nothing', () => {
       const noDraft = {
-        attachment_id: '',
-        reason: 'The data source does not exist.',
+        reason: 'No relevant data found.',
         rejection_code: 'NO_DATA',
         rule: {
           name: '',
@@ -270,14 +258,8 @@ describe('Detection Rule Creation worker', () => {
         },
       };
 
-      expect(schema.safeParse(noDraft).success).toBe(true);
       expect(evaluate(flagOf('draft_ready', 'ok'), draftContext(noDraft))).toBe(false);
-
-      const allEmpty = {
-        ...noDraft,
-        rule: { ...noDraft.rule, language: '', type: '', severity: '', risk_score: '' },
-      };
-      expect(schema.safeParse(allEmpty).success).toBe(false);
+      expect(evaluate(flagOf('draft_ready', 'final'), draftContext(noDraft))).toBe(true);
     });
 
     // The preview runs as the worker's service account, which reads only the default
@@ -290,7 +272,7 @@ describe('Detection Rule Creation worker', () => {
         createWorkflowLiquidEngine().parseAndRenderSync(comment, {
           inputs: { preview_invocation_count: 3 },
           steps: {
-            draft_creation: { output: { structured_output: { rule: {} } } },
+            draft_creation: { output: { rule: {} } },
             preview_creation: { output: preview },
           },
         });
@@ -324,7 +306,7 @@ describe('Detection Rule Creation worker', () => {
       const render = (posted: Record<string, unknown>) =>
         createWorkflowLiquidEngine().parseAndRenderSync(comment, {
           steps: {
-            draft_creation: { output: { structured_output: { rule: {} } } },
+            draft_creation: { output: { rule: {} } },
             preview_creation: { output: { succeeded: false, error_text: 'boom; ' } },
             post_backtest_error: posted,
           },
@@ -353,7 +335,7 @@ describe('Detection Rule Creation worker', () => {
 
       const message = createWorkflowLiquidEngine().parseAndRenderSync(String(post?.with?.message), {
         steps: {
-          draft_creation: { output: { structured_output: { rule: {} } } },
+          draft_creation: { output: { rule: {} } },
           preview_creation: { output: { error_text: 'a; ~~~ b; ' } },
         },
       });
@@ -409,60 +391,9 @@ describe('Detection Rule Creation worker', () => {
     });
   });
 
-  describe('drafting modes', () => {
-    const runs = (mode: string | undefined) => (name: string) =>
-      Boolean(
-        evaluate(String(stepByName(name)?.if), {
-          inputs: mode === undefined ? {} : { drafting_mode: mode },
-        })
-      );
-
-    it.each([
-      ['the agent by default', undefined, true],
-      ['the agent', 'agent', true],
-      ['the direct step', 'direct', false],
-    ])('runs %s', (_name, mode, agent) => {
-      expect(runs(mode)('draft_agent')).toBe(agent);
-      expect(runs(mode)('draft_direct')).toBe(!agent);
-    });
-
-    it('hands the steps below the draft of whichever mode ran, in the agent shape', () => {
-      const copy = stepByName('draft_creation')?.with as {
-        structured_output: string;
-        metadata: { usage: string };
-      };
-      const rule = { name: 'n', query: 'FROM x' };
-      const direct = {
-        steps: { draft_direct: { output: { rule, rejection_code: '', usage: { llmCalls: 3 } } } },
-      };
-      const agent = {
-        steps: {
-          draft_agent: {
-            output: { structured_output: { rule }, metadata: { usage: { inputTokens: 9 } } },
-          },
-        },
-      };
-
-      expect(evaluate(copy.structured_output, direct)).toMatchObject({ rule });
-      expect(evaluate(copy.metadata.usage, direct)).toEqual({ llmCalls: 3 });
-      expect(evaluate(copy.structured_output, agent)).toEqual({ rule });
-      expect(evaluate(copy.metadata.usage, agent)).toEqual({ inputTokens: 9 });
-    });
-
-    it('needs no attachment from the direct step', () => {
-      const ready = flagOf('draft_ready', 'ok');
-      const rule = { query: 'FROM x', name: 'n', description: 'd', interval: '5m' };
-
-      expect(
-        evaluate(ready, { ...draftContext({ rule }), inputs: { drafting_mode: 'direct' } })
-      ).toBe(true);
-      expect(
-        evaluate(ready, { ...draftContext({ rule }), inputs: { drafting_mode: 'agent' } })
-      ).toBe(false);
-    });
-
-    it("passes Hunt's data to the direct step as a hint, and nothing without it", () => {
-      const context = String(stepByName('draft_direct')?.with?.context);
+  describe('drafting', () => {
+    it("passes Hunt's data to the draft as a hint, and nothing without it", () => {
+      const context = String(stepByName('draft_creation')?.with?.context);
       const render = (inputs: Record<string, unknown>) =>
         createWorkflowLiquidEngine().parseAndRenderSync(context, { inputs });
 
@@ -501,7 +432,7 @@ describe('Detection Rule Creation worker', () => {
       expect(attach?.with?.type).toBe('security.rule');
       expect(attach?.with?.render_inline).toBe(true);
       expect(JSON.stringify(attach?.with?.data)).toContain(
-        'steps.draft_creation.output.structured_output.rule | json'
+        'steps.draft_creation.output.rule | json'
       );
       expect(attach?.['on-failure']?.continue).toBe(true);
     });
@@ -559,8 +490,8 @@ describe('Detection Rule Creation worker', () => {
       ).toBe(expected);
     });
 
-    // The model's reason lives in the structured output, not only in its conversation,
-    // so a gap that keeps coming back can be explained from the run alone.
+    // The step's reason is in its output, so a gap that keeps coming back can be explained
+    // from the run alone.
     it.each([
       [
         'the model reason for a draft it could not build',
@@ -574,7 +505,7 @@ describe('Detection Rule Creation worker', () => {
         { ok: false },
         { reason: '' },
         null,
-        'The draft is incomplete: it needs a query, a name, a description, an interval and an attachment.',
+        'The draft is incomplete: it needs a query, a name, a description and an interval.',
       ],
       [
         'the attachment error for a draft that could not be copied',
@@ -590,11 +521,11 @@ describe('Detection Rule Creation worker', () => {
         { attach_draft: { output: { attachment_id: 'rule-draft-run-1' } } },
         '',
       ],
-    ])('reports %s as skip_reason', (_scenario, ready, structured, writers, expected) => {
+    ])('reports %s as skip_reason', (_scenario, ready, draft, writers, expected) => {
       const rendered = createWorkflowLiquidEngine().parseAndRenderSync(emit.skip_reason, {
         steps: {
           draft_ready: { output: ready },
-          draft_creation: { output: { structured_output: structured } },
+          draft_creation: { output: draft },
           ...writers,
         },
       });

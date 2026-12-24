@@ -6,7 +6,6 @@
  */
 
 import type { HttpHandler } from '@kbn/core/public';
-import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { z, lazySchema } from '@kbn/zod';
 import {
@@ -17,11 +16,8 @@ import {
 } from '@kbn/workflows';
 import type { RuleCreationExample } from '../datasets/golden';
 import {
-  CONVERSATIONS_INDEX,
   DRAFT_READY_STEP_ID,
   DRAFT_STEP_ID,
-  DRAFTING_MODES,
-  type DraftingMode,
   PREVIEW_STEP_ID,
   RULE_CREATION_WORKFLOW_ID,
   SCORING_INVESTIGATION_ID,
@@ -29,14 +25,7 @@ import {
 } from './constants';
 import { ModelMismatchError } from './model_mismatch_error';
 import { draftRuleSchema, type DraftRule } from './types';
-import {
-  asRecord,
-  asString,
-  countRoundCalls,
-  extractUsage,
-  stepOutput,
-  type DraftUsage,
-} from './usage';
+import { asString, extractUsage, stepOutput, type DraftUsage } from './usage';
 
 export type RuleCreationInput = RuleCreationExample['input'];
 
@@ -48,21 +37,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shouldStopPolling = (status: ExecutionStatus) =>
   TerminalExecutionStatuses.includes(status) || status === ExecutionStatus.WAITING_FOR_INPUT;
 
-// The ai.agent step's persisted output is
-// `{ message, structured_output: { rule, attachment_id, attachment_version }, metadata }` —
-// the rule is NESTED under structured_output.rule (see the managed yaml templates:
-// `steps.draft_creation.output.structured_output.rule.query`). Parsing structured_output
-// as the rule itself strips the wrapper and yields an empty object — every evaluator
-// then sees a rule with no fields (the false-zero failure this fixed).
 const stepOutputSchema = lazySchema(() =>
   z
     .object({
-      structured_output: z
-        .object({
-          rule: draftRuleSchema,
-          reason: z.string(),
-        })
-        .partial(),
+      rule: draftRuleSchema,
+      reason: z.string(),
     })
     .partial()
 );
@@ -76,7 +55,7 @@ export const extractDraftFromSteps = (
   const resultRecord = draftSteps.find((s) => s.output != null);
   const parsed = stepOutputSchema.safeParse(resultRecord?.output);
   if (!parsed.success) return { rule: undefined, skipped: false, skipReason: undefined };
-  const { rule, reason } = parsed.data.structured_output ?? {};
+  const { rule, reason } = parsed.data;
   if (rule && rule.name === '' && rule.query === '') {
     return { rule: undefined, skipped: true, skipReason: reason || undefined };
   }
@@ -87,17 +66,16 @@ export interface RuleCreationResult {
   rule: DraftRule | undefined;
   /** The workflow's own test for a draft an analyst could review (`draft_ready.ok`). */
   draftReady?: boolean;
-  /** The tool's rejection code, such as `NO_DATA`, when it built no rule. */
+  /** The rejection code, such as `NO_DATA`, when no rule was drafted. */
   rejectionCode?: string;
   /** True when the backtest found no readable index that matches the draft. */
   noMatchingIndices?: boolean;
   /** Inference endpoint `draft_creation` ran on. */
   connectorId?: string;
-  draftingMode?: DraftingMode;
   usage?: DraftUsage;
-  /** True when the v3 quality gate refused to draft (distinct from a failed draft). */
+  /** True when the step drafted no rule and said why (distinct from a failed draft). */
   skipped: boolean;
-  /** Which gate the agent reported tripping, when it skipped. */
+  /** Why the step drafted no rule, when it skipped. */
   skipReason: string | undefined;
   pendingApproval: boolean;
   traceId: string | undefined;
@@ -105,44 +83,22 @@ export interface RuleCreationResult {
   stepExecutions: WorkflowStepExecutionDto[];
 }
 
-/** The drafting mode to request, from `RULE_DRAFTING_MODE`. Unset keeps the workflow default. */
-export const readDraftingMode = (
-  value = process.env.RULE_DRAFTING_MODE
-): DraftingMode | undefined => {
-  if (!value) {
-    return undefined;
-  }
-  const mode = DRAFTING_MODES.find((m) => m === value);
-  if (!mode) {
-    throw new Error(`RULE_DRAFTING_MODE must be one of ${DRAFTING_MODES.join(', ')}, got ${value}`);
-  }
-  return mode;
-};
-
 export const toWorkflowInputs = (
   input: RuleCreationInput,
-  investigationId: string,
-  mode: DraftingMode | undefined
+  investigationId: string
 ): Record<string, unknown> => ({
   ...input,
   investigation_id: investigationId,
-  ...(mode && { drafting_mode: mode }),
 });
-
-interface ConversationSearchClient {
-  search: OmitThisParameter<EsClient['search']>;
-}
 
 export class RuleCreationClient {
   private readonly pendingExecutionIds: string[] = [];
 
   constructor(
     private readonly fetch: HttpHandler,
-    private readonly esClient: ConversationSearchClient,
     private readonly log: ToolingLog,
     /** Inference endpoint the draft must run on. A run on any other model is an error. */
-    private readonly expectedConnectorId: string,
-    private readonly draftingMode: DraftingMode | undefined = readDraftingMode()
+    private readonly expectedConnectorId: string
   ) {}
 
   private async pollExecution({
@@ -198,7 +154,7 @@ export class RuleCreationClient {
         version: WORKFLOWS_API_VERSION,
         headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
         body: JSON.stringify({
-          inputs: toWorkflowInputs(input, investigationId, this.draftingMode),
+          inputs: toWorkflowInputs(input, investigationId),
         }),
       }
     );
@@ -232,7 +188,7 @@ export class RuleCreationClient {
       this.log.info(
         `Workflow ${workflowExecutionId}: draft_creation declined the gap (${
           skipReason ?? 'no reason given'
-        }) — the v3 quality gate held`
+        })`
       );
     } else if (!rule) {
       this.log.warning(
@@ -246,13 +202,10 @@ export class RuleCreationClient {
       skipped,
       skipReason,
       draftReady: stepOutput(steps, DRAFT_READY_STEP_ID)?.ok === true,
-      rejectionCode: asString(asRecord(draft?.structured_output)?.rejection_code),
+      rejectionCode: asString(draft?.rejection_code),
       noMatchingIndices: stepOutput(steps, PREVIEW_STEP_ID)?.no_matching_indices === true,
       connectorId,
-      ...(usage && {
-        usage: { ...usage, modelCalls: usage.modelCalls ?? (await this.countModelCalls(draft)) },
-      }),
-      draftingMode: this.draftingMode ?? 'agent',
+      usage,
       pendingApproval: execution.status === ExecutionStatus.WAITING_FOR_INPUT,
       traceId: execution.traceId,
       workflowExecutionId,
@@ -276,35 +229,6 @@ export class RuleCreationClient {
           connectorId ?? 'an unknown connector'
         }, not on ${this.expectedConnectorId}`
       );
-    }
-  }
-
-  /**
-   * The calls Agent Builder recorded on the draft's conversation. The conversation API answers
-   * only its owner, and the run's owner is not the eval user, so the count is read from the index.
-   */
-  private async countModelCalls(
-    draft: Record<string, unknown> | undefined
-  ): Promise<number | undefined> {
-    const conversationId = asString(draft?.conversation_id);
-    if (!conversationId) {
-      return undefined;
-    }
-    try {
-      const { hits } = await this.esClient.search({
-        index: CONVERSATIONS_INDEX,
-        size: 1,
-        query: { ids: { values: [conversationId] } },
-        _source: ['conversation_rounds.model_usage.llm_calls'],
-      });
-      return countRoundCalls(hits.hits[0]?._source);
-    } catch (err) {
-      this.log.warning(
-        `Could not read the model calls of ${conversationId}: ${
-          err instanceof Error ? err.message : String(err)
-        }`
-      );
-      return undefined;
     }
   }
 

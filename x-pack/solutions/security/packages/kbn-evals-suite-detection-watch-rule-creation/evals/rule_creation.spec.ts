@@ -8,9 +8,6 @@
 import type { EvalConnector } from '@kbn/evals';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { Client as EsClient } from '@elastic/elasticsearch';
-import type { RuleCreationClient } from '../src/rule_creation_client';
-import { assertToolSpansReachable } from '../src/evaluators/tool_routing';
 import { evaluate, tags } from '../src/evaluate';
 import { createEvaluateDataset, createNoDraftEvaluator } from '../src/evaluators/dataset_evaluator';
 import { createCanaryEvaluator } from '../src/evaluators/canary_evaluator';
@@ -27,51 +24,13 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       fetch,
       connector,
       log,
-      ruleCreationClient,
-      traceEsClient,
     }: {
       fetch: HttpHandler;
       connector: EvalConnector;
       log: ToolingLog;
-      ruleCreationClient: RuleCreationClient;
-      traceEsClient: EsClient;
     }) => {
       await ensureJudgeConnectorAccessible({ fetch, connector, log });
       await assertWorkflowInstalled({ fetch, log });
-
-      // Trace reachability assertion. A run whose executions carry no traceId — or whose
-      // agent tool spans never reach the tracing cluster — silently degrades every
-      // trace-based evaluator (Tool Routing, Trajectory: *) to N/A, and N/A is not a failure, so the suite
-      // would still report a pass. Probe once here and fail setup loudly instead.
-      //
-      // The probe input must be WINNABLE: a declined probe calls no rule tool, so it proves
-      // nothing about tracing.
-      const probe = await ruleCreationClient.run({
-        input: {
-          technique: 'T1078.001',
-          gap_description:
-            'No rule covering repeated failed sudo authentication from a single Linux host.',
-          evidence:
-            'Hunt found 40+ sudo auth failures for one account on linux-web-01 within 10 minutes.',
-          confidence: 0.9,
-        },
-      });
-      if (!probe.traceId) {
-        throw new Error(
-          'Workflow execution carried no traceId — trace-based evaluators (Tool Routing, Trajectory: *) would ' +
-            'silently score N/A and the suite would report a false pass. This stack is not ' +
-            'persisting OTEL trace ids (see #284701); fix the stack, not the suite.'
-        );
-      }
-      if (!probe.rule && !probe.skipped) {
-        throw new Error(
-          'TraceId probe produced neither a rule nor an explicit skip on a winnable gap. The ' +
-            'draft agent step is failing, so no tool spans exist to trace and every trace-based ' +
-            'evaluator would score N/A on a broken run.'
-        );
-      }
-      await assertToolSpansReachable({ traceEsClient, probe, log });
-      log.info(`trace reachability verified (${probe.traceId}) — trace-based evaluators armed`);
     }
   );
 
@@ -82,7 +41,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       evaluators,
       ruleCreationClient,
       esClient,
-      traceEsClient,
       log,
       evaluationConnector,
     }) => {
@@ -91,7 +49,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         evaluators,
         executorClient,
         esClient,
-        traceEsClient,
         log,
         // Judge provenance: stamped into every Gap Addressed score document so a
         // self-judging model (judge connector == subject connector) is visible
@@ -120,7 +77,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       evaluators,
       ruleCreationClient,
       esClient,
-      traceEsClient,
       log,
       evaluationConnector,
     }) => {
@@ -129,7 +85,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         evaluators,
         executorClient,
         esClient,
-        traceEsClient,
         log,
         // Judge provenance: stamped into every Gap Addressed score document so a
         // self-judging model (judge connector == subject connector) is visible
@@ -159,7 +114,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       evaluators,
       ruleCreationClient,
       esClient,
-      traceEsClient,
       log,
       evaluationConnector,
     }) => {
@@ -168,7 +122,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         evaluators,
         executorClient,
         esClient,
-        traceEsClient,
         log,
         judgeProvenance: {
           judgeConnectorId: evaluationConnector.id,
@@ -190,13 +143,12 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
 
   evaluate(
     'ends with no draft when the stack has no data for the product',
-    async ({ executorClient, evaluators, ruleCreationClient, esClient, traceEsClient, log }) => {
+    async ({ executorClient, evaluators, ruleCreationClient, esClient, log }) => {
       const evaluateDataset = createEvaluateDataset({
         ruleCreationClient,
         evaluators,
         executorClient,
         esClient,
-        traceEsClient,
         log,
       });
 
@@ -220,7 +172,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       evaluators,
       ruleCreationClient,
       esClient,
-      traceEsClient,
       log,
       evaluationConnector,
     }) => {
@@ -229,7 +180,6 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         evaluators,
         executorClient,
         esClient,
-        traceEsClient,
         log,
         // Judge provenance: stamped into every Gap Addressed score document so a
         // self-judging model (judge connector == subject connector) is visible

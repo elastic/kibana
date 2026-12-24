@@ -25,7 +25,7 @@ AI generates valid ES|QL detection rules for coverage gaps, with a low enough fa
 
 ## Baseline: 2026-12-23
 
-The drafting cost baseline for [security-team#21340](https://github.com/elastic/security-team/issues/21340). Drafting ran on GPT-6 Sol (`.openai-gpt-6-sol-chat_completion`, QA EIS). The judge was Claude Opus 4.7, with 3 repetitions. It ran on a local stateful stack at commit `364a15643bfa` plus this suite's changes, and the default `agent` drafting mode (no `RULE_DRAFTING_MODE`). Every draft ran on Sol; the model check passed on all of them.
+The drafting cost baseline for [security-team#21340](https://github.com/elastic/security-team/issues/21340). Drafting ran on GPT-6 Sol (`.openai-gpt-6-sol-chat_completion`, QA EIS). The judge was Claude Opus 4.7, with 3 repetitions. It ran on a local stateful stack at commit `364a15643bfa` plus this suite's changes, when an agent still drafted the rule (see Direct drafting below). Every draft ran on Sol; the model check passed on all of them.
 
 ```bash
 node scripts/evals run --suite detection-watch-rule-creation --model eis-openai-gpt-6-sol --judge eis-anthropic-claude-4-7-opus --repetitions 3
@@ -100,12 +100,14 @@ Checked on one draft by matching its 11 token usage records:
 
 Trace spans cannot price a draft in this suite. The model calls are not in the workflow execution's trace, and on this stack each call is stored twice (`traces-agent_builder.otel-*` and `traces-generic.otel-*`).
 
-## Direct drafting mode: 2026-12-23
+## Direct drafting: 2026-12-23
 
-`drafting_mode: direct` runs the rule creation graph as the `security.draftDetectionRule` step, without the agent, gives ES|QL generation Hunt's data sources and query as a hint, and writes the rule metadata in one call. Same stack, model, judge and 3 repetitions as the baseline; the agent mode ran again right after it on the same code.
+The workflow now drafts with the `security.draftDetectionRule` step. It runs the rule creation graph without the agent, gives ES|QL generation Hunt's data sources and query as a hint, and writes the rule metadata in one call. The agent step is gone. The tables below compare the two on the same code, before the agent was removed, with the same stack, model, judge and 3 repetitions as the baseline.
+
+The suite no longer scores Tool Routing or Trajectory, since no agent calls a tool.
 
 ```bash
-RULE_DRAFTING_MODE=direct node scripts/evals run --suite detection-watch-rule-creation --model eis-openai-gpt-6-sol --judge eis-anthropic-claude-4-7-opus --repetitions 3
+node scripts/evals run --suite detection-watch-rule-creation --model eis-openai-gpt-6-sol --judge eis-anthropic-claude-4-7-opus --repetitions 3
 ```
 
 ### Quality
@@ -119,7 +121,7 @@ RULE_DRAFTING_MODE=direct node scripts/evals run --suite detection-watch-rule-cr
 | hunt gaps | direct | 9/9 | 1.00 | 1.00 | 0.86 | 1.00 |
 | hunt gaps | agent | 9/9 | 1.00 | 1.00 | 0.86 | 1.00 |
 
-In both modes the no data gaps ended with no draft (9/9) and the canary tripped (3/3). Syntax, Field Coverage, Rule Type and Language, Severity, Risk Score, Interval and Lookback Gap scored 1.00 on every drafted rule in both modes. Tool Routing and Trajectory are N/A in the direct mode, which calls no tool.
+In both modes the no data gaps ended with no draft (9/9) and the canary tripped (3/3). Syntax, Field Coverage, Rule Type and Language, Severity, Risk Score, Interval and Lookback Gap scored 1.00 on every drafted rule in both modes.
 
 ### Cost per draft
 

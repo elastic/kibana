@@ -12,13 +12,14 @@ import {
   apiTest,
   COVERAGE_TEST_TIMEOUT_MS,
   getPlaywrightTagsFor,
+  invalidDraftScript,
+  noDataDraftScript,
   readCreationOutcome,
   readGapStatus,
   readReviewProposals,
-  rejectedDraftAnswer,
   runScriptedCoverageCase,
   startReviewHarness,
-  uncopyableDraftAnswer,
+  uncopyableDraftScript,
 } from '../fixtures';
 
 // Each test has its own space: the worker reviews every pending gap of its space.
@@ -108,7 +109,6 @@ apiTest.describe(
       'a gap with no data to detect it creates no rule and is not retried',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        const reason = 'No index holds the events this gap needs.';
         await runScriptedCoverageCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
@@ -116,11 +116,14 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             scenario: { autonomy: 'assisted', decisions: [] },
-            answerDraft: (rule) => rejectedDraftAnswer({ rule, rejectionCode: 'NO_DATA', reason }),
+            scriptDraft: noDataDraftScript,
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review)).toStrictEqual({ skipReason: reason, error: '' });
+            expect(readCreationOutcome(review)).toStrictEqual({
+              skipReason: expect.stringContaining('No relevant data found'),
+              error: '',
+            });
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );
@@ -128,10 +131,9 @@ apiTest.describe(
     );
 
     apiTest(
-      'an incomplete draft creates no rule and leaves the gap for the next sweep',
+      'a draft that fails validation creates no rule and leaves the gap for the next sweep',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        const reason = 'The gap description contradicts its evidence.';
         await runScriptedCoverageCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
@@ -139,12 +141,14 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             scenario: { autonomy: 'assisted', decisions: [] },
-            answerDraft: (rule) =>
-              rejectedDraftAnswer({ rule, rejectionCode: 'INCOHERENT', reason }),
+            scriptDraft: invalidDraftScript,
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review)).toStrictEqual({ skipReason: reason, error: '' });
+            expect(readCreationOutcome(review)).toStrictEqual({
+              skipReason: expect.stringContaining('failed validation'),
+              error: '',
+            });
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
           }
         );
@@ -162,7 +166,7 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             scenario: { autonomy: 'assisted', decisions: [] },
-            answerDraft: uncopyableDraftAnswer,
+            scriptDraft: uncopyableDraftScript,
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);

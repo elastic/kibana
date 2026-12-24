@@ -7,7 +7,7 @@
 
 import type { WorkflowStepExecutionDto } from '@kbn/workflows';
 import { DRAFT_STEP_ID } from './constants';
-import { countRoundCalls, estimateDraftCost, extractUsage, toPriceModel } from './usage';
+import { estimateDraftCost, extractUsage, toPriceModel } from './usage';
 
 const SOL = '.openai-gpt-6-sol-chat_completion';
 
@@ -18,58 +18,39 @@ const draftWith = (output: unknown) =>
   ] as unknown as WorkflowStepExecutionDto[];
 
 describe('extractUsage', () => {
-  it('reads the model and tokens from metadata.usage', () => {
+  it('reads the model, tokens and calls the draft step reports', () => {
     expect(
       extractUsage(
         draftWith({
-          metadata: {
-            usage: { connectorId: SOL, inputTokens: 1000, outputTokens: 200, cachedTokens: 400 },
+          usage: {
+            connectorId: SOL,
+            inputTokens: 10,
+            outputTokens: 2,
+            cachedTokens: 4,
+            cacheWriteTokens: 5,
+            llmCalls: 3,
           },
         })
       )
     ).toEqual({
       connectorId: SOL,
       usage: {
-        inputTokens: 1000,
-        outputTokens: 200,
-        cachedTokens: 400,
-        cacheWriteTokens: undefined,
-        modelCalls: undefined,
+        inputTokens: 10,
+        outputTokens: 2,
+        cachedTokens: 4,
+        cacheWriteTokens: 5,
+        modelCalls: 3,
       },
     });
   });
 
-  it('reads the cache writes and calls the direct drafting step reports', () => {
-    expect(
-      extractUsage(
-        draftWith({
-          metadata: {
-            usage: {
-              inputTokens: 10,
-              outputTokens: 2,
-              cachedTokens: 4,
-              cacheWriteTokens: 5,
-              llmCalls: 3,
-            },
-          },
-        })
-      ).usage
-    ).toEqual({
-      inputTokens: 10,
-      outputTokens: 2,
-      cachedTokens: 4,
-      cacheWriteTokens: 5,
-      modelCalls: 3,
-    });
-  });
-
   it('returns nothing when the step reported no usage', () => {
-    expect(extractUsage(draftWith({ structured_output: {} }))).toEqual({});
+    expect(extractUsage(draftWith({ rule: {} }))).toEqual({});
   });
 
   it('drops counts that are not whole non-negative numbers', () => {
     expect(
-      extractUsage(draftWith({ metadata: { usage: { inputTokens: -1, outputTokens: '5' } } })).usage
+      extractUsage(draftWith({ usage: { inputTokens: -1, outputTokens: '5' } })).usage
     ).toEqual({
       inputTokens: undefined,
       outputTokens: undefined,
@@ -77,24 +58,6 @@ describe('extractUsage', () => {
       cacheWriteTokens: undefined,
       modelCalls: undefined,
     });
-  });
-});
-
-describe('countRoundCalls', () => {
-  it('sums llm_calls over the rounds', () => {
-    expect(
-      countRoundCalls({
-        conversation_rounds: [
-          { model_usage: { llm_calls: 9 } },
-          { model_usage: { llm_calls: 3 } },
-          {},
-        ],
-      })
-    ).toBe(12);
-  });
-
-  it('returns undefined without rounds', () => {
-    expect(countRoundCalls({})).toBeUndefined();
   });
 });
 
