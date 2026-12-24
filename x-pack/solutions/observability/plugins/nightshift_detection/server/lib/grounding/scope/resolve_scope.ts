@@ -123,6 +123,16 @@ const resolveSourceScope = async (
         logger,
       });
       if ('result' in columns) return { status: 'error', reason: columns.message };
+      const untyped = where.find(
+        ({ field, value }) => typeof value === 'string' && !columns.names.includes(field)
+      );
+      // `==` on a skipped cluster's text field would silently drop its multi-value rows.
+      if (columns.partial && untyped) {
+        return {
+          status: 'error',
+          reason: `a cluster or linked project was skipped, so the type of ${untyped.field} is unknown`,
+        };
+      }
       textColumns = new Set(
         columns.names.filter((name) => TEXT_COLUMN_TYPES.has(columns.types.get(name) ?? ''))
       );

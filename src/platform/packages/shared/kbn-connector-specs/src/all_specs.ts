@@ -124,6 +124,7 @@ export * from './specs/onelogin/onelogin';
 export * from './specs/palo_alto_ngfw/palo_alto_ngfw';
 export * from './specs/abnormal_security/abnormal_security';
 export * from './specs/cisco_fmc/cisco_fmc';
+export * from './specs/f5_big_ip/f5_big_ip';
 export * from './specs/cisco_ftd/cisco_ftd';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
 export * from './specs/microsoft_graph/microsoft_graph';

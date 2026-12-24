@@ -40,6 +40,12 @@ steps:
     connector-id: __TENABLE_SC_CONNECTOR_ID__
     with:
       pluginId: "19506"
+  - name: get_address_list
+    type: f5_big_ip.getAddressList
+    connector-id: __F5_BIG_IP_CONNECTOR_ID__
+    with:
+      name: soar-blocklist
+      partition: Common
   - name: get_address_object
     type: palo_alto_ngfw.getAddress
     connector-id: __PALO_ALTO_NGFW_CONNECTOR_ID__

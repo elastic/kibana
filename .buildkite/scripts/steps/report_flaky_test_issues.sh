@@ -17,7 +17,7 @@ set -euo pipefail
 # FLAKY_TESTS_MAX_NEW_ISSUES issues are created per run, only for suites that failed in the last
 # FLAKY_TESTS_RECENT_FAILURE_HOURS hours of the report window. FLAKY_TESTS_OMIT_SKIPPED_TESTS leaves
 # out flaky tests that were skipped since. Unless FLAKY_TESTS_UPDATE_ISSUES is 'false', a suite
-# that has an issue of its own gets it refreshed: its metadata records the report, a comment
+# that has an issue of its own gets it refreshed: its metadata records one report a day, a comment
 # with the report's numbers is posted when it failed since the issue was filed or last commented
 # on, and that was FLAKY_TESTS_COMMENT_COOLDOWN_DAYS days ago at least, and it is reopened when
 # it failed more than FLAKY_TESTS_REOPEN_GRACE_HOURS hours after the close. The body's text
