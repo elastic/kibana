@@ -11,6 +11,7 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
+import type { RunBroadcastParams } from './durable/broadcast/run_broadcast';
 import type { createEventStore, EventStore, EventToStore } from './durable/event_store';
 import { PubSubService } from './pubsub_service';
 
@@ -19,7 +20,13 @@ jest.mock('./durable/event_store', () => ({
   createEventStore: (...args: Parameters<typeof createEventStore>) => mockCreateEventStore(...args),
 }));
 
+const mockRunBroadcast = jest.fn<Promise<void>, [RunBroadcastParams]>();
+jest.mock('./durable/broadcast/run_broadcast', () => ({
+  runBroadcast: (params: RunBroadcastParams) => mockRunBroadcast(params),
+}));
+
 const PLUGIN = 'ordersPlugin';
+const BROADCAST = { mode: 'broadcast' } as const;
 
 type OrdersTopic = Topic<{ total: number }, 'orders'>;
 type InvoicesTopic = Topic<{ amount: number }, 'invoices'>;
@@ -71,6 +78,7 @@ const createInMemoryEventStore = () => {
 
 const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
   const eventStore = createInMemoryEventStore();
+  mockRunBroadcast.mockReset().mockResolvedValue(undefined);
   mockCreateEventStore.mockReset().mockReturnValue(eventStore.store);
   const service = new PubSubService(mockCoreContext.create());
   const setup = service.setup();
@@ -98,27 +106,78 @@ describe('PubSubService durable topics', () => {
     await expect(service.start(startDeps)).rejects.toThrow('has 2 primary shards');
   });
 
-  it('refuses to start, before touching Elasticsearch, when a consumer subscribes to a durable topic', async () => {
-    const { service, setup, topic } = createHarness();
-    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} });
-
-    await expect(service.start(startDeps)).rejects.toThrow(
-      'Pubsub consumers cannot subscribe to durable topics in memory: "auditPlugin.audit" on "orders".'
-    );
-    expect(mockCreateEventStore).not.toHaveBeenCalled();
-  });
-
-  it('refuses to start when the consumer subscribed before the durable topic was registered', async () => {
+  it('starts one drain per consumer of a durable topic, in whatever order they registered', async () => {
+    mockRunBroadcast.mockReset().mockResolvedValue(undefined);
     mockCreateEventStore.mockReset().mockReturnValue(createInMemoryEventStore().store);
     const service = new PubSubService(mockCoreContext.create());
     const setup = service.setup();
     const topic = defineTopic<OrdersTopic>('orders');
-    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} });
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
     setup.registerTopic(PLUGIN, topic, { durable: true });
+    setup.subscribe('billingPlugin', topic, { consumer: 'billing', handler: () => {} }, BROADCAST);
+
+    await service.start(startDeps);
+
+    expect(
+      mockRunBroadcast.mock.calls.map(([{ topic: name, consumer }]) => [name, consumer])
+    ).toEqual([
+      ['orders', 'auditPlugin.audit'],
+      ['orders', 'billingPlugin.billing'],
+    ]);
+  });
+
+  it('ends the drains when Kibana stops', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    await service.start(startDeps);
+    const [[{ signal }]] = mockRunBroadcast.mock.calls;
+    expect(signal.aborted).toBe(false);
+
+    service.stop();
+
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('fails to start when a consumer of a durable topic does not choose broadcast', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} });
 
     await expect(service.start(startDeps)).rejects.toThrow(
-      'cannot subscribe to durable topics in memory'
+      'Pubsub subscriptions are invalid: "auditPlugin.audit" on durable topic "orders" needs mode "broadcast".'
     );
+    expect(mockCreateEventStore).not.toHaveBeenCalled();
+  });
+
+  it('fails to start when a consumer of a topic that is not durable chooses broadcast', async () => {
+    const { service, setup, topic } = createHarness({ durable: false });
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+
+    await expect(service.start(startDeps)).rejects.toThrow(
+      '"auditPlugin.audit" on topic "orders" uses mode "broadcast", which needs a durable topic'
+    );
+  });
+
+  it('does not deliver events of a durable topic in memory', async () => {
+    const { service, setup, topic } = createHarness();
+    const received: string[] = [];
+    setup.subscribe(
+      'auditPlugin',
+      topic,
+      {
+        consumer: 'audit',
+        handler: ({ id }) => {
+          received.push(id);
+        },
+      },
+      BROADCAST
+    );
+    const { publish } = await service.start(startDeps);
+    service.startDelivery();
+
+    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
+    await flushDispatch();
+
+    expect(received).toEqual([]);
   });
 
   it('still delivers in memory the topics that are not durable, next to durable ones', async () => {
@@ -139,6 +198,35 @@ describe('PubSubService durable topics', () => {
     await flushDispatch();
 
     expect(received.map(({ data }) => data)).toEqual([{ amount: 5 }]);
+  });
+
+  it('lets the drains deliver only once delivery starts', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    await service.start(startDeps);
+    const [[{ ready }]] = mockRunBroadcast.mock.calls;
+    let delivering = false;
+    void ready.then(() => {
+      delivering = true;
+    });
+
+    await flushDispatch();
+    expect(delivering).toBe(false);
+
+    service.startDelivery();
+    await expect(ready).resolves.toBeUndefined();
+  });
+
+  it('never lets the drains deliver when Kibana stops before delivery started', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    await service.start(startDeps);
+    const [[{ ready }]] = mockRunBroadcast.mock.calls;
+
+    service.stop();
+    service.startDelivery();
+
+    await expect(ready).rejects.toThrow('Pubsub stopped before delivery started.');
   });
 
   it('resolves publish only once the event is stored', async () => {

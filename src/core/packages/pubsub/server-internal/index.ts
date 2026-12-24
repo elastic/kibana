@@ -11,6 +11,7 @@ export { PubSubService } from './src/pubsub_service';
 export type {
   InternalPubSubSetup,
   InternalPubSubStart,
+  InternalPubSubSubscriptionOptions,
   InternalPubSubTopicOptions,
   PubSubStartDeps,
 } from './src/internal_contracts';
