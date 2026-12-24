@@ -56,8 +56,8 @@ interface ListedProposal {
 }
 
 /**
- * Creates an investigation conversation on Nightshift's investigation agent, as the investigation
- * workflow does, without running the agent.
+ * Creates an investigation conversation on Nightshift's investigation agent, public like the
+ * investigation workflow creates them, without running the agent.
  */
 export const createInvestigationConversation = (
   apiClient: ApiClientFixture,
@@ -70,6 +70,7 @@ export const createInvestigationConversation = (
       conversation_id: conversationId,
       agent_id: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
       template_id: INVESTIGATION_TEMPLATE_ID,
+      access_control: { access_mode: 'public' },
     },
     responseType: 'json',
   });
@@ -84,6 +85,19 @@ export const deleteConversation = (
     headers: { ...AGENT_BUILDER_HEADERS, ...cookieHeader },
     responseType: 'json',
   });
+
+/** The username of the user who created a conversation. */
+export const getConversationOwner = async (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  conversationId: string
+): Promise<string | undefined> => {
+  const response = await apiClient.get(`${CONVERSATIONS_PATH}/${conversationId}`, {
+    headers: { ...AGENT_BUILDER_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
+  return response.body.user?.username;
+};
 
 /** The decision entries of a conversation, oldest first. */
 export const getDecidedEvents = async (

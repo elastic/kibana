@@ -15,6 +15,7 @@ import {
   createInvestigationConversation,
   decideProposal,
   deleteConversation,
+  getConversationOwner,
   PROPOSAL_DECIDER_ROLE,
   proposeTodo,
   reopenProposal,
@@ -92,6 +93,31 @@ apiTest.describe(
           runsAction: false,
           decisionMode: 'manual',
         });
+        expect((entry.data.decidedBy as { username?: string }).username).toBe(entry.actor.username);
+      }
+    );
+
+    // The gate resolves an answer in a child run as whoever answered, so that person writes the
+    // note, in a public investigation they did not start.
+    apiTest(
+      "notes a decision made by someone other than the investigation's owner, as that person",
+      async ({ apiClient, samlAuth }) => {
+        const conversationId = await newInvestigation(apiClient);
+        const proposalId = await proposeTodo(apiClient, cookieHeader, conversationId, {
+          title: 'Page the database on-call on every failover',
+          origin: 'nightshift',
+        });
+        const other = await samlAuth.asInteractiveUser('admin');
+
+        await decideProposal(apiClient, other.cookieHeader, conversationId, proposalId, {
+          approve: true,
+        });
+
+        const [entry] = await waitForDecidedEvents(apiClient, cookieHeader, conversationId, 1);
+        const owner = await getConversationOwner(apiClient, cookieHeader, conversationId);
+        expect(entry.data).toMatchObject({ proposalId, outcome: 'applied' });
+        expect(entry.actor.username).toBeDefined();
+        expect(entry.actor.username).not.toBe(owner);
         expect((entry.data.decidedBy as { username?: string }).username).toBe(entry.actor.username);
       }
     );
