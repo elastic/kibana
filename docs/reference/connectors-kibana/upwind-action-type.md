@@ -178,6 +178,6 @@ Whether case matters in a condition value depends on the field:
 
 A value that matches nothing returns no results, not an error. The connector refuses an empty `value` list before it sends the request.
 
-A get action fails for an unknown ID with the message `Upwind found no <resource> with ID <id>`. A change action sends one request to Upwind and returns the answer of Upwind. For an unknown ID, or a change that conflicts with the current state, the action fails with the status that Upwind returned, such as 404 or 409.
+A get action fails for an unknown ID with the message `Upwind found no <resource> with ID <id>`.
 
-If Upwind rejects a request, the error shows the HTTP status. For most 4xx statuses, it also shows the reason that Upwind sent.
+If Upwind rejects any other request, the error shows the HTTP status. For example, a change to an unknown ID can fail with 404, and a change that conflicts with the current state can fail with 409. For most 4xx statuses, the error also shows the reason that Upwind sent.
