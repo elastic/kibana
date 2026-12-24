@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { CandidatesResponse } from '@kbn/alertzero-common';
+import {
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
+  CandidatesResponse,
+} from '@kbn/alertzero-common';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { MAX_PROPOSALS_PAGE_OFFSET, MAX_PROPOSALS_PAGE_SIZE } from '@kbn/proposals-common';
@@ -58,6 +61,7 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
 
   const asCurrentUser = { search: jest.fn() };
   const asInternalUser = { search: jest.fn() };
+  const settingsGet = jest.fn().mockResolvedValue(true);
   const context = {
     alertzero: Promise.resolve({
       subscription: 'available',
@@ -65,7 +69,7 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
       isSpaceSupported: true,
     }),
     core: Promise.resolve({
-      uiSettings: { client: { get: jest.fn().mockResolvedValue(true) } },
+      uiSettings: { client: { get: settingsGet } },
       elasticsearch: { client: { asCurrentUser, asInternalUser } },
     }),
   };
@@ -82,6 +86,7 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
     asInternalUser,
     list,
     logger,
+    settingsGet,
   };
 };
 
@@ -163,6 +168,32 @@ describe('registerCandidatesRoute', () => {
       expect.objectContaining({ lookbackDays: 14 })
     );
   });
+
+  it.each([
+    ['on', async () => true, true],
+    ['off', async () => false, false],
+    [
+      'unreadable',
+      async () => {
+        throw new Error('settings down');
+      },
+      true,
+    ],
+  ])(
+    'forwards the technology check setting when it is %s',
+    async (_label, readSetting, technologyGateEnabled) => {
+      const { handler, context, settingsGet } = makeDeps();
+      settingsGet.mockImplementation(async (id: string) =>
+        id === ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID ? readSetting() : true
+      );
+
+      await handler(context, requestFor(), httpServerMock.createResponseFactory());
+
+      expect(buildCandidateQueryMock.mock.calls[0][2]).toEqual(
+        expect.objectContaining({ technologyGateEnabled })
+      );
+    }
+  );
 
   // The mock bypasses zod, so the schema default never applies here; the builder owns its own.
   it('leaves lookbackDays undefined when the body omits it', async () => {

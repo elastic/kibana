@@ -180,9 +180,9 @@ describe('Hunt Watch worker chain', () => {
   // Kept for what it still buys (see the YAML's own concurrency comment for what that is, and for
   // why it is not what keeps two runs from creating the same Proposal) — queued, not dropped, so a
   // racing run still packages rather than being silently lost.
-  it('hunt_package_report serializes per Investigation via a queued concurrency key', () => {
+  it('hunt_package_report serializes per report via a queued concurrency key', () => {
     expect(packageReport.settings?.concurrency).toEqual({
-      key: 'hunt-package-report-{{ inputs.investigationConversationId }}',
+      key: 'hunt-package-report-{{ inputs.reportId }}',
       strategy: 'queue',
       max: 1,
     });
@@ -287,7 +287,7 @@ describe('Hunt Watch worker chain', () => {
     });
 
     it('renders with no technology placeholder, const, or child input', () => {
-      expect(renderedWorker).not.toMatch(/technolog/i);
+      expect(renderedWorker).not.toMatch(/__WORKER_TECHNOLOG/i);
       expect(renderedWorker).not.toMatch(/__WORKER_[A-Z_]+__/);
       expect(stepIn(workerSteps, 'hunt')?.with?.inputs).not.toHaveProperty('technology');
       expect(hunt.triggers?.[0]?.inputs?.properties).not.toHaveProperty('technology');

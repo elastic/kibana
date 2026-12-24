@@ -40,6 +40,7 @@ components:
         - extraction_pending
         - index_not_searched
         - hunt_unfinished
+        - no_data_for_technology
       description: >-
         Why a hunt could not corroborate part of what it was asked to look at, or
         could not show what it found. Ten are transient, named rather than
@@ -66,7 +67,10 @@ components:
         than a hunt accepts, so only a prefix of it was hunted. `index_not_searched`
         is a default data view name the hunt could not read (no read access, not
         found, or closed), so the index was never searched; the same data view
-        reproduces it. `unlinked_to_report` means a behavior's query ran and matched rows,
+        reproduces it. `no_data_for_technology` means the report is about a
+        technology this environment holds no data for, so Behavior Hunt was
+        skipped; it is deterministic and does not say the environment is clean.
+        `unlinked_to_report` means a behavior's query ran and matched rows,
         but it filters on no extracted indicator and none of the rows is on a host
         or user where IOC Hunt matched an indicator, so nothing ties them to the
         report and they are not counted as a hit; the same report and environment

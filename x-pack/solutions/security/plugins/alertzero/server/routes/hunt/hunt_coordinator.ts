@@ -39,6 +39,7 @@ import {
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
 import { describeError, describeErrorKind } from '../../lib/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
+import { isTechnologyGateEnabled } from './lib/is_technology_gate_enabled';
 import { envelopeBase, writeRunning, writeTerminal } from './lib/hunt_coordinator_result_store';
 import { huntEsClient } from './hunt_es_client';
 import { resolveHuntUniverse } from './resolve_hunt_universe';
@@ -280,6 +281,10 @@ export const registerHuntCoordinatorRoute = ({
           const esClient = huntEsClient({ getClusterClient, request });
           const reportsEsClient = core.elasticsearch.client.asInternalUser;
           const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
+          const technologyGateEnabled = await isTechnologyGateEnabled(
+            core.uiSettings.client,
+            logger
+          );
 
           const { patterns: indexPatterns, policySkipped } = await resolveHuntUniverse(
             context,
@@ -367,6 +372,7 @@ export const registerHuntCoordinatorRoute = ({
               indexPatterns,
               policySkippedPatterns: policySkipped,
               crossProjectSearch: isCpsEnabled(),
+              technologyGateEnabled,
               run_id: runId,
             },
             attachmentsClient,

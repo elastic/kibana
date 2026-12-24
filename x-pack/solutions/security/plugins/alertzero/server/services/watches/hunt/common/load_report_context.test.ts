@@ -8,6 +8,7 @@
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loadReportHuntContext } from './load_report_context';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
 
 const respond = (hits: unknown[]): SearchResponse<unknown, unknown> =>
   ({
@@ -157,6 +158,21 @@ describe('loadReportHuntContext', () => {
       });
       expect(context?.iocs).toEqual([{ type: 'hash', value: 'a'.repeat(64) }]);
       expect(context?.excluded_iocs).toBeUndefined();
+    });
+
+    it.each([
+      ['an IOC no model has reviewed yet', { deferred_unreviewed: true }, true],
+      ['an IOC a model rejected', { tier: 'reference' }, false],
+    ])('reports has_deferred_iocs for %s', async (_label, flags, expected) => {
+      esClient.search.mockResolvedValue(
+        withIocs([{ type: 'domain', value: 'pending.example', ...flags }])
+      );
+      const context = await loadReportHuntContext({
+        esClient,
+        spaceId: 'hunt-a',
+        reportId: 'rpt-1',
+      });
+      expect(context?.has_deferred_iocs).toBe(expected);
     });
 
     it('deduplicates excluded IOCs and skips values also present as eligible', async () => {
@@ -834,6 +850,265 @@ describe('loadReportHuntContext', () => {
           'evidence.pending_technique_ids',
         ])
       );
+    });
+  });
+
+  describe('the technologies the report is about', () => {
+    const withExtracted = (extracted: Record<string, unknown>) =>
+      respond([
+        {
+          ...reportHit,
+          _source: {
+            ...reportHit._source,
+            extracted: { ...reportHit._source.extracted, ...extracted },
+          },
+        },
+      ]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('reads a missing field as not assessed', async () => {
+      expect((await load())?.technologies).toEqual({ status: 'not_assessed' });
+    });
+
+    it('reads an empty list as assessed with none named', async () => {
+      esClient.search.mockResolvedValue(withExtracted({ technologies: [] }));
+      expect((await load())?.technologies).toEqual({ status: 'none_named' });
+    });
+
+    it('reads a device-only list as named and device only', async () => {
+      esClient.search.mockResolvedValue(
+        withExtracted({
+          technologies: [
+            { vendor: 'Siemens', product: 'RUGGEDCOM APE1808', kind: 'ot_ics_device' },
+          ],
+        })
+      );
+      expect((await load())?.technologies).toEqual({
+        status: 'named',
+        label: 'Siemens RUGGEDCOM APE1808',
+        deviceOnly: true,
+        hasNetworkAppliance: false,
+        entries: [{ vendor: 'Siemens', product: 'RUGGEDCOM APE1808' }],
+      });
+    });
+
+    it('reads a list written under a technologies_version it does not know as not assessed', async () => {
+      esClient.search.mockResolvedValue(
+        withExtracted({
+          technologies: [
+            { vendor: 'Siemens', product: 'RUGGEDCOM APE1808', kind: 'ot_ics_device' },
+          ],
+          technologies_version: 2,
+        })
+      );
+      expect((await load())?.technologies).toEqual({ status: 'not_assessed' });
+    });
+
+    it('reads a list with an os entry beside the device as not device only', async () => {
+      esClient.search.mockResolvedValue(
+        withExtracted({
+          technologies: [
+            { vendor: 'Siemens', product: 'RUGGEDCOM APE1808', kind: 'ot_ics_device' },
+            { vendor: 'Palo Alto', product: 'PAN-OS', kind: 'os' },
+          ],
+        })
+      );
+      expect((await load())?.technologies).toEqual(
+        expect.objectContaining({ status: 'named', deviceOnly: false })
+      );
+    });
+
+    it('asks the index for the field', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(
+        expect.arrayContaining(['extracted.technologies', 'extracted.technologies_version'])
+      );
+    });
+  });
+
+  describe('the behaviors enrich found', () => {
+    const withExtracted = (fields: Record<string, unknown>) =>
+      respond([
+        {
+          ...reportHit,
+          _source: {
+            ...reportHit._source,
+            extracted: { ...reportHit._source.extracted, ...fields },
+          },
+        },
+      ]);
+    const withBehaviors = (behaviors: unknown) => withExtracted({ behaviors });
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('has no technique when the report has no behaviors', async () => {
+      expect((await load())?.has_technique_behaviors).toBe(false);
+    });
+
+    it.each([
+      ['the list is empty', []],
+      ['the field is null', null],
+    ])('has no technique when %s', async (_label, behaviors) => {
+      esClient.search.mockResolvedValue(withBehaviors(behaviors));
+      expect((await load())?.has_technique_behaviors).toBe(false);
+    });
+
+    it.each([
+      ['an ATT&CK technique id', 'T1021.001', true],
+      ['an empty technique id, which enrich stores for a behavior it could not map', '', false],
+      ['a technique id that is not ATT&CK', 'CVE-2026-1', false],
+    ])('reads whether a behavior with %s is mapped', async (_label, techniqueId, mapped) => {
+      esClient.search.mockResolvedValue(withBehaviors([{ technique_id: techniqueId }]));
+      expect((await load())?.has_technique_behaviors).toBe(mapped);
+    });
+
+    it('reads a single behavior stored without a list', async () => {
+      esClient.search.mockResolvedValue(withBehaviors({ technique_id: 'T1190' }));
+      expect((await load())?.has_technique_behaviors).toBe(true);
+    });
+
+    it.each(['observed', 'potential'])('passes on the adversary activity %s', async (activity) => {
+      esClient.search.mockResolvedValue(withExtracted({ adversary_activity: activity }));
+      expect((await load())?.adversary_activity).toBe(activity);
+    });
+
+    it.each([[undefined], [null], ['likely'], [['potential']]])(
+      'reads the stored adversary activity %j as not assessed',
+      async (activity) => {
+        esClient.search.mockResolvedValue(withExtracted({ adversary_activity: activity }));
+        expect(await load()).not.toHaveProperty('adversary_activity');
+      }
+    );
+
+    it('asks the index for the behaviors and the adversary activity', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(
+        expect.arrayContaining(['extracted.behaviors.technique_id', 'extracted.adversary_activity'])
+      );
+    });
+  });
+
+  describe('the categories the report carries', () => {
+    const withCategories = (categories: unknown) =>
+      respond([
+        {
+          ...reportHit,
+          _source: {
+            ...reportHit._source,
+            extracted: { ...reportHit._source.extracted, categories },
+          },
+        },
+      ]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('is empty when the report has none', async () => {
+      expect((await load())?.categories).toEqual([]);
+    });
+
+    it('keeps string values, including ones this build does not know, and drops the rest', async () => {
+      esClient.search.mockResolvedValue(
+        withCategories(['ot-ics', 'some-future-category', 7, null, ''])
+      );
+      expect((await load())?.categories).toEqual(['ot-ics', 'some-future-category']);
+    });
+
+    it('is empty when the field is not an array', async () => {
+      esClient.search.mockResolvedValue(withCategories('ot-ics'));
+      expect((await load())?.categories).toEqual([]);
+    });
+
+    it('asks the index for the field', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(expect.arrayContaining(['extracted.categories']));
+    });
+  });
+
+  describe('whether this space hunted the report before', () => {
+    const withEvidence = (evidence: unknown) =>
+      respond([{ ...reportHit, _source: { ...reportHit._source, evidence } }]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('is false when the report has no evidence', async () => {
+      expect((await load())?.hunted_before).toBe(false);
+    });
+
+    it('is true from a hunt stamp in this space', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([{ space_id: 'hunt-a', last_hunted_at: '2026-12-01T00:00:00.000Z' }])
+      );
+      expect((await load())?.hunted_before).toBe(true);
+    });
+
+    it.each([['hunted_technique_ids'], ['pending_technique_ids']])(
+      'is true from %s in this space',
+      async (field) => {
+        esClient.search.mockResolvedValue(
+          withEvidence([{ space_id: 'hunt-a', [field]: ['T1078.004'] }])
+        );
+        expect((await load())?.hunted_before).toBe(true);
+      }
+    );
+
+    it('is false for an element with empty arrays and no stamp', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([{ space_id: 'hunt-a', hunted_technique_ids: [], pending_technique_ids: [] }])
+      );
+      expect((await load())?.hunted_before).toBe(false);
+    });
+
+    it('is false when only another space hunted the report', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-b',
+            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            hunted_technique_ids: ['T1078.004'],
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(false);
+    });
+
+    it('asks the index for the stamp', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(
+        expect.arrayContaining([
+          'evidence.last_hunted_at',
+          'evidence.last_hunt_status',
+          'evidence.hunt_skip_version',
+        ])
+      );
+    });
+
+    it('is true from a skip stamp the current gate wrote', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-a',
+            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            last_hunt_status: 'not_applicable',
+            hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(true);
+    });
+
+    it('is false from a skip stamp an older gate wrote, so the report is gated again', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-a',
+            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            last_hunt_status: 'not_applicable',
+            hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION - 1,
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(false);
     });
   });
 });

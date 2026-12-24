@@ -12,8 +12,12 @@ import {
   deriveLastHuntStatus,
   MAX_HUNT_RETRY_ATTEMPTS,
   shouldStampHunt,
+  MAX_SKIP_DETAIL_LENGTH,
+  TECHNOLOGY_GATE_SKIP_REASON,
   writeHuntEvidence,
+  writeTechnologyGateStamp,
 } from './write_hunt_evidence';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
 import type { WriteHuntEvidenceParams } from './write_hunt_evidence';
 
 describe('deriveLastHuntStatus', () => {
@@ -719,6 +723,71 @@ describe('writeHuntEvidence', () => {
     });
   });
 
+  describe('a run that skipped Behavior Hunt for no data on the technology', () => {
+    const skipDetail = 'Siemens RUGGEDCOM APE1808. Checked: IOC Hunt found no match in any index.';
+    const noData = {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_final' as const,
+      totalHits: 0,
+      technologyGateSkipDetail: skipDetail,
+    };
+
+    it('writes the versioned skip stamp rather than incomplete', async () => {
+      const esClient = makeEsClient(undefined, 'updated');
+
+      expect(await write(esClient, noData)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          not_applicable: true,
+          last_hunt_status: 'not_applicable',
+          last_hunt_run_id: 'run-1',
+          skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+          skip_detail: skipDetail,
+          skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        })
+      );
+    });
+
+    it('records the run as before when the skip stamp declines a report with earlier hunt work', async () => {
+      const esClient = makeEsClient();
+      esClient.update.mockResolvedValueOnce({ result: 'noop' });
+
+      expect(await write(esClient, noData)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
+      expect(esClient.update).toHaveBeenCalledTimes(2);
+      expect(esClient.update.mock.calls[1][0].script.params).toEqual(
+        expect.objectContaining({
+          not_applicable: false,
+          stamp: true,
+          last_hunt_status: 'incomplete',
+        })
+      );
+    });
+
+    it.each([
+      ['a confirmed hit', { hasConfirmedHit: true, totalHits: 2 }],
+      ['a give-up', { gaveUp: true }],
+    ])('writes %s as a hunt, not a skip', async (_label, overrides) => {
+      const esClient = makeEsClient();
+
+      await write(esClient, { ...noData, ...overrides });
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params.not_applicable).toBe(false);
+    });
+  });
+
   it('does not call a hit the run confirmed itself a kept hit', async () => {
     const esClient = makeEsClient([
       { space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' },
@@ -780,5 +849,89 @@ describe('writeHuntEvidence', () => {
     expect(logger.warn).not.toHaveBeenCalled();
     expect(stillPending).toEqual({ settledByCap: false, keptHit: false, recorded: true });
     expect(finished).toEqual({ settledByCap: false, keptHit: false, recorded: true });
+  });
+});
+
+describe('writeTechnologyGateStamp', () => {
+  const logger = loggingSystemMock.createLogger();
+  const makeEsClient = (result: 'updated' | 'noop' = 'updated') => ({
+    update: jest.fn().mockResolvedValue({ result }),
+  });
+  const stamp = (esClient: ReturnType<typeof makeEsClient>, skipDetail = 'checked: nothing') =>
+    writeTechnologyGateStamp(
+      esClient as never,
+      {
+        spaceId: 'hunt-space',
+        reportId: 'report-1',
+        runId: 'run-1',
+        skipDetail,
+      },
+      logger
+    );
+
+  it('sends the skip fields and the gate version to the same script a hunt uses', async () => {
+    const esClient = makeEsClient();
+
+    await stamp(esClient);
+
+    const [{ index, id, script }] = esClient.update.mock.calls[0];
+    expect(index).toBe('.kibana-threat-reports');
+    expect(id).toBe('report-1');
+    expect(script.params).toEqual(
+      expect.objectContaining({
+        space_id: 'hunt-space',
+        not_applicable: true,
+        last_hunt_run_id: 'run-1',
+        skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+        skip_detail: 'checked: nothing',
+        skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        current_gate_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+      })
+    );
+  });
+
+  it('bounds the detail it stores', async () => {
+    const esClient = makeEsClient();
+
+    await stamp(esClient, 'x'.repeat(MAX_SKIP_DETAIL_LENGTH + 100));
+
+    expect(esClient.update.mock.calls[0][0].script.params.skip_detail).toHaveLength(
+      MAX_SKIP_DETAIL_LENGTH
+    );
+  });
+
+  it('says whether the write changed the report', async () => {
+    expect(await stamp(makeEsClient('updated'))).toEqual({ recorded: true });
+    expect(await stamp(makeEsClient('noop'))).toEqual({ recorded: false });
+  });
+
+  it('lets a failed write reach the caller, which must not report a skip', async () => {
+    const esClient = { update: jest.fn().mockRejectedValue(new Error('mapping')) };
+
+    await expect(stamp(esClient as never)).rejects.toThrow('mapping');
+  });
+
+  it('gives a real hunt the gate version too, so it can tell a stale skip stamp', async () => {
+    const esClient = makeEsClient();
+
+    await writeHuntEvidence(
+      esClient as never,
+      {
+        spaceId: 'default',
+        reportId: 'report-1',
+        runId: 'run-1',
+        hasConfirmedHit: false,
+        completeness: 'complete',
+        totalHits: 0,
+      },
+      logger
+    );
+
+    expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+      expect.objectContaining({
+        not_applicable: false,
+        current_gate_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+      })
+    );
   });
 });

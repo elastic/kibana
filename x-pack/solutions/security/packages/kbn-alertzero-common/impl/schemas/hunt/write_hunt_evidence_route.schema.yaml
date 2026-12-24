@@ -108,6 +108,17 @@ paths:
                     a report whose hunt keeps not finishing is retired as
                     incomplete instead of being hunted again on every sweep. A
                     report that is already settled is left as it was.
+                technologyGateSkipDetail:
+                  type: string
+                  maxLength: 500
+                  description: >-
+                    From the coordinator's `technology_gate_skip_detail`, set
+                    only when Behavior Hunt was skipped as
+                    `no_data_for_technology`: the technology and what was
+                    checked. A run with no confirmed hit is then recorded as a
+                    technology check skip (`not_applicable`, with the skip
+                    reason, this detail and the gate version), so a later gate
+                    version decides again. Ignored with `gaveUp`.
             examples:
               WriteHuntEvidenceRequestExample:
                 summary: Stamp a clean run as hunted.

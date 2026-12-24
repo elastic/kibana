@@ -376,6 +376,25 @@ describe('registerWriteHuntEvidenceRoute', () => {
     });
   });
 
+  it('passes the technology check skip detail through, so a no-data skip gets the versioned skip stamp', async () => {
+    const { handler, context, asInternalUser } = makeDeps();
+    const detail = 'Siemens RUGGEDCOM APE1808. Checked: IOC Hunt found no match in any index.';
+
+    await handler(
+      context,
+      requestFor({ completeness: 'incomplete_final', technologyGateSkipDetail: detail }),
+      httpServerMock.createResponseFactory()
+    );
+
+    expect(asInternalUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        script: expect.objectContaining({
+          params: expect.objectContaining({ not_applicable: true, skip_detail: detail }),
+        }),
+      })
+    );
+  });
+
   it('passes the gap reasons through, so an environment gap does not count toward the retry bound', async () => {
     const { handler, context, asInternalUser } = makeDeps();
 

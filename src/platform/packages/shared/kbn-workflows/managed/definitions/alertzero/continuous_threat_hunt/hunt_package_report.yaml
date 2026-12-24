@@ -16,24 +16,26 @@ tags:
   - security
   - continuous-threat-hunt
 settings:
-  # Keyed per Investigation, not per report or globally: the Worker's own per-space
-  # concurrency (hunt-continuous-threat-hunt, max 1) only serializes sweeps against each
-  # other, and does nothing for a manual report_ids bypass or a direct invocation of this
-  # workflow racing one. Kept for what it still buys, not for Proposal correctness: two runs on
-  # one Investigation write its coverage knowledge items and read its settlement baseline one
-  # after the other rather than interleaved, and a rerun's look-up does not overlap another's.
+  # Keyed per report, not globally: concurrency groups are per space, and there is one
+  # Investigation per (space, report), so this is per Investigation too, and it still holds for
+  # a skip, which runs with an empty investigation id. The Worker's own per-space concurrency
+  # (hunt-continuous-threat-hunt, max 1) only serializes sweeps against each other, and does
+  # nothing for a manual report_ids bypass or a direct invocation of this workflow racing one.
+  # Kept for what it still buys, not for Proposal correctness: two runs on one Investigation
+  # write its coverage knowledge items and read its settlement baseline one after the other
+  # rather than interleaved, and a rerun's look-up does not overlap another's.
   # It does not close the race over a Proposal itself, and does not need to: dispatch_gate below
   # is workflow.executeAsync, so this workflow releases its slot before any gate has created its
   # Proposal, but each gate creates it under an id derived from what it proposes, and the
   # Proposals service refuses a second create of that id. `queue`, not `drop`, means a racing run
   # still packages (just after the first), rather than being silently lost. The key itself is a
   # template and does resolve (ConcurrencyManager renders it with Liquid against the workflow
-  # context, same as every other concurrency key here): the point is only that
-  # investigationConversationId arrives as an already-rendered, concrete conversation id by the
-  # time this workflow runs, not as a nested template this engine would not re-render -- the same
-  # precedent attack_discovery_review.yaml's attack_discovery_id sets.
+  # context, same as every other concurrency key here): the point is only that reportId
+  # arrives as an already-rendered, concrete id by the time this workflow runs, not as a nested
+  # template this engine would not re-render -- the same precedent
+  # attack_discovery_review.yaml's attack_discovery_id sets.
   concurrency:
-    key: "hunt-package-report-{{ inputs.investigationConversationId }}"
+    key: "hunt-package-report-{{ inputs.reportId }}"
     strategy: queue
     max: 1
 triggers:
@@ -109,6 +111,11 @@ triggers:
         tier2_invoked:
           type: boolean
           description: Whether the hunt ran Behavior Hunt, including a Behavior Hunt that failed. Read only for product telemetry. The Worker sends false when unknown, such as a hunt that never reached the coordinator.
+        skip:
+          type: boolean
+          description: >-
+            True when the technology gate ruled the report not applicable. The child does no work, sends no
+            `hunt_report_completed` event and answers `not_applicable`. Absent or false packages as before.
       required:
         - reportId
         - investigationConversationId
@@ -145,7 +152,7 @@ steps:
   # run_hunt_coordinator.
   - name: decide_and_package
     type: hunt.packageReport
-    if: "${{ inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
+    if: "${{ inputs.skip != true and inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
     with:
       spaceId: "{{ workflow.spaceId }}"
       reportId: "{{ inputs.reportId }}"
@@ -308,7 +315,9 @@ steps:
     type: data.set
     with:
       package_status: |-
-        {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
+        {%- if inputs.skip == true -%}
+        not_applicable
+        {%- elsif inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         run_incomplete
         {%- elsif steps.decide_and_package.output.status != 'packaged' -%}
         run_incomplete
@@ -324,7 +333,8 @@ steps:
         success
         {%- endif -%}
       package_reason: |-
-        {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
+        {%- if inputs.skip == true -%}
+        {%- elsif inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         no Investigation available (find_or_create failed upstream; packaging was not called)
         {%- elsif steps.decide_and_package.output.status == 'run_incomplete' -%}
         {{ steps.decide_and_package.output.reason }}
@@ -363,7 +373,9 @@ steps:
         {% assign coveredCount = convergedCount | plus: alreadyOpen -%}
         {% assign unfinished = inputs.coverageGaps | where: 'reason', 'hunt_unfinished' | size -%}
         {% if unfinished > 0 %}{% assign no_hit_lead = 'The hunt did not finish, so it is unknown whether the environment has a hit.' %}{% else %}{% assign no_hit_lead = 'No confirmed hits this run.' %}{% endif -%}
-        {% if variables.package_status != 'success' and packaged.status != 'packaged' -%}
+        {% if inputs.skip == true -%}
+        Nothing to package: the report was not hunted because the environment has no data for its technology.
+        {% elsif variables.package_status != 'success' and packaged.status != 'packaged' -%}
         Packaging did not complete: {{ variables.package_reason }}. No proposals were created and the Investigation stays open{% if inputs.huntStatus == 'partial' and inputs.hasConfirmedHit != true %}; a later sweep hunts this report again{% else %} for a retry{% endif %}.
         {% elsif inputs.hasConfirmedHit == true and unfinished > 0 -%}
         The hunt did not finish, but the report keeps the confirmed hit an earlier run recorded, so packaging left this Investigation, its Proposals and its coverage knowledge as that run left them.
@@ -407,6 +419,7 @@ steps:
   # Telemetry: what the hunt and packaging came to for this report.
   - name: report_report_completed
     type: alertzero.reportWorkerOutcome
+    if: "${{ inputs.skip != true }}"
     on-failure:
       continue: true
     with:

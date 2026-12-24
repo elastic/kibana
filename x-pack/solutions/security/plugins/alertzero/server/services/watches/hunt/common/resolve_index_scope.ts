@@ -11,11 +11,12 @@ import type { HuntScope, HuntScopeResolution, IndexScopeWindow } from '@kbn/aler
 import {
   isIndexExclusion,
   parseIndexScopeEntry,
+  splitRemoteCluster,
   stripBackingPrefix,
 } from '../../../../../common/remote_cluster';
 import { classifyActionableIndices } from './classify_actionable_indices';
 import { HUNT_RESOLVE_INDEX_OPTIONS } from './hunt_resolve_index_options';
-import { discoverHuntDatasets } from './discover_hunt_datasets';
+import { discoverHuntDatasets, parseDataStreamName } from './discover_hunt_datasets';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { scopeGuardPatterns } from './cps_scope';
 import { buildMatchesRequired } from './matches_required';
@@ -37,7 +38,53 @@ const DEFAULT_ROW_LIMIT = 25;
 export interface ResolvedHuntScope extends HuntScope {
   /** Datasets discovered inside the universe (data streams only). */
   discovered: DiscoveredDataset[];
+  /**
+   * What the universe holds that dataset discovery cannot see. Server-side only. Absent when the
+   * scope was not resolved this far (blocked), which a reader must take as "not known".
+   */
+  visibility?: UniverseVisibility;
 }
+
+/**
+ * What a hunt cannot learn from datasets alone: a plain index or an alias is data discovery does
+ * not read, and a remote entry is data this cluster cannot list.
+ */
+export interface UniverseVisibility {
+  /** Resolved indices that are not a data stream's backing index. Hidden (dot-prefixed) names are not counted. */
+  plain_index_count: number;
+  /** Resolved aliases. Hidden (dot-prefixed) names are not counted. */
+  alias_count: number;
+  /** A universe entry or a resolved name lives on a remote cluster. */
+  remote_entry: boolean;
+  /**
+   * Data streams discovery drops because their name is not `<type>-<dataset>-<namespace>`
+   * (`filebeat-8.14.0`). Their data is in the universe but is never offered as a dataset.
+   * Hidden (dot-prefixed) names are not counted.
+   */
+  unparsed_data_stream_count: number;
+}
+
+const isHiddenName = (name: string): boolean => splitRemoteCluster(name).index.startsWith('.');
+
+const universeVisibility = (
+  universe: string[],
+  resolved: IndicesResolveIndexResponse
+): UniverseVisibility => ({
+  plain_index_count: resolved.indices.filter(
+    ({ name, data_stream: dataStream }) => dataStream === undefined && !isHiddenName(name)
+  ).length,
+  alias_count: resolved.aliases.filter(({ name }) => !isHiddenName(name)).length,
+  unparsed_data_stream_count: resolved.data_streams.filter(
+    ({ name }) => !isHiddenName(name) && parseDataStreamName(name) === undefined
+  ).length,
+  remote_entry:
+    universe.some((entry) => parseIndexScopeEntry(entry).cluster !== undefined) ||
+    [
+      ...resolved.indices.map(({ name }) => name),
+      ...resolved.aliases.map(({ name }) => name),
+      ...resolved.data_streams.map(({ name }) => name),
+    ].some((name) => splitRemoteCluster(name).cluster !== undefined),
+});
 
 const uniq = (values: string[]): string[] => Array.from(new Set(values));
 
@@ -273,6 +320,8 @@ export const resolveHuntScope = async ({
     return blocked('blocked:empty_universe', missing);
   }
 
+  const visibility = universeVisibility(indexPatterns, resolved);
+
   if (resolveOnly) {
     return {
       status: 'ok',
@@ -318,6 +367,7 @@ export const resolveHuntScope = async ({
     missing,
     policy_skipped: policySkippedPatterns,
     discovered,
+    visibility,
     report_matches: reportMatches.patterns,
     actionable_indices: actionable.patterns,
     window: resolvedWindow,

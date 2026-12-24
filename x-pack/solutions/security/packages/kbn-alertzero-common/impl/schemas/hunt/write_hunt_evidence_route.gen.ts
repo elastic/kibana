@@ -80,6 +80,16 @@ export const WriteHuntEvidenceRequestBody = lazySchema(() =>
         .describe(
           'True when the hunt child stopped polling before the coordinator finished, so it has no result to record. The other result fields are then ignored and the attempt is recorded as `incomplete_retryable` with no hit and no technique ids. It still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.'
         ),
+      /**
+       * From the coordinator's `technology_gate_skip_detail`, set only when Behavior Hunt was skipped as `no_data_for_technology`: the technology and what was checked. A run with no confirmed hit is then recorded as a technology check skip (`not_applicable`, with the skip reason, this detail and the gate version), so a later gate version decides again. Ignored with `gaveUp`.
+       */
+      technologyGateSkipDetail: z
+        .string()
+        .max(500)
+        .optional()
+        .describe(
+          "From the coordinator's `technology_gate_skip_detail`, set only when Behavior Hunt was skipped as `no_data_for_technology`: the technology and what was checked. A run with no confirmed hit is then recorded as a technology check skip (`not_applicable`, with the skip reason, this detail and the gate version), so a later gate version decides again. Ignored with `gaveUp`."
+        ),
     })
     .strict()
 );

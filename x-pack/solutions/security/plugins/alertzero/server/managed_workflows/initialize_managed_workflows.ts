@@ -68,6 +68,33 @@ export const initializeManagedWorkflows = async ({
     );
   }
 
+  // The Worker calls every hunt child by id, so a child the read confirms is missing holds
+  // reconciliation back. A read that throws (Workflows unavailable, or a transient failure) proves
+  // nothing, so it does not: `ready()` is a no-op without Workflows, and a missing child is also
+  // caught by the install pass. This checks existence only: the state has no version or hash.
+  if (canReconcile) {
+    try {
+      const states = await Promise.all(
+        ALERTZERO_HUNT_CHILD_WORKFLOW_IDS.map(async (id) => ({
+          id,
+          state: await client.getInstalledWorkflowState(id, GLOBAL_WORKFLOW_SPACE_ID),
+        }))
+      );
+      for (const { id, state } of states) {
+        if (!state) {
+          canReconcile = false;
+          logger.error(`Managed AlertZero hunt workflow "${id}" is not installed`);
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        `Could not check the managed AlertZero hunt workflows, continuing: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
   if (canReconcile) {
     try {
       await client.ready();

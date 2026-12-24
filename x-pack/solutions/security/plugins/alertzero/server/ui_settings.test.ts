@@ -6,7 +6,10 @@
  */
 
 import { coreMock } from '@kbn/core/server/mocks';
-import { ALERTZERO_ENABLED_SETTING_ID } from '@kbn/alertzero-common';
+import {
+  ALERTZERO_ENABLED_SETTING_ID,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
+} from '@kbn/alertzero-common';
 import { registerUiSettings } from './ui_settings';
 
 describe('registerUiSettings', () => {
@@ -36,5 +39,25 @@ describe('registerUiSettings', () => {
 
   it('registers it as editable', () => {
     expect(register()[ALERTZERO_ENABLED_SETTING_ID].readonly).toBeUndefined();
+  });
+
+  it('registers the technology check on by default, per space, with no reload needed', () => {
+    expect(register()[ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID]).toEqual(
+      expect.objectContaining({
+        type: 'boolean',
+        value: true,
+        scope: 'namespace',
+        category: ['securitySolution'],
+        solutionViews: ['security', 'classic'],
+        requiresPageReload: false,
+      })
+    );
+  });
+
+  it('leaves the technology check editable and shaped as a boolean', () => {
+    const setting = register()[ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID];
+    expect(setting.readonly).toBeUndefined();
+    expect(setting.schema.validate(false)).toBe(false);
+    expect(() => setting.schema.validate('off')).toThrow();
   });
 });

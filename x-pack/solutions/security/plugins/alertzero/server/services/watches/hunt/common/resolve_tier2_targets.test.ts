@@ -152,6 +152,7 @@ describe('resolveTier2Targets', () => {
         datasets: [oktaDataset],
         report,
         logger,
+        onEmptyAnswer: expect.any(Function),
       });
       expect(result).toEqual({
         tier2_targets: ['logs-okta.system-*', 'logs-endpoint.events.process-default*'],
@@ -220,6 +221,41 @@ describe('resolveTier2Targets', () => {
         degraded: false,
         dataset_match: { status: 'empty' },
       });
+    });
+
+    it.each([['named_nothing'], ['named_unusable'], ['no_datasets']] as const)(
+      'carries what an empty answer meant (%s) beside the result',
+      async (answer) => {
+        matchDatasetsWithModelMock.mockImplementationOnce(async ({ onEmptyAnswer }) => {
+          onEmptyAnswer?.(answer);
+          return { status: 'empty' };
+        });
+
+        const result = await resolveTier2Targets({
+          scope: emptyScope,
+          tier1: hits(),
+          report,
+          model,
+          logger,
+        });
+
+        expect(result.dataset_match).toEqual({ status: 'empty' });
+        expect(result.empty_answer).toBe(answer);
+      }
+    );
+
+    it('carries no empty answer when the model matched or failed', async () => {
+      matchDatasetsWithModelMock.mockResolvedValueOnce({ status: 'failed', message: 'down' });
+
+      const result = await resolveTier2Targets({
+        scope: emptyScope,
+        tier1: hits(),
+        report,
+        model,
+        logger,
+      });
+
+      expect(result).not.toHaveProperty('empty_answer');
     });
 
     it('contributes nothing, and reads failed with the message, when the model call failed', async () => {

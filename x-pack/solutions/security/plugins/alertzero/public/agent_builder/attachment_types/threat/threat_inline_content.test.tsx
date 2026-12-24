@@ -830,6 +830,7 @@ describe('ThreatAttachmentInlineContent', () => {
     ['hit', 'Environment hits found'],
     ['clean', 'No environment hits'],
     ['incomplete', 'Not fully searched'],
+    ['not_applicable', 'Not hunted: no data for its technology'],
   ])('labels the %s hunt status the evidence step writes', async (status, expectedLabel) => {
     const http = {
       fetch: jest.fn().mockResolvedValue({
@@ -850,6 +851,37 @@ describe('ThreatAttachmentInlineContent', () => {
     });
     expect(screen.getByText(expectedLabel)).toBeInTheDocument();
     expect(screen.queryByText(status)).not.toBeInTheDocument();
+  });
+
+  it('labels the date and shows what was checked for a skipped report', async () => {
+    const http = {
+      fetch: jest.fn().mockResolvedValue({
+        reportId: 'r-skipped',
+        content: { title: 'Skipped Title' },
+        severity: { level: 'high' },
+        rank_score: 33,
+        source: { name: 'Source' },
+        evidence: {
+          last_hunt_status: 'not_applicable',
+          last_hunted_at: new Date().toISOString(),
+          hunt_skip_detail: 'Siemens APE1808. Checked: no dataset matched',
+        },
+      }),
+    } as unknown as HttpStart;
+
+    render(
+      <I18nProvider>
+        <ThreatAttachmentInlineContent
+          {...renderProps(buildAttachment({ report_id: 'r-skipped' }), http)}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Skipped')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Last hunted')).not.toBeInTheDocument();
+    expect(screen.getByText('Siemens APE1808. Checked: no dataset matched')).toBeInTheDocument();
   });
 
   it('shows a relative "Last hunted" stat when lastHuntedAt is present', async () => {

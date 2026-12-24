@@ -8,14 +8,18 @@
 import { schema } from '@kbn/config-schema';
 import type { UiSettingsServiceSetup } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
-import { ALERTZERO_ENABLED_SETTING_ID } from '@kbn/alertzero-common';
+import {
+  ALERTZERO_ENABLED_SETTING_ID,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
+} from '@kbn/alertzero-common';
 
 /** Advanced Settings category, mirroring Security Solution's own `APP_ID`-keyed settings. */
 const SECURITY_SOLUTION_CATEGORY = 'securitySolution';
 
 /**
  * Registers the per-space setting that gates the AlertZero app, its Security navigation nodes, and
- * its internal API. Registration is namespace-scoped so AlertZero can be turned on space by space.
+ * its internal API, and the per-space switch for the Hunt Watch technology check. Registration is
+ * namespace-scoped so each can be set space by space.
  */
 export const registerUiSettings = (uiSettings: UiSettingsServiceSetup): void => {
   uiSettings.register({
@@ -38,6 +42,23 @@ export const registerUiSettings = (uiSettings: UiSettingsServiceSetup): void => 
       // registered by agenticInvestigations regardless of this setting. The prompt is kept so moving
       // that UI does not change how the setting behaves.
       requiresPageReload: true,
+      schema: schema.boolean(),
+    },
+    [ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID]: {
+      name: i18n.translate('xpack.alertzero.uiSettings.huntTechnologyGate.name', {
+        defaultMessage: 'AlertZero Hunt Watch technology check',
+      }),
+      description: i18n.translate('xpack.alertzero.uiSettings.huntTechnologyGate.description', {
+        defaultMessage:
+          'Skip the hunt for a threat report when this space has no data for the technology the report is about. The report then gets no Investigation, and the decision shows in the workflow execution history. Turn this off to hunt every report.',
+      }),
+      type: 'boolean',
+      value: true,
+      scope: 'namespace',
+      category: [SECURITY_SOLUTION_CATEGORY],
+      solutionViews: ['security', 'classic'],
+      technicalPreview: true,
+      requiresPageReload: false,
       schema: schema.boolean(),
     },
   });
