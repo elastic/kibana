@@ -71,6 +71,8 @@ const createFakeEventsIndex = () => {
       release(() => answer(checkpoint));
     },
     timeOutLongPolls: () => release(() => answer(checkpoint, true)),
+    /** Answers the open long polls with a checkpoint they saw earlier, as a slow response would. */
+    answerLongPollsLate: (seen: number) => release(() => answer(seen)),
     failLongPolls: (error: Error) => {
       const failed = waiting;
       waiting = [];
@@ -277,6 +279,36 @@ describe('createIO', () => {
       await waitFor(() => fake.openLongPolls() === 1);
       fake.advance(4);
       await expect(pending).resolves.toEqual({ type: 'changed', checkpoint: 4 });
+    });
+
+    it('does not mistake a late long poll answer for a lower checkpoint', async () => {
+      const { fake, io } = createHarness();
+      fake.setCheckpoint(5);
+      await io.readCheckpoint();
+      const behind = io.waitForCheckpointChange(5);
+      await waitFor(() => fake.openLongPolls() === 1);
+
+      fake.setCheckpoint(9);
+      await io.readCheckpoint();
+      const atNewer = io.waitForCheckpointChange(9);
+      fake.answerLongPollsLate(7);
+
+      await expect(behind).resolves.toEqual({ type: 'changed', checkpoint: 9 });
+      await expect(atNewer).resolves.toEqual({ type: 'unchanged' });
+    });
+
+    it('still follows a checkpoint that a newer read found lower', async () => {
+      const { fake, io } = createHarness();
+      fake.setCheckpoint(9);
+      await io.readCheckpoint();
+      const pending = io.waitForCheckpointChange(9);
+      await waitFor(() => fake.openLongPolls() === 1);
+
+      fake.setCheckpoint(3);
+      await expect(io.readCheckpoint()).resolves.toEqual({ type: 'checkpoint', checkpoint: 3 });
+      fake.answerLongPollsLate(9);
+
+      await expect(pending).resolves.toEqual({ type: 'changed', checkpoint: 3 });
     });
 
     it('gives every caller the failure of the shared poll, then reads without waiting', async () => {

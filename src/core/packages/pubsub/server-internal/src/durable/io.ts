@@ -67,8 +67,11 @@ export interface CreateIOParams {
 
 /** Create once per node, so the node keeps a single long poll whatever its number of consumers. */
 export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
-  /** The last checkpoint a request on this node returned; cleared by a failure. */
-  let latest: number | undefined;
+  /** The answer of the newest request on this node that answered, checkpoint or failure. */
+  let latest: ReadCheckpointResult | undefined;
+  /** Requests are numbered as they start, so a slow answer cannot replace a newer one. */
+  let requestsStarted = 0;
+  let latestRequest = 0;
   let sharedPoll: Promise<ReadCheckpointResult> | undefined;
   let start: Promise<ReadCheckpointResult> | undefined;
 
@@ -81,13 +84,29 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
       return { type: 'retryable_failure', message: error.message };
     });
 
-  const remember = (result: ReadCheckpointResult): ReadCheckpointResult => {
-    latest = result.type === 'checkpoint' ? result.checkpoint : undefined;
+  /**
+   * A request answered after a newer one returns the newer answer: the checkpoint only moves back
+   * when the index does, never because a response was slow.
+   */
+  const requestCheckpoint = async (
+    send: () => Promise<ReadCheckpointResult>
+  ): Promise<ReadCheckpointResult> => {
+    requestsStarted += 1;
+    const number = requestsStarted;
+    const result = await settle(send());
+    if (number < latestRequest && latest !== undefined) {
+      return latest;
+    }
+    latestRequest = number;
+    latest = result;
     return result;
   };
 
+  const latestCheckpoint = (): number | undefined =>
+    latest?.type === 'checkpoint' ? latest.checkpoint : undefined;
+
   const readCheckpoint = (): Promise<ReadCheckpointResult> =>
-    settle(fetchCheckpoint(client, signal)).then(remember);
+    requestCheckpoint(() => fetchCheckpoint(client, signal));
 
   const readStartCheckpoint = (): Promise<ReadCheckpointResult> => {
     const forget = () => {
@@ -110,11 +129,10 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
 
   /** Polls on the last checkpoint seen, or reads at once when there is none. */
   const poll = (): Promise<ReadCheckpointResult> => {
-    const request =
-      latest === undefined
-        ? fetchCheckpoint(client, signal)
-        : pollCheckpoint(client, latest, signal);
-    const result = settle(request).then(remember);
+    const seen = latestCheckpoint();
+    const result = requestCheckpoint(() =>
+      seen === undefined ? fetchCheckpoint(client, signal) : pollCheckpoint(client, seen, signal)
+    );
     const forget = () => {
       if (sharedPoll === result) {
         sharedPoll = undefined;
@@ -125,8 +143,9 @@ export const createIO = ({ client, signal }: CreateIOParams): EventsIO => {
   };
 
   const waitForCheckpointChange = async (after: number): Promise<WaitForChangeResult> => {
-    if (latest !== undefined && latest > after) {
-      return { type: 'changed', checkpoint: latest };
+    const seen = latestCheckpoint();
+    if (seen !== undefined && seen > after) {
+      return { type: 'changed', checkpoint: seen };
     }
     sharedPoll ??= poll();
     const result = await sharedPoll;
