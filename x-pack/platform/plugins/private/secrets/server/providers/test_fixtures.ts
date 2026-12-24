@@ -7,7 +7,7 @@
 
 import axios, { AxiosError } from 'axios';
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
-import { AWS_SSM_PROVIDER_TYPE } from '@kbn/secrets';
+import { AWS_CREDENTIALS_AUTH_TYPE, AWS_SSM_PROVIDER_TYPE } from '@kbn/secrets';
 import type { CreateSecretProviderRequest } from './client_types';
 import type { CreateSecretProviderHttpClient } from './http_client';
 
@@ -27,6 +27,7 @@ export const createAwsSsmProviderRequest = (
 ): CreateSecretProviderRequest => ({
   name: 'AWS Production',
   type: AWS_SSM_PROVIDER_TYPE,
+  authType: AWS_CREDENTIALS_AUTH_TYPE,
   config: AWS_SSM_CONFIG,
   credentials: AWS_SSM_CREDENTIALS,
   ...overrides,

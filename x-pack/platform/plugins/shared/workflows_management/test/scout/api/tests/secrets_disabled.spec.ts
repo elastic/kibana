@@ -58,6 +58,7 @@ apiTest.describe(
       const body = {
         name: 'AWS Production',
         type: 'aws_ssm',
+        authType: 'aws_credentials',
         config: { region: 'eu-west-1' },
         credentials: { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'not-a-real-key' },
       };

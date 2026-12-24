@@ -16,13 +16,15 @@ import { AWS_SSM_CONFIG, AWS_SSM_CREDENTIALS } from './test_fixtures';
 describe.each([
   [
     'parseSecretProviderConfig',
-    (type: string) => parseSecretProviderConfig({ type, config: AWS_SSM_CONFIG }),
+    (type: string) =>
+      parseSecretProviderConfig({ type, authType: 'aws_credentials', config: AWS_SSM_CONFIG }),
   ],
   [
     'parseSecretProviderConfigAndCredentials',
     (type: string) =>
       parseSecretProviderConfigAndCredentials({
         type,
+        authType: 'aws_credentials',
         config: AWS_SSM_CONFIG,
         credentials: AWS_SSM_CREDENTIALS,
       }),

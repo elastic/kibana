@@ -7,34 +7,42 @@
 
 import type { AxiosInstance } from 'axios';
 import type { Logger } from '@kbn/logging';
-import type { SecretProviderOfType, SecretProviderType } from '@kbn/secrets';
-import type { StoredSecretProviderOfType } from './storage';
+import type {
+  SecretProviderAuthByType,
+  SecretProviderOfType,
+  SecretProviderType,
+} from '@kbn/secrets';
 
-/** The config of a provider of one type, checked, with the type it is the config of. */
+/** The auth type and the config of a provider of one type, checked, with the type they belong to. */
 export type SecretProviderConfigOfType<T extends SecretProviderType> = Pick<
   SecretProviderOfType<T>,
-  'type' | 'config'
+  'type' | 'authType' | 'config'
 >;
 
-/** The config and the credentials of a provider of one type, checked, with the type they belong to. */
+/**
+ * The auth type, the config and the credentials of a provider of one type, checked, with the type
+ * they belong to.
+ */
 export type SecretProviderConfigAndCredentialsOfType<T extends SecretProviderType> = Pick<
-  StoredSecretProviderOfType<T>,
-  'type' | 'config' | 'credentials'
->;
+  SecretProviderOfType<T>,
+  'type' | 'config'
+> &
+  SecretProviderAuthByType[T];
 
 /** What a request to the secret manager of a provider needs. */
-export interface SecretProviderAccess<T extends SecretProviderType> extends Pick<
-  StoredSecretProviderOfType<T>,
-  'config' | 'credentials'
-> {
-  /**
-   * Sends the requests of the provider through the proxy and TLS settings of secret providers. A
-   * provider never creates a client of its own. The client is created for one operation of one
-   * provider, so the provider may add to it the interceptors that sign its requests.
-   */
-  readonly http: AxiosInstance;
-  readonly logger: Logger;
-}
+export type SecretProviderAccess<T extends SecretProviderType> = Pick<
+  SecretProviderOfType<T>,
+  'config'
+> &
+  SecretProviderAuthByType[T] & {
+    /**
+     * Sends the requests of the provider through the proxy and TLS settings of secret providers. A
+     * provider never creates a client of its own. The client is created for one operation of one
+     * provider, so the provider may add to it the interceptors that sign its requests.
+     */
+    readonly http: AxiosInstance;
+    readonly logger: Logger;
+  };
 
 /**
  * Thrown when a secret manager refuses or fails a request. The message names the operation and
@@ -51,16 +59,21 @@ export class SecretProviderRequestError extends Error {
 export interface SecretProviderDefinition<T extends SecretProviderType> {
   readonly type: T;
   /**
-   * Checks the config of a provider of this type. Throws `SecretValidationError`, with a message
-   * that says what is wrong, when it is not that of the type.
+   * Checks the auth type and the config of a provider of this type. Throws
+   * `SecretValidationError`, with a message that says what is wrong, when they are not those of
+   * the type.
    */
-  parseConfig(config: unknown): SecretProviderConfigOfType<T>;
+  parseConfig(params: {
+    readonly authType: string;
+    readonly config: unknown;
+  }): SecretProviderConfigOfType<T>;
   /**
-   * Checks the config and the credentials of a provider of this type. Throws
-   * `SecretValidationError`, with a message that contains no credential, when they are not those
-   * of the type.
+   * Checks the auth type, the config and the credentials of a provider of this type: the auth
+   * type says which credentials it takes. Throws `SecretValidationError`, with a message that
+   * contains no credential, when they are not those of the type.
    */
   parseConfigAndCredentials(params: {
+    readonly authType: string;
     readonly config: unknown;
     readonly credentials: unknown;
   }): SecretProviderConfigAndCredentialsOfType<T>;

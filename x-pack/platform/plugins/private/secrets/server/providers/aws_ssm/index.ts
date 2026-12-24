@@ -10,7 +10,7 @@ import { AWS_SSM_PROVIDER_TYPE } from '@kbn/secrets';
 import { SecretProviderRequestError } from '../provider_definition';
 import type { SecretProviderDefinition } from '../provider_definition';
 import { signAwsRequests, toAwsRequestError } from './aws_request';
-import { parseAwsSsmConfig, parseAwsSsmCredentials } from './schemas';
+import { parseAwsSsmAuthType, parseAwsSsmConfig, parseAwsSsmCredentials } from './schemas';
 
 // STS identifies the owner of an access key whatever its permissions are, so the answer says
 // whether AWS accepts the key and nothing about what the key may read.
@@ -52,12 +52,16 @@ const getStsEndpoint = (region: string): string =>
 export const awsSsmProviderDefinition: SecretProviderDefinition<typeof AWS_SSM_PROVIDER_TYPE> = {
   type: AWS_SSM_PROVIDER_TYPE,
 
-  parseConfig: (config) => ({ type: AWS_SSM_PROVIDER_TYPE, config: parseAwsSsmConfig(config) }),
+  parseConfig: ({ authType, config }) => ({
+    type: AWS_SSM_PROVIDER_TYPE,
+    authType: parseAwsSsmAuthType(authType),
+    config: parseAwsSsmConfig(config),
+  }),
 
-  parseConfigAndCredentials: ({ config, credentials }) => ({
+  parseConfigAndCredentials: ({ authType, config, credentials }) => ({
     type: AWS_SSM_PROVIDER_TYPE,
     config: parseAwsSsmConfig(config),
-    credentials: parseAwsSsmCredentials(credentials),
+    ...parseAwsSsmCredentials({ authType: parseAwsSsmAuthType(authType), credentials }),
   }),
 
   test: async ({ config: { region }, credentials, http, logger }) => {

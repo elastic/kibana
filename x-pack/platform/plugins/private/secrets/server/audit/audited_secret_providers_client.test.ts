@@ -27,6 +27,7 @@ const provider = (id: string): SecretProvider => ({
   id,
   name: 'AWS Production',
   type: AWS_SSM_PROVIDER_TYPE,
+  authType: 'aws_credentials',
   config: { region: 'eu-west-1' },
   createdBy: null,
   createdAt: '2026-01-01T00:00:00.000Z',

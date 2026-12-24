@@ -8,7 +8,7 @@
 import { isAxiosError } from 'axios';
 import { schema } from '@kbn/config-schema';
 import { authTypeSpecs } from '@kbn/connector-specs';
-import type { AWS_SSM_PROVIDER_TYPE } from '@kbn/secrets';
+import type { AWS_SSM_PROVIDER_TYPE, AwsSsmProviderCredentials } from '@kbn/secrets';
 import type { SecretProviderAccess } from '../provider_definition';
 import { SecretProviderRequestError } from '../provider_definition';
 
@@ -30,10 +30,9 @@ export const signAwsRequests = async ({
   http,
   credentials,
   logger,
-}: Pick<
-  SecretProviderAccess<typeof AWS_SSM_PROVIDER_TYPE>,
-  'http' | 'credentials' | 'logger'
->): Promise<void> => {
+}: Pick<SecretProviderAccess<typeof AWS_SSM_PROVIDER_TYPE>, 'http' | 'logger'> & {
+  credentials: AwsSsmProviderCredentials;
+}): Promise<void> => {
   // The auth type reads nothing from its context: it only adds the interceptor that signs, and
   // the client already follows the network settings of secret providers.
   await authTypeSpecs.AwsCredentialsAuth.configure(

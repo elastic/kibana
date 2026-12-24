@@ -15,12 +15,12 @@ import type {
   SecretProviderConfigOfType,
 } from './provider_definition';
 
-/** The type of a provider with the config of that type, checked. */
+/** The type of a provider with the auth type and the config of that type, checked. */
 export type SecretProviderTypedConfig = {
   [T in SecretProviderType]: SecretProviderConfigOfType<T>;
 }[SecretProviderType];
 
-/** The type of a provider with the config and the credentials of that type, checked. */
+/** The type of a provider with the auth type, the config and the credentials of that type, checked. */
 export type SecretProviderTypedConfigAndCredentials = {
   [T in SecretProviderType]: SecretProviderConfigAndCredentialsOfType<T>;
 }[SecretProviderType];
@@ -36,33 +36,40 @@ const getSecretProviderType = (type: string): SecretProviderType => {
 };
 
 /**
- * Checks the config of a provider, as it is stored, with the rules of its type. Throws
- * `SecretValidationError` when the type is not one or the config is not that of the type.
+ * Checks the auth type and the config of a provider, as they are stored, with the rules of its
+ * type. Throws `SecretValidationError` when the type is not one or the rest is not what the type
+ * takes.
  */
 export const parseSecretProviderConfig = ({
   type,
+  authType,
   config,
 }: {
   type: string;
+  authType: string;
   config: unknown;
 }): SecretProviderTypedConfig =>
-  secretProviderDefinitions[getSecretProviderType(type)].parseConfig(config);
+  secretProviderDefinitions[getSecretProviderType(type)].parseConfig({ authType, config });
 
 /**
- * Checks the config and the credentials of a provider, as a request supplies them or as they are
- * stored, with the rules of its type. Throws `SecretValidationError`, with a message that
- * contains no credential, when the type is not one or the rest is not what the type takes.
+ * Checks the auth type, the config and the credentials of a provider, as a request supplies them
+ * or as they are stored, with the rules of its type. Throws `SecretValidationError`, with a
+ * message that contains no credential, when the type is not one or the rest is not what the type
+ * takes.
  */
 export const parseSecretProviderConfigAndCredentials = ({
   type,
+  authType,
   config,
   credentials,
 }: {
   type: string;
+  authType: string;
   config: unknown;
   credentials: unknown;
 }): SecretProviderTypedConfigAndCredentials =>
   secretProviderDefinitions[getSecretProviderType(type)].parseConfigAndCredentials({
+    authType,
     config,
     credentials,
   });
@@ -71,15 +78,15 @@ export const parseSecretProviderConfigAndCredentials = ({
  * Asks the secret manager of a provider whether it accepts the credentials of the provider.
  * Throws `SecretProviderRequestError` when it refuses them or cannot be reached.
  */
-export const testSecretProvider = async <T extends SecretProviderType>({
-  provider: { type, config, credentials },
+export const testSecretProvider = async ({
+  provider,
   http,
   logger,
 }: {
-  provider: SecretProviderConfigAndCredentialsOfType<T>;
+  provider: SecretProviderTypedConfigAndCredentials;
   /** Used for this test only: the provider adds to it what signs its requests. */
   http: AxiosInstance;
   logger: Logger;
 }): Promise<void> => {
-  await secretProviderDefinitions[type].test({ config, credentials, http, logger });
+  await secretProviderDefinitions[provider.type].test({ ...provider, http, logger });
 };

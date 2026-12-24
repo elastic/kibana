@@ -7,15 +7,17 @@
 
 import type {
   SecretProvider,
-  SecretProviderCredentialsByType,
+  SecretProviderAuthByType,
   SecretProviderOfType,
   SecretProviderType,
 } from '@kbn/secrets';
 
-/** A provider of one type with the credentials it logs in with, which are those of its type. */
-export type StoredSecretProviderOfType<T extends SecretProviderType> = SecretProviderOfType<T> & {
-  readonly credentials: SecretProviderCredentialsByType[T];
-};
+/** A provider of one type with the credentials it logs in with, which are those of its auth type. */
+export type StoredSecretProviderOfType<T extends SecretProviderType> = Omit<
+  SecretProviderOfType<T>,
+  'authType'
+> &
+  SecretProviderAuthByType[T];
 
 /** A provider with its credentials. Never leaves the server. */
 export type StoredSecretProvider = {

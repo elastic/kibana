@@ -119,6 +119,7 @@ describe('createSecretProvidersClient', () => {
         name: 'AWS Production',
         description: 'The production account',
         type: AWS_SSM_PROVIDER_TYPE,
+        authType: 'aws_credentials',
         config: AWS_SSM_CONFIG,
         createdBy: AUTHOR,
         createdAt: expect.any(String),
@@ -185,6 +186,11 @@ describe('createSecretProvidersClient', () => {
     it.each([
       ['an invalid id', request({ id: 'Not An Id' }), /secret provider id/],
       ['a blank name', request({ name: ' ' }), /secret provider name/],
+      [
+        'an auth type the type does not have',
+        request({ authType: 'aws_iam_role' }),
+        /AWS SSM provider auth type/,
+      ],
       ['a config that is not that of the type', request({ config: {} }), /AWS SSM provider config/],
       [
         'an unsupported Region',

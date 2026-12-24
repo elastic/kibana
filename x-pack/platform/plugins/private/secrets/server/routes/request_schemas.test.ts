@@ -26,6 +26,7 @@ describe('createSecretProviderBodySchema', () => {
 
   it.each([
     ['a type that is not one', body({ type: 'gcp_secret_manager' }), /\[type\]/],
+    ['no auth type', body({ authType: undefined }), /\[authType\]/],
     ['no credentials', body({ credentials: undefined }), /\[credentials\]/],
     ['a nested config', body({ config: { region: { name: 'eu-west-1' } } }), /\[config.region\]/],
     ['a config with too many fields', body({ config: fields(17) }), /\[config\]/],
@@ -69,6 +70,7 @@ describe('updateSecretProviderBodySchema', () => {
 
   it.each([
     ['a type', { type: AWS_SSM_PROVIDER_TYPE }, /\[type\]/],
+    ['an auth type', { authType: 'aws_credentials' }, /\[authType\]/],
     ['an id', { id: 'aws-production' }, /\[id\]/],
   ])('refuses %s, which never changes', (_, value, message) => {
     expect(() => updateSecretProviderBodySchema.validate(value)).toThrow(message);

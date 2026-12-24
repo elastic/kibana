@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { SecretProviderConfigByType, SecretProviderType } from './provider_types';
+import type {
+  SecretProviderAuthByType,
+  SecretProviderConfigByType,
+  SecretProviderType,
+} from './provider_types';
 
 /** What every secret provider has, whatever its type. */
 interface SecretProviderBase {
@@ -28,9 +32,15 @@ interface SecretProviderBase {
   readonly updatedAt: string;
 }
 
-/** A secret provider of one type, with the config of that type. */
+/** A secret provider of one type, with the auth type and the config of that type. */
 export interface SecretProviderOfType<T extends SecretProviderType> extends SecretProviderBase {
   readonly type: T;
+  /**
+   * How the provider authenticates, which says what its credentials are. Stored with every
+   * provider, so that a type can gain another way to authenticate without guessing which one an
+   * existing provider uses. Immutable, as the type is.
+   */
+  readonly authType: SecretProviderAuthByType[T]['authType'];
   readonly config: SecretProviderConfigByType[T];
 }
 

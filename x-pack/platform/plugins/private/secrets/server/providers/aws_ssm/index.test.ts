@@ -32,8 +32,19 @@ const messageOf = (run: () => unknown): string => {
 
 describe('awsSsmProviderDefinition', () => {
   describe('parseConfig', () => {
-    it('returns the config with its type', () => {
-      expect(parseConfig(CONFIG)).toEqual({ type: AWS_SSM_PROVIDER_TYPE, config: CONFIG });
+    it('returns the auth type and the config with their type', () => {
+      expect(parseConfig({ authType: 'aws_credentials', config: CONFIG })).toEqual({
+        type: AWS_SSM_PROVIDER_TYPE,
+        authType: 'aws_credentials',
+        config: CONFIG,
+      });
+    });
+
+    it('refuses an auth type the type does not have', () => {
+      const parse = () => parseConfig({ authType: 'aws_iam_role', config: CONFIG });
+
+      expect(parse).toThrow(SecretValidationError);
+      expect(parse).toThrow(/AWS SSM provider auth type/);
     });
 
     it.each([
@@ -44,15 +55,24 @@ describe('awsSsmProviderDefinition', () => {
       ['a field the type does not have', { region: 'eu-west-1', endpoint: 'https://evil.example' }],
       ['something that is not an object', 'eu-west-1'],
     ])('refuses %s', (_, config) => {
-      expect(() => parseConfig(config)).toThrow(SecretValidationError);
-      expect(() => parseConfig(config)).toThrow(/AWS SSM provider config/);
+      const parse = () => parseConfig({ authType: 'aws_credentials', config });
+
+      expect(parse).toThrow(SecretValidationError);
+      expect(parse).toThrow(/AWS SSM provider config/);
     });
   });
 
   describe('parseConfigAndCredentials', () => {
     it('returns the config and the credentials with their type', () => {
-      expect(parseConfigAndCredentials({ config: CONFIG, credentials: CREDENTIALS })).toEqual({
+      expect(
+        parseConfigAndCredentials({
+          authType: 'aws_credentials',
+          config: CONFIG,
+          credentials: CREDENTIALS,
+        })
+      ).toEqual({
         type: AWS_SSM_PROVIDER_TYPE,
+        authType: 'aws_credentials',
         config: CONFIG,
         credentials: CREDENTIALS,
       });
@@ -72,7 +92,8 @@ describe('awsSsmProviderDefinition', () => {
       ],
       ['a field the type does not have', { ...CREDENTIALS, sessionToken: 'token' }],
     ])('refuses %s, without a credential in the message', (_, credentials) => {
-      const parse = () => parseConfigAndCredentials({ config: CONFIG, credentials });
+      const parse = () =>
+        parseConfigAndCredentials({ authType: 'aws_credentials', config: CONFIG, credentials });
 
       expect(parse).toThrow(SecretValidationError);
       expect(parse).toThrow(/AWS SSM provider credentials/);
@@ -80,9 +101,13 @@ describe('awsSsmProviderDefinition', () => {
     });
 
     it('refuses a config that is not that of the type', () => {
-      expect(() => parseConfigAndCredentials({ config: {}, credentials: CREDENTIALS })).toThrow(
-        /AWS SSM provider config/
-      );
+      expect(() =>
+        parseConfigAndCredentials({
+          authType: 'aws_credentials',
+          config: {},
+          credentials: CREDENTIALS,
+        })
+      ).toThrow(/AWS SSM provider config/);
     });
   });
 
@@ -99,6 +124,7 @@ describe('awsSsmProviderDefinition', () => {
         requests,
         run: () =>
           testProvider({
+            authType: 'aws_credentials',
             config: CONFIG,
             credentials: CREDENTIALS,
             http,

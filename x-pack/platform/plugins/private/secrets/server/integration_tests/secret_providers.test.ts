@@ -198,6 +198,7 @@ describe('secret providers on Elasticsearch', () => {
     expect(attributes).toMatchObject({
       id,
       type: AWS_SSM_PROVIDER_TYPE,
+      authType: 'aws_credentials',
       config: AWS_SSM_CONFIG,
       credentials: expect.any(String),
     });
@@ -329,6 +330,15 @@ describe('secret providers on Elasticsearch', () => {
       await client.update({ id, credentials: NEW_CREDENTIALS });
 
       expect(await getStored(id)).toMatchObject({ createdAt, credentials: NEW_CREDENTIALS });
+    });
+
+    it('cannot read the credentials of a provider whose auth type was changed in Elasticsearch', async () => {
+      const client = getClient();
+      const { id } = await client.create(createAwsSsmProviderRequest({ id: 'reinterpreted' }));
+      // Stands for someone who makes the stored credentials pass for those of another auth type.
+      await tamper(id, { authType: 'aws_iam_role' });
+
+      await expect(client.test({ id })).rejects.toThrow(SecretProviderUndecryptableError);
     });
 
     it('records the profile id of who created the provider and of who updated it', async () => {

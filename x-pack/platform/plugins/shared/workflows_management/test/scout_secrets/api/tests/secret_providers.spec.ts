@@ -28,6 +28,7 @@ type ProviderBody = Record<string, unknown>;
 const awsProvider = (overrides: ProviderBody = {}): ProviderBody => ({
   name: 'AWS Production',
   type: 'aws_ssm',
+  authType: 'aws_credentials',
   config: { region: 'eu-west-1' },
   credentials: { accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_ACCESS_KEY },
   ...overrides,
@@ -304,6 +305,7 @@ apiTest.describe('Workflow secret provider routes', { tag: LOCAL_STATEFUL_CLASSI
         name: 'AWS Production',
         description: 'The production account',
         type: 'aws_ssm',
+        authType: 'aws_credentials',
         config: { region: 'eu-west-1' },
         createdBy: creatorId,
         updatedBy: creatorId,
@@ -314,6 +316,7 @@ apiTest.describe('Workflow secret provider routes', { tag: LOCAL_STATEFUL_CLASSI
           id,
           name: 'AWS Prod',
           type: 'aws_ssm',
+          authType: 'aws_credentials',
           config: { region: 'us-east-1' },
           createdBy: creatorId,
           updatedBy: updaterId,
@@ -390,7 +393,10 @@ apiTest.describe('Workflow secret provider routes', { tag: LOCAL_STATEFUL_CLASSI
       400
     );
     expect(await providers.create(awsProvider({ credentials: undefined }))).toHaveStatusCode(400);
+    expect(await providers.create(awsProvider({ authType: 'aws_iam_role' }))).toHaveStatusCode(400);
+    expect(await providers.create(awsProvider({ authType: undefined }))).toHaveStatusCode(400);
     expect(await providers.update(id, { type: 'aws_ssm' })).toHaveStatusCode(400);
+    expect(await providers.update(id, { authType: 'aws_credentials' })).toHaveStatusCode(400);
     expect(await providers.update(id, { id: unique('renamed-provider') })).toHaveStatusCode(400);
   });
 });

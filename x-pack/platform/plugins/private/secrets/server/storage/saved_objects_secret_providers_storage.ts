@@ -85,25 +85,28 @@ export const createSavedObjectsSecretProvidersStorage = ({
   const namespace = SavedObjectsUtils.namespaceStringToId(spaceId);
   const savedObjectIdOf = (id: string): string => getSecretProviderSavedObjectId({ spaceId, id });
 
-  // A read does not verify the type and the config of what is stored, so they are checked here.
+  // A read does not verify the type, the auth type and the config of what is stored, so they are
+  // checked here.
   const toProvider = ({
     type,
+    authType,
     config,
     credentials,
     ...common
   }: SecretProviderAttributes): SecretProvider => ({
     ...common,
-    ...parseSecretProviderConfig({ type, config }),
+    ...parseSecretProviderConfig({ type, authType, config }),
   });
 
   const toProviderWithCredentials = ({
     type,
+    authType,
     config,
     credentials,
     ...common
   }: SecretProviderAttributes): StoredSecretProvider => ({
     ...common,
-    ...parseSecretProviderConfigAndCredentials({ type, config, credentials }),
+    ...parseSecretProviderConfigAndCredentials({ type, authType, config, credentials }),
   });
 
   const decrypt = async (id: string) => {

@@ -119,12 +119,17 @@ export const createSecretProvidersClient = ({
   return {
     list: async () => storage.list(),
 
-    create: async ({ id, name, description, type, config, credentials }) => {
+    create: async ({ id, name, description, type, authType, config, credentials }) => {
       if (id !== undefined) {
         validateSecretProviderId(id);
       }
       validateSecretProviderLabels({ name, description });
-      const checked = parseSecretProviderConfigAndCredentials({ type, config, credentials });
+      const checked = parseSecretProviderConfigAndCredentials({
+        type,
+        authType,
+        config,
+        credentials,
+      });
 
       if ((await storage.count()) >= SECRET_PROVIDERS_MAX_PER_SPACE) {
         throw new SecretValidationError(
@@ -171,10 +176,12 @@ export const createSecretProvidersClient = ({
         credentials: newCredentials,
       });
       // An omitted part keeps the current one: changing one must not require sending the others
-      // again. The type never changes, and what is kept is checked again with what replaces the rest.
+      // again. The type and the auth type never change, and what is kept is checked again with what
+      // replaces the rest.
       const provider: StoredSecretProvider = {
         ...parseSecretProviderConfigAndCredentials({
           type: existing.type,
+          authType: existing.authType,
           config: config ?? existing.config,
           credentials,
         }),

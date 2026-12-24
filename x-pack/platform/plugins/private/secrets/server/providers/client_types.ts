@@ -14,21 +14,22 @@ import type {
 } from '@kbn/secrets';
 
 /**
- * What a caller supplies to create a secret provider: its name, its type, and the config and the
- * credentials of that type. The config and the credentials are not trusted to be those of the
+ * What a caller supplies to create a secret provider: its name, its type, and the auth type, the
+ * config and the credentials of that type. The last three are not trusted to be those of the
  * type: the client checks them with the rules of the type.
  */
 export interface CreateSecretProviderRequest extends Pick<SecretProvider, 'name' | 'description'> {
   /** Without an id, one is derived from the name. */
   readonly id?: string;
   readonly type: SecretProviderType;
+  readonly authType: string;
   readonly config: unknown;
   readonly credentials: unknown;
 }
 
 /**
- * What a caller supplies to update the secret provider with this id. An id and a type cannot be
- * changed. An omitted name, description, `config` or `credentials` keeps the current one, and an
+ * What a caller supplies to update the secret provider with this id. An id, a type and an auth
+ * type cannot be changed. An omitted name, description, `config` or `credentials` keeps the current one, and an
  * empty description clears it. `config` and `credentials` are each replaced as a whole, and are
  * not trusted to be those of the type of the provider: the client checks them.
  */

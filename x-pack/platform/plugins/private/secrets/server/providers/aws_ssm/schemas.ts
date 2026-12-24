@@ -7,12 +7,16 @@
 
 import { schema } from '@kbn/config-schema';
 import {
+  AWS_CREDENTIALS_AUTH_TYPE,
   AWS_SSM_ACCESS_KEY_ID_MAX_LENGTH,
+  AWS_SSM_AUTH_TYPES,
   AWS_SSM_REGION_MAX_LENGTH,
   AWS_SSM_SECRET_ACCESS_KEY_MAX_LENGTH,
+  isAwsSsmAuthType,
   isSupportedAwsRegion,
+  SecretValidationError,
 } from '@kbn/secrets';
-import type { AwsSsmProviderConfig, AwsSsmProviderCredentials } from '@kbn/secrets';
+import type { AwsSsmAuthType, AwsSsmProviderAuth, AwsSsmProviderConfig } from '@kbn/secrets';
 import { parseWithSchema } from '../parse_with_schema';
 
 const UNSUPPORTED_REGION_MESSAGE =
@@ -26,7 +30,7 @@ const configSchema = schema.object({
 });
 
 // No rule here may put a value in its error message: these are the credentials.
-const credentialsSchema = schema.object({
+const accessKeySchema = schema.object({
   accessKeyId: schema.string({ minLength: 1, maxLength: AWS_SSM_ACCESS_KEY_ID_MAX_LENGTH }),
   secretAccessKey: schema.string({
     minLength: 1,
@@ -34,12 +38,40 @@ const credentialsSchema = schema.object({
   }),
 });
 
+const CREDENTIALS_NAME = 'AWS SSM provider credentials';
+
+// How the credentials of each auth type are checked.
+const parseCredentialsByAuthType: Record<
+  AwsSsmAuthType,
+  (credentials: unknown) => AwsSsmProviderAuth
+> = {
+  [AWS_CREDENTIALS_AUTH_TYPE]: (credentials) => ({
+    authType: AWS_CREDENTIALS_AUTH_TYPE,
+    credentials: parseWithSchema({
+      schema: accessKeySchema,
+      value: credentials,
+      what: CREDENTIALS_NAME,
+    }),
+  }),
+};
+
+export const parseAwsSsmAuthType = (authType: string): AwsSsmAuthType => {
+  if (!isAwsSsmAuthType(authType)) {
+    throw new SecretValidationError(
+      `Invalid AWS SSM provider auth type: must be one of: ${AWS_SSM_AUTH_TYPES.join(', ')}`
+    );
+  }
+  return authType;
+};
+
 export const parseAwsSsmConfig = (config: unknown): AwsSsmProviderConfig =>
   parseWithSchema({ schema: configSchema, value: config, what: 'AWS SSM provider config' });
 
-export const parseAwsSsmCredentials = (credentials: unknown): AwsSsmProviderCredentials =>
-  parseWithSchema({
-    schema: credentialsSchema,
-    value: credentials,
-    what: 'AWS SSM provider credentials',
-  });
+/** Checks the credentials with the rules of the auth type, and returns them with it. */
+export const parseAwsSsmCredentials = ({
+  authType,
+  credentials,
+}: {
+  authType: AwsSsmAuthType;
+  credentials: unknown;
+}): AwsSsmProviderAuth => parseCredentialsByAuthType[authType](credentials);

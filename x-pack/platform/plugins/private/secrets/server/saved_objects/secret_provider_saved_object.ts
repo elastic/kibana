@@ -23,6 +23,7 @@ export const SECRET_PROVIDER_SAVED_OBJECT_TYPE = 'secret-provider';
 const PROFILE_ID_MAX_LENGTH = 1024;
 const TIMESTAMP_MAX_LENGTH = 64;
 const PROVIDER_TYPE_MAX_LENGTH = 64;
+export const SECRET_PROVIDER_AUTH_TYPE_MAX_LENGTH = 64;
 /** More credential fields than any provider type has, each at most as long as a secret value. */
 export const SECRET_PROVIDER_CREDENTIAL_FIELDS_MAX = 10;
 export const SECRET_PROVIDER_CREDENTIAL_FIELD_NAME_MAX_LENGTH = 64;
@@ -42,10 +43,11 @@ const secretProviderSchemaV1 = schema.object({
   }),
   name: schema.string({ minLength: 1, maxLength: SECRET_PROVIDER_NAME_MAX_LENGTH }),
   description: schema.maybe(schema.string({ maxLength: SECRET_DESCRIPTION_MAX_LENGTH })),
-  // The schema lists neither the provider types nor their config, so that a new type needs no
-  // new model version. Both are checked with the rules of the type when a provider is written
-  // and when it is read.
+  // The schema lists neither the provider types nor their auth types and config, so that a new
+  // type or auth type needs no new model version. All are checked with the rules of the type when
+  // a provider is written and when it is read.
   type: schema.string({ minLength: 1, maxLength: PROVIDER_TYPE_MAX_LENGTH }),
+  authType: schema.string({ minLength: 1, maxLength: SECRET_PROVIDER_AUTH_TYPE_MAX_LENGTH }),
   config: schema.object({}, { unknowns: 'allow' }),
   credentials: schema.string({ minLength: 1, maxLength: ENCRYPTED_CREDENTIALS_MAX_LENGTH }),
   createdBy: schema.nullable(schema.string({ maxLength: PROFILE_ID_MAX_LENGTH })),
@@ -55,8 +57,8 @@ const secretProviderSchemaV1 = schema.object({
 });
 
 /**
- * One secret provider of one space as a read returns it, before its type and config are
- * checked. The credential fields, such as an access key, are encrypted as a whole: a read that
+ * One secret provider of one space as a read returns it, before its type, auth type and config
+ * are checked. The credential fields, such as an access key, are encrypted as a whole: a read that
  * decrypts returns them, and one that does not returns none.
  */
 export interface SecretProviderAttributes extends Omit<
@@ -68,12 +70,12 @@ export interface SecretProviderAttributes extends Omit<
 }
 
 const ATTRIBUTES_TO_ENCRYPT = ['credentials'] as const;
-// What the credentials are for: they decrypt only on the provider, of the type and with the
-// config they were stored with, so they cannot be pointed at another endpoint by editing the
-// saved object. A provider is always written whole, never partially updated, and any future
+// What the credentials are for: they decrypt only on the provider, of the type and with the auth
+// type and the config they were stored with, so they cannot be pointed at another endpoint, or
+// read as the credentials of another auth type, by editing the saved object. A provider is always written whole, never partially updated, and any future
 // migration that reshapes `config` must use `encryptedSavedObjects.createModelVersion` so the
 // credentials are re-encrypted with the new AAD.
-const ATTRIBUTES_INCLUDED_IN_AAD = ['id', 'type', 'config'] as const;
+const ATTRIBUTES_INCLUDED_IN_AAD = ['id', 'type', 'authType', 'config'] as const;
 
 /** Fixed namespace, so one provider id in one space always gets the same saved object id. */
 const SECRET_PROVIDER_ID_NAMESPACE = 'b6a0f3d2-41c7-4e0b-9f65-7d2a8c3e5b14';
