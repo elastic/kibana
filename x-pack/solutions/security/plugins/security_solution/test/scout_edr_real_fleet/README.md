@@ -75,11 +75,11 @@ Not part of default Scout (`excluded_configs`). Agents use nested virtualization
   | Job | Target / group | Runs |
   | --- | --- | --- |
   | ECH - shared host | `stateful shared_host` | `shared_host` UI config, then `shared_host` API config |
-  | ECH - tamper uninstall | `stateful tamper_uninstall` | `tamper_protection` API config, `tests/uninstall_agent_*` specs |
-  | ECH - tamper unenroll | `stateful tamper_unenroll` | `tamper_protection` API config, `tests/unenroll_agent_*` specs |
+  | ECH - tamper uninstall | `stateful tamper_uninstall` | `tamper_protection` API config, specs matching the filter `tests/uninstall_agent_` |
+  | ECH - tamper unenroll | `stateful tamper_unenroll` | `tamper_protection` API config, specs matching the filter `tests/unenroll_agent_` |
   | Serverless | `serverless` | `shared_host` UI config, then `shared_host` API config |
 
-  The tamper config is split by spec file because each spec boots its own Endpoint VM (~4 min), so the whole config takes ~30 min. Its specs are stateful only. A new tamper spec must start with `uninstall_agent_` or `unenroll_agent_`, or no CI job runs it. Specs opt in with `@local-stateful-classic` and `@local-serverless-security_complete` (no cloud tag, so Scout does not schedule them against a real project).
+  The tamper config is split by spec file because each spec boots its own Endpoint VM (~4 min), so the whole config takes ~30 min. Its specs are stateful only. The two filters are Playwright CLI file filters, passed as `node scripts/playwright test --config=... tests/uninstall_agent_`: regular expressions matched against the spec path, not shell globs. Put a new tamper spec directly in `tamper_protection/api/tests/` with a name starting `uninstall_agent_` or `unenroll_agent_`. The tamper jobs fail if a spec (also one in a subfolder) matches neither filter or both, so it cannot be skipped or run twice. Specs opt in with `@local-stateful-classic` and `@local-serverless-security_complete` (no cloud tag, so Scout does not schedule them against a real project).
 - **PRs:** path-filtered (`fleet_packages.json`, Endpoint/EDR, response-actions, this suite, the default-root page objects it imports (`endpoint_list_page.ts`, `policy_settings.ts`), or its CI wiring) or labels `ci:scout-edr-real-fleet` / `ci:all-ui-test-suites`. Fleet plugin-only PRs do not upload this job.
   When a spec here imports another page object from `test/scout/**`, add that file to the lane's path filter in `.buildkite/scripts/pipelines/pull_request/pipeline.ts`.
 - **Weekdays on `main`:** dedicated Buildkite pipeline `kibana / security solution / scout edr real fleet` (05:00 America/New_York, Mon–Fri). Failures go to `#security-defend-workflows-tests`.

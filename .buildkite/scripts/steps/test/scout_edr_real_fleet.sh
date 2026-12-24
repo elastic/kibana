@@ -71,20 +71,34 @@ if [[ "$GROUP" == "tamper_unenroll" ]]; then
   RUNS+=("${TAMPER_PROTECTION_CONFIG}|${TAMPER_UNENROLL_FILTER}")
 fi
 
-# A tamper spec that matches neither filter would run in no CI job, so fail instead of skipping it.
+# Playwright matches a file filter as a regex anywhere in the spec path, and the tamper config
+# discovers `tests/**/*.spec.ts` recursively. Every spec must match exactly one tamper filter:
+# none means no CI job runs it, both means two jobs run it. Fail instead of skipping or duplicating.
 if [[ "$GROUP" == tamper_* ]]; then
   TAMPER_TESTS_DIR="$(dirname "$TAMPER_PROTECTION_CONFIG")/tests"
   UNMATCHED_SPECS=()
-  for spec in "$TAMPER_TESTS_DIR"/*.spec.ts; do
-    case "$spec" in
-      *"/$TAMPER_UNINSTALL_FILTER"* | *"/$TAMPER_UNENROLL_FILTER"*) ;;
-      *) UNMATCHED_SPECS+=("$spec") ;;
-    esac
-  done
+  DOUBLE_MATCHED_SPECS=()
+  while IFS= read -r spec; do
+    matches=0
+    [[ "$spec" == *"$TAMPER_UNINSTALL_FILTER"* ]] && matches=$((matches + 1))
+    [[ "$spec" == *"$TAMPER_UNENROLL_FILTER"* ]] && matches=$((matches + 1))
+    if [[ $matches -eq 0 ]]; then
+      UNMATCHED_SPECS+=("$spec")
+    elif [[ $matches -gt 1 ]]; then
+      DOUBLE_MATCHED_SPECS+=("$spec")
+    fi
+  done < <(find "$TAMPER_TESTS_DIR" -type f -name '*.spec.ts' | sort)
+
   if [[ ${#UNMATCHED_SPECS[@]} -gt 0 ]]; then
     echo "These tamper protection specs match neither ${TAMPER_UNINSTALL_FILTER} nor ${TAMPER_UNENROLL_FILTER}, so no CI job would run them:" >&2
     printf '  %s\n' "${UNMATCHED_SPECS[@]}" >&2
-    echo "Rename them, or add a group for them in this script and the Buildkite steps." >&2
+  fi
+  if [[ ${#DOUBLE_MATCHED_SPECS[@]} -gt 0 ]]; then
+    echo "These tamper protection specs match both ${TAMPER_UNINSTALL_FILTER} and ${TAMPER_UNENROLL_FILTER}, so two CI jobs would run them:" >&2
+    printf '  %s\n' "${DOUBLE_MATCHED_SPECS[@]}" >&2
+  fi
+  if [[ ${#UNMATCHED_SPECS[@]} -gt 0 || ${#DOUBLE_MATCHED_SPECS[@]} -gt 0 ]]; then
+    echo "Put each spec directly in tests/ with a name starting uninstall_agent_ or unenroll_agent_, or add a group for it in this script and the Buildkite steps." >&2
     exit 1
   fi
 fi
@@ -98,9 +112,11 @@ SCOUT_SERVER_LOG=".scout/server_${SCOUT_SERVER_CONFIG_SET}.log"
 SCOUT_SERVER_START_TIMEOUT_SECONDS=300
 SCOUT_SERVER_PID=""
 PLAYWRIGHT_GREP_TAG="@local-${ARCH}-${DOMAIN}"
-# Each tamper protection spec boots and enrolls its own Endpoint VM (~4 min), so that config takes
-# 29-33 min when run whole (group `all`) and would hit the default 30 min Playwright global timeout.
-# Only that config gets more time, also when split, as headroom for slow VMs;
+# Each tamper protection spec boots and enrolls its own Endpoint VM (~4 min), so the whole config
+# takes 29-33 min and would hit the default 30 min Playwright global timeout. Only group `all`, which
+# runs all its specs in one invocation, gets more time. The split groups (`tamper_uninstall`,
+# `tamper_unenroll`, ~19 and ~11 min of tests) keep the default 30 min, so Playwright times out and
+# reports before the 60 min Buildkite step timeout kills the job.
 # PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS from the environment still wins.
 TAMPER_PROTECTION_GLOBAL_TIMEOUT_SECONDS=2700
 # Written by `scout start-server`: the URLs and credentials the Scout fixtures use.
@@ -276,7 +292,7 @@ for RUN in "${RUNS[@]}"; do
 
   # Empty means the Scout default.
   GLOBAL_TIMEOUT_SECONDS="${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-}"
-  if [[ -z "$GLOBAL_TIMEOUT_SECONDS" && "$CONFIG_PATH" == */tamper_protection/* ]]; then
+  if [[ -z "$GLOBAL_TIMEOUT_SECONDS" && "$GROUP" == "all" && "$CONFIG_PATH" == */tamper_protection/* ]]; then
     GLOBAL_TIMEOUT_SECONDS="$TAMPER_PROTECTION_GLOBAL_TIMEOUT_SECONDS"
   fi
 

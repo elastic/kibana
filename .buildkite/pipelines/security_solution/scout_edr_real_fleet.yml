@@ -35,7 +35,8 @@ steps:
       diskType: pd-balanced
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
     # ECH runs as three parallel steps, one per group of the script, so a failure retries only its
-    # own group. Each group starts its own stack; the slowest takes about 27 min.
+    # own group. Each group starts its own Elasticsearch, Kibana and Fleet Server; the slowest takes
+    # about 27 min.
     timeout_in_minutes: 60
     retry:
       automatic:
@@ -96,8 +97,9 @@ steps:
       preemptible: true
       diskType: pd-balanced
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
-    # UI stack, then API stack. ECH is three separate steps.
-    timeout_in_minutes: 120
+    # shared_host UI and API configs, one after the other against the same Elasticsearch, Kibana
+    # and Fleet Server (~23 min), like ECH - shared host.
+    timeout_in_minutes: 60
     retry:
       automatic:
         - exit_status: '-1'
