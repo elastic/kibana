@@ -28,15 +28,6 @@ export class AlertEpisodesListPage {
   public readonly tagsFilterButton: Locator;
   public readonly tagsFilterSearch: Locator;
   public readonly searchInput: Locator;
-  /** Inline "Open in Discover" leading control. */
-  public readonly openInDiscoverRowControl: Locator;
-  /**
-   * Overflow row actions ("Additional actions") menu. Episode actions are
-   * wrapped in the UnifiedDataTable "actions" control column, so the overflow
-   * button is `unifiedDataTable_additionalRowControl_actionsMenu`. It only
-   * appears when more mutating actions are available than fit inline (editors).
-   */
-  public readonly rowActionsMenuButton: Locator;
   /** Rule summary flyout opened from a row's rule name. */
   public readonly ruleSummaryFlyout: Locator;
   public readonly ruleSummaryFlyoutCloseButton: Locator;
@@ -62,12 +53,6 @@ export class AlertEpisodesListPage {
     this.tagsFilterButton = this.page.testSubj.locator('episodesFilterBar-tags-button');
     this.tagsFilterSearch = this.page.getByPlaceholder('Search alert tags…');
     this.searchInput = this.page.testSubj.locator('episodesFilterBar-search');
-    this.openInDiscoverRowControl = this.page.testSubj.locator(
-      `unifiedDataTable_rowControl_${OPEN_IN_DISCOVER_EPISODE_ACTION_ID}`
-    );
-    this.rowActionsMenuButton = this.page.testSubj.locator(
-      'unifiedDataTable_additionalRowControl_actionsMenu'
-    );
     this.ruleSummaryFlyout = this.page.testSubj.locator('ruleSummaryFlyout');
     this.ruleSummaryFlyoutCloseButton = this.ruleSummaryFlyout.getByTestId('euiFlyoutCloseButton');
     this.episodeDetailsFlyout = this.page.testSubj.locator('alertingV2EpisodeFlyout');
@@ -84,13 +69,31 @@ export class AlertEpisodesListPage {
     return this.page.testSubj.locator('episodeRuleCellNameLink').filter({ hasText: ruleName });
   }
 
+  /** Table row of the given rule's alert. */
+  episodeRow(ruleName: string): Locator {
+    return this.page.getByRole('row').filter({ has: this.ruleNameLink(ruleName) });
+  }
+
+  /** Inline "Open in Discover" leading control of the given rule's alert row. */
+  openInDiscoverRowControl(ruleName: string): Locator {
+    return this.episodeRow(ruleName).getByTestId(
+      `unifiedDataTable_rowControl_${OPEN_IN_DISCOVER_EPISODE_ACTION_ID}`
+    );
+  }
+
+  /**
+   * Overflow row actions ("Additional actions") menu of the given rule's alert row. It only
+   * appears when more mutating actions are available than fit inline (editors).
+   */
+  rowActionsMenuButton(ruleName: string): Locator {
+    return this.episodeRow(ruleName).getByTestId(
+      'unifiedDataTable_additionalRowControl_actionsMenu'
+    );
+  }
+
   /** Opens the alert details flyout from the row of the given rule's alert. */
   async openEpisodeDetails(ruleName: string): Promise<void> {
-    await this.page
-      .getByRole('row')
-      .filter({ has: this.ruleNameLink(ruleName) })
-      .getByTestId('docTableExpandToggleColumn')
-      .click();
+    await this.episodeRow(ruleName).getByTestId('docTableExpandToggleColumn').click();
   }
 
   async goto() {
