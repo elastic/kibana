@@ -29,6 +29,8 @@ export interface LeftoverPackagePolicies {
   leftoverIds: string[];
   /** Private locations where a monitor's expected policy does not exist. */
   missingLocationIds: string[];
+  /** Missing expected `{configId}-{locationId}` policy ids grouped by location id. */
+  missingPolicyIdsByLocation: Record<string, string[]>;
 }
 
 /**
@@ -80,33 +82,56 @@ export const findLeftoverPackagePolicies = async (
   }
 
   const leftoverIds = [...existingIds].filter((id) => !expectedLocationById.has(id));
-  const missingLocationIds = [
-    ...new Set(
-      [...expectedLocationById]
-        .filter(([policyId]) => !existingIds.has(policyId))
-        .map(([, locationId]) => locationId)
-    ),
-  ];
-  return { leftoverIds, missingLocationIds };
+  const missingPolicyIdsByLocation: Record<string, string[]> = {};
+  for (const [policyId, locationId] of expectedLocationById) {
+    if (!existingIds.has(policyId)) {
+      (missingPolicyIdsByLocation[locationId] ??= []).push(policyId);
+    }
+  }
+  const missingLocationIds = Object.keys(missingPolicyIdsByLocation);
+  return { leftoverIds, missingLocationIds, missingPolicyIdsByLocation };
 };
 
 /**
- * Splits `leftoverIds` into policies safe to delete now vs. policies sitting on
- * agent policies that still have missing expected policies. Only called when a
- * location is missing policies so healthy daily sweeps keep using ID-only scans.
+ * Splits `leftoverIds` into policies safe to delete now vs. policies that may
+ * still be backing monitors missing their expected policy (either matching a
+ * missing `{configId}-{locationId}-` legacy prefix — even if the location moved
+ * to a different agent policy — or sitting on one of those locations' current
+ * agent policies). Only called when a location is missing policies so healthy
+ * daily sweeps keep using ID-only scans.
  */
 export const partitionLeftoverPoliciesByAgentPolicy = async (
   leftoverIds: string[],
   blockedAgentPolicyIds: Set<string>,
   server: SyntheticsServerSetup,
-  soClient: SavedObjectsClientContract
+  soClient: SavedObjectsClientContract,
+  missingExpectedPolicyIds: string[] = []
 ): Promise<{ deletableIds: string[]; deferredCount: number }> => {
-  if (leftoverIds.length === 0 || blockedAgentPolicyIds.size === 0) {
+  if (
+    leftoverIds.length === 0 ||
+    (blockedAgentPolicyIds.size === 0 && missingExpectedPolicyIds.length === 0)
+  ) {
     return { deletableIds: leftoverIds, deferredCount: 0 };
   }
 
-  const leftoverIdSet = new Set(leftoverIds);
   const deferredIds = new Set<string>();
+  const legacyPrefixes = missingExpectedPolicyIds.map((id) => `${id}-`);
+  if (legacyPrefixes.length > 0) {
+    for (const id of leftoverIds) {
+      if (legacyPrefixes.some((prefix) => id.startsWith(prefix))) {
+        deferredIds.add(id);
+      }
+    }
+  }
+
+  const unresolvedLeftoverIds = new Set(leftoverIds.filter((id) => !deferredIds.has(id)));
+  if (unresolvedLeftoverIds.size === 0 || blockedAgentPolicyIds.size === 0) {
+    return {
+      deletableIds: leftoverIds.filter((id) => !deferredIds.has(id)),
+      deferredCount: deferredIds.size,
+    };
+  }
+
   try {
     const pages = await server.pluginsStart.fleet.packagePolicyService.fetchAllItems(soClient, {
       kuery: getFilterForTestNowRun(true),
@@ -116,7 +141,7 @@ export const partitionLeftoverPoliciesByAgentPolicy = async (
     });
     for await (const policies of pages) {
       for (const policy of policies) {
-        if (!leftoverIdSet.has(policy.id)) {
+        if (!unresolvedLeftoverIds.has(policy.id)) {
           continue;
         }
         const agentPolicyIds = [

@@ -98,10 +98,8 @@ export async function runCleanUpTask(
       );
       await deletePackagePolicies(expiredTestNowIds, soClient, esClient, server, signal);
     } else {
-      const { leftoverIds, missingLocationIds } = await findLeftoverPackagePolicies(
-        server,
-        soClient
-      );
+      const { leftoverIds, missingLocationIds, missingPolicyIdsByLocation } =
+        await findLeftoverPackagePolicies(server, soClient);
       const locationsToRecreate =
         missingLocationIds.length > 0
           ? await getExistingLocations(soClient, missingLocationIds)
@@ -110,7 +108,8 @@ export async function runCleanUpTask(
       let deletableLeftoverIds = leftoverIds;
       // Create before delete: if a location is missing expected new-format policies,
       // schedule sync first and defer leftover removal on those locations' agent policies
-      // until replacements exist, while still cleaning up unrelated healthy locations.
+      // (and any legacy policies matching the missing expected ids, even on a previous
+      // agent policy) until replacements exist, while still cleaning up healthy locations.
       if (locationsToRecreate.length > 0) {
         await runTasksForPrivateLocations({
           server,
@@ -120,11 +119,15 @@ export async function runCleanUpTask(
           const blockedAgentPolicyIds = new Set(
             locationsToRecreate.map(({ agentPolicyId }) => agentPolicyId)
           );
+          const missingExpectedPolicyIds = locationsToRecreate.flatMap(
+            ({ id }) => missingPolicyIdsByLocation[id] ?? []
+          );
           const { deletableIds, deferredCount } = await partitionLeftoverPoliciesByAgentPolicy(
             leftoverIds,
             blockedAgentPolicyIds,
             server,
-            soClient
+            soClient,
+            missingExpectedPolicyIds
           );
           deletableLeftoverIds = deletableIds;
           if (deferredCount > 0) {

@@ -153,6 +153,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: [],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -165,6 +166,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: ['m1-loc1-default'],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -177,6 +179,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: ['m1-loc1-default'],
       missingLocationIds: ['loc1'],
+      missingPolicyIdsByLocation: { loc1: ['m1-loc1'] },
     });
   });
 
@@ -213,6 +216,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: [],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -225,6 +229,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: [],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -237,6 +242,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: ['extra-a', 'extra-b'],
       missingLocationIds: ['loc2'],
+      missingPolicyIdsByLocation: { loc2: ['m2-loc2'] },
     });
   });
 
@@ -539,5 +545,42 @@ describe('partitionLeftoverPoliciesByAgentPolicy', () => {
 
     expect(result).toEqual({ deletableIds: [], deferredCount: 2 });
     expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('defers legacy policies matching missing expected ids even when they sit on a previous agent policy', async () => {
+    const { server, soClient, fetchAllItems } = makeServer({
+      policyItemPages: [
+        [
+          { id: 'm1-loc1-default', policy_ids: ['ap-previous'] },
+          { id: 'healthy-orphan', policy_ids: ['ap-healthy'] },
+        ],
+      ],
+    });
+
+    const result = await partitionLeftoverPoliciesByAgentPolicy(
+      ['m1-loc1-default', 'healthy-orphan'],
+      new Set(['ap-current']),
+      server,
+      soClient,
+      ['m1-loc1']
+    );
+
+    expect(result).toEqual({ deletableIds: ['healthy-orphan'], deferredCount: 1 });
+    expect(fetchAllItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips fetching agent policies when every leftover already matches a missing legacy prefix', async () => {
+    const { server, soClient, fetchAllItems } = makeServer();
+
+    const result = await partitionLeftoverPoliciesByAgentPolicy(
+      ['m1-loc1-default', 'm1-loc1-other'],
+      new Set(['ap-current']),
+      server,
+      soClient,
+      ['m1-loc1']
+    );
+
+    expect(result).toEqual({ deletableIds: [], deferredCount: 2 });
+    expect(fetchAllItems).not.toHaveBeenCalled();
   });
 });

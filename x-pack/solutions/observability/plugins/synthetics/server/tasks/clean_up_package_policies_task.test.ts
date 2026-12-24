@@ -114,7 +114,11 @@ describe('clean up package policies task', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     expiredTestNowIds([]);
-    findLeftoverPackagePoliciesMock.mockResolvedValue({ leftoverIds: [], missingLocationIds: [] });
+    findLeftoverPackagePoliciesMock.mockResolvedValue({
+      leftoverIds: [],
+      missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
+    });
     deletePackagePoliciesMock.mockResolvedValue(undefined);
     partitionLeftoverPoliciesByAgentPolicyMock.mockResolvedValue({
       deletableIds: [],
@@ -210,6 +214,7 @@ describe('clean up package policies task', () => {
       findLeftoverPackagePoliciesMock.mockResolvedValue({
         leftoverIds: ['m1-loc1-default'],
         missingLocationIds: [],
+        missingPolicyIdsByLocation: {},
       });
 
       await runCleanUpTask(server, taskInstance() as any, signal);
@@ -241,6 +246,7 @@ describe('clean up package policies task', () => {
       findLeftoverPackagePoliciesMock.mockResolvedValue({
         leftoverIds: [],
         missingLocationIds: ['pl-2', 'deleted-location'],
+        missingPolicyIdsByLocation: { 'pl-2': ['m1-pl-2'], 'deleted-location': ['m1-deleted'] },
       });
       getPrivateLocationsMock.mockResolvedValue([{ id: 'pl-1' }, { id: 'pl-2' }] as any);
 
@@ -259,6 +265,7 @@ describe('clean up package policies task', () => {
       findLeftoverPackagePoliciesMock.mockResolvedValue({
         leftoverIds: ['m1-pl1-default', 'orphan-pl2'],
         missingLocationIds: ['pl-1'],
+        missingPolicyIdsByLocation: { 'pl-1': ['m1-pl1'] },
       });
       getPrivateLocationsMock.mockResolvedValue([
         { id: 'pl-1', agentPolicyId: 'ap-1' },
@@ -279,7 +286,8 @@ describe('clean up package policies task', () => {
         ['m1-pl1-default', 'orphan-pl2'],
         new Set(['ap-1']),
         server,
-        soClient
+        soClient,
+        ['m1-pl1']
       );
       expect(deletePackagePoliciesMock).toHaveBeenCalledWith(
         ['tn-old', 'orphan-pl2'],
@@ -299,6 +307,7 @@ describe('clean up package policies task', () => {
       findLeftoverPackagePoliciesMock.mockResolvedValue({
         leftoverIds: ['m1-deleted-default'],
         missingLocationIds: ['deleted-location'],
+        missingPolicyIdsByLocation: { 'deleted-location': ['m1-deleted'] },
       });
       getPrivateLocationsMock.mockResolvedValue([{ id: 'pl-1' }] as any);
 
