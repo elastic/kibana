@@ -172,8 +172,7 @@ export function ServiceGroupEdgeFlyout({
                   isExpanded={isSelected(connection)}
                   onToggle={() =>
                     setSelected((current) =>
-                      current?.source === connection.source &&
-                      current?.target === connection.target
+                      current?.source === connection.source && current?.target === connection.target
                         ? null
                         : connection
                     )

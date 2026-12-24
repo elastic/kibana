@@ -21,7 +21,7 @@ import type {
 export function isServiceGroupFlyoutEdge(edge: ServiceMapEdgeType | null): boolean {
   return Boolean(
     edge?.data?.serviceGroupConnections?.length ||
-      edge?.data?.reverse?.serviceGroupConnections?.length
+    edge?.data?.reverse?.serviceGroupConnections?.length
   );
 }
 
