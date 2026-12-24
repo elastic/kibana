@@ -262,12 +262,6 @@ export const WorkflowFormShareModal = ({
     );
   // The server refuses these users, so the reason shows before the click instead of after it.
   const lacksPublishPrivilege = canManageWorkflowForms && form?.canPublish === false;
-  const withPublishTooltip = (action: 'publish' | 'unpublish', button: React.ReactElement) =>
-    lacksPublishPrivilege ? (
-      <EuiToolTip content={FORM_PUBLISH_PRIVILEGE_TEXT[action]}>{button}</EuiToolTip>
-    ) : (
-      withManageTooltip(button)
-    );
   const publishDisabled = !canManageWorkflowForms || lacksPublishPrivilege || pending !== undefined;
 
   const renderBody = () => {
@@ -471,8 +465,7 @@ export const WorkflowFormShareModal = ({
               lacksPublishPrivilege ? FORM_PUBLISH_PRIVILEGE_TEXT.unpublish : UNPUBLISH_DESCRIPTION
             }
             data-test-subj="workflowFormShareUnpublishRow"
-            actions={withPublishTooltip(
-              'unpublish',
+            actions={withManageTooltip(
               <EuiButton
                 size="s"
                 color="danger"
@@ -529,8 +522,7 @@ export const WorkflowFormShareModal = ({
               <EuiButtonEmpty onClick={onClose} data-test-subj="workflowFormShareCancel">
                 {CANCEL}
               </EuiButtonEmpty>
-              {withPublishTooltip(
-                'publish',
+              {withManageTooltip(
                 <EuiButton
                   fill
                   onClick={() => setAccess(true)}

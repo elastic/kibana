@@ -176,9 +176,11 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
       await this.deps.assertCanPublish();
       return true;
     } catch (error) {
-      if (Boom.isBoom(error) && error.output.statusCode === 403) return false;
-      if (error instanceof WorkflowFormsUnavailableError) return false;
-      throw error;
+      // Only a refusal counts. After any other error the user can still try, and the gate answers.
+      const refused =
+        error instanceof WorkflowFormsUnavailableError ||
+        (Boom.isBoom(error) && error.output.statusCode === 403);
+      return !refused;
     }
   }
 

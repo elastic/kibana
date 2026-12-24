@@ -396,11 +396,11 @@ describe('WorkflowFormsClient', () => {
       await expect(client.canPublish()).resolves.toBe(false);
     });
 
-    it('canPublish fails on an error that is not a refusal', async () => {
+    it('canPublish does not fail the read when the check itself fails', async () => {
       const { client, assertCanPublish } = await setup();
       assertCanPublish.mockRejectedValue(new Error('Elasticsearch is down'));
 
-      await expect(client.canPublish()).rejects.toThrow('Elasticsearch is down');
+      await expect(client.canPublish()).resolves.toBe(true);
     });
 
     it('checks the publish rights only for setAccess', async () => {
