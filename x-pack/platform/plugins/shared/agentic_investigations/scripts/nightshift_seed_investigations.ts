@@ -16,9 +16,9 @@
  * Each scenario is written the way an investigating agent leaves it:
  *
  * - An Agent Builder conversation on the `investigation` template, on Nightshift's investigation
- *   agent (set on the stored conversation; it never runs here), public, owned by the --auth user, with the `status` /
- *   `severity` / `summary` / `verdict` metadata. Its id is derived from the scenario, so a re-run
- *   replaces it.
+ *   agent (set on the stored conversation; it never runs here), public, owned by the --auth user,
+ *   with the `status` / `severity` / `summary` / `verdict` metadata. Its id is derived from the
+ *   scenario, so a re-run replaces it.
  * - Its subject, impact, and hypotheses documents in the agentic investigations side indexes,
  *   each attached to the conversation by reference (hidden, `origin` = document id).
  * - Its proposed actions, created by the proposals gate workflow that `proposals.create` runs.
@@ -30,11 +30,11 @@
 
 import { createHash } from 'crypto';
 import { v5 as uuidv5 } from 'uuid';
-import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { run } from '@kbn/dev-cli-runner';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { types } from '@kbn/storage-adapter';
 import type { StorageSchema } from '@kbn/storage-adapter';
+import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import {
   PROPOSAL_APPROVE_URL,
   PROPOSAL_CATEGORY_TODO,
@@ -89,7 +89,8 @@ const SPACE_ID = 'default';
  * cannot import), as Nightshift creates its investigations with. It never runs here, but its
  * conversations are the ones a decision on a proposed action is noted in. Written straight to
  * the conversation, since the API refuses an agent that is not available (Nightshift not set
- * up, no AI connector), and the seed needs neither.
+ * up, no AI connector), so seeding needs neither. Viewing the seeds in Kibana does: Agent Builder
+ * reads a conversation on an unavailable agent as not found.
  */
 const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
 
@@ -1149,6 +1150,14 @@ const cleanSeeds = async (client: SeedClient, log: ToolingLog): Promise<void> =>
           : undefined;
       });
     }
+    // Back on the default agent first: Agent Builder reads a conversation on an unavailable agent
+    // (Nightshift's, when Nightshift is not set up) as not found, and would not delete it.
+    await client.es(
+      'POST',
+      `/${CONVERSATIONS_INDEX}/_update/${conversationId}?refresh=wait_for`,
+      { doc: { agent_id: agentBuilderDefaultAgentId } },
+      [404]
+    );
     await client.publicApi(
       'DELETE',
       `/api/agent_builder/conversations/${conversationId}`,
