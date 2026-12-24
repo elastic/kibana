@@ -351,6 +351,13 @@ export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
     values: { count },
   });
 
+export const ALERTS_LIST_ROW_HEIGHT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.rowHeightLabel',
+  {
+    defaultMessage: 'Body cell lines',
+  }
+);
+
 /** --- Alerts grouping --- */
 export const ALERTS_GROUP_BY_OPTION_RULE = i18n.translate(
   'xpack.alertingV2EpisodesUi.alerts.grouping.ruleDropDownOptionLabel',
@@ -379,3 +386,145 @@ export const ALERTS_GROUP_BY_UNGROUPED_LABEL = i18n.translate(
     defaultMessage: 'Ungrouped',
   }
 );
+
+export const ALERTS_GROUP_BY_BUTTON_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.groupByButtonLabel',
+  {
+    defaultMessage: 'Group by',
+  }
+);
+
+export const getAlertsGroupByButtonTooltip = (selected: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.groupByButtonTooltip', {
+    defaultMessage: 'Group alerts by: {selected}',
+    values: { selected },
+  });
+
+export const ALERTS_GROUP_BY_POPOVER_ARIA_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.popoverAriaLabel',
+  {
+    defaultMessage: 'Group alerts by',
+  }
+);
+
+export const getAlertsGroupByPanelTitle = (maxLevels: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.selectGroupingsTitle', {
+    defaultMessage: 'Select up to {maxLevels} groupings',
+    values: { maxLevels },
+  });
+
+export const ALERTS_GROUP_BY_OPTION_NONE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.noneDropDownOptionLabel',
+  {
+    defaultMessage: 'None',
+  }
+);
+
+export const ALERTS_GROUP_BY_OPTION_CUSTOM_FIELD = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldDropDownOptionLabel',
+  {
+    defaultMessage: 'Custom field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_PANEL_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldPanelTitle',
+  {
+    defaultMessage: 'Group by custom field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldLabel',
+  {
+    defaultMessage: 'Field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_HELP_TEXT = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldDescription',
+  {
+    defaultMessage: 'Select an alert data field or classic alert field to group by.',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_PLACEHOLDER = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldPlaceholder',
+  {
+    defaultMessage: 'Select a field',
+  }
+);
+
+export const ALERTS_GROUP_BY_CUSTOM_FIELD_ADD_BUTTON = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.customFieldAddButtonLabel',
+  {
+    defaultMessage: 'Add',
+  }
+);
+
+export const ALERTS_GROUP_BY_UNGROUPED_TOOLTIP = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.ungroupedTooltip',
+  {
+    defaultMessage: 'There is no "group by" field selected in the rule definition.',
+  }
+);
+
+export const getAlertsGroupNullTooltip = (field: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.nullGroupTooltip', {
+    defaultMessage:
+      'The selected group by field, {field}, is missing a value for this group of alerts.',
+    values: { field },
+  });
+
+export const getAlertsGroupCountLabel = (count: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.groupCountLabel', {
+    defaultMessage: '{count, plural, one {# group} other {# groups}}',
+    values: { count },
+  });
+
+export const ALERTS_GROUP_BY_EMPTY_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.emptyStateTitle',
+  {
+    defaultMessage: 'No alerts found',
+  }
+);
+
+export const ALERTS_GROUP_BY_EMPTY_DESCRIPTION = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.emptyStateDescription',
+  {
+    defaultMessage: 'No alerts match the current filters and time range.',
+  }
+);
+
+export const getAlertsGroupFieldPrefix = (field: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.fieldPrefixLabel', {
+    defaultMessage: '{field}:',
+    values: { field },
+  });
+
+export const ALERTS_GROUP_GROUPS_SLOT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.groupsSlotLabel',
+  {
+    defaultMessage: 'Groups:',
+  }
+);
+
+export const ALERTS_GROUP_ALERTS_SLOT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.alertsSlotLabel',
+  {
+    defaultMessage: 'Alerts:',
+  }
+);
+
+export const ALERTS_GROUP_TAKE_ACTION_BUTTON = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.takeActionButtonLabel',
+  {
+    defaultMessage: 'Take action',
+  }
+);
+
+export const getAlertsGroupTakeActionAriaLabel = (groupLabel: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.takeActionAriaLabel', {
+    defaultMessage: 'Take action for {groupLabel}',
+    values: { groupLabel },
+  });
