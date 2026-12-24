@@ -58,9 +58,6 @@ export function getEdotCollectorConfig({
         user: username,
         password,
         tls: elasticsearchEndpoint.startsWith('https://') ? { insecure_skip_verify: true } : {},
-        mapping: {
-          mode: 'otel',
-        },
       },
     },
     service: {
