@@ -110,7 +110,6 @@ export {
   PROPOSAL_DECIDED_EVENT_TYPE,
   getProposalDecisionOutcome,
   proposalDecidedEventSchema,
-  proposalDecisionOutcomeSchema,
   toProposalDecidedEventData,
 } from './src/decision_event';
 
