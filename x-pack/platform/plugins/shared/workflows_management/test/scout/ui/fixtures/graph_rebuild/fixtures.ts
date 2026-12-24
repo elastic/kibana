@@ -107,6 +107,18 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
+        placeholder: '__TENABLE_SC_CONNECTOR_ID__',
+        name: 'scout-rebuild-tenable-sc',
+        connectorTypeId: '.tenable_sc',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: {
+          authType: 'api_key_header_with_tls',
+          apiKey: 'accesskey=scout; secretkey=scout;',
+          headerField: 'x-apikey',
+        },
+      },
+      {
         placeholder: '__F5_BIG_IP_CONNECTOR_ID__',
         name: 'scout-rebuild-f5-big-ip',
         connectorTypeId: '.f5_big_ip',

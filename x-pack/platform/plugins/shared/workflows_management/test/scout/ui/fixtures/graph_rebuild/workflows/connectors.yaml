@@ -35,6 +35,11 @@ steps:
     with:
       admin: true
       pageSize: 25
+  - name: get_plugin
+    type: tenable_sc.getPlugin
+    connector-id: __TENABLE_SC_CONNECTOR_ID__
+    with:
+      pluginId: "19506"
   - name: get_address_list
     type: f5_big_ip.getAddressList
     connector-id: __F5_BIG_IP_CONNECTOR_ID__
