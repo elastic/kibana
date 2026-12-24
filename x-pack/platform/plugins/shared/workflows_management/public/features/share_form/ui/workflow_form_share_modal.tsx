@@ -216,14 +216,17 @@ export const WorkflowFormShareModal = ({
         // Wait for the new link, so Copy and Open never hand out the revoked one.
         await queryClient.invalidateQueries({ queryKey });
         // The PUT response has no offline reasons, so report the form as loaded again.
-        const reloaded =
+        // A failed reload keeps the status from before the change: report nothing then.
+        const reloaded = queryClient.getQueryState<WorkflowFormResponse>(queryKey);
+        if (
           (action === 'publish' || action === 'enable') &&
-          queryClient.getQueryData<WorkflowFormResponse>(queryKey);
-        if (reloaded) {
+          reloaded?.status === 'success' &&
+          reloaded.data
+        ) {
           telemetry.reportWorkflowFormPublished({
             workflowId,
             location: 'share_modal',
-            status: reloaded.status,
+            status: reloaded.data.status,
           });
         }
         if (action === 'rotate') {

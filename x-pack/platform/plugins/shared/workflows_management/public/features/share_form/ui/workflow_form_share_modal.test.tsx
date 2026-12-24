@@ -237,6 +237,22 @@ describe('WorkflowFormShareModal', () => {
       expect(mockTelemetry.reportWorkflowFormUnpublished).not.toHaveBeenCalled();
     });
 
+    it('reports no publish when the form does not load again', async () => {
+      const { services } = setup({
+        enabled: false,
+        status: { online: false, reasons: ['form_disabled'] },
+      });
+      services.http.put.mockResolvedValue(storedForm);
+      const toggle = await screen.findByTestId('workflowFormShareEnabled');
+      services.http.get.mockRejectedValue(new Error('Reload failed'));
+      fireEvent.click(toggle);
+
+      expect(await screen.findByText('Unable to load the form')).toBeInTheDocument();
+      // The change is settled: the modal has no pending action left to report from.
+      await waitFor(() => expect(screen.getByTestId('workflowFormShareDone')).toBeEnabled());
+      expect(mockTelemetry.reportWorkflowFormPublished).not.toHaveBeenCalled();
+    });
+
     it('reports a rotation of the link', async () => {
       const { services } = setup();
       services.http.post.mockResolvedValue({ url: '/s/team/forms/the-new-link-id' });
