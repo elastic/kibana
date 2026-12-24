@@ -7,7 +7,11 @@
 
 import { decisionEdgeKey, nodePairKey } from './edge_key';
 import { DecisionTreeValidationError } from './guardrails';
-import { parseEdgeCondition } from './mermaid';
+import {
+  conditionWithoutCheckmarks,
+  parseEdgeCondition,
+  UNLABELED_EDGE_CONDITION,
+} from './mermaid';
 import type { DecisionEdgeView, DecisionTreeView } from './types';
 
 /** Visit and reinforcement counters for one node or edge; `reinforced_count` is a float, never below 0. */
@@ -133,14 +137,46 @@ const counterFields = ({
   ...(lastReinforcedAt ? { last_reinforced_at: lastReinforcedAt } : {}),
 });
 
+/** Drops a quote that opens or closes `condition` without a partner at the other end. */
+/**
+ * For a label opening with ✅, older parsers removed only its closing quote, so `✅ "yes"` was
+ * stored as `"yes`: the condition the parser now reads, with the opening quote left on.
+ */
+const withoutOpeningQuote = (condition: string): string =>
+  condition.replace(/^["']/, '').trim() || UNLABELED_EDGE_CONDITION;
+
+/**
+ * Older parsers left ✅ or its U+FE0F in stored conditions; the parser's own rule removes them.
+ * A key that still names no edge of the tree is tried without the opening quote they kept. A
+ * stored key that already names an edge of the tree, such as the quoted condition `"✅"`, is kept.
+ */
+const storedEdgeKey = (entry: DecisionEdgeCounts, treeEdgeKeys: ReadonlySet<string>): string => {
+  const exactKey = decisionEdgeKey(entry);
+  if (treeEdgeKeys.has(exactKey)) return exactKey;
+  const condition = conditionWithoutCheckmarks(entry.condition);
+  const key = decisionEdgeKey({ ...entry, condition });
+  const legacyKey = decisionEdgeKey({ ...entry, condition: withoutOpeningQuote(condition) });
+  return !treeEdgeKeys.has(key) && treeEdgeKeys.has(legacyKey) ? legacyKey : key;
+};
+
 const indexCounts = (
-  counts: DecisionTreeCounts | undefined
-): { nodeCounts: CountsByKey; edgeCounts: CountsByKey } => ({
-  nodeCounts: new Map((counts?.nodes ?? []).map((entry) => [entry.node_id, counterFields(entry)])),
-  edgeCounts: new Map(
-    (counts?.edges ?? []).map((entry) => [decisionEdgeKey(entry), counterFields(entry)])
-  ),
-});
+  counts: DecisionTreeCounts | undefined,
+  treeEdges: readonly DecisionEdgeView[]
+): { nodeCounts: CountsByKey; edgeCounts: CountsByKey } => {
+  const treeEdgeKeys = new Set(treeEdges.map(decisionEdgeKey));
+  // Legacy entries stored under `✅ yes` and `️ yes` are one edge, so their counts add up.
+  const edgeCounts: CountsByKey = new Map();
+  for (const entry of counts?.edges ?? []) {
+    const key = storedEdgeKey(entry, treeEdgeKeys);
+    edgeCounts.set(key, sumCounts(edgeCounts.get(key) ?? ZERO_COUNTS, counterFields(entry)));
+  }
+  return {
+    nodeCounts: new Map(
+      (counts?.nodes ?? []).map((entry) => [entry.node_id, counterFields(entry)])
+    ),
+    edgeCounts,
+  };
+};
 
 /** Emits one entry per node and edge of `tree`, in tree order, zero where nothing is counted. */
 const toTreeCounts = (
@@ -179,7 +215,7 @@ export const countsForTree = (
   tree: DecisionTreeView,
   counts?: DecisionTreeCounts
 ): DecisionTreeCounts => {
-  const { nodeCounts, edgeCounts } = indexCounts(counts);
+  const { nodeCounts, edgeCounts } = indexCounts(counts, tree.edges);
   return toTreeCounts(tree, nodeCounts, edgeCounts);
 };
 
@@ -246,7 +282,7 @@ const updatePath = (
   update: (current: DecisionElementCounts) => DecisionElementCounts
 ): DecisionTreeCounts => {
   const edges = resolveEdgeRefs(tree, path);
-  const { nodeCounts, edgeCounts } = indexCounts(counts);
+  const { nodeCounts, edgeCounts } = indexCounts(counts, tree.edges);
 
   for (const edge of edges) {
     const key = decisionEdgeKey(edge);
@@ -293,6 +329,28 @@ export const reinforcePath = (input: DecisionWeightedPathUpdate): DecisionTreeCo
 /** Subtracts `weight` from `reinforced_count` along a path, clamped at 0. */
 export const penalizePath = (input: DecisionWeightedPathUpdate): DecisionTreeCounts =>
   updatePath(input, reinforcementUpdate(input, -1));
+
+/** Edges whose reinforcement grew under a timestamp `before` lacks, skipping counts an edit only carried. */
+export const reinforcedEdgesBetween = (
+  before: DecisionTreeCounts | undefined,
+  after: DecisionTreeCounts
+): DecisionEdgeCounts[] => {
+  const { edgeCounts: beforeCounts } = indexCounts(before, after.edges);
+  // Carrying and merging keep a timestamp from `before`; a new reinforcement stamps its own submit
+  // time. Comparing identity rather than order holds under racing submits and clock skew.
+  const beforeTimestamps = new Set(
+    [...(before?.nodes ?? []), ...(before?.edges ?? [])].flatMap(
+      ({ last_reinforced_at: lastReinforcedAt }) => (lastReinforcedAt ? [lastReinforcedAt] : [])
+    )
+  );
+  return after.edges.filter(
+    (edge) =>
+      edge.last_reinforced_at !== undefined &&
+      !beforeTimestamps.has(edge.last_reinforced_at) &&
+      edge.reinforced_count >
+        (beforeCounts.get(decisionEdgeKey(edge)) ?? ZERO_COUNTS).reinforced_count
+  );
+};
 
 /** Maps each merged-away node to the node that absorbed it, rejecting merges that would miscount. */
 const buildMergeMap = (

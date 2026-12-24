@@ -23,8 +23,9 @@ export type DecisionTreeSelection = 'discover' | 'accessed';
 /**
  * What a reinforcement submit did to a tree:
  * - `create`: a new tree persisted for a symptom that had none.
- * - `update`: an existing tree re-committed without a new causal edge.
- * - `reinforce`: an existing tree whose edit marked a newly taken edge (promotes it to established).
+ * - `update`: an existing tree edited or visited without a confirmed causal path.
+ * - `reinforce`: an existing tree the submit named a confirmed causal path for (promotes it to
+ *   established).
  * - `learnings_only`: learnings attached to an existing tree without any structural edit.
  * - `rejected`: a submission that failed guardrails and was not written.
  */

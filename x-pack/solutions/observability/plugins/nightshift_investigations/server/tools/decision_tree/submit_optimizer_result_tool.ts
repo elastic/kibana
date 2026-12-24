@@ -16,7 +16,6 @@ import {
   applyEvidenceMetadata,
   carryCounts,
   countsForTree,
-  decisionEdgeKey,
   edgesFromWalk,
   enforceMinimumGraph,
   enforceNodePreservation,
@@ -29,6 +28,7 @@ import {
   recordVisit,
   reinforcePath,
   resolveEdgeRefs,
+  stripCheckmarks,
   symptomFilePath,
   symptomSlugError,
   symptomSlugFromTreeId,
@@ -142,7 +142,7 @@ const traversalSchema = lazySchema(() =>
     causal_path: pathSchema
       .default([])
       .describe(
-        'Only when the root cause was verified: the same node-id walk from the symptom to the confirmed end. Each edge on it must carry ✅. Leave empty otherwise.'
+        'Only when the root cause was verified: the same node-id walk from the symptom to the confirmed end. Leave empty otherwise.'
       ),
   })
 );
@@ -513,16 +513,15 @@ export const createSubmitOptimizerResultTool = ({
             const traversal = traversals.get(symptomSlugFromTreeId(submission.tree_id));
             const counting = countingFor(traversal);
             const learnings = learningsFor(submission.tree_id);
-            // The file and its merges are already on the head. Replaying them fails once the
-            // merged-away node is gone. Skip that replay only when the file and its metadata are
-            // unchanged; a retry that adds ✅ marks still has to be saved, or the new causal path
-            // is checked against the old unmarked head and rejected forever.
+            // The file and its merges are already on the head, and replaying them fails once a
+            // merged-away node is gone, so an unchanged file only still owes its traversal.
             if (editWasRecorded(submission.tree_id)) {
               const existing = await store.get(submission.tree_id);
               const submitted = await readSubmittedMarkdown(session, submission.file_path);
               if (
                 existing !== undefined &&
-                submitted === existing.markdown &&
+                submitted !== undefined &&
+                stripCheckmarks(submitted) === stripCheckmarks(existing.markdown) &&
                 sameStrings(
                   submission.evidence_gatherer_metadata,
                   existing.evidence_gatherer_metadata
@@ -773,16 +772,46 @@ const edgesOf = (steps: Traversal['visited_path'], treeId: string) => {
 };
 
 /**
+ * A causal path must be edges of `tree` from a symptom node to an end node. It is checked even when
+ * a retry does not count it again, so the tree being saved never names a path it does not have.
+ */
+const assertCausalPath = (tree: DecisionTreeView, { causal_path: causalPath }: Traversal): void => {
+  const { tree_id: treeId, nodes } = tree;
+  const causalEdges = edgesOf(causalPath, treeId);
+  if (causalEdges.length === 0) {
+    return;
+  }
+  resolveEdgeRefs(tree, causalEdges);
+  const nodeTypes = new Map(nodes.map(({ node_id: nodeId, node_type: type }) => [nodeId, type]));
+  const { source_node_id: firstNodeId } = causalEdges[0];
+  const { target_node_id: lastNodeId } = causalEdges[causalEdges.length - 1];
+  const reject = (where: string): never => {
+    throw new DecisionTreeValidationError(
+      treeId,
+      `causal_path for ${treeId} must run from a symptom node to an end node; ${where}`
+    );
+  };
+  if (nodeTypes.get(firstNodeId) !== 'symptom') {
+    reject(`it starts at ${firstNodeId}`);
+  }
+  if (nodeTypes.get(lastNodeId) !== 'end') {
+    reject(`it ends at ${lastNodeId}`);
+  }
+};
+
+/**
  * Records the parts of a traversal `counting` allows on `counts`: a visit along `visited_path`,
- * then reinforcement along `causal_path`. Both paths are validated either way.
+ * then reinforcement along `causal_path`. The causal path is checked either way.
  */
 const applyTraversal = (
   tree: DecisionTreeView,
   counts: DecisionTreeCounts,
-  { visited_path: visitedPath, causal_path: causalPath, tree_id: treeId }: Traversal,
+  traversal: Traversal,
   now: string,
   counting: TraversalCounting
 ): DecisionTreeCounts => {
+  const { visited_path: visitedPath, causal_path: causalPath, tree_id: treeId } = traversal;
+  assertCausalPath(tree, traversal);
   const visitedEdges = edgesOf(visitedPath, treeId);
   const causalEdges = edgesOf(causalPath, treeId);
   const visited =
@@ -792,21 +821,6 @@ const applyTraversal = (
   return counting.reinforce && causalEdges.length > 0
     ? reinforcePath({ tree, counts: visited, path: causalEdges, now })
     : visited;
-};
-
-/** The causal path must be the ✅ path in the file, so the tree and its counts tell one story. */
-const assertCausalPathMarked = (tree: DecisionTreeView, traversal: Traversal) => {
-  const unmarked = resolveEdgeRefs(tree, edgesOf(traversal.causal_path, traversal.tree_id)).filter(
-    (edge) => !edge.is_taken
-  );
-  if (unmarked.length > 0) {
-    throw new DecisionTreeValidationError(
-      tree.tree_id,
-      `Mark every causal_path edge with ✅ in ${tree.tree_id}; unmarked: ${unmarked
-        .map((edge) => `${edge.source_node_id} --> ${edge.target_node_id}`)
-        .join(', ')}`
-    );
-  }
 };
 
 /** Builds the counts update for a commit of `nextTree`, carrying the stored counts across the edit. */
@@ -961,7 +975,8 @@ const persistSubmission = async ({
     throw new DecisionTreeValidationError(treeId, `Could not read submitted file ${filePath}`);
   }
 
-  const markdown = readResult.content.toString('utf8');
+  // A ✅ on an edge means nothing; the causal path comes only from the traversal.
+  const markdown = stripCheckmarks(readResult.content.toString('utf8'));
   const newMermaid = extractMermaid(markdown);
   const newTree = parseMermaidDecisionTree(newMermaid, treeId);
   if (newTree.nodes.length === 0) {
@@ -991,21 +1006,14 @@ const persistSubmission = async ({
       `merged_nodes only applies to an existing tree; ${treeId} is new`
     );
   }
-  if (traversal) {
-    assertCausalPathMarked(newTree, traversal);
-  }
   const updateCounts = countsUpdateFor({ nextTree: newTree, merges, traversal, counting, now });
   // Dry run against what was read, so bad paths or merges are reported before anything is written.
   updateCounts(existing ? storedCountsOf(existing) : undefined);
 
-  // A traversal names the confirmed causal path outright. Without one, fall back to the old signal
-  // until the turn prompts ask for traversals: a taken edge an existing tree did not have. Only an
-  // existing tree is promoted; a tree created this turn, on this or an earlier attempt, starts
-  // tentative either way.
+  // Only a traversal's causal path reinforces. Only an existing tree is promoted; a tree created
+  // this turn, on this or an earlier attempt, starts tentative either way.
   const reinforced =
-    existing !== undefined &&
-    !createdThisTurn &&
-    (traversal ? traversal.causal_path.length > 0 : hasNewlyTakenEdges(existing, newTree));
+    existing !== undefined && !createdThisTurn && (traversal?.causal_path.length ?? 0) > 0;
   const outcome: SubmissionOutcome = {
     tree_id: treeId,
     file_path: filePath,
@@ -1018,7 +1026,6 @@ const persistSubmission = async ({
     detail: [
       `${newTree.nodes.length} nodes, ${newTree.edges.length} edges`,
       ...traversalDetail(traversal),
-      ...(reinforced && !traversal ? ['causal path marked'] : []),
     ].join(', '),
   };
   const recordApplied = (head: DecisionTreeDetail | undefined, afterContent: string) =>
@@ -1062,7 +1069,10 @@ const traversalDetail = (traversal: Traversal | undefined): string[] => [
   ...(traversal?.causal_path.length ? ['causal path reinforced'] : []),
 ];
 
-/** Records a traversal of a tree the agent did not edit: counts only, plus any learnings. */
+/**
+ * Records a traversal of a tree the agent did not edit. A visit only moves the head's counts; a
+ * confirmed causal path or learnings also commit a version, so version history shows them.
+ */
 const persistTraversal = async ({
   traversal,
   counting,
@@ -1107,7 +1117,6 @@ const persistTraversal = async ({
   // Dry run against what was read, so a bad path is reported before anything is written. The
   // writes check again against the head they re-read, which may have changed since.
   const stored = storedCountsOf(existing);
-  assertCausalPathMarked(stored.tree, traversal);
   applyTraversal(stored.tree, stored.counts, traversal, now, counting);
   const reinforced = !createdThisTurn && traversal.causal_path.length > 0;
 
@@ -1132,8 +1141,8 @@ const persistTraversal = async ({
       after_content: head?.markdown ?? existing.markdown,
     });
   try {
-    // Learnings still get their own version; a traversal alone only moves the head's counts.
-    if (learnings.length > 0) {
+    // `reinforced` only promotes; a tree created this turn still gets a version for its causal path.
+    if (learnings.length > 0 || counting.reinforce) {
       const committed = await store.commit({
         treeId,
         keepHeadContent: true,
@@ -1145,7 +1154,6 @@ const persistTraversal = async ({
           if (!previous) {
             throw new Error(`${treeId} no longer exists`);
           }
-          assertCausalPathMarked(previous.tree, traversal);
           return applyTraversal(previous.tree, previous.counts, traversal, now, counting);
         },
         ...provenanceFieldsOf(provenance),
@@ -1156,10 +1164,7 @@ const persistTraversal = async ({
         treeId,
         reinforced,
         ...(provenance?.conversationId ? { conversationId: provenance.conversationId } : {}),
-        update: ({ tree, counts }) => {
-          assertCausalPathMarked(tree, traversal);
-          return applyTraversal(tree, counts, traversal, now, counting);
-        },
+        update: ({ tree, counts }) => applyTraversal(tree, counts, traversal, now, counting),
       });
       // The head can vanish after the read above, even mid-retry; then nothing was counted.
       if (!updated) {
@@ -1172,25 +1177,6 @@ const persistTraversal = async ({
   }
 
   return outcome;
-};
-
-/** True when this edit introduces a taken edge the previous version did not have. */
-const hasNewlyTakenEdges = (
-  existing: DecisionTreeDetail | undefined,
-  newTree: DecisionTreeView
-): boolean => {
-  if (!existing) {
-    return false;
-  }
-  const original = parseStoredDecisionTree(
-    existing.mermaid,
-    existing.tree_id,
-    existing.evidence_gatherer_metadata
-  );
-  const originalTaken = new Set(
-    original.edges.filter((edge) => edge.is_taken).map(decisionEdgeKey)
-  );
-  return newTree.edges.some((edge) => edge.is_taken && !originalTaken.has(decisionEdgeKey(edge)));
 };
 
 /** Commits learnings onto a stored tree that this submit neither edited nor traversed. */

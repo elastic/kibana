@@ -12,6 +12,8 @@ import {
   parseMermaidDecisionTree,
   parseStoredDecisionTree,
   serializeEvidenceMetadata,
+  splitEdgeLine,
+  stripCheckmarks,
 } from './mermaid';
 
 const TREE = `flowchart TD
@@ -75,19 +77,6 @@ describe('parseMermaidDecisionTree', () => {
       X2: 'end',
     });
     expect(tree.tree_id).toBe('symptom:checkout-error-rate');
-  });
-
-  it('records the taken path and strips the checkmark from the condition', () => {
-    const tree = parseMermaidDecisionTree(TREE);
-
-    const taken = tree.edges.filter((edge) => edge.is_taken);
-    expect(taken.map((edge) => `${edge.source_node_id}->${edge.target_node_id}`)).toEqual([
-      'S1->E1',
-      'E1->D1',
-      'D1->X1',
-    ]);
-    expect(taken[1].condition).toBe('database errors');
-    expect(taken[0].condition).toBe('next');
   });
 
   it('accepts the single-brace decision shape', () => {
@@ -169,16 +158,234 @@ describe('parseMermaidDecisionTree', () => {
 
     expect(tree.nodes.find((node) => node.node_id === 'S1')?.label).toBe('Checkout latency');
   });
+
+  it('parses long node lines in linear time', () => {
+    // Sized so the node-shape and visit-counter regexes this replaced take 40-50 s each: well over
+    // the bound, well under the CI job timeout. The scanners take milliseconds.
+    const label = `x${' '.repeat(200_000)}y`;
+    const lines: Array<[string, Array<[string, string]>]> = [
+      ['a'.repeat(160_000), []],
+      ['a(['.repeat(280_000), []],
+      [`A[${label}]`, [['A', label]]],
+    ];
+
+    for (const [line, expectedNodes] of lines) {
+      const started = performance.now();
+      const { nodes, edges } = parseMermaidDecisionTree(`flowchart TD\n  ${line}`);
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(nodes.map(({ node_id: nodeId, label: nodeLabel }) => [nodeId, nodeLabel])).toEqual(
+        expectedNodes
+      );
+      expect(edges).toEqual([]);
+    }
+  });
+});
+
+describe('splitEdgeLine', () => {
+  const NO_LABELS = {
+    dashOpen: undefined,
+    dashCondition: undefined,
+    dashClose: undefined,
+    pipeOpen: undefined,
+    pipeCondition: undefined,
+    pipeClose: undefined,
+  };
+  const PART_ORDER = [
+    'left',
+    'leftGap',
+    'dashOpen',
+    'dashCondition',
+    'dashClose',
+    'arrow',
+    'arrowGap',
+    'pipeOpen',
+    'pipeCondition',
+    'pipeClose',
+    'right',
+  ] as const;
+
+  it.each([
+    [
+      'A -->|yes| B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        arrow: '-->',
+        arrowGap: '',
+        pipeOpen: '|',
+        pipeCondition: 'yes',
+        pipeClose: '| ',
+        right: 'B',
+      },
+    ],
+    [
+      'A -- no --> B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        dashOpen: '-- ',
+        dashCondition: 'no',
+        dashClose: ' ',
+        arrow: '-->',
+        arrowGap: ' ',
+        right: 'B',
+      },
+    ],
+    [
+      'A -- "pool full" --> B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        dashOpen: '-- "',
+        dashCondition: 'pool full',
+        dashClose: '" ',
+        arrow: '-->',
+        arrowGap: ' ',
+        right: 'B',
+      },
+    ],
+    [
+      'A -- x -->|y| B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        dashOpen: '-- ',
+        dashCondition: 'x',
+        dashClose: ' ',
+        arrow: '-->',
+        arrowGap: '',
+        pipeOpen: '|',
+        pipeCondition: 'y',
+        pipeClose: '| ',
+        right: 'B',
+      },
+    ],
+    ['A --- B', { left: 'A', leftGap: ' ', arrow: '---', arrowGap: ' ', right: 'B' }],
+  ])('splits %j into parts that rebuild it', (line, expected) => {
+    const groups = splitEdgeLine(line);
+
+    expect(groups).toStrictEqual({ ...NO_LABELS, ...expected });
+    expect(PART_ORDER.map((part) => groups?.[part] ?? '').join('')).toBe(line);
+  });
+
+  it('returns undefined for a line without an arrow', () => {
+    expect(splitEdgeLine('A[No arrow] -- here')).toBeUndefined();
+  });
+
+  it('splits long whitespace runs in linear time', () => {
+    // Inputs CodeQL reported for the regex this replaced, sized so it takes 40-50 s on each: well
+    // over the bound, well under the CI job timeout. The scanner takes milliseconds.
+    const cases: ReadonlyArray<[string, string, number]> = [
+      ['a', '\t\t', 150_000],
+      ['a--', '\t', 6_000],
+      ['a--!', '\t\t', 110_000],
+      ['a-->', '\t', 220_000],
+    ];
+    const lines = cases.map(([prefix, repeated, times]) => prefix + repeated.repeat(times));
+
+    for (const line of lines) {
+      const markdown = `flowchart TD\n  ${line}\u2705`;
+      const started = performance.now();
+      // A line terminator makes the regex fail only at the end; edge lines are split on them first.
+      const groups = splitEdgeLine(`${line}\n`);
+      const { nodes, edges } = parseMermaidDecisionTree(markdown);
+      const stripped = stripCheckmarks(markdown);
+      // Loose, so a paused CI worker does not fail it.
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(groups).toBeUndefined();
+      expect(nodes).toEqual([]);
+      expect(edges).toEqual([]);
+      expect(stripped).toBe(markdown);
+    }
+  });
 });
 
 describe('parseEdgeCondition', () => {
   it.each([
-    ['"✅ error rate high"', { condition: 'error rate high', isTaken: true }],
-    ['  yes ', { condition: 'yes', isTaken: false }],
-    ['✅', { condition: 'next', isTaken: true }],
-    ['', { condition: 'next', isTaken: false }],
+    ['"✅ error rate high"', { condition: 'error rate high' }],
+    ['✅ "yes"', { condition: 'yes' }],
+    [`"✅ status is 'failed'"`, { condition: "status is 'failed'" }],
+    ['  yes ', { condition: 'yes' }],
+    ['✅', { condition: 'next' }],
+    ['', { condition: 'next' }],
   ])('parses %j', (rawCondition, expected) => {
     expect(parseEdgeCondition(rawCondition)).toEqual(expected);
+  });
+});
+
+describe('stripCheckmarks', () => {
+  const LEGACY = `# Checkout latency
+
+Prose keeps its ✅.
+Status -- ✅ verified.
+
+\`\`\`mermaid
+${TREE}
+    E2 -- "✅ slow spans" --> X3((Slow dependency))
+    E2 -- ✅ --> X4((Escalate))
+    E2 -->|"✅ retries"| X5((Retry storm))
+    E2 -->|✅✅ errors| X6((Error storm))
+    E2 -->|\u00a0✅ timeouts| X7((Timeout))
+    E2 -->|"✅ 'OOMKilled' seen"| X8((Out of memory))
+    E2 -->|✅ "no"| X9((Healthy))
+    E7[Check -- ✅ pods]
+\`\`\`
+`;
+
+  it('removes the leading ✅ from every edge label and nothing else', () => {
+    const stripped = stripCheckmarks(LEGACY);
+
+    expect(stripped).toBe(
+      LEGACY.replace('-->|✅| ', '--> ')
+        .replace('|✅ database errors|', '|database errors|')
+        .replace('|✅ yes|', '|yes|')
+        .replace('"✅ slow spans"', '"slow spans"')
+        .replace('E2 -- ✅ --> X4', 'E2 --> X4')
+        .replace('|"✅ retries"|', '|"retries"|')
+        .replace('|✅✅ errors|', '|errors|')
+        .replace(`|"✅ 'OOMKilled' seen"|`, `|"'OOMKilled' seen"|`)
+        .replace('|✅ "no"|', '|"no"|')
+        .replace('|\u00a0✅ timeouts|', '|\u00a0timeouts|')
+    );
+    expect(parseMermaidDecisionTree(extractMermaid(stripped))).toEqual(
+      parseMermaidDecisionTree(extractMermaid(LEGACY))
+    );
+  });
+
+  it('is idempotent and leaves a file without ✅ unchanged', () => {
+    const stripped = stripCheckmarks(LEGACY);
+
+    expect(stripCheckmarks(stripped)).toBe(stripped);
+    expect(stripCheckmarks(TREE.replace(/✅ ?/g, ''))).toBe(TREE.replace(/✅ ?/g, ''));
+  });
+
+  it.each([
+    // The condition is `''`, so the label stays.
+    [`D1 -->|"✅ ''"| E2`, `D1 -->|"''"| E2`],
+    // Stripping the first run would expose the second to the parser.
+    ['D1 -->|✅"✅"| E2', 'D1 -->|✅"✅"| E2'],
+    // Without the dash label, the parser would read the pipe label.
+    ['D1 -- ✅ -->|yes| E2', 'D1 -- ✅ -->|yes| E2'],
+    // Without the dash label, the line would split on another arrow and become an edge.
+    ['D1 -- ✅---✅next --> E2', 'D1 -- ✅---✅next --> E2'],
+  ])('strips %j to %j without changing the parsed tree', (line, expected) => {
+    const legacy = `flowchart TD\n  ${line}`;
+    const stripped = stripCheckmarks(legacy);
+
+    expect(stripped).toBe(`flowchart TD\n  ${expected}`);
+    expect(parseMermaidDecisionTree(stripped)).toEqual(parseMermaidDecisionTree(legacy));
+  });
+
+  it('handles labels opening with a long whitespace run', () => {
+    const blank = ' '.repeat(100_000) + '\u00a0'.repeat(100_000);
+    const flowchart = (labels: string[]) =>
+      ['flowchart TD', ...labels.map((label, index) => `  S1 -->|${label}| X${index}`)].join('\n');
+
+    expect(
+      stripCheckmarks(
+        flowchart([`${blank}✅ yes`, `${blank}no ✅`, `"${blank}✅ retry"`, `"${blank}stop ✅"`])
+      )
+    ).toBe(flowchart([`${blank}yes`, `${blank}no ✅`, `"${blank}retry"`, `"${blank}stop ✅"`]));
   });
 });
 
