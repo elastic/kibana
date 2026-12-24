@@ -68,7 +68,15 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => putSLOGlobalSettingsResponseSchema },
   },
-  handler: async ({ request, logger, params, plugins, config, getScopedClients }) => {
+  handler: async ({
+    request,
+    logger,
+    params,
+    plugins,
+    config,
+    getScopedClients,
+    resourceInstallState,
+  }) => {
     await assertSloGlobalAdmin({
       authz: plugins.security.setup.authz,
       request,
@@ -78,8 +86,7 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
 
     return updateGlobalSettings({
       repository: globalSettingsRepository,
-      taskManager: await plugins.taskManager.start(),
-      logger,
+      resourceInstallState,
       override: config.sliRetention,
       settings: params.body,
     });

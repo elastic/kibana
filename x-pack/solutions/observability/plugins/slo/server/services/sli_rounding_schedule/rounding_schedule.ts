@@ -11,6 +11,8 @@ import type { SliIndexRounding } from '../../domain/models';
 import { DAY_MS } from '../tasks/sli_indices/sli_indices';
 // Leaves the migration of the per-SLO SLI pipelines time to run before the first cutover.
 const MIN_CUTOVER_DELAY_MS = 7 * DAY_MS;
+// Covers the write-to-pipeline gap, ES retries and clock skew between Kibana nodes; `now` is read after the lock wait.
+export const MIN_SEGMENT_START_DELAY_MS = 5 * 60 * 1000;
 
 // `legacy` routes a document with the rounding its per-SLO pipeline used before the routing pipeline.
 export type ScheduleRounding = DatedSliIndexRounding | 'legacy';
@@ -56,8 +58,17 @@ export const toDatedSliIndexRounding = (
 const startOfUtcMonth = (now: Date, monthOffset: number): number =>
   Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthOffset, 1);
 
-const startOfNextUtcDay = (now: Date): string =>
-  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+/** Returns the first UTC midnight at least MIN_SEGMENT_START_DELAY_MS after now. */
+export const getNextSegmentStart = (now: Date): string => {
+  const earliest = new Date(now.getTime() + MIN_SEGMENT_START_DELAY_MS);
+  const startOfDay = Date.UTC(
+    earliest.getUTCFullYear(),
+    earliest.getUTCMonth(),
+    earliest.getUTCDate()
+  );
+  const start = startOfDay === earliest.getTime() ? startOfDay : startOfDay + DAY_MS;
+  return new Date(start).toISOString();
+};
 
 /** Returns the first UTC month start at least 7 days after now. */
 export const getCutover = (now: Date): string => {
@@ -84,7 +95,10 @@ export const createRoundingSchedule = ({
       ]
     : [{ from: null, rounding: chosen }];
 
-/** Returns the schedule applying the target rounding from the next UTC day. */
+/**
+ * Returns the schedule applying the target rounding from the first UTC midnight at least
+ * MIN_SEGMENT_START_DELAY_MS after now. A segment starting within that delay counts as in effect.
+ */
 export const convergeRoundingSchedule = (
   schedule: RoundingSchedule,
   target: DatedSliIndexRounding,
@@ -95,9 +109,10 @@ export const convergeRoundingSchedule = (
     return schedule;
   }
 
-  // A segment not in effect yet is changed in place, keeping its start, or dropped when the target is
-  // the rounding in effect. A full schedule is returned unchanged: the saved object cannot hold another segment.
-  if (last.from !== null && Date.parse(last.from) > now.getTime()) {
+  // A segment starting at least MIN_SEGMENT_START_DELAY_MS after now is changed in place, keeping its
+  // start, or dropped when the target is the rounding before it. A full schedule is returned unchanged:
+  // the saved object cannot hold another segment.
+  if (last.from !== null && Date.parse(last.from) - now.getTime() >= MIN_SEGMENT_START_DELAY_MS) {
     const inEffect = schedule.slice(0, -1);
     return inEffect[inEffect.length - 1].rounding === target
       ? inEffect
@@ -106,7 +121,7 @@ export const convergeRoundingSchedule = (
 
   return schedule.length >= MAX_ROUNDING_SCHEDULE_SEGMENTS
     ? schedule
-    : [...schedule, { from: startOfNextUtcDay(now), rounding: target }];
+    : [...schedule, { from: getNextSegmentStart(now), rounding: target }];
 };
 
 /** Tells whether only the first segment has a null start and may be `legacy`, and the starts increase. */

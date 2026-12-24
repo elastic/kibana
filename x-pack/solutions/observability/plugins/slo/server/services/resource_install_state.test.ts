@@ -273,4 +273,115 @@ describe('ResourceInstallState', () => {
 
     expect(logger.warn).toHaveBeenCalledWith('Failed to install SLO resources: Response too large');
   });
+
+  describe('runWithInstallLock', () => {
+    const SCHEDULE = [{ from: null, rounding: 'M' as const }];
+
+    it('runs the callback under the install lock and converges the schedule there', async () => {
+      const { installer, installerFactory, lockManager, state } = setup();
+      let lockHeld = false;
+      lockManager.withLock.mockImplementation(async (_lockId, callback) => {
+        lockHeld = true;
+        try {
+          return await callback();
+        } finally {
+          lockHeld = false;
+        }
+      });
+      installer.installRoundingSchedule.mockImplementation(async () => {
+        expect(lockHeld).toBe(true);
+        return SCHEDULE;
+      });
+
+      const result = await state.runWithInstallLock(async (applyRoundingSchedule) => {
+        expect(lockHeld).toBe(true);
+        return { schedule: await applyRoundingSchedule() };
+      });
+
+      expect(result).toEqual({ schedule: SCHEDULE });
+      expect(installerFactory).toHaveBeenCalledWith(REQUEST_RETRY_OPTIONS);
+      expect(lockManager.withLock).toHaveBeenCalledWith(
+        LOCK_ID_RESOURCE_INSTALLER,
+        expect.any(Function)
+      );
+      expect(installer.install).not.toHaveBeenCalled();
+    });
+
+    it('runs on every call, even once the resources are installed', async () => {
+      const { installer, lockManager, state } = setup();
+      installer.install.mockResolvedValue();
+
+      await state.ensureInstalled();
+      await state.runWithInstallLock(async () => undefined);
+      await state.runWithInstallLock(async () => undefined);
+
+      expect(lockManager.withLock).toHaveBeenCalledTimes(3);
+    });
+
+    it('waits for another process to release the lock', async () => {
+      jest.useFakeTimers();
+      const { lockManager, state } = setup();
+      lockManager.withLock.mockRejectedValueOnce(new LockAcquisitionError('lock held'));
+      const callback = jest.fn().mockResolvedValue('saved');
+
+      const result = state.runWithInstallLock(callback);
+      await jest.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toBe('saved');
+      expect(lockManager.withLock).toHaveBeenCalledTimes(2);
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws SLOResourcesNotInstalled without running the callback when the lock stays held', async () => {
+      jest.useFakeTimers();
+      const { lockManager, state } = setup();
+      lockManager.withLock.mockRejectedValue(new LockAcquisitionError('lock held'));
+      const callback = jest.fn();
+
+      const assertion = expect(state.runWithInstallLock(callback)).rejects.toThrow(
+        new SLOResourcesNotInstalled('SLO resources are being installed by another process')
+      );
+      await jest.advanceTimersByTimeAsync(30_000);
+      await assertion;
+
+      expect(lockManager.withLock).toHaveBeenCalledTimes(16);
+      expect(callback).not.toHaveBeenCalled();
+    });
+
+    it('does not run the callback when the lock is acquired after the wait budget elapsed', async () => {
+      const { lockManager, state } = setup();
+      lockManager.withLock.mockImplementation(async (_lockId, callback) => {
+        jest.spyOn(performance, 'now').mockReturnValue(performance.now() + 31_000);
+        return callback();
+      });
+      const callback = jest.fn();
+
+      await expect(state.runWithInstallLock(callback)).rejects.toThrow(SLOResourcesNotInstalled);
+      expect(callback).not.toHaveBeenCalled();
+    });
+
+    it('rethrows an error of the callback as it is', async () => {
+      const { logger, state } = setup();
+      const error = new Error('forbidden');
+
+      await expect(
+        state.runWithInstallLock(async () => {
+          throw error;
+        })
+      ).rejects.toBe(error);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('wraps a convergence failure in SLOResourcesNotInstalled and logs it', async () => {
+      const { installer, logger, state } = setup();
+      installer.installRoundingSchedule.mockRejectedValue(new Error('boom'));
+
+      await expect(
+        state.runWithInstallLock((applyRoundingSchedule) => applyRoundingSchedule())
+      ).rejects.toThrow(
+        new SLOResourcesNotInstalled('SLO resources are not installed yet, try again later')
+      );
+      expect(logger.warn).toHaveBeenCalledWith('Failed to install SLO resources: boom');
+    });
+  });
 });

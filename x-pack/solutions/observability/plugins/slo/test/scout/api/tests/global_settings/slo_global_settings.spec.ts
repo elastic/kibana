@@ -15,14 +15,13 @@ interface RoundingSegment {
   rounding: string;
 }
 
-// The schedule is converged by a background task: waiting for it can take a few polls, twice per test.
-const SCHEDULE_TEST_TIMEOUT_MS = 240_000;
+// A segment starting within this delay counts as in effect.
+const SEGMENT_START_DELAY_MS = 5 * 60 * 1000;
 
 // Settings are read from another space to show that they apply to the whole deployment.
 const OTHER_SPACE_ID = 'slo-global-settings-other-space';
 
-// Failing: See https://github.com/elastic/kibana/issues/312047
-apiTest.describe.skip(
+apiTest.describe(
   'SLO global settings API',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
@@ -44,8 +43,8 @@ apiTest.describe.skip(
       originalRounding = { rounding: response.body.sliIndexRounding.rounding };
     });
 
-    // The resources reconcile task creates and converges the schedule in the background. A run already in
-    // progress ignores the request to run soon: the saved rounding is requested again until the schedule follows.
+    // The resource installer creates the schedule when Kibana starts; a PUT of the rounding converges it
+    // before answering. Only the creation at startup can still be in progress when the suite starts.
     const waitForSchedule = async (apiClient: ApiClientFixture): Promise<RoundingSegment[]> => {
       let segments: RoundingSegment[] = [];
       await pollUntilTrue(
@@ -60,16 +59,10 @@ apiTest.describe.skip(
             (source === 'default' || schedule[schedule.length - 1].rounding === rounding);
           if (converged) {
             segments = schedule;
-          } else if (source === 'settings') {
-            await apiClient.put(GLOBAL_SETTINGS_PATH, {
-              headers,
-              body: { sliIndexRounding: { rounding } },
-              responseType: 'json',
-            });
           }
           return converged;
         },
-        { timeoutMs: 90_000, intervalMs: 2_000, label: 'Wait for the SLI index rounding schedule' }
+        { timeoutMs: 30_000, intervalMs: 1_000, label: 'Wait for the SLI index rounding schedule' }
       );
       return segments;
     };
@@ -127,6 +120,8 @@ apiTest.describe.skip(
         const { updatedAt, schedule, ...sliIndexRounding } = updateResponse.body.sliIndexRounding;
         expect(sliIndexRounding).toStrictEqual({ rounding: 'weekly', source: 'settings' });
         expect(Number.isNaN(Date.parse(updatedAt))).toBe(false);
+        // The PUT converges the schedule before answering.
+        expect(schedule[schedule.length - 1].rounding).toBe('weekly');
         expect(updateResponse.body.sliRetention).toStrictEqual(before.body.sliRetention);
 
         const getResponse = await apiClient.get(`s/${OTHER_SPACE_ID}/${GLOBAL_SETTINGS_PATH}`, {
@@ -134,15 +129,12 @@ apiTest.describe.skip(
           responseType: 'json',
         });
 
-        // The schedule is left out: the resources reconcile task can change it in between.
         expect(getResponse).toHaveStatusCode(200);
-        expect(getResponse.body.sliRetention).toStrictEqual(updateResponse.body.sliRetention);
-        expect(getResponse.body.sliIndexRounding).toMatchObject({ rounding: 'weekly', updatedAt });
+        expect(getResponse.body).toStrictEqual(updateResponse.body);
       }
     );
 
     apiTest('GET returns the SLI index rounding schedule', async ({ apiClient }) => {
-      apiTest.setTimeout(SCHEDULE_TEST_TIMEOUT_MS);
       const schedule = await waitForSchedule(apiClient);
 
       expect(schedule[0].from).toBeNull();
@@ -154,7 +146,6 @@ apiTest.describe.skip(
     apiTest(
       'PUT of another SLI index rounding schedules it from a later UTC day',
       async ({ apiClient }) => {
-        apiTest.setTimeout(SCHEDULE_TEST_TIMEOUT_MS);
         const segments = await waitForSchedule(apiClient);
         // Neither the last segment nor, when it is pending, the segment in effect before it
         const excluded = segments.slice(-2).map(({ rounding }) => rounding);
@@ -168,10 +159,23 @@ apiTest.describe.skip(
         });
         expect(updateResponse).toHaveStatusCode(200);
 
-        const schedule = await waitForSchedule(apiClient);
+        // The PUT answers with the converged schedule. A segment in effect, or starting within 5 minutes,
+        // is kept as it was.
+        const { schedule } = updateResponse.body.sliIndexRounding;
         const { from, rounding } = schedule[schedule.length - 1];
         expect(rounding).toBe(target);
         expect(from !== null && Date.parse(from) > Date.now()).toBe(true);
+        const inEffect = segments.filter(
+          (segment) =>
+            segment.from === null || Date.parse(segment.from) < Date.now() + SEGMENT_START_DELAY_MS
+        );
+        expect(schedule.slice(0, inEffect.length)).toStrictEqual(inEffect);
+
+        const getResponse = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+          headers,
+          responseType: 'json',
+        });
+        expect(getResponse.body.sliIndexRounding.schedule).toStrictEqual(schedule);
       }
     );
 

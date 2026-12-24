@@ -6,12 +6,14 @@
  */
 
 import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../../common/constants';
-import type { RoundingSchedule } from './rounding_schedule';
+import type { RoundingSchedule, RoundingSegment } from './rounding_schedule';
 import {
   convergeRoundingSchedule,
   createRoundingSchedule,
   getCutover,
+  getNextSegmentStart,
   isValidRoundingSchedule,
+  MIN_SEGMENT_START_DELAY_MS,
   toDatedSliIndexRounding,
 } from './rounding_schedule';
 
@@ -158,6 +160,141 @@ describe('convergeRoundingSchedule', () => {
       { from: nextDay, rounding: 'd' },
     ]);
   });
+});
+
+// A segment in effect (null start, or a start before now + MIN_SEGMENT_START_DELAY_MS) must never change:
+// changing it would route a rollup bucket rewritten later to another index than the original document.
+describe('getNextSegmentStart', () => {
+  it.each([
+    ['2027-03-10T10:00:00.000Z', '2027-03-11T00:00:00.000Z'],
+    ['2027-03-10T23:54:59.000Z', '2027-03-11T00:00:00.000Z'],
+    ['2027-03-10T23:55:00.000Z', '2027-03-11T00:00:00.000Z'],
+    ['2027-03-10T23:55:01.000Z', '2027-03-12T00:00:00.000Z'],
+    ['2027-03-31T23:54:59.000Z', '2027-04-01T00:00:00.000Z'],
+    ['2027-03-31T23:55:01.000Z', '2027-04-02T00:00:00.000Z'],
+    ['2027-12-31T23:58:00.000Z', '2028-01-02T00:00:00.000Z'],
+  ])('starts a segment added at %s at %s', (now, expected) => {
+    expect(getNextSegmentStart(at(now))).toBe(expected);
+  });
+});
+
+describe('convergeRoundingSchedule with the segment start delay', () => {
+  it('appends a segment from the next UTC day when saved at 23:54:59', () => {
+    expect(
+      convergeRoundingSchedule([{ from: null, rounding: 'M' }], 'd', at('2027-03-10T23:54:59.000Z'))
+    ).toEqual([
+      { from: null, rounding: 'M' },
+      { from: '2027-03-11T00:00:00.000Z', rounding: 'd' },
+    ]);
+  });
+
+  it('appends a segment from the UTC day after next when saved at 23:55:01', () => {
+    expect(
+      convergeRoundingSchedule([{ from: null, rounding: 'M' }], 'd', at('2027-03-10T23:55:01.000Z'))
+    ).toEqual([
+      { from: null, rounding: 'M' },
+      { from: '2027-03-12T00:00:00.000Z', rounding: 'd' },
+    ]);
+  });
+
+  const pending: RoundingSchedule = [
+    { from: null, rounding: 'M' },
+    { from: '2027-03-11T00:00:00.000Z', rounding: 'w' },
+  ];
+
+  it('changes a pending segment in place when it starts after the delay', () => {
+    expect(convergeRoundingSchedule(pending, 'd', at('2027-03-10T23:50:00.000Z'))).toEqual([
+      { from: null, rounding: 'M' },
+      { from: '2027-03-11T00:00:00.000Z', rounding: 'd' },
+    ]);
+  });
+
+  it('keeps a pending segment starting within the delay and appends after it', () => {
+    expect(convergeRoundingSchedule(pending, 'd', at('2027-03-10T23:57:00.000Z'))).toEqual([
+      ...pending,
+      { from: '2027-03-12T00:00:00.000Z', rounding: 'd' },
+    ]);
+  });
+
+  it('does not drop a pending segment starting within the delay', () => {
+    expect(convergeRoundingSchedule(pending, 'M', at('2027-03-10T23:57:00.000Z'))).toEqual([
+      ...pending,
+      { from: '2027-03-12T00:00:00.000Z', rounding: 'M' },
+    ]);
+  });
+
+  it('keeps the cutover at the UTC month start once it is within the delay', () => {
+    const schedule: RoundingSchedule = [
+      { from: null, rounding: 'legacy' },
+      { from: '2027-04-01T00:00:00.000Z', rounding: 'M' },
+    ];
+
+    expect(convergeRoundingSchedule(schedule, 'd', at('2027-03-31T23:54:59.000Z'))).toEqual([
+      { from: null, rounding: 'legacy' },
+      { from: '2027-04-01T00:00:00.000Z', rounding: 'd' },
+    ]);
+    expect(convergeRoundingSchedule(schedule, 'd', at('2027-03-31T23:55:01.000Z'))).toEqual([
+      ...schedule,
+      { from: '2027-04-02T00:00:00.000Z', rounding: 'd' },
+    ]);
+  });
+});
+
+describe('convergeRoundingSchedule keeps every segment in effect', () => {
+  const schedules: RoundingSchedule[] = [
+    [{ from: null, rounding: 'M' }],
+    [
+      { from: null, rounding: 'legacy' },
+      { from: '2027-04-01T00:00:00.000Z', rounding: 'M' },
+    ],
+    [
+      { from: null, rounding: 'M' },
+      { from: '2027-03-31T00:00:00.000Z', rounding: 'w' },
+    ],
+    [
+      { from: null, rounding: 'M' },
+      { from: '2027-03-01T00:00:00.000Z', rounding: 'w' },
+      { from: '2027-04-01T00:00:00.000Z', rounding: 'd' },
+    ],
+  ];
+  // Around the UTC midnight starting a pending segment and the margin before it, and around the UTC month start.
+  const instants = [
+    '2027-03-30T23:54:59.999Z',
+    '2027-03-30T23:55:00.000Z',
+    '2027-03-30T23:55:00.001Z',
+    '2027-03-30T23:59:59.999Z',
+    '2027-03-31T00:00:00.000Z',
+    '2027-03-31T00:00:00.001Z',
+    '2027-03-31T23:54:59.999Z',
+    '2027-03-31T23:55:00.001Z',
+    '2027-03-31T23:59:59.999Z',
+    '2027-04-01T00:00:00.000Z',
+    '2027-04-01T00:00:00.001Z',
+  ];
+  const targets = ['M', 'w', 'd'] as const;
+
+  const isInEffect = ({ from }: RoundingSegment, now: Date) =>
+    from === null || Date.parse(from) - now.getTime() < MIN_SEGMENT_START_DELAY_MS;
+
+  for (const schedule of schedules) {
+    for (const instant of instants) {
+      for (const target of targets) {
+        it(`keeps ${JSON.stringify(schedule)} in effect at ${instant} when converging to ${target}`, () => {
+          const now = at(instant);
+          const converged = convergeRoundingSchedule(schedule, target, now);
+          const inEffect = schedule.filter((segment) => isInEffect(segment, now));
+
+          expect(converged.slice(0, inEffect.length)).toEqual(inEffect);
+          for (const { from } of converged.slice(inEffect.length)) {
+            expect(from !== null && Date.parse(from) - now.getTime()).toBeGreaterThanOrEqual(
+              MIN_SEGMENT_START_DELAY_MS
+            );
+          }
+          expect(isValidRoundingSchedule(converged)).toBe(true);
+        });
+      }
+    }
+  }
 });
 
 describe('convergeRoundingSchedule with a full schedule', () => {

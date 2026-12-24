@@ -5,63 +5,42 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
 import type { PutSLOGlobalSettingsParams, PutSLOGlobalSettingsResponse } from '@kbn/slo-schema';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import type { SliRetention } from '../../domain/models';
+import type { ResourceInstallState } from '../resource_install_state';
 import type { SLOGlobalSettingsRepository } from './slo_global_settings_repository';
-import { RESOURCES_RECONCILE_TASK_ID } from '../tasks/resources_reconcile_task/resources_reconcile_task';
 import { toGlobalSettingsResponse } from './to_global_settings_response';
 
 interface Params {
   repository: Pick<SLOGlobalSettingsRepository, 'getWithInternal' | 'save'>;
-  taskManager: Pick<TaskManagerStartContract, 'runSoon'>;
-  logger: Logger;
+  resourceInstallState: Pick<ResourceInstallState, 'runWithInstallLock'>;
   override?: SliRetention;
   settings: PutSLOGlobalSettingsParams;
 }
 
-// The hourly reconcile run is the fallback when the task cannot run now.
-const requestRoundingScheduleUpdate = async ({
-  taskManager,
-  logger,
-}: Pick<Params, 'taskManager' | 'logger'>): Promise<void> => {
-  try {
-    await taskManager.runSoon(RESOURCES_RECONCILE_TASK_ID);
-  } catch (err) {
-    if (err instanceof TaskAlreadyRunningError) {
-      logger.info(
-        'The SLO resources reconcile task is already running, the SLI index rounding applies at its next run'
-      );
-      return;
-    }
-    logger.warn(
-      `Cannot run the SLO resources reconcile task now, the SLI index rounding applies at its next run: ${err.message}`
-    );
-  }
-};
-
-/** Saves the global SLO settings; a kibana.yml override keeps precedence over the saved value. */
+/**
+ * Saves the global SLO settings under the SLO resource installer lock, then converges the SLI index
+ * rounding schedule toward a saved rounding before answering, so the response and any later read show
+ * it. Throws SLOResourcesNotInstalled, saving nothing, when the lock stays held by another process.
+ * A kibana.yml override keeps precedence over the saved SLI retention.
+ */
 export const updateGlobalSettings = async ({
   repository,
-  taskManager,
-  logger,
+  resourceInstallState,
   override,
   settings,
-}: Params): Promise<PutSLOGlobalSettingsResponse> => {
-  // The save leaves the installer state untouched: it is read along with the current settings.
-  const [{ settings: current, internal }, saved] = await Promise.all([
-    repository.getWithInternal(),
-    repository.save(settings),
-  ]);
-  if (settings.sliIndexRounding !== undefined) {
-    await requestRoundingScheduleUpdate({ taskManager, logger });
-  }
+}: Params): Promise<PutSLOGlobalSettingsResponse> =>
+  resourceInstallState.runWithInstallLock(async (applyRoundingSchedule) => {
+    const saved = await repository.save(settings);
+    if (settings.sliIndexRounding !== undefined) {
+      await applyRoundingSchedule();
+    }
 
-  return toGlobalSettingsResponse({
-    stored: { ...current, ...saved },
-    override,
-    internal,
+    // Read after the schedule converged: the response holds the schedule that applies the saved rounding.
+    const { settings: current, internal } = await repository.getWithInternal();
+    return toGlobalSettingsResponse({
+      stored: { ...current, ...saved },
+      override,
+      internal,
+    });
   });
-};

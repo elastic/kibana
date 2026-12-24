@@ -42,6 +42,8 @@ import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule
 
 export interface ResourceInstaller {
   install(signal?: AbortSignal): Promise<void>;
+  /** Converges the SLI index rounding schedule and the routing pipeline rendered from it, and returns the schedule. */
+  installRoundingSchedule(signal?: AbortSignal): Promise<RoundingSchedule>;
 }
 
 const COMPONENT_TEMPLATES: readonly ClusterPutComponentTemplateRequest[] = [
@@ -108,12 +110,20 @@ export class DefaultResourceInstaller implements ResourceInstaller {
       this.createDataStream(HEALTH_DATA_STREAM_NAME)
     );
 
+    await this.installRoundingSchedule(signal);
+  }
+
+  // Runs under the install lock like install(): the clock is read once the lock is held, so a schedule
+  // segment that started while waiting for the lock is seen as in effect and never changed.
+  public async installRoundingSchedule(signal?: AbortSignal): Promise<RoundingSchedule> {
+    this.signal = signal;
     const schedule = await this.installResource('SLI index rounding schedule', () =>
       this.ensureRoundingSchedule()
     );
     await this.installResource(SLI_ROUTING_PIPELINE_NAME, () =>
       this.ensureRoutingPipeline(schedule)
     );
+    return schedule;
   }
 
   private async installResource<T>(name: string, install: () => Promise<T>): Promise<T> {

@@ -245,6 +245,52 @@ describe('resourceInstaller', () => {
     );
   });
 
+  it('converges the rounding schedule and the routing pipeline alone and returns the schedule', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue({});
+    const settingsRepository = createSettingsRepository();
+    settingsRepository.getRoundingState.mockResolvedValue({
+      requested: 'daily',
+      internal: { defaultRounding: 'M', roundingSchedule: SCHEDULE },
+      version: 'v1',
+    });
+    const converged: RoundingSchedule = [
+      ...SCHEDULE.slice(0, 1),
+      { ...SCHEDULE[1], rounding: 'd' },
+    ];
+
+    await expect(
+      createInstaller(esClient, settingsRepository).installRoundingSchedule()
+    ).resolves.toEqual(converged);
+
+    expect(settingsRepository.saveInternal).toHaveBeenCalledWith(
+      { defaultRounding: 'M', roundingSchedule: converged },
+      'v1'
+    );
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(converged),
+      { signal: undefined }
+    );
+    expect(esClient.cluster.putComponentTemplate).not.toHaveBeenCalled();
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(esClient.indices.create).not.toHaveBeenCalled();
+  });
+
+  it('reads the clock when the rounding schedule is converged, not when the installer is built', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue({});
+    const now = jest.fn(() => NOW);
+    const installer = new DefaultResourceInstaller(esClient, loggerMock.create(), {
+      settingsRepository: createSettingsRepository(),
+      now,
+    });
+    expect(now).not.toHaveBeenCalled();
+
+    await installer.installRoundingSchedule();
+
+    expect(now).toHaveBeenCalledTimes(1);
+  });
+
   it('measures the SLI data volume when the schedule is created', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     const settingsRepository = createSettingsRepository();

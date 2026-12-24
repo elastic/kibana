@@ -5,26 +5,40 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { MockedLogger } from '@kbn/logging-mocks';
-import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import { SLOResourcesNotInstalled } from '../../errors';
+import type { RoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
 import type { SLOGlobalSettingsRepository } from './slo_global_settings_repository';
 import { updateGlobalSettings } from './update_global_settings';
 
 const SAVED_AT = new Date('2026-11-24T12:00:00.000Z');
+const CONVERGED_SCHEDULE: RoundingSchedule = [
+  { from: null, rounding: 'M' },
+  { from: '2026-11-25T00:00:00.000Z', rounding: 'd' },
+];
 
 describe('updateGlobalSettings', () => {
   let repository: jest.Mocked<Pick<SLOGlobalSettingsRepository, 'getWithInternal' | 'save'>>;
-  let taskManager: { runSoon: jest.Mock };
-  let logger: MockedLogger;
+  let resourceInstallState: { runWithInstallLock: jest.Mock };
+  let applyRoundingSchedule: jest.Mock;
+  let lockHeld: boolean;
 
   beforeEach(() => {
     repository = {
       getWithInternal: jest.fn().mockResolvedValue({ settings: {}, internal: {} }),
       save: jest.fn(),
     };
-    taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
-    logger = loggingSystemMock.createLogger();
+    lockHeld = false;
+    applyRoundingSchedule = jest.fn().mockResolvedValue(CONVERGED_SCHEDULE);
+    resourceInstallState = {
+      runWithInstallLock: jest.fn(async (callback) => {
+        lockHeld = true;
+        try {
+          return await callback(applyRoundingSchedule);
+        } finally {
+          lockHeld = false;
+        }
+      }),
+    };
   });
 
   it('saves the SLI retention and returns the saved value as the effective setting', async () => {
@@ -34,8 +48,7 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
-      taskManager,
-      logger,
+      resourceInstallState,
       override: undefined,
       settings: { sliRetention: { enabled: true, periodDays: 200 } },
     });
@@ -61,8 +74,7 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
-      taskManager,
-      logger,
+      resourceInstallState,
       override: { enabled: true, periodDays: 200 },
       settings: { sliRetention: { enabled: false, periodDays: 400 } },
     });
@@ -92,8 +104,7 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
-      taskManager,
-      logger,
+      resourceInstallState,
       override: undefined,
       settings: { sliIndexRounding: { rounding: 'weekly' } },
     });
@@ -122,8 +133,7 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
-      taskManager,
-      logger,
+      resourceInstallState,
       override: undefined,
       settings: { sliRetention: { enabled: true, periodDays: 400 } },
     });
@@ -136,42 +146,130 @@ describe('updateGlobalSettings', () => {
     });
   });
 
-  it('runs the resources reconcile task soon when the SLI index rounding is saved', async () => {
-    await updateGlobalSettings({
+  it('answers 200 with the schedule converged under the lock after the save', async () => {
+    repository.save.mockImplementation(async () => {
+      expect(lockHeld).toBe(true);
+      return { sliIndexRounding: { rounding: 'daily', updatedAt: SAVED_AT } };
+    });
+    // The read after the convergence sees the schedule the installer stored.
+    applyRoundingSchedule.mockImplementation(async () => {
+      expect(lockHeld).toBe(true);
+      repository.getWithInternal.mockResolvedValue({
+        settings: { sliIndexRounding: { rounding: 'daily', updatedAt: SAVED_AT } },
+        internal: { defaultRounding: 'M', roundingSchedule: CONVERGED_SCHEDULE },
+      });
+      return CONVERGED_SCHEDULE;
+    });
+
+    const response = await updateGlobalSettings({
       repository,
-      taskManager,
-      logger,
+      resourceInstallState,
       settings: { sliIndexRounding: { rounding: 'daily' } },
     });
 
-    expect(taskManager.runSoon).toHaveBeenCalledWith('slo:resources-reconcile-task:1.0.0');
+    expect(repository.save.mock.invocationCallOrder[0]).toBeLessThan(
+      applyRoundingSchedule.mock.invocationCallOrder[0]
+    );
+    expect(repository.getWithInternal.mock.invocationCallOrder[0]).toBeGreaterThan(
+      applyRoundingSchedule.mock.invocationCallOrder[0]
+    );
+    expect(response.sliIndexRounding).toEqual({
+      rounding: 'daily',
+      source: 'settings',
+      updatedAt: SAVED_AT.toISOString(),
+      schedule: [
+        { from: null, rounding: 'monthly' },
+        { from: '2026-11-25T00:00:00.000Z', rounding: 'daily' },
+      ],
+    });
   });
 
-  it('does not run the resources reconcile task for the SLI retention alone', async () => {
+  it('saves the SLI retention alone under the lock without touching the rounding schedule', async () => {
+    repository.save.mockImplementation(async () => {
+      expect(lockHeld).toBe(true);
+      return { sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT } };
+    });
+
     await updateGlobalSettings({
       repository,
-      taskManager,
-      logger,
+      resourceInstallState,
       settings: { sliRetention: { enabled: true, periodDays: 200 } },
     });
 
-    expect(taskManager.runSoon).not.toHaveBeenCalled();
+    expect(resourceInstallState.runWithInstallLock).toHaveBeenCalledTimes(1);
+    expect(applyRoundingSchedule).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['already running', new TaskAlreadyRunningError('task')],
-    ['failing', new Error('boom')],
-  ])('saves the settings when the reconcile task is %s', async (_, error) => {
-    taskManager.runSoon.mockRejectedValue(error);
+  it('saves nothing and throws SLOResourcesNotInstalled when the lock wait times out', async () => {
+    const timeout = new SLOResourcesNotInstalled(
+      'SLO resources are being installed by another process'
+    );
+    resourceInstallState.runWithInstallLock.mockRejectedValue(timeout);
 
     await expect(
       updateGlobalSettings({
         repository,
-        taskManager,
-        logger,
+        resourceInstallState,
         settings: { sliIndexRounding: { rounding: 'daily' } },
       })
-    ).resolves.toBeDefined();
+    ).rejects.toBe(timeout);
+
+    expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.getWithInternal).not.toHaveBeenCalled();
+  });
+
+  it('fails when the rounding schedule cannot be converged after the save', async () => {
+    const failure = new SLOResourcesNotInstalled(
+      'SLO resources are not installed yet, try again later'
+    );
+    applyRoundingSchedule.mockRejectedValue(failure);
+
+    await expect(
+      updateGlobalSettings({
+        repository,
+        resourceInstallState,
+        settings: { sliIndexRounding: { rounding: 'daily' } },
+      })
+    ).rejects.toBe(failure);
     expect(repository.save).toHaveBeenCalled();
+  });
+
+  it('runs concurrent updates one after the other under the lock', async () => {
+    // A lock that admits one holder at a time, like the lock manager across Kibana nodes.
+    let queue: Promise<unknown> = Promise.resolve();
+    resourceInstallState.runWithInstallLock.mockImplementation((callback) => {
+      const run = queue.then(async () => {
+        lockHeld = true;
+        try {
+          return await callback(applyRoundingSchedule);
+        } finally {
+          lockHeld = false;
+        }
+      });
+      queue = run.catch(() => undefined);
+      return run;
+    });
+    const events: string[] = [];
+    repository.save.mockImplementation(async ({ sliIndexRounding }) => {
+      events.push(`save ${sliIndexRounding?.rounding}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return {};
+    });
+    applyRoundingSchedule.mockImplementation(async () => {
+      events.push('converge');
+      return CONVERGED_SCHEDULE;
+    });
+
+    await Promise.all(
+      (['daily', 'weekly'] as const).map((rounding) =>
+        updateGlobalSettings({
+          repository,
+          resourceInstallState,
+          settings: { sliIndexRounding: { rounding } },
+        })
+      )
+    );
+
+    expect(events).toEqual(['save daily', 'converge', 'save weekly', 'converge']);
   });
 });
