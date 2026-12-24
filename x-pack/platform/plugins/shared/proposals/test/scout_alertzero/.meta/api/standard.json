@@ -1,5 +1,5 @@
 {
-  "sha1": "13092866a499560201a0e5a86b486204a048c2fe",
+  "sha1": "7b4c9497b3458fae8aa6666d7a9ec5465cf5dd9d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,7 +13,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 61,
+        "line": 62,
         "column": 13
       }
     },
@@ -26,7 +26,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 73,
+        "line": 74,
         "column": 15
       }
     },
@@ -39,8 +39,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 89,
+        "line": 90,
         "column": 29
+      }
+    },
+    {
+      "id": "ad5006f255b4711-c6fb3a0dcf62319",
+      "title": "A decision on a proposed action is noted in its conversation applying a to-do of an origin that did not opt in notes nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
+        "line": 112,
+        "column": 28
       }
     },
     {
