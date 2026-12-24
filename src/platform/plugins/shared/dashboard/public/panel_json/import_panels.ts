@@ -14,7 +14,6 @@ import type {
 } from '@kbn/as-code-import-flyout-component';
 import { ImportJsonValidationError } from '@kbn/as-code-import-flyout-component';
 import type { EmbeddablePackageState } from '@kbn/embeddable-plugin/public';
-import type { SerializedTitles } from '@kbn/presentation-publishing';
 import type { DashboardApi } from '../dashboard_api/types';
 import { embeddableService } from '../services/kibana_services';
 import { panelJsonStrings } from './_panel_json_strings';
@@ -22,10 +21,6 @@ import { markMissingDataViews } from '../utils/mark_missing_data_views';
 import { normalizeImportedPanels } from './normalize_imported_panels';
 import { sanitizePanels } from './sanitize_panels';
 import type { ImportedPanels, PanelJsonEntry } from './types';
-
-/** Returns the panel title, or an empty string when the panel has none. */
-export const getPanelTitle = ({ config }: PanelJsonEntry): string =>
-  (config as SerializedTitles).title ?? '';
 
 const assertPanelTypesAreAvailable = async (panels: PanelJsonEntry[]) => {
   const definitions = await Promise.all(
@@ -84,5 +79,6 @@ export const addImportedPanels = (
     size: { width: grid.w, height: grid.h },
   }));
   dashboardApi.addIncomingEmbeddables(packages);
-  return { id: panelIds[0], title: getPanelTitle(panels[0]) };
+  // Panel config is opaque to dashboard code, so the result doesn't name the panel
+  return { id: panelIds[0], title: '' };
 };

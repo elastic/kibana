@@ -63,11 +63,11 @@ export const ImportTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) => {
     [dashboardApi]
   );
   const onImportSuccess = useCallback(
-    (firstPanelId: string, title: string) => {
+    (firstPanelId: string) => {
       // Closing the flyout clears the scroll that was requested when the panels were added
       dashboardApi.setScrollToPanelId(firstPanelId);
       coreServices.notifications.toasts.addSuccess({
-        title: panelJsonStrings.getImportSuccess(importedPanelCount.current, title),
+        title: panelJsonStrings.getImportSuccess(importedPanelCount.current),
         'data-test-subj': 'addEmbeddableToDashboardSuccess',
       });
     },

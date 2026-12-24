@@ -84,7 +84,10 @@ describe('addImportedPanels', () => {
         size: { width: 24, height: 10 },
       }),
     ]);
-    expect(result.title).toBe('Metric one');
+    expect(result).toEqual({
+      id: jest.mocked(addIncomingEmbeddables).mock.calls[0][0][0].embeddableId,
+      title: '',
+    });
   });
 });
 

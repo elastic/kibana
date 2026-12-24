@@ -121,7 +121,7 @@ describe('ImportTab', () => {
       jest.mocked(dashboardApi.setScrollToPanelId).mock.invocationCallOrder[0]
     ).toBeGreaterThan(jest.mocked(dashboardApi.clearOverlays).mock.invocationCallOrder[0]);
     expect(mockAddSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Panel "Requests" imported successfully.' })
+      expect.objectContaining({ title: 'Panel imported' })
     );
   });
 

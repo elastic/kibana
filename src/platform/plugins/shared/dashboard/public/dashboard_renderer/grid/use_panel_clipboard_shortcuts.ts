@@ -130,7 +130,7 @@ export const pastePanels = async (dashboardApi: DashboardApi, raw: unknown): Pro
   const { toasts } = coreServices.notifications;
   try {
     const { data, warnings, relatedItems = [] } = await sanitizeImportedPanels(raw);
-    const { title } = addImportedPanels(dashboardApi, data);
+    addImportedPanels(dashboardApi, data);
     const missingDataViewCount = relatedItems.filter(({ isMissing }) => isMissing).length;
     const details = [
       ...(warnings.length > 0 ? [panelJsonStrings.getImportWarningsSummary(warnings.length)] : []),
@@ -138,7 +138,7 @@ export const pastePanels = async (dashboardApi: DashboardApi, raw: unknown): Pro
         ? [panelJsonStrings.getMissingDataViewsSummary(missingDataViewCount)]
         : []),
     ];
-    const successTitle = panelJsonStrings.getImportSuccess(data.panels.length, title);
+    const successTitle = panelJsonStrings.getImportSuccess(data.panels.length);
     if (details.length === 0) {
       toasts.addSuccess({
         title: successTitle,

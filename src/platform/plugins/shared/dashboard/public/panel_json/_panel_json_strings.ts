@@ -59,22 +59,11 @@ export const panelJsonStrings = {
     i18n.translate('dashboard.panelJson.importingLabel', {
       defaultMessage: 'Importing…',
     }),
-  getImportSuccess: (count: number, title?: string) => {
-    if (count > 1) {
-      return i18n.translate('dashboard.panelJson.panelsImportedSuccess', {
-        defaultMessage: '{count} panels imported successfully.',
-        values: { count },
-      });
-    }
-    return title
-      ? i18n.translate('dashboard.panelJson.panelImportedSuccess', {
-          defaultMessage: 'Panel "{title}" imported successfully.',
-          values: { title },
-        })
-      : i18n.translate('dashboard.panelJson.untitledPanelImportedSuccess', {
-          defaultMessage: 'Panel imported successfully.',
-        });
-  },
+  getImportSuccess: (count: number) =>
+    i18n.translate('dashboard.panelJson.panelsImportedSuccess', {
+      defaultMessage: '{count, plural, one {Panel imported} other {# panels imported}}',
+      values: { count },
+    }),
   getPanelsCopiedSuccess: (count: number) =>
     i18n.translate('dashboard.panelJson.panelsCopiedSuccess', {
       defaultMessage: '{count, plural, one {Panel copied} other {# panels copied}}',
