@@ -112,16 +112,16 @@ describe('<GraphView />', () => {
   });
 
   it.each([
-    ['resolved', true],
-    ['single', false],
-    [undefined, false],
+    ['resolved', 'resolved'],
+    ['single', 'single'],
+    [undefined, 'single'],
   ] as const)(
-    'asks the graph for the %s flyout mode with isResolvedMode %s',
-    (mode, expectedIsResolvedMode) => {
+    'asks the graph for the %s flyout mode as the %s entity view',
+    (mode, expectedEntityViewMode) => {
       renderGraphView('some-flyout-scope', 'entity_flyout', mode);
 
       expect(jest.mocked(GraphVisualization).mock.calls[0][0]).toEqual(
-        expect.objectContaining({ isResolvedMode: expectedIsResolvedMode })
+        expect.objectContaining({ entityViewMode: expectedEntityViewMode })
       );
     }
   );

@@ -133,11 +133,16 @@ export const entityIdSchema = schema.object({
 export const graphRequestSchema = schema.object({
   nodesLimit: schema.maybe(schema.number()),
   showUnknownTarget: schema.maybe(schema.boolean()),
-  // Whether the entity flyout the graph follows is in resolved mode (the event graph always sends
-  // `false`, for the actors of the origin events). It picks the AI summary variant and, with an
-  // Enterprise license, shows the resolution group's risk on entities others resolve to. Absent
-  // means single mode and no summary read at all (no privilege check, no entity store read).
-  isResolvedMode: schema.maybe(schema.boolean()),
+  // The entity view the graph follows, as in Entity Analytics. In `resolved` mode, with an
+  // Enterprise license, an origin entity other entities resolve to shows its resolution group's
+  // risk score; it also picks the AI summary variant. Absent means `single`.
+  entityViewMode: schema.maybe(
+    schema.oneOf([schema.literal('single'), schema.literal('resolved')])
+  ),
+  // Asks for the details only the interactive graph renders on the origin cards: the AI summary and
+  // the risk level and change. Absent means none are read (no privilege check, no entity store or
+  // risk score history read), so the non-interactive preview pays nothing for them.
+  includeOriginDetails: schema.maybe(schema.boolean()),
   query: schema.object({
     pinnedIds: schema.maybe(
       schema.arrayOf(schema.string({ maxLength: ENTITY_EUID_MAX_LENGTH }), {

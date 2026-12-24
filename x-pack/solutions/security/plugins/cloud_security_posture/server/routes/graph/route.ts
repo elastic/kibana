@@ -98,16 +98,17 @@ export const defineGraphRoute = (router: CspRouter) =>
           });
         }
 
-        const { isResolvedMode } = request.body;
+        const { entityViewMode = 'single', includeOriginDetails = false } = request.body;
         // The graph is opened either from an entity (origin entity) or from an event (origin events,
         // whose actor entities get the summary).
         const hasOriginEntity = entityIds?.some(({ isOrigin }) => isOrigin) ?? false;
         const hasOriginEvents = (originEventIds?.length ?? 0) > 0;
-        // Without an isResolvedMode the caller did not ask for a summary: nothing is checked or read.
-        // The privilege check starts here and is awaited only before the graph is fetched, so it runs
-        // alongside the ui settings reads. It never rejects: a failing check only means no summary.
+        // Without includeOriginDetails the caller did not ask for a summary: nothing is checked or
+        // read. The privilege check starts here and is awaited only before the graph is fetched, so
+        // it runs alongside the ui settings reads. It never rejects: a failing check only means no
+        // summary.
         const canReadAiSummaryPromise =
-          isResolvedMode != null &&
+          includeOriginDetails &&
           (hasOriginEntity || hasOriginEvents) &&
           license.hasAtLeast(AI_SUMMARY_MINIMUM_LICENSE)
             ? hasEntityAnalyticsPrivilege(cspContext, request)
@@ -130,16 +131,15 @@ export const defineGraphRoute = (router: CspRouter) =>
               spaceId ?? DEFAULT_SPACE_ID
             )
           : undefined;
-        const aiSummaryReader: AiSummaryReader | undefined =
-          metadataClient && isResolvedMode != null
-            ? (entityId) =>
-                fetchEntityAiSummary({
-                  metadataClient,
-                  logger: cspContext.logger,
-                  entityId,
-                  mode: isResolvedMode ? 'resolved' : 'single',
-                })
-            : undefined;
+        const aiSummaryReader: AiSummaryReader | undefined = metadataClient
+          ? (entityId) =>
+              fetchEntityAiSummary({
+                metadataClient,
+                logger: cspContext.logger,
+                entityId,
+                mode: entityViewMode,
+              })
+          : undefined;
 
         try {
           const resp = await getGraphV1({
@@ -162,7 +162,8 @@ export const defineGraphRoute = (router: CspRouter) =>
             nodesLimit,
             integrationRuntimeEvalsEnabled,
             // Entity resolution (resolution group risk) requires Enterprise, above the graph's Platinum.
-            isResolvedMode: isResolvedMode === true && license.hasAtLeast('enterprise'),
+            isResolvedMode: entityViewMode === 'resolved' && license.hasAtLeast('enterprise'),
+            includeOriginDetails,
             aiSummaryReader,
           });
 

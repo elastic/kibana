@@ -2925,19 +2925,22 @@ export default function (providerContext: FtrProviderContext) {
               originId: string,
               {
                 isOrigin = true,
-                isResolvedMode = false,
+                entityViewMode = 'single',
                 auth,
               }: {
                 isOrigin?: boolean;
-                /** `null` sends no `isResolvedMode`, i.e. the caller does not ask for a summary. */
-                isResolvedMode?: boolean | null;
+                /**
+                 * Sent with `includeOriginDetails`, as the interactive graph does. `null` sends
+                 * neither, i.e. the caller does not ask for a summary.
+                 */
+                entityViewMode?: 'single' | 'resolved' | null;
                 auth?: { user: string; pass: string };
               } = {}
             ) =>
               postGraph(
                 auth ? supertestWithoutAuth : supertest,
                 {
-                  ...(isResolvedMode != null ? { isResolvedMode } : {}),
+                  ...(entityViewMode ? { entityViewMode, includeOriginDetails: true } : {}),
                   query: {
                     originEventIds: [],
                     start: '2024-09-01T12:00:00.000Z',
@@ -2950,18 +2953,21 @@ export default function (providerContext: FtrProviderContext) {
               ).expect(result(200, logger));
 
             const postOriginEventGraph = ({
-              isResolvedMode = false,
+              entityViewMode = 'single',
               includeNonOriginEvent = false,
             }: {
-              /** `null` sends no `isResolvedMode`, i.e. the caller does not ask for a summary. */
-              isResolvedMode?: boolean | null;
+              /**
+               * Sent with `includeOriginDetails`, as the interactive graph does. `null` sends
+               * neither, i.e. the caller does not ask for a summary.
+               */
+              entityViewMode?: 'single' | 'resolved' | null;
               /** Also shows the non-origin event `multi-relationships-event-id-67890`. */
               includeNonOriginEvent?: boolean;
             } = {}) =>
               postGraph(
                 supertest,
                 {
-                  ...(isResolvedMode != null ? { isResolvedMode } : {}),
+                  ...(entityViewMode ? { entityViewMode, includeOriginDetails: true } : {}),
                   query: {
                     originEventIds: [{ id: aiSummaryOriginEventId, isAlert: false }],
                     start: '2024-09-01T12:00:00.000Z',
@@ -3101,7 +3107,7 @@ export default function (providerContext: FtrProviderContext) {
             it('returns the resolved summary, and not the newer single one, in resolved mode', async () => {
               await retry.tryForTime(enrichmentRetryTimeout, async () => {
                 const response = await postOriginGraph(aiSummaryOriginId, {
-                  isResolvedMode: true,
+                  entityViewMode: 'resolved',
                 });
 
                 const entityDocs = getEntityDocs(response.body.nodes);
@@ -3119,7 +3125,7 @@ export default function (providerContext: FtrProviderContext) {
             it('returns a resolved-only summary in resolved mode', async () => {
               await retry.tryForTime(enrichmentRetryTimeout, async () => {
                 const response = await postOriginGraph(aiSummaryResolvedOnlyId, {
-                  isResolvedMode: true,
+                  entityViewMode: 'resolved',
                 });
 
                 const originDoc = getEntityDocs(response.body.nodes).find(
@@ -3143,7 +3149,7 @@ export default function (providerContext: FtrProviderContext) {
               });
             });
 
-            it('omits aiSummary when the request has no isResolvedMode, even though summaries exist', async () => {
+            it('omits aiSummary when the request does not include the origin details, even though summaries exist', async () => {
               await retry.tryForTime(enrichmentRetryTimeout, async () => {
                 // Control: the same origin does get its summary when a mode is requested.
                 const controlResponse = await postOriginGraph(aiSummaryOriginId);
@@ -3153,7 +3159,7 @@ export default function (providerContext: FtrProviderContext) {
                 expect(controlDoc?.entity?.aiSummary?.text).to.equal(aiSummaryTexts.latest);
 
                 const response = await postOriginGraph(aiSummaryOriginId, {
-                  isResolvedMode: null,
+                  entityViewMode: null,
                 });
                 const entityDocs = getEntityDocs(response.body.nodes);
                 const originDoc = entityDocs.find((doc) => doc.id === aiSummaryOriginId);
@@ -3200,7 +3206,7 @@ export default function (providerContext: FtrProviderContext) {
               });
             });
 
-            it('omits aiSummary on the origin event actor when the request has no isResolvedMode', async () => {
+            it('omits aiSummary on the origin event actor when the request does not include the origin details', async () => {
               await retry.tryForTime(enrichmentRetryTimeout, async () => {
                 // Control: the same request does get the summary when a mode is requested.
                 const controlResponse = await postOriginEventGraph();
@@ -3209,7 +3215,7 @@ export default function (providerContext: FtrProviderContext) {
                 );
                 expect(controlDoc?.entity?.aiSummary?.text).to.equal(aiSummaryTexts.latest);
 
-                const response = await postOriginEventGraph({ isResolvedMode: null });
+                const response = await postOriginEventGraph({ entityViewMode: null });
                 const entityDocs = getEntityDocs(response.body.nodes);
                 const actorDoc = entityDocs.find((doc) => doc.id === aiSummaryOriginEventActorId);
                 expect(actorDoc?.entity?.availableInEntityStore).to.be(true);

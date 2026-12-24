@@ -252,31 +252,31 @@ describe('GraphVisualization', () => {
     });
   });
 
-  describe('resolved mode', () => {
-    it.each([true, false])(
-      'forwards isResolvedMode %s to GraphInvestigation in entity mode',
-      async (isResolvedMode) => {
-        render(<GraphVisualization {...ENTITY_PROPS} isResolvedMode={isResolvedMode} />);
+  describe('entity view mode', () => {
+    it.each(['single', 'resolved'] as const)(
+      'forwards the %s mode to GraphInvestigation in entity mode',
+      async (entityViewMode) => {
+        render(<GraphVisualization {...ENTITY_PROPS} entityViewMode={entityViewMode} />);
 
         await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
-        expect(jest.mocked(GraphInvestigation).mock.calls[0][0].isResolvedMode).toBe(
-          isResolvedMode
+        expect(jest.mocked(GraphInvestigation).mock.calls[0][0].entityViewMode).toBe(
+          entityViewMode
         );
       }
     );
 
-    it('does not request a summary when no mode is given', async () => {
+    it('does not request origin details when no mode is given', async () => {
       render(<GraphVisualization {...ENTITY_PROPS} />);
 
       await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
-      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].isResolvedMode).toBeUndefined();
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].entityViewMode).toBeUndefined();
     });
 
     it('requests single mode in event mode, for the actors of the origin events', async () => {
       render(<GraphVisualization {...EVENT_PROPS} />);
 
       await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
-      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].isResolvedMode).toBe(false);
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].entityViewMode).toBe('single');
     });
   });
 

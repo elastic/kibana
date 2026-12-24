@@ -7,7 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { fetchGraph, MAX_AI_SUMMARY_ENTITIES } from './fetch_graph';
+import { fetchGraph, MAX_ORIGIN_CARD_ENTITIES } from './fetch_graph';
 import { fetchEvents } from './fetch_events_graph';
 import { fetchEntityRelationships, fetchEntities } from './fetch_entity_relationships_graph';
 import {
@@ -286,7 +286,7 @@ describe('fetchGraph', () => {
   describe('Origin entity risk', () => {
     const entityStoreIndexName = '.entities.v2.latest.default-00001';
 
-    it('fetches the risk of the origin entities only, with the license flag', async () => {
+    it('fetches the risk of the origin entities only, with the mode and details flags', async () => {
       (resolveEntitiesIndexName as jest.Mock).mockResolvedValueOnce(entityStoreIndexName);
       mockedFetchEntities.mockResolvedValue({
         columns: [],
@@ -300,6 +300,7 @@ describe('fetchGraph', () => {
           { id: 'entity-2', isOrigin: false },
         ],
         isResolvedMode: true,
+        includeOriginDetails: true,
       });
 
       expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith({
@@ -311,6 +312,7 @@ describe('fetchGraph', () => {
         start: baseParams.start,
         projectRouting: undefined,
         isResolvedMode: true,
+        includeDetails: true,
       });
     });
 
@@ -383,11 +385,15 @@ describe('fetchGraph', () => {
       expect(enrichmentMap.get('target-1')).toEqual({ name: 'Target', riskScore: 10 });
     });
 
-    it('defaults to single mode and passes no origin without entityIds', async () => {
+    it('defaults to single mode without details and passes no origin without entityIds', async () => {
       await fetchGraph(baseParams);
 
       expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith(
-        expect.objectContaining({ originEntityIds: [], isResolvedMode: false })
+        expect.objectContaining({
+          originEntityIds: [],
+          isResolvedMode: false,
+          includeDetails: false,
+        })
       );
     });
 
@@ -792,9 +798,9 @@ describe('fetchGraph', () => {
       expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
     });
 
-    it(`reads at most ${MAX_AI_SUMMARY_ENTITIES} summaries, in insertion order`, async () => {
+    it(`reads at most ${MAX_ORIGIN_CARD_ENTITIES} summaries, in insertion order`, async () => {
       const actorIds = Array.from(
-        { length: MAX_AI_SUMMARY_ENTITIES + 5 },
+        { length: MAX_ORIGIN_CARD_ENTITIES + 5 },
         (_, index) => `user:actor-${index}@corp`
       );
       mockEventRows([eventRow({ actorEntityId: actorIds, isOrigin: true })]);
@@ -803,9 +809,9 @@ describe('fetchGraph', () => {
 
       await fetchGraph({ ...baseParams, aiSummaryReader });
 
-      expect(aiSummaryReader).toHaveBeenCalledTimes(MAX_AI_SUMMARY_ENTITIES);
+      expect(aiSummaryReader).toHaveBeenCalledTimes(MAX_ORIGIN_CARD_ENTITIES);
       expect(aiSummaryReader.mock.calls.map(([id]) => id)).toEqual(
-        actorIds.slice(0, MAX_AI_SUMMARY_ENTITIES)
+        actorIds.slice(0, MAX_ORIGIN_CARD_ENTITIES)
       );
     });
 

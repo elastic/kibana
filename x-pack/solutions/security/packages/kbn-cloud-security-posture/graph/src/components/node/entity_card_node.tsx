@@ -53,7 +53,11 @@ import { getDisplayedAiSummary } from './ai_summary/get_displayed_ai_summary';
 import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
 import { showStackedShape } from '../utils';
-import { getEntityNodeWidth } from './utils/entity_node_width';
+import { getEntityNodeWidth } from './utils/entity_node_size';
+import {
+  getDisplayedEntityRisk,
+  type DisplayedEntityRisk,
+} from './utils/get_displayed_entity_risk';
 import type { EntityNodeViewModel, NodeProps, NodeToolbarItem } from '../types';
 import {
   GraphDisplayOptionsContext,
@@ -759,44 +763,12 @@ const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, sinc
 });
 RiskScoreChange.displayName = 'RiskScoreChange';
 
-interface SingleEntityRisk {
-  score: number;
-  level: RiskLevel;
-  change?: number;
-  changeSince?: string;
-}
-
-/**
- * Returns the risk shown in the risk score section of the origin entity or of an origin event's
- * actor, or undefined for any other node and in the non-interactive preview. Actors carry no
- * `isOrigin`; the server sends the risk level or change only for them and the origin.
- */
-const getSingleEntityRisk = (
-  { count, riskScore, documentsData, interactive }: EntityNodeViewModel,
-  isOrigin: boolean
-): SingleEntityRisk | undefined => {
-  const score = riskScore?.max;
-  const entity = documentsData?.[0]?.entity;
-  const hasRiskDetails = entity?.riskLevel != null || entity?.riskScoreChange != null;
-  if (!interactive || !(isOrigin || hasRiskDetails) || showStackedShape(count) || score == null) {
-    return undefined;
-  }
-  const change = entity?.riskScoreChange;
-  const since = entity?.riskScoreChangeSince;
-  return {
-    score,
-    level: entity?.riskLevel ?? getRiskLevel(score),
-    change,
-    changeSince: change != null && since ? formatRiskScoreChangeSince(since) : undefined,
-  };
-};
-
 /**
  * "Risk score" section below the header: large score, level badge and change. Without bottom
  * padding when the AI summary panel follows, so the panel's own margin is the only gap.
  */
 const RiskScoreSection = memo<{
-  risk: SingleEntityRisk;
+  risk: DisplayedEntityRisk;
   isFollowedByAiSummary: boolean;
   euiTheme: EuiThemeComputed;
 }>(({ risk: { score, level, change, changeSince }, isFollowedByAiSummary, euiTheme }) => (
@@ -821,7 +793,10 @@ const RiskScoreSection = memo<{
       </EuiFlexItem>
       {change != null && (
         <EuiFlexItem grow={false}>
-          <RiskScoreChange change={change} since={changeSince} />
+          <RiskScoreChange
+            change={change}
+            since={changeSince ? formatRiskScoreChangeSince(changeSince) : undefined}
+          />
         </EuiFlexItem>
       )}
     </EuiFlexGroup>
@@ -1047,8 +1022,8 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
     toolbarItemsFn,
     nodeClick,
     ipClickHandler,
+    isOrigin = false,
   } = props.data as EntityNodeViewModel;
-  const isOrigin = Boolean((props.data as Record<string, unknown>).isOrigin);
 
   const { euiTheme } = useEuiTheme();
   const shadow = useEuiShadow('m');
@@ -1092,8 +1067,9 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
   // Risk score: one badge for single nodes, two badges (min + max) for grouped nodes.
   const riskBadges = computeRiskBadges(riskScore, euiTheme);
 
-  const singleEntityRisk = getSingleEntityRisk(props.data as EntityNodeViewModel, isOrigin);
-  const cardWidth = getEntityNodeWidth(props.data as EntityNodeViewModel);
+  const riskNode = { interactive, count, riskScore, documentsData, isOrigin };
+  const singleEntityRisk = getDisplayedEntityRisk(riskNode);
+  const cardWidth = getEntityNodeWidth(riskNode);
 
   // Sub type: taken from the first document's entity (only meaningful for single nodes).
   const subType = documentsData?.[0]?.entity?.sub_type ?? undefined;

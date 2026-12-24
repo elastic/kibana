@@ -15,6 +15,7 @@ import {
   NODE_LABEL_HEIGHT,
   ENTITY_NODE_TOTAL_HEIGHT,
   ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
+  ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
 } from './constants';
 
 describe('constants', () => {
@@ -44,6 +45,10 @@ describe('constants', () => {
 
   it('should set ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT a multiplication of 2*GRID_SIZE', () => {
     expect(ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT % (2 * GRID_SIZE)).toBe(0);
+  });
+
+  it('should set ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT a multiplication of 2*GRID_SIZE', () => {
+    expect(ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT % (2 * GRID_SIZE)).toBe(0);
   });
 
   it('should reserve more height for an entity card with the AI summary panel', () => {

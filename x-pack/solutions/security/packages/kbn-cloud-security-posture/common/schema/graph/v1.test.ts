@@ -14,19 +14,30 @@ const baseQuery = {
 };
 
 describe('graph request schema', () => {
-  describe('isResolvedMode', () => {
-    it('accepts a request without isResolvedMode', () => {
+  describe('entityViewMode and includeOriginDetails', () => {
+    it('accepts a request without either', () => {
       expect(() => graphRequestSchema.validate({ query: baseQuery })).not.toThrow();
     });
 
-    it.each([true, false])('accepts isResolvedMode %s', (isResolvedMode) => {
-      const validated = graphRequestSchema.validate({ isResolvedMode, query: baseQuery });
-      expect(validated.isResolvedMode).toBe(isResolvedMode);
+    it.each(['single', 'resolved'] as const)('accepts entityViewMode %s', (entityViewMode) => {
+      const validated = graphRequestSchema.validate({ entityViewMode, query: baseQuery });
+      expect(validated.entityViewMode).toBe(entityViewMode);
     });
 
-    it('rejects a non-boolean isResolvedMode', () => {
+    it('rejects an unknown entityViewMode', () => {
       expect(() =>
-        graphRequestSchema.validate({ isResolvedMode: 'resolved', query: baseQuery })
+        graphRequestSchema.validate({ entityViewMode: 'group', query: baseQuery })
+      ).toThrow();
+    });
+
+    it.each([true, false])('accepts includeOriginDetails %s', (includeOriginDetails) => {
+      const validated = graphRequestSchema.validate({ includeOriginDetails, query: baseQuery });
+      expect(validated.includeOriginDetails).toBe(includeOriginDetails);
+    });
+
+    it('rejects a non-boolean includeOriginDetails', () => {
+      expect(() =>
+        graphRequestSchema.validate({ includeOriginDetails: 'yes', query: baseQuery })
       ).toThrow();
     });
   });

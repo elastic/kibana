@@ -183,10 +183,14 @@ FROM ${getRiskScoreIndex(spaceId)}
 
 /**
  * Fetches the risk shown on the cards of the origin entities (the origin entity and the actors of
- * the origin events), aligned with the Entity Analytics grid and flyout: the risk level, the score
- * the change is measured from and, in resolved mode (which requires an Enterprise license), the
- * resolution group's score and level for an entity other entities resolve to. Absent values are left out. A failure only drops
- * these fields, never the graph.
+ * the origin events), aligned with the Entity Analytics grid and flyout.
+ *
+ * In resolved mode (which requires an Enterprise license), an entity other entities resolve to
+ * gets its resolution group's score, which replaces its own on the card and in the header badge.
+ * With `includeDetails` (the interactive graph), each entity also gets its risk level and the
+ * score its change is measured from. With neither, nothing is read.
+ *
+ * Absent values are left out. A failure only drops these fields, never the graph.
  */
 export const fetchOriginEntityRisk = async ({
   esClient,
@@ -197,6 +201,7 @@ export const fetchOriginEntityRisk = async ({
   start,
   projectRouting,
   isResolvedMode,
+  includeDetails,
 }: {
   esClient: IScopedClusterClient;
   logger: Logger;
@@ -206,8 +211,10 @@ export const fetchOriginEntityRisk = async ({
   start: string | number;
   projectRouting?: ProjectRouting;
   isResolvedMode: boolean;
+  includeDetails: boolean;
 }): Promise<Map<string, OriginEntityRisk>> => {
   if (originEntityIds.length === 0 || entityStoreIndexName == null) return new Map();
+  if (!isResolvedMode && !includeDetails) return new Map();
 
   const startedAt = Date.now();
   try {
@@ -216,17 +223,19 @@ export const fetchOriginEntityRisk = async ({
       isResolvedMode
         ? fetchIdsWithAliases(esClient, originEntityIds, entityStoreIndexName)
         : Promise.resolve(new Set<string>()),
-      fetchReferenceScores({
-        esClient,
-        spaceId,
-        entityIds: originEntityIds,
-        start,
-        projectRouting,
-      }).catch((error) => {
-        // A missing risk score index (risk engine never ran) or no read access to it lands here too.
-        logger.warn(`Skipping origin entity risk score change: ${error.message}`);
-        return new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>();
-      }),
+      includeDetails
+        ? fetchReferenceScores({
+            esClient,
+            spaceId,
+            entityIds: originEntityIds,
+            start,
+            projectRouting,
+          }).catch((error) => {
+            // A missing risk score index (risk engine never ran) or no read access to it lands here too.
+            logger.warn(`Skipping origin entity risk score change: ${error.message}`);
+            return new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>();
+          })
+        : Promise.resolve(new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>()),
     ]);
 
     const result = new Map<string, OriginEntityRisk>();
@@ -239,15 +248,17 @@ export const fetchOriginEntityRisk = async ({
 
       const risk: OriginEntityRisk = {};
       if (groupRiskScore != null) {
-        // A group is compared with its last group score, else its last own one.
         risk.groupRiskScore = groupRiskScore;
+      }
+      if (includeDetails && groupRiskScore != null) {
+        // A group is compared with its last group score, else its last own one.
         const groupLevel = toRiskLevel(
           record?.['entity.relationships.resolution.risk.calculated_level']
         );
         if (groupLevel) risk.riskLevel = groupLevel;
         const reference = references?.group ?? references?.own;
         if (reference) risk.reference = reference;
-      } else {
+      } else if (includeDetails) {
         const riskLevel = toRiskLevel(record?.['entity.risk.calculated_level']);
         if (riskLevel) risk.riskLevel = riskLevel;
         if (references?.own) risk.reference = references.own;

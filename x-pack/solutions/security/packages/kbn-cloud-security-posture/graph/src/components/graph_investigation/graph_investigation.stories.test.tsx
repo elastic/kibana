@@ -235,19 +235,22 @@ describe('GraphInvestigation Component', () => {
     const getLastGraphRequest = (): UseFetchGraphDataParams['req'] =>
       JSON.parse(actionMocks[USE_FETCH_GRAPH_DATA_ACTION].mock.calls.at(-1)?.[0]).req;
 
-    it.each([true, false])(
-      'asks for the AI summary when isResolvedMode is %s',
-      (isResolvedMode) => {
-        renderStory({ isResolvedMode });
+    it.each(['single', 'resolved'] as const)(
+      'asks for the origin details in %s mode when entityViewMode is set',
+      (entityViewMode) => {
+        renderStory({ entityViewMode });
 
-        expect(getLastGraphRequest().isResolvedMode).toBe(isResolvedMode);
+        expect(getLastGraphRequest()).toEqual(
+          expect.objectContaining({ entityViewMode, includeOriginDetails: true })
+        );
       }
     );
 
-    it('does not send isResolvedMode when it is not set', () => {
+    it('asks for no origin details when entityViewMode is not set', () => {
       renderStory();
 
-      expect(getLastGraphRequest()).not.toHaveProperty('isResolvedMode');
+      expect(getLastGraphRequest()).not.toHaveProperty('entityViewMode');
+      expect(getLastGraphRequest()).not.toHaveProperty('includeOriginDetails');
     });
   });
 

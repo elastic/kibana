@@ -30,8 +30,10 @@ interface SetupOptions {
   entityIds?: Array<{ id: string; isOrigin: boolean }> | null;
   /** `null` omits `originEventIds` from the request. */
   originEventIds?: Array<{ id: string; isAlert: boolean }> | null;
-  /** `null` omits `isResolvedMode` from the request; defaults to `false` (single mode). */
-  isResolvedMode?: boolean | null;
+  /** `null` omits `entityViewMode` from the request; defaults to `single`. */
+  entityViewMode?: 'single' | 'resolved' | null;
+  /** `null` omits `includeOriginDetails` from the request; defaults to `true`. */
+  includeOriginDetails?: boolean | null;
 }
 
 const setup = ({
@@ -40,7 +42,8 @@ const setup = ({
   privilegeCheckError,
   entityIds = [{ id: ORIGIN_ENTITY_ID, isOrigin: true }],
   originEventIds = null,
-  isResolvedMode = false,
+  entityViewMode = 'single',
+  includeOriginDetails = true,
 }: SetupOptions = {}) => {
   const router = httpServiceMock.createRouter();
   defineGraphRoute(router as any);
@@ -80,7 +83,8 @@ const setup = ({
   const request = Object.assign(
     httpServerMock.createKibanaRequest({
       body: {
-        ...(isResolvedMode != null ? { isResolvedMode } : {}),
+        ...(entityViewMode != null ? { entityViewMode } : {}),
+        ...(includeOriginDetails != null ? { includeOriginDetails } : {}),
         query: {
           start: 'now-1d',
           end: 'now',
@@ -98,11 +102,14 @@ const setup = ({
     mockedGetGraph.mock.calls[0]?.[0].aiSummaryReader;
   const passedIsResolvedMode = (): boolean | undefined =>
     mockedGetGraph.mock.calls[0]?.[0].isResolvedMode;
+  const passedIncludeOriginDetails = (): boolean | undefined =>
+    mockedGetGraph.mock.calls[0]?.[0].includeOriginDetails;
 
   return {
     invoke,
     passedReader,
     passedIsResolvedMode,
+    passedIncludeOriginDetails,
     response,
     request,
     logger,
@@ -130,9 +137,9 @@ describe('graph route AI summary gating', () => {
     expect(response.ok).toHaveBeenCalledTimes(1);
   });
 
-  it('does not read a summary at all when the request has no isResolvedMode', async () => {
+  it('does not read a summary at all when the request does not include the origin details', async () => {
     const { invoke, passedReader, checkPrivilegesDynamicallyWithRequest, response } = setup({
-      isResolvedMode: null,
+      includeOriginDetails: null,
     });
 
     await invoke();
@@ -221,11 +228,11 @@ describe('graph route AI summary gating', () => {
       expect(response.ok).toHaveBeenCalledTimes(1);
     });
 
-    it('reads nothing, and checks nothing, without an isResolvedMode', async () => {
+    it('reads nothing, and checks nothing, without includeOriginDetails', async () => {
       const { invoke, passedReader, checkPrivilegesDynamicallyWithRequest } = setup({
         entityIds: [],
         originEventIds,
-        isResolvedMode: null,
+        includeOriginDetails: null,
       });
 
       await invoke();
@@ -267,7 +274,7 @@ describe('graph route AI summary gating', () => {
         asCurrentUser,
         createEntityMetadataClient,
         getLatestByEntityId,
-      } = setup({ entityIds: [], originEventIds, isResolvedMode: false });
+      } = setup({ entityIds: [], originEventIds, entityViewMode: 'single' });
       await invoke();
 
       await passedReader()?.(ORIGIN_ENTITY_ID);
@@ -314,37 +321,45 @@ describe('graph route AI summary gating', () => {
     );
   });
 
-  it.each([
-    [false, 'single'],
-    [true, 'resolved'],
-  ] as const)(
-    'reads the summary variant of isResolvedMode %s (%s)',
-    async (isResolvedMode, variant) => {
-      const { invoke, passedReader, getLatestByEntityId } = setup({ isResolvedMode });
+  it.each(['single', 'resolved'] as const)(
+    'reads the %s summary variant of the entity view mode',
+    async (entityViewMode) => {
+      const { invoke, passedReader, getLatestByEntityId } = setup({ entityViewMode });
       await invoke();
 
       await passedReader()?.(ORIGIN_ENTITY_ID);
 
       expect(getLatestByEntityId).toHaveBeenCalledWith(
-        expect.objectContaining({ filter: buildAiSummaryVariantFilter(variant) })
+        expect.objectContaining({ filter: buildAiSummaryVariantFilter(entityViewMode) })
       );
     }
   );
+
+  it('reads the single variant when the request has no entityViewMode', async () => {
+    const { invoke, passedReader, getLatestByEntityId } = setup({ entityViewMode: null });
+    await invoke();
+
+    await passedReader()?.(ORIGIN_ENTITY_ID);
+
+    expect(getLatestByEntityId).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: buildAiSummaryVariantFilter('single') })
+    );
+  });
 });
 
-describe('graph route resolved mode', () => {
+describe('graph route entity view mode and origin details', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedGetGraph.mockResolvedValue({ nodes: [], edges: [], messages: [] });
   });
 
   it.each([
-    ['resolved mode with an Enterprise license', { isResolvedMode: true }, true],
-    ['single mode', { isResolvedMode: false }, false],
-    ['no mode', { isResolvedMode: null }, false],
+    ['resolved mode with an Enterprise license', { entityViewMode: 'resolved' }, true],
+    ['single mode', { entityViewMode: 'single' }, false],
+    ['no mode', { entityViewMode: null }, false],
     [
       'resolved mode below the Enterprise license',
-      { isResolvedMode: true, hasEnterprise: false },
+      { entityViewMode: 'resolved', hasEnterprise: false },
       false,
     ],
   ] as const)('passes isResolvedMode for %s', async (_label, options, expected) => {
@@ -357,7 +372,7 @@ describe('graph route resolved mode', () => {
 
   it('keeps resolved mode without the AI summary privileges', async () => {
     const { invoke, passedReader, passedIsResolvedMode } = setup({
-      isResolvedMode: true,
+      entityViewMode: 'resolved',
       grantedActions: [],
     });
 
@@ -366,4 +381,32 @@ describe('graph route resolved mode', () => {
     expect(passedReader()).toBeUndefined();
     expect(passedIsResolvedMode()).toBe(true);
   });
+
+  it('keeps resolved mode without the origin details (the entity graph preview)', async () => {
+    const { invoke, passedReader, passedIsResolvedMode, passedIncludeOriginDetails } = setup({
+      entityViewMode: 'resolved',
+      includeOriginDetails: null,
+    });
+
+    await invoke();
+
+    expect(passedReader()).toBeUndefined();
+    expect(passedIsResolvedMode()).toBe(true);
+    expect(passedIncludeOriginDetails()).toBe(false);
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+    [null, false],
+  ] as const)(
+    'passes includeOriginDetails %s through as %s',
+    async (includeOriginDetails, expected) => {
+      const { invoke, passedIncludeOriginDetails } = setup({ includeOriginDetails });
+
+      await invoke();
+
+      expect(passedIncludeOriginDetails()).toBe(expected);
+    }
+  );
 });

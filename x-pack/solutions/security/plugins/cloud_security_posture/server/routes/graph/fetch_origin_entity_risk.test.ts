@@ -45,6 +45,7 @@ describe('fetchOriginEntityRisk', () => {
     spaceId: 'default',
     start: 'now-30d',
     isResolvedMode: true,
+    includeDetails: true,
   };
 
   /**
@@ -325,6 +326,44 @@ describe('fetchOriginEntityRisk', () => {
 
     expect(result.get('user:alice@okta')).toEqual({ riskLevel: 'Moderate' });
     expect(aliasCalls()).toHaveLength(0);
+  });
+
+  it('reads nothing without the details or the resolved mode (e.g. the event graph preview)', async () => {
+    mockEsql({ entities: { 'user:alice': { 'entity.risk.calculated_level': 'Low' } } });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['user:alice'],
+      isResolvedMode: false,
+      includeDetails: false,
+    });
+
+    expect(result.size).toBe(0);
+    expect(esqlCalls()).toHaveLength(0);
+  });
+
+  it('only reads the group score in resolved mode without the details (the entity preview)', async () => {
+    mockEsql({
+      entities: {
+        'user:alice@okta': {
+          'entity.risk.calculated_level': 'Moderate',
+          'entity.relationships.resolution.risk.calculated_score_norm': 85,
+          'entity.relationships.resolution.risk.calculated_level': 'High',
+        },
+        'user:bob': { 'entity.risk.calculated_level': 'Low' },
+      },
+      aliasCounts: { 'user:alice@okta': 1 },
+    });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['user:alice@okta', 'user:bob'],
+      includeDetails: false,
+    });
+
+    expect(result.get('user:alice@okta')).toEqual({ groupRiskScore: 85 });
+    expect(result.has('user:bob')).toBe(false);
+    expect(historyCalls()).toHaveLength(0);
   });
 
   it('drops a risk level the graph does not model', async () => {

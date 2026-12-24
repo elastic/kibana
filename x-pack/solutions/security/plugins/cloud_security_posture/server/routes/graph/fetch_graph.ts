@@ -49,9 +49,14 @@ export interface FetchGraphParams {
   integrationRuntimeEvalsEnabled?: boolean;
   /**
    * Resolved mode with an Enterprise license: origin entities others resolve to show their
-   * resolution group's risk.
+   * resolution group's risk score.
    */
   isResolvedMode?: boolean;
+  /**
+   * Whether the caller renders the origin cards' details (the interactive graph): only then are
+   * the risk level and change read.
+   */
+  includeOriginDetails?: boolean;
   /**
    * Reads the persisted AI summary of the origin entity, and of the actors of the origin events,
    * as the current user. Set by the route only
@@ -62,10 +67,10 @@ export interface FetchGraphParams {
 }
 
 /**
- * Upper bound on the entities of one graph request that get the AI summary and the risk score
- * section, so an origin event cannot fan out.
+ * Upper bound on the origin card entities of one graph request (those that get the AI summary and
+ * the risk score section), so an origin event cannot fan out.
  */
-export const MAX_AI_SUMMARY_ENTITIES = 10;
+export const MAX_ORIGIN_CARD_ENTITIES = 10;
 
 export interface FetchGraphResult {
   events: EventEdge[];
@@ -98,6 +103,7 @@ export const fetchGraph = async ({
   projectRouting,
   integrationRuntimeEvalsEnabled,
   isResolvedMode = false,
+  includeOriginDetails = false,
   aiSummaryReader,
 }: FetchGraphParams): Promise<FetchGraphResult> => {
   // Only fetch events when originEventIds or esQuery are provided
@@ -201,9 +207,10 @@ export const fetchGraph = async ({
   }
   const originCardEntityIds = [...originCardCandidateIds]
     .filter((id) => allEntityIds.has(id))
-    .slice(0, MAX_AI_SUMMARY_ENTITIES);
+    .slice(0, MAX_ORIGIN_CARD_ENTITIES);
 
-  // Never rejects: a failure only drops the risk fields.
+  // Never rejects: a failure only drops the risk fields. Reads nothing when neither the details nor
+  // the resolved mode are asked for.
   const originEntityRiskPromise = fetchOriginEntityRisk({
     esClient,
     logger,
@@ -213,6 +220,7 @@ export const fetchGraph = async ({
     start,
     projectRouting,
     isResolvedMode,
+    includeDetails: includeOriginDetails,
   });
 
   // A failing read (rejection or synchronous throw) only means no summary, never a failed graph.

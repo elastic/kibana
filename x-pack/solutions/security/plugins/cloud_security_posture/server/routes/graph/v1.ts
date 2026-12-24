@@ -34,6 +34,7 @@ export interface GetGraphParams {
   nodesLimit?: number;
   integrationRuntimeEvalsEnabled?: boolean;
   isResolvedMode?: boolean;
+  includeOriginDetails?: boolean;
   aiSummaryReader?: AiSummaryReader;
 }
 
@@ -54,6 +55,7 @@ export const getGraph = async ({
   nodesLimit,
   integrationRuntimeEvalsEnabled,
   isResolvedMode,
+  includeOriginDetails,
   aiSummaryReader,
 }: GetGraphParams): Promise<Pick<GraphResponse, 'nodes' | 'edges' | 'messages'>> => {
   indexPatterns = indexPatterns ?? [`.alerts-security.alerts-${spaceId}`, 'logs-*'];
@@ -81,6 +83,7 @@ export const getGraph = async ({
     projectRouting,
     integrationRuntimeEvalsEnabled,
     isResolvedMode,
+    includeOriginDetails,
     aiSummaryReader,
   });
 
