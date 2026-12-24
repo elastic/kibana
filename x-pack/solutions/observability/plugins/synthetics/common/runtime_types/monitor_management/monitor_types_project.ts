@@ -14,9 +14,9 @@ import type {
 } from '../schemas/monitor_types_project';
 
 // io-ts typed `schedule` as `string | number`. The zod codec only accepts
-// `number | '10s' | '30s'`, so the public alias keeps the wider static type.
+// `number | '10s' | '30s'` or a cron schedule, so the public alias keeps the wider static type.
 export type ProjectMonitor = Omit<SchemaOutput<typeof ProjectMonitorCodec>, 'schedule'> & {
-  schedule: string | number;
+  schedule: string | number | { cron: string; timezone?: string };
 };
 export type LegacyProjectMonitorsRequest = SchemaOutput<typeof LegacyProjectMonitorsRequestCodec>;
 export type ProjectMonitorsRequest = SchemaOutput<typeof ProjectMonitorsRequestCodec>;
