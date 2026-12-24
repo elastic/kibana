@@ -7,6 +7,7 @@
 
 import {
   EuiPanel,
+  EuiScreenReaderOnly,
   useEuiTheme,
   euiTextBreakWord,
   EuiText,
@@ -26,12 +27,18 @@ import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import { useUserMessageAuthor } from '../../../../hooks/use_user_message_author';
 import { ResponseActions } from '../response/response_actions';
 import { AttachmentReferences } from '../attachments/attachment_references';
+import { useResolvedAttachmentReferences } from '../attachments/use_resolved_attachment_references';
 import { UserMessageText } from './user_message_text';
+import { toReadableText } from './readable_message_text';
 import { UserMessageAvatar } from './user_message_avatar';
 import { AuthorHeader, MessageTime } from '../author_header';
-import { UserMessageAttachmentTiles } from './user_message_attachment_tiles';
+import {
+  attachmentRowSpacingStyles,
+  UserMessageAttachmentTiles,
+} from './user_message_attachment_tiles';
 import { isTileAttachment, useUserMessageFiles } from './use_user_message_files';
 import { useHoverOrFocus } from '../use_hover_or_focus';
+import { useHasOtherAuthors } from '../use_has_other_authors';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 import { withLinkedAttachmentRefs } from './with_linked_attachment_refs';
 
@@ -83,21 +90,25 @@ export const UserMessage = ({
       }),
     [input, eventAttachmentRefs, conversationAttachments]
   );
-  const thumbnails = useUserMessageThumbnails({
+  const attachmentSource = {
     attachmentRefs,
     conversationAttachments,
     fallbackAttachments,
     actorFilter: USER_ACTOR_FILTER,
-  });
-  const files = useUserMessageFiles({
-    attachmentRefs,
-    conversationAttachments,
-    fallbackAttachments,
-    actorFilter: USER_ACTOR_FILTER,
-  });
+  };
+  const thumbnails = useUserMessageThumbnails(attachmentSource);
+  const files = useUserMessageFiles(attachmentSource);
+  // Attachments that are not a picture or a file show as a row in the bubble too.
+  const hasOtherAttachments = useResolvedAttachmentReferences(attachmentSource).some(
+    (ref) => !isTileAttachment(ref)
+  );
+
+  const isMultiUser = useHasOtherAuthors();
+  const visibleName = isMultiUser ? authorName : undefined;
+  const showHeader = isMultiUser || Boolean(origin);
 
   const hasText = input.trim().length > 0;
-  const hasBubble = hasText || thumbnails.length > 0 || files.length > 0;
+  const hasBubble = hasText || thumbnails.length > 0 || files.length > 0 || hasOtherAttachments;
 
   const inputContainerStyles = css`
     background: ${euiTheme.colors.backgroundBasePlain};
@@ -153,12 +164,21 @@ export const UserMessage = ({
 
   return (
     <div css={layoutStyles} {...handlers} data-test-subj="agentBuilderUserMessageLayout">
-      <div css={headerStyles}>
-        <div data-test-subj="agentBuilderUserMessageAvatar">
-          <UserMessageAvatar profile={authorProfile} name={authorName} />
+      {showHeader && (
+        <div css={headerStyles}>
+          {isMultiUser && (
+            <div data-test-subj="agentBuilderUserMessageAvatar">
+              <UserMessageAvatar profile={authorProfile} name={authorName} />
+            </div>
+          )}
+          <AuthorHeader name={visibleName} origin={origin} isActive={isActive} />
         </div>
-        <AuthorHeader name={authorName} origin={origin} isActive={isActive} />
-      </div>
+      )}
+      {!isMultiUser && authorName && (
+        <EuiScreenReaderOnly>
+          <span>{authorName}</span>
+        </EuiScreenReaderOnly>
+      )}
       {hasBubble && (
         <div css={bubbleStyles} data-test-subj="agentBuilderUserMessageContent">
           <EuiPanel
@@ -174,6 +194,15 @@ export const UserMessage = ({
                 files={files}
                 hoveredAttachmentName={hoveredAttachmentName}
               />
+              {hasOtherAttachments && (
+                <EuiFlexItem grow={false} css={attachmentRowSpacingStyles}>
+                  <AttachmentReferences
+                    {...attachmentSource}
+                    isExcluded={isTileAttachment}
+                    showLabel={false}
+                  />
+                </EuiFlexItem>
+              )}
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
                   <UserMessageText text={input} onHoverAttachment={setHoveredAttachmentName} />
@@ -183,17 +212,11 @@ export const UserMessage = ({
           </EuiPanel>
         </div>
       )}
-      <AttachmentReferences
-        attachmentRefs={attachmentRefs}
-        conversationAttachments={conversationAttachments}
-        fallbackAttachments={fallbackAttachments}
-        actorFilter={USER_ACTOR_FILTER}
-        justifyContent={isCurrentUser ? 'flexEnd' : 'flexStart'}
-        isExcluded={isTileAttachment}
-      />
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
-        {hasText && <ResponseActions content={input} isVisible copyTarget="prompt" />}
+        {hasText && (
+          <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
+        )}
         <MessageTime startedAt={startedAt} />
       </div>
     </div>

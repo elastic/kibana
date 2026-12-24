@@ -4289,6 +4289,47 @@
             ]
           }
         ]
+      },
+      "get": {
+        "operationId": "getDestinationList",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/destinationListId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinationLists:read"
+            ]
+          }
+        ]
       }
     },
     "/policies/v2/destinationlists/{destinationListId}/destinations": {
