@@ -29,6 +29,7 @@ import {
   fetchFailingFiles,
   fetchFilePipelineStats,
   fetchInfraFailureBuilds,
+  fetchRecentBuilds,
   fetchSampleFailures,
   fetchSetupBuilds,
   fetchTargetStats,
@@ -38,6 +39,8 @@ import {
   fileStatsKey,
   type BranchCountsRow,
   type FlakyTestQueryScope,
+  type RecentBuildsRow,
+  type RecentBuildsThresholds,
   type TestMetadataRow,
   type TestStatsRow,
 } from './queries';
@@ -76,8 +79,19 @@ export const latestRunAcrossBranches = (
 
 type BuildThresholds = Pick<
   FlakyTestReportThresholds,
-  'minBuilds' | 'minFailedBuilds' | 'minFailRate'
+  'minBuilds' | 'minFailedBuilds' | 'minFailRate' | 'recentBuilds' | 'minRecentFailedBuilds'
 >;
+
+/** The recent builds rule, when the thresholds turn it on. */
+export const recentBuildsRule = ({
+  recentBuilds = 0,
+  minRecentFailedBuilds = 0,
+}: Pick<BuildThresholds, 'recentBuilds' | 'minRecentFailedBuilds'>):
+  | RecentBuildsThresholds
+  | undefined =>
+  recentBuilds > 0 && minRecentFailedBuilds > 0
+    ? { recentBuilds, minRecentFailedBuilds }
+    : undefined;
 
 /**
  * Whether the totals could clear the thresholds. A branch never has more builds or failed builds
@@ -90,33 +104,87 @@ export const mayQualify = (
 ): boolean =>
   stats.builds >= thresholds.minBuilds && stats.failedBuilds >= thresholds.minFailedBuilds;
 
+/** A branch's newest builds and the failed ones among them, when it was checked on them. */
+type RecentCounts = Pick<FlakyTestFlakiestBranch, 'recentBuilds' | 'recentFailedBuilds'>;
+
+type JudgedCounts = Pick<BranchCountsRow, 'branch' | 'pipeline' | 'builds' | 'failedBuilds'> &
+  RecentCounts;
+
+/** Whether the branch clears the thresholds over the window: builds, failed builds and rate. */
+const clearsWindowThresholds = (
+  row: Pick<BranchCountsRow, 'builds' | 'failedBuilds'>,
+  thresholds: BuildThresholds
+): boolean =>
+  mayQualify(row, thresholds) && row.failedBuilds / row.builds >= thresholds.minFailRate;
+
+/** Whether the branch clears the recent builds rule: enough builds, enough failed newest ones. */
+const clearsRecentBuildsRule = (
+  row: Pick<BranchCountsRow, 'builds'> & RecentCounts,
+  thresholds: BuildThresholds
+): boolean => {
+  const rule = recentBuildsRule(thresholds);
+  return (
+    rule !== undefined &&
+    row.builds >= thresholds.minBuilds &&
+    (row.recentFailedBuilds ?? 0) >= rule.minRecentFailedBuilds
+  );
+};
+
 /**
- * The branches clearing every threshold on their own, highest build failure rate first. A branch
- * of a pipeline judged on its own is checked apart from the same branch of the others.
+ * The rows with their newest builds and the failed ones among them, those in `excludedBuildIds`
+ * left out, on the branches `recentBuilds` has.
+ */
+export const withRecentBuilds = <T extends JudgedScope>(
+  rows: readonly T[],
+  recentBuilds: readonly RecentBuildsRow[],
+  excludedBuildIds: ReadonlySet<string> = new Set()
+): Array<T & RecentCounts> => {
+  const byScope = new Map(recentBuilds.map((recent) => [scopeKey(recent), recent]));
+  return rows.map((row) => {
+    const recent = byScope.get(scopeKey(row));
+    return recent
+      ? {
+          ...row,
+          recentBuilds: recent.builds,
+          recentFailedBuilds: recent.failedBuildIds.filter((id) => !excludedBuildIds.has(id))
+            .length,
+        }
+      : row;
+  });
+};
+
+/**
+ * The branches clearing the thresholds on their own, over the window or on their newest builds,
+ * highest build failure rate first. A branch of a pipeline judged on its own is checked apart
+ * from the same branch of the others.
  */
 export const qualifyingBranches = (
-  byBranch: ReadonlyArray<Pick<BranchCountsRow, 'branch' | 'pipeline' | 'builds' | 'failedBuilds'>>,
+  byBranch: readonly JudgedCounts[],
   thresholds: BuildThresholds
 ): FlakyTestFlakiestBranch[] =>
   byBranch
-    .filter((row) => mayQualify(row, thresholds))
+    .filter(
+      (row) => clearsWindowThresholds(row, thresholds) || clearsRecentBuildsRule(row, thresholds)
+    )
     .map((row) => ({
       branch: row.branch,
       ...(row.pipeline ? { pipeline: row.pipeline } : {}),
       builds: row.builds,
       failedBuilds: row.failedBuilds,
       buildFailRate: row.failedBuilds / row.builds,
+      ...(row.recentBuilds === undefined
+        ? {}
+        : { recentBuilds: row.recentBuilds, recentFailedBuilds: row.recentFailedBuilds }),
     }))
-    .filter((row) => row.buildFailRate >= thresholds.minFailRate)
     .sort((a, b) => b.buildFailRate - a.buildFailRate || b.failedBuilds - a.failedBuilds);
 
 /**
- * The branch that qualifies the test: among the branches clearing every threshold on their
+ * The branch that qualifies the test: among the branches clearing the thresholds on their
  * own, the one with the highest build failure rate (ties broken by failed builds). Thresholds
  * apply per branch so that a test flaky on one branch is not hidden by clean runs on another.
  */
 export const flakiestQualifyingBranch = (
-  byBranch: ReadonlyArray<Pick<BranchCountsRow, 'branch' | 'pipeline' | 'builds' | 'failedBuilds'>>,
+  byBranch: readonly JudgedCounts[],
   thresholds: BuildThresholds
 ): FlakyTestFlakiestBranch | undefined => qualifyingBranches(byBranch, thresholds)[0];
 
@@ -138,6 +206,8 @@ export type FlakyTestCheck =
       infraFailures: readonly InfraFailure[];
       /** The branch it qualifies on without them. */
       flakiestBranch: FlakyTestFlakiestBranch;
+      /** Its newest builds per branch without them, when it was checked on those. */
+      recentBuilds?: RecentBuildsRow[];
     };
 
 const breakagesReason = (breakages: readonly Breakage[]): string => {
@@ -157,14 +227,15 @@ export interface InfraFailure extends JudgedScope {
 }
 
 /**
- * The builds the test failed in on infrastructure only, each once however many setups it failed
- * in. The builds of a breakage are left out: those are taken off the counts altogether.
+ * The builds the test failed in on infrastructure only, by build id, each once however many
+ * setups it failed in. The builds of a breakage are left out: those are taken off the counts
+ * altogether.
  */
 const findInfraFailures = (
   setups: readonly SetupBuilds[],
   infraBuildIds: ReadonlySet<string>,
   breakageBuildIds: ReadonlySet<string>
-): InfraFailure[] => {
+): Map<string, InfraFailure> => {
   const failures = new Map<string, InfraFailure>();
   for (const { branch, pipeline, builds } of setups) {
     for (const { buildId, buildNumber, outcome } of builds) {
@@ -173,7 +244,7 @@ const findInfraFailures = (
       }
     }
   }
-  return [...failures.values()];
+  return failures;
 };
 
 /**
@@ -250,14 +321,16 @@ const infraFailuresReason = (infraFailures: readonly InfraFailure[]): string => 
  * clears them only with its infra failures, the builds where every failure matches an infra
  * failure rule (`infraBuildIds`): those don't count as failed builds. A test that stopped failing
  * on every branch it qualifies on, for long enough to tell, is fixed. All four are dropped; any
- * other test with breakages or infra failures is kept, counted without them.
+ * other test with breakages or infra failures is kept, counted without them. `recentBuilds` are
+ * its newest builds per branch, for the recent builds rule.
  */
 export const checkFlakyTest = (
   setups: readonly SetupBuilds[],
   branchCounts: readonly BranchCountsRow[],
   thresholds: BuildThresholds,
   now: Date,
-  infraBuildIds: ReadonlySet<string> = new Set()
+  infraBuildIds: ReadonlySet<string> = new Set(),
+  recentBuilds: readonly RecentBuildsRow[] = []
 ): FlakyTestCheck => {
   const breakages = setups.flatMap(findBreakages);
   const ongoing = breakages.find((breakage) => breakage.ongoing);
@@ -271,10 +344,21 @@ export const checkFlakyTest = (
   const breakageBuildIds = new Set(
     breakages.flatMap(({ builds }) => builds.map(({ buildId }) => buildId))
   );
-  const infraFailures = findInfraFailures(setups, infraBuildIds, breakageBuildIds);
-  const withoutBreakages = branchCountsWithout(branchCounts, breakages);
+  const infraFailuresByBuild = findInfraFailures(setups, infraBuildIds, breakageBuildIds);
+  const infraFailures = [...infraFailuresByBuild.values()];
+  // The newest builds lose the same failures as the counts: breakages and infra failures
+  const notFlakiness = new Set([...breakageBuildIds, ...infraFailuresByBuild.keys()]);
+  const withoutBreakages = withRecentBuilds(
+    branchCountsWithout(branchCounts, breakages),
+    recentBuilds,
+    breakageBuildIds
+  );
   const qualifying = qualifyingBranches(
-    branchCountsWithoutInfraFailures(withoutBreakages, infraFailures),
+    withRecentBuilds(
+      branchCountsWithoutInfraFailures(withoutBreakages, infraFailures),
+      recentBuilds,
+      notFlakiness
+    ),
     thresholds
   );
   if (qualifying.length === 0) {
@@ -315,6 +399,14 @@ export const checkFlakyTest = (
         breakageBuilds: breakageBuildIds.size,
         infraFailures,
         flakiestBranch: qualifying[0],
+        ...(recentBuilds.length > 0
+          ? {
+              recentBuilds: recentBuilds.map((recent) => ({
+                ...recent,
+                failedBuildIds: recent.failedBuildIds.filter((id) => !notFlakiness.has(id)),
+              })),
+            }
+          : {}),
       };
 };
 
@@ -475,35 +567,65 @@ const buildReport = async (
     stats.push(...rows);
   }
 
+  // The recent builds rule may ask for fewer failed builds than the thresholds over the window
+  const recentRule = recentBuildsRule(thresholds);
+  const countThresholds = recentRule
+    ? {
+        ...thresholds,
+        minFailedBuilds: Math.min(thresholds.minFailedBuilds, recentRule.minRecentFailedBuilds),
+      }
+    : thresholds;
+
   // Totals are a cheap first cut: a branch never has more builds than the total
   const candidates = stats.filter((row) => {
     const classification = classifyTest(row);
-    return mayQualify(row, thresholds) && classifications.has(classification);
+    return mayQualify(row, countThresholds) && classifications.has(classification);
   });
 
   // The thresholds proper apply per branch, before ranking, so the caps are filled with tests
   // that are flaky on at least one branch rather than only in the diluted total
   const qualified: Array<{ row: TestStatsRow; flakiestBranch: FlakyTestFlakiestBranch }> = [];
   let branchCounts = new Map<string, BranchCountsRow[]>();
+  let recentBuilds = new Map<string, RecentBuildsRow[]>();
   if (candidates.length > 0) {
     startedAt = performance.now();
-    branchCounts = await fetchBranchCounts(es, scope, candidates, thresholds);
+    branchCounts = await fetchBranchCounts(es, scope, candidates, countThresholds);
+    if (recentRule) {
+      // Only a branch below the thresholds over the window needs its newest builds
+      const needRecentBuilds = candidates.filter(({ testId }) =>
+        (branchCounts.get(testId) ?? []).some(
+          (counts) =>
+            mayQualify(counts, {
+              ...thresholds,
+              minFailedBuilds: recentRule.minRecentFailedBuilds,
+            }) && !clearsWindowThresholds(counts, thresholds)
+        )
+      );
+      recentBuilds = await fetchRecentBuilds(es, scope, needRecentBuilds, recentRule);
+    }
     let belowThresholds = 0;
+    let onRecentBuilds = 0;
     for (const row of candidates) {
       const flakiestBranch = flakiestQualifyingBranch(
-        branchCounts.get(row.testId) ?? [],
+        withRecentBuilds(branchCounts.get(row.testId) ?? [], recentBuilds.get(row.testId) ?? []),
         thresholds
       );
       if (!flakiestBranch) {
         belowThresholds += 1;
       } else {
         qualified.push({ row, flakiestBranch });
+        onRecentBuilds += clearsWindowThresholds(flakiestBranch, thresholds) ? 0 : 1;
       }
     }
     const qualifiedByBranch = countByFlakiestBranch(qualified);
     log.info(
       `Checked ${candidates.length} tests branch by branch in ${elapsed(startedAt)}: ` +
         `${qualified.length} qualify (${formatCounts(qualifiedByBranch) || 'none'}), ` +
+        (recentRule
+          ? `${onRecentBuilds} of them only on ${onRecentBuilds === 1 ? 'its' : 'their'} newest ` +
+            `builds (${recentRule.minRecentFailedBuilds} failed of the newest ` +
+            `${recentRule.recentBuilds} on a branch), `
+          : '') +
         `${belowThresholds} clear the thresholds on no single branch`
     );
   }
@@ -548,7 +670,8 @@ const buildReport = async (
         branchCounts.get(row.testId) ?? [],
         thresholds,
         scope.to,
-        infraBuilds.get(row.testId)
+        infraBuilds.get(row.testId),
+        recentBuilds.get(row.testId)
       );
       const { filePath, title } = metadata.get(row.testId) ?? {};
       const name = `${filePath ?? row.testId} › ${title ?? '(unknown)'}`;
@@ -642,10 +765,11 @@ const buildReport = async (
     ]);
   }
 
-  const withUnrecoveredDays = (testId: string): FlakyTestBranchStats[] => {
-    const rows = branchStatsWithoutInfraFailures(
-      branchStats.get(testId) ?? [],
-      keptWithBreakages.get(testId)?.infraFailures ?? []
+  const judgedBranchStats = (testId: string): FlakyTestBranchStats[] => {
+    const kept = keptWithBreakages.get(testId);
+    const rows = withRecentBuilds(
+      branchStatsWithoutInfraFailures(branchStats.get(testId) ?? [], kept?.infraFailures ?? []),
+      kept?.recentBuilds ?? recentBuilds.get(testId) ?? []
     );
     const days = unrecoveredDays.get(testId);
     return days
@@ -656,7 +780,7 @@ const buildReport = async (
   const decorate = (entry: AggregatedEntry): FlakyTestEntry => ({
     ...entry,
     latestRun: latestRunAcrossBranches(branchStats.get(entry.testId)),
-    byBranch: withUnrecoveredDays(entry.testId),
+    byBranch: judgedBranchStats(entry.testId),
     byTarget: targetStats.get(entry.testId) ?? [],
     sampleFailures: samples.get(entry.testId) ?? [],
     errors: errors.get(entry.testId) ?? [],
