@@ -77,12 +77,12 @@ test.describe('Alerts page - read/write privileges', { tag: testData.UI_TAG }, (
   });
 
   test('editor sees the mutating episode actions menu', async ({ browserAuth, pageObjects }) => {
-    await browserAuth.loginAsAlertEditor();
+    await browserAuth.loginAsAlertEditorAndRuleViewer();
     const { alertEpisodesList } = pageObjects;
     await alertEpisodesList.goto();
     await expect(alertEpisodesList.pageContainer).toBeVisible();
 
-    await expect(alertEpisodesList.rowActionsMenuButton).toBeVisible();
+    await expect(alertEpisodesList.rowActionsMenuButton(RULE_NAME)).toBeVisible();
   });
 
   test('read-only user only sees the read-safe open-in-discover action', async ({
@@ -95,11 +95,11 @@ test.describe('Alerts page - read/write privileges', { tag: testData.UI_TAG }, (
     await expect(alertEpisodesList.pageContainer).toBeVisible();
 
     await test.step('the read-safe open-in-discover control is available', async () => {
-      await expect(alertEpisodesList.openInDiscoverRowControl).toBeVisible();
+      await expect(alertEpisodesList.openInDiscoverRowControl(RULE_NAME)).toBeVisible();
     });
 
     await test.step('the mutating actions menu is not rendered', async () => {
-      await expect(alertEpisodesList.rowActionsMenuButton).toHaveCount(0);
+      await expect(alertEpisodesList.rowActionsMenuButton(RULE_NAME)).toHaveCount(0);
     });
   });
 });
