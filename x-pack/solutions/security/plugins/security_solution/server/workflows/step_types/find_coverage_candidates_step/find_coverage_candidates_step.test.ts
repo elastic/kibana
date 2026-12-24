@@ -42,6 +42,13 @@ const installableSmb = rule({
 } as Partial<RuleResponse>);
 const unrelated = rule({ rule_id: 'dns', name: 'DNS Tunneling' });
 
+type Read = (page: number) => { rules: RuleResponse[]; total: number };
+
+const idsIn = (filter = ''): string[] | undefined =>
+  /(ruleId|rule_id): \(/.test(filter)
+    ? [...filter.matchAll(/"([^"]+)"/g)].map(([, id]) => id)
+    : undefined;
+
 describe('findCoverageCandidatesStepDefinition', () => {
   let callKibanaApi: jest.Mock;
   const run = (input: Context['input']) =>
@@ -50,16 +57,43 @@ describe('findCoverageCandidatesStepDefinition', () => {
       contextManager: { callKibanaApi },
     } as unknown as Context);
   const pageOf = (rules: RuleResponse[], total = rules.length) => ({ rules, total });
+  const all =
+    (rules: RuleResponse[]): Read =>
+    () =>
+      pageOf(rules);
+
+  /** Serves both routes; a filter by rule ids gets those rules back, as the routes do. */
+  const serve = (installed: Read, installable: Read) => {
+    const known = new Map<string, RuleResponse>();
+    callKibanaApi.mockImplementation(async ({ path, query, body }) => {
+      const isFind = path === DETECTION_ENGINE_RULES_URL_FIND;
+      const filter: string = isFind ? query.filter : body.filter?.term;
+      const ids = idsIn(filter);
+      const page = ids
+        ? pageOf(ids.flatMap((id) => known.get(id) ?? []))
+        : (isFind ? installed : installable)(isFind ? query.page : body.page);
+      page.rules.forEach((r) => known.set(r.rule_id, r));
+      return {
+        status: 200,
+        headers: {},
+        body: isFind ? { data: page.rules, total: page.total } : page,
+      };
+    });
+  };
+  const callsTo = (path: string, byIds = false) =>
+    callKibanaApi.mock.calls
+      .map(([params]) => params)
+      .filter(
+        ({ path: called, query, body }) =>
+          called === path &&
+          Boolean(
+            idsIn(path === DETECTION_ENGINE_RULES_URL_FIND ? query.filter : body.filter?.term)
+          ) === byIds
+      );
 
   beforeEach(() => {
-    callKibanaApi = jest.fn(async ({ path }) => ({
-      status: 200,
-      headers: {},
-      body:
-        path === DETECTION_ENGINE_RULES_URL_FIND
-          ? { data: [smb, unrelated], total: 2 }
-          : pageOf([installableSmb, unrelated]),
-    }));
+    callKibanaApi = jest.fn();
+    serve(all([smb, unrelated]), all([installableSmb, unrelated]));
   });
 
   it('returns the best scored installed rules, then the best installable ones', async () => {
@@ -86,6 +120,27 @@ describe('findCoverageCandidatesStepDefinition', () => {
     expect(installable.score).toBeGreaterThan(0);
   });
 
+  it('reads only the rules the filters return, then the whole best rules by id', async () => {
+    await run({ techniques: ['T1021.002'], word: 'SMB', limit: 8 });
+
+    const [find] = callsTo(DETECTION_ENGINE_RULES_URL_FIND);
+    expect(find.query.filter).toContain('alert.attributes.name: (*smb*)');
+    expect(find.query.filter).toContain(
+      'alert.attributes.params.description: (*smb* OR *SMB* OR *Smb*)'
+    );
+    const [review] = callsTo(REVIEW_RULE_INSTALLATION_URL);
+    expect(review.body.filter.term).toContain(
+      'security-rule.threat.technique.subtechnique.id: ("T1021.002")'
+    );
+    expect(callsTo(DETECTION_ENGINE_RULES_URL_FIND, true)[0].query).toMatchObject({
+      filter: 'alert.attributes.params.ruleId: ("smb")',
+      per_page: 1,
+    });
+    expect(callsTo(REVIEW_RULE_INSTALLATION_URL, true)[0].body.filter.term).toBe(
+      'security-rule.rule_id: ("smb-prebuilt")'
+    );
+  });
+
   it('sends what each rule type matches on besides its query', async () => {
     const threshold = rule({
       rule_id: 'smb-threshold',
@@ -101,14 +156,7 @@ describe('findCoverageCandidatesStepDefinition', () => {
       machine_learning_job_id: ['smb_rare'],
       anomaly_threshold: 75,
     } as Partial<RuleResponse>);
-    callKibanaApi.mockImplementation(async ({ path }) => ({
-      status: 200,
-      headers: {},
-      body:
-        path === DETECTION_ENGINE_RULES_URL_FIND
-          ? { data: [], total: 0 }
-          : pageOf([threshold, ml, unrelated]),
-    }));
+    serve(all([]), all([threshold, ml, unrelated]));
 
     const { output } = await run({ word: 'SMB', limit: 8 });
 
@@ -122,15 +170,10 @@ describe('findCoverageCandidatesStepDefinition', () => {
     expect(byId['smb-ml'].query).toBeUndefined();
   });
 
-  it('drops a rule a page shift returned twice', async () => {
-    callKibanaApi.mockImplementation(async ({ path, body }) => ({
-      status: 200,
-      headers: {},
-      body:
-        path === DETECTION_ENGINE_RULES_URL_FIND
-          ? { data: [], total: 0 }
-          : pageOf(body.page === 1 ? [installableSmb] : [installableSmb, unrelated], 3),
-    }));
+  it('counts a rule a page shift returned twice once', async () => {
+    serve(all([]), (page) =>
+      pageOf(page === 1 ? [installableSmb] : [installableSmb, unrelated], 3)
+    );
 
     const { output } = await run({ word: 'SMB', limit: 8 });
 
@@ -139,56 +182,51 @@ describe('findCoverageCandidatesStepDefinition', () => {
   });
 
   it('fails rather than score a list it could not read whole', async () => {
-    callKibanaApi.mockImplementation(async ({ path }) => ({
-      status: 200,
-      headers: {},
-      body:
-        path === DETECTION_ENGINE_RULES_URL_FIND
-          ? { data: [smb], total: 50_000 }
-          : pageOf([installableSmb]),
-    }));
+    serve(() => pageOf([smb], 50_000), all([installableSmb]));
 
     await expect(run({ word: 'SMB', limit: 8 })).rejects.toThrow('too many to score');
-    const finds = callKibanaApi.mock.calls.filter(
-      ([{ path }]) => path === DETECTION_ENGINE_RULES_URL_FIND
-    );
-    expect(finds).toHaveLength(40);
+    expect(callsTo(DETECTION_ENGINE_RULES_URL_FIND)).toHaveLength(40);
   });
 
   it('reads every page of both lists, one request at a time', async () => {
-    callKibanaApi.mockImplementation(async ({ path, query, body }) => ({
-      status: 200,
-      headers: {},
-      body:
-        path === DETECTION_ENGINE_RULES_URL_FIND
-          ? { data: query.page === 1 ? [smb] : [], total: 1 }
-          : pageOf(body.page < 3 ? [installableSmb] : [unrelated], 3),
-    }));
+    serve(
+      (page) => pageOf(page === 1 ? [smb] : [], 1),
+      (page) => pageOf(page < 3 ? [installableSmb] : [unrelated], 3)
+    );
 
     await run({ word: 'SMB', limit: 8 });
 
-    const reviews = callKibanaApi.mock.calls.filter(
-      ([{ path }]) => path === REVIEW_RULE_INSTALLATION_URL
-    );
-    expect(reviews.map(([{ body }]) => body.page)).toEqual([1, 2, 3]);
-    expect(reviews[0][0].body).toMatchObject({ per_page: 500 });
-    expect(reviews[0][0].body).not.toHaveProperty('filter');
+    const reviews = callsTo(REVIEW_RULE_INSTALLATION_URL);
+    expect(reviews.map(({ body }) => body.page)).toEqual([1, 2, 3]);
+    expect(reviews[0].body).toMatchObject({ per_page: 500 });
   });
 
-  it('caps each list at the limit', async () => {
+  it('caps each list at the limit and reads only those rules whole', async () => {
     const many = Array.from({ length: 5 }, (_, i) =>
       rule({ rule_id: `smb-${i}`, name: `SMB rule ${i}` })
     );
-    callKibanaApi.mockImplementation(async ({ path }) => ({
-      status: 200,
-      headers: {},
-      body: path === DETECTION_ENGINE_RULES_URL_FIND ? { data: [], total: 0 } : pageOf(many),
-    }));
+    serve(all([]), all(many));
 
     const result = await run({ word: 'SMB', limit: 2 });
 
     expect(result.output?.candidates).toHaveLength(2);
     expect(result.output?.installable_total).toBe(5);
+    expect(idsIn(callsTo(REVIEW_RULE_INSTALLATION_URL, true)[0].body.filter.term)).toHaveLength(2);
+  });
+
+  it('skips a best rule deleted before it was read whole', async () => {
+    serve(all([smb]), all([]));
+    const respond = callKibanaApi.getMockImplementation();
+    callKibanaApi.mockImplementation(async (params) =>
+      idsIn(params.query?.filter)
+        ? { status: 200, headers: {}, body: { data: [], total: 0 } }
+        : respond?.(params)
+    );
+
+    const { output } = await run({ word: 'SMB', limit: 8 });
+
+    expect(output?.candidates).toEqual([]);
+    expect(output?.installed_total).toBe(1);
   });
 
   it('fails for a gap without terms, so an empty list never reads as no coverage', async () => {

@@ -116,7 +116,7 @@ export const findCoverageCandidatesStepCommonDefinition: BaseStepDefinition<
       'xpack.securitySolution.workflows.steps.findCoverageCandidates.documentation.details',
       {
         defaultMessage:
-          'Reads every installed rule and every installable prebuilt rule, and scores each against the search terms: each word in its name, description, query, index patterns or integrations, counting more when few rules contain it, the distinctive word, whole phrases, and its MITRE techniques. Returns the best installed rules first, then the best installable ones. Fails when the gap has no search terms, or when a list is too long to read whole.',
+          'Reads the installed rules and installable prebuilt rules that contain a search word or share a MITRE technique, and scores each against the search terms: each word in its name, description, query, index patterns or integrations, counting more when few rules contain it, the distinctive word, whole phrases, and its techniques. Returns the best installed rules first, then the best installable ones. Fails when the gap has no search terms, or when a list is too long to read whole.',
       }
     ),
     examples: [

@@ -9,6 +9,8 @@ import type { RuleResponse } from '../../../../common/api/detection_engine/model
 
 const MAX_PHRASES = 3;
 const MAX_TECHNIQUES = 3;
+// Keeps the rule filters within the routes' limits; a phrase is two or three words.
+const MAX_TERM_WORDS = 6;
 // Models often write the name after the id ("T1490 Inhibit System Recovery"); only the id matches.
 const TECHNIQUE_ID = /^(AML\.)?T\d{4}(\.\d{3})?/i;
 const SEPARATOR = /[^a-z0-9_.$-]+/;
@@ -99,13 +101,14 @@ export const toSearchTerms = ({
   const ids = (techniques ?? [])
     .flatMap((text) => text.trim().match(TECHNIQUE_ID)?.[0].toUpperCase() ?? [])
     .slice(0, MAX_TECHNIQUES);
-  const meaningful = (text?: string | null) => [
-    ...new Set(
-      words(text ?? '')
-        .filter((token) => !STOP_WORDS.has(token))
-        .map(stem)
-    ),
-  ];
+  const meaningful = (text?: string | null) =>
+    [
+      ...new Set(
+        words(text ?? '')
+          .filter((token) => !STOP_WORDS.has(token))
+          .map(stem)
+      ),
+    ].slice(0, MAX_TERM_WORDS);
   const phraseWords = (phrases ?? []).slice(0, MAX_PHRASES).map(meaningful);
   const distinct = meaningful(word);
   return {
@@ -136,84 +139,76 @@ const sourceOf = (rule: RuleResponse): string =>
     ...(rule.related_integrations ?? []).map(({ package: name }) => name),
   ].join(' ');
 
-interface Indexed {
-  rule: RuleResponse;
-  name: Set<string>;
-  description: Set<string>;
-  source: Set<string>;
-  techniques: string[];
+/** How one rule matches the terms: a field weight per search word, and its fixed bonus. */
+export interface RuleMatch {
+  weights: number[];
+  bonus: number;
 }
 
-// A review scores each rule twice (corpus and list), so split its text once.
-const indexed = new WeakMap<RuleResponse, Indexed>();
+/** Rules read, and how many contain each search word. */
+export interface Corpus {
+  size: number;
+  counts: number[];
+}
 
-const indexRule = (rule: RuleResponse): Indexed => {
-  const cached = indexed.get(rule);
-  if (cached) {
-    return cached;
-  }
-  const entry = {
-    rule,
-    name: tokenize(rule.name),
-    description: tokenize(rule.description),
-    source: tokenize(sourceOf(rule)),
-    techniques: techniquesOf(rule),
+export const matchRule = (rule: RuleResponse, terms: SearchTerms): RuleMatch => {
+  const name = tokenize(rule.name);
+  const description = tokenize(rule.description);
+  const source = tokenize(sourceOf(rule));
+  const techniques = techniquesOf(rule);
+  const weight = (token: string) =>
+    name.has(token)
+      ? NAME_WEIGHT
+      : description.has(token)
+        ? 1
+        : source.has(token)
+          ? SOURCE_WEIGHT
+          : 0;
+  const distinct = terms.distinct.some((token) => weight(token) > 0);
+  const phrases = terms.phrases.filter((phrase) =>
+    phrase.every((token) => name.has(token) || description.has(token))
+  ).length;
+  const technique = techniques.some((id) => terms.techniques.has(id))
+    ? TECHNIQUE_BONUS
+    : techniques.some((id) => terms.related.has(id))
+      ? PARENT_TECHNIQUE_BONUS
+      : 0;
+  return {
+    weights: terms.words.map(weight),
+    bonus: (distinct ? DISTINCT_BONUS : 0) + phrases * PHRASE_BONUS + technique,
   };
-  indexed.set(rule, entry);
-  return entry;
 };
 
+export const toCorpus = (matches: RuleMatch[], terms: SearchTerms): Corpus => ({
+  size: matches.length,
+  counts: terms.words.map((_, index) => matches.filter(({ weights }) => weights[index] > 0).length),
+});
+
+/** A word counts more when fewer rules contain it. Scores rank candidates; they are not evidence. */
+export const scoreMatch = ({ weights, bonus }: RuleMatch, { size, counts }: Corpus): number =>
+  weights.reduce(
+    // BM25's rarity: always above 0, so a word most rules share still counts a little.
+    (sum, weight, index) =>
+      sum + weight * Math.log(1 + (size - counts[index] + 0.5) / (counts[index] + 0.5)),
+    bonus
+  );
+
 /**
- * Scores rules against the search terms, and returns those with a score above 0, best first.
- * A word counts more when fewer rules contain it: twice in the name, half in the query, index
- * patterns or integrations. The distinctive word, a whole phrase and the technique add a fixed
- * bonus. Scores rank candidates; they are not evidence of a match.
+ * Scores rules against the search terms, and returns those with a score above 0, best first:
+ * a word counts twice in the name, half in the query, index patterns or integrations, and the
+ * distinctive word, a whole phrase and the technique add a fixed bonus.
  */
 export const scoreRules = (
   rules: RuleResponse[],
   terms: SearchTerms,
   corpus: RuleResponse[] = rules
 ): Array<{ rule: RuleResponse; score: number }> => {
-  const frequency = new Map<string, number>();
-  corpus
-    .map(indexRule)
-    .forEach(({ name, description, source }) =>
-      new Set([...name, ...description, ...source]).forEach((token) =>
-        frequency.set(token, (frequency.get(token) ?? 0) + 1)
-      )
-    );
-  // BM25's rarity: always above 0, so a word most rules share still counts a little.
-  const rarity = (token: string) => {
-    const count = frequency.get(token) ?? 0;
-    return Math.log(1 + (corpus.length - count + 0.5) / (count + 0.5));
-  };
-
+  const stats = toCorpus(
+    corpus.map((rule) => matchRule(rule, terms)),
+    terms
+  );
   return rules
-    .map(indexRule)
-    .map(({ rule, name, description, source, techniques }) => {
-      const weight = (token: string) =>
-        name.has(token)
-          ? NAME_WEIGHT
-          : description.has(token)
-            ? 1
-            : source.has(token)
-              ? SOURCE_WEIGHT
-              : 0;
-      const wordScore = terms.words.reduce((sum, token) => sum + weight(token) * rarity(token), 0);
-      const distinct = terms.distinct.some((token) => weight(token) > 0);
-      const phrases = terms.phrases.filter((phrase) =>
-        phrase.every((token) => name.has(token) || description.has(token))
-      ).length;
-      const technique = techniques.some((id) => terms.techniques.has(id))
-        ? TECHNIQUE_BONUS
-        : techniques.some((id) => terms.related.has(id))
-          ? PARENT_TECHNIQUE_BONUS
-          : 0;
-      return {
-        rule,
-        score: wordScore + (distinct ? DISTINCT_BONUS : 0) + phrases * PHRASE_BONUS + technique,
-      };
-    })
+    .map((rule) => ({ rule, score: scoreMatch(matchRule(rule, terms), stats) }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score);
 };
