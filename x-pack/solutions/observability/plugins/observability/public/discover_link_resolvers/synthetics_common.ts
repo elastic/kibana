@@ -77,3 +77,32 @@ export function mapExtraSyntheticsFilters(
 
   return filters;
 }
+
+/** Intersect the rule query with the available entity fields on the alert. */
+export const scopeSyntheticsQuery = (
+  query: string,
+  alert: Record<string, unknown>,
+  field: 'observer.name' | 'tls.server.hash.sha256'
+): string => {
+  const values = (key: string): string[] => {
+    const value = alert[key];
+    return (Array.isArray(value) ? value : [value]).filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0
+    );
+  };
+
+  const filters = query ? [query] : [];
+  for (const key of ['monitor.id', field]) {
+    let ids = values(key);
+    if (key === 'observer.name' && !ids.length) {
+      ids = values('location.id');
+    }
+
+    const clauses = ids.map((id) => `${key}: "${id.replace(/["\\]/g, '\\$&')}"`);
+    if (clauses.length) {
+      filters.push(clauses.length === 1 ? clauses[0] : `(${clauses.join(' OR ')})`);
+    }
+  }
+
+  return filters.length > 1 ? `(${filters.join(' AND ')})` : filters.join('');
+};

@@ -88,6 +88,70 @@ describe('OBSERVABILITY_DISCOVER_LINK_RESOLVERS', () => {
   });
 
   describe('synthetics rules', () => {
+    it('scopes default TLS alerts to the certificate and monitor', () => {
+      expect(
+        resolve(SYNTHETICS_TLS_RULE, {
+          [ALERT_RULE_PARAMETERS]: {},
+          'monitor.id': 'monitor-1',
+          'tls.server.hash.sha256': 'abc123',
+        })
+      ).toMatchObject({
+        locatorParams: {
+          query: { query: '(monitor.id: "monitor-1" AND tls.server.hash.sha256: "abc123")' },
+        },
+      });
+    });
+
+    it('scopes default status alerts to down checks at the affected locations', () => {
+      expect(
+        resolve(SYNTHETICS_STATUS_RULE, {
+          [ALERT_RULE_PARAMETERS]: {},
+          'monitor.id': 'monitor-1',
+          'observer.name': ['east', 'west'],
+          'location.id': ['east', 'west'],
+        })
+      ).toMatchObject({
+        locatorParams: {
+          query: {
+            query:
+              '(monitor.status: down AND monitor.id: "monitor-1" AND (observer.name: "east" OR observer.name: "west"))',
+          },
+        },
+      });
+    });
+
+    it('falls back to location.id and quotes literal KQL characters', () => {
+      expect(
+        resolve(SYNTHETICS_STATUS_RULE, {
+          'observer.name': [null, ' '],
+          'location.id': 'a\\b" OR *',
+        })
+      ).toMatchObject({
+        locatorParams: {
+          query: { query: '(monitor.status: down AND observer.name: "a\\\\b\\" OR *")' },
+        },
+      });
+    });
+
+    it('narrows a multi-monitor TLS rule even without a fingerprint', () => {
+      expect(
+        resolve(SYNTHETICS_TLS_RULE, {
+          [ALERT_RULE_PARAMETERS]: { monitorIds: ['first', 'second'] },
+          'monitor.id': ['second'],
+        })
+      ).toMatchObject({
+        locatorParams: {
+          query: { query: '((monitor.id: first OR monitor.id: second) AND monitor.id: "second")' },
+        },
+      });
+    });
+
+    it('keeps the empty TLS query when no usable entity fields exist', () => {
+      expect(
+        resolve(SYNTHETICS_TLS_RULE, { 'monitor.id': {}, 'tls.server.hash.sha256': [] })
+      ).toMatchObject({ locatorParams: { query: { query: '' } } });
+    });
+
     it('opens down checks for the monitors the status rule selects', () => {
       expect(
         resolve(SYNTHETICS_STATUS_RULE, {
