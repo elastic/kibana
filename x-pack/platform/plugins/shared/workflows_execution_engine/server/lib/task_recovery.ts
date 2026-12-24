@@ -13,6 +13,7 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
+import { getUnsupportedRunAsError } from './unsupported_run_as_mode';
 import { finalizeOrphanedCancellation } from '../execution_functions/finalize_workflow_start_failure';
 import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
@@ -249,6 +250,7 @@ export async function markExecutionFailedTaskRecovery(
     type?:
       | typeof TASK_RECOVERY_ERROR_TYPE
       | 'TaskAttemptsExhaustedError'
+      | 'UnsupportedRunAsModeError'
       | typeof MISSING_EXECUTION_IDENTITY_ERROR_TYPE;
   },
   options: { refresh?: boolean | 'wait_for' } = {},
@@ -434,20 +436,22 @@ export async function failExecutionMissingIdentity(params: {
       return;
     }
 
+    const error = getUnsupportedRunAsError(
+      execution.workflowDefinition?.settings,
+      execution.effectiveIdentity
+    ) ?? {
+      type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
+      message: MISSING_EXECUTION_IDENTITY_MESSAGE,
+    };
     await markExecutionFailedTaskRecovery(
       workflowExecutionRepository,
       stepExecutionRepository,
       workflowRunId,
-      {
-        type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
-        message: MISSING_EXECUTION_IDENTITY_MESSAGE,
-      },
+      error,
       {},
       execution
     );
-    logger.warn(
-      `Marked workflow execution ${workflowRunId} FAILED: ${MISSING_EXECUTION_IDENTITY_MESSAGE}`
-    );
+    logger.warn(`Marked workflow execution ${workflowRunId} FAILED: ${error.message}`);
   } catch (markFailedErr) {
     logger.error(
       `Failed to mark workflow execution ${workflowRunId} as FAILED (missing identity): ${

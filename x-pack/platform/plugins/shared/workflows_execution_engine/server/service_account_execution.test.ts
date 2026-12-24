@@ -128,9 +128,35 @@ describe('workflow service account execution', () => {
             httpServerMock.createKibanaRequest(),
             run
           )
-        ).rejects.toThrow(`run_as mode "${mode}"`);
+        ).rejects.toThrow(`Run as ${mode}`);
         expect(core.security.serviceAccounts.withScopedRequestForWorkload).not.toHaveBeenCalled();
         expect(run).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['owner', 'initiator'] as const)(
+      'does not mint a task binding for a persisted %s run',
+      (mode) => {
+        expect(getExecutionTaskRunAs(execution(mode))).toBeUndefined();
+        expect(
+          getExecutionTaskRunAs({
+            ...execution('kibana/runner'),
+            effectiveIdentity: { type: 'user', mode, username: 'alice', realm: 'native' },
+          })
+        ).toBeUndefined();
+        expect(
+          getExecutionTaskRunAs({
+            ...execution(),
+            effectiveIdentity: {
+              type: 'service_account',
+              id: ` ${mode.toUpperCase()} `,
+              inheritedFrom: { workloadId: 'parent-workflow' },
+            },
+          })
+        ).toBeUndefined();
+        expect(getExecutionTaskRunAs(execution(`kibana/${mode}`))).toMatchObject({
+          expectedServiceAccountId: `kibana/${mode}`,
+        });
       }
     );
 

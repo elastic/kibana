@@ -21,3 +21,11 @@ export const findRunAsMode = (value: string): RunAsMode | undefined => {
   const normalized = value.trim().toLowerCase();
   return RUN_AS_MODES.find((mode) => mode === normalized);
 };
+
+/** Returns the original account id, never a reserved Run as mode. */
+export const getRunAsServiceAccountId = (
+  settings?: { run_as?: string } | null
+): string | undefined => {
+  const value = settings?.run_as;
+  return typeof value === 'string' && value && !findRunAsMode(value) ? value : undefined;
+};
