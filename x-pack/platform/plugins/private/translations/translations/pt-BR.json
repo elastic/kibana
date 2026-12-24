@@ -68726,7 +68726,6 @@
     "xpack.streams.streamsDetailRouting.editConditionLabel": "Editar condição de roteamento",
     "xpack.streams.streamsLayout.deleteMenuItemLabel": "Excluir",
     "xpack.streams.streamsLayout.destinationsTab": "Destinos",
-    "xpack.streams.streamsLayout.pageHeaderDescription": "Roteie, processe e gerencie seus fluxos de dados da origem ao destino.",
     "xpack.streams.streamsLayout.pageHeaderTitle": "Streams",
     "xpack.streams.streamsLayout.rowActionsAriaLabel": "Abrir ações para {entityName}",
     "xpack.streams.streamsLayout.sourcesTab": "Fontes",
