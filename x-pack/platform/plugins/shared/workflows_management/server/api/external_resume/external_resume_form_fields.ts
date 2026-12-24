@@ -13,6 +13,7 @@ import {
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import { JSON_MODEL_CONDITIONAL_RULES_MAX } from '@kbn/workflows/spec/schema/common/json_model_shape_schema';
 
 type FlatFieldSchema = JSONSchema7 & {
   type?: string;
@@ -282,8 +283,9 @@ export function parseExternalResumeFormFields(
   return { input, errors };
 }
 
-// Caps the passes for rules that never settle: the form is public, so the work stays bounded.
-const MAX_BOX_PASSES = 32;
+// A chain of boxes needs one pass per rule, so a schema that settles always fits. The form is
+// public: rules that never settle stop here, and the final validation rejects the result.
+const MAX_BOX_PASSES = JSON_MODEL_CONDITIONAL_RULES_MAX + 2;
 
 // A `false` box can switch branches on or off, so repeat until a set of boxes comes back:
 // a stable set, or a cycle that the final validation rejects.
