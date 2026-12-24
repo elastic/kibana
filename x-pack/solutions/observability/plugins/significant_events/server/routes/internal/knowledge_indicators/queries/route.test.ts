@@ -329,7 +329,10 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
 
   const makeDiscoveryHandlerParams = (
     query: Record<string, unknown>,
-    { isDiscoveryEnabled = true }: { isDiscoveryEnabled?: boolean } = {}
+    {
+      isDiscoveryEnabled = true,
+      isDiscoveryRetired = false,
+    }: { isDiscoveryEnabled?: boolean; isDiscoveryRetired?: boolean } = {}
   ): DiscoveryHandlerParams =>
     ({
       params: { query },
@@ -346,6 +349,7 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
       }),
       getSpaceId: jest.fn().mockResolvedValue('default'),
       server: makeServer({ isDiscoveryEnabled }),
+      maintenanceService: { isDiscoveryRetired: jest.fn().mockResolvedValue(isDiscoveryRetired) },
       logger: { warn: jest.fn() },
     }) as unknown as DiscoveryHandlerParams;
 
@@ -450,11 +454,14 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
     expect(result.queries.map(({ rule_enabled }) => rule_enabled)).toEqual([true, false]);
   });
 
-  it('leaves no status on a watched query without a rule while Discovery is off', async () => {
+  it.each([
+    ['while Discovery is off', { isDiscoveryEnabled: false }],
+    ['once Discovery is retired in the space', { isDiscoveryRetired: true }],
+  ])('leaves no status on a watched query without a rule %s', async (_case, options) => {
     mockFetchQueryLinks.mockResolvedValue([makeQueryLink('q1', 80), makeQueryLink('q2', 60)]);
     findRuleEnabledStates.mockResolvedValue(new Map([['rule-q1', false]]));
     const result = await discoveryQueriesRoute.handler(
-      makeDiscoveryHandlerParams(discoveryBaseQuery, { isDiscoveryEnabled: false })
+      makeDiscoveryHandlerParams(discoveryBaseQuery, options)
     );
     expect(result.queries[0]).toHaveProperty('rule_enabled', false);
     expect(result.queries[1]).not.toHaveProperty('rule_enabled');
