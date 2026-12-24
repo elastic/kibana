@@ -529,7 +529,8 @@ export class AbstractVectorLayer extends AbstractLayer implements IVectorLayer {
     const nextMeta = {
       dynamicStyleFields: _.uniq(dynamicStyleFields).sort(),
       sourceQuery,
-      isTimeAware: this.getCurrentStyle().isTimeAware() && (await source.isTimeAware()),
+      isTimeAware:
+        style.isTimeAware() && source.getApplyGlobalTime() && (await source.isTimeAware()),
       timeFilters: dataFilters.timeFilters,
       searchSessionId: dataFilters.searchSessionId,
     } as VectorStyleRequestMeta;
@@ -546,7 +547,7 @@ export class AbstractVectorLayer extends AbstractLayer implements IVectorLayer {
 
       const { styleMeta, warnings } = await source.loadStylePropsMeta({
         layerName,
-        style,
+        applyGlobalTime: nextMeta.isTimeAware,
         dynamicStyleProps,
         registerCancelCallback: registerCancelCallback.bind(null, requestToken),
         sourceQuery: nextMeta.sourceQuery,
