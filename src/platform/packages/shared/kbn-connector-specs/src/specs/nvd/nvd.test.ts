@@ -71,53 +71,40 @@ describe('National Vulnerability Database (NVD) connector', () => {
   describe('getCve', () => {
     const { input, handler } = Nvd.actions.getCve;
 
-    it('accepts 1 to 10 CVE ids and rejects an empty list, 11 ids and malformed ids', () => {
-      const ids = (n: number) => Array.from({ length: n }, (_, i) => `CVE-2024-${1000 + i}`);
-      expect(input.safeParse({ cveIds: ids(1) }).success).toBe(true);
-      expect(input.safeParse({ cveIds: ids(10) }).success).toBe(true);
-      expect(input.safeParse({ cveIds: [] }).success).toBe(false);
-      expect(input.safeParse({ cveIds: ids(11) }).success).toBe(false);
-      expect(input.safeParse({}).success).toBe(false);
+    it('takes one CVE id and rejects a missing id, a list of ids and malformed ids', () => {
+      expect(input.safeParse({ cveId: 'CVE-2021-44228' }).success).toBe(true);
+      expect(input.safeParse({}).error?.issues[0]).toMatchObject({ path: ['cveId'] });
+      expect(input.safeParse({ cveId: ['CVE-2021-44228'] }).error?.issues[0]).toMatchObject({
+        code: 'invalid_type',
+        path: ['cveId'],
+      });
       ['', ' ', 'cve-2021-44228', 'CVE-21-44228', 'CVE-2021-123', 'CVE-2021-44228/..'].forEach(
-        (id) => expect(input.safeParse({ cveIds: [id] }).success).toBe(false)
+        (cveId) => expect(input.safeParse({ cveId }).success).toBe(false)
       );
     });
 
     it('accepts a CVE id of 32 characters and rejects one of 33', () => {
       const idOfLength = (n: number) => `CVE-2021-${'1'.repeat(n - 'CVE-2021-'.length)}`;
-      expect(input.safeParse({ cveIds: [idOfLength(32)] }).success).toBe(true);
-      expect(input.safeParse({ cveIds: [idOfLength(33)] }).success).toBe(false);
+      expect(input.safeParse({ cveId: idOfLength(32) }).success).toBe(true);
+      expect(input.safeParse({ cveId: idOfLength(33) }).success).toBe(false);
     });
 
-    it('looks up each id once, in order, and lists unknown ids in notFound', async () => {
-      get
-        .mockResolvedValueOnce(page(['CVE-2021-44228']))
-        .mockResolvedValueOnce(page([]))
-        .mockResolvedValueOnce(page(['CVE-2024-3094']));
+    it('sends one request with the cveId and returns the NVD response unchanged', async () => {
+      get.mockResolvedValue(page(['CVE-2021-44228']));
 
-      const result = await handler(ctx(), {
-        cveIds: ['CVE-2021-44228', 'CVE-2099-0001', 'CVE-2021-44228', 'CVE-2024-3094'],
-      });
+      const result = await handler(ctx(), { cveId: 'CVE-2021-44228' });
 
-      expect(get.mock.calls).toEqual([
-        [CVES_URL, { params: { cveId: 'CVE-2021-44228' } }],
-        [CVES_URL, { params: { cveId: 'CVE-2099-0001' } }],
-        [CVES_URL, { params: { cveId: 'CVE-2024-3094' } }],
-      ]);
-      expect(result).toEqual({
-        vulnerabilities: [
-          { cve: { id: 'CVE-2021-44228', vulnStatus: 'Analyzed' } },
-          { cve: { id: 'CVE-2024-3094', vulnStatus: 'Analyzed' } },
-        ],
-        notFound: ['CVE-2099-0001'],
-      });
+      expect(get.mock.calls).toEqual([[CVES_URL, { params: { cveId: 'CVE-2021-44228' } }]]);
+      expect(result).toEqual(page(['CVE-2021-44228']).data);
     });
 
-    it('fails when NVD knows none of the ids', async () => {
+    it('returns the NVD response with an empty vulnerabilities list for an id NVD does not know', async () => {
       get.mockResolvedValue(page([]));
-      await expect(handler(ctx(), { cveIds: ['CVE-2099-0001', 'CVE-2099-0002'] })).rejects.toThrow(
-        'getCve found none of the requested CVE ids: CVE-2099-0001, CVE-2099-0002'
-      );
+
+      const result = await handler(ctx(), { cveId: 'CVE-2099-0001' });
+
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(result).toEqual(page([]).data);
     });
 
     it('returns a recently published CVE without metrics or KEV fields and keeps its date-times as NVD sent them', async () => {
@@ -132,51 +119,19 @@ describe('National Vulnerability Database (NVD) connector', () => {
       };
       get.mockResolvedValue({ data: { vulnerabilities: [record] } });
 
-      const result = await handler(ctx(), { cveIds: ['CVE-2026-0001'] });
+      const result = await handler(ctx(), { cveId: 'CVE-2026-0001' });
 
-      expect(result).toEqual({ vulnerabilities: [record], notFound: [] });
+      expect(result).toEqual({ vulnerabilities: [record] });
       expect(result.vulnerabilities[0].cve).not.toHaveProperty('cisaExploitAdd');
     });
 
     it('does not retry a 403: one request and the status in the error', async () => {
       get.mockRejectedValue(httpError(403, { message: 'Forbidden' }));
-      await expect(handler(ctx(), { cveIds: ['CVE-2021-44228'] })).rejects.toThrow(
+      await expect(handler(ctx(), { cveId: 'CVE-2021-44228' })).rejects.toThrow(
         'getCve failed for CVE-2021-44228 (HTTP 403): Forbidden'
       );
       expect(get).toHaveBeenCalledTimes(1);
     });
-
-    it.each([
-      [
-        'the first id',
-        0,
-        'getCve failed for CVE-2021-0001 (HTTP 404): Invalid apiKey.; not attempted: CVE-2021-0002, CVE-2021-0003',
-      ],
-      [
-        'a middle id',
-        1,
-        'getCve failed for CVE-2021-0002 (HTTP 404): Invalid apiKey.; looked up before the failure: CVE-2021-0001; not attempted: CVE-2021-0003',
-      ],
-      [
-        'the last id',
-        2,
-        'getCve failed for CVE-2021-0003 (HTTP 404): Invalid apiKey.; looked up before the failure: CVE-2021-0001, CVE-2021-0002',
-      ],
-    ])(
-      'stops when %s fails and names the ids looked up before it and the ids not attempted',
-      async (_, failingIndex, message) => {
-        const error = httpError(404, { message: 'Invalid apiKey.' });
-        for (let i = 0; i < failingIndex; i++)
-          get.mockResolvedValueOnce(page([`CVE-2021-000${i + 1}`]));
-        get.mockRejectedValueOnce(error);
-
-        await expect(
-          handler(ctx(), { cveIds: ['CVE-2021-0001', 'CVE-2021-0002', 'CVE-2021-0003'] })
-        ).rejects.toThrow(new Error(message));
-        expect(get).toHaveBeenCalledTimes(failingIndex + 1);
-        expect(error.response.status).toBe(404);
-      }
-    );
   });
 
   describe('searchCves', () => {
@@ -263,35 +218,12 @@ describe('National Vulnerability Database (NVD) connector', () => {
       expect(get).toHaveBeenCalledWith(CVES_URL, { params: { hasKev: '', resultsPerPage: 3 } });
     });
 
-    it('accepts a window of exactly 120 days', async () => {
-      get.mockResolvedValue(page([]));
-      await call({
-        pubStartDate: '2024-01-01T00:00:00.000Z',
-        pubEndDate: '2024-04-30T00:00:00.000Z',
-      });
-      expect(get).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([
-      ['pubStartDate', 'pubEndDate'],
-      ['lastModStartDate', 'lastModEndDate'],
-    ])('fails without a request when %s to %s spans more than 120 days', async (start, end) => {
-      await expect(
-        call({
-          [start]: '2024-01-01T00:00:00.000Z',
-          [end]: '2024-04-30T00:00:00.001Z',
-        })
-      ).rejects.toThrow(
-        'searchCves: 2024-01-01T00:00:00.000Z to 2024-04-30T00:00:00.001Z spans more than 120 days, the NVD maximum; split the window into several calls'
-      );
-      expect(get).not.toHaveBeenCalled();
-    });
-
     it('throws the status and the message header text', async () => {
       get.mockRejectedValue(httpError(404, { message: 'Date range cannot exceed 120 days.' }));
-      await expect(call({ pubStartDate: '2024-01-01T00:00:00Z' })).rejects.toThrow(
-        'searchCves failed (HTTP 404): Date range cannot exceed 120 days.'
-      );
+      await expect(
+        call({ pubStartDate: '2024-01-01T00:00:00.000Z', pubEndDate: '2024-05-01T00:00:00.000Z' })
+      ).rejects.toThrow('searchCves failed (HTTP 404): Date range cannot exceed 120 days.');
+      expect(get).toHaveBeenCalledTimes(1);
     });
 
     it('throws the status alone when NVD sends no message header', async () => {
@@ -357,16 +289,6 @@ describe('National Vulnerability Database (NVD) connector', () => {
       });
     });
 
-    it('fails without a request when the change window spans more than 120 days', async () => {
-      await expect(
-        call({
-          changeStartDate: '2024-01-01T00:00:00.000Z',
-          changeEndDate: '2024-05-01T00:00:00.000Z',
-        })
-      ).rejects.toThrow(/^getCveHistory: .* spans more than 120 days/);
-      expect(get).not.toHaveBeenCalled();
-    });
-
     it('throws the status and the message header text', async () => {
       get.mockRejectedValue(httpError(404, { message: 'Invalid apiKey.' }));
       await expect(call({ cveId: 'CVE-2021-44228' })).rejects.toThrow(
@@ -417,11 +339,9 @@ describe('National Vulnerability Database (NVD) connector', () => {
       expect(get).toHaveBeenCalledWith(CVES_URL, { params: { cveId: 'CVE-2021-44228' } });
     });
 
-    it('fails on a response without the CVE', async () => {
-      get.mockResolvedValue({ data: '<html>' });
-      await expect(run()).rejects.toThrow(
-        'Connection test failed: NVD did not return CVE-2021-44228'
-      );
+    it('reports Connected when NVD answers without CVE-2021-44228', async () => {
+      get.mockResolvedValue(page(['CVE-2099-0001']));
+      await expect(run()).resolves.toEqual({ message: 'Connected to NVD without an API key' });
     });
 
     it('fails with the message header of a rejected key', async () => {

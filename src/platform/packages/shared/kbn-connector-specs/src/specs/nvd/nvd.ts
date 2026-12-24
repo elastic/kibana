@@ -10,7 +10,6 @@
 import { i18n } from '@kbn/i18n';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import type {
-  CveApiResponse,
   GetCveHistoryInput,
   GetCveInput,
   SearchCvesInput,
@@ -27,8 +26,6 @@ const NVD_API = 'https://services.nvd.nist.gov/rest/json';
 const CVES_URL = `${NVD_API}/cves/2.0`;
 const CVE_HISTORY_URL = `${NVD_API}/cvehistory/2.0`;
 const CPES_URL = `${NVD_API}/cpes/2.0`;
-
-const MAX_WINDOW_MS = 120 * 24 * 60 * 60 * 1000;
 
 /**
  * NVD answers a rejected request with an empty body and the reason in the `message` response
@@ -63,14 +60,6 @@ const toParams = (input: object): Record<string, unknown> =>
       .filter(([, value]) => value !== undefined && value !== false)
       .map(([name, value]) => [name, value === true ? '' : value])
   );
-
-const checkWindow = (action: string, start?: string, end?: string) => {
-  if (start && end && Date.parse(end) - Date.parse(start) > MAX_WINDOW_MS) {
-    throw new Error(
-      `${action}: ${start} to ${end} spans more than 120 days, the NVD maximum; split the window into several calls`
-    );
-  }
-};
 
 export const Nvd: ConnectorSpec = {
   metadata: {
@@ -114,7 +103,7 @@ export const Nvd: ConnectorSpec = {
 
   skill: [
     'The National Vulnerability Database (NVD) is the public US government catalog of CVE records.',
-    '- getCve returns full records for known CVE ids (description, CVSS metrics, CWE weaknesses, affected products, references, CISA KEV fields).',
+    '- getCve returns the full record of one CVE id (description, CVSS metrics, CWE weaknesses, affected products, references, CISA KEV fields); call it once per id.',
     '- searchCves finds CVEs by keyword, product (cpeName or virtualMatchString), severity, KEV membership, or a published or last-modified window.',
     '- To find the CVEs of a product, call searchProducts first and pass a returned cpeName to searchCves.',
     '- getCveHistory shows how NVD changed a CVE record over time (analysis, scores, references).',
@@ -129,41 +118,10 @@ export const Nvd: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get the NVD records of up to 10 CVE ids (for example CVE-2021-44228): description, CVSS metrics when scored, CWE weaknesses, affected products (CPE configurations), references, vulnStatus, published and lastModified dates, and the CISA KEV fields when the CVE is in the KEV catalog. Ids NVD does not know are listed in notFound; the call fails only when none is known. Each id is one NVD request, and without an API key NVD allows 5 requests per rolling 30 seconds, so look up at most 5 ids at a time without a key (up to 10 with a key). One CVE record can be tens of KB, so ask only for the ids you need. If a lookup fails, the call fails and the error names the ids looked up before the failure and the ids not attempted. Use searchCves to find CVE ids.',
+        'Get the NVD record of one CVE id (for example CVE-2021-44228) and return the NVD response as is: vulnerabilities[] holds the record with description, CVSS metrics when scored, CWE weaknesses, affected products (CPE configurations), references, vulnStatus, published and lastModified dates, and the CISA KEV fields when the CVE is in the KEV catalog. An id NVD does not know returns an empty vulnerabilities list. NVD limits the request rate: 5 requests per rolling 30 seconds without an API key, 50 with one. Use searchCves to find CVE ids.',
       input: GetCveInputSchema,
-      handler: async (ctx, input: GetCveInput) => {
-        const vulnerabilities: CveApiResponse['vulnerabilities'] = [];
-        const notFound: string[] = [];
-        const cveIds = [...new Set(input.cveIds)];
-        for (const [index, cveId] of cveIds.entries()) {
-          let data: CveApiResponse;
-          try {
-            data = await nvdGet<CveApiResponse>(
-              ctx,
-              CVES_URL,
-              { cveId },
-              `getCve failed for ${cveId}`
-            );
-          } catch (error) {
-            const lookedUp = cveIds.slice(0, index);
-            const notAttempted = cveIds.slice(index + 1);
-            (error as Error).message += [
-              lookedUp.length ? `; looked up before the failure: ${lookedUp.join(', ')}` : '',
-              notAttempted.length ? `; not attempted: ${notAttempted.join(', ')}` : '',
-            ].join('');
-            throw error;
-          }
-          if (data.vulnerabilities.length > 0) {
-            vulnerabilities.push(data.vulnerabilities[0]);
-          } else {
-            notFound.push(cveId);
-          }
-        }
-        if (vulnerabilities.length === 0) {
-          throw new Error(`getCve found none of the requested CVE ids: ${notFound.join(', ')}`);
-        }
-        return { vulnerabilities, notFound };
-      },
+      handler: async (ctx, input: GetCveInput) =>
+        nvdGet(ctx, CVES_URL, { cveId: input.cveId }, `getCve failed for ${input.cveId}`),
     },
 
     searchCves: {
@@ -172,11 +130,8 @@ export const Nvd: ConnectorSpec = {
       description:
         'Search NVD CVE records by keyword, product (cpeName from searchProducts, or a partial CPE in virtualMatchString), CVSS v3 or v4 severity, CISA KEV membership (hasKev), or a published or last-modified window of at most 120 days. Rejected CVEs are included unless noRejected is true. Returns one page: totalResults, startIndex, resultsPerPage and vulnerabilities[] with the same CVE fields as getCve. A page can be large (one CVE record can be tens of KB): keep resultsPerPage small (default 3, NVD maximum 2000).',
       input: SearchCvesInputSchema,
-      handler: async (ctx, input: SearchCvesInput) => {
-        checkWindow('searchCves', input.pubStartDate, input.pubEndDate);
-        checkWindow('searchCves', input.lastModStartDate, input.lastModEndDate);
-        return nvdGet(ctx, CVES_URL, toParams(input), 'searchCves failed');
-      },
+      handler: async (ctx, input: SearchCvesInput) =>
+        nvdGet(ctx, CVES_URL, toParams(input), 'searchCves failed'),
     },
 
     getCveHistory: {
@@ -185,10 +140,8 @@ export const Nvd: ConnectorSpec = {
       description:
         'Get the NVD change events of one CVE id and/or a change window of at most 120 days. Each cveChanges[].change has cveId, eventName, created and details[] (action, type, oldValue, newValue). Returns one page: totalResults, startIndex, resultsPerPage and cveChanges[]. A page can be large: keep resultsPerPage small (default 20, NVD maximum 5000).',
       input: GetCveHistoryInputSchema,
-      handler: async (ctx, input: GetCveHistoryInput) => {
-        checkWindow('getCveHistory', input.changeStartDate, input.changeEndDate);
-        return nvdGet(ctx, CVE_HISTORY_URL, toParams(input), 'getCveHistory failed');
-      },
+      handler: async (ctx, input: GetCveHistoryInput) =>
+        nvdGet(ctx, CVE_HISTORY_URL, toParams(input), 'getCveHistory failed'),
     },
 
     searchProducts: {
@@ -208,15 +161,7 @@ export const Nvd: ConnectorSpec = {
       defaultMessage: 'Looks up CVE-2021-44228 to check that NVD answers and accepts the API key.',
     }),
     handler: async (ctx: ActionContext) => {
-      const data = await nvdGet<CveApiResponse>(
-        ctx,
-        CVES_URL,
-        { cveId: 'CVE-2021-44228' },
-        'Connection test failed'
-      );
-      if (data?.vulnerabilities?.[0]?.cve?.id !== 'CVE-2021-44228') {
-        throw new Error('Connection test failed: NVD did not return CVE-2021-44228');
-      }
+      await nvdGet(ctx, CVES_URL, { cveId: 'CVE-2021-44228' }, 'Connection test failed');
       return {
         message:
           ctx.secrets?.authType === 'api_key_header'

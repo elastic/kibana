@@ -55,11 +55,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The NVD connector exposes the following actions:
 
 `getCve`
-:   Gets the NVD records of 1 to 10 CVE IDs, for example `CVE-2021-44228`. Each record has the description, CVSS metrics when NVD has scored the CVE, CWE weaknesses, affected product configurations, references, analysis status (`vulnStatus`), published and last-modified dates, and the KEV fields when the CVE is in the KEV catalog.
-
-    * IDs that NVD doesn't know are listed in `notFound`. The action fails only when NVD knows none of the IDs.
-    * Each ID is one request to NVD, so without an API key, look up at most five IDs at a time.
-    * If a lookup fails, the action stops, and the error lists the IDs it already looked up and the IDs it didn't try.
+:   Gets the NVD record of one CVE ID, for example `CVE-2021-44228`. The record has the description, CVSS metrics when NVD has scored the CVE, CWE weaknesses, affected product configurations, references, analysis status (`vulnStatus`), published and last-modified dates, and the KEV fields when the CVE is in the KEV catalog. An ID that NVD doesn't know returns an empty list.
 
 `searchCves`
 :   Searches CVE records by keyword, by product with a full Common Platform Enumeration (CPE) name (`cpeName`) or a partial one (`virtualMatchString`), by CVSS v3 or v4 severity, by KEV membership (`hasKev`), or by a published or last-modified date window. The severity filters `cvssV3Severity` and `cvssV4Severity` take the values NVD documents: `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`. NVD includes rejected CVEs by default. Set `noRejected` to `true` to leave out CVEs with the `Rejected` status. Returns one page of results with `totalResults`, `startIndex`, `resultsPerPage`, and `vulnerabilities`.
@@ -73,8 +69,8 @@ The NVD connector exposes the following actions:
 ## Usage notes [nvd-usage-notes]
 
 * **Search results come one page at a time.** Pass `startIndex` and `resultsPerPage` to read the next page. Keep going while `startIndex` plus `resultsPerPage` is below `totalResults`. When you don't set `resultsPerPage`, the action asks NVD for 3 CVEs for `searchCves`, 20 change events for `getCveHistory`, and 50 products for `searchProducts`. NVD allows at most 2,000 CVEs, 5,000 change events, and 10,000 products per page.
-* **Large pages can exceed the response size limit.** {{kib}} limits the size of a connector response (`xpack.actions.maxResponseContentLength`, 1 MB by default). A single CVE record can be tens of kilobytes, so a page of 100 or more CVEs, or a `getCve` call for several large records, can exceed it. The action then fails with an error that says the response is too large. Request a smaller page or fewer IDs, or raise the setting.
-* **Date windows span at most 120 days.** `searchCves` and `getCveHistory` take date-time values in ISO 8601 format, for example `2024-01-01T00:00:00.000Z`, in pairs: `pubStartDate` with `pubEndDate`, `lastModStartDate` with `lastModEndDate`, and `changeStartDate` with `changeEndDate`. To cover a longer period, split it into several calls.
+* **Large pages can exceed the response size limit.** {{kib}} limits the size of a connector response (`xpack.actions.maxResponseContentLength`, 1 MB by default). A single CVE record can be tens of kilobytes, so a page of 100 or more CVEs can exceed it. The action then fails with an error that says the response is too large. Request a smaller page, or raise the setting.
+* **Date windows span at most 120 days.** `searchCves` and `getCveHistory` take date-time values in ISO 8601 format, for example `2024-01-01T00:00:00.000Z`, in pairs: `pubStartDate` with `pubEndDate`, `lastModStartDate` with `lastModEndDate`, and `changeStartDate` with `changeEndDate`. NVD rejects a window over 120 days, and the error carries the reason NVD gives. To cover a longer period, split it into several calls.
 * **Some filters need another filter.** `keywordExactMatch` works only with `keywordSearch`, and `isVulnerable` works only with `cpeName`. NVD rejects a lone date of a pair.
 * **A new CVE can have no scores yet.** NVD scores a CVE after it analyzes it. Until then the record has no CVSS metrics.
 * **NVD limits the request rate.** NVD allows 5 requests in a rolling 30-second window without an API key and 50 with one. When NVD rejects a request, the action fails with the HTTP status and the reason NVD gives. Use an API key and space out large batches of calls.

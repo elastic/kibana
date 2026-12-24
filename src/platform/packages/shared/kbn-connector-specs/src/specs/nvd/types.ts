@@ -48,13 +48,9 @@ const resultsPerPage = (max: number, defaultSize: number) =>
 
 export const GetCveInputSchema = lazySchema(() =>
   z.object({
-    cveIds: z
-      .array(cveId())
-      .min(1)
-      .max(10)
-      .describe(
-        'CVE ids to look up, 1 to 10, for example ["CVE-2021-44228"]. Each id is one NVD request; without an API key look up at most 5 at a time.'
-      ),
+    cveId: cveId().describe(
+      'The CVE id to look up, for example CVE-2021-44228. To look up several CVEs, call getCve once per id.'
+    ),
   })
 );
 export type GetCveInput = z.infer<typeof GetCveInputSchema>;
@@ -146,9 +142,3 @@ export const SearchProductsInputSchema = lazySchema(() =>
   })
 );
 export type SearchProductsInput = z.infer<typeof SearchProductsInputSchema>;
-
-/** The parts of an NVD CVE API response the connector reads; the rest is returned unchanged. */
-export interface CveApiResponse {
-  totalResults: number;
-  vulnerabilities: Array<{ cve: { id: string } }>;
-}

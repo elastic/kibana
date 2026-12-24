@@ -1,7 +1,0 @@
-{
-  "getCve": {
-    "responseChecks": {
-      "pagination": "getCve sends one request per CVE id and returns the records found plus notFound; it does not page a collection."
-    }
-  }
-}
