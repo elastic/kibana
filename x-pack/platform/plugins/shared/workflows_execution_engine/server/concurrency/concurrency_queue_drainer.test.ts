@@ -9,10 +9,12 @@ import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
+import { withConcurrencyGroupLock } from './concurrency_group_lock';
 import {
   drainConcurrencyQueueSlots,
   isRecoverablePromoteRunSoonError,
   maybeDrainConcurrencyQueueAfterTerminal,
+  maybeDrainConcurrencyQueueBeforeEnqueue,
 } from './concurrency_queue_drainer';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -103,6 +105,29 @@ describe('drainConcurrencyQueueSlots', () => {
       triggeredBy: 'manual',
     });
     expect(countMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('forces a refresh for the promotion while others want the group', async () => {
+    const promoteMock = jest.fn().mockResolvedValue(true);
+    const workflowExecutionRepository = {
+      countExecutionsByConcurrencyGroupAndStatuses: jest
+        .fn()
+        .mockResolvedValueOnce(0)
+        .mockResolvedValue(1),
+      getOldestQueuedExecutionIdByConcurrencyGroup: jest.fn().mockResolvedValue('exec-queued-1'),
+      tryCasPromoteQueuedWorkflowExecutionToPending: promoteMock,
+      getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
+    } as unknown as WorkflowExecutionRepository;
+
+    await withConcurrencyGroupLock(
+      { withLock: (_lockId, callback) => callback() },
+      'default',
+      'g1',
+      () => drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository }),
+      { contended: true }
+    );
+
+    expect(promoteMock).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
   });
 
   it('promotes twice in one drain when max is 2 and slot count stays below max', async () => {
@@ -448,6 +473,40 @@ describe('drainConcurrencyQueueSlots', () => {
 
     expect(promoteQueuedRunTask).toHaveBeenCalledTimes(1);
     expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('maybeDrainConcurrencyQueueBeforeEnqueue', () => {
+  it.each([
+    { status: ExecutionStatus.PENDING, searches: 1 },
+    { status: ExecutionStatus.FAILED, searches: 1 },
+    { status: ExecutionStatus.SKIPPED, searches: 0 },
+  ])('searches the group $searches time(s) for a $status run', async ({ status, searches }) => {
+    const countMock = jest.fn().mockResolvedValue(1);
+
+    await maybeDrainConcurrencyQueueBeforeEnqueue({
+      workflowExecution: {
+        spaceId: 'default',
+        status,
+        concurrencyGroupKey: 'g1',
+        workflowDefinition: {
+          name: 'wf',
+          enabled: true,
+          version: '1',
+          triggers: [],
+          steps: [],
+          settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+        },
+      },
+      workflowExecutionRepository: {
+        countExecutionsByConcurrencyGroupAndStatuses: countMock,
+      } as unknown as WorkflowExecutionRepository,
+      workflowTaskManager: {} as unknown as WorkflowTaskManager,
+      logger: { debug: jest.fn(), warn: jest.fn() } as unknown as Logger,
+      failureLogLabel: 'drain failed',
+    });
+
+    expect(countMock).toHaveBeenCalledTimes(searches);
   });
 });
 

@@ -17,6 +17,8 @@ export interface ReplayerSessionCallbacks {
   onFinish: () => void;
   /** The recorded viewport changed size. */
   onViewportChange: (size: ViewportSize) => void;
+  /** Media decoding or playback failed unrecoverably. */
+  onError?: (error: Error) => void;
 }
 
 /** What the player needs from rrweb. The real adapter wraps rrweb's `Replayer`; tests use a double. */

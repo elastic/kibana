@@ -131,6 +131,17 @@ export interface CoordinatorInputs {
   coverageGaps?: PackageReportCoverageGap[];
 }
 
+/** A Behavior Hunt query whose rows nothing ties to the report, which the review recommendation lists. */
+export interface UnconfirmedMatch {
+  techniqueId: string;
+  techniqueName?: string;
+  rowCount: number;
+  /** The query stopped at its row limit, so `rowCount` is a floor. */
+  rowLimitReached: boolean;
+  /** Hosts its "Needs review" finding names; absent when that finding was not read. */
+  hosts?: string[];
+}
+
 /** What one current-run SSE contributes to a coverage subject. */
 export interface CurrentRunFinding {
   title: string;
@@ -150,13 +161,12 @@ export interface CurrentRunFinding {
 }
 
 /**
- * Staged current-run Investigation state packaging reads. Scoped by `runId`;
- * never accumulated attachments from prior runs.
+ * Current-run Investigation state packaging reads from confirmed findings only, scoped by `runId`.
  */
 export interface CurrentRunState {
   runId: string;
   reportId: string;
-  /** Count of current-run SSE attachments matched (scoped by runId/reportId). */
+  /** Count of confirmed current-run SSE attachments matched (scoped by runId/reportId). */
   sseCount: number;
   /** True when at least one current-run SSE has `hunt_result.has_confirmed_hit`. */
   hasConfirmedHit: boolean;

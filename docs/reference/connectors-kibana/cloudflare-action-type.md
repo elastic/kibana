@@ -11,7 +11,7 @@ applies_to:
 
 The Cloudflare connector connects {{kib}} to Cloudflare. Use it to contain a web attack at the Cloudflare edge: block or challenge a source with an IP Access Rule, add a WAF custom rule, add an address to an account IP list, read the firewall events of a zone, purge cached content, manage DNS records, and raise the zone security level.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data. The 15 actions that change your Cloudflare configuration aren't available to agents: `blockIp`, `challengeIp`, `deleteIpAccessRule`, `createFirewallRule`, `updateFirewallRule`, `deleteFirewallRule`, `addIpListItem`, `removeIpListItem`, `createIpList`, `deleteIpList`, `purgeCache`, `createDnsRecord`, `updateDnsRecord`, `deleteDnsRecord`, and `setZoneSecurityLevel`. You can run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data. The 15 actions that change your Cloudflare configuration aren't available to agents: `blockIp`, `challengeIp`, `deleteIpAccessRule`, `createFirewallRule`, `updateFirewallRule`, `deleteFirewallRule`, `addIpListItem`, `removeIpListItem`, `createIpList`, `deleteIpList`, `purgeCache`, `createDnsRecord`, `updateDnsRecord`, `deleteDnsRecord`, and `setZoneSecurityLevel`. You can run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 This connector acts on your Cloudflare configuration. It is separate from the Cloudflare log integrations, which read Cloudflare logs into {{es}}.
 
@@ -65,7 +65,7 @@ The connector calls the single global Cloudflare API host, `api.cloudflare.com`,
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `api.cloudflare.com`. {{serverless-short}} projects have no `xpack.actions.*` settings, so there is nothing to add there.
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `api.cloudflare.com`. {{serverless-full}} projects have no `xpack.actions.*` settings, so there is nothing to add there.
 
 ### Test connectors [cloudflare-connector-test]
 

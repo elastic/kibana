@@ -7,18 +7,22 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { type ReactElement, type ReactNode } from 'react';
 import '@testing-library/jest-dom';
 import { BehaviorSubject } from 'rxjs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { InternalChromeStart } from '@kbn/core-chrome-browser-internal-types';
 import { ChromeServiceProvider } from '@kbn/core-chrome-browser-context';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
-import type { ChromeBadge, ChromeHelpExtension } from '@kbn/core-chrome-browser';
+import type {
+  ChromeAppHeaderConfig,
+  ChromeBadge,
+  ChromeHelpExtension,
+} from '@kbn/core-chrome-browser';
 import type { MountPoint } from '@kbn/core-mount-utils-browser';
 import { APP_MENU_TEST_SUBJECTS } from '@kbn/app-menu';
-import { APP_HEADER_TEST_SUBJECTS } from '@kbn/ui-app-header';
-import { AppHeader, AppHeaderView, DiscoverAppHeader } from './app_header';
+import { APP_HEADER_TEST_SUBJECTS, type AppHeaderConfig } from '@kbn/ui-app-header';
+import { AppHeader, AppHeaderView, DiscoverAppHeader, type AppHeaderProps } from './app_header';
 
 const createChromeWithIntegrationsAccess = (canAccessIntegrations: boolean) => {
   const chrome = chromeServiceMock.createStartContract();
@@ -286,5 +290,71 @@ describe('AppHeader adapter', () => {
     unmount();
 
     expect(chrome.inlineAppHeader.register).toHaveBeenCalledTimes(1);
+  });
+
+  // Compile-time guard: fails typecheck if any public App Header prop accepts ReactNode /
+  // ReactElement or adds a render prop. Only deprecated `renderCustomBadge` and `menu` (owned by
+  // `@kbn/ui-app-menu`) are exempted.
+  it('keeps the public AppHeader contract free of ReactNode and render-prop fields', () => {
+    type FindReactNodeMember<U, Path extends string, Depth extends readonly unknown[]> = U extends
+      | undefined
+      | null
+      ? never
+      : [ReactElement] extends [U]
+        ? Path extends ''
+          ? 'root'
+          : Path
+        : U extends (...args: never[]) => infer R
+          ? [ReactElement] extends [NonNullable<Awaited<R>>]
+            ? Path extends ''
+              ? 'root'
+              : Path
+            : never
+          : U extends readonly (infer Item)[]
+            ? FindReactNodeField<Item, Path, [...Depth, 0]>
+            : U extends object
+              ? {
+                  [K in keyof U & string]: K extends 'renderCustomBadge' | 'menu'
+                    ? never
+                    : FindReactNodeField<U[K], Path extends '' ? K : `${Path}.${K}`, [...Depth, 0]>;
+                }[keyof U & string]
+              : never;
+
+    type FindReactNodeField<
+      T,
+      Path extends string = '',
+      Depth extends readonly unknown[] = [],
+    > = Depth['length'] extends 5
+      ? never
+      : [T] extends [never]
+        ? never
+        : [ReactElement] extends [NonNullable<T>]
+          ? Path extends ''
+            ? 'root'
+            : Path
+          : FindReactNodeMember<T, Path, Depth>;
+
+    type AssertNever<T extends never> = T;
+    type AssertEqual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+    const assertDataOnly = <T extends never>(): AssertNever<T> | true => true;
+    const assertTrue = <T extends true>(value: T): T => value;
+
+    expect(assertDataOnly<FindReactNodeField<AppHeaderConfig>>()).toBe(true);
+    expect(assertDataOnly<FindReactNodeField<AppHeaderProps>>()).toBe(true);
+    expect(assertDataOnly<FindReactNodeField<ChromeAppHeaderConfig>>()).toBe(true);
+
+    // Self-check: verify the guard flags ReactNode, ReactElement, render-prop, and union-nested fields.
+    expect(assertTrue<AssertEqual<FindReactNodeField<{ extra?: ReactNode }>, 'extra'>>(true)).toBe(
+      true
+    );
+    expect(
+      assertTrue<AssertEqual<FindReactNodeField<{ render?: () => ReactElement }>, 'render'>>(true)
+    ).toBe(true);
+    expect(
+      assertTrue<
+        AssertEqual<FindReactNodeField<{ title?: string | { extra?: ReactNode } }>, 'title.extra'>
+      >(true)
+    ).toBe(true);
   });
 });

@@ -1,27 +1,6 @@
 {
   "components": {
     "parameters": {
-      "CursorPaginationPage": {
-        "explode": true,
-        "in": "query",
-        "name": "page",
-        "schema": {
-          "properties": {
-            "after": {
-              "type": "string"
-            },
-            "before": {
-              "type": "string"
-            },
-            "size": {
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "type": "object"
-        },
-        "style": "deepObject"
-      },
       "CursorPaginationSort": {
         "in": "query",
         "name": "sort",
@@ -266,6 +245,49 @@
         },
         "type": "object"
       },
+      "CursorPaginationMeta": {
+        "properties": {
+          "links": {
+            "properties": {
+              "next": {
+                "nullable": true,
+                "type": "string"
+              },
+              "prev": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "prev",
+              "next"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "properties": {
+              "after_cursor": {
+                "nullable": true,
+                "type": "string"
+              },
+              "before_cursor": {
+                "nullable": true,
+                "type": "string"
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "has_more",
+              "after_cursor",
+              "before_cursor"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "EmailCCObject": {
         "allOf": [
           {
@@ -317,6 +339,24 @@
             ]
           },
           "user_name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OffsetPaginationObject": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next_page": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous_page": {
+            "format": "uri",
             "nullable": true,
             "type": "string"
           }
@@ -494,14 +534,25 @@
         "type": "object"
       },
       "TicketCommentsResponse": {
-        "properties": {
-          "comments": {
-            "items": {
-              "$ref": "#/components/schemas/TicketCommentObject"
+        "allOf": [
+          {
+            "properties": {
+              "comments": {
+                "items": {
+                  "$ref": "#/components/schemas/TicketCommentObject"
+                },
+                "type": "array"
+              }
             },
-            "type": "array"
+            "type": "object"
+          },
+          {
+            "$ref": "#/components/schemas/OffsetPaginationObject"
+          },
+          {
+            "$ref": "#/components/schemas/CursorPaginationMeta"
           }
-        },
+        ],
         "type": "object"
       },
       "TicketFieldValueInput": {
@@ -2014,7 +2065,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/CursorPaginationPage"
+            "$ref": "#/components/parameters/DualPaginationPage"
           }
         ],
         "responses": {

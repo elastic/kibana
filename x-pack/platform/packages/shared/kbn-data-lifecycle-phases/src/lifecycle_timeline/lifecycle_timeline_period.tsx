@@ -7,12 +7,16 @@
 
 import React, { useRef, useState } from 'react';
 import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
   EuiPopover,
   EuiScreenReaderOnly,
   EuiText,
   EuiToolTip,
   type EuiToolTipRef,
   useEuiTheme,
+  useGeneratedHtmlId,
   useIsDarkMode,
 } from '@elastic/eui';
 import { getAgeRangeLabel } from './strings';
@@ -31,6 +35,7 @@ export const LifecycleTimelinePeriodBar = ({
   const { euiTheme } = useEuiTheme();
   const isDarkMode = useIsDarkMode();
   const [isOpen, setIsOpen] = useState(false);
+  const ageRangeId = useGeneratedHtmlId({ prefix: 'lifecycleTimelineAgeRange' });
   const tooltipRef = useRef<EuiToolTipRef>(null);
 
   const { period, startLabel, endLabel } = item;
@@ -42,6 +47,9 @@ export const LifecycleTimelinePeriodBar = ({
     popoverContent,
     popoverProps,
     onClick,
+    ariaLabel,
+    isEndMarker = false,
+    warning,
     isHighlighted,
     testSubjects,
   } = period;
@@ -64,9 +72,16 @@ export const LifecycleTimelinePeriodBar = ({
     backgroundColor: color,
     isHighlighted: Boolean(isHighlighted) || isPopoverOpen,
     isClickable,
+    isEndMarker,
   });
 
-  const content = (
+  const ageRange = (
+    <EuiScreenReaderOnly>
+      <span id={ageRangeId}>{getAgeRangeLabel(startLabel, endLabel)}</span>
+    </EuiScreenReaderOnly>
+  );
+
+  const text = (
     <>
       <EuiText size="xs" color="inherit" css={styles.name} data-test-subj={nameTestSubj}>
         {label}
@@ -75,21 +90,54 @@ export const LifecycleTimelinePeriodBar = ({
         size="xs"
         color="inherit"
         css={styles.size}
+        title={size}
         data-test-subj={size ? sizeTestSubj : undefined}
       >
         {size}
       </EuiText>
-      <EuiScreenReaderOnly>
-        <span>{getAgeRangeLabel(startLabel, endLabel)}</span>
-      </EuiScreenReaderOnly>
+      {ageRange}
     </>
   );
+
+  let content = text;
+  if (isEndMarker) {
+    content = (
+      <>
+        <EuiIcon
+          size="m"
+          type="trash"
+          aria-hidden={true}
+          title={label}
+          data-test-subj={testSubjects?.icon ?? `${testSubj}-icon`}
+        />
+        {ageRange}
+      </>
+    );
+  } else if (warning !== undefined) {
+    content = (
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} css={styles.withIcon}>
+        <EuiIcon
+          type="warning"
+          size="m"
+          color="text"
+          aria-label={warning}
+          data-test-subj={testSubjects?.warningIcon ?? `${testSubj}-warningIcon`}
+        />
+        <EuiFlexItem css={styles.text}>{text}</EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  // The icon of an end marker has no text, so its label names the bar.
+  const accessibleName = ariaLabel ?? (isEndMarker ? label : undefined);
 
   const bar = isClickable ? (
     <button
       type="button"
       css={styles.bar}
       data-test-subj={testSubj}
+      aria-label={accessibleName}
+      aria-describedby={accessibleName ? ageRangeId : undefined}
       onClick={() => {
         if (hasPopover) {
           if (!isOpen) tooltipRef.current?.hideToolTip();
@@ -103,7 +151,14 @@ export const LifecycleTimelinePeriodBar = ({
       {content}
     </button>
   ) : (
-    <div css={styles.bar} tabIndex={hasTooltip ? 0 : undefined} data-test-subj={testSubj}>
+    <div
+      css={styles.bar}
+      tabIndex={hasTooltip ? 0 : undefined}
+      role={accessibleName ? 'group' : undefined}
+      aria-label={accessibleName}
+      aria-describedby={accessibleName ? ageRangeId : undefined}
+      data-test-subj={testSubj}
+    >
       {content}
     </div>
   );

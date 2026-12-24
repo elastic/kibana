@@ -277,7 +277,7 @@ const PIPELINE_CLOUDS: Readonly<Record<string, string>> = {
 };
 
 /** `with FIPS`, `on Elastic Cloud (ECH)`: what sets a pipeline judged on its own apart, if known. */
-const pipelinePlace = (pipeline: string): string | undefined => {
+export const pipelinePlace = (pipeline: string): string | undefined => {
   const variant = PIPELINE_ES_VERSIONS[pipeline] ?? PIPELINE_ENVIRONMENTS[pipeline];
   return variant ? `with ${variant}` : PIPELINE_CLOUDS[pipeline];
 };
@@ -297,17 +297,41 @@ export const formatScope = ({ branch, pipeline }: JudgedScope): string => {
 /** The thresholds a branch has to clear on its own for the test to count as flaky there. */
 export type BranchThresholds = Pick<
   FlakyTestReport['thresholds'],
-  'minBuilds' | 'minFailedBuilds' | 'minFailRate'
+  'minBuilds' | 'minFailedBuilds' | 'minFailRate' | 'recentBuilds' | 'minRecentFailedBuilds'
 >;
 
-/** Whether the test qualified as flaky on this branch: enough builds and failures, high enough rate. */
-export const isFlakyBranch = (
-  stats: Pick<FlakyTestBranchStats, 'builds' | 'failedBuilds' | 'buildFailRate'>,
+type JudgedBranchStats = Pick<
+  FlakyTestBranchStats,
+  'builds' | 'failedBuilds' | 'buildFailRate' | 'recentFailedBuilds'
+>;
+
+/** Enough builds and failures over the window, high enough rate. */
+const clearsWindowThresholds = (
+  stats: JudgedBranchStats,
   { minBuilds, minFailedBuilds, minFailRate }: BranchThresholds
 ): boolean =>
   stats.builds >= minBuilds &&
   stats.failedBuilds >= minFailedBuilds &&
   stats.buildFailRate >= minFailRate;
+
+/** Whether the test qualified on this branch on its newest builds only, not over the window. */
+export const isFlakyOnRecentBuildsOnly = (
+  stats: JudgedBranchStats,
+  thresholds: BranchThresholds
+): boolean => {
+  const { minBuilds, recentBuilds = 0, minRecentFailedBuilds = 0 } = thresholds;
+  return (
+    recentBuilds > 0 &&
+    minRecentFailedBuilds > 0 &&
+    stats.builds >= minBuilds &&
+    (stats.recentFailedBuilds ?? 0) >= minRecentFailedBuilds &&
+    !clearsWindowThresholds(stats, thresholds)
+  );
+};
+
+/** Whether the test qualified as flaky on this branch, over the window or on its newest builds. */
+export const isFlakyBranch = (stats: JudgedBranchStats, thresholds: BranchThresholds): boolean =>
+  clearsWindowThresholds(stats, thresholds) || isFlakyOnRecentBuildsOnly(stats, thresholds);
 
 /** Days of the window a test failed and ran on, as days before the window's end. */
 export interface TestDays {
