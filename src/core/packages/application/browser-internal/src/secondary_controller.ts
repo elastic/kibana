@@ -358,6 +358,12 @@ export function createSecondaryController({
     contract: {
       open,
       close,
+      getCurrentAppId: () => session$.value?.appId ?? null,
+      currentAppId$: session$.pipe(
+        map((session) => session?.appId ?? null),
+        distinctUntilChanged(),
+        takeUntil(stop$)
+      ),
       isOpen: () => session$.value !== null,
       isOpen$: session$.pipe(
         map((session) => session !== null),

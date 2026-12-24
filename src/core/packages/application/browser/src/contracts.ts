@@ -179,6 +179,8 @@ export type SecondaryViewMode = 'sideBySide' | 'full';
 export interface SecondaryApplicationStart {
   open(appId: string, options?: { path?: string; mode?: SecondaryViewMode }): void;
   close(): void;
+  getCurrentAppId(): string | null;
+  currentAppId$: Observable<string | null>;
   isOpen(): boolean;
   isOpen$: Observable<boolean>;
   promote(): Promise<void>;

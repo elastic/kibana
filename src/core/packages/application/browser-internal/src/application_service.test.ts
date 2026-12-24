@@ -589,6 +589,33 @@ describe('#start()', () => {
     );
   });
 
+  it('reports secondary app changes even when the panel stays open', async () => {
+    const { register } = service.setup(setupDeps);
+    for (const id of ['app1', 'app2']) {
+      register(Symbol(id), createApp({ id, secondary: { mount: jest.fn() } }));
+    }
+    const { secondary } = await service.start(startDeps);
+    if (!secondary) {
+      throw new Error('Expected a secondary panel controller');
+    }
+
+    const appIds: Array<string | null> = [];
+    const subscription = secondary.currentAppId$.subscribe((id) => appIds.push(id));
+    expect(secondary.getCurrentAppId()).toBeNull();
+
+    secondary.open('app1');
+    expect(secondary.getCurrentAppId()).toBe('app1');
+    secondary.open('app1', { path: '/another-route' });
+    secondary.open('app2');
+    expect(secondary.getCurrentAppId()).toBe('app2');
+    secondary.close();
+    expect(secondary.getCurrentAppId()).toBeNull();
+    expect(appIds).toEqual([null, 'app1', 'app2', null]);
+
+    service.stop();
+    expect(subscription.closed).toBe(true);
+  });
+
   it('passes appIds to capabilities', async () => {
     const { register } = service.setup(setupDeps);
 
@@ -1446,6 +1473,7 @@ describe('two-panel secondary app (POC)', () => {
     );
     service = restored.appService;
     expect(restored.started.secondary!.isOpen()).toBe(true);
+    expect(restored.started.secondary?.getCurrentAppId()).toBe('agent_builder');
     const restoredWrapper = mount(restored.started.getSecondaryComponent!()!);
     await Promise.resolve();
     expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
@@ -1455,6 +1483,7 @@ describe('two-panel secondary app (POC)', () => {
     // 5. Left nav Agents link (/app/agent_builder<defaultPath>) promotes ARC to full width
     await restored.started.navigateToApp('agent_builder', { path: '/agents' });
     expect(restored.started.secondary!.isOpen()).toBe(false);
+    expect(restored.started.secondary?.getCurrentAppId()).toBeNull();
     expect(restored.started.secondary!.canDock()).toBe(true);
     expect(restored.started.history.location.pathname).toBe(
       '/app/agent_builder/agents/a1/conversations/c1'
@@ -1463,6 +1492,7 @@ describe('two-panel secondary app (POC)', () => {
     // 5b. dock() returns primary to the last non-secondary app and re-opens ARC at the same route
     secondaryMount.mockClear();
     await restored.started.secondary!.dock();
+    expect(restored.started.secondary?.getCurrentAppId()).toBe('agent_builder');
     expect(restored.started.history.location.pathname).toBe('/app/discover');
     expect(restored.started.secondary!.canDock()).toBe(false);
     expect(restored.started.secondary!.isOpen()).toBe(true);
