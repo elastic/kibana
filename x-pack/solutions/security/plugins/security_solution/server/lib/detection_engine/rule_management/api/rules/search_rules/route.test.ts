@@ -27,6 +27,7 @@ import type {
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
 import { getGapFilteredRuleIds } from '../../../logic/search/get_gap_filtered_rule_ids';
+import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 
 const mockGetGapFilteredRuleIds = getGapFilteredRuleIds as jest.MockedFunction<
   typeof getGapFilteredRuleIds
@@ -55,12 +56,33 @@ describe('search rules route', () => {
       searchAfter: [1234567890, 'abc'],
     });
 
-    searchRulesRoute(server.router, logger);
+    searchRulesRoute(server.router, logger, {} as RuleAiSearchService);
   });
 
   afterEach(() => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
+  });
+
+  describe('AI search mode', () => {
+    it('returns 400 for search.mode "ai" when the rulesAiSearchEnabled flag is off', async () => {
+      const flagOffServer = serverMock.create();
+      searchRulesRoute(flagOffServer.router, logger);
+      const request = requestMock.create({
+        method: 'post',
+        path: RULE_MANAGEMENT_RULES_URL_SEARCH,
+        body: { per_page: 20, page: 1, search: { term: 'credential access', mode: 'ai' } },
+      });
+
+      const response = await flagOffServer.inject(
+        request,
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(400);
+      expect(response.body.message).toEqual(['unsupported search.mode "ai"']);
+      expect(clients.rulesClient.find).not.toHaveBeenCalled();
+    });
   });
 
   describe('search_after pagination', () => {

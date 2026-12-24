@@ -23,6 +23,7 @@ import type {
   RuleAiSearchUnavailableReason,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
+import type { RuleAlertType } from '../../../../rule_schema';
 import { RuleAiSearchError } from './errors';
 import {
   RULE_SEARCH_EMBEDDING_MODEL,
@@ -37,6 +38,8 @@ import {
   scheduleRuleSearchSyncTask,
 } from './rule_search_sync_task';
 import { RuleSearchWaker } from './rule_search_wake';
+import { searchRulesWithAi } from './search_rules_with_ai';
+import type { SearchRulesWithAiParams } from './search_rules_with_ai';
 
 // "Use AI features: off" writes a different value on each settings page.
 const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
@@ -98,6 +101,10 @@ interface RuleAiSearchStartDeps {
   licensing: LicensingPluginStart;
   taskManager: TaskManagerStartContract | undefined;
 }
+
+type RuleAiSearchParams = Omit<SearchRulesWithAiParams, 'esClient' | 'logger'> & {
+  request: KibanaRequest;
+};
 
 export class RuleAiSearchService {
   private startDeps?: RuleAiSearchStartDeps;
@@ -197,10 +204,6 @@ export class RuleAiSearchService {
     }
   }
 
-  public async isEnabledInSpace(spaceId: string): Promise<boolean> {
-    return (await this.getTask(spaceId)) !== undefined;
-  }
-
   public async getStatus({
     request,
     spaceId,
@@ -246,5 +249,17 @@ export class RuleAiSearchService {
   public async disable({ spaceId }: { spaceId: string }): Promise<void> {
     await this.taskManager.removeIfExists(ruleSearchSyncTaskId(spaceId));
     await deleteRuleSearchDocumentsNotIn(this.esClient, spaceId, []);
+  }
+
+  public async search({ request, ...params }: RuleAiSearchParams): Promise<RuleAlertType[]> {
+    await this.assertAvailable(request, { checkModels: false });
+    const task = await this.getTask(params.spaceId);
+    if (!(task?.state as RuleSearchSyncState | undefined)?.firstSyncComplete) {
+      throw new RuleAiSearchError(
+        'unavailable',
+        'AI search is off in this space or its first sync has not finished yet.'
+      );
+    }
+    return searchRulesWithAi({ ...params, esClient: this.esClient, logger: this.setupDeps.logger });
   }
 }

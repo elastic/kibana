@@ -16,7 +16,7 @@ import type {
   GranularRulesFilter,
   SearchRulesAggregations,
   SearchRulesSearchAfterItem,
-  GranularRulesSearch,
+  SearchRulesSearch,
 } from '../../../../../common/api/detection_engine/rule_management';
 import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../common/api/detection_engine/rule_management/urls';
 import type { PaginationOptions } from '../../logic';
@@ -26,7 +26,7 @@ import { DEFAULT_QUERY_OPTIONS } from './constants';
 export interface FindRulesQueryArgs {
   fields?: string[];
   filter?: GranularRulesFilter;
-  search?: GranularRulesSearch;
+  search?: SearchRulesSearch;
   sort_field?: FindRulesSortField;
   sort_order?: SortOrder;
   pagination?: Pick<PaginationOptions, 'page' | 'perPage'>;
