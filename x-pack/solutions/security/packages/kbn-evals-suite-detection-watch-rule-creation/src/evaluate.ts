@@ -8,6 +8,7 @@
 import { evaluate as base } from '@kbn/evals';
 import { RuleCreationClient } from './rule_creation_client';
 import { seedSecurityData } from './seed_security_data';
+import { acquireStackLock } from './stack_lock';
 import { pinDraftModel } from './workflow_fixture';
 
 // Extend the base evaluate fixture with our client.
@@ -19,6 +20,7 @@ import { pinDraftModel } from './workflow_fixture';
 export const evaluate = base.extend<
   {},
   {
+    stackLock: void;
     securityData: void;
     draftModel: { inferenceId: string };
     ruleCreationClient: RuleCreationClient;
@@ -26,8 +28,17 @@ export const evaluate = base.extend<
 >({
   // `auto` so a spec cannot silently skip seeding and score an empty stack. See
   // seed_security_data.ts for why a purpose-built fixture is used over a stock es_archive.
+  // Taken before seeding and the model pin, which another run on the stack would overwrite.
+  stackLock: [
+    async ({ esClient, log, connector }, use) => {
+      const release = await acquireStackLock({ esClient, log, owner: connector.id });
+      await use();
+      await release();
+    },
+    { scope: 'worker', auto: true },
+  ],
   securityData: [
-    async ({ log, esClient }, use) => {
+    async ({ log, esClient, stackLock }, use) => {
       const cleanup = await seedSecurityData({ esClient, log });
       await use();
       await cleanup();
@@ -35,7 +46,7 @@ export const evaluate = base.extend<
     { scope: 'worker', auto: true },
   ],
   draftModel: [
-    async ({ fetch, log, connector }, use) => {
+    async ({ fetch, log, connector, stackLock }, use) => {
       const { inferenceId, restore } = await pinDraftModel({ fetch, log, connector });
       await use({ inferenceId });
       await restore();

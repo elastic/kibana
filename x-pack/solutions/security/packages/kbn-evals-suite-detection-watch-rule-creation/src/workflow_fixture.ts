@@ -19,6 +19,7 @@ import {
   RULE_CREATION_WORKFLOW_ID,
   WORKFLOWS_API_VERSION,
   DRAFT_STEP_ID,
+  DRAFT_STEP_TYPE,
   DRAFT_READY_STEP_ID,
   INFERENCE_SETTINGS_PATH,
   PREVIEW_STEP_ID,
@@ -80,25 +81,29 @@ export const REQUIRED_STEP_IDS = [
 ] as const;
 
 /**
- * Parses the installed workflow's step names out of its yaml without a yaml dependency:
- * every `  - name: <id>` under the `steps:` key is a step declaration. Any non-indented
- * line moves the cursor to that top-level key, so `- name:` items under `outputs:` or
- * `triggers:` are never collected.
+ * Parses the installed workflow's top-level steps out of its yaml without a yaml dependency:
+ * every `  - name: <id>` under the `steps:` key is a step declaration, and the `    type:` line
+ * after it is its type. Any non-indented line moves the cursor to that top-level key, so
+ * `- name:` items under `outputs:` or `triggers:` are never collected.
  */
-const parseStepNames = (yaml: string): string[] => {
-  const names: string[] = [];
+export const parseSteps = (yaml: string): Map<string, string | undefined> => {
+  const steps = new Map<string, string | undefined>();
   let inSteps = false;
+  let current: string | undefined;
   for (const line of yaml.split('\n')) {
+    const name = /^ {2}- name: (.+)$/.exec(line);
+    const type = /^ {4}type: (.+)$/.exec(line);
     if (/^\S/.test(line)) {
       inSteps = /^steps:/.test(line);
-    } else {
-      const match = /^ {2}- name: (.+)$/.exec(line);
-      if (inSteps && match) {
-        names.push(match[1].trim());
-      }
+      current = undefined;
+    } else if (inSteps && name) {
+      current = name[1].trim();
+      steps.set(current, undefined);
+    } else if (inSteps && current && type && steps.get(current) === undefined) {
+      steps.set(current, type[1].trim());
     }
   }
-  return names;
+  return steps;
 };
 
 /**
@@ -143,14 +148,25 @@ export const assertWorkflowInstalled = async ({
   // The installed document must still expose the step ids the client and evaluators
   // address by name. A rename in the managed yaml previously surfaced downstream as an
   // opaque "step not found in waiting state" poll timeout, not a setup failure.
-  const stepNames = parseStepNames(workflow.yaml);
-  const missing = REQUIRED_STEP_IDS.filter((id) => !stepNames.includes(id));
+  const steps = parseSteps(workflow.yaml);
+  const stepNames = [...steps.keys()];
+  const missing = REQUIRED_STEP_IDS.filter((id) => !steps.has(id));
   if (missing.length > 0) {
     throw new Error(
       `Managed workflow "${RULE_CREATION_WORKFLOW_ID}" no longer declares step(s) ` +
         `${missing.join(', ')} (found: ${stepNames.join(', ')}). The eval client and evaluators ` +
         `address steps by id — update the step ids in src/constants.ts when ` +
         `the managed yaml renames them.`
+    );
+  }
+
+  // The client parses the draft step's own output, so an older workflow with the same step
+  // names would run, spend tokens and score as empty drafts.
+  const draftType = steps.get(DRAFT_STEP_ID);
+  if (draftType !== DRAFT_STEP_TYPE) {
+    throw new Error(
+      `Managed workflow "${RULE_CREATION_WORKFLOW_ID}" drafts with a ${draftType} step, not ` +
+        `${DRAFT_STEP_TYPE}. The stack runs another version of the workflow than this suite expects.`
     );
   }
 
@@ -226,5 +242,17 @@ export const pinDraftModel = async ({
     feature_id: ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
     endpoints: [{ id: inferenceId }],
   });
-  return { inferenceId, restore: () => writeFrontier(fetch, previous) };
+  const restore = async () => {
+    const current = (await readFeatures(fetch)).find(
+      ({ feature_id: id }) => id === ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID
+    );
+    if (current?.endpoints[0]?.id !== inferenceId) {
+      log.warning(
+        `${ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID} changed during the run, so it is left as is`
+      );
+      return;
+    }
+    await writeFrontier(fetch, previous);
+  };
+  return { inferenceId, restore };
 };

@@ -31,13 +31,43 @@ interface RuleMetadataResponse {
   name?: string;
   description?: string;
   tags?: unknown;
-  tactics?: string[];
-  techniques?: Array<{ id: string; subtechnique?: string[] }>;
+  tactics?: unknown;
+  techniques?: unknown;
   severity?: string;
   risk_score?: unknown;
   interval?: string;
   lookback?: string;
 }
+
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+/** Keeps the well-formed tactics and techniques of the model's answer, so a malformed one cannot fail the draft. */
+export const toMitreSelection = ({
+  tactics,
+  techniques,
+}: Pick<RuleMetadataResponse, 'tactics' | 'techniques'>): {
+  tactics: string[];
+  techniques: Array<{ id: string; subtechnique?: string[] }>;
+} => ({
+  tactics: Array.isArray(tactics) ? tactics.filter(isString) : [],
+  techniques: Array.isArray(techniques)
+    ? techniques.flatMap((technique: unknown) => {
+        if (typeof technique !== 'object' || technique === null) {
+          return [];
+        }
+        const { id, subtechnique } = technique as Record<string, unknown>;
+        if (!isString(id)) {
+          return [];
+        }
+        return [
+          {
+            id,
+            ...(Array.isArray(subtechnique) && { subtechnique: subtechnique.filter(isString) }),
+          },
+        ];
+      })
+    : [],
+});
 
 interface AddRuleMetadataNodeParams {
   model: InferenceChatModel;
@@ -120,16 +150,16 @@ export const addRuleMetadataNode = ({
       ? result.tags.filter((tag): tag is string => typeof tag === 'string' && tags.includes(tag))
       : [];
 
+    let threat: ReturnType<typeof formatMitreMapping> = [];
     if (Object.keys(buckets).length === 0) {
       warnings.push('Failed to add MITRE mappings: MITRE data is unavailable');
+    } else {
+      try {
+        threat = formatMitreMapping(toMitreSelection(result), buckets);
+      } catch (error) {
+        warnings.push(`Failed to add MITRE mappings: ${error.message}`);
+      }
     }
-    const threat =
-      Object.keys(buckets).length > 0
-        ? formatMitreMapping(
-            { tactics: result.tactics ?? [], techniques: result.techniques ?? [] },
-            buckets
-          )
-        : [];
 
     const severity =
       typeof result.severity === 'string' && isValidSeverity(result.severity)

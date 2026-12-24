@@ -18,7 +18,12 @@ jest.mock('../../../lib/detection_engine/ai_rule_creation/agent', () => ({
 
 const SOL = '.openai-gpt-6-sol-chat_completion';
 
-const setup = ({ canEditRules = true, esqlEnabled = true, aiRuleCreationEnabled = true } = {}) => {
+const setup = ({
+  canEditRules = true,
+  esqlEnabled = true,
+  aiRuleCreationEnabled = true,
+  esqlRulesDisabled = false,
+} = {}) => {
   let callbacks: InferenceCallbacks | undefined;
   const getChatModel = jest.fn(async (options: { callbacks?: InferenceCallbacks }) => {
     callbacks = options.callbacks;
@@ -47,7 +52,7 @@ const setup = ({ canEditRules = true, esqlEnabled = true, aiRuleCreationEnabled 
   const step = getDraftDetectionRuleStepDefinition({
     core: core as never,
     logger: {} as Logger,
-    experimentalFeatures: { aiRuleCreationEnabled } as ExperimentalFeatures,
+    experimentalFeatures: { aiRuleCreationEnabled, esqlRulesDisabled } as ExperimentalFeatures,
   });
   mockGetBuildAgent.mockResolvedValue({ invoke: mockInvoke });
   const run = () =>
@@ -104,24 +109,50 @@ describe('draft detection rule step', () => {
       rule: expect.objectContaining({ name: 'Fodhelper', query: 'FROM logs-*', severity: 'high' }),
       rejection_code: '',
       reason: '',
-      usage: {
-        connectorId: SOL,
-        inputTokens: 150,
-        outputTokens: 19,
-        cachedTokens: 60,
-        cacheWriteTokens: 30,
-        llmCalls: 2,
+      metadata: {
+        usage: {
+          connectorId: SOL,
+          inputTokens: 150,
+          outputTokens: 19,
+          cachedTokens: 60,
+          cacheWriteTokens: 30,
+          llmCalls: 2,
+        },
       },
     });
   });
 
-  it('returns the rejection code and an empty rule when the graph rejects', async () => {
+  // The workflow engine sums `metadata.usage` of every step into the execution's token usage.
+  it('reports the tokens of a rejected draft where the workflow engine reads them', async () => {
+    const { run, complete } = setup();
+    mockInvoke.mockImplementation(async () => {
+      const [handler] = complete() as Array<(event: object) => void>;
+      handler({ tokens: { prompt: 100, completion: 20, total: 120 } });
+      return {
+        rule: {},
+        errors: [],
+        rejectionReason: { code: 'NO_DATA', message: 'no index' },
+      };
+    });
+
+    const { output } = (await run()) as { output: { metadata: { usage: object } } };
+
+    expect(output.metadata.usage).toMatchObject({
+      connectorId: SOL,
+      inputTokens: 100,
+      outputTokens: 20,
+      llmCalls: 1,
+    });
+  });
+
+  // The graph's message repeats the request, and with it Hunt's evidence.
+  it('returns the rejection code and a fixed reason when the graph rejects', async () => {
     const { run } = setup();
     mockInvoke.mockResolvedValue({
       rule: {},
       errors: [],
       rejectionReason: { code: 'NO_DATA', message: 'no index' },
-      rejectionMessage: 'No relevant data found',
+      rejectionMessage: 'No relevant data found in your indices for "Detect fodhelper UAC bypass"',
     });
 
     const { output } = (await run()) as { output: Record<string, unknown> };
@@ -129,7 +160,7 @@ describe('draft detection rule step', () => {
     expect(output).toMatchObject({
       rule: { name: '', query: '' },
       rejection_code: 'NO_DATA',
-      reason: 'No relevant data found',
+      reason: 'No index holds the data this rule needs.',
     });
   });
 
@@ -137,6 +168,7 @@ describe('draft detection rule step', () => {
     ['AI rule creation is off', { aiRuleCreationEnabled: false }],
     ['ES|QL is off', { esqlEnabled: false }],
     ['the user cannot edit rules', { canEditRules: false }],
+    ['ES|QL rules are disabled', { esqlRulesDisabled: true }],
   ])('drafts nothing and calls no model when %s', async (_, options) => {
     const { run, getChatModel } = setup(options);
 

@@ -132,6 +132,23 @@ describe('addRuleMetadataNode', () => {
     expect(warnings).toEqual(['Failed to add MITRE mappings: MITRE data is unavailable']);
   });
 
+  it.each([
+    ['a technique object instead of a list', { techniques: { id: 'T1548' } }],
+    [
+      'a subtechnique string instead of a list',
+      { techniques: [{ id: 'T1548', subtechnique: 'T1548.002' }] },
+    ],
+    ['a tactic object instead of a list', { tactics: { id: 'TA0004' } }],
+  ])('keeps the draft when the MITRE answer has %s', async (_case, mitre) => {
+    mockChainInvoke.mockResolvedValue({ ...answer, ...mitre });
+
+    const result = (await node()(state())) as { rule: Record<string, unknown> };
+
+    expect(result).not.toHaveProperty('errors');
+    expect(result).not.toHaveProperty('rejectionReason');
+    expect(result.rule).toMatchObject({ name: answer.name, threat: expect.any(Array) });
+  });
+
   it('rejects an empty name or description', async () => {
     mockChainInvoke.mockResolvedValue({ ...answer, name: ' ' });
 

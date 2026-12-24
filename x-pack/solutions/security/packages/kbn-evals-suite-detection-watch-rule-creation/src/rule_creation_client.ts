@@ -18,6 +18,7 @@ import type { RuleCreationExample } from '../datasets/golden';
 import {
   DRAFT_READY_STEP_ID,
   DRAFT_STEP_ID,
+  DRAFT_STEP_TYPE,
   PREVIEW_STEP_ID,
   RULE_CREATION_WORKFLOW_ID,
   SCORING_INVESTIGATION_ID,
@@ -38,28 +39,45 @@ const shouldStopPolling = (status: ExecutionStatus) =>
   TerminalExecutionStatuses.includes(status) || status === ExecutionStatus.WAITING_FOR_INPUT;
 
 const stepOutputSchema = lazySchema(() =>
-  z
-    .object({
-      rule: draftRuleSchema,
-      reason: z.string(),
-    })
-    .partial()
+  z.object({
+    rule: draftRuleSchema,
+    reason: z.string(),
+    rejection_code: z.string(),
+  })
 );
+
+/** Rejections the step makes on purpose. INVALID_OUTPUT is a model mistake, not a decision. */
+const DELIBERATE_REJECTIONS = ['NO_DATA', 'INCOHERENT', 'NOT_SECURITY_RELEVANT'];
+
+export interface DraftOutcome {
+  rule: DraftRule | undefined;
+  skipped: boolean;
+  skipReason: string | undefined;
+  failure: string | undefined;
+}
 
 // Each step produces two entries in stepExecutions: an "enter" record (output: null)
 // and a "result" record (output: data). Find the result record for draft_creation.
-export const extractDraftFromSteps = (
-  steps: WorkflowStepExecutionDto[]
-): { rule: DraftRule | undefined; skipped: boolean; skipReason: string | undefined } => {
-  const draftSteps = steps.filter((s) => s.stepId === DRAFT_STEP_ID);
-  const resultRecord = draftSteps.find((s) => s.output != null);
-  const parsed = stepOutputSchema.safeParse(resultRecord?.output);
-  if (!parsed.success) return { rule: undefined, skipped: false, skipReason: undefined };
-  const { rule, reason } = parsed.data;
-  if (rule && rule.name === '' && rule.query === '') {
-    return { rule: undefined, skipped: true, skipReason: reason || undefined };
+export const extractDraftFromSteps = (steps: WorkflowStepExecutionDto[]): DraftOutcome => {
+  const output = steps.find((s) => s.stepId === DRAFT_STEP_ID && s.output != null)?.output;
+  if (output === undefined) {
+    return { rule: undefined, skipped: false, skipReason: undefined, failure: undefined };
   }
-  return { rule, skipped: false, skipReason: undefined };
+  const parsed = stepOutputSchema.safeParse(output);
+  if (!parsed.success) {
+    throw new Error(
+      `draft_creation output does not match the ${DRAFT_STEP_TYPE} step, so the stack runs ` +
+        `another version of the rule creation workflow: ${parsed.error.message}`
+    );
+  }
+  const { rule, reason, rejection_code: code } = parsed.data;
+  if (rule.name || rule.query) {
+    return { rule, skipped: false, skipReason: undefined, failure: undefined };
+  }
+  if (DELIBERATE_REJECTIONS.includes(code)) {
+    return { rule: undefined, skipped: true, skipReason: reason || undefined, failure: undefined };
+  }
+  return { rule: undefined, skipped: false, skipReason: undefined, failure: reason || code };
 };
 
 export interface RuleCreationResult {
@@ -73,10 +91,12 @@ export interface RuleCreationResult {
   /** Inference endpoint `draft_creation` ran on. */
   connectorId?: string;
   usage?: DraftUsage;
-  /** True when the step drafted no rule and said why (distinct from a failed draft). */
+  /** True when the step rejected the gap on purpose, such as NO_DATA (distinct from a failed draft). */
   skipped: boolean;
-  /** Why the step drafted no rule, when it skipped. */
+  /** Why the step rejected the gap, when it skipped. */
   skipReason: string | undefined;
+  /** Why the step drafted no rule when that was not a decision, such as invalid model output. */
+  failure?: string;
   pendingApproval: boolean;
   traceId: string | undefined;
   workflowExecutionId: string;
@@ -176,13 +196,12 @@ export class RuleCreationClient {
     }
 
     const steps = execution.stepExecutions ?? [];
-    const { rule, skipped, skipReason } = extractDraftFromSteps(steps);
+    const { rule, skipped, skipReason, failure } = extractDraftFromSteps(steps);
+    const draft = stepOutput(steps, DRAFT_STEP_ID);
     const { connectorId, usage } = extractUsage(steps);
-    this.assertModel({
-      workflowExecutionId,
-      connectorId,
-      ran: rule !== undefined || skipped || connectorId !== undefined,
-    });
+    if (draft) {
+      this.assertModel({ workflowExecutionId, connectorId, reason: failure ?? skipReason });
+    }
 
     if (skipped) {
       this.log.info(
@@ -192,15 +211,17 @@ export class RuleCreationClient {
       );
     } else if (!rule) {
       this.log.warning(
-        `Workflow ${workflowExecutionId} reached ${execution.status} but draft_creation produced no rule and did not decline — evaluators will score 0`
+        `Workflow ${workflowExecutionId} reached ${execution.status} but draft_creation produced no rule (${
+          failure ?? 'the step did not finish'
+        })`
       );
     }
 
-    const draft = stepOutput(steps, DRAFT_STEP_ID);
     const result: RuleCreationResult = {
       rule,
       skipped,
       skipReason,
+      failure,
       draftReady: stepOutput(steps, DRAFT_READY_STEP_ID)?.ok === true,
       rejectionCode: asString(draft?.rejection_code),
       noMatchingIndices: stepOutput(steps, PREVIEW_STEP_ID)?.no_matching_indices === true,
@@ -217,17 +238,22 @@ export class RuleCreationClient {
   private assertModel({
     workflowExecutionId,
     connectorId,
-    ran,
+    reason,
   }: {
     workflowExecutionId: string;
     connectorId: string | undefined;
-    ran: boolean;
+    reason: string | undefined;
   }): void {
-    if (ran && connectorId !== this.expectedConnectorId) {
+    if (!connectorId) {
+      throw new Error(
+        `Workflow ${workflowExecutionId}: draft_creation called no model (${
+          reason ?? 'no reason given'
+        }), so there is nothing to score`
+      );
+    }
+    if (connectorId !== this.expectedConnectorId) {
       throw new ModelMismatchError(
-        `Workflow ${workflowExecutionId}: draft_creation ran on ${
-          connectorId ?? 'an unknown connector'
-        }, not on ${this.expectedConnectorId}`
+        `Workflow ${workflowExecutionId}: draft_creation ran on ${connectorId}, not on ${this.expectedConnectorId}`
       );
     }
   }

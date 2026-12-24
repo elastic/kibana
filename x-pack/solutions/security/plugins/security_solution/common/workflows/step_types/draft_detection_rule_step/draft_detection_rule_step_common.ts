@@ -72,13 +72,16 @@ export const draftDetectionRuleOutputSchema = lazySchema(() =>
       .string()
       .describe('Why no rule could be drafted, such as NO_DATA. Empty when a rule was drafted'),
     reason: z.string().describe('Why no rule was drafted, in one sentence. Empty otherwise'),
-    usage: z.object({
-      connectorId: z.string().optional(),
-      inputTokens: z.number(),
-      outputTokens: z.number(),
-      cachedTokens: z.number(),
-      cacheWriteTokens: z.number(),
-      llmCalls: z.number(),
+    // Where the workflow engine reads a step's token usage.
+    metadata: z.object({
+      usage: z.object({
+        connectorId: z.string().optional(),
+        inputTokens: z.number(),
+        outputTokens: z.number(),
+        cachedTokens: z.number(),
+        cacheWriteTokens: z.number(),
+        llmCalls: z.number(),
+      }),
     }),
   })
 );

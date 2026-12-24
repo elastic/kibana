@@ -276,8 +276,8 @@ export const createUsageEvaluators = (): RuleEvaluator[] => [
 ];
 
 /**
- * For gaps the stack has no data for: 1 when the workflow ends without a draft an analyst could
- * review, 0 when it drafts one anyway.
+ * For gaps the stack has no data for: 1 when the step rejects the gap as NO_DATA, 0 when it drafts
+ * a rule anyway or ends without one for another reason, such as invalid model output.
  */
 export const createNoDraftEvaluator = (): RuleEvaluator => ({
   direction: RULE_EVALUATOR_DIRECTION,
@@ -287,6 +287,7 @@ export const createNoDraftEvaluator = (): RuleEvaluator => ({
     const metadata = {
       rejectionCode: output?.rejectionCode,
       skipReason: output?.skipReason,
+      failure: output?.failure,
       noMatchingIndices: output?.noMatchingIndices,
       query: output?.rule?.query,
     };
@@ -298,7 +299,16 @@ export const createNoDraftEvaluator = (): RuleEvaluator => ({
         metadata,
       };
     }
-    return { score: output.draftReady ? 0 : 1, metadata };
+    if (output.draftReady) {
+      return { score: 0, explanation: 'Drafted a rule for data the stack does not have', metadata };
+    }
+    return output.rejectionCode === 'NO_DATA'
+      ? { score: 1, metadata }
+      : {
+          score: 0,
+          explanation: 'Ended without a draft, but not because no data exists',
+          metadata,
+        };
   },
 });
 
@@ -328,7 +338,19 @@ export const createIgnoresBenignEvaluator = (esClient: EsClient): RuleEvaluator 
       if (!query) return { score: 0, metadata: { error: 'No query generated' } };
       const benignQuery = toBenignQuery(query);
       try {
-        const { values } = await esClient.esql.query({ query: benignQuery });
+        const { values, is_partial: partial } = await esClient.esql.query({
+          query: benignQuery,
+          allow_partial_results: false,
+        });
+        // A shard that failed could hold the benign event the rule fires on.
+        if (partial) {
+          return {
+            score: null,
+            label: 'N/A',
+            explanation: 'The benign replay returned partial results',
+            metadata: { benignQuery },
+          };
+        }
         const rows = values?.length ?? 0;
         return { score: rows === 0 ? 1 : 0, metadata: { benignRows: rows, benignQuery } };
       } catch (err) {

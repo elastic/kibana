@@ -22,13 +22,15 @@ describe('extractUsage', () => {
     expect(
       extractUsage(
         draftWith({
-          usage: {
-            connectorId: SOL,
-            inputTokens: 10,
-            outputTokens: 2,
-            cachedTokens: 4,
-            cacheWriteTokens: 5,
-            llmCalls: 3,
+          metadata: {
+            usage: {
+              connectorId: SOL,
+              inputTokens: 10,
+              outputTokens: 2,
+              cachedTokens: 4,
+              cacheWriteTokens: 5,
+              llmCalls: 3,
+            },
           },
         })
       )
@@ -50,7 +52,7 @@ describe('extractUsage', () => {
 
   it('drops counts that are not whole non-negative numbers', () => {
     expect(
-      extractUsage(draftWith({ usage: { inputTokens: -1, outputTokens: '5' } })).usage
+      extractUsage(draftWith({ metadata: { usage: { inputTokens: -1, outputTokens: '5' } } })).usage
     ).toEqual({
       inputTokens: undefined,
       outputTokens: undefined,

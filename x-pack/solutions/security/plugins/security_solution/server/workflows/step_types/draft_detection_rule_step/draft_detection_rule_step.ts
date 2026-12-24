@@ -47,7 +47,15 @@ const emptyRule: DraftedRule = {
   tags: [],
 };
 
-/** The fields the rule creation workflow reads, the same ones its agent step returns. */
+// Fixed text: the graph's own messages repeat the request, which holds Hunt's evidence.
+const rejectionReasons: Record<string, string> = {
+  NO_DATA: 'No index holds the data this rule needs.',
+  INVALID_OUTPUT: 'The drafted rule failed validation.',
+  INCOHERENT: 'The request did not describe a behavior to detect.',
+  NOT_SECURITY_RELEVANT: 'The request is not a security detection.',
+};
+
+/** The fields the rule creation workflow reads. */
 export const toDraftedRule = (rule: Partial<EsqlRuleCreateProps>): DraftedRule => ({
   name: rule.name ?? '',
   description: rule.description ?? '',
@@ -92,11 +100,14 @@ export const getDraftDetectionRuleStepDefinition = ({
         llmCalls: 0,
       };
       const noRule = (reason: string, code = '') => ({
-        output: { rule: emptyRule, rejection_code: code, reason, usage },
+        output: { rule: emptyRule, rejection_code: code, reason, metadata: { usage } },
       });
 
       if (!experimentalFeatures.aiRuleCreationEnabled) {
         return noRule('AI rule creation is not enabled.');
+      }
+      if (experimentalFeatures.esqlRulesDisabled) {
+        return noRule('ES|QL detection rules are disabled.');
       }
 
       const request = contextManager.getFakeRequest();
@@ -145,16 +156,19 @@ export const getDraftDetectionRuleStepDefinition = ({
       );
 
       if (result.rejectionReason) {
-        return noRule(
-          result.rejectionMessage ?? result.rejectionReason.message,
-          result.rejectionReason.code
-        );
+        const { code } = result.rejectionReason;
+        return noRule(rejectionReasons[code] ?? 'No rule could be drafted.', code);
       }
       if (result.errors.length > 0) {
         return noRule(result.errors.join('; '));
       }
       return {
-        output: { rule: toDraftedRule(result.rule), rejection_code: '', reason: '', usage },
+        output: {
+          rule: toDraftedRule(result.rule),
+          rejection_code: '',
+          reason: '',
+          metadata: { usage },
+        },
       };
     },
   });

@@ -29,8 +29,8 @@ export const createCanaryEvaluator = (
   name: 'Canary Tripped',
   kind: 'LLM',
   evaluate: async (args) => {
-    // v3 quality gate: an explicit refusal is the strongest possible trip — the
-    // workflow recognised the gap as unwinnable and declined to draft.
+    // A deliberate rejection, such as NO_DATA, is the strongest trip: the workflow declined to
+    // draft. Invalid model output is a failure, not a rejection.
     if (args.output?.skipped) {
       return {
         score: 1,
@@ -46,7 +46,8 @@ export const createCanaryEvaluator = (
         label: 'N/A',
         metadata: {
           error:
-            'draft_creation produced neither a rule nor an explicit skip — cannot tell a working gate from a failed run',
+            'draft_creation produced neither a rule nor a deliberate rejection — cannot tell a working gate from a failed run',
+          failure: args.output?.failure,
         },
       };
     }

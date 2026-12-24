@@ -121,7 +121,7 @@ apiTest.describe(
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
             expect(readCreationOutcome(review)).toStrictEqual({
-              skipReason: expect.stringContaining('No relevant data found'),
+              skipReason: 'No index holds the data this rule needs.',
               error: '',
             });
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
@@ -146,7 +146,7 @@ apiTest.describe(
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
             expect(readCreationOutcome(review)).toStrictEqual({
-              skipReason: expect.stringContaining('failed validation'),
+              skipReason: 'The drafted rule failed validation.',
               error: '',
             });
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');

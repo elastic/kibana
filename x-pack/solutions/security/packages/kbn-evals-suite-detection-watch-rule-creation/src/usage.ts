@@ -39,7 +39,7 @@ export const stepOutput = (
 export const extractUsage = (
   steps: WorkflowStepExecutionDto[]
 ): { connectorId?: string; usage?: DraftUsage } => {
-  const usage = asRecord(stepOutput(steps, DRAFT_STEP_ID)?.usage);
+  const usage = asRecord(asRecord(stepOutput(steps, DRAFT_STEP_ID)?.metadata)?.usage);
   if (!usage) {
     return {};
   }

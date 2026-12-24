@@ -305,10 +305,22 @@ describe('No Draft', () => {
       output: { ...noRule.output, ...output } as RuleCreationResult,
     });
 
-  it('scores 1 when the workflow ended without a reviewable draft', async () => {
+  it('scores 1 when the step rejected the gap as NO_DATA', async () => {
     expect(
       (await run({ connectorId: 'm', draftReady: false, rejectionCode: 'NO_DATA' })).score
     ).toBe(1);
+  });
+
+  it('scores 0 when the draft failed for another reason', async () => {
+    expect(
+      (
+        await run({
+          connectorId: 'm',
+          draftReady: false,
+          failure: 'The drafted rule failed validation.',
+        })
+      ).score
+    ).toBe(0);
   });
 
   it('scores 0 when it drafted a rule anyway', async () => {
@@ -328,15 +340,19 @@ describe('Ignores Benign Events', () => {
     expect(toBenignQuery('FROM logs-*')).toBe('FROM logs-* | WHERE tags == "eval:benign"');
   });
 
-  const run = (values: unknown[][] | Error) =>
+  const run = (values: unknown[][] | Error, partial = false) =>
     createIgnoresBenignEvaluator({
       esql: {
         query: jest.fn(async () => {
           if (values instanceof Error) throw values;
-          return { values };
+          return { values, is_partial: partial };
         }),
       },
     } as unknown as EsClient).evaluate(makeArgs(makeRule()));
+
+  it('is N/A when the replay returned partial results', async () => {
+    expect((await run([], true)).score).toBeNull();
+  });
 
   it('scores 1 when the rule stays silent on benign events', async () => {
     expect((await run([])).score).toBe(1);

@@ -26,6 +26,8 @@ export const WORKFLOWS_API_VERSION = '2023-10-31';
 
 /** Step ids from the managed workflow yaml (@kbn/workflows managed/definitions/alertzero/rule_coverage/coverage_rule_creation.yaml). */
 export const DRAFT_STEP_ID = 'draft_creation';
+/** The step type whose output the client parses. */
+export const DRAFT_STEP_TYPE = 'security.draftDetectionRule';
 export const PROPOSE_STEP_ID = 'propose_creation';
 
 export const SCORING_INVESTIGATION_ID = '00000000-0000-4000-8000-000000000000';

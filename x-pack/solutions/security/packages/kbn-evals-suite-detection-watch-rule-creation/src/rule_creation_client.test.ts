@@ -36,52 +36,59 @@ const emptyRule = {
   tags: [],
 };
 
+const none = { rule: undefined, skipped: false, skipReason: undefined, failure: undefined };
+
 describe('extractDraftFromSteps', () => {
   it('returns the drafted rule', () => {
     const rule = { ...emptyRule, name: 'Sudo brute force', query: 'FROM logs-* | LIMIT 1' };
 
-    expect(extractDraftFromSteps(draftSteps({ rule, reason: '' }))).toEqual({
+    expect(extractDraftFromSteps(draftSteps({ rule, reason: '', rejection_code: '' }))).toEqual({
+      ...none,
       rule,
-      skipped: false,
-      skipReason: undefined,
     });
   });
 
-  it('treats an empty name and query as a quality-gate refusal', () => {
+  it('treats a deliberate rejection as a skip', () => {
     expect(
       extractDraftFromSteps(
-        draftSteps({
-          rule: emptyRule,
-          reason: 'The data source does not exist.',
-        })
+        draftSteps({ rule: emptyRule, reason: 'No index holds it.', rejection_code: 'NO_DATA' })
       )
-    ).toEqual({ rule: undefined, skipped: true, skipReason: 'The data source does not exist.' });
+    ).toEqual({ ...none, skipped: true, skipReason: 'No index holds it.' });
   });
 
-  it('reports a refusal without a reason as skipped with no reason', () => {
-    expect(extractDraftFromSteps(draftSteps({ rule: emptyRule, reason: '' }))).toEqual({
-      rule: undefined,
-      skipped: true,
-      skipReason: undefined,
-    });
+  it.each([
+    ['invalid model output', 'INVALID_OUTPUT', 'The drafted rule failed validation.'],
+    ['an error', '', 'Failed to generate ES|QL query: boom'],
+  ])('treats %s as a failure, not a skip', (_case, code, reason) => {
+    expect(
+      extractDraftFromSteps(draftSteps({ rule: emptyRule, reason, rejection_code: code }))
+    ).toEqual({ ...none, failure: reason });
   });
 
   it('keeps a partial draft that has a query, so evaluators can score it', () => {
     const rule = { ...emptyRule, query: 'FROM logs-* | LIMIT 1' };
 
-    expect(extractDraftFromSteps(draftSteps({ rule }))).toEqual({
+    expect(extractDraftFromSteps(draftSteps({ rule, reason: '', rejection_code: '' }))).toEqual({
+      ...none,
       rule,
-      skipped: false,
-      skipReason: undefined,
     });
   });
 
-  it('returns neither a rule nor a skip when draft_creation produced no output', () => {
+  it('returns nothing when draft_creation produced no output', () => {
     expect(
       extractDraftFromSteps([
         { stepId: DRAFT_STEP_ID, output: null },
       ] as unknown as WorkflowStepExecutionDto[])
-    ).toEqual({ rule: undefined, skipped: false, skipReason: undefined });
+    ).toEqual(none);
+  });
+
+  // An older workflow kept the step name, but nested the rule under structured_output.
+  it('fails on output from another version of the workflow', () => {
+    expect(() =>
+      extractDraftFromSteps(
+        draftSteps({ structured_output: { rule: emptyRule }, metadata: { usage: {} } })
+      )
+    ).toThrow('does not match the security.draftDetectionRule step');
   });
 });
 
@@ -103,20 +110,23 @@ describe('RuleCreationClient.run', () => {
   const SOL = '.openai-gpt-6-sol-chat_completion';
   const log = new ToolingLog();
 
-  const clientFor = (connectorId: string) => {
+  const clientFor = (connectorId: string | undefined) => {
     const steps = [
       {
         stepId: DRAFT_STEP_ID,
         output: {
           rule: { ...emptyRule, name: 'Fodhelper', query: 'FROM logs-* | LIMIT 1' },
+          reason: '',
           rejection_code: '',
-          usage: {
-            connectorId,
-            inputTokens: 100,
-            outputTokens: 10,
-            cachedTokens: 40,
-            cacheWriteTokens: 20,
-            llmCalls: 4,
+          metadata: {
+            usage: {
+              ...(connectorId && { connectorId }),
+              inputTokens: 100,
+              outputTokens: 10,
+              cachedTokens: 40,
+              cacheWriteTokens: 20,
+              llmCalls: 4,
+            },
           },
         },
       },
@@ -152,5 +162,11 @@ describe('RuleCreationClient.run', () => {
         pollIntervalMs: 1,
       })
     ).rejects.toThrow(ModelMismatchError);
+  });
+
+  it('fails when the draft called no model', async () => {
+    await expect(clientFor(undefined).run({ input: gap, pollIntervalMs: 1 })).rejects.toThrow(
+      'draft_creation called no model'
+    );
   });
 });
