@@ -12,6 +12,7 @@ import {
   DEFAULT_CRON_TIMEZONE,
   resolveCronSchedule,
 } from '../../../../../../common/lib/cron_schedule';
+import { parseProcessorsJSON } from './validation';
 
 export const serializeNestedFormField = (fields: Record<string, any>) => {
   const monitorType = fields[ConfigKey.MONITOR_TYPE] as MonitorTypeEnum;
@@ -22,6 +23,15 @@ export const serializeNestedFormField = (fields: Record<string, any>) => {
      * which are changed to nested fields by react-hook-form */
     monitorFields[key] = get(fields, key.split('.')) ?? fields[key] ?? defaults[key as ConfigKey];
   });
+  if (fields[ConfigKey.PROCESSORS] !== undefined) {
+    const parsedProcessors = parseProcessorsJSON(fields[ConfigKey.PROCESSORS]);
+    if (parsedProcessors.kind === 'valid') {
+      monitorFields[ConfigKey.PROCESSORS] = parsedProcessors.value;
+    } else if (parsedProcessors.kind === 'empty') {
+      // Send `[]` explicitly so clearing processors in edit mode overrides stored values.
+      monitorFields[ConfigKey.PROCESSORS] = [];
+    }
+  }
   return monitorFields as MonitorFields;
 };
 

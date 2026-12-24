@@ -222,4 +222,21 @@ describe('defaults', () => {
       timezone: 'Asia/Kolkata',
     });
   });
+
+  it('pretty-prints configured processors and clears empty processor arrays', () => {
+    const processors = [{ add_fields: { target: '', fields: { env: 'prod' } } }];
+    const withProcessors = {
+      ...monitorValues,
+      [ConfigKey.PROCESSORS]: processors,
+    } as SyntheticsMonitor;
+    expect(formatDefaultFormValues(withProcessors)?.[ConfigKey.PROCESSORS]).toBe(
+      JSON.stringify(processors, null, 2)
+    );
+
+    const withEmptyProcessors = {
+      ...monitorValues,
+      [ConfigKey.PROCESSORS]: [],
+    } as SyntheticsMonitor;
+    expect(formatDefaultFormValues(withEmptyProcessors)?.[ConfigKey.PROCESSORS]).toBe('');
+  });
 });

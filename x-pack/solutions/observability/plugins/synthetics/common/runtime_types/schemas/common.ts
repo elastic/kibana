@@ -86,6 +86,8 @@ export const JsonObjectCodec: z.ZodType<Record<string, unknown>> = lazySchema(()
     .meta({ id: 'syntheticsProcessor', type: 'object', additionalProperties: true })
 );
 
+export const ProcessorsCodec = lazySchema(() => z.array(JsonObjectCodec).max(1_000));
+
 /** Applies Fleet namespace rules, not merely `typeof === 'string'`. */
 export const NameSpaceString = z.string().superRefine((input, ctx) => {
   const { error, valid } = isValidNamespace(input, true);

@@ -46,6 +46,7 @@ export interface FormLocation {
 }
 
 export type FormConfig = Omit<MonitorFields, ConfigKey.PROCESSORS> & {
+  [ConfigKey.PROCESSORS]?: string;
   isTLSEnabled: boolean;
   // UI-only selector that controls which mutually exclusive HTTP auth scheme is shown.
   authType: HttpAuthMethod;
@@ -217,6 +218,7 @@ export interface FieldMap {
   [ConfigKey.TEXT_ASSERTION]: FieldMeta<ConfigKey.TEXT_ASSERTION>;
   [ConfigKey.THROTTLING_CONFIG]: FieldMeta<ConfigKey.THROTTLING_CONFIG>;
   [ConfigKey.PARAMS]: FieldMeta<ConfigKey.PARAMS>;
+  [ConfigKey.PROCESSORS]: FieldMeta<ConfigKey.PROCESSORS>;
   [ConfigKey.PLAYWRIGHT_OPTIONS]: FieldMeta<ConfigKey.PLAYWRIGHT_OPTIONS>;
   [ConfigKey.SYNTHETICS_ARGS]: FieldMeta<ConfigKey.SYNTHETICS_ARGS>;
   [ConfigKey.IGNORE_HTTPS_ERRORS]: FieldMeta<ConfigKey.IGNORE_HTTPS_ERRORS>;

@@ -7,7 +7,7 @@
 
 import type { HTTPFields, BrowserFields, MonitorFields } from '../types';
 import { ConfigKey, MonitorTypeEnum, ScheduleUnit } from '../types';
-import { validate } from './validation';
+import { hasConfiguredProcessors, parseProcessorsJSON, validate } from './validation';
 
 describe('[Monitor Management] validation', () => {
   const commonPropsValid: Partial<MonitorFields> = {
@@ -77,6 +77,35 @@ describe('[Monitor Management] validation', () => {
       'accepts empty or object params: %s',
       (params) => {
         expect(validateParams?.({ [ConfigKey.PARAMS]: params })).toBe(false);
+      }
+    );
+  });
+
+  describe('processors JSON parsing', () => {
+    it.each([undefined, null, '', '   ', '[]', []])('treats %p as empty', (value) => {
+      expect(parseProcessorsJSON(value)).toEqual({ kind: 'empty' });
+      expect(hasConfiguredProcessors(value)).toBe(false);
+    });
+
+    it('parses a valid JSON array of processor objects', () => {
+      const value = '[{"add_fields":{"target":"","fields":{"env":"prod"}}}]';
+      expect(parseProcessorsJSON(value)).toEqual({
+        kind: 'valid',
+        value: [{ add_fields: { target: '', fields: { env: 'prod' } } }],
+      });
+      expect(hasConfiguredProcessors(value)).toBe(true);
+    });
+
+    it.each(['{invalid', '[{"add_fields":'])('reports invalid JSON for %s', (value) => {
+      expect(parseProcessorsJSON(value)).toEqual({ kind: 'invalid_json' });
+      expect(hasConfiguredProcessors(value)).toBe(false);
+    });
+
+    it.each(['{}', '{"add_fields":{}}', '["drop_event"]', '[123]', '[null]', '[[]]'])(
+      'reports invalid shape for %s',
+      (value) => {
+        expect(parseProcessorsJSON(value)).toEqual({ kind: 'invalid_shape' });
+        expect(hasConfiguredProcessors(value)).toBe(false);
       }
     );
   });

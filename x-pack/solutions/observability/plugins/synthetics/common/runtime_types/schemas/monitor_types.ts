@@ -50,10 +50,10 @@ import { PrivateLocationCodec } from './synthetics_private_locations';
 import {
   getNonEmptyStringCodec,
   InlineScriptString,
-  JsonObjectCodec,
   NameSpaceString,
   NonEmptyString,
   nonEmptyArray,
+  ProcessorsCodec,
   TimeoutString,
 } from './common';
 
@@ -115,7 +115,7 @@ const commonOptional = () => ({
   [ConfigKey.CUSTOM_HEARTBEAT_ID]: z.string().optional(),
   [ConfigKey.ALERT_CONFIG]: AlertConfigsCodec.optional(),
   [ConfigKey.PARAMS]: z.string().optional(),
-  [ConfigKey.PROCESSORS]: z.array(JsonObjectCodec).max(1_000).optional(),
+  [ConfigKey.PROCESSORS]: ProcessorsCodec.optional(),
   [ConfigKey.LABELS]: z.record(z.string(), z.string()).optional(),
   [ConfigKey.MAINTENANCE_WINDOWS]: z.array(z.string()).optional(),
   [ConfigKey.KIBANA_SPACES]: z.array(z.string()).optional(),
