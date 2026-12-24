@@ -93,7 +93,6 @@ const services = {
   uiSettings: {
     get: () => {},
     isDefault: () => true,
-    isDefault: () => true,
   },
   settings: { client: { get: () => {} } },
   notifications: {
