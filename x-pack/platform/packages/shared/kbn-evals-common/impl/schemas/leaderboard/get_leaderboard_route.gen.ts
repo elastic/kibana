@@ -135,12 +135,14 @@ export const LeaderboardModel = lazySchema(() =>
         "Mean win rate in [0, 1]: per evaluator, the share of the other ranked models this model beats, averaged over a suite's evaluators and then over suites. Null for provisional models or when fewer than two models are ranked."
       ),
     /**
-     * Lower bound of the 95% bootstrap interval of `score`
+     * Lower bound of the 95% bootstrap interval of `score`, covering both which examples are in the dataset and run-to-run noise
      */
     scoreLower: z
       .number()
       .nullable()
-      .describe('Lower bound of the 95% bootstrap interval of `score`'),
+      .describe(
+        'Lower bound of the 95% bootstrap interval of `score`, covering both which examples are in the dataset and run-to-run noise'
+      ),
     /**
      * Upper bound of the 95% bootstrap interval of `score`
      */
@@ -164,6 +166,15 @@ export const LeaderboardModel = lazySchema(() =>
      * Worst rank in the 95% bootstrap interval
      */
     rankUpper: z.number().int().nullable().describe('Worst rank in the 95% bootstrap interval'),
+    /**
+     * Share of the score's uncertainty that comes from run-to-run noise rather than from which examples are in the dataset. High means more runs would narrow the interval; low means only more examples would. Null for provisional models.
+     */
+    runNoiseShare: z
+      .number()
+      .nullable()
+      .describe(
+        "Share of the score's uncertainty that comes from run-to-run noise rather than from which examples are in the dataset. High means more runs would narrow the interval; low means only more examples would. Null for provisional models."
+      ),
     /**
      * Share of the ranked (example, evaluator) cells this model has a score for
      */

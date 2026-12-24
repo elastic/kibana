@@ -14,6 +14,8 @@ import {
 import {
   BY_SUITE,
   buildScorecardSections,
+  formatInterval,
+  getRunsHint,
   formatScorecardValue,
   getCostFrontier,
   getCostQualityPoints,
@@ -35,6 +37,7 @@ const makeModel = (overrides: Partial<LeaderboardModel>): LeaderboardModel => ({
   rank: 1,
   rankLower: null,
   rankUpper: null,
+  runNoiseShare: null,
   coverage: 1,
   runs: 1,
   partialRuns: 0,
@@ -120,6 +123,19 @@ const withScores = (modelId: string, goalPass: number, hallucination: number, st
       { suiteId: 'suite-a', evaluatorName: 'hallucination', mean: hallucination, examples: 10 },
     ],
   });
+
+describe('score intervals', () => {
+  it('formats the 95% interval, and nothing for models without one', () => {
+    expect(formatInterval(makeModel({ scoreLower: 0.654, scoreUpper: 0.791 }))).toBe('65–79%');
+    expect(formatInterval(makeModel({}))).toBeNull();
+  });
+
+  it('suggests more runs only when run noise is most of the uncertainty', () => {
+    expect(getRunsHint(makeModel({ runNoiseShare: 0.7 }))).toBe('more_runs');
+    expect(getRunsHint(makeModel({ runNoiseShare: 0.2 }))).toBe('more_examples');
+    expect(getRunsHint(makeModel({}))).toBeNull();
+  });
+});
 
 describe('joinList', () => {
   it('joins names with a final separator', () => {

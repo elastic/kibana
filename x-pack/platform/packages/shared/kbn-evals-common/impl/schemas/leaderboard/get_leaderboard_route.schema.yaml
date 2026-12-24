@@ -336,7 +336,9 @@ components:
         scoreLower:
           type: number
           nullable: true
-          description: Lower bound of the 95% bootstrap interval of `score`
+          description: >-
+            Lower bound of the 95% bootstrap interval of `score`, covering both which examples
+            are in the dataset and run-to-run noise
         scoreUpper:
           type: number
           nullable: true
@@ -353,6 +355,13 @@ components:
           type: integer
           nullable: true
           description: Worst rank in the 95% bootstrap interval
+        runNoiseShare:
+          type: number
+          nullable: true
+          description: >-
+            Share of the score's uncertainty that comes from run-to-run noise rather than from
+            which examples are in the dataset. High means more runs would narrow the interval;
+            low means only more examples would. Null for provisional models.
         coverage:
           type: number
           description: Share of the ranked (example, evaluator) cells this model has a score for
@@ -413,6 +422,7 @@ components:
         - rank
         - rankLower
         - rankUpper
+        - runNoiseShare
         - coverage
         - runs
         - partialRuns

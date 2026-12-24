@@ -36,7 +36,9 @@ import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@
 import {
   BY_SUITE,
   buildScorecardSections,
+  formatInterval,
   formatPercent,
+  getRunsHint,
   formatScorecardValue,
   getCellIntensity,
   getColumnWinRates,
@@ -114,6 +116,35 @@ const getColumnTooltip = (column: ScorecardColumn): string => {
     case 'evaluator':
       return i18n.getEvaluatorTooltip(column.label, column.datasets ?? 1, lowerIsBetter, neutral);
   }
+};
+
+/** The Overall score with its 95% interval below it; the tooltip gives the rank range and hint. */
+const OverallCell: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
+  const interval = formatInterval(model);
+  const { rankLower, rankUpper } = model;
+  if (!interval || rankLower === null || rankUpper === null) {
+    return <strong>{formatPercent(model.score)}</strong>;
+  }
+  const hint = getRunsHint(model);
+  return (
+    <EuiToolTip
+      content={
+        <>
+          <p>{i18n.getIntervalTooltip({ interval, rankLower, rankUpper })}</p>
+          {hint && (
+            <p>{hint === 'more_runs' ? i18n.RUNS_HINT_MORE_RUNS : i18n.RUNS_HINT_MORE_EXAMPLES}</p>
+          )}
+        </>
+      }
+    >
+      <div tabIndex={0} css={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+        <strong>{formatPercent(model.score)}</strong>
+        <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }}>
+          {interval}
+        </EuiText>
+      </div>
+    </EuiToolTip>
+  );
 };
 
 const TIER_BADGE_COLORS: Readonly<Record<number, 'success' | 'primary'>> = {
@@ -398,11 +429,13 @@ const ScoreTable: React.FC<{
           </FixedHeight>
         ),
         align: 'right',
-        render: ({ modelId, score }: LeaderboardModel) => (
+        render: (model: LeaderboardModel) => (
           <FixedHeight height={ROW_HEIGHT} alignEnd>
-            <strong>
-              {formatPercent(efficiencyScores ? efficiencyScores.get(modelId) : score)}
-            </strong>
+            {efficiencyScores ? (
+              <strong>{formatPercent(efficiencyScores.get(model.modelId))}</strong>
+            ) : (
+              <OverallCell model={model} />
+            )}
           </FixedHeight>
         ),
       },

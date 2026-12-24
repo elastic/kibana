@@ -220,3 +220,45 @@ describe('a tool updates an attachment during the run', () => {
     expectAppendOnly(allCalls);
   });
 });
+
+describe('listing the dynamic tools and getting a schema when a tool changes an attachment', () => {
+  const listDynamicToolsCall = {
+    toolCalls: [{ function: { name: 'list_dynamic_tools', arguments: {} } }],
+  };
+
+  const getDynamicToolSchemaCall = (toolId: string) => ({
+    toolCalls: [{ function: { name: 'get_dynamic_tool_schema', arguments: { tool_id: toolId } } }],
+  });
+
+  /** The tools a `list_dynamic_tools` step returned. */
+  const listedTools = (step: { results: Array<{ data: unknown }> }) =>
+    (step.results[0].data as { tools: unknown[] }).tools;
+
+  it('reflects a tool the new version no longer binds in the next lookup', async () => {
+    const scenario = createScenario({ tools: [lockNote], attachmentTypes: [noteType] });
+
+    const { round, calls } = await scenario.turn({ message: 'Lock my note', attachments: [note] }, [
+      listDynamicToolsCall,
+      { toolCalls: [{ function: { name: 'lock_note', arguments: { text: 'deploy at 5' } } }] },
+      listDynamicToolsCall,
+      getDynamicToolSchemaCall('note.edit'),
+      'The note is locked.',
+    ]);
+
+    const [beforeLock, , afterLock, schema] = round.steps.filter(isToolCallStep);
+    expect(listedTools(beforeLock)).toEqual([
+      { tool_id: 'note.read', description: 'Reads note note-1' },
+      { tool_id: 'note.edit', description: 'Edits note note-1' },
+    ]);
+    expect(listedTools(afterLock)).toEqual([
+      { tool_id: 'note.read', description: 'Reads note note-1' },
+    ]);
+    expect(schema.results).toEqual(
+      unavailable(
+        "Dynamic tool 'note.edit' is not available. Available dynamic tools: note.read. If it belongs to a skill, load that skill to make it available."
+      )
+    );
+    expect(calls.map((call) => call.tools)).toEqual(calls.map(() => calls[0].tools));
+    expectAppendOnly(calls);
+  });
+});

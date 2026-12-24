@@ -68,6 +68,14 @@ interface Slice {
   evaluatorName: string;
   /** exampleId -> modelId -> per-example score */
   values: Map<string, Map<string, number>>;
+  /** exampleId -> modelId -> how many runs the per-example score averages */
+  runCounts: Map<string, Map<string, number>>;
+  /**
+   * How much repeated runs of one example disagree (pooled variance of runs around their
+   * example's mean, over every model and example with two or more runs); null when no example
+   * ran twice.
+   */
+  runVariance: number | null;
   bounded: boolean;
 }
 
@@ -81,6 +89,19 @@ interface RankedSlice {
   exampleIds: string[];
   /** Per shared example, one score per ranked model, in ranked-model order. */
   rows: number[][];
+  /**
+   * Per shared example, the run-to-run noise variance of each ranked model's score: the slice's
+   * pooled run variance over the score's run count (0 where the model has no score).
+   */
+  noiseVariances: number[][];
+}
+
+/** Which sources of noise a bootstrap resamples. */
+interface NoiseSources {
+  /** Which examples are in the dataset. */
+  examples: boolean;
+  /** Run-to-run randomness of a model on one example. */
+  runs: boolean;
 }
 
 /** sliceId -> one mean per ranked model, in ranked-model order. */
@@ -145,6 +166,7 @@ const reducePerExample = (
   }
 
   const slices = new Map<string, Slice>();
+  const spread = new Map<string, { squares: number; degrees: number }>();
   for (const runs of runsByCell.values()) {
     const [{ suiteId, datasetId, evaluatorName, exampleId, modelId }] = runs;
     const sliceId = buildLeaderboardSliceId(suiteId, datasetId, evaluatorName);
@@ -154,14 +176,29 @@ const reducePerExample = (
       datasetId,
       evaluatorName,
       values: new Map(),
+      runCounts: new Map(),
+      runVariance: null,
       bounded: evaluatorName !== LEADERBOARD_COST_EVALUATOR,
     }));
     const latest = [...runs]
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, latestRunsPerExample)
       .map(({ meanScore }) => meanScore);
+    const cellMean = mean(latest);
     slice.bounded &&= runs.every(({ meanScore }) => meanScore >= 0 && meanScore <= 1);
-    getOrCreate(slice.values, exampleId, () => new Map()).set(modelId, mean(latest));
+    getOrCreate(slice.values, exampleId, () => new Map()).set(modelId, cellMean);
+    getOrCreate(slice.runCounts, exampleId, () => new Map()).set(modelId, latest.length);
+    if (latest.length > 1) {
+      const sliceSpread = getOrCreate(spread, sliceId, () => ({ squares: 0, degrees: 0 }));
+      sliceSpread.squares += latest.reduce((total, value) => total + (value - cellMean) ** 2, 0);
+      sliceSpread.degrees += latest.length - 1;
+    }
+  }
+  for (const [sliceId, { squares, degrees }] of spread) {
+    const slice = slices.get(sliceId);
+    if (slice && degrees > 0) {
+      slice.runVariance = squares / degrees;
+    }
   }
   return [...slices.values()].sort((a, b) => a.sliceId.localeCompare(b.sliceId));
 };
@@ -236,22 +273,50 @@ const sharedRows = (
   slice: Slice,
   modelIds: string[],
   attempts: Attempts
-): { exampleIds: string[]; rows: number[][] } => {
+): { exampleIds: string[]; rows: number[][]; runCounts: number[][] } => {
   const exampleIds: string[] = [];
   const rows: number[][] = [];
+  const runCounts: number[][] = [];
   const attemptedInDataset = attempts.get(datasetKey(slice.suiteId, slice.datasetId));
   for (const exampleId of [...slice.values.keys()].sort()) {
     const byModel = slice.values.get(exampleId) ?? new Map<string, number>();
+    const countsByModel = slice.runCounts.get(exampleId) ?? new Map<string, number>();
     const isShared = modelIds.every((modelId) =>
       attemptedInDataset ? hasAttempted(attempts, slice, exampleId, modelId) : byModel.has(modelId)
     );
     if (modelIds.length > 0 && isShared) {
       exampleIds.push(exampleId);
       rows.push(modelIds.map((modelId) => byModel.get(modelId) ?? NaN));
+      runCounts.push(modelIds.map((modelId) => countsByModel.get(modelId) ?? 0));
     }
   }
-  return { exampleIds, rows };
+  return { exampleIds, rows, runCounts };
 };
+
+/** A standard normal draw (Box-Muller) from the seeded uniform generator. */
+const normal = (random: () => number): number =>
+  Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+
+/**
+ * The run-to-run noise variance of each shared per-example score: the slice's pooled run
+ * variance over the score's run count, so a score averaging many runs barely moves and a single
+ * run moves the most. Without repeated runs to pool, it falls back to p × (1 − p), the most a 0-1
+ * score averaging p can vary, so a single run is never taken as exact.
+ */
+const toNoiseVariances = (
+  rows: number[][],
+  runCounts: number[][],
+  runVariance: number | null
+): number[][] =>
+  rows.map((row, example) =>
+    row.map((value, model) => {
+      const count = runCounts[example][model];
+      if (!Number.isFinite(value) || count === 0) {
+        return 0;
+      }
+      return (runVariance ?? value * (1 - value)) / count;
+    })
+  );
 
 /** Mean of the finite values, or `NaN` when there are none. */
 const finiteMean = (values: number[]): number => {
@@ -267,16 +332,23 @@ const winPoints = (own: number, other: number, direction: Direction): number => 
   return (direction === 'minimize' ? own < other : own > other) ? 1 : 0;
 };
 
+/**
+ * Each model's weighted mean of its per-example scores on every slice. With `random`, run-to-run
+ * noise is added: independent normal noise on each example averages to normal noise on the mean
+ * with variance Σ w²σ² / (Σ w)², so one draw per model and slice stands in for one per example.
+ */
 const weightedSliceMeans = (
   slices: RankedSlice[],
   modelCount: number,
-  weightsByPool?: Map<string, Map<string, number>>
+  weightsByPool?: Map<string, Map<string, number>>,
+  random?: () => number
 ): SliceMeans => {
   const result: SliceMeans = new Map();
-  for (const { sliceId, poolKey, exampleIds, rows } of slices) {
+  for (const { sliceId, poolKey, exampleIds, rows, noiseVariances } of slices) {
     const weights = weightsByPool?.get(poolKey);
     const sums = new Array<number>(modelCount).fill(0);
     const totals = new Array<number>(modelCount).fill(0);
+    const noise = new Array<number>(modelCount).fill(0);
     exampleIds.forEach((exampleId, index) => {
       const weight = weights ? (weights.get(exampleId) ?? 0) : 1;
       if (weight === 0) {
@@ -286,13 +358,24 @@ const weightedSliceMeans = (
         if (Number.isFinite(value)) {
           sums[model] += weight * value;
           totals[model] += weight;
+          noise[model] += weight * weight * noiseVariances[index][model];
         }
       });
     });
     if (totals.some((total) => total > 0)) {
       result.set(
         sliceId,
-        sums.map((sum, model) => (totals[model] > 0 ? sum / totals[model] : NaN))
+        sums.map((sum, model) => {
+          if (totals[model] === 0) {
+            return NaN;
+          }
+          const sliceMean = sum / totals[model];
+          if (!random) {
+            return sliceMean;
+          }
+          const noisy = sliceMean + (Math.sqrt(noise[model]) / totals[model]) * normal(random);
+          return Math.min(1, Math.max(0, noisy));
+        })
       );
     }
   }
@@ -395,15 +478,18 @@ const computeRanks = (scores: number[]): number[] =>
   scores.map((score) => 1 + scores.filter((other) => other > score).length);
 
 /**
- * Paired bootstrap over examples. Each resample draws examples with replacement within
- * every (suite, dataset), and every model and evaluator reuses the same draw, so models
- * are compared on identical example sets in each resample.
+ * Paired bootstrap. With `examples`, each resample draws examples with replacement within
+ * every (suite, dataset), and every model and evaluator reuses the same draw, so models are
+ * compared on identical example sets in each resample. With `runs`, each model's slice means
+ * also get run-to-run noise (see `weightedSliceMeans`), so models with few runs get wider
+ * intervals.
  */
 const bootstrap = (
   slices: RankedSlice[],
   modelCount: number,
   samples: number,
-  seed: number
+  seed: number,
+  sources: NoiseSources = { examples: true, runs: true }
 ): { scores: number[][]; ranks: number[][] } => {
   const pools = new Map<string, Set<string>>();
   for (const { poolKey, exampleIds } of slices) {
@@ -419,18 +505,21 @@ const bootstrap = (
   const scores: number[][] = Array.from({ length: modelCount }, () => []);
   const ranks: number[][] = Array.from({ length: modelCount }, () => []);
   for (let sample = 0; sample < samples; sample++) {
-    const weightsByPool = new Map<string, Map<string, number>>();
-    for (const [poolKey, examples] of poolExamples) {
-      const weights = new Map<string, number>();
-      for (let draw = 0; draw < examples.length; draw++) {
-        const exampleId = examples[Math.floor(random() * examples.length)];
-        weights.set(exampleId, (weights.get(exampleId) ?? 0) + 1);
+    let weightsByPool: Map<string, Map<string, number>> | undefined;
+    if (sources.examples) {
+      weightsByPool = new Map();
+      for (const [poolKey, examples] of poolExamples) {
+        const weights = new Map<string, number>();
+        for (let draw = 0; draw < examples.length; draw++) {
+          const exampleId = examples[Math.floor(random() * examples.length)];
+          weights.set(exampleId, (weights.get(exampleId) ?? 0) + 1);
+        }
+        weightsByPool.set(poolKey, weights);
       }
-      weightsByPool.set(poolKey, weights);
     }
     const { overall } = computeScores(
       slices,
-      weightedSliceMeans(slices, modelCount, weightsByPool),
+      weightedSliceMeans(slices, modelCount, weightsByPool, sources.runs ? random : undefined),
       modelCount
     );
     if (overall) {
@@ -442,6 +531,42 @@ const bootstrap = (
     }
   }
   return { scores, ranks };
+};
+
+const variance = (values: number[]): number => {
+  if (values.length < 2) {
+    return 0;
+  }
+  const average = mean(values);
+  return values.reduce((total, value) => total + (value - average) ** 2, 0) / (values.length - 1);
+};
+
+/**
+ * Per model, the share of its score's uncertainty that comes from run-to-run noise rather than
+ * from which examples are in the dataset: high means more runs would narrow its interval, low
+ * means only more examples would. Null when the score does not move under either source.
+ */
+const computeRunNoiseShares = (
+  slices: RankedSlice[],
+  modelCount: number,
+  samples: number,
+  seed: number
+): Array<number | null> => {
+  // Half the samples each: this only steers a hint, and keeps the extra cost down.
+  const componentSamples = Math.max(1, Math.round(samples / 2));
+  const fromExamples = bootstrap(slices, modelCount, componentSamples, seed + 1, {
+    examples: true,
+    runs: false,
+  });
+  const fromRuns = bootstrap(slices, modelCount, componentSamples, seed + 2, {
+    examples: false,
+    runs: true,
+  });
+  return Array.from({ length: modelCount }, (_, model) => {
+    const runVariance = variance(fromRuns.scores[model]);
+    const total = runVariance + variance(fromExamples.scores[model]);
+    return total > 0 ? runVariance / total : null;
+  });
 };
 
 const sliceMean = (values: number[]): Pick<LeaderboardSliceMean, 'mean' | 'examples'> => ({
@@ -679,7 +804,13 @@ export const buildLeaderboard = (
               evaluatorName,
               poolKey: [suiteId, datasetId].join('|'),
               direction,
-              ...shared[index],
+              exampleIds: shared[index].exampleIds,
+              rows: shared[index].rows,
+              noiseVariances: toNoiseVariances(
+                shared[index].rows,
+                shared[index].runCounts,
+                slices[index].runVariance
+              ),
             },
           ]
         : []
@@ -692,8 +823,12 @@ export const buildLeaderboard = (
     ? computeScores(rankedSlices, sliceMeans, modelCount)
     : { overall: undefined, bySuite: new Map<string, number[]>() };
   const ranks = overall ? computeRanks(overall) : undefined;
+  const seed = options.seed ?? DEFAULT_SEED;
   const resampled = canRank
-    ? bootstrap(rankedSlices, modelCount, options.bootstrapSamples, options.seed ?? DEFAULT_SEED)
+    ? bootstrap(rankedSlices, modelCount, options.bootstrapSamples, seed)
+    : undefined;
+  const runNoiseShares = canRank
+    ? computeRunNoiseShares(rankedSlices, modelCount, options.bootstrapSamples, seed)
     : undefined;
   const tiers = overall && resampled ? assignTiers(overall, resampled.scores) : undefined;
   const runSummaries = summarizeRuns(rawObservations);
@@ -726,11 +861,14 @@ export const buildLeaderboard = (
       status: isRanked ? 'ranked' : 'provisional',
       tier: isRanked && tiers ? tiers[model] : null,
       score: isRanked && overall ? overall[model] : null,
-      scoreLower: scoreInterval ? scoreInterval[0] : null,
-      scoreUpper: scoreInterval ? scoreInterval[1] : null,
+      // Win rates are discrete, so resampled scores can all fall to one side of the exact one
+      // (ties in the exact calculation rarely survive noise); the interval always contains it.
+      scoreLower: scoreInterval && overall ? Math.min(scoreInterval[0], overall[model]) : null,
+      scoreUpper: scoreInterval && overall ? Math.max(scoreInterval[1], overall[model]) : null,
       rank: isRanked && ranks ? ranks[model] : null,
       rankLower: rankInterval ? Math.round(rankInterval[0]) : null,
       rankUpper: rankInterval ? Math.round(rankInterval[1]) : null,
+      runNoiseShare: isRanked && runNoiseShares ? runNoiseShares[model] : null,
       coverage: coverage.get(modelId) ?? 0,
       runs,
       partialRuns,

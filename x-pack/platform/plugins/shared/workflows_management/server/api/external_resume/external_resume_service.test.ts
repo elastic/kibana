@@ -16,12 +16,12 @@ import { WorkflowExecutionInvalidStatusError } from '@kbn/workflows/common/error
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { ExternalResumeError } from './external_resume_error';
 import {
-  buildExternalResumePublicPath,
-  getExternalResumeFormPage,
+  getExternalResumeFormDefinition,
   parseApprovedQueryParam,
   resolveExternalResumeCredentials,
   resumeWorkflowExecutionExternallyViaGet,
   resumeWorkflowExecutionExternallyWithInput,
+  submitExternalResumeForm,
 } from './external_resume_service';
 import type { WorkflowsService } from '../workflows_management_service';
 
@@ -448,10 +448,19 @@ describe('external resume service', () => {
   });
 });
 
-describe('getExternalResumeFormPage', () => {
+describe('external resume form', () => {
+  const resumeWorkflowExecution = jest.fn();
   const workflowsService = {
     getStepExecution: jest.fn(),
+    getWorkflowsExecutionEngine: jest.fn(),
+    claimHitlStepForExternalResume: jest.fn(),
   } as unknown as jest.Mocked<WorkflowsService>;
+  const formRequest = {
+    executionId: EXEC_ID,
+    stepId: STEP_EXEC_ID,
+    spaceId: 'default',
+    token: TOKEN,
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -464,34 +473,151 @@ describe('getExternalResumeFormPage', () => {
           schema: {
             type: 'object',
             properties: {
-              severity: { type: 'string', title: 'Severity' },
+              severity: { type: 'string', title: 'Severity', minLength: 3 },
+              apiKey: { type: 'string', format: 'password', default: 'fallback' },
             },
+            required: ['severity', 'apiKey'],
           },
         },
       })
     );
+    workflowsService.claimHitlStepForExternalResume.mockResolvedValue({
+      respondedBy: 'external_resume:step-exec-1',
+      respondedAt: '2026-04-29T10:00:00.000Z',
+      channel: 'external',
+    } as Awaited<ReturnType<WorkflowsService['claimHitlStepForExternalResume']>>);
+    resumeWorkflowExecution.mockResolvedValue({ resumedBy: 'external_resume:step-exec-1' });
+    workflowsService.getWorkflowsExecutionEngine.mockResolvedValue({
+      resumeWorkflowExecution,
+    } as unknown as WorkflowsExecutionEnginePluginStart);
   });
 
-  it('returns an HTML form page', async () => {
-    const html = await getExternalResumeFormPage(workflowsService, {
-      executionId: 'exec-1',
-      stepId: 'step-exec-1',
-      spaceId: 'default',
-      token: TOKEN,
-      basePath: '',
+  describe('getExternalResumeFormDefinition', () => {
+    it('returns the message and the inputs without a password default', async () => {
+      const definition = await getExternalResumeFormDefinition(workflowsService, formRequest);
+
+      expect(definition).toEqual({
+        title: 'Submit your response',
+        description: 'Please respond',
+        inputs: {
+          type: 'object',
+          properties: {
+            severity: { type: 'string', title: 'Severity', minLength: 3 },
+            apiKey: { type: 'string', format: 'password' },
+          },
+          // The run still applies the removed default, so the field may stay empty.
+          required: ['severity'],
+        },
+      });
     });
 
-    expect(html).toContain('Submit your response');
-    expect(html).toContain('Please respond');
-    expect(html).toContain('name="severity"');
-    expect(html).toContain(
-      `action="${buildExternalResumePublicPath({
-        basePath: '',
-        executionId: 'exec-1',
-        stepId: 'step-exec-1',
-        token: TOKEN,
-      })}"`
-    );
+    it('forwards a valid ui mapping and leaves out an invalid one', async () => {
+      const stepWithUi = (ui: Record<string, Record<string, string>>) =>
+        createStepExecution({
+          input: {
+            [HITL_TOKEN_HASH_INPUT_FIELD]: TOKEN_HASH,
+            [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: FUTURE_DATE,
+            schema: { type: 'object', properties: { reason: { type: 'string' } } },
+            ui,
+          },
+        });
+      const ui = { reason: { 'ui:widget': 'textarea', 'ui:placeholder': 'Why?' } };
+
+      workflowsService.getStepExecution.mockResolvedValueOnce(stepWithUi(ui));
+      expect(await getExternalResumeFormDefinition(workflowsService, formRequest)).toMatchObject({
+        ui,
+      });
+
+      workflowsService.getStepExecution.mockResolvedValueOnce(
+        stepWithUi({ reason: { 'ui:widget': 'custom' } })
+      );
+      expect(
+        await getExternalResumeFormDefinition(workflowsService, formRequest)
+      ).not.toHaveProperty('ui');
+    });
+
+    it('never returns the token hash or its expiry', async () => {
+      const definition = await getExternalResumeFormDefinition(workflowsService, formRequest);
+
+      expect(JSON.stringify(definition)).not.toContain(TOKEN_HASH);
+      expect(JSON.stringify(definition)).not.toContain(FUTURE_DATE);
+    });
+
+    it('rejects a wrong token', async () => {
+      await expect(
+        getExternalResumeFormDefinition(workflowsService, { ...formRequest, token: 'wrong' })
+      ).rejects.toEqual(new ExternalResumeError('Invalid resume token', 401));
+    });
+
+    it('rejects an approval step, which has no form', async () => {
+      workflowsService.getStepExecution.mockResolvedValue(
+        createStepExecution({ stepType: 'waitForApproval' })
+      );
+
+      await expect(getExternalResumeFormDefinition(workflowsService, formRequest)).rejects.toEqual(
+        new ExternalResumeError(
+          'This workflow step does not expose an external input form',
+          400,
+          true
+        )
+      );
+    });
+  });
+
+  describe('submitExternalResumeForm', () => {
+    it('returns one issue per invalid field and resumes nothing', async () => {
+      const result = await submitExternalResumeForm(workflowsService, {
+        ...formRequest,
+        values: { severity: 'hi' },
+      });
+
+      expect(result).toEqual({
+        status: 'invalid',
+        // The password default still applies to a missing value.
+        issues: [{ path: ['severity'], message: expect.any(String) }],
+      });
+      expect(workflowsService.claimHitlStepForExternalResume).not.toHaveBeenCalled();
+      expect(resumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('resumes with the valid values and drops undeclared fields', async () => {
+      const result = await submitExternalResumeForm(workflowsService, {
+        ...formRequest,
+        values: { severity: 'high', apiKey: 'secret', extra: 'dropped' },
+      });
+
+      expect(result).toEqual({
+        status: 'submitted',
+        resumed: { resumedBy: 'external_resume:step-exec-1' },
+      });
+      expect(resumeWorkflowExecution).toHaveBeenCalledWith(
+        EXEC_ID,
+        'default',
+        { severity: 'high', apiKey: 'secret' },
+        undefined,
+        { resumedBy: 'external_resume:step-exec-1' }
+      );
+    });
+
+    it('rejects a link that another response already used', async () => {
+      workflowsService.claimHitlStepForExternalResume.mockResolvedValue(undefined as never);
+
+      await expect(
+        submitExternalResumeForm(workflowsService, {
+          ...formRequest,
+          values: { severity: 'high', apiKey: 'secret' },
+        })
+      ).rejects.toEqual(
+        new ExternalResumeError('This workflow response link is no longer valid', 409)
+      );
+      expect(resumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('checks the token before it validates the values', async () => {
+      await expect(
+        submitExternalResumeForm(workflowsService, { ...formRequest, token: 'wrong', values: {} })
+      ).rejects.toEqual(new ExternalResumeError('Invalid resume token', 401));
+    });
   });
 });
 

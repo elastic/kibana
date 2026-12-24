@@ -332,6 +332,59 @@ describe('buildLeaderboard', () => {
     });
   });
 
+  describe('run-to-run noise', () => {
+    const allRuns = { ...OPTIONS, latestRunsPerExample: undefined };
+    const ids = examples(20);
+    const width = (model: LeaderboardModel) => (model.scoreUpper ?? 0) - (model.scoreLower ?? 0);
+
+    it('gives a model with one run a wider rank range than models with many runs', () => {
+      // Every example scores alike, so only run noise can move the ranks. The ten-run models'
+      // runs disagree (half high, half low), which sets how noisy one run is.
+      const tenRuns = (modelId: string, high: number, low: number) => [
+        ...observe({ modelId, exampleIds: ids, score: high, runs: 5 }),
+        ...observe({ modelId, exampleIds: ids, score: low, runs: 5, startedAt: 100_000 }),
+      ];
+      const observations = [
+        ...tenRuns('best', 1, 0.2),
+        ...tenRuns('worst', 0.8, 0),
+        ...observe({ modelId: 'single', exampleIds: ids, score: 0.5 }),
+      ];
+
+      const { models } = buildLeaderboard(observations, metadataFor([]), allRuns);
+      const rankRange = (model: LeaderboardModel) =>
+        (model.rankUpper ?? 0) - (model.rankLower ?? 0);
+
+      expect(byId(models, 'single')).toMatchObject({ rankLower: 1, rankUpper: 3 });
+      expect(rankRange(byId(models, 'single'))).toBeGreaterThan(rankRange(byId(models, 'best')));
+      expect(width(byId(models, 'single'))).toBeGreaterThan(0);
+    });
+
+    it('never takes a single run as exact, even when no example ran twice', () => {
+      // Every example scores the same, so resampling examples alone could not move the score.
+      const observations = [
+        ...observe({ modelId: 'a', exampleIds: ids, score: 0.7 }),
+        ...observe({ modelId: 'b', exampleIds: ids, score: 0.6 }),
+      ];
+
+      const { models } = buildLeaderboard(observations, metadataFor([]), allRuns);
+
+      expect(width(byId(models, 'a'))).toBeGreaterThan(0);
+      expect(byId(models, 'a').runNoiseShare).toBe(1);
+    });
+
+    it('attributes the uncertainty to the examples when every run agrees', () => {
+      const varied = (exampleId: string) => (Number(exampleId.split('-')[1]) % 2 === 0 ? 1 : 0);
+      const observations = [
+        ...observe({ modelId: 'a', exampleIds: ids, score: varied, runs: 5 }),
+        ...observe({ modelId: 'b', exampleIds: ids, score: 0.5, runs: 5 }),
+      ];
+
+      const { models } = buildLeaderboard(observations, metadataFor([]), allRuns);
+
+      expect(byId(models, 'a').runNoiseShare ?? 1).toBeLessThan(0.5);
+    });
+  });
+
   it('treats estimated cost as a measurement even when every value is below one dollar', () => {
     const ids = examples(5);
     const observations = [

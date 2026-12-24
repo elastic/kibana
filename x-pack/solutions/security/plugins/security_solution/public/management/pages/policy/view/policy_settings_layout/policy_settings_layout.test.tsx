@@ -123,11 +123,10 @@ describe('When rendering PolicySettingsLayout', () => {
       await userEvent.paste('foo message');
       set(policySettings, 'windows.popup.ransomware.message', 'foo message');
 
-      // skipping Advanced Options as changing them takes too long.
-      // todo: re-enable them with this issue: https://github.com/elastic/security-team/issues/11765
-      // await userEvent.click(getByTestId(testSubj.advancedSection.showHideButton));
-      // await userEvent.type(getByTestId('linux.advanced.agent.connection_delay'), '1000');
-      // set(policySettings, 'linux.advanced.agent.connection_delay', '1000');
+      // Set an Advanced Option
+      await userEvent.click(getByTestId(testSubj.advancedSection.showHideButton));
+      await userEvent.type(getByTestId('linux.advanced.agent.connection_delay'), '1000');
+      set(policySettings, 'linux.advanced.agent.connection_delay', '1000');
 
       return expectedUpdates;
     };

@@ -204,17 +204,18 @@ export const getLogRateAnalysisEmbeddableFactory = (
             []
           );
 
-          const timeRange$ = useMemo(
+          const searchContext$ = useMemo(
             () =>
               fetch$(api).pipe(
-                map((fetchContext) => fetchContext.timeRange),
+                map(({ timeRange, searchSessionId }) => ({ timeRange, searchSessionId })),
                 distinctUntilChanged(fastIsEqual)
               ),
             []
           );
 
           const lastReloadRequestTime = useObservable(reload$, Date.now());
-          const timeRange = useObservable(timeRange$, undefined);
+          const searchContext = useObservable(searchContext$);
+          if (!searchContext) return null;
 
           const embeddingOrigin = apiHasExecutionContext(parentApi)
             ? parentApi.executionContext.type
@@ -224,7 +225,8 @@ export const getLogRateAnalysisEmbeddableFactory = (
             <LogRateAnalysisEmbeddableWrapper
               filtersApi={filtersApi}
               dataViewId={dataViewId}
-              timeRange={timeRange}
+              timeRange={searchContext.timeRange}
+              searchSessionId={searchContext.searchSessionId}
               onLoading={onLoading}
               onRenderComplete={onRenderComplete}
               onError={onError}

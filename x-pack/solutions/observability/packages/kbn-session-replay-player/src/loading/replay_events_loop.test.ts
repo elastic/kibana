@@ -11,6 +11,7 @@ import {
   metaEvent,
   T0,
   toReplayEvent,
+  videoSegmentEvent,
 } from '../test_helpers/replay_events';
 import { createInMemoryLoader } from '../test_helpers/in_memory_loader';
 import { loadFixtureEvents } from '../test_helpers/load_fixture';
@@ -309,6 +310,26 @@ describe('ReplayEventsLoop', () => {
       await settle();
 
       expect(loader.requestedCursors).toEqual([]);
+    });
+  });
+
+  describe('Android B2 video recordings', () => {
+    it('marks a single MP4 video segment playable and indexes its full duration without idle ranges', async () => {
+      const segment = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
+      const loader = createInMemoryLoader([segment], { pageSize: 10 });
+      const { loop, recorder } = createLoop({ loadEvents: loader.loadEvents });
+
+      loop.start();
+      await until(() => recorder.batches.some((batch) => batch.complete));
+
+      expect(recorder.batches).toHaveLength(1);
+      expect(recorder.batches[0]).toMatchObject({
+        hasPlayablePrefix: true,
+        complete: true,
+        loadedEndMs: 15_000,
+      });
+      expect(loop.index.durationMs).toBe(15_000);
+      expect(loop.index.idleRanges()).toEqual([]);
     });
   });
 });

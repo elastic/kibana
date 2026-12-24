@@ -19,7 +19,7 @@ import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
 import { EVALS_APP_ID } from '@kbn/deeplinks-evals';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { Location } from 'history';
-import { NightshiftNavigationIcon } from '@kbn/observability-shared-plugin/public';
+import { getNightshiftNavPanel } from './nav/get_nightshift_nav_panel';
 import { getAlertsNavPanel, shouldIncludeStackManagementRules } from './nav/get_alerts_nav_panel';
 import type { ObservabilityPublicPluginsStart } from './plugin';
 
@@ -67,14 +67,7 @@ function createNavTree({
 }) {
   const navTree: NavigationTreeDefinition = {
     body: [
-      ...(significantEventsAvailable
-        ? [
-            {
-              link: 'nightshift' as const,
-              icon: NightshiftNavigationIcon,
-            },
-          ]
-        : []),
+      ...(significantEventsAvailable ? getNightshiftNavPanel(coreStart) : []),
       {
         link: 'observability-overview',
         title: i18n.translate('xpack.observability.obltNav.overview', {
@@ -272,6 +265,12 @@ function createNavTree({
             title: i18n.translate('xpack.observability.obltNav.infrastructure.universalProfiling', {
               defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // three links below when there is no profiling data (or profiling is disabled). They are
+            // not nav deep links, so without this the Infrastructure panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 link: 'profiling:stacktraces',

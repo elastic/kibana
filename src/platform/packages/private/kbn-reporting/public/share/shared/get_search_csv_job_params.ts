@@ -7,20 +7,30 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JobAppParamsCSV, JobAppParamsCsvV2 } from '@kbn/reporting-export-types-csv-common';
-import { CSV_JOB_TYPE_V2, CSV_JOB_TYPE } from '@kbn/reporting-export-types-csv-common';
+import type {
+  JobAppParamsCSV,
+  JobAppParamsCsvV2,
+  CSV_JOB_TYPE,
+} from '@kbn/reporting-export-types-csv-common';
+import { CSV_JOB_TYPE_V2 } from '@kbn/reporting-export-types-csv-common';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { LocatorParams, BaseParams } from '@kbn/reporting-common/types';
 import type { ReportingAPIClient } from '../../reporting_api_client';
 
+/**
+ * Whether Discover CSV exports use csv_v2 when nothing says otherwise, such as before the
+ * `reporting.discoverCsvV2Enabled` feature flag has been read.
+ */
+export const DEFAULT_USE_CSV_V2 = true;
+
 export type CsvSearchModeParams =
   | {
-      isEsqlMode: false;
+      reportType: typeof CSV_JOB_TYPE;
       searchSource: SerializedSearchSourceFields;
       columns: string[] | undefined;
     }
   | {
-      isEsqlMode: true;
+      reportType: typeof CSV_JOB_TYPE_V2;
       locatorParams: LocatorParams[];
     };
 
@@ -38,16 +48,14 @@ export const getSearchCsvJobParams = ({
   reportType: typeof CSV_JOB_TYPE_V2 | typeof CSV_JOB_TYPE;
   decoratedJobParams: BaseParams;
 } => {
-  // only csv v2 supports esql reports
-  // TODO: whole csv reporting should move to v2 https://github.com/elastic/kibana/issues/151190
-  const reportType = searchModeParams.isEsqlMode ? CSV_JOB_TYPE_V2 : CSV_JOB_TYPE;
+  const { reportType } = searchModeParams;
 
   const commonJobParams = {
     title,
     objectType: 'search',
   };
 
-  if (searchModeParams.isEsqlMode) {
+  if (searchModeParams.reportType === CSV_JOB_TYPE_V2) {
     // csv v2 uses locator params
 
     return {

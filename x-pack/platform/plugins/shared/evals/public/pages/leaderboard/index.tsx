@@ -24,6 +24,7 @@ import { BY_SUITE } from './leaderboard_helpers';
 import { LeaderboardMethodology } from './methodology';
 import { ModelExamplesFlyout, type ExamplesTarget } from './model_examples_flyout';
 import { LeaderboardScorecard } from './scorecard';
+import { ScoreIntervals } from './score_intervals';
 import { LeaderboardStats, LeaderboardVerdict } from './verdict';
 import * as i18n from './translations';
 
@@ -171,6 +172,8 @@ export const LeaderboardPage: React.FC = () => {
         ) : (
           <LeaderboardVerdict suites={rankedSuites} models={models} stats={stats} />
         )}
+        <EuiSpacer size="m" />
+        <ScoreIntervals models={models} />
         <EuiSpacer size="m" />
         <LeaderboardScorecard
           models={models}
