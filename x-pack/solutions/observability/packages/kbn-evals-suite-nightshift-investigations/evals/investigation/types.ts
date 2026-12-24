@@ -53,6 +53,8 @@ export interface InvestigationTaskOutput extends InvestigationJudgeOutput {
   missingTraceRounds?: number;
   /** True when the run was still in progress (a timeout), so rounds may be missing from `traceIds`. */
   tracesIncomplete?: boolean;
+  /** From the request until the run saw the investigation finished; unset when it never did. */
+  time_to_report_ms?: number;
   /** Sandbox commands the egress firewall refused, counted over the whole conversation. */
   sandbox_egress_denied_count?: number;
   usage?: InvestigationUsage;
