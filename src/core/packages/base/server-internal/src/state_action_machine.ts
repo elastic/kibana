@@ -10,7 +10,7 @@
 /**
  * Runs state-action machines: `next` picks the action for a state, and a pure
  * `model` turns the state and the action's result into a step: the next state,
- * an event describing it (Lamport's augmented state), and how long to wait
+ * an event describing what the step did, and how long to wait
  * before the next action. Models never read a clock; time arrives as the
  * result's `completedAt`.
  */

@@ -26,18 +26,3 @@ export const virtualClock = (start = 0): VirtualClock => {
     },
   };
 };
-
-/** The first `count` values of an async iterable. Breaking out closes the iterable. */
-export const take = async <T>(values: AsyncIterable<T>, count: number): Promise<T[]> => {
-  const taken: T[] = [];
-  if (count === 0) {
-    return taken;
-  }
-  for await (const value of values) {
-    taken.push(value);
-    if (taken.length === count) {
-      break;
-    }
-  }
-  return taken;
-};
