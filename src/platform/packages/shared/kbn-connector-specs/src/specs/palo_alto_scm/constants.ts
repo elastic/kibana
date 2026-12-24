@@ -35,6 +35,9 @@ export const FQDN_PATTERN = /^[a-zA-Z0-9_]([a-zA-Z0-9._-])+[a-zA-Z0-9]$/;
 export const HOUR_PATTERN = /^([01][0-9]|2[0-3])$/;
 /** Serial number of a firewall for a configuration version push (vendor pattern). */
 export const DEVICE_SERIAL_PATTERN = /^[0-9]{14,15}$/;
+/** Device name of a security rule's enabled_devices entry (vendor spec). */
+export const DEVICE_NAME_MAX = 63;
+export const DEVICE_NAME_PATTERN = /^[0-9a-zA-Z]([0-9a-zA-Z_\-. :]*[0-9a-zA-Z_\-.])?$/;
 /** Configuration job ids are numeric strings, for example 115. */
 export const JOB_ID_PATTERN = /^[0-9]{1,20}$/;
 

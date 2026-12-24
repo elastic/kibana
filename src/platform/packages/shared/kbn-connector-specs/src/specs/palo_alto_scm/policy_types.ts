@@ -14,6 +14,8 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
+  DEVICE_NAME_MAX,
+  DEVICE_NAME_PATTERN,
   DEVICE_SERIAL_PATTERN,
   FOLDER_MAX,
   FOLDER_PATTERN,
@@ -84,8 +86,26 @@ const ruleFields = () => ({
     .optional()
     .describe('Security profile group of the rule, for example best-practice.'),
   schedule: z.string().trim().min(1).max(TEXT_MAX).optional().describe('Schedule name.'),
+  sourceHip: textList('Source Host Information Profiles.'),
+  destinationHip: textList('Destination Host Information Profiles.'),
+  tenantRestrictions: textList('Tenant restrictions.'),
+  enabledDevices: z
+    .array(z.string().trim().min(1).max(DEVICE_NAME_MAX).regex(DEVICE_NAME_PATTERN))
+    .max(LIST_MAX)
+    .optional()
+    .describe(
+      'Names of the devices the rule applies to. The vendor accepts it only on a disabled rule and not in the Prisma Access (Shared) folder.'
+    ),
   tag: textList('Tag names.'),
   disabled: z.boolean().optional().describe('true creates the rule disabled.'),
+  logSetting: z
+    .string()
+    .trim()
+    .min(1)
+    .max(TEXT_MAX)
+    .optional()
+    .describe('Log forwarding profile, for example Cortex Data Lake.'),
+  logStart: z.boolean().optional().describe('Log at session start.'),
   logEnd: z.boolean().optional().describe('Log at session end.'),
 });
 

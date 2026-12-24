@@ -36,7 +36,7 @@ export const ACTION_DESCRIPTIONS = {
   deleteExternalDynamicList: `Delete an external dynamic list by id. ${IN_USE} ${CANDIDATE}`,
   listSecurityRules: `List security rules of a folder in the pre or post rulebase; name returns that one object instead of a page (404 when none matches). ${PAGE}`,
   createSecurityRule: `Create a security rule at the top of the pre or post rulebase. Omitted zone, address, user, application, service and category lists become ["any"]. ${CANDIDATE}`,
-  updateSecurityRule: `Replace a security rule by id. ${PUT} Omitted zone, address, user, application, service and category lists become ["any"]. Send negateSource, negateDestination, profileGroup and schedule again, or the update removes them. ${CANDIDATE}`,
+  updateSecurityRule: `Replace a security rule by id. ${PUT} Omitted zone, address, user, application, service and category lists become ["any"]. Send negateSource, negateDestination, profileGroup, schedule, sourceHip, destinationHip, tenantRestrictions, enabledDevices, logSetting, logStart and logEnd again, or the update removes them or resets them to the tenant defaults. ${CANDIDATE}`,
   deleteSecurityRule: `Delete a security rule by id. ${CANDIDATE}`,
   listCustomUrlCategories: `List custom URL categories of a folder with their entries; name returns that one object instead of a page (404 when none matches). ${PAGE}`,
   listUrlCategories:

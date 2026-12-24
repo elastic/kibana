@@ -87,6 +87,41 @@ describe('security rules', () => {
     });
   });
 
+  it('sends HIP profiles, tenant restrictions, devices and log settings', async () => {
+    mockClient.request.mockResolvedValue(ok({ id: OBJECT_ID }));
+    await run('updateSecurityRule', {
+      id: OBJECT_ID,
+      folder: 'Shared',
+      name: 'r',
+      action: 'allow',
+      sourceHip: ['hip-a', 'hip-a'],
+      destinationHip: ['hip-b'],
+      tenantRestrictions: ['contoso'],
+      enabledDevices: ['PA-VM100', 'PA-VM100'],
+      disabled: true,
+      logSetting: 'Cortex Data Lake',
+      logStart: false,
+      logEnd: true,
+    });
+    expect(sent().data).toMatchObject({
+      source_hip: ['hip-a'],
+      destination_hip: ['hip-b'],
+      tenant_restrictions: ['contoso'],
+      enabled_devices: [{ name: 'PA-VM100' }],
+      log_setting: 'Cortex Data Lake',
+      log_start: false,
+      log_end: true,
+    });
+    expect(
+      refusal('createSecurityRule', {
+        folder: 'Shared',
+        name: 'r',
+        action: 'allow',
+        enabledDevices: ['-bad'],
+      })
+    ).toMatch(/Invalid string/);
+  });
+
   it('replaces a rule by id without a position', async () => {
     mockClient.request.mockResolvedValue(ok({ id: OBJECT_ID }));
     await run('updateSecurityRule', {

@@ -64,8 +64,14 @@ const ruleBody = (input: Omit<UpdateSecurityRuleInput, 'id'>) => ({
   negate_destination: input.negateDestination,
   profile_setting: input.profileGroup ? { group: [input.profileGroup] } : undefined,
   schedule: input.schedule,
+  source_hip: unique(input.sourceHip),
+  destination_hip: unique(input.destinationHip),
+  tenant_restrictions: unique(input.tenantRestrictions),
+  enabled_devices: unique(input.enabledDevices)?.map((name) => ({ name })),
   tag: unique(input.tag),
   disabled: input.disabled,
+  log_setting: input.logSetting,
+  log_start: input.logStart,
   log_end: input.logEnd,
 });
 
