@@ -651,6 +651,33 @@ export class WorkflowTaskManager {
     );
   }
 
+  /** Check the initial runner by id. A scope search can be stale and includes the resume task itself. */
+  async hasActiveInitialRunner(execution: EsWorkflowExecution): Promise<boolean> {
+    if (execution.context?.inlineExecution) return true;
+
+    const isActive = async (id: string, recurring = false): Promise<boolean> => {
+      try {
+        const task = await this.taskManager.get(id);
+        if (task.status === TaskStatus.Idle) return !recurring;
+        if (task.status !== TaskStatus.Running && task.status !== TaskStatus.Claiming) return false;
+        return (
+          !recurring || !execution.taskRunAt || task.runAt.toISOString() === execution.taskRunAt
+        );
+      } catch (error) {
+        // A failed lookup cannot establish that the runner has gone away.
+        return !SavedObjectsErrorHelpers.isNotFoundError(error);
+      }
+    };
+
+    const runId = getWorkflowRunTaskId(execution.id, execution.triggeredBy);
+    if (await isActive(runId)) return true;
+    // Scheduled runs may run in the recurring task or as a separate run after queue promotion.
+    return (
+      execution.triggeredBy === 'scheduled' &&
+      isActive(`workflow:${execution.workflowId}:scheduled`, true)
+    );
+  }
+
   /** True when a task for this execution is running or claiming, so its loop can still finalize. */
   async hasActiveExecutionTask(workflowExecutionId: string): Promise<boolean> {
     const { docs } = await this.taskManager.fetch({
@@ -674,10 +701,11 @@ export class WorkflowTaskManager {
     return docs.length > 0;
   }
 
+  /** Returns whether it woke the execution, `false` when a task is active or there is none to wake. */
   async forceRunIdleTasks(
     workflowExecutionId: string,
     options?: { spaceId: string; fakeRequest: KibanaRequest }
-  ): Promise<void> {
+  ): Promise<boolean> {
     const scopeTerm = {
       term: {
         'task.scope': `workflow:execution:${workflowExecutionId}`,
@@ -707,18 +735,20 @@ export class WorkflowTaskManager {
       // TODO: To use bulkRunSoon once available
       // Search results can be stale: a task returned as idle may have started running since, in
       // which case it needs no wake.
+      let woken = true;
       await Promise.all(
         idleTasksToRun.map((idleTask) =>
           this.taskManager.runSoon(idleTask.id).catch((error) => {
             if (!(error instanceof TaskAlreadyRunningError)) throw error;
+            woken = false;
           })
         )
       );
-      return;
+      return woken;
     }
 
     if (await this.hasActiveExecutionTask(workflowExecutionId)) {
-      return;
+      return false;
     }
 
     if (options?.spaceId) {
@@ -727,6 +757,8 @@ export class WorkflowTaskManager {
         spaceId: options.spaceId,
         fakeRequest: options.fakeRequest,
       });
+      return true;
     }
+    return false;
   }
 }

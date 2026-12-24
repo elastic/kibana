@@ -40,7 +40,7 @@ const NO_VALUE = '—';
 
 /**
  * Overview shown for `signal` rules. Signal firings are read-only point events
- * (no episodes/lifecycle), so instead of the episode Gantt we surface firing
+ * (no alerts/lifecycle), so instead of the alert timeline we surface firing
  * KPIs and a firing-frequency histogram.
  */
 export const SignalRuleOverview: React.FC = () => {

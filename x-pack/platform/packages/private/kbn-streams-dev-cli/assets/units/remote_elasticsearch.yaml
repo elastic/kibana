@@ -1,0 +1,39 @@
+# Sends to this project and to a second Elasticsearch cluster on Elastic Cloud.
+#
+# Needs, in the environment:
+#   STREAMS_REMOTE_ES_ENDPOINT   https URL of the remote cluster
+#   STREAMS_REMOTE_ES_API_KEY    encoded API key created on the remote cluster
+sources:
+  - id: shop-logs
+    type: otlp
+    supported_telemetry: [logs]
+destinations:
+  - id: es-shop
+    description: Application logs in this project.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-default
+      - name: api_key
+        value: { credential: es-shop-api-key }
+  - id: remote-es
+    description: A copy of every record in a remote cluster.
+    type: remote_elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: endpoint
+        value: ${env:STREAMS_REMOTE_ES_ENDPOINT}
+      - name: index
+        value: logs-shop.otel-default
+      - name: api_key
+        value: { credential: remote-es-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [shop-logs]
+      - name: routes
+        value:
+          - destinations: [es-shop, remote-es]

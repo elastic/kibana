@@ -16,7 +16,7 @@ import type { ICommandCallbacks } from '../../commands/registry/types';
 import { UnmappedFieldsStrategy } from '../../commands/registry/types';
 import { errors, getExpressionType, getMessageFromId } from '../../commands/definitions/utils';
 import { areCompatibleStringTypes } from '../../commands/definitions/utils/signatures';
-import { QueryColumns } from '../../query_columns_service';
+import { QueryColumns, type ColumnsAfterCommandMemo } from '../../query_columns_service';
 import { retrievePolicies, retrieveSources } from './resources';
 import type { ReferenceMaps, ValidationOptions, ValidationResult } from './types';
 import { getInSubqueries, getSubqueriesToValidate, type InSubqueryReference } from './subqueries';
@@ -133,13 +133,14 @@ async function validateAst(
   const hasMinimumLicenseRequired = license
     ? (minimumLicenseRequired: LicenseType) => license.hasAtLeast(minimumLicenseRequired)
     : undefined;
+  const sourceItems = [...sources].map((source) => ({ name: source, hidden: false }));
 
   const isRootTimeseries = isTimeseriesSourceCommand(rootCommands);
 
   // Validate the header commands
   for (const command of headerCommands) {
     const references: ReferenceMaps = {
-      sources,
+      sources: sourceItems,
       namedSubqueries,
       columns: new Map(), // no columns available in header
       policies: availablePolicies,
@@ -174,6 +175,18 @@ async function validateAst(
     }))
   );
 
+  // Every subquery is a prefix of a pipeline, so the columns after each command are computed once
+  // and reused by the longer prefixes. PROMQL reads the query text, hence one memo per text.
+  const columnsMemos = new Map<string, ColumnsAfterCommandMemo>();
+  const getColumnsOptions = (queryText: string) => {
+    let columnsAfterCommandMemo = columnsMemos.get(queryText);
+    if (!columnsAfterCommandMemo) {
+      columnsAfterCommandMemo = new WeakMap();
+      columnsMemos.set(queryText, columnsAfterCommandMemo);
+    }
+    return { ...options, columnsAfterCommandMemo };
+  };
+
   for (const { subquery, pipelineCommands, pipelineHeader } of subqueries) {
     const currentCommand = subquery.commands[subquery.commands.length - 1];
 
@@ -188,11 +201,16 @@ async function validateAst(
         : queryString;
 
     const columns = shouldValidateCallback(callbacks, 'getColumnsFor')
-      ? await new QueryColumns(subqueryForColumns, queryForColumns, callbacks, options).asMap()
+      ? await new QueryColumns(
+          subqueryForColumns,
+          queryForColumns,
+          callbacks,
+          getColumnsOptions(queryForColumns)
+        ).asMap()
       : new Map();
 
     const references: ReferenceMaps = {
-      sources,
+      sources: sourceItems,
       namedSubqueries,
       columns,
       policies: availablePolicies,
@@ -241,7 +259,7 @@ async function validateAst(
             { ...query, header: pipelineHeader },
             queryString,
             callbacks,
-            options
+            getColumnsOptions(queryString)
           ).asMap()
         )
       );
@@ -353,7 +371,7 @@ function validateCommand(
   const context = {
     columns: references.columns,
     policies: references.policies,
-    sources: [...references.sources].map((source) => ({ name: source, hidden: false })),
+    sources: references.sources,
     namedSubqueries: references.namedSubqueries,
     joinSources: references.joinIndices,
     timeSeriesSources: references.timeSeriesSources,

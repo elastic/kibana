@@ -34,7 +34,7 @@ interface FilterValue {
 }
 
 export interface FiltersBucketAggDependencies {
-  getConfig: <T = any>(key: string) => any;
+  getConfig: (key: string) => any;
 }
 
 export interface AggParamsFilters extends Omit<BaseAggParams, 'customLabel'> {

@@ -30,6 +30,7 @@ export type ApplicationType = (typeof APPLICATION_TYPES)[number];
 export const APPLICATION_TAB_IDS = [
   'overview',
   'sessions',
+  'journeys',
   'errors',
   'network',
   'reports',
@@ -43,6 +44,7 @@ export type ApplicationTabId = (typeof APPLICATION_TAB_IDS)[number];
 export const WEB_APPLICATION_TAB_IDS = [
   'overview',
   'sessions',
+  'journeys',
   'errors',
   'network',
   'reports',
@@ -54,6 +56,7 @@ export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
 /** The tabs of a mobile application's page, in display order. */
 export const MOBILE_APPLICATION_TAB_IDS = [
   'overview',
+  'sessions',
   'crashes',
   'network',
   'alerts',

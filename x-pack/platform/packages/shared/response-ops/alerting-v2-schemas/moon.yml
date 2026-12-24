@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/zod'
   - '@kbn/alerting-v2-constants'
   - '@kbn/es-mappings'
+  - '@kbn/licensing-types'
 tags:
   - shared-common
   - package
