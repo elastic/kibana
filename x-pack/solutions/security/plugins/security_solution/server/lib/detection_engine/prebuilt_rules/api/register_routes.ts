@@ -7,6 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
+import type { RuleAiSearchService } from '../../rule_management/logic/search/ai_search';
 import { getPrebuiltRulesAndTimelinesStatusRoute } from './get_prebuilt_rules_and_timelines_status/get_prebuilt_rules_and_timelines_status_route';
 import { getPrebuiltRulesStatusRoute } from './get_prebuilt_rules_status/get_prebuilt_rules_status_route';
 import { installPrebuiltRulesAndTimelinesRoute } from './install_prebuilt_rules_and_timelines/install_prebuilt_rules_and_timelines_route';
@@ -21,7 +22,8 @@ import { reviewRuleDeprecationRoute } from './review_rule_deprecation/review_rul
 
 export const registerPrebuiltRulesRoutes = (
   router: SecuritySolutionPluginRouter,
-  logger: Logger
+  logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
 ) => {
   // Legacy endpoints that we're going to deprecate
   getPrebuiltRulesAndTimelinesStatusRoute(router, logger);
@@ -31,7 +33,7 @@ export const registerPrebuiltRulesRoutes = (
   getPrebuiltRulesStatusRoute(router);
   performRuleInstallationRoute(router, logger);
   performRuleUpgradeRoute(router, logger);
-  reviewRuleInstallationRoute(router, logger);
+  reviewRuleInstallationRoute(router, logger, ruleAiSearch);
   reviewRuleUpgradeRoute(router, logger);
   bootstrapEaseRulesRoute(router, logger);
   getPrebuiltRuleBaseVersion(router);

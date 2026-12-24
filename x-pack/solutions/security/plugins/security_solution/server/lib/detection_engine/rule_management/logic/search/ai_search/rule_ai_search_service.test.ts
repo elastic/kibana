@@ -139,6 +139,19 @@ describe('RuleAiSearchService', () => {
       });
     });
 
+    it.each([true, false])(
+      'reports catalog_sync_complete as %s from the task',
+      async (complete) => {
+        taskManager.get.mockResolvedValue(
+          buildTask({ firstSyncComplete: !complete, catalogSyncComplete: complete })
+        );
+
+        const status = await service.getStatus(request);
+
+        expect(status.catalog_sync_complete).toBe(complete);
+      }
+    );
+
     it('says a first sync failed and gives no next run while a run is in progress', async () => {
       taskManager.get.mockResolvedValue(
         buildTask(
@@ -206,6 +219,24 @@ describe('RuleAiSearchService', () => {
         { id: 'rule-3', error: 'bad text', attempts: 3 },
         { id: 'rule-4', error: 'bad text', attempts: 5 },
       ]);
+    });
+  });
+
+  describe('searchPrebuiltRuleAssets', () => {
+    it('gives the unavailable error until the catalog copy of the space is complete', async () => {
+      taskManager.get.mockResolvedValue(
+        buildTask({ firstSyncComplete: true, catalogSyncComplete: false })
+      );
+
+      await expect(
+        service.searchPrebuiltRuleAssets({
+          request,
+          spaceId: SPACE_ID,
+          term: 'credential access',
+          ruleIds: ['rule-a'],
+        })
+      ).rejects.toMatchObject({ statusCode: 503, reason: 'unavailable' });
+      expect(taskManager.get).toHaveBeenCalledWith(TASK_ID);
     });
   });
 

@@ -94,7 +94,11 @@ export const initRoutes = (
 ) => {
   registerFleetIntegrationsRoutes(router, logger);
   registerLegacyRuleActionsRoutes(router, logger);
-  registerPrebuiltRulesRoutes(router, logger);
+  registerPrebuiltRulesRoutes(
+    router,
+    logger,
+    config.experimentalFeatures.rulesAiSearchEnabled ? ruleAiSearch : undefined
+  );
   registerRuleExceptionsRoutes(router);
   registerManageExceptionsRoutes(router);
   registerRuleManagementRoutes(router, config, ml, logger, ruleAiSearch);
