@@ -8,6 +8,7 @@
 import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
+import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
@@ -16,10 +17,14 @@ import {
 import { parsePresetSchedule } from '../../../common/automation_schedule';
 import type { InvestigationNotificationDestination } from '../../../common';
 import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolicy } from './types';
+import {
+  getAlertSourceFiltersTooLongMessage,
+  getNoAvailableAlertTriggerMessage,
+  getSlackFiltersTooLongMessage,
+} from '../../routes/error_messages';
 
 // Defaults to the Elastic Slack app when no connector is selected; the channel remains user-selected.
-// Mirrors significant_events/server/lib/slack_app/service.ts, which depends on this plugin.
-export const ELASTIC_APPS_SLACK_CONNECTOR_ID = 'elastic-apps-slack';
+export { ELASTIC_APPS_SLACK_CONNECTOR_ID };
 
 const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
 const ALERT_V2_TRIGGER_TYPE = 'alerting.alertStatusChanged';
@@ -49,7 +54,7 @@ export const SLACK_MESSAGE_TEXT_LIMIT = 4000;
 const SLACK_MESSAGE_PROMPT = `Slack message from {{ event.botName | default: event.sender | default: event.botId }} in channel {{ event.channel }}:\n\n{{ event.text | truncate: ${SLACK_MESSAGE_TEXT_LIMIT} }}`;
 
 type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
-type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
+export type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
 
 // Maps our OverlapPolicy type to workflow engine concurrency strategy strings.
 const OVERLAP_POLICY_TO_STRATEGY: Record<OverlapPolicy, string> = {
@@ -77,7 +82,7 @@ export function generateWorkflowYaml({
   const classicRows = alertRows.filter(passesClassic);
   const universalRows = universalAlerts ? alertRows.filter(passesUniversal) : [];
   if (alertRows.some((row) => !passesClassic(row) && !(universalAlerts && passesUniversal(row)))) {
-    throw new Error('The selected alert sources have no available trigger. Select another source.');
+    throw new Error(getNoAvailableAlertTriggerMessage());
   }
   const hasMultipleTriggers =
     Number(classicRows.length > 0) +
@@ -445,7 +450,7 @@ function buildNotificationDestinations(
   return destinations.length > 0 ? destinations : undefined;
 }
 
-function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
+export function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
   return row.kind === 'slack';
 }
 
@@ -454,8 +459,9 @@ function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
  *
  * `channels` and `users` are matched against `event.channel` and `event.sender`, which are Slack
  * ids, so a channel name never matches. `bots` are matched by app id, bot id or bot name. The
- * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. A row with no
- * filters matches every message the exclusions let through.
+ * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. KQL cannot
+ * express a regex filter, so the trigger step checks it, see `matchesSlackMessageFilters`. A row
+ * with no filters matches every message the exclusions let through.
  */
 function buildSlackCondition(rows: SlackRow[]): string {
   const exclusions = SLACK_MESSAGE_EXCLUSIONS.join(' and ');
@@ -466,12 +472,12 @@ function buildSlackCondition(rows: SlackRow[]): string {
   const condition = `${exclusions} and (${rowFilter})`;
   // The workflow API saves a longer condition as an invalid, disabled workflow without an error.
   if (condition.length > IF_CONDITION_MAX_LENGTH) {
-    throw new Error('The Slack filters are too long. Remove some channels, users or apps.');
+    throw new Error(getSlackFiltersTooLongMessage());
   }
   return condition;
 }
 
-function buildSlackRowCondition(row: SlackRow): string {
+export function buildSlackRowCondition(row: SlackRow): string {
   const parts: string[] = [];
 
   const channels = cleanValues(row.channels);
@@ -490,7 +496,7 @@ function buildSlackRowCondition(row: SlackRow): string {
   }
 
   const messageFilter = row.messageFilter?.trim();
-  if (messageFilter) {
+  if (messageFilter && row.messageFilterMatchMode !== 'regex') {
     parts.push(buildMessageFilterTerms(messageFilter));
   }
 
@@ -580,7 +586,7 @@ function buildCondition(rows: AlertRow[], statusCondition: string, withSources: 
   const condition =
     rowConditions.length === 1 ? rowConditions[0] : rowConditions.map((c) => `(${c})`).join(' OR ');
   if (condition.length > IF_CONDITION_MAX_LENGTH) {
-    throw new Error('The alert source filters are too long. Remove some sources.');
+    throw new Error(getAlertSourceFiltersTooLongMessage());
   }
   return condition;
 }

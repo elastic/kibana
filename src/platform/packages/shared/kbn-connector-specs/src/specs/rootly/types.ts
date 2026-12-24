@@ -10,6 +10,9 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 const MAX_ID_LENGTH = 64;
+// Rootly takes an incident by its UUID or by its slug, as `/v1/incidents/{id}` declares.
+const INCIDENT_ID_PATTERN =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[a-z0-9_-]+)$/;
 const MAX_TITLE_LENGTH = 500;
 const MAX_TEXT_LENGTH = 10000;
 const MAX_ARRAY_LENGTH = 50;
@@ -94,7 +97,12 @@ export type RootlyCreateIncidentInput = z.infer<typeof RootlyCreateIncidentInput
 
 export const RootlyGetIncidentInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
   })
 );
 export type RootlyGetIncidentInput = z.infer<typeof RootlyGetIncidentInputSchema>;
@@ -150,7 +158,12 @@ export type RootlyListIncidentsInput = z.infer<typeof RootlyListIncidentsInputSc
 
 export const RootlyUpdateIncidentInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly incident ID to update.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID to update.'),
     title: z.string().max(MAX_TITLE_LENGTH).optional().describe('New incident title.'),
     summary: z.string().max(MAX_TEXT_LENGTH).optional().describe('New incident summary.'),
     severityId: z.string().max(MAX_ID_LENGTH).optional().describe('New severity resource ID.'),
@@ -175,7 +188,12 @@ export type RootlyUpdateIncidentInput = z.infer<typeof RootlyUpdateIncidentInput
 
 export const RootlyIncidentLifecycleInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
     message: z
       .string()
       .max(MAX_TEXT_LENGTH)
@@ -191,6 +209,7 @@ export const RootlyTriageIncidentInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to move into triage.'),
   })
 );
@@ -198,7 +217,12 @@ export type RootlyTriageIncidentInput = z.infer<typeof RootlyTriageIncidentInput
 
 export const RootlyAssignIncidentUserInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
     userId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly user ID to assign.'),
     incidentRoleId: z
       .string()
@@ -215,6 +239,7 @@ export const RootlyCreateActionItemInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to file the action item on.'),
     summary: z.string().min(1).max(MAX_TITLE_LENGTH).describe('Action item summary.'),
     description: z.string().max(MAX_TEXT_LENGTH).optional().describe('Action item description.'),
@@ -243,6 +268,7 @@ export const RootlyListActionItemsInputSchema = lazySchema(() =>
     incidentId: z
       .string()
       .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
       .optional()
       .describe("Scope to a single incident's action items. Omit to list org-wide."),
     status: z.string().max(50).optional().describe('Filter by status.'),
@@ -257,6 +283,7 @@ export const RootlyCreateTimelineEventInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to post the event to.'),
     event: z
       .string()
@@ -290,7 +317,12 @@ export type RootlyListTeamsInput = z.infer<typeof RootlyListTeamsInputSchema>;
 
 export const RootlyAddIncidentSubscribersInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
     userIds: z
       .array(z.string().max(MAX_ID_LENGTH))
       .min(1)
@@ -354,3 +386,97 @@ export const RootlyResolveAlertInputSchema = lazySchema(() =>
   })
 );
 export type RootlyResolveAlertInput = z.infer<typeof RootlyResolveAlertInputSchema>;
+
+// Notification target types the alert source's `/notify/{type}/{id}` path takes. Rootly's Alert
+// model also accepts chat channels, but their type names (`Integrations::...`) can't be sent as a
+// path segment, so they are left out.
+export const ROOTLY_NOTIFICATION_TARGET_TYPES = [
+  'Service',
+  'Group',
+  'EscalationPolicy',
+  'User',
+  'Functionality',
+  'CatalogEntity',
+] as const;
+// Rootly resource IDs are UUIDs, or integers for users.
+const NOTIFICATION_TARGET_ID_PATTERN = /^[A-Za-z0-9-]+$/;
+const MAX_DEDUP_KEY_LENGTH = 255;
+const MAX_URL_LENGTH = 2048;
+const MAX_KIBANA_FIELD_LENGTH = 255;
+
+export const RootlySendAlertEventInputSchema = lazySchema(() =>
+  z.object({
+    event: z
+      .enum(['trigger', 'resolve'])
+      .default('trigger')
+      .describe(
+        'Whether the Kibana alert fired ("trigger") or recovered ("resolve"). A "resolve" closes the open Rootly alert with the same dedupKey.'
+      ),
+    dedupKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_DEDUP_KEY_LENGTH)
+      .describe(
+        'Key Rootly uses to group repeat events into one alert and to find it again on "resolve". Use the Kibana alert UUID (kibana.alert.uuid), e.g. "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b".'
+      ),
+    title: z
+      .string()
+      .max(MAX_TITLE_LENGTH)
+      .optional()
+      .describe(
+        'Alert summary shown to on-call, e.g. the rule name. Rootly uses "Alert from Kibana" when omitted.'
+      ),
+    description: z
+      .string()
+      .max(MAX_TEXT_LENGTH)
+      .optional()
+      .describe('Longer alert details, such as the rule reason.'),
+    url: z
+      .union([z.url({ protocol: /^https?$/ }).max(MAX_URL_LENGTH), z.literal('')])
+      .optional()
+      .describe(
+        'Link back to the alert in Kibana. An empty string is accepted and left out, because a rule may have no URL.'
+      ),
+    urgency: z
+      .string()
+      .max(MAX_ID_LENGTH)
+      .optional()
+      .describe(
+        'Name of a Rootly alert urgency, matched exactly, e.g. "High". The alert source default applies when omitted or unmatched.'
+      ),
+    labels: labelsSchema
+      .optional()
+      .describe('Key/value labels added to the Rootly alert, e.g. {"service": "checkout"}.'),
+    notificationTarget: z
+      .object({
+        type: z
+          .enum(ROOTLY_NOTIFICATION_TARGET_TYPES)
+          .describe(
+            'Kind of Rootly resource to page: Service, Group (a team), EscalationPolicy, User, Functionality or CatalogEntity.'
+          ),
+        id: z
+          .string()
+          .min(1)
+          .max(MAX_ID_LENGTH)
+          .regex(NOTIFICATION_TARGET_ID_PATTERN)
+          .describe('ID of the Rootly resource to page, e.g. a service UUID.'),
+      })
+      .optional()
+      .describe(
+        "Page this Rootly resource directly. When omitted, the alert source's alert routes decide who is paged."
+      ),
+    kibana: z
+      .object({
+        ruleId: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana rule ID.'),
+        ruleName: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana rule name.'),
+        alertId: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana alert ID.'),
+        spaceId: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana space ID.'),
+      })
+      .optional()
+      .describe(
+        'Kibana context stored on the Rootly alert payload, for routing rules and display.'
+      ),
+  })
+);
+export type RootlySendAlertEventInput = z.infer<typeof RootlySendAlertEventInputSchema>;

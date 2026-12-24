@@ -149,7 +149,9 @@ if [[ "$SCOUT_TEST_DISTRIBUTION_STRATEGY" == "lanes" ]]; then
     TEST_TARGET_FLAGS+=(--testTarget local-stateful-classic)
   fi
 
-  if [[ -n "${SERVERLESS_TESTS_ONLY:-}" || "${BUILDKITE_BRANCH:-}" == "main" || "${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-}" == "main" ]]; then
+  if [[ -n "${STATEFUL_TESTS_ONLY:-}" ]]; then
+    echo "STATEFUL_TESTS_ONLY is set, skipping serverless test targets"
+  elif [[ -n "${SERVERLESS_TESTS_ONLY:-}" || "${BUILDKITE_BRANCH:-}" == "main" || "${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-}" == "main" ]]; then
     for target in "${SERVERLESS_TARGETS[@]}"; do
       TEST_TARGET_FLAGS+=(--testTarget "$target")
     done

@@ -78,13 +78,13 @@ describe('handleResolutionGroup', () => {
   });
 
   it.each([
-    [new EntitiesNotFoundError(['missing']), 'entities_not_found', 404],
+    ['entities_not_found', new EntitiesNotFoundError(['missing']), 404],
     [
-      new ResolutionSearchTruncatedError('getResolutionGroup', 1, 100),
       'resolution_search_truncated',
+      new ResolutionSearchTruncatedError('getResolutionGroup', 1, 100),
       400,
     ],
-  ])('reports error telemetry for %s', async (error, errorType, statusCode) => {
+  ])('reports error telemetry for %s', async (errorType, error, statusCode) => {
     mockGetResolutionGroup.mockRejectedValue(error);
 
     const ctx = createMockContext({ getResolutionGroup: mockGetResolutionGroup }, analytics);

@@ -29,7 +29,9 @@ import {
 } from '@kbn/esql-utils';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { esFieldTypeToKibanaFieldType } from '@kbn/field-types';
-import type { Column, DataSourceBase, SerializedDataSource } from '../types';
+import type { FieldFormat, FieldFormatsStartCommon } from '@kbn/field-formats-plugin/common';
+import type { Column, DataSourceBase, FormatterField, SerializedDataSource } from '../types';
+import { getDefaultFormatter } from '../formatter_field';
 import { columnFromDatatableColumn, columnToFieldBase } from '../to_column';
 import { sha256 } from '../sha256';
 import { buildFilterableFieldSpecs } from '../filterable_fields';
@@ -52,9 +54,8 @@ export interface EsqlSourceArgs {
    */
   projectRouting?: string;
   /**
-   * When provided, the factory resolves the time field (`getESQLTimeField`) and
-   * the result schema (`getESQLSourceInfo` / LIMIT 0) in parallel, unless
-   * `timeFieldName` / `resultColumns` are already set.
+   * When provided, the factory resolves the result schema (`getESQLSourceInfo` / DESCRIBE) and,
+   * in the same request, the time field, unless `timeFieldName` / `resultColumns` are already set.
    */
   http?: HttpStart;
   /**
@@ -62,6 +63,12 @@ export interface EsqlSourceArgs {
    * is then taken only if already resolved for this source, never requested. Defaults to `true`.
    */
   resolveTimeField?: boolean;
+  /**
+   * Set when the fields of the queried dataset are needed too ({@link EsqlSource.getFilterableFields},
+   * {@link EsqlSource.toFilterableSource}): they are then resolved in the same request as the schema,
+   * instead of in one of their own.
+   */
+  includeDataset?: boolean;
   /**
    * Passed to the source_info route so that queries using `?_tstart` / `?_tend`
    * named parameters can be executed for schema discovery.
@@ -91,12 +98,13 @@ export interface EsqlDataset {
 
 function columnsFromSourceInfo(columns: ESQLSourceInfoColumn[], query: string): DatatableColumn[] {
   const querySummary = getQuerySummary(query);
-  return columns.map(({ name, esType }) => ({
+  return columns.map(({ name, esType, columnMeta }) => ({
     id: name,
     name,
     meta: {
       type: esFieldTypeToKibanaFieldType(esType) as DatatableColumn['meta']['type'],
       esType,
+      ...(columnMeta !== undefined && { esMeta: columnMeta }),
     },
     isNull: false,
     isComputedColumn: isComputedColumn(name, querySummary),
@@ -118,8 +126,8 @@ interface EsqlSourceConstructorArgs {
  *
  * Does not require or create a `DataView`. Identity is derived from the trimmed
  * query, optional project routing, control variables, and time field name.
- * When `http` is provided, {@link EsqlSource.create} resolves the time field
- * and LIMIT 0 schema in parallel unless `timeFieldName` / `resultColumns` are
+ * When `http` is provided, {@link EsqlSource.create} resolves the schema (DESCRIBE)
+ * and the time field in one request unless `timeFieldName` / `resultColumns` are
  * already set. Source-info failures still return an empty-column instance
  * but are not cached.
  *
@@ -210,8 +218,8 @@ export class EsqlSource implements DataSourceBase {
       args.timeFieldName != null
         ? `${baseKey}\0${args.timeFieldName}`
         : skipsTimeField
-        ? `${baseKey}\0without-time-field`
-        : baseKey;
+          ? `${baseKey}\0without-time-field`
+          : baseKey;
 
     // A caller that skips the time field prefers an instance that has it.
     const cached =
@@ -234,6 +242,20 @@ export class EsqlSource implements DataSourceBase {
     const shouldResolveSchema = Boolean(http) && args.resultColumns === undefined;
 
     if (http && (shouldResolveTimeField || shouldResolveSchema)) {
+      // Started first: the schema request also resolves the time field, which `getESQLTimeField`
+      // then returns without a request of its own.
+      const schemaRequest = shouldResolveSchema
+        ? getESQLSourceInfo({
+            query,
+            http,
+            projectRouting: args.projectRouting,
+            timeRange: args.timeRange,
+            timeFieldName: args.timeFieldName,
+            includeTimeField: shouldResolveTimeField,
+            includeDataset: args.includeDataset,
+            esqlVariables: cleanVariables,
+          }).catch(() => null)
+        : Promise.resolve(null);
       const [resolvedTimeField, info] = await Promise.all([
         shouldResolveTimeField
           ? getESQLTimeField({
@@ -242,16 +264,7 @@ export class EsqlSource implements DataSourceBase {
               projectRouting: args.projectRouting,
             })
           : Promise.resolve(timeFieldName),
-        shouldResolveSchema
-          ? getESQLSourceInfo({
-              query,
-              http,
-              projectRouting: args.projectRouting,
-              timeRange: args.timeRange,
-              timeFieldName: args.timeFieldName,
-              esqlVariables: cleanVariables,
-            }).catch(() => null)
-          : Promise.resolve(null),
+        schemaRequest,
       ]);
 
       timeFieldName = resolvedTimeField;
@@ -290,13 +303,19 @@ export class EsqlSource implements DataSourceBase {
       args.resultColumns !== undefined || (shouldResolveSchema && discoveredSchema !== null);
     if (isSchemaKnown) {
       EsqlSource.instanceCache.set(instanceKey, instance);
+      // A source looks its dataset up by the time field it ended up with, which is not in the key
+      // when `create` resolved it.
+      const timeFieldKey = `${baseKey}\0${timeFieldName}`;
+      if (timeFieldName != null && !EsqlSource.instanceCache.has(timeFieldKey)) {
+        EsqlSource.instanceCache.set(timeFieldKey, instance);
+      }
     }
     return instance;
   }
 
   /**
    * Resolves the dataset identity (FROM target, time field, project routing) of a query without
-   * its schema: no `LIMIT 0` request and nothing is added to the instance cache. For consumers
+   * its schema: no schema request and nothing is added to the instance cache. For consumers
    * that only need the {@link EsqlSource.datasetId} and time field, e.g. persisted Lens layers.
    */
   public static async resolveDataset(args: EsqlDatasetArgs): Promise<EsqlDataset> {
@@ -343,6 +362,10 @@ export class EsqlSource implements DataSourceBase {
 
   public getColumn(name: string): Column | undefined {
     return this.columnsByName.get(name);
+  }
+
+  public getFormatter(field: FormatterField, fieldFormats: FieldFormatsStartCommon): FieldFormat {
+    return getDefaultFormatter(field, fieldFormats);
   }
 
   /** Names of the result columns without values. They stay in {@link getColumns} but are missing from the rows. */

@@ -610,6 +610,23 @@ export class MyPlugin implements Plugin {
 }
 ```
 
+**Several steps:** each `import()` adds its own chunk-loading code to your plugin's page load bundle, so one loader per step adds up. When a plugin registers several steps, export them from one module and register them with a single loader through `registerStepDefinitions`:
+
+```typescript
+// workflows/step_types/step_definitions.ts
+export const myStepDefinitions: readonly PublicStepDefinition[] = [
+  myFirstStepDefinition,
+  mySecondStepDefinition,
+];
+
+// public/plugin.ts
+plugins.workflowsExtensions.registerStepDefinitions(() =>
+  import('./workflows/step_types/step_definitions').then((m) => m.myStepDefinitions)
+);
+```
+
+Each definition in the list is added on its own: a step type ID that is already registered is logged and skipped, and the other definitions are still registered. To skip a step conditionally, leave it out of the list the loader resolves to.
+
 Public loaders run lazily, the first time `workflowsExtensions.isReady()` is called. The workflows app awaits `isReady()` before rendering, so step definitions are available when the UI runs.
 
 For complete examples of conditional async registration on both sides, see `examples/workflows_extensions_example/server/step_types/index.ts` and `examples/workflows_extensions_example/public/step_types/index.ts`.
@@ -619,6 +636,18 @@ For complete examples of conditional async registration on both sides, see `exam
 All custom step definitions must be approved by the workflows-eng team. See the [Step Definition Approval Process](#step-definition-approval-process) section below.
 
 Before requesting approval, run the [Server and Client Registration Check](#server-and-client-registration-check) to confirm the step is registered on both sides.
+
+### Step 6: Cover the Step in the Graph Builder Tests
+
+The workflow visual builder (graph view) authors a step through its form, built from your step's schemas. A Scout suite rebuilds fixture workflows through that form, saves them, reads them back and fails when what was saved differs from the fixture. A new step goes into that suite, so a schema the form cannot author is found in CI and not by a user.
+
+Everything is in `x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/` (see its `README.md`).
+
+1. **Append the step to the fixture that fits it** in `workflows/`: `data_transforms` (`data.*`), `flow_control` (steps with bodies), `error_handling`, `references_editors` (Elasticsearch/Kibana requests, code editors, key/value rows, references to earlier steps), `connectors` (steps with a `connector-id`). Use every `config` key and every `with` field of the step once, with realistic values, and one reference to an earlier step's output.
+2. **Add a new fixture instead** when the step needs its own setup (a connector, an index, a setting), or when the fixture has about 15 steps already. A new fixture is a YAML file in `workflows/`, an entry in `fixtures.ts` and a spec in `parallel_tests/workflow_graph_rebuild/` copied from an existing one.
+3. **Run the spec** (the command is in the README). It must pass.
+4. **If the form cannot author a value, fix the form.** If that is out of scope for the PR, add a `knownGaps` entry to the fixture with the problem's key and the reason. A gap that no longer occurs fails the test until it is removed.
+5. The form writes schema defaults (for example `order: asc`). State such a default in the fixture, so the saved workflow matches it.
 
 ### Example Implementation
 
@@ -1269,7 +1298,3 @@ Step "my-namespace.myCustomStep" is registered on the server but not on the clie
 - **Missing on the client:** register the public definition (`createPublicStepDefinition`) in your plugin's public `setup()`. If your plugin has no browser side, add one.
 - **Missing on the server:** register the server definition (`createServerStepDefinition` or `createPollServerStepDefinition`) in your plugin's server `setup()`.
 - **Conditional registration:** if a loader resolves with `undefined` on one side only, make both sides use the same condition.
-
-### Temporary Exceptions
-
-Steps that were registered on the server only before this check existed are listed in `test/scout/ui/fixtures/client_registration_exceptions.ts`, tracked in [#305608](https://github.com/elastic/kibana/issues/305608). **Do not add new entries** — register the public definition instead. When you register one of those steps on the client, remove it from the list in the same PR; the test fails on an exception for a step that is already registered on both sides. If the step only exists to support your managed workflows, consider setting its `exposure` to `internal` or `managed_only` in the same PR (see [Step Exposure](#step-exposure)).

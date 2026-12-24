@@ -282,7 +282,7 @@ describe('Actions Plugin', () => {
         expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
         const handler = coreSetup.http.registerRouteHandlerContext.mock.calls[0] as [
           string,
-          Function
+          Function,
         ];
         expect(handler[0]).toEqual('actions');
 
@@ -309,7 +309,7 @@ describe('Actions Plugin', () => {
         expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
         const handler = coreSetup.http.registerRouteHandlerContext.mock.calls[0] as [
           string,
-          Function
+          Function,
         ];
         expect(handler[0]).toEqual('actions');
 
@@ -773,9 +773,11 @@ describe('Actions Plugin', () => {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
         found: true,
+        _seq_no: 0,
+        _primary_term: 1,
         _source: {
           type: 'manifest',
-          raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1.0' }] }),
+          raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }] }),
         },
       };
 
@@ -788,13 +790,13 @@ describe('Actions Plugin', () => {
           docs: [
             {
               _index: CONNECTOR_TYPE_CATALOG_INDEX,
-              _id: `definition:${SPEC_TYPE_ID}@1.1.0`,
+              _id: `definition:${SPEC_TYPE_ID}@1.1`,
               found: true,
               _source: {
                 type: 'definition',
                 connectorId: SPEC_TYPE_ID,
-                version: '1.1.0',
-                yaml: loadFixture('abuseipdb-1.1.0.yaml'),
+                version: '1.1',
+                yaml: loadFixture('abuseipdb-1.1.yaml'),
                 contentHash: 'sha256:abuseipdb',
                 catalogVersion: '2026.11.1',
               },
@@ -833,7 +835,7 @@ describe('Actions Plugin', () => {
           const catalogRead = Promise.withResolvers<object>();
           getEsClient().get.mockReturnValue(catalogRead.promise);
           await setupPlugin();
-          const registerSpy = jest.spyOn(ActionTypeRegistry.prototype, 'register');
+          const registerSpy = jest.spyOn(ActionTypeRegistry.prototype, 'registerNewVersion');
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await flush();
@@ -846,7 +848,10 @@ describe('Actions Plugin', () => {
           catalogRead.resolve(manifestDoc);
           await pluginStart.whenCatalogReady();
 
-          expect(registerSpy).toHaveBeenCalledWith(expect.objectContaining({ id: SPEC_TYPE_ID }));
+          expect(registerSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ id: SPEC_TYPE_ID }),
+            expect.any(String)
+          );
           expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
           expect(() => pluginStart.isActionTypeEnabled(SPEC_TYPE_ID)).not.toThrow();
           registerSpy.mockRestore();

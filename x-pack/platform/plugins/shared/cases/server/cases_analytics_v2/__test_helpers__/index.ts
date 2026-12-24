@@ -26,6 +26,7 @@ import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import { stringify as stringifyYaml } from 'yaml';
 import {
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -40,6 +41,39 @@ import type { CasesAnalyticsV2WriterContract } from '../writer';
 import type { CasesActivityV2WriterContract } from '../writer/activity';
 
 // ----- Saved-object factories -----
+
+export const makeObservablePreviewResponse = (scopes: Array<Record<string, string[]>> = [{}]) => ({
+  took: 1,
+  timed_out: false,
+  _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+  hits: { hits: [] },
+  aggregations: Object.fromEntries(
+    scopes.map((byCase, index) => [
+      `scope${index}`,
+      {
+        refs: {
+          cases: {
+            caseIds: {
+              buckets: Object.entries(byCase).map(([key, values]) => ({
+                key,
+                reverse: {
+                  doc_count: values.length,
+                  oldest: {
+                    hits: {
+                      hits: values.map((value) => ({
+                        _source: { [CASE_OBSERVABLE_SAVED_OBJECT]: { type_key: 'domain', value } },
+                      })),
+                    },
+                  },
+                },
+              })),
+            },
+          },
+        },
+      },
+    ])
+  ),
+});
 
 /**
  * Build a `cases` SO with safe defaults. Override timestamps when
@@ -80,7 +114,7 @@ export const makeCase = (
       external_service: null,
       settings: { syncAlerts: false },
     } as unknown as CasePersistedAttributes,
-  } as SavedObject<CasePersistedAttributes>);
+  }) as SavedObject<CasePersistedAttributes>;
 
 /**
  * Build a `cases-user-actions` SO with safe defaults, for the activity
@@ -125,7 +159,7 @@ export const makeUserAction = (
           : opts.createdBy,
       ...(opts.source !== undefined ? { source: opts.source } : {}),
     } as UserActionPersistedAttributes,
-  } as SavedObject<UserActionPersistedAttributes>);
+  }) as SavedObject<UserActionPersistedAttributes>;
 
 /**
  * Build a `cases-templates` SO with the persisted shape the analytics-v2
@@ -161,7 +195,7 @@ export const makeTemplate = (
     namespaces: ['default'],
     references: [],
     attributes: { owner, definition: stringifyYaml({ fields }) },
-  } as unknown as SavedObject<TemplateLike>);
+  }) as unknown as SavedObject<TemplateLike>;
 
 /**
  * Build a `cases-field-definitions` SO the analytics-v2 data view service
@@ -199,7 +233,7 @@ export const makeFieldDefinition = (
       isGlobal,
       definition: stringifyYaml({ name, type, control }),
     },
-  } as unknown as SavedObject<FieldDefinitionLike>);
+  }) as unknown as SavedObject<FieldDefinitionLike>;
 
 // ----- SO client `find` stub -----
 
@@ -263,7 +297,7 @@ const toFindResponse = <T>(
     total: page.length,
     per_page: perPage,
     page: 1,
-  } as SavedObjectsFindResponse<T>);
+  }) as SavedObjectsFindResponse<T>;
 
 /**
  * Route the SO client's `find` by requested `type`, each type serving its
@@ -379,7 +413,7 @@ export const makeMockDvService = (): MockDvService => {
 export const makeDataViewsPluginStart = (dvService: MockDvService): DataViewsServerPluginStart =>
   ({
     dataViewsServiceFactory: jest.fn().mockResolvedValue(dvService),
-  } as unknown as DataViewsServerPluginStart);
+  }) as unknown as DataViewsServerPluginStart;
 
 /**
  * Mock data view that round-trips its runtime field map through
@@ -415,7 +449,7 @@ export const makeDataViewWithRuntime = (
         id,
         title: '.cases,.cases-activity,.cases-attachments',
         runtimeFieldMap: { ...dv.__runtimeFieldMap },
-      } as DataViewSpec)
+      }) as DataViewSpec
   );
   // Mirror the real method's behavior so any test that later calls
   // `toSpec` sees the updated map.

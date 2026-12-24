@@ -34,6 +34,7 @@ kibana_vars=(
     csp.frame_src
     csp.img_src
     csp.object_src
+    csp.media_src
     csp.form_action
     csp.frame_ancestors
     csp.report_uri
@@ -42,6 +43,19 @@ kibana_vars=(
     csp.report_only.object_src
     csp.report_only.connect_src
     permissionsPolicy.report_to
+    permissionsPolicy.enabled
+    permissionsPolicy.camera
+    permissionsPolicy.display_capture
+    permissionsPolicy.fullscreen
+    permissionsPolicy.geolocation
+    permissionsPolicy.microphone
+    permissionsPolicy.web_share
+    permissionsPolicy.report_only.camera
+    permissionsPolicy.report_only.display_capture
+    permissionsPolicy.report_only.fullscreen
+    permissionsPolicy.report_only.geolocation
+    permissionsPolicy.report_only.microphone
+    permissionsPolicy.report_only.web_share
     data.autocomplete.valueSuggestions.terminateAfter
     data.autocomplete.valueSuggestions.timeout
     data.search.asyncSearch.waitForCompletion
@@ -150,8 +164,6 @@ kibana_vars=(
     ops.eventLoopWatchdog.startup.blockThreshold
     ops.eventLoopWatchdog.startup.profiling.cooldown
     ops.eventLoopWatchdog.startup.profiling.maxDuration
-    ops.eventLoopWatchdog.startup.profiling.startAfter
-    ops.eventLoopWatchdog.statsInterval
     ops.interval
     path.data
     pid.file
@@ -160,6 +172,7 @@ kibana_vars=(
     savedObjects.maxImportExportSize
     savedObjects.maxImportPayloadBytes
     savedObjects.allowHttpApiAccess
+    savedObjects.allowUnsafeFindAggregations
     security.showInsecureClusterWarning
     server.basePath
     server.cdn.url
@@ -188,11 +201,13 @@ kibana_vars=(
     server.restrictInternalApis
     server.securityResponseHeaders.disableEmbedding
     server.securityResponseHeaders.permissionsPolicy
+    server.securityResponseHeaders.permissionsPolicyReportOnly
     server.securityResponseHeaders.referrerPolicy
     server.securityResponseHeaders.strictTransportSecurity
     server.securityResponseHeaders.xContentTypeOptions
     server.securityResponseHeaders.crossOriginOpenerPolicy
     server.selfHttp.target
+    server.selfHttp.url
     server.selfHttp.ssl.verificationMode
     server.selfHttp.ssl.certificateAuthorities
     server.shutdownTimeout
@@ -369,6 +384,15 @@ kibana_vars=(
     xpack.observability.unsafe.alertDetails.uptime.enabled
     xpack.observability.unsafe.alertDetails.observability.enabled
     xpack.observability.unsafe.thresholdRule.enabled
+    xpack.packageRegistry.backend
+    xpack.packageRegistry.gpgKeyPath
+    xpack.packageRegistry.isAirGapped
+    xpack.packageRegistry.packagesPath
+    xpack.packageRegistry.proxyUrl
+    xpack.packageRegistry.registryUrl
+    xpack.packageRegistry.ssl.certificateAuthorities
+    xpack.packageRegistry.ssl.verificationMode
+    xpack.productDocBase.artifactRepositoryProxyUrl
     xpack.productDocBase.artifactRepositoryUrl
     xpack.reporting.capture.browser.autoDownload
     xpack.reporting.capture.browser.chromium.disableSandbox
@@ -443,6 +467,7 @@ kibana_vars=(
     xpack.security.authc.saml.maxRedirectURLSize
     xpack.security.authc.saml.realm
     xpack.security.authc.selector.enabled
+    xpack.security.authz.ols.enabled
     xpack.security.cookieName
     xpack.security.encryptionKey
     xpack.security.fipsMode.enabled
@@ -450,6 +475,9 @@ kibana_vars=(
     xpack.security.loginHelp
     xpack.security.sameSiteCookies
     xpack.security.secureCookies
+    xpack.security.serviceAccounts.bindingCleanup.dryRun
+    xpack.security.serviceAccounts.bindingCleanup.gracePeriod
+    xpack.security.serviceAccounts.bindingCleanup.interval
     xpack.security.serviceAccounts.enabled
     xpack.security.serviceAccounts.requestLifetime
     xpack.security.session.cleanupInterval

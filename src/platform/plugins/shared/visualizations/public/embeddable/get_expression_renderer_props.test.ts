@@ -32,7 +32,6 @@ const createMockVis = (overrides: Partial<Vis<VisParams>> = {}): Vis<VisParams> 
     title: 'Test Visualization',
     type: {
       name: 'area',
-      inspectorAdapters: undefined,
       getExpressionVariables: jest.fn().mockResolvedValue({}),
       ...overrides.type,
     } as any,
@@ -41,7 +40,7 @@ const createMockVis = (overrides: Partial<Vis<VisParams>> = {}): Vis<VisParams> 
     description: '',
     data: {},
     ...overrides,
-  } as Vis<VisParams>);
+  }) as Vis<VisParams>;
 
 describe('getExpressionRendererProps', () => {
   describe('projectRouting handling', () => {

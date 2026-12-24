@@ -7,7 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { DataGrid, type DataGridProps, type DataGridVirtualizationOptions } from './src/data_grid';
+export {
+  DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
+  type DataGridProps,
+  type DataGridViewport,
+  type DataGridVirtualizationOptions,
+} from './src/data_grid';
+export { DATA_GRID_REVEAL } from './src/data_grid.styles';
+export { type DataGridScrollAnchor } from './src/use_data_grid_scroll_anchor';
 export {
   type DataGridApi,
   type DataGridCellAddress,
@@ -17,8 +26,11 @@ export {
 } from './src/data_grid_api';
 export {
   createDataGridColumnHelper,
+  type DataGridCellAction,
   type DataGridCellContext,
   type DataGridColumn,
   type DataGridColumnHelper,
   type DataGridColumnOptions,
+  type DataGridColumnSizing,
+  type DataGridControlColumn,
 } from './src/data_grid_column';

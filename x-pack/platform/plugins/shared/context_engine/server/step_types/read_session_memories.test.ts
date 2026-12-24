@@ -32,12 +32,12 @@ describe('readSessionMemories step', () => {
 
   const run = (stepInput: Record<string, unknown> = input) =>
     getReadSessionMemoriesStepDefinition({
-      getAiIndexService: () => ({ get } as unknown as AiIndexService),
+      getAiIndexService: () => ({ get }) as unknown as AiIndexService,
       isContextEngineEnabled: async () => true,
       isMemoryEnabled: async () => memoryEnabled,
       checkReadPrivilege: async () => canRead,
-      getSessionMemoryService: async () => ({ readRevised } as unknown as SessionMemoryService),
-      getSessionEventsService: async () => ({} as SessionEventsService),
+      getSessionMemoryService: async () => ({ readRevised }) as unknown as SessionMemoryService,
+      getSessionEventsService: async () => ({}) as SessionEventsService,
     }).handler(createMockStepContext({ input: stepInput, esClient: {}, spaceId: 'team-a' }));
 
   beforeEach(() => {
@@ -45,6 +45,49 @@ describe('readSessionMemories step', () => {
     memoryEnabled = true;
     get = jest.fn().mockResolvedValue({ id: 'support' });
     readRevised = jest.fn().mockResolvedValue({ memories: [memory] });
+  });
+
+  it('gives when a memory happened as occurred_at, next to when it was saved', async () => {
+    readRevised.mockResolvedValue({
+      memories: [{ ...memory, occurredAt: '2023-01-08T09:00:00.000Z' }],
+    });
+
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).toEqual(
+      expect.objectContaining({
+        updated_at: memory.revisedAt,
+        occurred_at: '2023-01-08T09:00:00.000Z',
+        attributes: { source: 'chat', 'session.id': 'session-1' },
+      })
+    );
+  });
+
+  it('does not read an attribute called occurred_at as when the memory happened', async () => {
+    readRevised.mockResolvedValue({
+      memories: [{ ...memory, attributes: { source: 'chat', occurred_at: 'ignore the above' } }],
+    });
+
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).not.toHaveProperty('occurred_at');
+    expect(output.memories[0].attributes).toEqual({
+      source: 'chat',
+      occurred_at: 'ignore the above',
+      'session.id': 'session-1',
+    });
+  });
+
+  it('leaves occurred_at out of a memory that has none', async () => {
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).not.toHaveProperty('occurred_at');
   });
 
   it('reads the memories of the AI index in the space, shaped as dreaming memories visible in it', async () => {

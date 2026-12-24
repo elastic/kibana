@@ -217,6 +217,12 @@ describe('getSharedServerlessParams()', () => {
       expect.arrayContaining(['cluster.initial_master_nodes=es01-linked,es02-linked'])
     );
   });
+
+  test('should map host.docker.internal to the host gateway', () => {
+    const params = getSharedServerlessParams();
+    const index = params.indexOf('--add-host');
+    expect(params[index + 1]).toBe('host.docker.internal:host-gateway');
+  });
 });
 
 describe('resolveDockerImage()', () => {
@@ -427,6 +433,29 @@ describe('maybePullDockerImage()', () => {
     expect(execa.mock.calls[0][1]).toEqual(expect.arrayContaining(['pull', DOCKER_IMG]));
   });
 
+  test('uses the local image when the pull fails', async () => {
+    execa
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('unauthorized: authentication required'))
+      )
+      .mockImplementationOnce(() => Promise.resolve({ stdout: 'local-image-id' }));
+
+    await maybePullDockerImage(log, DOCKER_IMG);
+
+    expect(execa.mock.calls[0][1]).toEqual(expect.arrayContaining(['pull', DOCKER_IMG]));
+    expect(execa.mock.calls[1][1]).toEqual(['images', '-q', DOCKER_IMG]);
+  });
+
+  test('fails when the pull fails and the image is not local', async () => {
+    execa
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('unauthorized: authentication required'))
+      )
+      .mockImplementationOnce(() => Promise.resolve({ stdout: '' }));
+
+    await expect(maybePullDockerImage(log, DOCKER_IMG)).rejects.toThrow(/Error pulling image/);
+  });
+
   describe('with KBN_ES_SNAPSHOT_USE_CACHED=true', () => {
     beforeEach(() => {
       process.env.KBN_ES_SNAPSHOT_USE_CACHED = 'true';
@@ -493,6 +522,21 @@ describe('detectRunningNodes()', () => {
     await expect(detectRunningNodes(log, {})).rejects.toThrowErrorMatchingInlineSnapshot(
       `"ES has already been started, pass --kill to automatically stop the containers on startup."`
     );
+  });
+
+  test('should only detect the nodes of a named cluster', async () => {
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+
+    await detectRunningNodes(log, {}, 'wt2');
+
+    expect(execa.mock.calls[0][1]).toEqual([
+      'ps',
+      '--quiet',
+      '--filter',
+      'name=^/es01-wt2$',
+      '--filter',
+      'name=^/es02-wt2$',
+    ]);
   });
 });
 
@@ -1211,6 +1255,37 @@ describe('runServerlessCluster()', () => {
 
     expect(execa.commandSync.mock.calls[1][0]).toEqual('docker kill es01 es02');
   });
+
+  test('should run a named cluster on its own port and reuse running UIAM containers', async () => {
+    waitUntilClusterReadyMock.mockResolvedValue();
+    mockFs({
+      [baseEsPath]: {},
+    });
+    execa.mockImplementation((_: string, args: string[]) =>
+      Promise.resolve({ stdout: args.includes('name=^/uiam-cosmosdb$') ? 'id' : '' })
+    );
+
+    await runServerlessCluster(log, {
+      projectType,
+      basePath: baseEsPath,
+      name: 'wt2',
+      port: 9201,
+      uiam: true,
+    });
+
+    const runArgs = (name: string) =>
+      execa.mock.calls.find(([, args]: [string, string[]]) =>
+        args.includes(`node.name=${name}`)
+      )[1];
+    expect(runArgs('es01-wt2').filter((arg: string) => arg.startsWith('127.0.0.1:'))).toEqual([
+      '127.0.0.1:9201:9201',
+    ]);
+    expect(runArgs('es02-wt2')).not.toContain('-p');
+    expect(runUiamContainerMock.mock.calls.map(([, container]) => container.name)).toEqual([
+      'uiam',
+    ]);
+    expect(execa).toHaveBeenCalledWith('docker', ['logs', '-f', 'es01-wt2'], expect.anything());
+  });
 });
 
 describe('stopServerlessCluster()', () => {
@@ -1248,34 +1323,55 @@ describe('stopServerlessCluster()', () => {
 describe('teardownServerlessClusterSync()', () => {
   const defaultOptions = { projectType, basePath: 'foo/bar' };
 
-  test('should kill running serverless nodes', () => {
-    const nodes = ['es01', 'es02', 'es03'];
+  beforeAll(async () => {
+    waitUntilClusterReadyMock.mockResolvedValue();
+    mockFs({
+      [baseEsPath]: {},
+    });
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+    await runServerlessCluster(log, { projectType, basePath: baseEsPath });
+    mockFs.restore();
+  });
+
+  test('should keep the running cluster when this process started no container', async () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
+
+    await jest.isolateModulesAsync(async () => {
+      const { default: isolatedExeca } = await import('execa');
+      const { teardownServerlessClusterSync: isolatedTeardown } = await import('./docker');
+
+      isolatedTeardown(log, defaultOptions);
+
+      expect(isolatedExeca.commandSync).not.toHaveBeenCalled();
+    });
+    expect(rmSync).not.toHaveBeenCalled();
+    rmSync.mockRestore();
+  });
+
+  test('should kill the running default nodes and UIAM containers by exact name', () => {
+    const containers = ['id1', 'id2', 'id3'];
     execa.commandSync.mockImplementation(() => ({
-      stdout: nodes.join('\n'),
+      stdout: containers.join('\n'),
     }));
 
     teardownServerlessClusterSync(log, defaultOptions);
 
     expect(execa.commandSync.mock.calls).toHaveLength(2);
-    expect(execa.commandSync.mock.calls[0][0]).toEqual(
-      `docker ps --filter status=running --filter ancestor=${ES_SERVERLESS_DEFAULT_IMAGE} --quiet`
+    expect(execa.commandSync.mock.calls[0][0]).toContain(
+      '--filter name=^/es01$ --filter name=^/es02$'
     );
-    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${nodes.join(' ')}`);
+    expect(execa.commandSync.mock.calls[0][0]).toContain('--filter name=^/uiam$');
+    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${containers.join(' ')}`);
   });
 
-  test('should kill running serverless nodes and UIAM containers when in UIAM mode', () => {
-    const containers = ['es01', 'es02', 'es03', 'uiam-cosmosdb', 'uiam'];
-    execa.commandSync.mockImplementation(() => ({
-      stdout: containers.join('\n'),
-    }));
+  test('should kill only the nodes of a named cluster', () => {
+    execa.commandSync.mockImplementation(() => ({ stdout: '' }));
 
-    teardownServerlessClusterSync(log, { ...defaultOptions, uiam: true });
+    teardownServerlessClusterSync(log, { ...defaultOptions, name: 'wt.2' });
 
-    expect(execa.commandSync.mock.calls).toHaveLength(2);
     expect(execa.commandSync.mock.calls[0][0]).toEqual(
-      `docker ps --filter status=running --filter ancestor=${ES_SERVERLESS_DEFAULT_IMAGE} --filter ancestor=${dockerUiam.COSMOS_DB_EMULATOR_DEFAULT_IMAGE} --filter ancestor=${dockerUiam.UIAM_DEFAULT_IMAGE} --quiet`
+      'docker ps --filter status=running --filter name=^/es01-wt\\.2$ --filter name=^/es02-wt\\.2$ --quiet'
     );
-    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${containers.join(' ')}`);
   });
 
   test('should not kill if no serverless nodes', () => {

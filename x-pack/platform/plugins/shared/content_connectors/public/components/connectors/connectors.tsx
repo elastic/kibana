@@ -21,7 +21,6 @@ import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { DefaultSettingsFlyout } from '../settings/default_settings_flyout';
 
 import { ConnectorStats } from './connector_stats';
@@ -45,7 +44,7 @@ const CreateConnector = lazy(() => import('./create_connector/create_connector')
 export const connectorsBreadcrumbs = [
   {
     text: i18n.translate('xpack.contentConnectors.content.connectors.breadcrumb', {
-      defaultMessage: 'Content Connectors',
+      defaultMessage: 'Content Crawlers',
     }),
     href: '/connectors',
   },
@@ -66,7 +65,7 @@ export interface ConnectorsProps {
 const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged }) => {
   const {
     services: { application, http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   const {
     services: { chrome, appParams },
@@ -88,7 +87,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
   }, [isCrawler]);
 
   useEffect(() => {
-    fetchConnectors({ ...searchParams, fetchCrawlersOnly: isCrawler, searchQuery, http });
+    fetchConnectors({ ...searchParams, fetchCrawlersOnly: isCrawler, searchQuery });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.from, searchParams.size, searchQuery, isCrawler]);
 
@@ -107,7 +106,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
 
   const newConnectorLabel = i18n.translate(
     'xpack.contentConnectors.connectors.newConnectorButtonLabel',
-    { defaultMessage: 'New Connector' }
+    { defaultMessage: 'New Content Crawler' }
   );
 
   const listingMenu = useMemo<AppHeaderMenu | undefined>(() => {
@@ -147,7 +146,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
             label: i18n.translate(
               'xpack.contentConnectors.connectors.newNativeConnectorButtonLabel',
               {
-                defaultMessage: 'New Elastic managed Connector',
+                defaultMessage: 'New Elastic managed Content Crawler',
               }
             ),
             iconType: 'plusCircle',
@@ -158,7 +157,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
             id: 'newConnectorClient',
             label: i18n.translate(
               'xpack.contentConnectors.connectors.newConnectorsClientButtonLabel',
-              { defaultMessage: 'New Self-managed Connector' }
+              { defaultMessage: 'New Self-managed Content Crawler' }
             ),
             iconType: 'plusCircle',
             href: newSelfManagedConnectorHref,
@@ -188,7 +187,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
           title={
             !isCrawler
               ? i18n.translate('xpack.contentConnectors.title', {
-                  defaultMessage: 'Content connectors',
+                  defaultMessage: 'Content crawlers',
                 })
               : i18n.translate('xpack.contentConnectors.crawlers.title', {
                   defaultMessage: 'Elastic Web Crawler',
@@ -233,7 +232,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
                     {!isCrawler ? (
                       <FormattedMessage
                         id="xpack.contentConnectors.connectorsTable.h2.availableConnectorsLabel"
-                        defaultMessage="Available connectors"
+                        defaultMessage="Available content crawlers"
                       />
                     ) : (
                       <FormattedMessage
@@ -252,7 +251,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
                     placeholder: !isCrawler
                       ? i18n.translate(
                           'xpack.contentConnectors.euiSearchBar.filterConnectorsPlaceholder',
-                          { defaultMessage: 'Filter connectors' }
+                          { defaultMessage: 'Filter content crawlers' }
                         )
                       : i18n.translate(
                           'xpack.contentConnectors.euiSearchBar.filterCrawlersPlaceholder',
@@ -263,7 +262,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
                     !isCrawler
                       ? i18n.translate(
                           'xpack.contentConnectors.euiSearchBar.filterConnectorsLabel',
-                          { defaultMessage: 'Filter connectors' }
+                          { defaultMessage: 'Filter content crawlers' }
                         )
                       : i18n.translate('xpack.contentConnectors.euiSearchBar.filterCrawlersLabel', {
                           defaultMessage: 'Filter web crawlers',

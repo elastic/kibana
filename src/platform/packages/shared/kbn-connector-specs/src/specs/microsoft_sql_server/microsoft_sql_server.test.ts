@@ -76,7 +76,7 @@ const makeContext = (pool: unknown, config = makeConfig()): ActionContext =>
     config,
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const rowsOf = (count: number) => Array.from({ length: count }, (_, id) => ({ id }));
 
@@ -104,8 +104,11 @@ describe('MicrosoftSqlServer', () => {
       expect(configSchema.shape).not.toHaveProperty('password');
     });
 
-    it('supports agentBuilder only (workflows added in a follow-up)', () => {
-      expect(MicrosoftSqlServer.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('supports agentBuilder and workflows', () => {
+      expect(MicrosoftSqlServer.metadata.supportedFeatureIds).toEqual([
+        'workflows',
+        'agentBuilder',
+      ]);
     });
 
     it('keeps the test button enabled', () => {

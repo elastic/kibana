@@ -19,6 +19,9 @@ import { createConnectorAttachmentType } from './connector';
 import { createConnectorSetupAttachmentType } from './connector_setup';
 import { createSkillAttachmentType } from './skill';
 import { createImageAttachmentType } from './image';
+import { createBinaryAttachmentType } from './binary/binary';
+import { createReportDocumentRead } from './binary/document_events';
+import type { BinaryConverters } from './binary/converters';
 import type {
   AgentBuilderPlatformPluginStart,
   PluginSetupDependencies,
@@ -28,10 +31,12 @@ import type {
 export const registerAttachmentTypes = ({
   coreSetup,
   setupDeps,
+  binaryConverters,
   logger,
 }: {
   coreSetup: CoreSetup<PluginStartDependencies, AgentBuilderPlatformPluginStart>;
   setupDeps: PluginSetupDependencies;
+  binaryConverters: BinaryConverters;
   logger: Logger;
 }) => {
   const { agentBuilder } = setupDeps;
@@ -64,7 +69,7 @@ export const registerAttachmentTypes = ({
         setupDeps.share.url.locators.get<DiscoverEsqlLocatorParams>(DISCOVER_APP_LOCATOR),
     }),
     createGraphAttachmentType(),
-    createConnectorAttachmentType({ getActionSavedObjectsClient }),
+    createConnectorAttachmentType({ getActionSavedObjectsClient, getActionsStart }),
     createConnectorSetupAttachmentType({
       getAgentsStart,
       getActionsStart,
@@ -72,6 +77,11 @@ export const registerAttachmentTypes = ({
     }),
     createSkillAttachmentType(),
     createImageAttachmentType({ getFilesPlugin }),
+    createBinaryAttachmentType({
+      getFilesPlugin,
+      binaryConverters,
+      reportDocumentRead: createReportDocumentRead({ analytics: coreSetup.analytics, logger }),
+    }),
   ];
 
   attachmentTypes.forEach((attachmentType) => {

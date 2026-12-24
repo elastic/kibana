@@ -14,21 +14,26 @@ export {
 export type {
   VisualizationAttachmentData,
   ChartVisualizationAttachmentData,
+  EmbeddableVisualizationAttachmentData,
   VisualizationRenderer,
+  VisualizationContext,
 } from './visualization_types';
 export {
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isAgentEditableVisualization,
+  isEmbeddableVisualization,
   readAttachmentQueries,
   toQueryList,
 } from './visualization_types';
 
+export {
+  addAttachmentToChat,
+  buildLensChartAttachment,
+  type LensChartCopyOptions,
+  type VisualizationAttachmentInput,
+} from './add_to_chat';
+
 export { getLensConfigLabel, getVisualizationLabel } from './visualization_label';
 
-export {
-  buildVegaSavedVis,
-  extractVegaSpecFromSavedVis,
-  normalizeVegaConfig,
-  VEGA_VIS_TYPE,
-  type VegaConfig,
-} from './vega_saved_vis';
+export { buildVegaSavedVis, normalizeVegaConfig, type VegaConfig } from './vega_saved_vis';

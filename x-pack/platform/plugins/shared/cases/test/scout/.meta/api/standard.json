@@ -1,0 +1,1226 @@
+{
+  "sha1": "bd1bb00bf3126520d9d0a371c6a20fba60f0ccc0",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "4bb104ca68d4916-18d4b88539b8c57",
+      "title": "Bulk get user profiles casesAll can bulk get valid user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 40,
+        "column": 76
+      }
+    },
+    {
+      "id": "4bb104ca68d4916-279cb0eb8a4c52c",
+      "title": "Bulk get user profiles secReadCasesRead can bulk get user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 57,
+        "column": 12
+      }
+    },
+    {
+      "id": "4bb104ca68d4916-6adc2bbd7fce391",
+      "title": "Bulk get user profiles casesRead can bulk get user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 57,
+        "column": 12
+      }
+    },
+    {
+      "id": "4bb104ca68d4916-f3ff634c428192c",
+      "title": "Bulk get user profiles obsCasesRead can bulk get user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 57,
+        "column": 12
+      }
+    },
+    {
+      "id": "4bb104ca68d4916-3c45f4721ecba2d",
+      "title": "Bulk get user profiles secAllCasesNone can bulk get user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 57,
+        "column": 12
+      }
+    },
+    {
+      "id": "4bb104ca68d4916-c53fa6656e1d067",
+      "title": "Bulk get user profiles a user with only connector privileges cannot bulk get user profiles because they lack the bulkGetUserProfiles privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 68,
+        "column": 18
+      }
+    },
+    {
+      "id": "f979137b998adb3-54eb50f22d110bc",
+      "title": "Cases feature privileges - assignees casesV3NoAssignee cannot change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_assignees.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "f979137b998adb3-1f6e4ad885d2421",
+      "title": "Cases feature privileges - assignees casesV2NoCreateCommentWithReopen cannot change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_assignees.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "f979137b998adb3-a4e45f95b7a33e5",
+      "title": "Cases feature privileges - assignees casesV3ReadAndAssignee can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_assignees.spec.ts",
+        "line": 58,
+        "column": 21
+      }
+    },
+    {
+      "id": "f979137b998adb3-2151915ccd44e44",
+      "title": "Cases feature privileges - assignees casesAll can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_assignees.spec.ts",
+        "line": 58,
+        "column": 21
+      }
+    },
+    {
+      "id": "f979137b998adb3-ec529bf0c500b88",
+      "title": "Cases feature privileges - assignees casesV2All can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_assignees.spec.ts",
+        "line": 58,
+        "column": 21
+      }
+    },
+    {
+      "id": "f979137b998adb3-075bab91786c3d1",
+      "title": "Cases feature privileges - assignees casesV3All can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_assignees.spec.ts",
+        "line": 58,
+        "column": 21
+      }
+    },
+    {
+      "id": "c527dfe01f198b3-7238cf939d5cbb7",
+      "title": "Cases feature privileges - comments casesAll can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "c527dfe01f198b3-e7a3ab617c2e896",
+      "title": "Cases feature privileges - comments casesV2All can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "c527dfe01f198b3-0e279d8b0d3326e",
+      "title": "Cases feature privileges - comments casesV2NoReopenWithCreateComment can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "c527dfe01f198b3-15279fbefe0802c",
+      "title": "Cases feature privileges - comments casesV3All can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "c527dfe01f198b3-53a4dc1cac63ece",
+      "title": "Cases feature privileges - comments casesV3NoAssignee can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "c527dfe01f198b3-47c90c630886101",
+      "title": "Cases feature privileges - comments casesV2NoCreateCommentWithReopen cannot add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_comments.spec.ts",
+        "line": 48,
+        "column": 13
+      }
+    },
+    {
+      "id": "358790e26b3f081-776cc8bfdb70dd4",
+      "title": "Cases feature privileges - create casesAll can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_create.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "358790e26b3f081-e3792ccfcd0a302",
+      "title": "Cases feature privileges - create casesV2All can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_create.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "358790e26b3f081-d59acd0162d1c05",
+      "title": "Cases feature privileges - create casesNoDelete can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_create.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "358790e26b3f081-4c555a2c9738350",
+      "title": "Cases feature privileges - create casesV3All can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_create.spec.ts",
+        "line": 44,
+        "column": 16
+      }
+    },
+    {
+      "id": "358790e26b3f081-14fa8523d4d0628",
+      "title": "Cases feature privileges - create casesOnlyDelete cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_create.spec.ts",
+        "line": 50,
+        "column": 9
+      }
+    },
+    {
+      "id": "358790e26b3f081-baf47ecafae9093",
+      "title": "Cases feature privileges - create casesV3NoAssignee cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_create.spec.ts",
+        "line": 50,
+        "column": 9
+      }
+    },
+    {
+      "id": "3fa31ceac2451ba-d394ab918a31929",
+      "title": "Cases feature privileges - delete casesAll can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_delete.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "3fa31ceac2451ba-1715cb59ba7aba0",
+      "title": "Cases feature privileges - delete casesV2All can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_delete.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "3fa31ceac2451ba-26c6c5966f640cb",
+      "title": "Cases feature privileges - delete casesOnlyDelete can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_delete.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "3fa31ceac2451ba-c21ce0d0f5905a7",
+      "title": "Cases feature privileges - delete casesV3All can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_delete.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "3fa31ceac2451ba-9f9e311f31358ca",
+      "title": "Cases feature privileges - delete casesV3NoAssignee can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_delete.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "3fa31ceac2451ba-965276adbb943c4",
+      "title": "Cases feature privileges - delete casesNoDelete cannot delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_delete.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "56343a6e2b26f05-e1f06d253632980",
+      "title": "Cases feature privileges - get casesAll can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_get.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "56343a6e2b26f05-d5986daa28c4dba",
+      "title": "Cases feature privileges - get casesV2All can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_get.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "56343a6e2b26f05-7b8764d3614d2de",
+      "title": "Cases feature privileges - get casesNoDelete can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_get.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "56343a6e2b26f05-7faf86785fcbdb7",
+      "title": "Cases feature privileges - get casesV3All can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_get.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "56343a6e2b26f05-5c8056e551f699d",
+      "title": "Cases feature privileges - get casesV3NoAssignee can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_get.spec.ts",
+        "line": 42,
+        "column": 16
+      }
+    },
+    {
+      "id": "56343a6e2b26f05-ee699b75a87d013",
+      "title": "Cases feature privileges - get casesOnlyDelete cannot get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_get.spec.ts",
+        "line": 48,
+        "column": 60
+      }
+    },
+    {
+      "id": "fcfde92e9657174-5b31828f2e6a09e",
+      "title": "Cases feature privileges - reopen casesAll can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_reopen.spec.ts",
+        "line": 46,
+        "column": 60
+      }
+    },
+    {
+      "id": "fcfde92e9657174-513975914a081db",
+      "title": "Cases feature privileges - reopen casesV2All can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_reopen.spec.ts",
+        "line": 46,
+        "column": 60
+      }
+    },
+    {
+      "id": "fcfde92e9657174-685fa006d3be513",
+      "title": "Cases feature privileges - reopen casesV3All can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_reopen.spec.ts",
+        "line": 46,
+        "column": 60
+      }
+    },
+    {
+      "id": "fcfde92e9657174-360efc03e619e22",
+      "title": "Cases feature privileges - reopen casesV2NoCreateCommentWithReopen can reopen a case, if it's closed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_reopen.spec.ts",
+        "line": 61,
+        "column": 18
+      }
+    },
+    {
+      "id": "fcfde92e9657174-b778205f1160dba",
+      "title": "Cases feature privileges - reopen casesV3NoAssignee can reopen a case, if it's closed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_reopen.spec.ts",
+        "line": 61,
+        "column": 18
+      }
+    },
+    {
+      "id": "fcfde92e9657174-d4345b38ae701fe",
+      "title": "Cases feature privileges - reopen casesV2NoReopenWithCreateComment cannot reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/case_privileges_reopen.spec.ts",
+        "line": 76,
+        "column": 71
+      }
+    },
+    {
+      "id": "5c478271c210db3-7e5ac8e5e962312",
+      "title": "Cases files - authorized requests secReadCasesRead with read privileges can list securitySolutionFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 72,
+        "column": 45
+      }
+    },
+    {
+      "id": "5c478271c210db3-d2276e3268b52d6",
+      "title": "Cases files - authorized requests secReadCasesRead with read privileges can get a securitySolutionFilesCases file by its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 83,
+        "column": 17
+      }
+    },
+    {
+      "id": "5c478271c210db3-c51a7d67414825f",
+      "title": "Cases files - authorized requests casesRead with read privileges can list casesFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 72,
+        "column": 45
+      }
+    },
+    {
+      "id": "5c478271c210db3-72113b8f028c1e4",
+      "title": "Cases files - authorized requests casesRead with read privileges can get a casesFilesCases file by its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 83,
+        "column": 17
+      }
+    },
+    {
+      "id": "5c478271c210db3-6a12f1c973c2bbe",
+      "title": "Cases files - authorized requests obsCasesRead with read privileges can list observabilityFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 72,
+        "column": 45
+      }
+    },
+    {
+      "id": "5c478271c210db3-8806abae484b347",
+      "title": "Cases files - authorized requests obsCasesRead with read privileges can get a observabilityFilesCases file by its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 83,
+        "column": 17
+      }
+    },
+    {
+      "id": "5c478271c210db3-df3c9f92520a6ee",
+      "title": "Cases files - authorized requests secAll with all privileges can list securitySolutionFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 96,
+        "column": 42
+      }
+    },
+    {
+      "id": "5c478271c210db3-c7208f9c6eadff7",
+      "title": "Cases files - authorized requests secAll with all privileges can download a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 108,
+        "column": 6
+      }
+    },
+    {
+      "id": "5c478271c210db3-427d0cf4a77c23b",
+      "title": "Cases files - authorized requests secAll with all privileges can upload a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 118,
+        "column": 26
+      }
+    },
+    {
+      "id": "5c478271c210db3-f58235500863bc1",
+      "title": "Cases files - authorized requests casesAll with all privileges can list casesFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 96,
+        "column": 42
+      }
+    },
+    {
+      "id": "5c478271c210db3-36c570a505cb0d0",
+      "title": "Cases files - authorized requests casesAll with all privileges can download a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 108,
+        "column": 6
+      }
+    },
+    {
+      "id": "5c478271c210db3-7dce6f9ee1f4e41",
+      "title": "Cases files - authorized requests casesAll with all privileges can upload a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 118,
+        "column": 26
+      }
+    },
+    {
+      "id": "5c478271c210db3-8352987c6ae10ce",
+      "title": "Cases files - authorized requests obsCasesAll with all privileges can list observabilityFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 96,
+        "column": 42
+      }
+    },
+    {
+      "id": "5c478271c210db3-3d1220a20f26bad",
+      "title": "Cases files - authorized requests obsCasesAll with all privileges can download a observabilityFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 108,
+        "column": 6
+      }
+    },
+    {
+      "id": "5c478271c210db3-4b72d14155d7da7",
+      "title": "Cases files - authorized requests obsCasesAll with all privileges can upload a observabilityFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_authorized.spec.ts",
+        "line": 118,
+        "column": 26
+      }
+    },
+    {
+      "id": "c5642737214c188-562eb3a05c7e4c1",
+      "title": "Cases files - unauthorized requests secAll fails to delete a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 55,
+        "column": 15
+      }
+    },
+    {
+      "id": "c5642737214c188-ca9a286483c4deb",
+      "title": "Cases files - unauthorized requests casesAll fails to delete a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 55,
+        "column": 15
+      }
+    },
+    {
+      "id": "c5642737214c188-e9fd9f63f3ddc12",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to delete a observabilityFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 55,
+        "column": 15
+      }
+    },
+    {
+      "id": "c5642737214c188-49107d9a966bff0",
+      "title": "Cases files - unauthorized requests secReadCasesRead fails to create a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 64,
+        "column": 61
+      }
+    },
+    {
+      "id": "c5642737214c188-c526d23fb3f5130",
+      "title": "Cases files - unauthorized requests casesRead fails to create a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 64,
+        "column": 61
+      }
+    },
+    {
+      "id": "c5642737214c188-108a6ce4679c2bf",
+      "title": "Cases files - unauthorized requests obsCasesRead fails to create a observabilityFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 64,
+        "column": 61
+      }
+    },
+    {
+      "id": "c5642737214c188-915bf47e146ba4b",
+      "title": "Cases files - unauthorized requests secAll fails to create a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 64,
+        "column": 61
+      }
+    },
+    {
+      "id": "c5642737214c188-0de78c9898acf29",
+      "title": "Cases files - unauthorized requests casesAll fails to create a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 64,
+        "column": 61
+      }
+    },
+    {
+      "id": "c5642737214c188-461f4563be71e43",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to create a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 64,
+        "column": 61
+      }
+    },
+    {
+      "id": "c5642737214c188-a667c8842a84b7d",
+      "title": "Cases files - unauthorized requests secReadCasesRead fails to upload a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "c5642737214c188-785c5379bff69fb",
+      "title": "Cases files - unauthorized requests casesRead fails to upload a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "c5642737214c188-76491b3a1028d23",
+      "title": "Cases files - unauthorized requests obsCasesRead fails to upload a observabilityFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "c5642737214c188-d5ef4c8801759a0",
+      "title": "Cases files - unauthorized requests secAll fails to upload a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "c5642737214c188-a934a30e7f9eba2",
+      "title": "Cases files - unauthorized requests casesAll fails to upload a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "c5642737214c188-ebe044f0a29ddad",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to upload a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "c5642737214c188-f6395871fe80a4d",
+      "title": "Cases files - unauthorized requests secReadCasesRead fails to delete a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 80,
+        "column": 18
+      }
+    },
+    {
+      "id": "c5642737214c188-7ac978a82e013b7",
+      "title": "Cases files - unauthorized requests casesRead fails to delete a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 80,
+        "column": 18
+      }
+    },
+    {
+      "id": "c5642737214c188-91d9f619bb775c3",
+      "title": "Cases files - unauthorized requests obsCasesRead fails to delete a observabilityFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 80,
+        "column": 18
+      }
+    },
+    {
+      "id": "c5642737214c188-3083e0462db00be",
+      "title": "Cases files - unauthorized requests secAll fails to delete a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 88,
+        "column": 26
+      }
+    },
+    {
+      "id": "c5642737214c188-9f27229cf8c9ef9",
+      "title": "Cases files - unauthorized requests secAll fails to list casesFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 92,
+        "column": 18
+      }
+    },
+    {
+      "id": "c5642737214c188-ed21c38152df1ad",
+      "title": "Cases files - unauthorized requests secAll fails to download a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 99,
+        "column": 28
+      }
+    },
+    {
+      "id": "c5642737214c188-36265105e9926ff",
+      "title": "Cases files - unauthorized requests secAll fails to get a casesFilesCases file by its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 103,
+        "column": 48
+      }
+    },
+    {
+      "id": "c5642737214c188-98c6539b68a713c",
+      "title": "Cases files - unauthorized requests casesAll fails to delete a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 88,
+        "column": 26
+      }
+    },
+    {
+      "id": "c5642737214c188-b29d65f0c32d6ee",
+      "title": "Cases files - unauthorized requests casesAll fails to list securitySolutionFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 92,
+        "column": 18
+      }
+    },
+    {
+      "id": "c5642737214c188-e622c23a2ed27e0",
+      "title": "Cases files - unauthorized requests casesAll fails to download a securitySolutionFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 99,
+        "column": 28
+      }
+    },
+    {
+      "id": "c5642737214c188-5e07b9fdabf7770",
+      "title": "Cases files - unauthorized requests casesAll fails to get a securitySolutionFilesCases file by its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 103,
+        "column": 48
+      }
+    },
+    {
+      "id": "c5642737214c188-08e6946e34dc234",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to delete a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 88,
+        "column": 26
+      }
+    },
+    {
+      "id": "c5642737214c188-31ff06befe2be9b",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to list casesFilesCases files",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 92,
+        "column": 18
+      }
+    },
+    {
+      "id": "c5642737214c188-ba3aa93b50b6459",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to download a casesFilesCases file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 99,
+        "column": 28
+      }
+    },
+    {
+      "id": "c5642737214c188-838fbce43980fc5",
+      "title": "Cases files - unauthorized requests obsCasesAll fails to get a casesFilesCases file by its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/cases/test/scout/api/tests/files_unauthorized.spec.ts",
+        "line": 103,
+        "column": 48
+      }
+    }
+  ]
+}

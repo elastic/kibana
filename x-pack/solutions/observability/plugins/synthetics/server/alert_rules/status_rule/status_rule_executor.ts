@@ -135,6 +135,7 @@ export class StatusRuleExecutor {
     const configIds = await queryFilterMonitors({
       spaceId: this.options.spaceId,
       esClient: this.esClient,
+      soClient: this.soClient,
       ruleParams: this.params,
     });
 
@@ -184,9 +185,7 @@ export class StatusRuleExecutor {
     const { enabledMonitorQueryIds, maxPeriod, monitorLocationIds, monitorsData } =
       await this.init();
 
-    const range = this.getRange(maxPeriod);
-
-    const { numberOfChecks } = getConditionType(this.params.condition);
+    const { numberOfChecks, useLatestChecks } = getConditionType(this.params.condition);
 
     if (enabledMonitorQueryIds.length === 0) {
       const staleDownConfigs = this.markDeletedConfigs(prevDownConfigs);
@@ -219,7 +218,8 @@ export class StatusRuleExecutor {
     const currentStatus = await queryMonitorStatusAlert({
       esClient: this.esClient,
       monitorLocationIds: listOfLocationAfterFilter,
-      range,
+      getRange: this.getRange,
+      isRangeByPeriod: useLatestChecks,
       monitorQueryIds: enabledMonitorQueryIds,
       numberOfChecks,
       includeRetests: this.params.condition?.includeRetests,
@@ -244,19 +244,25 @@ export class StatusRuleExecutor {
       );
     });
 
-    const downConfigsToMarkAsStale = Object.keys(prevDownConfigs).reduce((acc, locId) => {
-      if (!pendingConfigs[locId] && !upConfigs[locId] && !downConfigs[locId]) {
-        acc[locId] = prevDownConfigs[locId];
-      }
-      return acc;
-    }, {} as Record<string, AlertStatusMetaData>);
+    const downConfigsToMarkAsStale = Object.keys(prevDownConfigs).reduce(
+      (acc, locId) => {
+        if (!pendingConfigs[locId] && !upConfigs[locId] && !downConfigs[locId]) {
+          acc[locId] = prevDownConfigs[locId];
+        }
+        return acc;
+      },
+      {} as Record<string, AlertStatusMetaData>
+    );
 
-    const pendingConfigsToMarkAsStale = Object.keys(prevPendingConfigs).reduce((acc, locId) => {
-      if (!pendingConfigs[locId] && !upConfigs[locId] && !downConfigs[locId]) {
-        acc[locId] = prevPendingConfigs[locId];
-      }
-      return acc;
-    }, {} as Record<string, AlertPendingStatusMetaData>);
+    const pendingConfigsToMarkAsStale = Object.keys(prevPendingConfigs).reduce(
+      (acc, locId) => {
+        if (!pendingConfigs[locId] && !upConfigs[locId] && !downConfigs[locId]) {
+          acc[locId] = prevPendingConfigs[locId];
+        }
+        return acc;
+      },
+      {} as Record<string, AlertPendingStatusMetaData>
+    );
 
     const staleDownConfigs = this.markDeletedConfigs(downConfigsToMarkAsStale);
     const stalePendingConfigs = this.markDeletedConfigs(pendingConfigsToMarkAsStale);

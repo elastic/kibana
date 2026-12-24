@@ -56,6 +56,7 @@ export type TriggerFormValues =
       users: string[];
       bots: string[];
       messageFilter: string;
+      messageFilterRegex: boolean;
     };
 
 export type SlackTriggerFormValues = Extract<TriggerFormValues, { kind: SlackTriggerKind }>;
@@ -86,7 +87,14 @@ const WEEKDAYS = [1, 2, 3, 4, 5];
 
 export const createTriggerFormValues = (kind: TriggerFormValues['kind']): TriggerFormValues => {
   if (isSlackTriggerKind(kind)) {
-    return { kind, channels: [], users: [], bots: [], messageFilter: '' };
+    return {
+      kind,
+      channels: [],
+      users: [],
+      bots: [],
+      messageFilter: '',
+      messageFilterRegex: false,
+    };
   }
   if (kind === 'alert') {
     return {
@@ -170,36 +178,37 @@ export const toAutomationFormValues = (automation: Automation): AutomationFormVa
           alertSourceMode: row.alertSourceMode ?? 'include',
         }
       : row?.kind === 'slack'
-      ? {
-          kind: SLACK_EVENT_TO_FORM_KIND[row.event],
-          channels: row.channels ?? [],
-          users: row.users ?? [],
-          bots: row.bots ?? [],
-          messageFilter: row.messageFilter ?? '',
-        }
-      : preset
-      ? {
-          kind: 'every',
-          unit:
-            preset.schedulePreset === 'hourly'
-              ? 'hour'
-              : preset.schedulePreset === 'weekly'
-              ? 'week'
-              : 'day',
-          time: preset.schedulePreset === 'hourly' ? '09:00' : preset.time,
-          daysOfWeek: preset.schedulePreset === 'weekly' ? preset.daysOfWeek : WEEKDAYS,
-          betweenHours: preset.schedulePreset === 'hourly' && preset.hourWindow !== undefined,
-          startTime:
-            preset.schedulePreset === 'hourly' && preset.hourWindow
-              ? `${String(preset.hourWindow.start).padStart(2, '0')}:00`
-              : '09:00',
-          endTime:
-            preset.schedulePreset === 'hourly' && preset.hourWindow
-              ? `${String(preset.hourWindow.end).padStart(2, '0')}:00`
-              : '17:00',
-          timezone: preset.timezone ?? DEFAULT_TIMEZONE,
-        }
-      : undefined;
+        ? {
+            kind: SLACK_EVENT_TO_FORM_KIND[row.event],
+            channels: row.channels ?? [],
+            users: row.users ?? [],
+            bots: row.bots ?? [],
+            messageFilter: row.messageFilter ?? '',
+            messageFilterRegex: row.messageFilterMatchMode === 'regex',
+          }
+        : preset
+          ? {
+              kind: 'every',
+              unit:
+                preset.schedulePreset === 'hourly'
+                  ? 'hour'
+                  : preset.schedulePreset === 'weekly'
+                    ? 'week'
+                    : 'day',
+              time: preset.schedulePreset === 'hourly' ? '09:00' : preset.time,
+              daysOfWeek: preset.schedulePreset === 'weekly' ? preset.daysOfWeek : WEEKDAYS,
+              betweenHours: preset.schedulePreset === 'hourly' && preset.hourWindow !== undefined,
+              startTime:
+                preset.schedulePreset === 'hourly' && preset.hourWindow
+                  ? `${String(preset.hourWindow.start).padStart(2, '0')}:00`
+                  : '09:00',
+              endTime:
+                preset.schedulePreset === 'hourly' && preset.hourWindow
+                  ? `${String(preset.hourWindow.end).padStart(2, '0')}:00`
+                  : '17:00',
+              timezone: preset.timezone ?? DEFAULT_TIMEZONE,
+            }
+          : undefined;
 
   return {
     name: automation.name,

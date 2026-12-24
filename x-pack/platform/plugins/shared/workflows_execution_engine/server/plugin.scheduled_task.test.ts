@@ -12,6 +12,7 @@ import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -74,10 +75,12 @@ jest.mock('./concurrency/concurrency_queue_drainer', () => ({
 
 const mockCheckConcurrency = jest.fn().mockResolvedValue(true);
 const mockEvaluateConcurrencyKey = jest.fn().mockReturnValue('group-1');
+const mockGetOverflowSkip = jest.fn().mockResolvedValue(undefined);
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: (...args: unknown[]) => mockCheckConcurrency(...args),
     evaluateConcurrencyKey: (...args: unknown[]) => mockEvaluateConcurrencyKey(...args),
+    getOverflowSkip: (...args: unknown[]) => mockGetOverflowSkip(...args),
   })),
 }));
 jest.mock('./concurrency/concurrency_group_lock', () => ({
@@ -121,11 +124,17 @@ describe('workflow:scheduled task runner', () => {
   let plugin: WorkflowsExecutionEnginePlugin;
   let coreStart: ReturnType<typeof coreMock.createStart>;
 
-  const createTaskInstance = (): ConcreteTaskInstance =>
+  const boundYaml = 'name: test';
+
+  const createTaskInstance = (
+    params: Record<string, unknown> = {
+      definitionHash: computeDefinitionBinding({ yaml: boundYaml }),
+    }
+  ): ConcreteTaskInstance =>
     ({
       id: `workflow:${workflowId}:scheduled`,
       taskType: WORKFLOW_SCHEDULED_TASK_TYPE,
-      params: { workflowId, spaceId, triggerType: 'scheduled' },
+      params: { workflowId, spaceId, triggerType: 'scheduled', ...params },
       state: taskState,
       attempts: 1,
       runAt: new Date('2024-01-01T10:00:00Z'),
@@ -135,7 +144,7 @@ describe('workflow:scheduled task runner', () => {
       status: TaskStatus.Running,
       ownerId: 'kibana-instance-id',
       schedule: { interval: '1h' },
-    } as ConcreteTaskInstance);
+    }) as ConcreteTaskInstance;
 
   const setupPlugin = () => {
     taskDefinitions = {};
@@ -184,6 +193,7 @@ describe('workflow:scheduled task runner', () => {
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({ skipped: false });
     mockCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue('group-1');
+    mockGetOverflowSkip.mockResolvedValue(undefined);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
     mockRunWorkflow.mockResolvedValue(undefined);
@@ -301,6 +311,7 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      yaml: boundYaml,
       definition: { triggers: [{ type: 'scheduled' }] },
     });
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({
@@ -373,6 +384,64 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  it('writes a run for a full concurrency group as skipped without a refresh', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockGetOverflowSkip.mockResolvedValue({
+      status: ExecutionStatus.SKIPPED,
+      cancelRequested: true,
+      cancellationReason: 'Dropped due to concurrency limit (max: 1)',
+      cancelledAt: '2026-01-01T00:00:00.000Z',
+      cancelledBy: 'system',
+    });
+    mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: execution.id,
+        workflowId,
+        spaceId,
+        status: ExecutionStatus.SKIPPED,
+      });
+    });
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: ExecutionStatus.SKIPPED,
+        cancellationReason: 'Dropped due to concurrency limit (max: 1)',
+      }),
+      { refresh: false }
+    );
+    expect(mockCheckConcurrency).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: expect.any(String),
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'skipped',
+    });
+  });
+
   it('stamps completed on happy-path scheduled run', async () => {
     setupPlugin();
     mockGetWorkflow.mockResolvedValue({
@@ -412,6 +481,210 @@ describe('workflow:scheduled task runner', () => {
       workflow_id: workflowId,
       space_id: spaceId,
       outcome: 'completed',
+    });
+  });
+
+  describe('a private workflow', () => {
+    const runPrivate = async (profileId: string | null) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: boundYaml,
+        owner_id: 'u_alice',
+        access_control: { access_mode: 'private', entries: [] },
+        definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      coreStart.userProfile.getCurrentProfileId.mockResolvedValue(profileId);
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+      return runner.run();
+    };
+
+    it('admits the run without persisting admittedProfileUid before the reader strip rolls out', async () => {
+      await runPrivate('u_alice');
+
+      expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(mockCreateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('admittedProfileUid');
+    });
+
+    it('skips the run when the saved key resolves no profile with access', async () => {
+      const result = await runPrivate('u_bob');
+
+      expect(result).toEqual({ state: taskState });
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('task hash and the saved definition', () => {
+    const runWith = async (
+      taskParams: Record<string, unknown>,
+      storedYaml: string = boundYaml,
+      workflowFields: Record<string, unknown> = {}
+    ) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: storedYaml,
+        definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+        ...workflowFields,
+      });
+      const logger = initializerContext.logger.get();
+      const warnSpy = jest.spyOn(logger, 'warn');
+      const setCustomTaskRunEventFields = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(taskParams),
+          fakeRequest: {} as KibanaRequest,
+          setCustomTaskRunEventFields,
+        })
+      );
+      const result = await runner.run();
+      return { result, warnSpy, setCustomTaskRunEventFields };
+    };
+
+    const expectSkipped = ({
+      result,
+      warnSpy,
+      setCustomTaskRunEventFields,
+    }: Awaited<ReturnType<typeof runWith>>) => {
+      expect(result).toEqual({ state: taskState });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('does not match the saved definition')
+      );
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+        workflow_id: workflowId,
+        space_id: spaceId,
+        outcome: 'skipped',
+      });
+      expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    };
+
+    it('skips the run when the stored yaml changed after the task was created', async () => {
+      expectSkipped(
+        await runWith(
+          { definitionHash: computeDefinitionBinding({ yaml: boundYaml }) },
+          'name: test\n# changed after the task was created'
+        )
+      );
+    });
+
+    it('runs a task that has no definition hash, as before', async () => {
+      mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+        mockGetWorkflowExecutionById.mockResolvedValue({
+          id: execution.id,
+          workflowId,
+          spaceId,
+          status: ExecutionStatus.COMPLETED,
+        });
+      });
+
+      const { warnSpy, setCustomTaskRunEventFields } = await runWith({
+        definitionHash: undefined,
+      });
+
+      expect(mockRunWorkflow).toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('does not match the saved definition')
+      );
+      expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'skipped' })
+      );
+    });
+
+    it('skips the run when the task hash is for some other yaml', async () => {
+      expectSkipped(
+        await runWith({ definitionHash: computeDefinitionBinding({ yaml: 'name: other' }) })
+      );
+    });
+
+    describe('for a workflow without a scheduled trigger', () => {
+      const expectSkippedForMissingTrigger = ({
+        result,
+        warnSpy,
+        setCustomTaskRunEventFields,
+      }: Awaited<ReturnType<typeof runWith>>) => {
+        expect(result).toEqual({ state: taskState });
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('no scheduled trigger'));
+        expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+          workflow_id: workflowId,
+          space_id: spaceId,
+          outcome: 'skipped',
+        });
+        expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+        expect(mockRunWorkflow).not.toHaveBeenCalled();
+      };
+
+      it('skips the run when the triggers no longer include a scheduled one', async () => {
+        expectSkippedForMissingTrigger(
+          await runWith(
+            { definitionHash: computeDefinitionBinding({ yaml: boundYaml }) },
+            boundYaml,
+            {
+              definition: {
+                name: 'test',
+                enabled: true,
+                triggers: [{ type: 'manual' }],
+                steps: [],
+              },
+            }
+          )
+        );
+      });
+
+      it('skips a task that has no definition hash too', async () => {
+        expectSkippedForMissingTrigger(
+          await runWith({ definitionHash: undefined }, boundYaml, {
+            definition: { name: 'test', enabled: true, triggers: [], steps: [] },
+          })
+        );
+      });
+
+      it('skips the run when the workflow has no valid definition', async () => {
+        expectSkippedForMissingTrigger(
+          await runWith({ definitionHash: undefined }, boundYaml, { definition: null })
+        );
+      });
+    });
+
+    describe('for a managed workflow', () => {
+      const managed = {
+        managed: true,
+        originManagedWorkflowId: 'origin',
+        managedTemplateValues: { recipient: 'World' },
+      };
+      const boundToManaged = {
+        definitionHash: computeDefinitionBinding({ ...managed, yaml: boundYaml }),
+      };
+
+      it('goes on with the run after registered code upgraded the yaml', async () => {
+        const { warnSpy } = await runWith(
+          boundToManaged,
+          'name: test\n# upgraded by registered code',
+          managed
+        );
+
+        expect(mockCheckAndSkipIfExistingScheduledExecution).toHaveBeenCalled();
+        expect(warnSpy).not.toHaveBeenCalledWith(
+          expect.stringContaining('does not match the saved definition')
+        );
+      });
+
+      it('skips the run when the template values changed after the task was created', async () => {
+        expectSkipped(
+          await runWith(boundToManaged, boundYaml, {
+            ...managed,
+            managedTemplateValues: { recipient: 'Someone else' },
+          })
+        );
+      });
     });
   });
 

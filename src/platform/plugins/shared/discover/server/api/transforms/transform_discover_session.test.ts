@@ -26,7 +26,7 @@ import { FILTERS, FilterStateStore } from '@kbn/es-query';
 import { cloneDeep } from 'lodash';
 import { type DiscoverSessionTabTypeState, VIEW_MODE } from '@kbn/saved-search-plugin/common';
 import { SCHEMA_DISCOVER_SESSION_LATEST } from '@kbn/saved-search-plugin/server';
-import { fromStoredSearchEmbeddableByValue } from '../../../common/embeddable/transform_utils';
+import { fromLegacyByValuePanel } from '../../../common/embeddable/legacy_transform_utils';
 import { toByValuePanelState } from '../../../common/embeddable/transform_utils.fixtures';
 import {
   fromStoredSessionSearchAndTable,
@@ -402,6 +402,26 @@ describe('discover session API transforms', () => {
       );
     });
 
+    it.each([
+      ['public', transformDiscoverSessionOut],
+      ['internal', transformInternalDiscoverSessionOut],
+    ])('reads a query stored as a string as Lucene in the %s response', (_, transformOut) => {
+      const { attributes, references } = transformDiscoverSessionIn(apiData);
+      const [classicTab] = attributes.tabs;
+      const searchSourceJSON = JSON.stringify({
+        ...parseSearchSourceJSON(classicTab.attributes.kibanaSavedObjectMeta.searchSourceJSON),
+        query: 'status:500',
+      });
+      const updatedTab = {
+        ...classicTab,
+        attributes: { ...classicTab.attributes, kibanaSavedObjectMeta: { searchSourceJSON } },
+      };
+
+      expect(
+        transformOut({ ...attributes, tabs: [updatedTab] }, references).sessionState.tabs[0]
+      ).toHaveProperty('query', { language: 'lucene', expression: 'status:500' });
+    });
+
     it('omits the inline data view ID from self filters and preserves foreign filter IDs', () => {
       const [classicTab] = discoverSessionAttributes.tabs;
       const searchSource = parseSearchSourceJSON(
@@ -438,13 +458,9 @@ describe('discover session API transforms', () => {
 
       expect(selfFilter).not.toHaveProperty('data_view_id');
       expect(foreignFilter).toHaveProperty('data_view_id', 'foreign-data-view-id');
-      // By-value panels do not apply the session policies, so they keep the inline ID.
-      const [panelTab] = fromStoredSearchEmbeddableByValue(
-        toByValuePanelState(storedTabAttributes)
-      ).tabs;
-      expect(panelTab).toMatchObject({
-        filters: [{ data_view_id: inlineDataViewId }, { data_view_id: 'foreign-data-view-id' }],
-      });
+
+      const [panelTab] = fromLegacyByValuePanel(toByValuePanelState(storedTabAttributes)).tabs;
+      expect(panelTab).toHaveProperty('filters', [selfFilter, foreignFilter]);
 
       const { attributes, references } = transformDiscoverSessionIn(sessionState);
       const roundTrippedSearchSource = injectReferences(
@@ -571,7 +587,7 @@ describe('discover session API transforms', () => {
           ...discoverSessionAttributes,
           tabs: [esqlTab],
         });
-        const panel = fromStoredSearchEmbeddableByValue(toByValuePanelState(esqlTab.attributes));
+        const panel = fromLegacyByValuePanel(toByValuePanelState(esqlTab.attributes));
 
         expect(esqlTab.attributes).toMatchObject({
           sampleSize: 100,
@@ -604,6 +620,26 @@ describe('discover session API transforms', () => {
       const { sessionState: transformed } = transformDiscoverSessionOut(attributes);
       expect(transformed.tabs[0].sort).toEqual([{ name: '@timestamp', direction: 'desc' }]);
     });
+
+    it.each([
+      { name: 'public', transform: transformDiscoverSessionOut },
+      { name: 'internal', transform: transformInternalDiscoverSessionOut },
+    ])(
+      'defaults a missing tab sort to an empty array in the $name session response',
+      ({ transform }) => {
+        // The raw Saved Objects API persists attributes without schema defaults, so `sort` can be absent.
+        const attributes = {
+          ...discoverSessionAttributes,
+          tabs: discoverSessionAttributes.tabs.map((tab) => {
+            const { sort, ...tabAttributes } = tab.attributes;
+            return { ...tab, attributes: tabAttributes as typeof tab.attributes };
+          }),
+        };
+
+        const { sessionState: transformed } = transform(attributes);
+        expect(transformed.tabs[0].sort).toEqual([]);
+      }
+    );
   });
 
   describe('transform in', () => {
@@ -1136,9 +1172,7 @@ describe('discover session API transforms', () => {
       // Reading the session changes neither the source document nor the by-value panel conversion,
       // which still drops pinned filters.
       expect(storedTab.attributes.kibanaSavedObjectMeta.searchSourceJSON).toBe(searchSourceJSON);
-      const [panelTab] = fromStoredSearchEmbeddableByValue(
-        toByValuePanelState(storedTab.attributes)
-      ).tabs;
+      const [panelTab] = fromLegacyByValuePanel(toByValuePanelState(storedTab.attributes)).tabs;
       expect(panelTab).toMatchObject({
         filters: [expectedApiFilters[1]],
       });

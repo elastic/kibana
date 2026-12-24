@@ -9,7 +9,7 @@ applies_to:
 
 # PagerDuty connector [pagerduty-mcp-action-type]
 
-The PagerDuty data source connects to PagerDuty to access and manage incidents, escalation policies, schedules, on-calls, users, and teams. Use it in data and context sources and agentic workflows to search and retrieve PagerDuty data, and to take action by triggering, acknowledging, resolving, or updating incidents, adding responders, and running response plays.
+The PagerDuty data source connects to PagerDuty to access and manage incidents, escalation policies, schedules, on-calls, users, and teams. Use it in data and context sources and agentic workflows to search and retrieve PagerDuty data, and to take action by triggering, acknowledging, resolving, or updating incidents, adding responders, and starting incident workflows.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -65,9 +65,6 @@ The PagerDuty connector exposes the following actions. The `browse*` and `manage
 `addResponders` {applies_to}`serverless:` {applies_to}`stack: ga 9.6+`
 :   Request additional responders for an active PagerDuty incident. Requires the incident ID, your user ID (call `browseUsers` (`get`) to retrieve it), a message, and at least one user ID or escalation policy ID to notify.
 
-`runResponsePlay` {applies_to}`serverless:` {applies_to}`stack: ga 9.6+`
-:   Execute a predefined PagerDuty response play against an incident. Requires the incident ID, the response play ID, the `from` email, and your user ID (call `browseUsers` (`get`) to retrieve it).
-
 `browseIncidents`
 :   Read incidents. Operations: `list` (filter by status, urgency, priority, service, team, and date range), `get`, `list_alerts`, `get_alert`, `list_notes`, `context` (related, past, or outlier incidents), `list_change_events`, `list_workflows`, and `get_workflow`.
 
@@ -115,6 +112,19 @@ The PagerDuty connector exposes the following actions. The `browse*` and `manage
 
 `callTool`
 :   Call any tool on the PagerDuty MCP server directly by name. Use this as an escape hatch when a specific tool is not yet exposed as a named action.
+
+## Built-in Agent Builder skill for PagerDuty [pagerduty-mcp-agent-builder-skill]
+
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+When you assign a PagerDuty (MCP) connector to an Agent Builder agent, the agent also gets the built-in `connector-pagerduty` skill. With it, the agent can look up who's on call for a named schedule and list incidents, escalation policies, and users. The skill returns compact results instead of the full API response.
+
+For anything else, such as finding who's on call without naming a schedule, listing teams, or creating and updating incidents, the agent uses the [connector actions](#pagerduty-connector-actions).
+
+The skill runs as a workflow. It needs Elastic Workflows and the **Execute** privilege for **Workflows**. If either is missing, the agent uses the connector actions instead. For details, refer to [Connector skills](docs-content://explore-analyze/ai-features/agent-builder/builtin-skills-reference.md#agent-builder-connector-skills).
 
 ## Connector networking configuration [pagerduty-mcp-connector-networking-configuration]
 

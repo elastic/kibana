@@ -7,7 +7,6 @@
 
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import {
-  buildExternalResumeFormFieldsHtml,
   parseExternalResumeFormBody,
   validateExternalResumeInput,
 } from './external_resume_form_fields';
@@ -28,38 +27,7 @@ const ARRAY_ENUM_SCHEMA: JsonModelSchemaType = {
 };
 
 describe('external_resume_form_fields', () => {
-  describe('XSS hardening', () => {
-    it('escapes malicious strings in schema-derived field markup', () => {
-      const xssPayload = '<script>alert(1)</script>';
-      const html = buildExternalResumeFormFieldsHtml({
-        type: 'object',
-        properties: {
-          '<img src=x onerror=alert(1)>': {
-            type: 'string',
-            title: xssPayload,
-            description: xssPayload,
-            enum: [xssPayload],
-          },
-        },
-        required: ['<img src=x onerror=alert(1)>'],
-      });
-
-      expect(html).not.toContain('<script>');
-      expect(html).not.toMatch(/<img[^>]*onerror=/);
-      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-      expect(html).toContain('id="&lt;img src=x onerror=alert(1)&gt;"');
-    });
-  });
-
   describe('array-of-enum fields', () => {
-    it('renders a multi-select for array items with enum', () => {
-      const html = buildExternalResumeFormFieldsHtml(ARRAY_ENUM_SCHEMA);
-
-      expect(html).toContain('<select id="tactics" name="tactics" multiple required>');
-      expect(html).toContain('<option value="initial_access">initial_access</option>');
-      expect(html).not.toContain('<input type="text" id="tactics"');
-    });
-
     it('parses and validates multiple selected enum values', () => {
       const parsed = parseExternalResumeFormBody(
         { tactics: ['initial_access', 'execution'] },
@@ -75,6 +43,16 @@ describe('external_resume_form_fields', () => {
       const validated = validateExternalResumeInput(parsed, ARRAY_ENUM_SCHEMA);
 
       expect(validated).toEqual({ tactics: ['persistence'] });
+    });
+
+    it('keeps numeric enum values as numbers', () => {
+      const schema = {
+        type: 'object',
+        properties: { levels: { type: 'array', items: { type: 'number', enum: [1, 2, 3] } } },
+      } as JsonModelSchemaType;
+      const parsed = parseExternalResumeFormBody({ levels: ['1', '3'] }, schema);
+
+      expect(validateExternalResumeInput(parsed, schema)).toEqual({ levels: [1, 3] });
     });
   });
 });

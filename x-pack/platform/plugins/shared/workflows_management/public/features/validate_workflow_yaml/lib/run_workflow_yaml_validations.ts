@@ -20,6 +20,7 @@ import { validateAwaitExecutionsReferences } from './validate_await_executions_r
 import { validateDeprecatedStepTypes } from './validate_deprecated_step_types';
 import { validateIfConditions } from './validate_if_conditions';
 import { validateIgnoredFetcherSetting } from './validate_ignored_fetcher_setting';
+import { validateIgnoredTimezoneSetting } from './validate_ignored_timezone_setting';
 import { validateJsonSchemaDefaults } from './validate_json_schema_defaults';
 import { validateParallelFanOut } from './validate_parallel_fan_out';
 import { validateParallelMode } from './validate_parallel_mode';
@@ -37,6 +38,8 @@ export interface RunWorkflowYamlValidationsParams {
   workflowLookup?: WorkflowLookup;
   workflowGraph?: WorkflowGraph;
   workflowDefinition?: WorkflowYaml;
+  /** Leaves `secrets.*` to the secret rules, instead of reporting an unknown variable. */
+  secretsEnabled?: boolean;
 }
 
 /**
@@ -55,6 +58,7 @@ export function runWorkflowYamlValidations({
   workflowLookup,
   workflowGraph,
   workflowDefinition,
+  secretsEnabled = false,
 }: RunWorkflowYamlValidationsParams): YamlValidationResult[] {
   const stepContext =
     workflowGraph && workflowDefinition
@@ -69,6 +73,7 @@ export function runWorkflowYamlValidations({
 
   const results: YamlValidationResult[] = [
     ...validateStepNameUniqueness(yamlDocument, lineCounter),
+    ...validateIgnoredTimezoneSetting(yamlDocument, lineCounter),
     ...liquidScalarResults.filter((result) => result.owner === 'liquid-template-validation'),
     ...validateWorkflowOutputsInYaml(yamlDocument, model, workflowDefinition?.outputs),
   ];
@@ -93,7 +98,8 @@ export function runWorkflowYamlValidations({
         variableItems,
         workflowDefinition,
         yamlDocument,
-        yamlString
+        yamlString,
+        { secretsEnabled }
       ),
       ...liquidScalarResults.filter((result) => result.owner === 'variable-validation'),
       ...validateJsonSchemaDefaults(yamlDocument, workflowDefinition, model)

@@ -21,7 +21,7 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { ConvertConnector } from '../search_index/connector/native_connector_configuration/convert_connector';
 import { NativeConnectorConfigurationConfig } from '../search_index/connector/native_connector_configuration/native_connector_configuration_config';
 import { ResearchConfiguration } from '../search_index/connector/native_connector_configuration/research_configuration';
@@ -35,7 +35,7 @@ import { useAppContext } from '../../app_context';
 export const NativeConnectorConfiguration: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { connector } = useValues(ConnectorViewLogic({ http }));
   const { connectorTypes: connectors } = useAppContext();
 
@@ -97,11 +97,11 @@ export const NativeConnectorConfiguration: React.FC = () => {
                 {connector.is_native
                   ? i18n.translate(
                       'xpack.contentConnectors.connector_detail.configurationConnector.badgeType.nativeConnector',
-                      { defaultMessage: 'Elastic managed connector' }
+                      { defaultMessage: 'Elastic managed content crawler' }
                     )
                   : i18n.translate(
                       'xpack.contentConnectors.connector_detail.configurationConnector.badgeType.connectorClient',
-                      { defaultMessage: 'Self-managed connector' }
+                      { defaultMessage: 'Self-managed content crawler' }
                     )}
               </EuiBadge>
             </EuiFlexItem>

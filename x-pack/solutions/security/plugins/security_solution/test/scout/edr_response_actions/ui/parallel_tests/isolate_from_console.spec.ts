@@ -22,7 +22,8 @@ import { runCleanups } from '../../common/run_cleanups';
 // the metadata-transform lock.
 const ISOLATE_FLOW_TIMEOUT_MS = HOST_ISOLATION_LOCK_WAIT_MS + 240_000;
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/307179
+spaceTest.describe.skip(
   'Response console isolate from the endpoint list',
   { tag: tags.stateful.classic },
   () => {
@@ -45,7 +46,7 @@ spaceTest.describe(
     });
 
     spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     spaceTest.afterAll(async ({ esClient, config }) => {

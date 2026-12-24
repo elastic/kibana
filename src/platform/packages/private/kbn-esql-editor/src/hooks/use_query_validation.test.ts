@@ -12,8 +12,8 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { monaco } from '@kbn/code-editor';
 import type { UseQueryValidationParams } from './use_query_validation';
 import { useQueryValidation, VALIDATION_DEBOUNCE_MS } from './use_query_validation';
-import type { MapCache } from 'lodash';
 import { clearESQLSourceInfoCache } from '@kbn/esql-utils';
+import * as sharedSourcesCache from './shared_sources_cache';
 
 jest.mock('@kbn/esql-utils', () => ({
   ...jest.requireActual('@kbn/esql-utils'),
@@ -61,11 +61,12 @@ const createMockEditorRef = () => {
   return ref as React.MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
 };
 
-const createMockCache = () => {
-  return {
-    clear: jest.fn(),
-  } as unknown as MapCache;
-};
+// Memoized functions carry their own cache in `.cache`.
+const createMockCaches = () =>
+  ({
+    sourcesByName: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
+    fields: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
+  }) as unknown as UseQueryValidationParams['caches'];
 
 const defaultParams = (
   overrides: Partial<UseQueryValidationParams> = {}
@@ -81,8 +82,7 @@ const defaultParams = (
   dataErrorsControl: undefined,
   isLoading: false,
   isQueryLoading: false,
-  dataSourcesCache: createMockCache(),
-  esqlFieldsCache: createMockCache(),
+  caches: createMockCaches(),
   getJoinIndicesCallback: jest.fn(),
   onQueryUpdate: jest.fn(),
   pickerProjectRouting: undefined,
@@ -230,7 +230,29 @@ describe('useQueryValidation onNewFieldsAddedToLookupIndex', () => {
       await result.current.onNewFieldsAddedToLookupIndex();
     });
 
-    expect(params.esqlFieldsCache.clear).toHaveBeenCalled();
+    expect(params.caches.fields.cache.clear).toHaveBeenCalled();
     expect(clearESQLSourceInfoCache).toHaveBeenCalled();
+  });
+});
+
+describe('useQueryValidation onLookupIndexCreate', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidate.mockResolvedValue({ errors: [], warnings: [] });
+    window.performance.mark = jest.fn();
+  });
+
+  it('clears the sources caches, so that the new index is known', async () => {
+    const clearSharedSourcesSpy = jest.spyOn(sharedSourcesCache, 'clearSharedSources');
+    const params = defaultParams();
+    const { result } = renderHook(() => useQueryValidation(params));
+
+    await act(async () => {
+      await result.current.onLookupIndexCreate('FROM logs | LOOKUP JOIN new_index ON id');
+    });
+
+    expect(clearSharedSourcesSpy).toHaveBeenCalledTimes(1);
+    expect(params.caches.sourcesByName.cache.clear).toHaveBeenCalledTimes(1);
+    expect(params.onQueryUpdate).toHaveBeenCalledWith('FROM logs | LOOKUP JOIN new_index ON id');
   });
 });

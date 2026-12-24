@@ -7,6 +7,7 @@
 
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { LensConfigBuilder, lensApiConfigSchemaESQL } from '@kbn/lens-embeddable-utils';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import {
@@ -40,6 +41,7 @@ const params: FrustrationQueryParams = {
   serviceName: 'media-portal-web',
   environment: ENVIRONMENT_ALL_VALUE,
   sessionSource: 'events',
+  indices: LOCAL_INDICES,
 };
 
 const colors: FrustrationColors = { rage: '#bd271e', dead: '#f5a700', error: '#6092c0' };
@@ -314,8 +316,8 @@ describe('frustrationSectionConfigs', () => {
         },
         { column: 'sessions', label: 'Sessions', width: 90 },
         {
-          column: 'per_view',
-          label: 'Signals per page view',
+          column: 'per_click',
+          label: 'Signals per click',
           format: { type: 'number', decimals: 2 },
           width: 150,
         },
@@ -337,8 +339,8 @@ describe('frustrationSectionConfigs', () => {
         { column: 'signals', label, color: { type: 'static', color: colors[type] } },
         { column: 'sessions', label: 'Sessions' },
         {
-          column: 'per_view',
-          label: 'Signals per page view',
+          column: 'per_click',
+          label: 'Signals per click',
           format: { type: 'number', decimals: 2 },
         },
       ],
@@ -374,6 +376,65 @@ describe('frustrationSectionConfigs', () => {
       const height = Math.max(...panels.map(({ grid: { y, h } }) => y + h));
       expect(cells.size).toBe(height * GRID_COLUMNS);
     });
+  });
+});
+
+describe('top actions drilldowns', () => {
+  const drilldownOf = (id: string) => configsById()[id].drilldowns?.[0];
+
+  it('open the sessions of the app with frustration on the clicked row, in the time range', () => {
+    expect(drilldownOf('frustration-top-actions')).toEqual({
+      type: 'url_drilldown',
+      trigger: 'on_click_row',
+      label: 'Open sessions with frustration on the element',
+      url: '{{kibanaUrl}}/app/digital_experience/media-portal-web/sessions?source=otel&withFrustration=true{{#if event.values.[1]}}&frustrationTarget={{encodeURIComponent event.values.[1]}}{{/if}}{{#if event.values.[2]}}&frustrationPage={{encodeURIComponent event.values.[2]}}{{/if}}&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}',
+      encode_url: false,
+      open_in_new_tab: true,
+    });
+  });
+
+  it('read the element and the page from the columns of the table', () => {
+    // The Overview's table has the type first; a type's own table has the page first
+    expect(drilldownOf('frustration-rage-top-actions')?.url).toContain(
+      '{{#if event.values.[1]}}&frustrationTarget={{encodeURIComponent event.values.[1]}}{{/if}}{{#if event.values.[0]}}&frustrationPage={{encodeURIComponent event.values.[0]}}{{/if}}'
+    );
+  });
+
+  it('keep the environment of the dashboard, so the sessions are the ones of the row', () => {
+    const urlIn = (environment: string) =>
+      frustrationSectionConfigs({ ...params, environment }, colors)
+        .flatMap(({ panels }) => panels)
+        .find(({ id }) => id === 'frustration-top-actions')?.drilldowns?.[0].url;
+    expect(urlIn('production')).toContain('withFrustration=true&environment=production{{#if');
+    expect(urlIn('Not defined & more')).toContain('&environment=Not%20defined%20%26%20more{{#if');
+    expect(urlIn('')).not.toContain('environment=');
+    expect(urlIn(ENVIRONMENT_ALL_VALUE)).not.toContain('environment=');
+  });
+
+  it('encode the name of the app in the path', () => {
+    const [{ panels }] = frustrationSectionConfigs({ ...params, serviceName: 'shop & co' }, colors);
+    expect(
+      panels.find(({ id }) => id === 'frustration-top-actions')?.drilldowns?.[0].url
+    ).toContain('/app/digital_experience/shop%20%26%20co/sessions');
+  });
+
+  it('are on the tables of the elements only', () => {
+    const withDrilldowns = allPanels(colors)
+      .filter(({ drilldowns }) => drilldowns)
+      .map(({ id }) => id);
+    expect(withDrilldowns).toEqual([
+      'frustration-top-actions',
+      'frustration-rage-top-actions',
+      'frustration-dead-top-actions',
+      'frustration-error-top-actions',
+    ]);
+  });
+
+  it('go through to the panels of the dashboard', () => {
+    const panel = buildFrustrationPanels(params, colors)
+      .flatMap(({ panels }) => panels)
+      .find(({ id }) => id === 'frustration-top-actions');
+    expect(panel?.config).toMatchObject({ drilldowns: [{ type: 'url_drilldown' }] });
   });
 });
 
@@ -572,15 +633,15 @@ describe('buildFrustrationPanels', () => {
       id: 'number',
       params: { decimals: 2 },
     });
-    expect(formatOf('frustration-top-actions', 'per_view')).toMatchObject({
+    expect(formatOf('frustration-top-actions', 'per_click')).toMatchObject({
       id: 'number',
       params: { decimals: 2 },
     });
   });
 
   it.each([
-    ['frustration-top-actions', ['type', 'element', 'page', 'signals', 'sessions', 'per_view']],
-    ['frustration-rage-top-actions', ['page', 'element', 'signals', 'sessions', 'per_view']],
+    ['frustration-top-actions', ['type', 'element', 'page', 'signals', 'sessions', 'per_click']],
+    ['frustration-rage-top-actions', ['page', 'element', 'signals', 'sessions', 'per_click']],
     ['frustration-error-click-exceptions', ['type', 'message', 'signals', 'sessions']],
   ])('displays the %s table columns in order', (id, expectedColumns) => {
     const attributes = attributesOf(id);

@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { ExecutionStatus, isTopLevelWorkflowExecution } from '@kbn/workflows';
+import {
+  asServiceAccountIdentity,
+  ExecutionStatus,
+  isTopLevelWorkflowExecution,
+} from '@kbn/workflows';
 import type {
   EsWorkflowExecution,
   EsWorkflowStepExecution,
@@ -368,8 +372,8 @@ function extractEmitToStartMs(workflowExecution: EsWorkflowExecution): number | 
     typeof dispatchTimestamp === 'string'
       ? Date.parse(dispatchTimestamp)
       : typeof dispatchTimestamp === 'number'
-      ? dispatchTimestamp
-      : Number.NaN;
+        ? dispatchTimestamp
+        : Number.NaN;
 
   if (Number.isNaN(dispatchMs)) {
     return undefined;
@@ -551,7 +555,9 @@ export function extractRunAs(workflowExecution: EsWorkflowExecution): {
   }
   return {
     runAs: 'service_account',
-    runAsInherited: Boolean(workflowExecution.effectiveIdentity?.inheritedFrom),
+    runAsInherited: Boolean(
+      asServiceAccountIdentity(workflowExecution.effectiveIdentity)?.inheritedFrom
+    ),
   };
 }
 

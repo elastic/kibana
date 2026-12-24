@@ -14,6 +14,16 @@ jest.mock('@kbn/esql/public/kibana_services', () => ({
   untilPluginStartServicesReady: jest.fn(() => new Promise(() => {})),
 }));
 
+// The ES|QL editor never finishes loading here: it is replaced to read the props it receives.
+let mockEsqlEditorProps: { showNoTimeFieldWarning?: boolean } | undefined;
+jest.mock('@kbn/esql/public', () => ({
+  ...jest.requireActual('@kbn/esql/public'),
+  ESQLLangEditor: (props: { showNoTimeFieldWarning?: boolean }) => {
+    mockEsqlEditorProps = props;
+    return null;
+  },
+}));
+
 jest.mock('@kbn/date-range-picker-presets', () => ({
   useDateRangePickerPresets: jest.fn(() => ({
     presets: [],
@@ -1126,6 +1136,83 @@ describe('QueryBarTopRowTopRow', () => {
       });
     });
 
+    describe('no time field warning in the ES|QL editor', () => {
+      const renderEsql = (
+        dataViewProps: { title?: string; timeFieldName?: string },
+        props: Record<string, unknown> = {}
+      ) => {
+        mockEsqlEditorProps = undefined;
+        const dataView = {
+          ...stubIndexPattern,
+          title: 'test',
+          timeFieldName: undefined,
+          isPersisted: () => false,
+          ...dataViewProps,
+        };
+        render(
+          wrapWithPicker({
+            query: esqlQuery,
+            isDirty: false,
+            screenTitle: 'ES|QL Screen',
+            timeHistory: mockTimeHistory,
+            indexPatterns: [dataView],
+            showDatePicker: true,
+            dateRangeFrom: 'now-7d',
+            dateRangeTo: 'now',
+            ...props,
+          })
+        );
+      };
+
+      it('is requested when the data view of the query has a source and no time field', async () => {
+        renderEsql({});
+
+        await waitFor(() => expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(true));
+      });
+
+      it('is not requested when the data view has a time field', async () => {
+        renderEsql({ timeFieldName: '@timestamp' });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when the query has no source, e.g. ROW', async () => {
+        renderEsql({ title: '' }, { query: { esql: 'ROW a = 1' } });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when the query is empty, even if the data view was kept from another query', async () => {
+        renderEsql({ title: 'previous-source' }, { query: { esql: '' } });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when the data view is the one of another source', async () => {
+        renderEsql({ title: 'previous-source' });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested while the query is dirty', async () => {
+        renderEsql({}, { isDirty: true });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when there is no date picker', async () => {
+        renderEsql({}, { showDatePicker: false });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+    });
+
     it('Should keep the date picker enabled when the ES|QL query is empty', async () => {
       render(
         wrapWithPicker({
@@ -1449,6 +1536,29 @@ describe('QueryBarTopRowTopRow', () => {
         expect.anything()
       );
       expect(hoverPickerTooltipText()).toContain('12:05:00.000');
+    });
+
+    it('resolves the displayed bounds against the search session "now" while showing cached results', async () => {
+      const data = dataPluginMock.createStartContract();
+      jest.mocked(data.nowProvider.get).mockReturnValue(new Date('2026-06-04T11:42:00.000Z'));
+      render(
+        wrapQueryBarTopRowInContext(
+          {
+            isDirty: false,
+            timeHistory: mockTimeHistory,
+            showDatePicker: true,
+            dateRangeFrom: 'now-15m',
+            dateRangeTo: 'now',
+            cachedResultsLoadedAt: '2026-06-04T11:42:00.000Z',
+          },
+          { servicesOverride: { data } }
+        )
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('dateRangePickerControlButton')).toBeEnabled();
+      });
+
+      expect(hoverPickerTooltipText()).toContain('11:27:00.000 → Jun 4, 2026, 11:42:00.000');
     });
   });
 

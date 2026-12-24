@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 
 export interface SearchBoostSetupDependencies {
   features: FeaturesPluginSetup;
+  cloud?: CloudSetup;
 }

@@ -411,8 +411,10 @@ describe('applyInputDefaults', () => {
       },
     });
 
-    const result = applyInputDefaults({ settings: { name: '{{ user }}' } }, inputsSchema, (value) =>
-      value === '{{ user }}' ? 'Alice' : value
+    const result = applyInputDefaults(
+      { settings: { name: '{{ user }}' } },
+      inputsSchema,
+      (value) => (value === '{{ user }}' ? 'Alice' : value)
     );
 
     expect(result).toEqual({
@@ -872,6 +874,19 @@ describe('omitRequiredWithDefaults', () => {
     } as JsonModelSchemaType;
 
     expect(omitRequiredWithDefaults(schema)).toBe(schema);
+  });
+});
+
+describe('resolveRef (JSON Pointer escapes)', () => {
+  it('unescapes ~1 and ~0 in a segment', () => {
+    const root = {
+      type: 'object',
+      properties: {},
+      $defs: { 'a/b': { type: 'string' }, 'c~d': { type: 'number' } },
+    } as unknown as Parameters<typeof resolveRef>[1];
+
+    expect(resolveRef('#/$defs/a~1b', root)).toEqual({ type: 'string' });
+    expect(resolveRef('#/$defs/c~0d', root)).toEqual({ type: 'number' });
   });
 });
 

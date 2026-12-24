@@ -84,8 +84,8 @@ export const DestinationsTab = () => {
             ...(destination.type === 'elasticsearch'
               ? [...getDestinationIndices(destination), destination.mode]
               : destination.type === 's3'
-              ? [destination.bucket]
-              : [destination.endpoint, ...Object.values(destination.indexBySignal)]),
+                ? [destination.bucket]
+                : [destination.endpoint, ...Object.values(destination.indexBySignal)]),
             destination.signals.join(' '),
             getDestinationTypeLabel(destination.type),
           ]
@@ -133,7 +133,6 @@ export const DestinationsTab = () => {
         `}
       >
         <EuiFlexItem grow={false}>
-          <EuiSpacer size="m" />
           {!canManage && (
             <>
               <UnitReadOnlyCallout />
@@ -150,7 +149,7 @@ export const DestinationsTab = () => {
             onAddDestination={canManage ? openCreateModal : undefined}
             isAddDisabled={isUnitSaving}
           />
-          <EuiSpacer size="s" />
+          <EuiSpacer size="m" />
         </EuiFlexItem>
         <EuiFlexItem
           grow={true}

@@ -26,6 +26,7 @@ export {
   isDynamicValue,
   isVariableValue,
   isLiquidTagValue,
+  isReferenceValue,
 } from './common/regex';
 
 // JSON Schema template-tolerance weaver
@@ -35,6 +36,7 @@ export {
   TEMPLATE_VALUE_DEF_NAME,
 } from './common/json_schema/build_template_tolerant_json_schema';
 export { validateLiquidTemplate } from './common/liquid/validate_liquid_template';
+export { parseTemplateString } from './common/liquid/liquid_parse_cache';
 export { updateYamlField } from './common/yaml/update_yaml_field';
 export {
   buildWorkflowLookup,
@@ -96,6 +98,7 @@ export type {
   WorkflowContextRegistry,
 } from './common/validation/context/registry';
 export { getContextSchemaForPath } from './common/validation/context/get_context_for_path';
+export { buildEventSchemaFromTriggers } from './common/validation/context/get_workflow_context_schema';
 export {
   createStepContextResolver,
   type StepContextResolver,
@@ -111,6 +114,28 @@ export { validateVariables } from './common/validation/variables/validate_variab
 export { validateLiquidYamlScalars } from './common/validation/variables/validate_liquid_yaml_scalars';
 export { validateLiquidForLoopCollections } from './common/validation/variables/validate_liquid_for_loop_collections';
 
+// Secret references: where and how a workflow may use `{{ secrets.name }}`
+export {
+  STEP_TYPES_THAT_CAN_USE_SECRETS,
+  canStepUseSecrets,
+  findSecretUses,
+  isInSecretsInput,
+} from './common/validation/secrets/secret_uses';
+export {
+  analyzeSecretsInText,
+  findSecretExpressionsInText,
+} from './common/validation/secrets/secret_templates';
+export type {
+  SecretExpressionInText,
+  SecretsInText,
+} from './common/validation/secrets/secret_templates';
+export type {
+  SecretUse,
+  SecretUsePlace,
+  SecretUseProblem,
+  WorkflowValuePath,
+} from './common/validation/secrets/secret_uses';
+
 // Yaml editing utilities
 export {
   insertStep,
@@ -118,6 +143,7 @@ export {
   modifyStepProperty,
   modifyWorkflowProperty,
   deleteStep,
+  detectIndent,
   WORKFLOW_PROPERTY_KEYS,
 } from './lib/yaml_edit';
 export type { StepDefinition } from './lib/yaml_edit';

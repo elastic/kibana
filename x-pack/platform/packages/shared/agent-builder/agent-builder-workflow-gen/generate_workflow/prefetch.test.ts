@@ -25,6 +25,7 @@ const buildApi = (
   overrides: Partial<{
     getAvailableConnectors: jest.Mock;
     getTriggerSchemaOptions: jest.Mock;
+    getRegisteredTriggers: jest.Mock;
   }> = {}
 ) =>
   ({
@@ -32,8 +33,9 @@ const buildApi = (
       overrides.getAvailableConnectors ??
       jest.fn().mockResolvedValue({ connectorTypes: {}, totalConnectors: 0 }),
     getTriggerSchemaOptions:
-      overrides.getTriggerSchemaOptions ?? jest.fn().mockReturnValue({ includePageTrigger: false }),
-  } as any);
+      overrides.getTriggerSchemaOptions ?? jest.fn().mockReturnValue({ includeFormTrigger: false }),
+    getRegisteredTriggers: overrides.getRegisteredTriggers ?? jest.fn().mockResolvedValue([]),
+  }) as any;
 
 beforeEach(() => {
   getAllConnectorsMock.mockReset();
@@ -156,7 +158,7 @@ describe('prefetch helpers', () => {
           description: type,
           paramsSchema: {},
           outputSchema: {},
-        } as unknown as ConnectorContractUnion);
+        }) as unknown as ConnectorContractUnion;
 
       getAllConnectorsMock.mockReturnValue([
         createStep('custom.internal'),
@@ -219,18 +221,36 @@ describe('prefetch helpers', () => {
       }
     });
 
-    it('includes the page trigger only with workflowsManagement.pages.enabled', async () => {
-      const ids = async (includePageTrigger: boolean) =>
+    it('includes the form trigger only with workflowsManagement.forms.enabled', async () => {
+      const ids = async (includeFormTrigger: boolean) =>
         (
           await prefetchTriggerDefinitions({
             api: buildApi({
-              getTriggerSchemaOptions: jest.fn().mockReturnValue({ includePageTrigger }),
+              getTriggerSchemaOptions: jest.fn().mockReturnValue({ includeFormTrigger }),
             }),
           })
         ).map((t) => t.id);
 
-      expect(await ids(false)).not.toContain('page');
-      expect(await ids(true)).toContain('page');
+      expect(await ids(false)).not.toContain('form');
+      expect(await ids(true)).toContain('form');
+    });
+
+    it('should list registered triggers after the built-ins', async () => {
+      const api = buildApi({
+        getRegisteredTriggers: jest.fn().mockResolvedValue([
+          {
+            id: 'inboundWebhook.received',
+            title: 'Inbound Webhook - Received',
+            description: 'A webhook request arrived',
+          },
+        ]),
+      });
+      const result = await prefetchTriggerDefinitions({ api });
+      expect(result.at(-1)).toEqual({
+        id: 'inboundWebhook.received',
+        label: 'Inbound Webhook - Received',
+        description: 'A webhook request arrived',
+      });
     });
   });
 });

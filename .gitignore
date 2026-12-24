@@ -32,6 +32,8 @@ target
 /.cursor/*
 !/.cursor/hooks.json
 !/.cursor/hooks/
+!/.cursor/environment.json
+!/.cursor/base_install.sh
 !x-pack/solutions/security/.cursor
 !x-pack/solutions/security/test/security_solution_cypress/.cursor/
 .windsurf
@@ -73,7 +75,6 @@ config_sets/bug_fixer/
 /x-pack/**/test/serverless/functional/test_suites/*/*/reporting/reports/failure
 
 /html_docs
-.eslintcache
 /plugins/
 /data
 disabledPlugins

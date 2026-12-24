@@ -430,7 +430,7 @@ describe('extractRunAs', () => {
     ({
       steps: [],
       ...(runAs && { settings: { run_as: runAs } }),
-    } as Partial<WorkflowYaml> as WorkflowYaml);
+    }) as Partial<WorkflowYaml> as WorkflowYaml;
 
   it('reports user for an execution with no service account', () => {
     expect(extractRunAs(createMockWorkflowExecution())).toEqual({ runAs: 'user' });
@@ -487,6 +487,25 @@ describe('extractRunAs', () => {
       )
     ).toEqual({ runAs: 'user' });
   });
+
+  it.each(['owner', 'initiator'] as const)(
+    'treats an explicit user effectiveIdentity (%s) as authoritative over settings.run_as',
+    (mode) => {
+      expect(
+        extractRunAs(
+          createMockWorkflowExecution({
+            workflowDefinition: definitionWithRunAs(mode),
+            effectiveIdentity: {
+              type: 'user',
+              mode,
+              username: 'alice',
+              realm: 'native',
+            },
+          })
+        )
+      ).toEqual({ runAs: 'user' });
+    }
+  );
 
   it('is included in the execution metadata', () => {
     expect(

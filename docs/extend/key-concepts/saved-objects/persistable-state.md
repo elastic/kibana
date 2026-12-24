@@ -22,23 +22,6 @@ In the future, we hope to make it easier for producers of state to understand wh
 Any plugin that owns collection of items (registry) whose state/configuration can be persisted should implement `PersistableStateService`
 interface on their `setup` contract and each item in the collection should implement `PersistableStateDefinition` interface.
 
-Example: Embeddable plugin owns the registry of embeddable factories to which other plugins can register new embeddable factories. Dashboard plugin
-stores a bunch of embeddable panels input in its saved object and URL. Embeddable plugin setup contract implements `PersistableStateService`
-interface and each `EmbeddableFactory` needs to implement `PersistableStateDefinition` interface.
-
-Embeddable plugin exposes this interfaces:
-
-```
-// EmbeddableInput implements Serializable
-
-export interface EmbeddableRegistryDefinition extends PersistableStateDefinition<EmbeddableInput> {
-  id: string;
-  ...
-}
-
-export interface EmbeddableSetup extends PersistableStateService<EmbeddableInput>;
-```
-
 Note: if your plugin doesn't expose the state (it is the only one storing state), the plugin doesn't need to implement the `PersistableStateService` interface.
 If the state your plugin is storing can be provided by other plugins (your plugin owns a registry) items in that registry still need to implement `PersistableStateDefinition` interface.
 
@@ -46,6 +29,10 @@ If the state your plugin is storing can be provided by other plugins (your plugi
 
 Any plugin that stores any persistable state as part of their saved object should make sure that its saved object migration
 and reference extraction and injection methods correctly use the matching `PersistableStateService` implementation for the state they are storing.
+
+::::{note}
+Since 8.10.0, saved object types can't add `migrations`; use [model versions](./update.md) to change their stored shape. The `migrations` handling in this section and the example below only apply to state stored by earlier versions. Persistable state migrations still apply to state stored outside saved objects, such as in URLs.
+::::
 
 Take a look at [example saved object](https://github.com/elastic/kibana/blob/8.9/examples/embeddable_examples/server/searchable_list_saved_object.ts#L32) which stores an embeddable state. Note how the `migrations`, `extractReferences` and `injectReferences` are defined.
 

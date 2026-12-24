@@ -10,7 +10,7 @@ import { act, render } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import React from 'react';
 
-import { EuiButton, EuiButtonIcon } from '@elastic/eui';
+import { EuiButton, EuiButtonIcon, EuiToolTip } from '@elastic/eui';
 import { DateRangePicker } from '@kbn/date-range-picker';
 
 import type { UI_SETTINGS } from '@kbn/data-plugin/common';
@@ -148,6 +148,7 @@ const mockContextFactory = (addWarning: jest.Mock<void, []>) => {
 const MockedDateRangePicker = DateRangePicker as jest.MockedFunction<typeof DateRangePicker>;
 const MockedEuiButton = EuiButton as jest.MockedFunction<typeof EuiButton>;
 const MockedEuiButtonIcon = EuiButtonIcon as jest.MockedFunction<typeof EuiButtonIcon>;
+const MockedEuiToolTip = EuiToolTip as jest.MockedFunction<typeof EuiToolTip>;
 
 describe('<DatePickerWrapper />', () => {
   beforeEach(() => {
@@ -155,6 +156,7 @@ describe('<DatePickerWrapper />', () => {
     MockedDateRangePicker.mockClear();
     MockedEuiButton.mockClear();
     MockedEuiButtonIcon.mockClear();
+    MockedEuiToolTip.mockClear();
   });
 
   afterEach(() => {
@@ -190,7 +192,7 @@ describe('<DatePickerWrapper />', () => {
     // assert
     // Show warning that the interval set is too short
     expect(displayWarningSpy).toHaveBeenCalled();
-    const { autoRefresh } = MockedDateRangePicker.mock.calls[0][0].settings;
+    const { autoRefresh } = MockedDateRangePicker.mock.calls[0][0];
     expect(autoRefresh?.isPaused).toBe(false);
     expect(autoRefresh?.intervalMs).toBe(5000);
   });
@@ -208,7 +210,7 @@ describe('<DatePickerWrapper />', () => {
 
     // assert
     expect(displayWarningSpy).toHaveBeenCalled();
-    const { autoRefresh } = MockedDateRangePicker.mock.calls[0][0].settings;
+    const { autoRefresh } = MockedDateRangePicker.mock.calls[0][0];
     expect(autoRefresh?.isPaused).toBe(false);
     expect(autoRefresh?.intervalMs).toBe(10);
   });
@@ -220,7 +222,7 @@ describe('<DatePickerWrapper />', () => {
     render(<DatePickerWrapper />);
 
     const calledWith = MockedDateRangePicker.mock.calls[0][0];
-    expect(calledWith.settings.autoRefresh).toEqual({
+    expect(calledWith.autoRefresh).toEqual({
       isEnabled: true,
       isPaused: false,
       intervalMs: 10000,
@@ -247,24 +249,21 @@ describe('<DatePickerWrapper />', () => {
 
     render(<DatePickerWrapper isAutoRefreshOnly showRefresh />);
 
-    const { settings, onSettingsChange } = MockedDateRangePicker.mock.calls[0][0];
-    expect(settings.autoRefresh?.isEnabled).toBe(true);
+    const { autoRefresh, onAutoRefreshChange } = MockedDateRangePicker.mock.calls[0][0];
+    expect(autoRefresh?.isEnabled).toBe(true);
 
     act(() => {
-      onSettingsChange?.({
-        ...settings,
-        autoRefresh: {
-          isEnabled: false,
-          isPaused: false,
-          intervalMs: 10000,
-          intervalDisplayUnit: 's',
-        },
+      onAutoRefreshChange?.({
+        isEnabled: false,
+        isPaused: true,
+        intervalMs: 10000,
+        intervalDisplayUnit: 's',
       });
     });
 
     const latestCall =
       MockedDateRangePicker.mock.calls[MockedDateRangePicker.mock.calls.length - 1];
-    expect(latestCall[0].settings.autoRefresh?.isEnabled).toBe(false);
+    expect(latestCall[0].autoRefresh?.isEnabled).toBe(false);
   });
 
   test('should show the auto-refresh toggle as off when the refresh interval is paused', () => {
@@ -273,7 +272,7 @@ describe('<DatePickerWrapper />', () => {
 
     render(<DatePickerWrapper isAutoRefreshOnly showRefresh />);
 
-    expect(MockedDateRangePicker.mock.calls[0][0].settings.autoRefresh?.isEnabled).toBe(false);
+    expect(MockedDateRangePicker.mock.calls[0][0].autoRefresh?.isEnabled).toBe(false);
   });
 
   test('should show the full picker when a time range is shown', () => {
@@ -308,5 +307,27 @@ describe('<DatePickerWrapper />', () => {
     expect(buttonProps.iconType).toBe('refresh');
     expect(buttonProps['aria-label']).toBe('Refresh');
     expect(buttonProps['data-test-subj']).toBe('mlDatePickerRefreshPageButton loaded');
+  });
+
+  test('should not announce the refresh label twice when the tooltip only repeats it', () => {
+    (useRefreshIntervalUpdates as jest.Mock).mockReturnValue({ pause: true, value: 10000 });
+    (useDatePickerContext as jest.Mock).mockImplementation(mockContextFactory(jest.fn()));
+
+    render(<DatePickerWrapper isAutoRefreshOnly showRefresh />);
+
+    const tooltipProps = MockedEuiToolTip.mock.calls[0][0];
+    expect(tooltipProps.content).toBe('Refresh');
+    expect(tooltipProps.disableScreenReaderOutput).toBe(true);
+  });
+
+  test('should keep announcing a custom tooltip message on the refresh button', () => {
+    (useRefreshIntervalUpdates as jest.Mock).mockReturnValue({ pause: true, value: 10000 });
+    (useDatePickerContext as jest.Mock).mockImplementation(mockContextFactory(jest.fn()));
+
+    render(<DatePickerWrapper isAutoRefreshOnly showRefresh tooltipMessage="Unsupported query" />);
+
+    const tooltipProps = MockedEuiToolTip.mock.calls[0][0];
+    expect(tooltipProps.content).toBe('Unsupported query');
+    expect(tooltipProps.disableScreenReaderOutput).toBe(false);
   });
 });

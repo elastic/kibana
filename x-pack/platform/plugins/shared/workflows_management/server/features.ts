@@ -14,7 +14,7 @@ import {
   WorkflowsManagementApiActions,
   WorkflowsManagementUiActions,
 } from '@kbn/workflows';
-import { WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './pages/page_saved_object';
+import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './forms/form_saved_object';
 
 // The kibana feature configuration for the Workflows Management plugin.
 export const WorkflowsManagementFeatureConfig: KibanaFeatureConfig = {
@@ -169,29 +169,51 @@ export const WorkflowsManagementFeatureConfig: KibanaFeatureConfig = {
   ],
 };
 
-const workflowPageManagePrivilege: SubFeaturePrivilegeConfig = {
-  id: 'workflow_page_manage',
-  name: i18n.translate('workflows.featureRegistry.manageWorkflowPagesSubFeaturePrivilege', {
-    defaultMessage: 'Manage Pages',
+const workflowFormManagePrivilege: SubFeaturePrivilegeConfig = {
+  id: 'workflow_form_manage',
+  name: i18n.translate('workflows.featureRegistry.manageWorkflowFormsSubFeaturePrivilege', {
+    defaultMessage: 'Manage Forms',
   }),
   includeIn: 'all',
-  savedObject: { all: [WORKFLOW_PAGE_SAVED_OBJECT_TYPE], read: [] },
-  api: [WorkflowsManagementApiActions.managePages],
-  ui: [WorkflowsManagementUiActions.managePages],
+  savedObject: { all: [WORKFLOW_FORM_SAVED_OBJECT_TYPE], read: [] },
+  api: [WorkflowsManagementApiActions.manageForms],
+  ui: [WorkflowsManagementUiActions.manageForms],
+};
+
+const workflowSecretManagePrivilege: SubFeaturePrivilegeConfig = {
+  id: 'workflow_secret_manage',
+  name: i18n.translate('workflows.featureRegistry.manageWorkflowSecretsSubFeaturePrivilege', {
+    defaultMessage: 'Manage Secrets',
+  }),
+  includeIn: 'all',
+  // The secrets plugin stores secrets with its internal user, so no saved object access is needed.
+  savedObject: { all: [], read: [] },
+  api: [WorkflowsManagementApiActions.manageSecrets],
+  ui: [WorkflowsManagementUiActions.manageSecrets],
 };
 
 /**
- * Returns the feature config, with the page privilege only while `workflowsManagement.pages.enabled`
- * is on. A shipped privilege id is hard to remove, so it waits for pages to graduate.
- * TODO: merge the privilege into `WorkflowsManagementFeatureConfig` when pages graduate.
+ * Features whose privilege is registered only while the feature is enabled. A shipped privilege id
+ * is hard to remove, so each waits for its feature to graduate.
+ * TODO: move a privilege into `WorkflowsManagementFeatureConfig` when its feature graduates.
  */
-export const getWorkflowsManagementFeatureConfig = ({
-  pagesEnabled,
-}: {
-  pagesEnabled: boolean;
-}): KibanaFeatureConfig => {
+const GATED_FEATURES = ['forms', 'secrets'] as const;
+export type GatedFeature = (typeof GATED_FEATURES)[number];
+
+const gatedPrivileges: Record<GatedFeature, SubFeaturePrivilegeConfig> = {
+  forms: workflowFormManagePrivilege,
+  secrets: workflowSecretManagePrivilege,
+};
+
+/** Returns the feature config, with the privileges of the enabled gated features. */
+export const getWorkflowsManagementFeatureConfig = (
+  enabledFeatures: Record<GatedFeature, boolean>
+): KibanaFeatureConfig => {
   const [actions, ...otherSubFeatures] = WorkflowsManagementFeatureConfig.subFeatures ?? [];
-  if (!pagesEnabled || !actions) {
+  const privileges = GATED_FEATURES.filter((feature) => enabledFeatures[feature]).map(
+    (feature) => gatedPrivileges[feature]
+  );
+  if (privileges.length === 0 || !actions) {
     return WorkflowsManagementFeatureConfig;
   }
   const [group, ...otherGroups] = actions.privilegeGroups;
@@ -201,7 +223,7 @@ export const getWorkflowsManagementFeatureConfig = ({
       {
         ...actions,
         privilegeGroups: [
-          { ...group, privileges: [...group.privileges, workflowPageManagePrivilege] },
+          { ...group, privileges: [...group.privileges, ...privileges] },
           ...otherGroups,
         ],
       },

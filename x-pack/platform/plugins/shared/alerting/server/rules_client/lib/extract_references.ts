@@ -13,16 +13,18 @@ import { extractedSavedObjectParamReferenceNamePrefix } from '../common/constant
 import type { RulesClientContext, DenormalizedArtifacts } from '../types';
 import { denormalizeActions } from './denormalize_actions';
 import { denormalizeArtifacts } from './denormalize_artifacts';
+import type { ConnectorsById } from './prefetch_connectors';
 
 export async function extractReferences<
   Params extends RuleTypeParams,
-  ExtractedParams extends RuleTypeParams
+  ExtractedParams extends RuleTypeParams,
 >(
   context: RulesClientContext,
   ruleType: UntypedNormalizedRuleType,
   ruleActions: NormalizedAlertActionWithGeneratedValues[],
   ruleParams: Params,
-  ruleArtifacts: Artifacts
+  ruleArtifacts: Artifacts,
+  connectors?: ConnectorsById
 ): Promise<{
   actions: DenormalizedAction[];
   artifacts: Required<DenormalizedArtifacts>;
@@ -32,7 +34,8 @@ export async function extractReferences<
   const actionsClient = await context.getActionsClient();
   const { references: actionReferences, actions } = await denormalizeActions(
     actionsClient,
-    ruleActions
+    ruleActions,
+    connectors
   );
 
   const { artifacts, references: artifactReferences } = denormalizeArtifacts(ruleArtifacts);

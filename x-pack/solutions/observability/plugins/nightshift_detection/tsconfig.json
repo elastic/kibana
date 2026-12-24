@@ -6,6 +6,7 @@
   "include": ["common/**/*", "public/**/*", "server/**/*", "test/scout*/**/*"],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/agent-builder-server",
     "@kbn/alerting-v2-constants",
     "@kbn/alerting-v2-plugin",
     "@kbn/alerting-v2-schemas",
@@ -15,6 +16,7 @@
     "@kbn/cps-server-utils",
     "@kbn/core",
     "@kbn/core-di",
+    "@kbn/core-data-streams-server",
     "@kbn/core-di-server",
     "@kbn/core-elasticsearch-server-mocks",
     "@kbn/core-http-server",
@@ -25,8 +27,10 @@
     "@kbn/data-plugin",
     "@kbn/deeplinks-analytics",
     "@kbn/discover-plugin",
+    "@kbn/es-mappings",
     "@kbn/es-query",
     "@kbn/es-types",
+    "@kbn/i18n",
     "@kbn/licensing-plugin",
     "@kbn/lock-manager",
     "@kbn/nightshift-shared",
@@ -37,11 +41,15 @@
     "@kbn/significant-events-plugin",
     "@kbn/significant-events-schema",
     "@kbn/spaces-plugin",
+    "@kbn/core-spaces-common",
     "@kbn/std",
+    "@kbn/traced-es-client",
     "@kbn/ui-callout",
     "@kbn/workflows",
     "@kbn/workflows-extensions",
     "@kbn/workflows-management-plugin",
-    "@kbn/zod"
+    "@kbn/zod",
+    "@kbn/core-logging-server-mocks",
+    "@kbn/agent-builder-common"
   ]
 }

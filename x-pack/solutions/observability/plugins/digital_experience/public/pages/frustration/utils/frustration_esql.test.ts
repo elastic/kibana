@@ -14,6 +14,7 @@ import {
 } from '@kbn/apm-types';
 import {
   BROWSER_SDK_LANGUAGE,
+  CLICK_EVENTS,
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
@@ -23,7 +24,6 @@ import {
 } from '../../../../common/otel_data';
 import {
   SOURCE_APP_VERSION_FIELDS,
-  SOURCE_CSS_SELECTOR_FIELD,
   SOURCE_EXCEPTION_MESSAGE_FIELD,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_EXCEPTION_TYPE_FIELD,
@@ -31,10 +31,12 @@ import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
   DEVICE_DESKTOP_LABEL,
   DEVICE_MOBILE_LABEL,
 } from '../../../../common/otel_source_fields';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import {
   errorClicksQuery,
@@ -55,6 +57,7 @@ const params: FrustrationQueryParams = {
   serviceName: 'media-portal-web',
   environment: ENVIRONMENT_ALL_VALUE,
   sessionSource: 'events',
+  indices: LOCAL_INDICES,
 };
 
 const summaries: FrustrationQueryParams = { ...params, sessionSource: 'summaries' };
@@ -181,6 +184,22 @@ describe('frustration ES|QL', () => {
         expect(query.trimEnd().split('\n').pop()).toBe(`| SORT per_session DESC, ${column}`);
       }
     );
+  });
+
+  describe('on remote clusters', () => {
+    const remote: FrustrationQueryParams = {
+      ...params,
+      indices: resolveIndices(['eu-west']),
+    };
+
+    it('reads the remote cluster logs with the local ones', () => {
+      expect(frustrationBase(remote)).toContain('FROM logs-*.otel-*,eu-west:logs-*.otel-*\n');
+    });
+
+    it('reads the remote cluster summaries with the local ones', () => {
+      const query = frustratedSessionsQuery({ ...remote, sessionSource: 'summaries' });
+      expect(query).toContain(`FROM ${SESSIONS_INDEX_PATTERN},eu-west:${SESSIONS_INDEX_PATTERN}\n`);
+    });
   });
 
   describe('frustrationBase', () => {
@@ -361,14 +380,16 @@ describe('frustration ES|QL', () => {
   });
 
   describe('topActionsQuery', () => {
-    it('counts the page views per page, then keeps only the signals', () => {
+    it('counts the clicks per route and element, then keeps only the signals', () => {
       const query = topActionsQuery(params);
-      const pageViews = PAGE_VIEW_EVENTS.map((event) => `"${event}"`).join(', ');
+      const clicks = CLICK_EVENTS.map((event) => `"${event}"`).join(', ');
+      expect(query).toContain(`route = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page)`);
       expect(query).toContain(
-        `| INLINE STATS views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${pageViews}) BY page\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
+        `| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}), rage = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", dead = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", error = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}"\n    BY route, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
           '", "'
         )}")`
       );
+      expect(query.match(/INLINE STATS/g)).toHaveLength(1);
       expect(statsOf(query)).toHaveLength(1);
     });
 
@@ -380,15 +401,22 @@ describe('frustration ES|QL', () => {
       expect(query).toContain('page_path == "", "/", page_path)');
     });
 
-    it('groups by labeled type, element and page, with sessions and the signals per page view', () => {
+    it('groups by labeled type, element and page, with sessions and the signals per click', () => {
       const query = topActionsQuery(params);
       expect(query).toContain(
-        `BY type = CASE(${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", "Rage", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", "Dead", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}", "Error"), element = ${SOURCE_CSS_SELECTOR_FIELD}, page`
+        `type = CASE(${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", "Rage", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", "Dead", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}", "Error")`
       );
+      expect(query).toContain('BY type, element, page');
       expect(query).toContain(`sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE`);
-      expect(query).toContain('views = MAX(views)');
-      expect(query).toContain('EVAL per_view = CASE(views > 0, TO_DOUBLE(signals) / views)');
+      expect(query).toContain('clicks = MAX(clicks)');
       expect(query).toContain('| SORT signals DESC, page, element, type\n| LIMIT 20');
+    });
+
+    it("divides the signals of the row's type on the route by its clicks, of the same pages", () => {
+      const query = topActionsQuery(params);
+      expect(query).toContain(
+        'EVAL per_click = CASE(clicks > 0, TO_DOUBLE(CASE(type == "Rage", rage, type == "Dead", dead, error)) / clicks)'
+      );
     });
 
     it('keeps the signals of the given type only', () => {
@@ -430,7 +458,6 @@ describe('frustration ES|QL', () => {
     });
 
     it.each([
-      ['version', signalsByVersionQuery, 10],
       ['browser', signalsByBrowserQuery, 5],
       ['device', signalsByDeviceQuery, 5],
     ])(
@@ -453,6 +480,23 @@ describe('frustration ES|QL', () => {
       }
     );
 
+    it('keeps the busiest versions and the newest ones, so a canary release with little traffic shows', () => {
+      const query = signalsByVersionQuery(params);
+      expect(query).toContain('first_seen = MIN(@timestamp)');
+      expect(query).toContain(
+        'FORK (SORT sessions DESC, version | LIMIT 10)\n       (SORT first_seen DESC, version | LIMIT 3)'
+      );
+      // A version in both lists is one row
+      expect(query).toContain('sessions = MAX(sessions)\n    BY version');
+      expect(query.trimEnd().split('\n').pop()).toBe('| SORT per_session DESC, version');
+    });
+
+    it('reads the first time of a version from the session start in the summaries', () => {
+      const query = signalsByVersionQuery({ ...params, sessionSource: 'summaries' });
+      expect(query).toContain('first_seen = MIN(TO_DATETIME(start_time))');
+      expect(query).toContain('LIMIT 3)');
+    });
+
     it.each([
       ['version', signalsByVersionQuery],
       ['browser', signalsByBrowserQuery],
@@ -472,8 +516,17 @@ describe('frustration ES|QL', () => {
       expect(query).not.toContain(EVENT_RAGE_CLICK);
       expect(query).not.toContain(EVENT_DEAD_CLICK);
       expect(query).toContain(
-        `STATS signals = COUNT(*),\n        sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""\n    BY type = COALESCE(${SOURCE_EXCEPTION_TYPE_FIELD}, "No exception"), message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}`
+        `STATS signals = COUNT(*),\n        sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""\n    BY type = CASE(${SOURCE_EXCEPTION_TYPE_FIELD} IS NOT NULL AND ${SOURCE_EXCEPTION_TYPE_FIELD} != "", ${SOURCE_EXCEPTION_TYPE_FIELD},`
       );
+      expect(query).toContain(`message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}`);
+    });
+
+    it('labels an exception without a type apart from an error click without an exception', () => {
+      const query = errorClicksQuery(params);
+      expect(query).toContain(
+        `${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL, "Unknown exception",`
+      );
+      expect(query).toContain('"No exception")');
     });
 
     it('lists the 20 most frequent first', () => {

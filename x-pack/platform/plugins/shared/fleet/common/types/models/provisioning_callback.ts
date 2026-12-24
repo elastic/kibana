@@ -78,8 +78,10 @@ export interface CloudConnectorCallbackReport extends CloudConnectorCallbackRece
  * the cloud connector when the stack reports back; the template fields are the ones the
  * connector stores.
  */
-export interface CloudConnectorCallbackIdentity
-  extends Pick<CloudConnectorIacState, 'iac_key' | 'iac_blueprint_id' | 'iac_blueprint_version'> {
+export interface CloudConnectorCallbackIdentity extends Pick<
+  CloudConnectorIacState,
+  'iac_key' | 'iac_blueprint_id' | 'iac_blueprint_version'
+> {
   connector_name?: string;
   account_type?: AccountType;
 }
@@ -89,9 +91,14 @@ export interface CloudConnectorCallbackIdentity
  * stack reported, and the connector made from them.
  */
 export interface CloudConnectorCallback
-  extends ProvisioningCallback,
+  extends
+    ProvisioningCallback,
     CloudConnectorCallbackIdentity,
     Partial<CloudConnectorCallbackReceivedValues> {
-  /** Set when the stack's report has created the cloud connector. */
+  /**
+   * The cloud connector the record is about. Set when the stack's report has created it, or,
+   * for a stack update, at launch: the connector whose stack is being updated, on which the
+   * report records the template details stored here instead of creating a connector.
+   */
   cloud_connector_id?: string;
 }

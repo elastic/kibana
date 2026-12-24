@@ -473,9 +473,10 @@ export const buildUnitGraph = (
     const destinationIds = readEntryIds(config, PIPELINE_ENTRY.destinations);
     if (isSynthetic) {
       const rule = { pipelineId: pipeline.id, ruleIndex: 0 };
-      const targets = destinationIds.map(
-        (id): UnitLineTarget => ({ kind: LINE_TARGET_KIND.destination, id })
-      );
+      const targets = destinationIds.map((id): UnitLineTarget => ({
+        kind: LINE_TARGET_KIND.destination,
+        id,
+      }));
       drawRule(pipeline, rule, undefined, targets, pipelineSlot(pipeline.id));
       routingNodes.push({
         pipelineId: pipeline.id,
@@ -571,3 +572,60 @@ export const buildUnitGraph = (
     }),
   };
 };
+
+/** A rule is a handle of its routing node, so a walk treats both as one node. */
+const ownerOf = (endpoint: UnitGraphEndpoint): UnitGraphEndpoint =>
+  endpoint.kind === GRAPH_ENDPOINT_KIND.rule
+    ? { kind: GRAPH_ENDPOINT_KIND.routing, pipelineId: endpoint.rule.pipelineId }
+    : endpoint;
+
+const reachEndpointIds = (
+  { edges }: UnitGraph,
+  start: readonly UnitGraphEndpoint[],
+  direction: 'downstream' | 'upstream',
+  kind: typeof GRAPH_ENDPOINT_KIND.source | typeof GRAPH_ENDPOINT_KIND.destination
+): string[] => {
+  const found = new Set<string>();
+  const visited = new Set<string>();
+  const pending = [...start];
+  for (let endpoint = pending.pop(); endpoint; endpoint = pending.pop()) {
+    const key = endpointKey(endpoint);
+    if (visited.has(key)) {
+      continue;
+    }
+    visited.add(key);
+    if (endpoint.kind === kind) {
+      found.add(endpoint.id);
+      continue;
+    }
+    for (const edge of edges) {
+      const [from, to] =
+        direction === 'downstream' ? [edge.source, edge.target] : [edge.target, edge.source];
+      if (endpointKey(ownerOf(from)) === key) {
+        pending.push(ownerOf(to));
+      }
+    }
+  }
+  return [...found];
+};
+
+/** Destinations the lines leaving a processing slot reach, also through routing and child pipelines. */
+export const getSlotDestinationIds = (graph: UnitGraph, ref: ProcessingNodeRef): string[] =>
+  reachEndpointIds(
+    graph,
+    [{ kind: GRAPH_ENDPOINT_KIND.processing, ref }],
+    'downstream',
+    GRAPH_ENDPOINT_KIND.destination
+  );
+
+/** Sources that feed a pipeline, directly or through a pipeline that routes to it. */
+export const getPipelineSourceIds = (graph: UnitGraph, pipelineId: string): string[] =>
+  reachEndpointIds(
+    graph,
+    [
+      { kind: GRAPH_ENDPOINT_KIND.routing, pipelineId },
+      { kind: GRAPH_ENDPOINT_KIND.processing, ref: pipelineSlot(pipelineId) },
+    ],
+    'upstream',
+    GRAPH_ENDPOINT_KIND.source
+  );

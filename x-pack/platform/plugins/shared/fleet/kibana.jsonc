@@ -48,7 +48,6 @@
       "kibanaReact",
       "esUiShared",
       "logsShared",
-      "kibanaUtils",
       "usageCollection"
     ],
     "extraPublicDirs": ["common"]

@@ -16,6 +16,7 @@ import { actionTypeRegistryMock } from '../action_type_registry.mock';
 import { setupSavedObjects } from '.';
 import type { RawAction } from '../types';
 import type { ActionTypeRegistry } from '../action_type_registry';
+import { CONNECTOR_ACCESS_POLICY } from '../../common/access_policy';
 
 describe('setupSavedObjects - onImport', () => {
   let savedObjectsSetup: jest.Mocked<SavedObjectsServiceSetup>;
@@ -40,7 +41,7 @@ describe('setupSavedObjects - onImport', () => {
       references: [],
       namespaces: ['default'],
       ...overrides,
-    } as unknown as SavedObject<RawAction> & { destinationId?: string });
+    }) as unknown as SavedObject<RawAction> & { destinationId?: string };
 
   let onImport: (connectors: SavedObject[]) => Promise<{ warnings: unknown[] }>;
 
@@ -150,7 +151,7 @@ describe('setupSavedObjects - isExportable', () => {
     );
     const isExportable = savedObjectsSetup.registerType.mock.calls[0][0].management!.isExportable!;
     const connector = (actionTypeId: string) =>
-      ({ type: 'action', id: '1', attributes: { actionTypeId }, references: [] } as SavedObject);
+      ({ type: 'action', id: '1', attributes: { actionTypeId }, references: [] }) as SavedObject;
 
     expect(isExportable(connector('.ssf'))).toBe(false);
     expect(isExportable(connector('.webhook'))).toBe(true);
@@ -186,5 +187,29 @@ describe('setupSavedObjects - encrypted action type', () => {
         ]),
       })
     );
+  });
+});
+
+describe('setupSavedObjects - access policy', () => {
+  it('registers connectors with the connector access policy', () => {
+    const savedObjectsSetup = {
+      registerType: jest.fn(),
+    } as unknown as jest.Mocked<SavedObjectsServiceSetup>;
+
+    setupSavedObjects(
+      savedObjectsSetup,
+      encryptedSavedObjectsMock.createSetup(),
+      actionTypeRegistryMock.create() as unknown as ActionTypeRegistry,
+      '.kibana_task_manager',
+      [],
+      () => undefined as unknown as ISavedObjectsRepository
+    );
+
+    const types = savedObjectsSetup.registerType.mock.calls.map(([type]) => type);
+    expect(types.find(({ name }) => name === 'action')?.accessPolicy).toBe(CONNECTOR_ACCESS_POLICY);
+    // Only connectors have a policy. Their task parameters and tokens keep their behavior.
+    expect(types.filter(({ accessPolicy }) => accessPolicy).map(({ name }) => name)).toEqual([
+      'action',
+    ]);
   });
 });

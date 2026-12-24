@@ -56,14 +56,12 @@ export const config: PluginConfigDescriptor = {
     },
     enableExperimental: true,
     experimentalFeatures: true,
-    developer: {
-      maxAgentPoliciesWithInactivityTimeout: true,
-    },
     internal: {
       fleetServerStandalone: true,
       activeAgentsSoftLimit: true,
       onlyAllowAgentUpgradeToKnownVersions: true,
       excludeDataStreamTypes: true,
+      allowOtlpManagedEndpoint: true,
     },
     integrationsHomeOverride: true,
     prereleaseEnabledByDefault: true,
@@ -72,6 +70,8 @@ export const config: PluginConfigDescriptor = {
     installIntegrationsKnowledge: true,
   },
   deprecations: ({ renameFromRoot, unused, unusedFromRoot }) => [
+    // Removed: the agent status script no longer has a limit on policies with an inactivity timeout
+    unused('developer.maxAgentPoliciesWithInactivityTimeout', { level: 'warning' }),
     // Unused settings before Fleet server exists
     unused('agents.kibana', { level: 'critical' }),
     unused('agents.maxConcurrentConnections', { level: 'critical' }),
@@ -332,7 +332,6 @@ export const config: PluginConfigDescriptor = {
         })
       ),
       developer: schema.object({
-        maxAgentPoliciesWithInactivityTimeout: schema.maybe(schema.number()),
         disableRegistryVersionCheck: schema.boolean({ defaultValue: false }),
         allowAgentUpgradeSourceUri: schema.boolean({ defaultValue: false }),
         bundledPackageLocation: schema.string({ defaultValue: DEFAULT_BUNDLED_PACKAGE_LOCATION }),
@@ -404,10 +403,21 @@ export const config: PluginConfigDescriptor = {
           })
         ),
         retrySetupOnBoot: schema.boolean({ defaultValue: true }),
+        // OTLP outputs cannot send data to the managed OTLP endpoint until Fleet issues scoped keys
+        // for it (elastic/ingest-dev#10857). Turned on by the tests of the behavior of that endpoint,
+        // so that its coverage stays. Remove this setting together with the block.
+        allowOtlpManagedEndpoint: schema.boolean({ defaultValue: false }),
         // Test/development escape hatch: skips package upload validation (name/version checks,
         // bundled-package guards) AND asset privilege authz. Do not set in production deployments —
         // it disables the security checks that prevent unprivileged users from uploading gated assets.
         skipUploadPackageValidation: schema.boolean({ defaultValue: false }),
+        // Controls the post-install check that ES assets recorded in installed_es exist.
+        // 'enforce' fails installs that leave assets missing, 'warn' only logs them, 'off' skips the check.
+        // Escape hatch for false positives, including installs run by Fleet setup.
+        assetVerification: schema.oneOf(
+          [schema.literal('enforce'), schema.literal('warn'), schema.literal('off')],
+          { defaultValue: 'enforce' }
+        ),
         // Injected by project-controller/kibana-controller when PrivateLink is enabled for this project.
         privateFleetServerHost: schema.maybe(schema.uri({ scheme: ['https'] })),
         privateElasticsearchHost: schema.maybe(schema.uri({ scheme: ['https'] })),

@@ -17,10 +17,8 @@ import {
 } from '@kbn/agentic-investigations-common';
 import { INVESTIGATION_TEMPLATE_ID } from '../../../../common';
 import { EscalationModalBoundary } from '../../shared/escalation_modal/escalation_modal_boundary';
-import {
-  ProposedActionsBoundary,
-  ProposedActionsCountBoundary,
-} from '../../shared/proposed_actions/proposed_actions_boundary';
+import { OptionalContentBoundary } from '../../shared/optional_content_boundary';
+import { ProposedActionsBoundary } from '../../shared/proposed_actions/proposed_actions_boundary';
 import { getSharedInvestigationsQueryClient } from '../../../shared_query_client';
 import { copyLink } from '../../shared/copy_link';
 import type { TemplateDefinition } from '../../registry/types';
@@ -53,6 +51,7 @@ export const investigationTemplate: TemplateDefinition = {
     renderAssignees,
     renderStatus,
     getImpactEntityOpener,
+    getOverviewCallout,
   }) => {
     const { agentBuilder, proposals } = startDeps;
 
@@ -104,16 +103,14 @@ export const investigationTemplate: TemplateDefinition = {
       });
 
     const LazyProposedActionsSlot = makeLazyWithSharedClient(async () => {
-      const { ProposedActionsSlot } = await import(
-        '../../shared/proposed_actions/proposed_actions_slot'
-      );
+      const { ProposedActionsSlot } =
+        await import('../../shared/proposed_actions/proposed_actions_slot');
       return ProposedActionsSlot;
     });
 
     const LazyProposedActionsCount = makeLazyWithSharedClient(async () => {
-      const { ProposedActionsCount } = await import(
-        '../../shared/proposed_actions/proposed_actions_count'
-      );
+      const { ProposedActionsCount } =
+        await import('../../shared/proposed_actions/proposed_actions_count');
       return ProposedActionsCount;
     });
 
@@ -124,6 +121,9 @@ export const investigationTemplate: TemplateDefinition = {
           React.createElement(InvestigationOverview, {
             ...props,
             onOpenEntity: getImpactEntityOpener(),
+            callout: props.conversation.agent_id
+              ? getOverviewCallout?.(props.conversation.agent_id)
+              : undefined,
           });
         return Overview;
       }
@@ -137,9 +137,8 @@ export const investigationTemplate: TemplateDefinition = {
     );
 
     const LazySeverityPicker = makeLazyWithSharedClient<SeveritySlotRenderProps>(async () => {
-      const { ConnectedSeverityPicker } = await import(
-        '../../shared/connected_severity/connected_severity_picker'
-      );
+      const { ConnectedSeverityPicker } =
+        await import('../../shared/connected_severity/connected_severity_picker');
       return ConnectedSeverityPicker;
     });
 
@@ -235,7 +234,7 @@ export const investigationTemplate: TemplateDefinition = {
       renderProposedActionsCount: proposals
         ? (props) =>
             React.createElement(
-              ProposedActionsCountBoundary,
+              OptionalContentBoundary,
               null,
               React.createElement(LazyProposedActionsCount, props)
             )

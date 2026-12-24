@@ -64,6 +64,7 @@ export const serverless: Command = {
       --background        Start ES serverless without attaching to the first node's logs
       --basePath          Full path where the ES cluster will store data [default: <REPO>/.es]
       --dataPath          Directory in basePath where the ES cluster will store data [default: stateless]
+      --name              Suffix for the container names (es01-<name>, es02-<name>), to run one cluster per worktree. Use with --port.
       --clean             Remove existing file system object store before running
       --kill              Kill running ES serverless nodes if detected on startup
       --host              Publish ES docker container on additional host IP
@@ -82,7 +83,8 @@ export const serverless: Command = {
       --uiam-oauth        Start an additional UIAM OAuth container for OAuth flow support [default: false].
       --uiam-ephemeral-token-expiration
                           ISO-8601 lifetime of UIAM ephemeral tokens, such as service account exchange tokens.
-                          UIAM accepts PT1M to PT5M [UIAM default: PT5M].
+                          UIAM accepts PT1M to PT72H [UIAM default: 3 days], but rejects a token local ES
+                          presents with its shared secret 5 minutes after issue.
       --eis               Enable EIS mode: sets the EIS inference URL, resolves and sets the CCM API key (implies --waitForReady)
 
       -E                  Additional key=value settings to pass to ES
@@ -93,6 +95,7 @@ export const serverless: Command = {
       es serverless --projectType elasticsearch_general_purpose --tag git-fec36430fba2-x86_64 # loads ${ES_SERVERLESS_REPO_ELASTICSEARCH}:git-fec36430fba2-x86_64
       es serverless --projectType observability --image docker.elastic.co/kibana-ci/elasticsearch-serverless:latest-verified
       es serverless --projectType observability --productTier complete --eis
+      es serverless --projectType observability --name wt2 --port 9201
     `;
   },
   run: async (defaults = {}) => {
@@ -132,6 +135,7 @@ export const serverless: Command = {
         'host',
         'dataPath',
         'uiamEphemeralTokenExpiration',
+        'name',
       ],
       boolean: [
         'clean',

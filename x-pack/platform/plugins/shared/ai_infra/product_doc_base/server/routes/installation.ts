@@ -12,6 +12,8 @@ import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import {
   resolveDefaultInferenceIdFromInferenceGet,
   ResourceTypes,
+  INFERENCE_ID_MAX_LENGTH,
+  validateInferenceId,
   type ResourceType,
 } from '@kbn/product-doc-common';
 import type {
@@ -37,6 +39,17 @@ import { INSTALL_TASK_WAIT_TIMEOUT_MS } from '../tasks/utils';
 // expires together with the waiter drops the response and the caller only sees a timeout.
 const INSTALL_ROUTE_IDLE_SOCKET_MS = INSTALL_TASK_WAIT_TIMEOUT_MS + 60_000;
 
+// The installer runs as the internal user, so its errors describe the install, never the caller's
+// session. Core forwards an ES 401 as HTTP 401, which the browser treats as an expired session.
+const runInlineInstall = async (install: () => Promise<void>): Promise<string | undefined> => {
+  try {
+    await install();
+    return undefined;
+  } catch (e) {
+    return e.message;
+  }
+};
+
 /**
  * Schema for resourceType parameter validation.
  */
@@ -48,6 +61,14 @@ const resourceTypeSchema = schema.oneOf(
   ],
   { defaultValue: ResourceTypes.productDoc }
 );
+
+// The inferenceId is interpolated into an Elasticsearch index name that is later deleted as the
+// internal user, so it must be constrained to reject multi-index characters such as `,` and `*`.
+const inferenceIdSchema = schema.string({
+  defaultValue: defaultInferenceEndpoints.ELSER,
+  maxLength: INFERENCE_ID_MAX_LENGTH,
+  validate: validateInferenceId,
+});
 
 export const registerInstallationRoutes = ({
   router,
@@ -99,7 +120,7 @@ export const registerInstallationRoutes = ({
       path: INSTALLATION_STATUS_API_PATH,
       validate: {
         query: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
           resourceType: resourceTypeSchema,
         }),
       },
@@ -176,7 +197,7 @@ export const registerInstallationRoutes = ({
       path: INSTALL_ALL_API_PATH,
       validate: {
         body: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
           resourceType: resourceTypeSchema,
         }),
       },
@@ -198,44 +219,46 @@ export const registerInstallationRoutes = ({
 
       // Handle Security Labs installation
       if (resourceType === ResourceTypes.securityLabs) {
-        await documentationManager.installSecurityLabs({
-          request: req,
-          wait: true,
-          inferenceId,
-        });
+        const installError = await runInlineInstall(() =>
+          documentationManager.installSecurityLabs({
+            request: req,
+            wait: true,
+            inferenceId,
+          })
+        );
 
         const securityLabsStatus = await documentationManager.getSecurityLabsStatus({
           inferenceId,
         });
+        const failureReason = securityLabsStatus.failureReason ?? installError;
 
         return res.ok<PerformInstallResponse>({
           body: {
-            installed: securityLabsStatus.status === 'installed',
-            ...(securityLabsStatus.failureReason
-              ? { failureReason: securityLabsStatus.failureReason }
-              : {}),
+            installed: installError === undefined && securityLabsStatus.status === 'installed',
+            ...(failureReason ? { failureReason } : {}),
           },
         });
       }
 
       // Handle OpenAPI Spec installation
       if (resourceType === ResourceTypes.openapiSpec) {
-        await documentationManager.installOpenApiSpec({
-          request: req,
-          wait: true,
-          inferenceId,
-        });
+        const installError = await runInlineInstall(() =>
+          documentationManager.installOpenApiSpec({
+            request: req,
+            wait: true,
+            inferenceId,
+          })
+        );
 
         const openApiSpecStatus = await documentationManager.getOpenApiSpecStatus({
           inferenceId,
         });
+        const failureReason = openApiSpecStatus.failureReason ?? installError;
 
         return res.ok<PerformInstallResponse>({
           body: {
-            installed: openApiSpecStatus.status === 'installed',
-            ...(openApiSpecStatus.failureReason
-              ? { failureReason: openApiSpecStatus.failureReason }
-              : {}),
+            installed: installError === undefined && openApiSpecStatus.status === 'installed',
+            ...(failureReason ? { failureReason } : {}),
           },
         });
       }
@@ -275,7 +298,12 @@ export const registerInstallationRoutes = ({
       validate: {
         body: schema.object({
           forceUpdate: schema.boolean({ defaultValue: false }),
-          inferenceIds: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 10000 })),
+          inferenceIds: schema.maybe(
+            schema.arrayOf(
+              schema.string({ maxLength: INFERENCE_ID_MAX_LENGTH, validate: validateInferenceId }),
+              { maxSize: 10000 }
+            )
+          ),
         }),
       },
       options: {
@@ -314,7 +342,7 @@ export const registerInstallationRoutes = ({
       path: UNINSTALL_ALL_API_PATH,
       validate: {
         body: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
           resourceType: resourceTypeSchema,
         }),
       },

@@ -47,7 +47,7 @@ const createContext = (input: Record<string, unknown>) =>
         execution: { id: 'investigation-exec-1' },
       }),
     },
-  } as never);
+  }) as never;
 
 const setup = ({
   rounds = [{ id: 'round-1', started_at: DURING_RUN, steps: [] }],
@@ -66,6 +66,7 @@ const setup = ({
   const getScopedClient = jest.fn().mockResolvedValue({ get });
   const isPaused = jest.fn().mockReturnValue(paused);
   const reportOnlineEvalsStepFailed = jest.fn();
+  const reportOnlineEvalsRoundClassified = jest.fn();
   const definition = classifyOnlineEvalsRoundStepDefinition({
     getAgentBuilder: () =>
       agentBuilderAvailable
@@ -73,7 +74,10 @@ const setup = ({
         : undefined,
     isEvalsAvailable: () => evalsAvailable,
     isPaused,
-    telemetry: { reportOnlineEvalsStepFailed } as unknown as NightshiftTelemetryClient,
+    telemetry: {
+      reportOnlineEvalsStepFailed,
+      reportOnlineEvalsRoundClassified,
+    } as unknown as NightshiftTelemetryClient,
   });
   const run = (input: Record<string, unknown> = {}) =>
     definition.handler(
@@ -84,12 +88,19 @@ const setup = ({
       })
     );
 
-  return { run, get, getScopedClient, isPaused, reportOnlineEvalsStepFailed };
+  return {
+    run,
+    get,
+    getScopedClient,
+    isPaused,
+    reportOnlineEvalsStepFailed,
+    reportOnlineEvalsRoundClassified,
+  };
 };
 
 describe('classifyOnlineEvalsRoundStepDefinition', () => {
   it('scores the initial round of an investigation', async () => {
-    const { run, getScopedClient, get } = setup();
+    const { run, getScopedClient, get, reportOnlineEvalsRoundClassified } = setup();
 
     await expect(run()).resolves.toEqual({
       output: {
@@ -101,10 +112,14 @@ describe('classifyOnlineEvalsRoundStepDefinition', () => {
     });
     expect(getScopedClient).toHaveBeenCalledWith({ request });
     expect(get).toHaveBeenCalledWith('inv-1');
+    expect(reportOnlineEvalsRoundClassified).toHaveBeenCalledWith({
+      shouldScore: true,
+      roundKind: 'initial',
+    });
   });
 
   it('skips a follow-up, such as a question or Slack chatter, until follow-ups are scored', async () => {
-    const { run } = setup({
+    const { run, reportOnlineEvalsRoundClassified } = setup({
       rounds: [
         { id: 'round-1', started_at: BEFORE_RUN, steps: [] },
         { id: 'round-2', started_at: DURING_RUN, steps: [] },
@@ -119,6 +134,10 @@ describe('classifyOnlineEvalsRoundStepDefinition', () => {
         root_cause_outcome: 'unknown',
         skip_reason: 'follow_up_not_scored',
       },
+    });
+    expect(reportOnlineEvalsRoundClassified).toHaveBeenCalledWith({
+      shouldScore: false,
+      roundKind: 'follow_up',
     });
   });
 

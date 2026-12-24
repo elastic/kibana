@@ -9,12 +9,21 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { ChatCompletionErrorCode, InferenceTaskError } from '@kbn/inference-common';
 import type { ExtractedIoc } from './extract_iocs';
+import { z } from '@kbn/zod/v4';
+import {
+  ENRICH_REPORT_CORE_MAX_ARTIFACTS as MAX_REPORT_ARTIFACTS,
+  ENRICH_REPORT_CORE_MAX_BEHAVIORS as MAX_REPORT_BEHAVIORS,
+  ENRICH_REPORT_CORE_MAX_TECHNOLOGIES as MAX_REPORT_TECHNOLOGIES,
+  TECHNOLOGY_KINDS,
+  enrichReportCoreResponseSchema,
+} from '../../../common/threat_intel';
 import {
   enrichReportCore,
+  iocAdjudicationOnlySchema,
   reportCoreModelOutputSchema,
   type ReportCoreModelOutput,
 } from './enrich_report_core';
-import { hashIocSet } from './adjudicate_iocs';
+import { hashIocSet, RESERVED_SUSPECT_SLOTS } from './adjudicate_iocs';
 
 const URL = 'https://evil.example/PAYLOAD/Stage2.exe';
 const HASH = 'a'.repeat(64);
@@ -54,6 +63,7 @@ const OUTPUT: ReportCoreModelOutput = {
     },
   ],
   artifacts: [{ type: 'filename', value: 'Stage2.exe', context: 'staged payload' }],
+  technologies: [],
 };
 
 const buildModel = (invoke: jest.Mock) => {
@@ -65,6 +75,99 @@ const buildModel = (invoke: jest.Mock) => {
 };
 
 describe('reportCoreModelOutputSchema', () => {
+  describe('technologies', () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC S7-1500',
+      kind: 'ot_ics_device' as const,
+      platforms: [],
+      evidence_quote: 'the SIMATIC S7-1500 PLC',
+    };
+
+    it('keeps a valid entry', () => {
+      const parsed = reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: [technology] });
+      expect(parsed.technologies).toEqual([technology]);
+    });
+
+    it('tolerates null or missing vendor, platforms and quote inside an entry', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { vendor: null, product: 'Gizmo PLC', kind: 'host_software' },
+          {
+            product: ' Widget ',
+            kind: 'saas',
+            vendor: ' Acme ',
+            platforms: null,
+            evidence_quote: null,
+          },
+        ],
+      });
+      expect(parsed.technologies).toEqual([
+        {
+          vendor: '',
+          product: 'Gizmo PLC',
+          kind: 'host_software',
+          platforms: [],
+          evidence_quote: '',
+        },
+        { vendor: 'Acme', product: 'Widget', kind: 'saas', platforms: [], evidence_quote: '' },
+      ]);
+    });
+
+    it('treats a missing field as not assessed instead of failing the parse', () => {
+      const { technologies: _technologies, ...withoutTechnologies } = OUTPUT;
+      expect(reportCoreModelOutputSchema.parse(withoutTechnologies).technologies).toBeUndefined();
+    });
+
+    it('reads a null list as not assessed and a null or missing kind as host_software', () => {
+      expect(
+        reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: null }).technologies
+      ).toBeNull();
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...technology, kind: null },
+          { vendor: 'Acme', product: 'Widget' },
+        ],
+      });
+      expect(parsed.technologies?.map(({ kind }) => kind)).toEqual([
+        'host_software',
+        'host_software',
+      ]);
+    });
+
+    it('drops empty platform strings', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [{ ...technology, platforms: ['', ' ', 'windows', 'windows ', ''] }],
+      });
+      expect(parsed.technologies?.[0].platforms).toEqual(['windows']);
+    });
+
+    it('maps an unknown or oddly cased kind to host_software instead of failing the parse', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...technology, kind: 'firmware' },
+          { ...technology, kind: ' Network_Appliance ' },
+        ],
+      });
+      expect(parsed.technologies?.map(({ kind }) => kind)).toEqual([
+        'host_software',
+        'network_appliance',
+      ]);
+    });
+
+    it('accepts every kind in the closed set', () => {
+      for (const kind of TECHNOLOGY_KINDS) {
+        expect(() =>
+          reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: [{ ...technology, kind }] })
+        ).not.toThrow();
+      }
+    });
+  });
+
   it('canonicalizes slash-separated and lowercase ATT&CK technique ids', () => {
     const parsed = reportCoreModelOutputSchema.parse({
       ...OUTPUT,
@@ -78,6 +181,51 @@ describe('reportCoreModelOutputSchema', () => {
       'T1053.005',
       'T1059.001',
     ]);
+  });
+
+  // `withStructuredOutput` sends `z.toJSONSchema(schema, { io: 'input' })` as the tool schema.
+  // Gemini answers 400 to this schema when its arrays carry `maxItems`, so the caps are
+  // applied after parsing instead.
+  const collectKeys = (node: unknown, found: Set<string> = new Set()): Set<string> => {
+    if (Array.isArray(node)) {
+      node.forEach((child) => collectKeys(child, found));
+    } else if (node && typeof node === 'object') {
+      for (const [key, value] of Object.entries(node)) {
+        found.add(key);
+        collectKeys(value, found);
+      }
+    }
+    return found;
+  };
+
+  it.each([
+    ['reportCoreModelOutputSchema', reportCoreModelOutputSchema],
+    ['iocAdjudicationOnlySchema', iocAdjudicationOnlySchema],
+  ])('sends %s to the model without maxItems or minItems', (_name, schema) => {
+    const keys = collectKeys(z.toJSONSchema(schema, { io: 'input' }));
+
+    expect(keys.has('maxItems')).toBe(false);
+    expect(keys.has('minItems')).toBe(false);
+  });
+
+  it('keeps every approved id the model returns, including repeats', () => {
+    const ids = [...Array.from({ length: 400 }, () => 7), 0];
+
+    expect(
+      reportCoreModelOutputSchema.parse({ ...OUTPUT, approved_ioc_candidate_ids: ids })
+        .approved_ioc_candidate_ids
+    ).toEqual(ids);
+    expect(
+      iocAdjudicationOnlySchema.parse({ approved_ioc_candidate_ids: ids })
+        .approved_ioc_candidate_ids
+    ).toEqual(ids);
+  });
+
+  it('keeps rejecting out-of-range candidate ids', () => {
+    expect(
+      reportCoreModelOutputSchema.safeParse({ ...OUTPUT, approved_ioc_candidate_ids: [5_000] })
+        .success
+    ).toBe(false);
   });
 
   it('clears malformed ATT&CK technique ids', () => {
@@ -117,6 +265,215 @@ describe('enrichReportCore', () => {
       })
     );
     expect(result.context.mode).toBe('full');
+  });
+
+  it('caps behaviors and artifacts in model order and logs a warning when it drops any', async () => {
+    const warnLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: {
+        ...OUTPUT,
+        behaviors: Array.from({ length: MAX_REPORT_BEHAVIORS + 5 }, (_, index) => ({
+          ...OUTPUT.behaviors[0],
+          description: `behavior ${index}`,
+        })),
+        artifacts: Array.from({ length: MAX_REPORT_ARTIFACTS + 5 }, (_, index) => ({
+          ...OUTPUT.artifacts[0],
+          value: `artifact-${index}`,
+        })),
+      },
+    });
+    const result = await enrichReportCore(buildModel(invoke), warnLogger, {
+      text: `The attacker downloaded ${URL}. Payload hash ${HASH}.`,
+      iocs,
+    });
+
+    // The capped result must still pass the route's response validation.
+    expect(() => enrichReportCoreResponseSchema.validate(result)).not.toThrow();
+    expect(result.behaviors).toHaveLength(MAX_REPORT_BEHAVIORS);
+    expect(result.behaviors[0].description).toBe('behavior 0');
+    expect(result.artifacts).toHaveLength(MAX_REPORT_ARTIFACTS);
+    expect(result.artifacts[MAX_REPORT_ARTIFACTS - 1].value).toBe(
+      `artifact-${MAX_REPORT_ARTIFACTS - 1}`
+    );
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `enrich_report_core returned ${
+        MAX_REPORT_BEHAVIORS + 5
+      } behaviors; keeping the first ${MAX_REPORT_BEHAVIORS}`
+    );
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `enrich_report_core returned ${
+        MAX_REPORT_ARTIFACTS + 5
+      } artifacts; keeping the first ${MAX_REPORT_ARTIFACTS}`
+    );
+  });
+
+  it('returns technologies, and an explicit empty list when none are named', async () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC S7-1500',
+      kind: 'ot_ics_device' as const,
+      platforms: [],
+      evidence_quote: 'the SIMATIC S7-1500 PLC',
+    };
+    const named = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: { ...OUTPUT, technologies: [technology] },
+    });
+    const none = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    const params = {
+      text: `The attacker downloaded ${URL}. It targets the SIMATIC S7-1500 PLC.`,
+      iocs,
+    };
+
+    const withTech = await enrichReportCore(buildModel(named), logger, params);
+    const withoutTech = await enrichReportCore(buildModel(none), logger, params);
+
+    expect(withTech.technologies).toEqual([technology]);
+    expect(withoutTech.technologies).toEqual([]);
+    expect(() => enrichReportCoreResponseSchema.validate(withTech)).not.toThrow();
+  });
+
+  describe('technology evidence checks', () => {
+    const entry = (
+      product: string,
+      evidence_quote: string,
+      kind: 'host_software' | 'ot_ics_device' | 'network_appliance' = 'host_software'
+    ) => ({ vendor: 'Acme', product, kind, platforms: [], evidence_quote });
+    const TEXT =
+      'Attackers exploited the Widget Server admin console and the Gizmo PLC. Patch now.';
+    const run = async (
+      technologies: Array<ReturnType<typeof entry>>,
+      options: { title?: string; degraded?: boolean; text?: string } = {}
+    ) => {
+      const overflow = new InferenceTaskError(
+        ChatCompletionErrorCode.ContextLengthExceededError,
+        'context window exceeded',
+        {}
+      );
+      const answer = { raw: { response_metadata: {} }, parsed: { ...OUTPUT, technologies } };
+      // An overflow makes the service retry with a shrunk article, which marks the context degraded.
+      const invoke = options.degraded
+        ? jest.fn().mockRejectedValueOnce(overflow).mockResolvedValueOnce(answer)
+        : jest.fn().mockResolvedValue(answer);
+      const text = options.degraded ? `${TEXT} ${'filler '.repeat(60_000)}` : TEXT;
+      return enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: options.text ?? text,
+        iocs,
+        title: options.title,
+      });
+    };
+    it('keeps a device whose quote and product appear in the text, ignoring case and spacing', async () => {
+      const result = await run([entry('Gizmo PLC', 'the  GIZMO plc', 'ot_ics_device')]);
+      expect(result.technologies).toHaveLength(1);
+    });
+
+    it('treats a null list from the model as not assessed', async () => {
+      const invoke = jest.fn().mockResolvedValue({
+        raw: { response_metadata: {} },
+        parsed: { ...OUTPUT, technologies: null },
+      });
+      const result = await enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: TEXT,
+        iocs,
+      });
+      expect(result.technologies).toBeNull();
+    });
+
+    it('returns null, as not assessed, when the model saw only part of the report', async () => {
+      const result = await run([entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device')], {
+        degraded: true,
+      });
+      expect(result.context.mode).toBe('degraded_context');
+      expect(result.technologies).toBeNull();
+    });
+  });
+
+  it('caps technologies in model order and logs a warning when it drops any', async () => {
+    const warnLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: {
+        ...OUTPUT,
+        technologies: Array.from({ length: MAX_REPORT_TECHNOLOGIES + 3 }, (_, index) => ({
+          vendor: 'Acme',
+          product: `product-${index}`,
+          kind: 'host_software' as const,
+          platforms: [],
+          evidence_quote: `product-${index}`,
+        })),
+      },
+    });
+    const result = await enrichReportCore(buildModel(invoke), warnLogger, {
+      text: `The attacker downloaded ${URL}. ${Array.from(
+        { length: MAX_REPORT_TECHNOLOGIES + 3 },
+        (_, index) => `product-${index}`
+      ).join(' ')}`,
+      iocs,
+    });
+
+    expect(result.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
+    expect(result.technologies?.[0].product).toBe('product-0');
+    expect(() => enrichReportCoreResponseSchema.validate(result)).not.toThrow();
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `extract_technologies has ${
+        MAX_REPORT_TECHNOLOGIES + 3
+      } technologies; keeping the first ${MAX_REPORT_TECHNOLOGIES}`
+    );
+  });
+
+  it('asks the model for technologies with the closed set of kinds', async () => {
+    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    await enrichReportCore(buildModel(invoke), logger, { text: `Text ${URL}.`, iocs });
+
+    const prompt = String(invoke.mock.calls[0][0]);
+    expect(prompt).toContain('Technologies are the products');
+    expect(prompt).toContain(JSON.stringify(TECHNOLOGY_KINDS));
+  });
+
+  it('does not warn when behaviors and artifacts are within the caps', async () => {
+    const quietLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    await enrichReportCore(buildModel(invoke), quietLogger, {
+      text: `The attacker downloaded ${URL}. Payload hash ${HASH}.`,
+      iocs,
+    });
+
+    expect(quietLogger.warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps approved ids listed after many repeats and ignores ids from a later batch', async () => {
+    const invoke = jest.fn().mockImplementation((prompt: string) => {
+      const isCore = String(prompt).includes('taxonomy');
+      return Promise.resolve({
+        raw: { response_metadata: {} },
+        parsed: isCore
+          ? // 305 is a real candidate, but it belongs to the second batch.
+            {
+              ...OUTPUT,
+              approved_ioc_candidate_ids: [...Array.from({ length: 400 }, () => 0), 305, 1],
+            }
+          : { approved_ioc_candidate_ids: [] },
+      });
+    });
+    const manyIocs = Array.from({ length: 320 }, (_, index) => ({
+      type: 'url' as const,
+      value: `https://evil.example/payload-${index}`,
+      defanged: `https://evil.example/payload-${index}`,
+      tier: 'discriminating' as const,
+      tier_heuristic: 'discriminating' as const,
+      tier_basis: 'url_path_entropy',
+      context: `C2 fetched https://evil.example/payload-${index}.`,
+    }));
+    const text = manyIocs.map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+
+    const result = await enrichReportCore(buildModel(invoke), logger, { text, iocs: manyIocs });
+
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(result.iocs[0].tier_basis).toContain('semantic_indicator:');
+    expect(result.iocs[1].tier_basis).toContain('semantic_indicator:');
+    // The second batch reviewed 305 and left it unapproved; the core call's verdict must not carry over.
+    expect(result.iocs[305].tier).toBe('reference');
   });
 
   it('downgrades an unapproved hash candidate to reference', async () => {
@@ -456,7 +813,10 @@ describe('enrichReportCore', () => {
 
       expect(invoke).toHaveBeenCalledTimes(2);
       for (const [prompt] of invoke.mock.calls) {
-        expect(String(prompt)).toContain('URLs, domains, file hashes, or email addresses');
+        expect(String(prompt)).toContain(
+          'URLs, domains, file hashes, or email addresses the source'
+        );
+        expect(String(prompt)).not.toMatch(/IP address|product version/);
         expect(String(prompt)).toContain('phishing or');
         expect(String(prompt)).toContain('contact, reporting, support, or press addresses');
         expect(String(prompt)).toContain('victim or recipient addresses');
@@ -483,6 +843,119 @@ describe('enrichReportCore', () => {
       expect(result.iocs[300].tier).toBe('uncertain');
       expect(result.iocs[300].deferred_unreviewed).toBe(true);
       expect(result.anchor_iocs.some((ioc) => ioc.value === 'actor300@evil-corp.com')).toBe(false);
+    });
+  });
+  describe('version-flagged ip candidates', () => {
+    const urlIocs = Array.from({ length: 300 }, (_, index) => ({
+      type: 'url' as const,
+      value: `https://evil.example/payload-${index}`,
+      defanged: `https://evil.example/payload-${index}`,
+      tier: 'discriminating' as const,
+      tier_heuristic: 'discriminating' as const,
+      tier_basis: 'url_path_entropy',
+      context: `C2 fetched https://evil.example/payload-${index}.`,
+    }));
+    const suspect = (value: string, tier: 'discriminating' | 'uncertain'): ExtractedIoc => ({
+      type: 'ip',
+      value,
+      tier,
+      tier_heuristic: tier,
+      tier_basis: 'version_wording',
+      context: `Affected versions include ${value} of the firmware.`,
+    });
+    // The first RESERVED_SUSPECT_SLOTS suspects sort ahead of the urls and go to the core call.
+    // The last two sort behind them, so they land in a follow-up batch.
+    const suspects = [
+      suspect('185.220.101.4', 'discriminating'),
+      ...Array.from({ length: RESERVED_SUSPECT_SLOTS + 1 }, (_, index) =>
+        suspect(`45.9.148.${100 + index}`, 'uncertain')
+      ),
+    ];
+    const tailStart = urlIocs.length + RESERVED_SUSPECT_SLOTS;
+    const all = [...urlIocs, ...suspects];
+    const text = all.map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+    const reply = (parsed: object) => Promise.resolve({ raw: { response_metadata: {} }, parsed });
+    const isCorePrompt = (prompt: string) => String(prompt).includes('taxonomy');
+    const run = (invoke: jest.Mock, candidates: ExtractedIoc[] = all) =>
+      enrichReportCore(buildModel(invoke), logger, { text, iocs: candidates });
+    const coreReply = reply({ ...OUTPUT, approved_ioc_candidate_ids: [0] });
+
+    it('sends the IP wording only when a prompt holds an ip or cidr candidate', async () => {
+      const invoke = jest
+        .fn()
+        .mockReturnValue(reply({ ...OUTPUT, approved_ioc_candidate_ids: [] }));
+
+      await run(invoke, urlIocs.slice(0, 5));
+      await run(invoke, suspects);
+
+      const [withoutIp, withIp] = invoke.mock.calls.map(([prompt]) => String(prompt));
+      expect(withoutIp).toContain('URLs, domains, file hashes, or email addresses the source');
+      expect(withoutIp).not.toMatch(/IP address|product version/);
+      expect(withIp).toContain('IP addresses or ranges the source');
+      expect(withIp).toContain('flagged as\npossibly a product version number');
+    });
+
+    it('names IP addresses and ranges in the follow-up prompt that holds the suspects', async () => {
+      const invoke = jest
+        .fn()
+        .mockImplementation((prompt: string) =>
+          isCorePrompt(prompt) ? coreReply : reply({ approved_ioc_candidate_ids: [tailStart] })
+        );
+
+      await run(invoke);
+
+      expect(invoke).toHaveBeenCalledTimes(2);
+      const [corePrompt, followUpPrompt] = invoke.mock.calls.map(([prompt]) => String(prompt));
+      expect(corePrompt).toContain('flagged as\npossibly a product version number');
+      expect(followUpPrompt).toContain('flagged as\npossibly a product version number');
+      expect(followUpPrompt).toContain('Never approve an IP address or range candidate');
+    });
+
+    it('leaves a suspect deferred and out of anchors when a follow-up batch fails, keeping its tier', async () => {
+      const invoke = jest
+        .fn()
+        .mockImplementation((prompt: string) =>
+          isCorePrompt(prompt) ? coreReply : Promise.reject(new Error('unparseable response'))
+        );
+
+      const result = await run(invoke);
+
+      expect(result.severity.level).toBe('high');
+      expect(
+        result.iocs
+          .slice(tailStart)
+          .map(({ tier, deferred_unreviewed: deferred }) => [tier, deferred])
+      ).toEqual([
+        ['uncertain', true],
+        ['uncertain', true],
+      ]);
+      expect(result.anchor_iocs.some((ioc) => ioc.type === 'ip')).toBe(false);
+    });
+
+    it('ends a core-call overflow with every tail suspect reviewed by a follow-up call or deferred', async () => {
+      const overflow = new InferenceTaskError(
+        ChatCompletionErrorCode.ContextLengthExceededError,
+        'context window exceeded',
+        {}
+      );
+      let coreCalls = 0;
+      const invoke = jest.fn().mockImplementation((prompt: string) => {
+        if (!isCorePrompt(prompt)) return reply({ approved_ioc_candidate_ids: [tailStart] });
+        coreCalls += 1;
+        return coreCalls === 1 ? Promise.reject(overflow) : coreReply;
+      });
+
+      const result = await run(invoke);
+
+      expect(result.iocs[tailStart]).toMatchObject({
+        tier_basis: 'semantic_indicator:version_wording',
+      });
+      expect(result.iocs[tailStart + 1]).toMatchObject({
+        tier: 'reference',
+        tier_basis: 'semantic_reference',
+      });
+      expect(result.iocs[tailStart].deferred_unreviewed).toBeUndefined();
+      expect(result.iocs[tailStart + 1].deferred_unreviewed).toBeUndefined();
     });
   });
 });

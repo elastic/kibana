@@ -31,15 +31,12 @@ import type {
   NightshiftStartDependencies,
 } from './types';
 
-export class NightshiftPlugin
-  implements
-    Plugin<
-      NightshiftPublicSetup,
-      NightshiftPublicStart,
-      NightshiftSetupDependencies,
-      NightshiftStartDependencies
-    >
-{
+export class NightshiftPlugin implements Plugin<
+  NightshiftPublicSetup,
+  NightshiftPublicStart,
+  NightshiftSetupDependencies,
+  NightshiftStartDependencies
+> {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({ visibleIn: [] }));
   private readonly focusedSignificantEventService = new FocusedSignificantEventService();
   private servicesSubscription?: Subscription;
@@ -75,6 +72,7 @@ export class NightshiftPlugin
 
     if (pluginsSetup.agenticInvestigations) {
       this.registerSignificantEventFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
+      this.registerAutomationFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
     }
 
     coreSetup.application.register({
@@ -165,6 +163,7 @@ export class NightshiftPlugin
           appUpdater$: this.appUpdater$,
           context: this.context,
           chrome: coreStart.chrome,
+          application: coreStart.application,
           focusedSignificantEventService: this.focusedSignificantEventService,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
@@ -209,6 +208,32 @@ export class NightshiftPlugin
         this.context.logger
           .get()
           .error(`Failed to register the significant event flyout: ${error}`);
+      });
+  }
+
+  private registerAutomationFlyout(
+    agenticInvestigations: AgenticInvestigationsPublicPluginSetup,
+    startServicesPromise: ReturnType<CoreSetup<NightshiftStartDependencies>['getStartServices']>
+  ) {
+    Promise.all([
+      import('./pages/automations/flyout_host/lazy_automation_flyout'),
+      startServicesPromise,
+    ])
+      .then(([{ registerAutomationFlyout }, [coreStart, pluginsStart]]) => {
+        if (!this.stopped) {
+          registerAutomationFlyout({
+            agenticInvestigations,
+            coreStart,
+            pluginsStart,
+            ensureEbtEvents: this.ensureEbtEvents,
+            canOpen: () =>
+              pluginsStart.nightshiftInvestigations !== undefined &&
+              getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow,
+          });
+        }
+      })
+      .catch((error) => {
+        this.context.logger.get().error(`Failed to register the automation flyout: ${error}`);
       });
   }
 
