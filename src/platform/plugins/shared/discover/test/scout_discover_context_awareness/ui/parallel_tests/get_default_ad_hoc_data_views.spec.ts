@@ -37,7 +37,7 @@ spaceTest.describe(
     spaceTest.use({ viewport: GRID_VIEWPORT });
 
     spaceTest.beforeAll(async ({ scoutSpace }) => {
-      await setupContextAwareness(scoutSpace);
+      await setupContextAwareness(scoutSpace, { setDefaultIndex: false });
     });
 
     spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {
