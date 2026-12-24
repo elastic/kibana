@@ -558,6 +558,28 @@ describe('POST /internal/evals/scores', () => {
       });
     });
 
+    it('reports the stored scores when the transcript write throws', async () => {
+      const { handler, context, turnScoreService, transcriptService, logger } = setup();
+      turnScoreService.write.mockResolvedValueOnce({ ingested: 1, conflicted: 0, failed: [] });
+      transcriptService.write.mockRejectedValueOnce(new Error('cluster unavailable'));
+      const payload = IngestScoresRequestBody.parse(getMultiTurnPayload());
+
+      const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
+
+      expect(response.status).toBe(207);
+      expect(response.payload).toMatchObject({
+        ingested: 1,
+        turn_scores: { ingested: 1 },
+        transcripts: {
+          ingested: 0,
+          failed: [{ index: 0, status: 500, reason: 'cluster unavailable' }],
+        },
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to ingest transcripts for experiment "experiment-1"')
+      );
+    });
+
     it('leaves the response unchanged for requests without multi-turn results', async () => {
       const { handler, context } = setup();
 
@@ -571,7 +593,7 @@ describe('POST /internal/evals/scores', () => {
     });
   });
 
-  it('returns 500 with error message when service throws', async () => {
+  it('returns 500 with the error as each score failure when the score write throws', async () => {
     const { handler, context, evaluationScoreService } = setup();
     const payload = getBasePayload();
     evaluationScoreService.write.mockRejectedValueOnce(
@@ -582,7 +604,11 @@ describe('POST /internal/evals/scores', () => {
 
     expect(response.status).toBe(500);
     expect(response.payload).toEqual({
-      message: 'First error: 500 mapper_parsing_exception: bad field',
+      ingested: 0,
+      conflicted: 0,
+      failed: [
+        { index: 0, status: 500, reason: 'First error: 500 mapper_parsing_exception: bad field' },
+      ],
     });
   });
 

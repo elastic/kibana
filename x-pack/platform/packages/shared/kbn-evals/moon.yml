@@ -17,6 +17,8 @@ project:
   owner: '@elastic/nightshift-context-and-research-team'
   sourceRoot: x-pack/platform/packages/shared/kbn-evals
 dependsOn:
+  - '@kbn/sse-utils'
+  - '@kbn/sse-utils-client'
   - '@kbn/dev-cli-runner'
   - '@kbn/eis-model-pricing'
   - '@kbn/inference-common'

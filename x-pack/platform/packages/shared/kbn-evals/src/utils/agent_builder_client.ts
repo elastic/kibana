@@ -5,11 +5,14 @@
  * 2.0.
  */
 
-import type { HttpFetchOptions, HttpHandler } from '@kbn/core/public';
+import type { HttpFetchOptions, HttpHandler, HttpResponse } from '@kbn/core/public';
+import type { ServerSentEvent } from '@kbn/sse-utils';
+import { ServerSentEventError } from '@kbn/sse-utils';
+import { httpResponseIntoObservable } from '@kbn/sse-utils-client';
+import { lastValueFrom, of, tap } from 'rxjs';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import pRetry from 'p-retry';
-import { readServerSentEvents } from '../conversation/sse';
 
 export interface ConverseStep {
   type?: string;
@@ -206,55 +209,45 @@ const readStringField = (value: unknown, field: string): string | undefined => {
   return typeof fieldValue === 'string' ? fieldValue : undefined;
 };
 
-async function* readBody(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
-  const reader = body.getReader();
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      yield value;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-const TERMINAL_EVENTS = new Set<string>(['round_complete', 'error']);
 const CONVERSATION_ID_EVENTS = new Set<string>(['conversation_id_set', 'conversation_created']);
 
 /**
- * Reads an execution's events until the stream ends. A read error after the request
- * succeeded is a dropped connection, reported as `dropped`.
+ * Reads an execution's events until the stream ends. An `error` event ends the turn; any
+ * other read error after the request succeeded is a dropped connection, reported as `dropped`.
  */
 const consumeExecutionStream = async (
-  stream: AsyncIterable<Uint8Array | string>,
+  response: HttpResponse,
   { signal }: { signal?: AbortSignal }
 ): Promise<AgentBuilderExecutionStream> => {
   const result: AgentBuilderExecutionStream = { eventCount: 0 };
   try {
-    for await (const { event, data } of readServerSentEvents(stream)) {
-      result.eventCount += 1;
-      const payload =
-        typeof data === 'object' && data !== null && 'data' in data
-          ? (data as { data: unknown }).data
-          : data;
-      if (CONVERSATION_ID_EVENTS.has(event)) {
-        result.conversationId =
-          readStringField(payload, 'conversation_id') ?? result.conversationId;
-      }
-      if (TERMINAL_EVENTS.has(event)) {
-        result.terminal = event as AgentBuilderTurnTerminal;
-        if (event === 'error') {
-          const error = (data as { error?: { code?: string; message?: string } })?.error;
-          result.error = { code: error?.code, message: error?.message ?? 'Agent Builder error' };
-        }
-      }
-    }
+    await lastValueFrom(
+      of(response).pipe(
+        httpResponseIntoObservable<ServerSentEvent>(),
+        tap(({ type, data }) => {
+          result.eventCount += 1;
+          if (CONVERSATION_ID_EVENTS.has(type)) {
+            result.conversationId =
+              readStringField(data, 'conversation_id') ?? result.conversationId;
+          }
+          if (type === 'round_complete') {
+            result.terminal = 'round_complete';
+          }
+        })
+      ),
+      { defaultValue: undefined }
+    );
   } catch (error) {
     if (signal?.aborted) {
       throw error;
     }
-    result.dropped = true;
+    if (error instanceof ServerSentEventError) {
+      result.eventCount += 1;
+      result.terminal = 'error';
+      result.error = { code: error.code, message: error.message };
+    } else {
+      result.dropped = true;
+    }
   }
   return result;
 };
@@ -422,11 +415,11 @@ export function createAgentBuilderClient({
 
   // Core's HttpHandler only streams with `asResponse`, handing back the body on the response.
   const fetchStream = async (path: string, options: HttpFetchOptions) => {
-    const { response } = await fetch(path, { ...options, rawResponse: true, asResponse: true });
-    if (!response?.body) {
+    const httpResponse = await fetch(path, { ...options, rawResponse: true, asResponse: true });
+    if (!httpResponse.response?.body) {
       throw new Error(`${path} returned no response body`);
     }
-    return readBody(response.body);
+    return httpResponse;
   };
 
   const startTurn = async ({

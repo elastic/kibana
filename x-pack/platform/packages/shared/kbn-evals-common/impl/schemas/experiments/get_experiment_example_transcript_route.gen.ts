@@ -17,7 +17,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 import { Transcript } from '../multi_turn/multi_turn_attributes.gen';
-import { Direction } from '../common_attributes.gen';
+import { EvaluatorInfo } from '../common_attributes.gen';
 
 /**
  * The score of one turn. `evaluator.name` matches the example score it was combined into, such as `groundedness (per turn)`.
@@ -26,17 +26,8 @@ export const EvaluationTurnScore = lazySchema(() =>
   z.object({
     conversation_key: z.string().max(256),
     turn_id: z.string().max(256),
-    turn_index: z.number().int(),
-    evaluator: z.object({
-      name: z.string().max(256),
-      score: z.number().nullable().optional(),
-      label: z.string().max(256).nullable().optional(),
-      explanation: z.string().max(4096).nullable().optional(),
-      metadata: z.object({}).catchall(z.unknown()).nullable().optional(),
-      direction: Direction.optional(),
-      kind: z.enum(['llm', 'code']).optional(),
-      trace_id: z.string().max(256).nullable().optional(),
-    }),
+    turn_index: z.number().int().min(0),
+    evaluator: EvaluatorInfo,
   })
 );
 export type EvaluationTurnScore = z.infer<typeof EvaluationTurnScore>;
@@ -44,7 +35,7 @@ export type EvaluationTurnScore = z.infer<typeof EvaluationTurnScore>;
 export const EvaluationExperimentExampleTranscript = lazySchema(() =>
   z.object({
     transcript: Transcript.optional(),
-    turn_scores: z.array(EvaluationTurnScore),
+    turn_scores: z.array(EvaluationTurnScore).max(10000),
     /**
      * Whether the example repetition has more turn scores than the 10,000 returned, ordered by turn and then evaluator name.
      */

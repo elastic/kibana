@@ -69,6 +69,15 @@ const combineWriteResults = (results: WriteResult[]): WriteResult => ({
   failed: results.flatMap(({ failed }) => failed),
 });
 
+const PART_LABELS = ['scores', 'turn scores', 'transcripts'] as const;
+
+/** Every document of a write that threw, as failures. */
+const toFailedWrite = (documentCount: number, reason: string): WriteResult => ({
+  ingested: 0,
+  conflicted: 0,
+  failed: Array.from({ length: documentCount }, (_, index) => ({ index, status: 500, reason })),
+});
+
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message;
@@ -141,11 +150,27 @@ export const registerIngestScoresRoute = ({
           const { evaluationScoreService, turnScoreService, transcriptService } =
             await context.evals;
           const writeOptions = { waitForRefresh: request.query.refresh !== 'false' };
-          const [result, turnScoresResult, transcriptsResult] = await Promise.all([
-            evaluationScoreService.write(request.body, spaceIds, writeOptions),
-            turnScoreService.write(request.body, spaceIds, writeOptions),
-            transcriptService.write(request.body, spaceIds, writeOptions),
-          ]);
+          // The three streams are written independently, so one failing doesn't hide what
+          // the others stored; retries are safe since document ids are deterministic.
+          const { body: requestBody } = request;
+          const [result, turnScoresResult, transcriptsResult] = (
+            await Promise.allSettled([
+              evaluationScoreService.write(requestBody, spaceIds, writeOptions),
+              turnScoreService.write(requestBody, spaceIds, writeOptions),
+              transcriptService.write(requestBody, spaceIds, writeOptions),
+            ])
+          ).map((outcome, part) => {
+            if (outcome.status === 'fulfilled') return outcome.value;
+            const reason = getErrorMessage(outcome.reason);
+            logger.error(
+              `Failed to ingest ${PART_LABELS[part]} for experiment "${requestBody.experiment_id}": ${reason}`
+            );
+            return toFailedWrite(
+              [requestBody.scores, requestBody.turn_scores, requestBody.transcripts][part]
+                ?.length ?? 0,
+              reason
+            );
+          });
 
           const body = {
             ...result,

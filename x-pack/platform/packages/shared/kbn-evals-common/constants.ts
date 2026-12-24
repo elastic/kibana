@@ -88,10 +88,7 @@ const EVALUATION_INDEX_PREFIX = '.evaluation' as const;
 
 export const EvaluationIndices = {
   SCORES: `${EVALUATION_INDEX_PREFIX}-scores`,
-  // Scores of individual turns of multi-turn examples, kept apart so the scores stream
-  // keeps one score per example, repetition and evaluator.
   TURN_SCORES: `${EVALUATION_INDEX_PREFIX}-turn-scores`,
-  // One transcript per multi-turn example and repetition, pointed to by its scores.
   TRANSCRIPTS: `${EVALUATION_INDEX_PREFIX}-transcripts`,
   ONLINE_SCORES: `${EVALUATION_INDEX_PREFIX}-online-scores`,
   DATASETS: `${EVALUATION_INDEX_PREFIX}-datasets`,
