@@ -26,6 +26,7 @@ const CONNECTOR_EVENT_IDS = [
   'microsoft-teams.chat_created',
   'microsoft-teams.chat_message',
   'microsoft-teams.team_member_added',
+  'new_relic.alert',
   'servicenow_search.change_approval_state_changed',
   'servicenow_search.comment_added',
   'servicenow_search.incident_created',

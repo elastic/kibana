@@ -26,6 +26,7 @@ export const SPECS_ALLOWED_EVENTS = new Set<string>([
   '.github',
   '.inboundWebhook',
   '.microsoft-teams',
+  '.new_relic',
   '.servicenow_search',
   '.slack2',
   '.supabase',
