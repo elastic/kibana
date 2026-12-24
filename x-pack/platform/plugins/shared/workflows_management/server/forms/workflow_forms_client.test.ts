@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import {
@@ -383,6 +384,24 @@ describe('WorkflowFormsClient', () => {
         );
       }
     );
+
+    it('canPublish says whether the caller passes the publish check', async () => {
+      const { client, assertCanPublish } = await setup();
+      await expect(client.canPublish()).resolves.toBe(true);
+
+      assertCanPublish.mockRejectedValue(Boom.forbidden('requires manage_security'));
+      await expect(client.canPublish()).resolves.toBe(false);
+
+      assertCanPublish.mockRejectedValue(new WorkflowFormsUnavailableError('needs security'));
+      await expect(client.canPublish()).resolves.toBe(false);
+    });
+
+    it('canPublish fails on an error that is not a refusal', async () => {
+      const { client, assertCanPublish } = await setup();
+      assertCanPublish.mockRejectedValue(new Error('Elasticsearch is down'));
+
+      await expect(client.canPublish()).rejects.toThrow('Elasticsearch is down');
+    });
 
     it('checks the publish rights only for setAccess', async () => {
       const { client, assertCanPublish } = await setup();

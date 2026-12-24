@@ -40,4 +40,6 @@ export interface WorkflowFormResponse {
   /** The form URL, with the server base path and the space prefix. Null without an encryption key. */
   url: string | null;
   status: WorkflowFormStatus;
+  /** Whether the current user may publish and unpublish. A fact about the user, not the form. */
+  canPublish: boolean;
 }

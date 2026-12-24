@@ -23,6 +23,7 @@ const liveForm: WorkflowFormResponse = {
   enabled: true,
   url: '/s/team/forms/the-form-link-id',
   status: { online: true, reasons: [] },
+  canPublish: true,
 };
 
 const setup = (
@@ -190,6 +191,43 @@ describe('WorkflowFormShareModal', () => {
 
     expect(await screen.findByTestId('workflowFormShareEnabled')).toBeDisabled();
     expect(screen.getByTestId('workflowFormShareRotate')).toBeDisabled();
+    expect(screen.getByTestId('workflowFormShareUnpublish')).toBeDisabled();
+  });
+
+  it('says who can publish, and disables Publish, without the publish privilege', async () => {
+    const { services } = setup({
+      access: null,
+      status: { online: false, reasons: ['no_access_level'] },
+      canPublish: false,
+    });
+
+    expect(await screen.findByTestId('workflowFormSharePublishPrivilege')).toHaveTextContent(
+      'Publishing needs a security administrator. Ask one to publish this form.'
+    );
+    expect(screen.queryByText('Publish the form to get a link.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('workflowFormSharePublish')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('workflowFormSharePublish'));
+    expect(services.http.put).not.toHaveBeenCalled();
+  });
+
+  it('disables only Unpublish without the publish privilege, and says why', async () => {
+    setup({ canPublish: false });
+
+    expect(await screen.findByTestId('workflowFormShareUnpublishRow')).toHaveTextContent(
+      'Unpublishing needs a security administrator.'
+    );
+    expect(screen.getByTestId('workflowFormShareUnpublish')).toBeDisabled();
+    expect(screen.getByTestId('workflowFormShareEnabled')).toBeEnabled();
+    expect(screen.getByTestId('workflowFormShareRotate')).toBeEnabled();
+  });
+
+  it('names the Manage forms privilege first when the user lacks both', async () => {
+    setup({ canPublish: false }, { canManage: false });
+
+    expect(await screen.findByTestId('workflowFormShareUnpublishRow')).toHaveTextContent(
+      'The link stops working.'
+    );
     expect(screen.getByTestId('workflowFormShareUnpublish')).toBeDisabled();
   });
 

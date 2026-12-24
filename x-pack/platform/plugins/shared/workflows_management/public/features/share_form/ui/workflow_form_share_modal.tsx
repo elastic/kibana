@@ -42,6 +42,7 @@ import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { useKibana } from '../../../hooks/use_kibana';
 import {
   FORM_OFFLINE_REASON_TEXT,
+  FORM_PUBLISH_PRIVILEGE_TEXT,
   getFormShareStatusView,
   isBlockingFormReason,
   WORKFLOW_FORM_API_VERSION,
@@ -259,6 +260,15 @@ export const WorkflowFormShareModal = ({
     ) : (
       <EuiToolTip content={NO_MANAGE_PRIVILEGE}>{button}</EuiToolTip>
     );
+  // The server refuses these users, so the reason shows before the click instead of after it.
+  const lacksPublishPrivilege = canManageWorkflowForms && form?.canPublish === false;
+  const withPublishTooltip = (action: 'publish' | 'unpublish', button: React.ReactElement) =>
+    lacksPublishPrivilege ? (
+      <EuiToolTip content={FORM_PUBLISH_PRIVILEGE_TEXT[action]}>{button}</EuiToolTip>
+    ) : (
+      withManageTooltip(button)
+    );
+  const publishDisabled = !canManageWorkflowForms || lacksPublishPrivilege || pending !== undefined;
 
   const renderBody = () => {
     if (loadError) {
@@ -314,10 +324,16 @@ export const WorkflowFormShareModal = ({
         <>
           <EuiText size="s">
             <p>
-              <FormattedMessage
-                id="workflows.formShare.notPublished"
-                defaultMessage="Publish the form to get a link."
-              />{' '}
+              {lacksPublishPrivilege ? (
+                <span data-test-subj="workflowFormSharePublishPrivilege">
+                  {FORM_PUBLISH_PRIVILEGE_TEXT.publish}
+                </span>
+              ) : (
+                <FormattedMessage
+                  id="workflows.formShare.notPublished"
+                  defaultMessage="Publish the form to get a link."
+                />
+              )}{' '}
               <ExposureWarning serviceAccountId={serviceAccountId} />
             </p>
           </EuiText>
@@ -451,14 +467,18 @@ export const WorkflowFormShareModal = ({
           )}
           <ShareActionRow
             title={UNPUBLISH_TITLE}
-            description={UNPUBLISH_DESCRIPTION}
-            actions={withManageTooltip(
+            description={
+              lacksPublishPrivilege ? FORM_PUBLISH_PRIVILEGE_TEXT.unpublish : UNPUBLISH_DESCRIPTION
+            }
+            data-test-subj="workflowFormShareUnpublishRow"
+            actions={withPublishTooltip(
+              'unpublish',
               <EuiButton
                 size="s"
                 color="danger"
                 iconType="linkSlash"
                 onClick={() => setConfirming('unpublish')}
-                isDisabled={!canManageWorkflowForms || pending !== undefined}
+                isDisabled={publishDisabled}
                 data-test-subj="workflowFormShareUnpublish"
               >
                 {UNPUBLISH}
@@ -509,12 +529,13 @@ export const WorkflowFormShareModal = ({
               <EuiButtonEmpty onClick={onClose} data-test-subj="workflowFormShareCancel">
                 {CANCEL}
               </EuiButtonEmpty>
-              {withManageTooltip(
+              {withPublishTooltip(
+                'publish',
                 <EuiButton
                   fill
                   onClick={() => setAccess(true)}
                   isLoading={pending === 'publish'}
-                  isDisabled={!canManageWorkflowForms || pending !== undefined}
+                  isDisabled={publishDisabled}
                   data-test-subj="workflowFormSharePublish"
                 >
                   {PUBLISH}

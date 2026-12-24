@@ -80,6 +80,20 @@ export const FORM_OFFLINE_REASON_TEXT: Record<WorkflowFormOfflineReason, string>
   }),
 };
 
+/**
+ * Shown in place of a publish or unpublish control that the user may not use. Publishing decides
+ * who can run the workflow, so it needs the rights to bind a service account.
+ */
+export const FORM_PUBLISH_PRIVILEGE_TEXT = {
+  publish: i18n.translate('workflows.formShare.publishPrivilege.publish', {
+    defaultMessage: 'Publishing needs a security administrator. Ask one to publish this form.',
+  }),
+  unpublish: i18n.translate('workflows.formShare.publishPrivilege.unpublish', {
+    defaultMessage:
+      'Unpublishing needs a security administrator. Ask one to unpublish this form, or turn off submissions.',
+  }),
+} as const;
+
 export interface FormShareStatusView {
   label: string;
   color: 'success' | 'warning' | 'hollow';
