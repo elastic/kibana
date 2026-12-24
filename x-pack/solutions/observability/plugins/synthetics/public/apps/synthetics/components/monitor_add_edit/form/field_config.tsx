@@ -32,6 +32,11 @@ import {
   EuiBadge,
   EuiToolTip,
 } from '@elastic/eui';
+import { CronScheduleField, CronTimezoneField } from '../fields/cron_schedule_field';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  getCronScheduleError,
+} from '../../../../../../common/lib/cron_schedule';
 import { MaintenanceWindowsLink } from '../fields/maintenance_windows/create_maintenance_windows_btn';
 import type { MaintenanceWindowsFieldProps } from '../fields/maintenance_windows/maintenance_windows';
 import type { MonitorSpacesProps } from '../fields/monitor_spaces';
@@ -126,6 +131,22 @@ const URL_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.urls.r
 const HOST_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.hosts.requiredError', {
   defaultMessage: 'Host is required',
 });
+
+export const KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.monitorConfig.locations.kerberosNtlmPrivateOnlyErrorMessage',
+  {
+    defaultMessage:
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations or choose a different authentication method.',
+  }
+);
+
+export const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.monitorConfig.locations.cronPrivateOnlyErrorMessage',
+  {
+    defaultMessage:
+      'Cron schedules are only supported on private locations. Remove the Elastic managed locations or turn off the cron schedule.',
+  }
+);
 
 const API_PRIVATE_LOCATION_REQUIRED = i18n.translate(
   'xpack.synthetics.monitorConfig.monitorType.api.privateLocationRequiredTooltip',
@@ -489,10 +510,58 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'How often do you want to run this test? Higher frequencies will increase your total cost.',
     }),
+    // A cron schedule replaces the frequency, its cadence is derived from it.
+    dependencies: ['schedule.cron'],
+    hidden: ([cron]) => typeof cron === 'string',
     props: ({ formState }): EuiSelectProps => ({
       'data-test-subj': 'syntheticsMonitorConfigSchedule',
       options: getSchedules(formState.defaultValues?.[ConfigKey.MONITOR_TYPE]),
       disabled: readOnly,
+    }),
+  },
+  ['schedule.cron']: {
+    fieldKey: 'schedule.cron',
+    component: CronScheduleField,
+    controlled: true,
+    helpText: i18n.translate('xpack.synthetics.monitorConfig.cron.helpText', {
+      defaultMessage:
+        'Run at fixed times instead of every N minutes after the monitor starts, so monitors with the same schedule run at the same planned times. The expression is minute, hour, day of month, month and day of week.',
+    }),
+    // Changing only the time zone can invalidate a saved expression.
+    showErrorBeforeTouch: true,
+    dependencies: ['schedule.timezone'],
+    validation: ([timezone]) => ({
+      validate: {
+        validCron: (value) =>
+          typeof value !== 'string' ||
+          (getCronScheduleError({
+            cron: value,
+            timezone: (timezone as string | undefined) || DEFAULT_CRON_TIMEZONE,
+          }) ??
+            true),
+      },
+    }),
+    props: ({ field }) => ({
+      cron: field?.value,
+      isDisabled: readOnly,
+    }),
+  },
+  ['schedule.timezone']: {
+    fieldKey: 'schedule.timezone',
+    component: CronTimezoneField,
+    controlled: true,
+    label: i18n.translate('xpack.synthetics.monitorConfig.cron.timezoneLabel', {
+      defaultMessage: 'Cron time zone',
+    }),
+    dependencies: ['schedule.cron', ConfigKey.LOCATIONS],
+    hidden: ([cron]) => typeof cron !== 'string',
+    props: ({ field, dependencies }) => ({
+      timezone: field?.value,
+      cron: dependencies?.[0],
+      isDisabled: readOnly,
+      hasManagedLocation: ((dependencies?.[1] as FormLocation[] | undefined) ?? []).some(
+        (location) => location.isServiceManaged
+      ),
     }),
   },
   [ConfigKey.LOCATIONS]: {
@@ -510,8 +579,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Where do you want to run this test from? Additional locations will increase your total cost.',
     }),
-    dependencies: [ConfigKey.MONITOR_TYPE],
-    validation: ([monitorType]) => ({
+    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED, 'schedule.cron'],
+    validation: ([monitorType, authType, isEnabled, cron]) => ({
       validate: {
         privateLocationsOnly: (value: FormLocation[]) => {
           if (!monitorTypeRequiresPrivateLocations(monitorType as string)) {
@@ -521,6 +590,22 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             ? API_PRIVATE_LOCATIONS_ONLY
             : true;
         },
+        privateLocationsForHttpAuth: (value: FormLocation[]) => {
+          // A disabled monitor never runs, so it can still be saved (matches the server check).
+          if (isEnabled === false) {
+            return true;
+          }
+          if (authType !== HttpAuthMethod.KERBEROS && authType !== HttpAuthMethod.NTLM) {
+            return true;
+          }
+          return value?.some((location) => location.isServiceManaged)
+            ? KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY
+            : true;
+        },
+        privateLocationsForCron: (value: FormLocation[]) =>
+          typeof cron === 'string' && value?.some((location) => location.isServiceManaged)
+            ? CRON_PRIVATE_LOCATIONS_ONLY
+            : true,
       },
     }),
     props: ({ field, setValue, locations, trigger, formState }) => {
@@ -721,12 +806,15 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
     validation: ([schedule]) => ({
       validate: {
         validTimeout: (value) => {
+          const { number, cron } = schedule as MonitorFields[ConfigKey.SCHEDULE];
           switch (true) {
             case value < 0:
               return i18n.translate('xpack.synthetics.monitorConfig.timeout.greaterThan0Error', {
                 defaultMessage: 'Timeout must be greater than or equal to 0.',
               });
-            case value > parseFloat((schedule as MonitorFields[ConfigKey.SCHEDULE]).number) * 60:
+            // With a cron schedule the frequency field is hidden and only a fallback, its value is
+            // not how often the monitor runs.
+            case typeof cron !== 'string' && value > parseFloat(number) * 60:
               return i18n.translate('xpack.synthetics.monitorConfig.timeout.scheduleError', {
                 defaultMessage: 'Timeout must be less than the monitor frequency.',
               });
@@ -999,9 +1087,14 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   },
   ['kerberos.realm']: {
     fieldKey: 'kerberos.realm',
+    required: true,
+    controlled: true,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.label', {
       defaultMessage: 'Realm',
+    }),
+    error: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.error', {
+      defaultMessage: 'Realm is required',
     }),
     helpText: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.helpText', {
       defaultMessage: 'The Kerberos realm, e.g. CORP.LOCAL.',
@@ -1010,7 +1103,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       const [authType] = dependencies;
       return authType !== HttpAuthMethod.KERBEROS;
     },
-    dependencies: ['authType'],
+    dependencies: ['authType', ConfigKey.ENABLED],
+    // A disabled monitor never runs, so it can still be saved without a realm (matches the server check).
+    validation: ([, isEnabled]) => ({ required: isEnabled !== false }),
     props: (): EuiFieldTextProps => ({
       'data-test-subj': 'syntheticsMonitorConfigKerberosRealm',
       readOnly,

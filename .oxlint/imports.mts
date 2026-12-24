@@ -202,7 +202,6 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'x-pack/solutions/observability/plugins/uptime',
   'x-pack/solutions/search/plugins/enterprise_search',
   'x-pack/solutions/security/packages/data-table',
-  'x-pack/solutions/security/packages/expandable-flyout',
   'x-pack/solutions/security/plugins/security_solution',
   'x-pack/solutions/security/plugins/timelines',
 ];
@@ -266,6 +265,7 @@ export const importsOverrides: OxlintOverride[] = [
     files: [
       'kbn-evals-suite-alert-analysis-workflow',
       'kbn-evals-suite-attack-discovery-fp-tp',
+      'kbn-evals-suite-attack-discovery-worker',
       'kbn-evals-suite-security-alert-triage',
     ].map((suite) => `${SECURITY_PACKAGES_DIR}/${suite}/${ESLINT_LINTED_FILES}`),
     rules: {

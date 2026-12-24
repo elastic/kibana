@@ -13,6 +13,7 @@ import {
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiSpacer,
   EuiText,
   euiPaletteColorBlind,
@@ -20,13 +21,21 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
+import type { TraceSource } from '../../../hooks/use_trace_flyout';
 import type {
   SessionRequest,
   SessionRequestPhases,
   SessionTimelineException,
 } from '../../../../common/sessions';
-import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
+import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  ERRORS_EBT_ELEMENTS,
+  SESSIONS_EBT_ELEMENTS,
+} from '../../../ebt_constants';
 import { formatBytes } from '../../../utils/format_bytes';
+import { TraceHelp } from '../../../components/trace_help';
+import { NOT_IN_APM_REASON } from '../../../utils/trace_messages';
 import { formatElapsed } from '../utils/visit_activity';
 
 const PHASES: ReadonlyArray<{ id: keyof SessionRequestPhases; label: string }> = [
@@ -91,6 +100,29 @@ const NOT_TIMED_NOTE = i18n.translate(
 const VIEW_TRACE_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.request.viewTraceLabel',
   { defaultMessage: 'View trace' }
+);
+
+const viewTraceWithBackendLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewTraceWithBackendLabel', {
+    defaultMessage: 'View trace ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const viewSpansInDiscoverLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewSpansInDiscoverLabel', {
+    defaultMessage:
+      'View spans in Discover ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const VIEW_SPANS_IN_DISCOVER_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.request.viewSpansInDiscoverNoCountLabel',
+  { defaultMessage: 'View spans in Discover' }
+);
+
+const NO_BACKEND_SPANS_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.request.noBackendSpansLabel',
+  { defaultMessage: 'No backend spans in its trace.' }
 );
 
 const YES = i18n.translate('xpack.digitalExperience.sessionDetail.request.yes', {
@@ -166,11 +198,14 @@ export function RequestDetails({
   offsetMs,
   typeLabel,
   traceHref,
+  discoverTraceHref,
 }: {
   request: SessionRequest;
   offsetMs: number;
   typeLabel: string;
   traceHref: string | undefined;
+  /** Where to read the spans of the trace when APM can't open it; none where Discover is not. */
+  discoverTraceHref?: string;
 }) {
   const { euiTheme } = useEuiTheme();
   const note = request.cached
@@ -276,38 +311,122 @@ export function RequestDetails({
           </EuiText>
         </>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceRequestTraceLink" />
+      <TraceLink
+        href={traceHref}
+        discoverHref={discoverTraceHref}
+        source={request}
+        openableInApm={request.openableInApm}
+        data-test-subj="digitalExperienceRequestTraceLink"
+      />
     </div>
   );
 }
 
-/** The link to the trace of a request or an event, when there is one to open. */
-function TraceLink({
+/**
+ * The link to the trace of a request or an event, when there is one to open. A request whose trace
+ * has no span of a backend service has nothing to open: it says so, and why, instead of linking to
+ * a page of browser spans only. One whose backend has no transaction, which APM opens a trace by,
+ * links to its spans in Discover. An unchecked trace keeps its APM link.
+ */
+export function TraceLink({
   href,
+  discoverHref,
+  source,
+  occurrence = false,
+  isEvent = occurrence,
+  openableInApm,
   'data-test-subj': dataTestSubj,
 }: {
   href: string | undefined;
+  /** Where to read the spans of a trace APM can't open. */
+  discoverHref?: string;
+  /** The spans of other services in the trace, when they were counted. */
+  source?: TraceSource;
+  /** The trace is an error occurrence's. */
+  occurrence?: boolean;
+  /**
+   * The trace is an error's or a frustration signal's, not a request's. Such a trace need not hold
+   * a backend span, as the error may have been thrown by code that made no request, so none is not
+   * counted as missing propagation: the link stays, to Discover where APM can't open the trace.
+   */
+  isEvent?: boolean;
+  /** Whether APM can open the trace, when the spans were counted. */
+  openableInApm?: boolean;
   'data-test-subj': string;
 }) {
+  const { traceAction, flyout } = useTraceFlyout();
+  const backendSpanCount = source?.backendSpanCount ?? undefined;
+  // An event with a trace of the browser alone has no backend span to count, and no help to give.
+  const hasNoBackendSpan = backendSpanCount === 0 && isEvent;
+  if (backendSpanCount === 0 && !isEvent) {
+    if (!href) {
+      return null;
+    }
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <div data-test-subj={`${dataTestSubj}NoBackend`}>
+          <EuiText size="s">
+            <EuiIcon type="minusCircle" size="s" aria-hidden={true} />{' '}
+            <strong>{NO_BACKEND_SPANS_LABEL}</strong>
+          </EuiText>
+          <EuiSpacer size="xs" />
+          <TraceHelp showReasons />
+        </div>
+      </>
+    );
+  }
+  if (backendSpanCount !== undefined && openableInApm === false) {
+    if (!discoverHref) {
+      return null;
+    }
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <EuiButtonEmpty
+          size="xs"
+          iconType="productDiscover"
+          href={discoverHref}
+          flush="left"
+          title={NOT_IN_APM_REASON}
+          data-test-subj={`${dataTestSubj}Discover`}
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+            element: SESSIONS_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
+          })}
+        >
+          {hasNoBackendSpan
+            ? VIEW_SPANS_IN_DISCOVER_LABEL
+            : viewSpansInDiscoverLabel(backendSpanCount)}
+        </EuiButtonEmpty>
+      </>
+    );
+  }
   if (!href) {
     return null;
   }
+  const showTrace = traceAction(source, href);
   return (
     <>
       <EuiSpacer size="s" />
       <EuiButtonEmpty
         size="xs"
         iconType="chartWaterfall"
-        href={href}
+        {...(showTrace ? { onClick: showTrace } : { href })}
         flush="left"
         data-test-subj={dataTestSubj}
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
-          element: SESSIONS_EBT_ELEMENTS.TRACE_LINK,
+          element: occurrence
+            ? ERRORS_EBT_ELEMENTS.OCCURRENCE_TRACE
+            : SESSIONS_EBT_ELEMENTS.TRACE_LINK,
         })}
       >
-        {VIEW_TRACE_LABEL}
+        {backendSpanCount === undefined || hasNoBackendSpan
+          ? VIEW_TRACE_LABEL
+          : viewTraceWithBackendLabel(backendSpanCount)}
       </EuiButtonEmpty>
+      {flyout}
     </>
   );
 }
@@ -327,10 +446,10 @@ const Stacktrace = ({ stacktrace }: { stacktrace: string }) => (
 /** The stack trace of an error, or why there is none, and its trace. */
 export function ErrorDetails({
   stacktrace,
-  traceHref,
+  trace,
 }: {
   stacktrace: string | null;
-  traceHref?: string;
+  trace: React.ReactNode;
 }) {
   return (
     <>
@@ -344,7 +463,7 @@ export function ErrorDetails({
           })}
         </EuiText>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceEventTraceLink" />
+      {trace}
     </>
   );
 }
@@ -356,10 +475,10 @@ export function ErrorDetails({
  */
 export function FrustrationDetails({
   exception,
-  traceHref,
+  trace,
 }: {
   exception: SessionTimelineException | null;
-  traceHref?: string;
+  trace: React.ReactNode;
 }) {
   return (
     <div data-test-subj="digitalExperienceFrustrationDetails">
@@ -382,7 +501,7 @@ export function FrustrationDetails({
           <Stacktrace stacktrace={exception.stacktrace} />
         </>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceEventTraceLink" />
+      {trace}
     </div>
   );
 }

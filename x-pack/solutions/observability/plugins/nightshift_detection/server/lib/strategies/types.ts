@@ -16,6 +16,7 @@ import type { KnowledgeIndicatorReader } from '@kbn/significant-events-plugin/se
 import type { z } from '@kbn/zod/v4';
 import type { detectionSignalReadingSchema } from '../../../common/detection_signal';
 import type { ManagedRuleReader } from '../rules/managed_rule_reader';
+import type { RuleEventsWriter } from '../rules/rule_events_writer';
 import type { SeriesId } from './series_key';
 
 /** What a strategy declares about itself; the engine reads it to schedule the strategy. */
@@ -81,8 +82,13 @@ export interface GeneratorContext {
   history: SignalHistoryReader;
   /** The space's knowledge indicators, read as the detection service account, once per tick. */
   knowledge: KnowledgeIndicatorReader;
-  /** The engine's managed rules in the space, and the rows they wrote. */
-  rules: Pick<ManagedRuleReader, 'listManaged' | 'readRows'>;
+  /** The engine's managed rules in the space, and what they wrote to `.rule-events`. */
+  rules: Pick<ManagedRuleReader, 'listManaged' | 'queryRuleEvents'>;
+  /**
+   * Writes signal documents to `.rule-events` in the space, beside the ones the rules write, such
+   * as the counts of minutes a rule did not run for.
+   */
+  ruleEvents: Pick<RuleEventsWriter, 'write'>;
   /** Whether cross-project search is on, so a strategy builds the same rule queries as its resources. */
   cpsEnabled: boolean;
   /** Aborted when the run is out of time or cancelled; long queries should stop on it. */
@@ -97,7 +103,11 @@ export interface GenerateResult {
    * may report breaches only instead, and then sets `quiet_period_minutes` on them.
    */
   readings: DetectionSignalReading[];
-  /** Things the generator could not do, such as a source without the fields it needs. */
+  /**
+   * Things the generator could not do, such as a source without the fields it needs. Health returns
+   * them to readers without Elasticsearch privileges, so never put a raw error in one: log it and
+   * note that it was logged.
+   */
   notes: string[];
   /** True when reading stopped at a cap, so the window is only partly covered. */
   truncated: boolean;

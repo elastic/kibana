@@ -8,14 +8,20 @@
  */
 
 import { AS_CODE_DATA_VIEW_REFERENCE_TYPE } from '@kbn/as-code-data-views-schema';
-import type { DiscoverSessionApiClassicTabBase } from '@kbn/as-code-discover-schema';
+import type {
+  DiscoverSessionApiClassicTabBase,
+  DiscoverSessionApiEmbeddableTab,
+} from '@kbn/as-code-discover-schema';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
+import { getTransformOut } from './get_transform_out';
 import { getSearchEmbeddableTransforms } from './search_embeddable_transforms';
+import { createLegacyInlinePanel, toByValuePanelState } from './transform_utils.fixtures';
 import type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableByValueState,
   DiscoverSessionEmbeddableState,
   SearchEmbeddableState,
+  StoredClassicTab,
   StoredSearchEmbeddableByValueState,
   StoredSearchEmbeddableState,
 } from './types';
@@ -32,12 +38,152 @@ const mockDrilldownTransforms = {
   transformOut: jest.fn().mockImplementation((state: StoredSearchEmbeddableState) => state),
 } as unknown as DrilldownTransforms;
 
+const filter = {
+  type: 'condition',
+  condition: { field: 'host.name', operator: 'is', value: 'server-1' },
+} as const;
+
 describe('searchEmbeddableTransforms', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   describe('transformOut', () => {
+    describe('declarative panels', () => {
+      const transformOut = getTransformOut(mockDrilldownTransforms.transformOut);
+      const tab: StoredClassicTab = {
+        type: DiscoverTabType.Default,
+        data_source: { type: 'data_view_reference', ref_name: 'tabs[0].data_source.ref_id' },
+        filters: [{ ...filter, data_view_ref_name: 'tabs[0].filters[0].data_view_id' }],
+        query: { language: 'kql', expression: 'response: 200' },
+        view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+        column_order: ['message'],
+        sort: [],
+      };
+      const sourceReference = {
+        name: 'tabs[0].data_source.ref_id',
+        type: 'index-pattern',
+        id: 'imported-logs',
+      };
+      const filterReference = {
+        name: 'tabs[0].filters[0].data_view_id',
+        type: 'index-pattern',
+        id: 'imported-hosts',
+      };
+      const sessionReference = {
+        name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
+        type: SavedSearchType,
+        id: 'session-456',
+      };
+
+      it('restores the session ID without changing the selected tab or overrides', () => {
+        const state: StoredSearchEmbeddableState = {
+          title: 'Logs',
+          selected_tab_id: 'tab-2',
+          overrides: { column_order: ['message'], rows_per_page: 50 },
+        };
+        expect(transformOut(state, [sessionReference])).toEqual({
+          ...state,
+          ref_id: 'session-456',
+        });
+      });
+
+      it('keeps the selected tab when the stored panel omits empty overrides', () => {
+        const state: StoredSearchEmbeddableState = { selected_tab_id: 'tab-2' };
+        expect(transformOut(state, [sessionReference])).toEqual({
+          ref_id: 'session-456',
+          selected_tab_id: 'tab-2',
+          overrides: {},
+        });
+      });
+
+      it('keeps an already resolved session in a shared URL', () => {
+        const state: DiscoverSessionEmbeddableByReferenceState = {
+          ref_id: 'session-123',
+          selected_tab_id: 'tab-2',
+          overrides: { column_order: ['message'] },
+        };
+        expect(transformOut(state)).toEqual(state);
+      });
+
+      it('resolves the source and filter independently after import', () => {
+        const state: StoredSearchEmbeddableState = {
+          title: 'Logs',
+          time_range: { from: 'now-1h', to: 'now' },
+          tabs: [tab],
+        };
+        expect(transformOut(state, [filterReference, sourceReference])).toEqual({
+          ...state,
+          tabs: [
+            {
+              ...tab,
+              data_source: { type: 'data_view_reference', ref_id: 'imported-logs' },
+              filters: [{ ...filter, data_view_id: 'imported-hosts' }],
+            },
+          ],
+        });
+      });
+
+      it('resolves a filter on another data view while keeping the inline source', () => {
+        const inlineTab: StoredClassicTab = {
+          ...tab,
+          data_source: {
+            type: 'data_view_spec',
+            index_pattern: 'logs-*',
+            field_settings: { status: { type: 'keyword', script: 'emit("ok")' } },
+          },
+          filters: [...tab.filters, filter],
+        };
+        expect(transformOut({ tabs: [inlineTab] }, [filterReference])).toEqual({
+          tabs: [
+            { ...inlineTab, filters: [{ ...filter, data_view_id: 'imported-hosts' }, filter] },
+          ],
+        });
+      });
+
+      it('reports an unresolved filter reference instead of changing its data view', () => {
+        expect(() => transformOut({ tabs: [tab] }, [sourceReference])).toThrow(
+          'Could not find reference for tabs[0].filters[0].data_view_id'
+        );
+      });
+
+      it('keeps already resolved data view IDs in a shared URL', () => {
+        const state: DiscoverSessionEmbeddableByValueState = {
+          tabs: [
+            {
+              ...tab,
+              data_source: { type: 'data_view_reference', ref_id: 'logs' },
+              filters: [{ ...filter, data_view_id: 'hosts' }],
+            },
+          ],
+        };
+        expect(transformOut(state)).toEqual(state);
+      });
+
+      it.each<DiscoverSessionApiEmbeddableTab>([
+        {
+          type: DiscoverTabType.Default,
+          data_source: { type: 'esql', query: 'FROM logs-*' },
+          sample_size: 500,
+          sort: [],
+        },
+        {
+          type: DiscoverTabType.Metrics,
+          data_source: { type: 'esql', query: 'TS metrics-*' },
+          dimensions: ['host.name'],
+          search_term: 'cpu',
+          counter_aggregation: 'max',
+          gauge_aggregation: 'avg',
+          histogram_percentile: 'p99',
+          histogram_visualization: 'lnsHeatmap',
+          sort: [],
+        },
+      ])('keeps the settings of a $type ES|QL tab', (esqlTab) => {
+        const state = { tabs: [esqlTab] };
+        expect(transformOut(state)).toEqual(state);
+      });
+    });
+
     it('converts by-reference stored state to DiscoverSession API shape', () => {
       const state: StoredSearchEmbeddableState = {
         title: 'Test Title',
@@ -62,13 +208,10 @@ describe('searchEmbeddableTransforms', () => {
       expect(mockDrilldownTransforms.transformOut).toHaveBeenCalledWith(state, references);
     });
 
-    it('converts by-value stored state to DiscoverSession API shape with tabs', () => {
+    it('reads legacy and declarative by-value panels into the same API state', () => {
+      const indexRefName = 'kibanaSavedObjectMeta.searchSourceJSON.index';
       const state: StoredSearchEmbeddableByValueState = {
-        title: 'Panel Title',
-        description: 'Panel description',
-        attributes: {
-          title: '',
-          description: '',
+        ...toByValuePanelState({
           columns: ['message', '@timestamp'],
           sort: [['@timestamp', 'desc']],
           grid: { columns: { '@timestamp': { width: 200 } } },
@@ -77,41 +220,16 @@ describe('searchEmbeddableTransforms', () => {
           isTextBasedQuery: false,
           kibanaSavedObjectMeta: {
             searchSourceJSON: JSON.stringify({
-              index: 'data-view-1',
+              indexRefName,
               query: { language: 'kuery', query: '' },
               filter: [],
             }),
           },
-          tabs: [
-            {
-              id: 'tab-1',
-              label: 'Untitled',
-              attributes: {
-                columns: ['message', '@timestamp'],
-                sort: [['@timestamp', 'desc']],
-                grid: { columns: { '@timestamp': { width: 200 } } },
-                hideChart: false,
-                hideTable: false,
-                isTextBasedQuery: false,
-                kibanaSavedObjectMeta: {
-                  searchSourceJSON: JSON.stringify({
-                    index: 'data-view-1',
-                    query: { language: 'kuery', query: '' },
-                    filter: [],
-                  }),
-                },
-              },
-            },
-          ],
-        },
+        }),
+        title: 'Panel Title',
+        description: 'Panel description',
       };
-      const references = [
-        {
-          name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
-          type: 'index-pattern',
-          id: 'data-view-1',
-        },
-      ];
+      const references = [{ name: indexRefName, type: 'index-pattern', id: 'data-view-1' }];
       const result = getSearchEmbeddableTransforms(mockDrilldownTransforms).transformOut?.(
         state,
         references
@@ -139,6 +257,28 @@ describe('searchEmbeddableTransforms', () => {
         ref_id: 'data-view-1',
       });
       expect(mockDrilldownTransforms.transformOut).toHaveBeenCalledWith(state, references);
+
+      const declarativeState: StoredSearchEmbeddableState = {
+        title: state.title,
+        description: state.description,
+        tabs: [
+          {
+            type: DiscoverTabType.Default,
+            data_source: { type: 'data_view_reference', ref_name: 'tabs[0].data_source.ref_id' },
+            query: { language: 'kql', expression: '' },
+            filters: [],
+            view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+            column_order: ['message', '@timestamp'],
+            column_settings: { '@timestamp': { width: 200 } },
+            sort: [{ name: '@timestamp', direction: 'desc' }],
+          },
+        ],
+      };
+      expect(
+        getSearchEmbeddableTransforms(mockDrilldownTransforms).transformOut?.(declarativeState, [
+          { name: 'tabs[0].data_source.ref_id', type: 'index-pattern', id: 'data-view-1' },
+        ])
+      ).toEqual(result);
     });
 
     it('calls transformDrilldownsOut with state and references', () => {
@@ -182,6 +322,7 @@ describe('searchEmbeddableTransforms', () => {
           title: 'Test Search',
           description: 'Test Description',
           time_range: { from: 'now-15m', to: 'now' },
+          overrides: {},
         });
         expect(result.references).toEqual([
           {
@@ -210,7 +351,8 @@ describe('searchEmbeddableTransforms', () => {
           title: 'My Search',
           description: 'My description',
           time_range: { from: 'now-1h', to: 'now' },
-          selectedTabId: 'tab-1',
+          selected_tab_id: 'tab-1',
+          overrides: {},
         });
         expect(result.references).toEqual([
           {
@@ -249,67 +391,168 @@ describe('searchEmbeddableTransforms', () => {
         const result =
           getSearchEmbeddableTransforms(mockDrilldownTransforms).transformIn!(apiState);
 
-        expect(result.references).toContainEqual({
-          id: 'data-view-1',
-          name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
-          type: 'index-pattern',
-        });
-        expect((result.state as StoredSearchEmbeddableByValueState).attributes).toBeDefined();
-        expect((result.state as StoredSearchEmbeddableByValueState).attributes.tabs).toHaveLength(
-          1
-        );
-        expect(mockDrilldownTransforms.transformIn).toHaveBeenCalledWith(apiState);
-      });
-
-      it('includes references so data view ref is stored on dashboard (by-value Classic mode)', () => {
-        const dataViewRef = {
-          name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
-          id: 'data-view-id-123',
-          type: 'index-pattern',
-        };
-        const apiState: DiscoverSessionEmbeddableByValueState = {
-          title: 'Panel Title',
+        expect(result.references).toEqual([
+          { id: 'data-view-1', name: 'tabs[0].data_source.ref_id', type: 'index-pattern' },
+        ]);
+        expect(result.state).toEqual({
+          ...apiState,
           tabs: [
             {
-              type: DiscoverTabType.Default,
-              column_order: ['_source'],
-              sort: [],
-              view_mode: VIEW_MODE.DOCUMENT_LEVEL,
-              density: DataGridDensity.COMPACT,
-              header_row_height: 3,
-              row_height: 3,
-              query: { language: 'kql', expression: '' },
-              filters: [],
-              data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'data-view-id-123' },
+              ...apiState.tabs[0],
+              data_source: {
+                type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+                ref_name: 'tabs[0].data_source.ref_id',
+              },
             },
           ],
-        };
-
-        const result =
-          getSearchEmbeddableTransforms(mockDrilldownTransforms).transformIn!(apiState);
-
-        expect(result.references).toContainEqual(dataViewRef);
-        expect((result.state as StoredSearchEmbeddableByValueState).attributes).not.toHaveProperty(
-          'references'
-        );
+        });
+        expect(mockDrilldownTransforms.transformIn).toHaveBeenCalledWith(apiState);
       });
     });
   });
 
-  describe('legacy incoming panel state (BWC)', () => {
-    it('transformIn extracts savedObjectId to a reference (by-ref)', () => {
+  describe('transformIn then transformOut', () => {
+    const { transformIn, transformOut } = getSearchEmbeddableTransforms(mockDrilldownTransforms);
+    const byValueState: DiscoverSessionEmbeddableByValueState = {
+      title: 'Logs',
+      time_range: { from: 'now-1h', to: 'now' },
+      tabs: [
+        {
+          type: DiscoverTabType.Default,
+          data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'logs' },
+          filters: [{ ...filter, data_view_id: 'hosts' }, filter],
+          query: { language: 'kql', expression: 'response: 200' },
+          view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+          column_order: ['message'],
+          sort: [],
+        },
+      ],
+    };
+
+    it('reads back the panel it saved', () => {
+      const { state, references } = transformIn!(byValueState);
+      expect(transformOut!(state, references)).toEqual(byValueState);
+    });
+
+    it('saves the tab returned by Discover without the legacy draft it replaced', () => {
+      const { state: draft } = createLegacyInlinePanel('old-view');
+      const panel = { ...byValueState, title: '', hide_border: true, drilldowns: [] };
+      const { state, references } = transformIn!({
+        attributes: { ...draft.attributes, title: 'Old title', description: 'From the draft' },
+        columns: ['old-column'],
+        ...panel,
+      });
+
+      expect(state).not.toHaveProperty('attributes');
+      expect(transformOut!(state, references)).toEqual({ ...panel, description: 'From the draft' });
+    });
+
+    it('reads the new data view IDs after an import remaps them', () => {
+      const { state, references = [] } = transformIn!(byValueState);
+      const importedReferences = references.map((reference) => ({
+        ...reference,
+        id: `imported-${reference.id}`,
+      }));
+
+      expect(transformOut!(state, importedReferences)).toEqual({
+        ...byValueState,
+        tabs: [
+          {
+            ...byValueState.tabs[0],
+            data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'imported-logs' },
+            filters: [{ ...filter, data_view_id: 'imported-hosts' }, filter],
+          },
+        ],
+      });
+    });
+
+    it('saves the same panel again after reading it', () => {
+      const saved = transformIn!(byValueState);
+      const savedAgain = transformIn!(transformOut!(saved.state, saved.references));
+      expect(savedAgain).toEqual(saved);
+    });
+
+    it('reads back the by-reference panel it saved', () => {
+      const byReferenceState: DiscoverSessionEmbeddableByReferenceState = {
+        title: 'Logs',
+        ref_id: 'session-456',
+        selected_tab_id: 'tab-2',
+        overrides: { column_order: ['message'], rows_per_page: 50 },
+      };
+      const { state, references } = transformIn!(byReferenceState);
+
+      expect(state).not.toHaveProperty('ref_id');
+      expect(transformOut!(state, references)).toEqual(byReferenceState);
+    });
+
+    it('ignores a legacy session ID and table settings when saving a linked panel', () => {
+      const draft = { savedObjectId: 'old-session', selectedTabId: 'old-tab', columns: ['old'] };
+      const panel = { ref_id: 'session', selected_tab_id: 'tab', overrides: {} };
+
+      expect(transformIn!({ ...draft, ...panel })).toEqual(transformIn!(panel));
+    });
+  });
+
+  describe('transformIn with a legacy panel', () => {
+    const { transformIn } = getSearchEmbeddableTransforms(mockDrilldownTransforms);
+
+    it('saves a linked panel in the new format', () => {
       const apiState: SearchEmbeddableState = {
         title: 'Title',
         savedObjectId: 'session-1',
+        selectedTabId: 'tab-1',
+        columns: ['message'],
       };
-      const result = getSearchEmbeddableTransforms(mockDrilldownTransforms).transformIn!(apiState);
-      expect(mockDrilldownTransforms.transformIn).toHaveBeenCalledWith(apiState);
-      expect(result.state).not.toHaveProperty('savedObjectId');
-      expect(result.references).toContainEqual({
-        name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
-        type: SavedSearchType,
-        id: 'session-1',
+
+      expect(transformIn!(apiState)).toEqual({
+        state: {
+          title: 'Title',
+          selected_tab_id: 'tab-1',
+          overrides: { column_order: ['message'] },
+        },
+        references: [
+          { name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME, type: SavedSearchType, id: 'session-1' },
+        ],
       });
+      expect(mockDrilldownTransforms.transformIn).toHaveBeenCalledWith(apiState);
+    });
+
+    it('saves a by-value panel in the new format', () => {
+      const legacyState = toByValuePanelState({
+        columns: ['message'],
+        sort: [],
+        grid: {},
+        hideChart: false,
+        hideTable: false,
+        isTextBasedQuery: false,
+        kibanaSavedObjectMeta: {
+          searchSourceJSON: JSON.stringify({
+            index: 'logs',
+            query: { language: 'kuery', query: '' },
+            filter: [],
+          }),
+        },
+      });
+      const apiState: SearchEmbeddableState = { ...legacyState, title: 'Logs' };
+
+      const { state, references } = transformIn!(apiState);
+
+      expect(state).not.toHaveProperty('attributes');
+      expect(state).toMatchObject({
+        title: 'Logs',
+        tabs: [
+          {
+            data_source: {
+              type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+              ref_name: 'tabs[0].data_source.ref_id',
+            },
+            column_order: ['message'],
+          },
+        ],
+      });
+      expect(references).toEqual([
+        { name: 'tabs[0].data_source.ref_id', type: 'index-pattern', id: 'logs' },
+      ]);
     });
   });
 });

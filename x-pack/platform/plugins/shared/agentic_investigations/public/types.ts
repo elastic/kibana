@@ -9,6 +9,7 @@ import type { RegisterFlyoutGroupedAttachment } from '@kbn/agentic-investigation
 import type { ImpactEntityTarget } from '@kbn/agentic-investigations-impact';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import type { SerializableRecord } from '@kbn/utility-types';
 import type { ComponentType } from 'react';
 import type { ProposalsPublicPluginStart } from '@kbn/proposals-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -56,10 +57,32 @@ export interface AgenticInvestigationsPublicPluginSetup {
    * Read when a subject is clicked, so the registration can be made, or finish, at any point.
    */
   registerAlertFlyout: (source: string, registration: AlertFlyoutRegistration) => void;
+  /**
+   * Registers the flyout that shows the page a locator opens (for example an automation), so
+   * "View automation" in an investigation stays on the investigation instead of navigating.
+   */
+  registerViaFlyout: (locatorId: string, registration: ViaFlyoutRegistration) => void;
+}
+
+/** A flyout a solution registers for the page one locator opens. */
+export interface ViaFlyoutRegistration {
+  Component: ComponentType<ViaFlyoutProps>;
+  canOpen?: () => boolean;
+}
+
+/** The props of a flyout a solution registers for one locator. */
+export interface ViaFlyoutProps {
+  /** The locator's params, as the subject recorded them. */
+  params: SerializableRecord;
+  onClose: () => void;
 }
 
 /** Opens the entity flyout for one impacted entity. Supplied by the solution that owns the flyout. */
 export type ImpactEntityOpener = (entity: ImpactEntityTarget) => void;
+
+export type InvestigationOverviewCallout = ComponentType<{
+  investigationId: string;
+}>;
 
 /** A flyout a solution registers for the alerts of one `source`. */
 export interface AlertFlyoutRegistration {
@@ -79,6 +102,8 @@ export interface AlertFlyoutProps {
   snapshot?: AlertSubjectSnapshot;
   /** The alert's details page, for a registered flyout fallback. */
   detailsHref?: string;
+  /** The history group of the flyout that opens this one; pass it to the flyout's own `historyKey` to join that session stack. */
+  historyKey?: symbol;
   onClose: () => void;
 }
 
@@ -88,6 +113,11 @@ export interface AgenticInvestigationsPublicPluginStart {
    * plugin's start, so the overview reads it when a row is clicked rather than at registration.
    */
   registerImpactEntityOpener: (opener: ImpactEntityOpener) => void;
+  /** Registers the callout shown in the investigation overview for this agent. */
+  registerInvestigationOverviewCallout: (
+    agentId: string,
+    callout: InvestigationOverviewCallout
+  ) => () => void;
   /**
    * The investigation card the `investigation` template's brief card renders, for a solution
    * that lists investigations from the query API itself. Loaded on first render.

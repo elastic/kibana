@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import type { ReqOptions } from '@kbn/kbn-client';
+import type { KbnClientResponse, ReqOptions } from '@kbn/kbn-client';
 import { type KbnClient } from '@kbn/scout';
-import type { ExecutionStatus, WorkflowAggsDto, WorkflowExecutionDto } from '@kbn/workflows';
+import type {
+  ExecutionStatus,
+  TriggerQuotaUsage,
+  WorkflowAggsDto,
+  WorkflowExecutionDto,
+} from '@kbn/workflows';
 import { isTerminalStatus } from '@kbn/workflows';
 import { waitForConditionOrThrow } from '../utils/wait_for_condition';
 
@@ -166,6 +171,39 @@ export class WorkflowsApiService {
       headers,
     });
     return response.data;
+  }
+
+  /** POST /api/workflows/test — run a workflow in test or debug mode. */
+  async test(params: {
+    workflowId?: string;
+    workflowYaml?: string;
+    inputs: Record<string, unknown>;
+    debug?: {
+      enabled: boolean;
+      breakpoints?: string[];
+    };
+  }): Promise<{ workflowExecutionId: string }> {
+    const response = await this.kbnClient.request<{ workflowExecutionId: string }>({
+      method: 'POST',
+      path: `/s/${this.spaceId}/api/workflows/test`,
+      body: params,
+      headers: { 'elastic-api-version': '2023-10-31' },
+      retries: 0,
+    });
+    return response.data;
+  }
+
+  /** POST /internal/workflows/quotas — get usage for the requested workflows. */
+  async rawGetQuotas(
+    ids: string[]
+  ): Promise<KbnClientResponse<Record<string, TriggerQuotaUsage[]>>> {
+    return this.kbnClient.request({
+      method: 'POST',
+      path: `/s/${this.spaceId}/internal/workflows/quotas`,
+      headers: { 'elastic-api-version': '1' },
+      body: { ids },
+      ignoreErrors: [400],
+    });
   }
 
   async getExecution(

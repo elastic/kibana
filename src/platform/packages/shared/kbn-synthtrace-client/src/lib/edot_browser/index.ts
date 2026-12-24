@@ -8,7 +8,12 @@
  */
 
 import { pickWeighted } from '../edot_shared/random';
-import { BROWSER_PROFILES, pickBrowserProfile, withoutBrowserDetails } from './browser_profiles';
+import {
+  BOT_PROFILES,
+  BROWSER_PROFILES,
+  pickBrowserProfile,
+  withoutBrowserDetails,
+} from './browser_profiles';
 import { EdotBrowserApp, type EdotBrowserAppOptions } from './edot_browser_app';
 import { idleTab, readPropertyErrors, session, sessionWithDocuments } from './edot_browser_session';
 import {
@@ -26,16 +31,18 @@ import {
 import { HEALTH_PROFILES } from './health_profiles';
 import { replaySession, REPLAY_SIZES } from './replay/edot_browser_replay';
 
-export type { BrowserProfileId } from './browser_profiles';
+export type { BotProfile, BotProfileId, BrowserProfileId } from './browser_profiles';
 export type { EdotBrowserGeo, GeoAudience, GeoProfile } from './geo_profiles';
 export type { HealthProfileName } from './health_profiles';
 export type { EdotBrowserClientOptions, EdotBrowserUser } from './edot_browser_client';
+export type { EdotBackendSpanDocument } from './edot_backend_span';
 export type { EdotBrowserSpanDocument } from './edot_browser_span';
 export type {
   EdotBrowserClickTarget,
   EdotBrowserDocument,
   EdotBrowserEvent,
   EdotBrowserExceptionTemplate,
+  EdotBrowserLcpElement,
   EdotBrowserNetworkSlowdown,
   EdotBrowserOutage,
   EdotBrowserPage,
@@ -62,6 +69,7 @@ export const edotBrowser = {
   readPropertyErrors,
   pickWeighted,
   browserProfiles: BROWSER_PROFILES,
+  botProfiles: BOT_PROFILES,
   pickBrowserProfile,
   withoutBrowserDetails,
   geoProfiles: GEO_PROFILES,

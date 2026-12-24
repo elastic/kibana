@@ -10,12 +10,12 @@ import { useHistory } from 'react-router-dom';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { ElasticRequestState } from '@kbn/unified-doc-viewer';
 import { useEsDocSearch } from '@kbn/unified-doc-viewer-plugin/public';
-import { isEqual, noop, omit } from 'lodash/fp';
+import { isEqual, omit } from 'lodash/fp';
 import type { Indicator } from '../../../../common/threat_intelligence/types/indicator';
 import type { EntityType } from '../../../../common/entity_analytics/types';
 import type { FlowTargetSourceDest } from '../../../../common/search_strategy/security_solution/network';
 import type { ManagedUserHit } from '../../../../common/search_strategy/security_solution/users/managed_details';
-import type { RiskScoreLeftPanelSubTab } from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import type { RiskScoreLeftPanelSubTab } from '../components/left_panel_header';
 import { FLYOUT_ORIGIN, type FlyoutOrigin } from '../../../common/lib/telemetry';
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
 import { PageScope } from '../../../data_view_manager/constants';
@@ -587,17 +587,28 @@ export const openDescriptorAsStart = (
         entityId: d.entityId,
         scopeId: d.scopeId,
         entityName: d.entityName,
+        mode: d.mode,
         ...originParams,
         // Read the descriptor's own origin, not the restore override: a cold restore carries none,
         // so nothing is reported, while a descriptor created by an in-session action (such as the
         // AI chat attachment) carries its origin.
         entryPoint: getGraphEntryPointFromOrigin(descriptor.origin),
-        onShowEntity: noop,
+        // `mode` is only set by the graph for the origin entity, so a related entity opens in single mode.
+        onShowEntity: ({ engineType, entityId, entityName, mode }) =>
+          api.openEntityDetailsAsChild({
+            engineType,
+            entityId,
+            entityName,
+            scopeId: d.scopeId,
+            origin: FLYOUT_ORIGIN.GRAPH_NODE,
+            mode,
+          }),
         onShowOriginatingEntity: buildShowEntityCallback(api, {
           entityType: d.entityType,
           entityName: d.entityName,
           entityId: d.entityId,
           scopeId: d.scopeId,
+          mode: d.mode,
         }),
       });
       break;

@@ -12,6 +12,7 @@ import { Conversation } from './conversation';
 import { ConversationAppHeader } from './conversation_header/conversation_app_header';
 import { RoutedConversationsProvider } from '../../context/conversation/routed_conversations_provider';
 import { conversationBackgroundStyles } from './conversation.styles';
+import { fileDropScopeProps } from './conversation_input/file_drop/use_file_drop';
 
 export const AgentBuilderConversationsView: React.FC<{}> = () => {
   const { euiTheme } = useEuiTheme();
@@ -30,14 +31,14 @@ export const AgentBuilderConversationsView: React.FC<{}> = () => {
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 0 ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.base};
+    padding: ${euiTheme.size.base};
   `;
 
   return (
     <RoutedConversationsProvider>
       <div css={containerStyles} data-test-subj="agentBuilderPageConversations">
         <ConversationAppHeader />
-        <div css={contentStyles}>
+        <div css={contentStyles} {...fileDropScopeProps}>
           <Conversation />
         </div>
       </div>

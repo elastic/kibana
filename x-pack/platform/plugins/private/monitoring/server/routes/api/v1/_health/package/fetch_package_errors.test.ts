@@ -16,7 +16,7 @@ const getMockLogger = () =>
     error: sinon.spy(),
   }) as unknown as Logger;
 
-describe(__filename, () => {
+describe('fetch_package_errors', () => {
   describe('fetchPackageErrors', () => {
     test('it fetch and build package errors response', async () => {
       const response = {

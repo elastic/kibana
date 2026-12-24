@@ -9,12 +9,12 @@
 
 import { differenceBy, orderBy, pick, uniqBy, omit } from 'lodash';
 import { v4 as uuid } from 'uuid';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import {
   createStateContainer,
   type IKbnUrlStateStorage,
   syncState,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import type { TabItem } from '@kbn/unified-tabs';
 import type { DiscoverSession } from '@kbn/saved-search-plugin/common';
 import { VisorMode } from '@kbn/esql-editor';
@@ -23,8 +23,8 @@ import {
   type ProfileStateRegistry,
 } from '../../../../common/context_awareness';
 import { NEW_TAB_ID, TAB_STATE_URL_KEY } from '../../../../common/constants';
+import { createTabItem } from '../../../utils/create_tab_item';
 import {
-  createTabItem,
   extractEsqlVariables,
   fromSavedObjectTabToTabState,
   parseControlGroupJson,
@@ -610,7 +610,7 @@ export const createTabsStorageManager = ({
     // otherwise open the first tab from the Discover Session SO or a new default tab as a fallback
     const newDefaultTab = {
       ...defaultTabState,
-      ...createTabItem([]),
+      ...createTabItem(),
     };
 
     if (enabled && tabsStateFromURL?.tabLabel) {

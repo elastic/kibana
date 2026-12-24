@@ -18,10 +18,15 @@ import type { DotKeysOf, DotObject, JsonValue, RecursivePartial } from '@kbn/uti
 import { lazySchema, z } from '@kbn/zod/v4';
 import type { WorkflowAccessSubject, WorkflowPermissions } from '../common/access_control';
 import { WORKFLOW_TEMPLATE_ORIGINS } from '../common/constants';
+import {
+  type RunAsOwner,
+  runAsOwnerSchema,
+  type RunAsPermissions,
+} from '../common/run_as_permissions';
 import type { StepDeprecationInfo } from '../spec/deprecated_step_metadata';
 import type {
   SerializedError,
-  WorkflowEffectiveIdentitySchema,
+  WorkflowEffectiveIdentity,
   WorkflowStepTokenUsageSchema,
   WorkflowTokenUsageSchema,
   WorkflowYaml,
@@ -184,7 +189,12 @@ export interface EsWorkflowExecution {
   createdAt: string;
   error: SerializedError | null;
   createdBy?: string; // Keep for backwards compatibility with existing documents
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
+  /**
+   * The profile that passed the start-time access check of a private workflow. Later checks of the
+   * run use it, because `executedByUser.profileUid` is empty for an API key caller.
+   */
+  admittedProfileUid?: string;
   executedBy?: string; // User who triggered the workflow
   /** Identity snapshot of the user who triggered the workflow, captured at trigger time. */
   executedByUser?: WorkflowExecutionExecutedByUser;
@@ -200,6 +210,7 @@ export interface EsWorkflowExecution {
   traceId?: string; // APM trace ID for observability
   entryTransactionId?: string; // APM root transaction ID for trace embeddable
   concurrencyGroupKey?: string; // Evaluated concurrency group key for grouping executions
+  quotaKey?: string | null;
   queueMetrics?: QueueMetrics; // Queue delay metrics for observability
   /** IDs of all step executions, enables O(1) mget lookup instead of search */
   stepExecutionIds?: string[];
@@ -283,6 +294,14 @@ export interface EsWorkflowStepExecution {
   error?: SerializedError;
   output?: JsonValue;
   input?: JsonValue;
+  /** IO document id for this step's input. Derived from the step execution id. */
+  inputId?: string;
+  /** Byte size of the input stored on the IO data stream. */
+  inputSize?: number;
+  /** IO document id for this step's output. Derived from the step execution id. */
+  outputId?: string;
+  /** Byte size of the output stored on the IO data stream. */
+  outputSize?: number;
 
   /** Specific step execution instance state. Used by loops, retries, etc to track execution context. */
   state?: Record<string, unknown>;
@@ -338,6 +357,7 @@ export interface WorkflowExecutionDto {
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
   status: ExecutionStatus;
+  cancellationReason?: string;
   isTestRun: boolean;
   startedAt: string;
   error: SerializedError | null;
@@ -351,7 +371,7 @@ export interface WorkflowExecutionDto {
   /** Ordered step IDs returned by modern runs, which support pagination beyond the search window. */
   stepExecutionIds?: string[];
   duration: number | null;
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
   executedBy?: string; // User who triggered the workflow
   /** Profile of `executedBy`, resolved server-side so readers don't need `bulkGetUserProfiles`. */
   executedByProfile?: UserProfile<{ avatar?: UserProfileAvatarData }>;
@@ -417,11 +437,15 @@ export const EsWorkflowSchema = lazySchema(() =>
     billable: z.boolean().nullable().optional(),
     originManagedWorkflowId: z.string().nullable().optional(),
     managedVersion: z.number().nullable().optional(),
+    /** The user-supplied values a managed workflow's yaml was rendered from. */
+    managedTemplateValues: z.record(z.string(), z.unknown()).nullable().optional(),
     /** Workflow Template library slug, or `custom` for a template outside the catalog. */
     templateSlug: z.string().nullable().optional(),
     templateVersion: z.string().nullable().optional(),
     templateOrigin: WorkflowTemplateOriginSchema.nullable().optional(),
     workflowUid: z.string().optional(),
+    run_as_owner: runAsOwnerSchema.optional(),
+    run_as_activation_id: z.string().optional(),
     tags: z.array(z.string()),
     createdAt: z.date(),
     createdBy: z.string(),
@@ -440,7 +464,15 @@ export type EsWorkflow = z.infer<typeof EsWorkflowSchema> & WorkflowAccessSubjec
 
 export type EsWorkflowCreate = Omit<
   EsWorkflow,
-  'id' | 'createdAt' | 'createdBy' | 'lastUpdatedAt' | 'lastUpdatedBy' | 'yaml' | 'deleted_at'
+  | 'id'
+  | 'createdAt'
+  | 'createdBy'
+  | 'lastUpdatedAt'
+  | 'lastUpdatedBy'
+  | 'yaml'
+  | 'deleted_at'
+  | 'run_as_owner'
+  | 'run_as_activation_id'
 >;
 
 export const MAX_WORKFLOW_YAML_LENGTH = 1_048_576;
@@ -530,8 +562,13 @@ export interface UpdatedWorkflowResponseDto {
   validationErrors: string[];
 }
 
-export interface WorkflowDetailDto extends WorkflowAccessSubject {
+interface WorkflowAccessDto extends WorkflowAccessSubject {
   permissions?: WorkflowPermissions;
+  run_as_owner?: RunAsOwner;
+  run_as_permissions?: RunAsPermissions;
+}
+
+export interface WorkflowDetailDto extends WorkflowAccessDto {
   id: string;
   name: string;
   description?: string;
@@ -567,8 +604,7 @@ export interface WorkflowPartialDetailDto extends Partial<WorkflowDetailDto> {
 }
 export type WorkflowMgetResponseDto = WorkflowPartialDetailDto[];
 
-export interface WorkflowListItemDto extends WorkflowAccessSubject {
-  permissions?: WorkflowPermissions;
+export interface WorkflowListItemDto extends WorkflowAccessDto {
   id: string;
   name: string;
   description: string;

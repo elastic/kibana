@@ -1428,6 +1428,9 @@
           "creator_name": {
             "type": "string"
           },
+          "customer_version_label": {
+            "type": "string"
+          },
           "enable_photon": {
             "type": "boolean"
           },
@@ -1675,6 +1678,10 @@
           },
           "jdbc_url": {
             "type": "string"
+          },
+          "max_dbu": {
+            "format": "int32",
+            "type": "integer"
           },
           "max_num_clusters": {
             "format": "int32",
@@ -2251,8 +2258,7 @@
                   },
                   "performance_target": {
                     "enum": [
-                      "PERFORMANCE_OPTIMIZED",
-                      "STANDARD"
+                      "PERFORMANCE_OPTIMIZED"
                     ],
                     "type": "string"
                   },
@@ -3027,8 +3033,7 @@
                     },
                     "effective_performance_target": {
                       "enum": [
-                        "PERFORMANCE_OPTIMIZED",
-                        "STANDARD"
+                        "PERFORMANCE_OPTIMIZED"
                       ],
                       "type": "string"
                     },
@@ -3724,8 +3729,7 @@
                         "properties": {
                           "effective_performance_target": {
                             "enum": [
-                              "PERFORMANCE_OPTIMIZED",
-                              "STANDARD"
+                              "PERFORMANCE_OPTIMIZED"
                             ],
                             "type": "string"
                           },
@@ -3925,6 +3929,24 @@
                         },
                         "sql_condition": {
                           "properties": {
+                            "file": {
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "enum": [
+                                    "WORKSPACE",
+                                    "GIT"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "path"
+                              ],
+                              "type": "object"
+                            },
                             "sql_query_id": {
                               "type": "string"
                             },
@@ -4270,8 +4292,7 @@
                                           "enum": [
                                             "GPU_1xA10",
                                             "GPU_1xH100",
-                                            "GPU_8xH100",
-                                            "GPU_8xB300"
+                                            "GPU_8xH100"
                                           ],
                                           "type": "string"
                                         }
@@ -4511,6 +4532,17 @@
                             },
                             "type": "object"
                           },
+                          "dbt_platform_task": {
+                            "properties": {
+                              "connection_resource_name": {
+                                "type": "string"
+                              },
+                              "dbt_platform_job_id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
                           "dbt_task": {
                             "properties": {
                               "catalog": {
@@ -4581,8 +4613,7 @@
                           },
                           "effective_performance_target": {
                             "enum": [
-                              "PERFORMANCE_OPTIMIZED",
-                              "STANDARD"
+                              "PERFORMANCE_OPTIMIZED"
                             ],
                             "type": "string"
                           },
@@ -4854,8 +4885,7 @@
                                                   "enum": [
                                                     "GPU_1xA10",
                                                     "GPU_1xH100",
-                                                    "GPU_8xH100",
-                                                    "GPU_8xB300"
+                                                    "GPU_8xH100"
                                                   ],
                                                   "type": "string"
                                                 }
@@ -5085,6 +5115,17 @@
                                         "type": "object"
                                       },
                                       "warehouse_id": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "dbt_platform_task": {
+                                    "properties": {
+                                      "connection_resource_name": {
+                                        "type": "string"
+                                      },
+                                      "dbt_platform_job_id": {
                                         "type": "string"
                                       }
                                     },
@@ -5986,6 +6027,29 @@
                                       },
                                       "warehouse_id": {
                                         "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "python_operator_task": {
+                                    "properties": {
+                                      "main": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                      },
+                                      "parameters": {
+                                        "items": {
+                                          "properties": {
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "value": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
                                       }
                                     },
                                     "type": "object"
@@ -7176,6 +7240,29 @@
                               },
                               "warehouse_id": {
                                 "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "python_operator_task": {
+                            "properties": {
+                              "main": {
+                                "maxLength": 255,
+                                "type": "string"
+                              },
+                              "parameters": {
+                                "items": {
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
                               }
                             },
                             "type": "object"
@@ -8727,8 +8814,7 @@
                         },
                         "effective_performance_target": {
                           "enum": [
-                            "PERFORMANCE_OPTIMIZED",
-                            "STANDARD"
+                            "PERFORMANCE_OPTIMIZED"
                           ],
                           "type": "string"
                         },
@@ -9421,8 +9507,7 @@
                             "properties": {
                               "effective_performance_target": {
                                 "enum": [
-                                  "PERFORMANCE_OPTIMIZED",
-                                  "STANDARD"
+                                  "PERFORMANCE_OPTIMIZED"
                                 ],
                                 "type": "string"
                               },
@@ -9622,6 +9707,24 @@
                             },
                             "sql_condition": {
                               "properties": {
+                                "file": {
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "source": {
+                                      "enum": [
+                                        "WORKSPACE",
+                                        "GIT"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "path"
+                                  ],
+                                  "type": "object"
+                                },
                                 "sql_query_id": {
                                   "type": "string"
                                 },
@@ -9967,8 +10070,7 @@
                                               "enum": [
                                                 "GPU_1xA10",
                                                 "GPU_1xH100",
-                                                "GPU_8xH100",
-                                                "GPU_8xB300"
+                                                "GPU_8xH100"
                                               ],
                                               "type": "string"
                                             }
@@ -10208,6 +10310,17 @@
                                 },
                                 "type": "object"
                               },
+                              "dbt_platform_task": {
+                                "properties": {
+                                  "connection_resource_name": {
+                                    "type": "string"
+                                  },
+                                  "dbt_platform_job_id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
                               "dbt_task": {
                                 "properties": {
                                   "catalog": {
@@ -10278,8 +10391,7 @@
                               },
                               "effective_performance_target": {
                                 "enum": [
-                                  "PERFORMANCE_OPTIMIZED",
-                                  "STANDARD"
+                                  "PERFORMANCE_OPTIMIZED"
                                 ],
                                 "type": "string"
                               },
@@ -10551,8 +10663,7 @@
                                                       "enum": [
                                                         "GPU_1xA10",
                                                         "GPU_1xH100",
-                                                        "GPU_8xH100",
-                                                        "GPU_8xB300"
+                                                        "GPU_8xH100"
                                                       ],
                                                       "type": "string"
                                                     }
@@ -10782,6 +10893,17 @@
                                             "type": "object"
                                           },
                                           "warehouse_id": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "dbt_platform_task": {
+                                        "properties": {
+                                          "connection_resource_name": {
+                                            "type": "string"
+                                          },
+                                          "dbt_platform_job_id": {
                                             "type": "string"
                                           }
                                         },
@@ -11683,6 +11805,29 @@
                                           },
                                           "warehouse_id": {
                                             "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "python_operator_task": {
+                                        "properties": {
+                                          "main": {
+                                            "maxLength": 255,
+                                            "type": "string"
+                                          },
+                                          "parameters": {
+                                            "items": {
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "value": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "type": "object"
+                                            },
+                                            "type": "array"
                                           }
                                         },
                                         "type": "object"
@@ -12873,6 +13018,29 @@
                                   },
                                   "warehouse_id": {
                                     "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "python_operator_task": {
+                                "properties": {
+                                  "main": {
+                                    "maxLength": 255,
+                                    "type": "string"
+                                  },
+                                  "parameters": {
+                                    "items": {
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "value": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
                                   }
                                 },
                                 "type": "object"
@@ -14538,8 +14706,7 @@
                           },
                           "effective_performance_target": {
                             "enum": [
-                              "PERFORMANCE_OPTIMIZED",
-                              "STANDARD"
+                              "PERFORMANCE_OPTIMIZED"
                             ],
                             "type": "string"
                           },
@@ -15232,8 +15399,7 @@
                               "properties": {
                                 "effective_performance_target": {
                                   "enum": [
-                                    "PERFORMANCE_OPTIMIZED",
-                                    "STANDARD"
+                                    "PERFORMANCE_OPTIMIZED"
                                   ],
                                   "type": "string"
                                 },
@@ -15433,6 +15599,24 @@
                               },
                               "sql_condition": {
                                 "properties": {
+                                  "file": {
+                                    "properties": {
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "source": {
+                                        "enum": [
+                                          "WORKSPACE",
+                                          "GIT"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "path"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "sql_query_id": {
                                     "type": "string"
                                   },
@@ -15778,8 +15962,7 @@
                                                 "enum": [
                                                   "GPU_1xA10",
                                                   "GPU_1xH100",
-                                                  "GPU_8xH100",
-                                                  "GPU_8xB300"
+                                                  "GPU_8xH100"
                                                 ],
                                                 "type": "string"
                                               }
@@ -16019,6 +16202,17 @@
                                   },
                                   "type": "object"
                                 },
+                                "dbt_platform_task": {
+                                  "properties": {
+                                    "connection_resource_name": {
+                                      "type": "string"
+                                    },
+                                    "dbt_platform_job_id": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
                                 "dbt_task": {
                                   "properties": {
                                     "catalog": {
@@ -16089,8 +16283,7 @@
                                 },
                                 "effective_performance_target": {
                                   "enum": [
-                                    "PERFORMANCE_OPTIMIZED",
-                                    "STANDARD"
+                                    "PERFORMANCE_OPTIMIZED"
                                   ],
                                   "type": "string"
                                 },
@@ -16362,8 +16555,7 @@
                                                         "enum": [
                                                           "GPU_1xA10",
                                                           "GPU_1xH100",
-                                                          "GPU_8xH100",
-                                                          "GPU_8xB300"
+                                                          "GPU_8xH100"
                                                         ],
                                                         "type": "string"
                                                       }
@@ -16593,6 +16785,17 @@
                                               "type": "object"
                                             },
                                             "warehouse_id": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "dbt_platform_task": {
+                                          "properties": {
+                                            "connection_resource_name": {
+                                              "type": "string"
+                                            },
+                                            "dbt_platform_job_id": {
                                               "type": "string"
                                             }
                                           },
@@ -17494,6 +17697,29 @@
                                             },
                                             "warehouse_id": {
                                               "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "python_operator_task": {
+                                          "properties": {
+                                            "main": {
+                                              "maxLength": 255,
+                                              "type": "string"
+                                            },
+                                            "parameters": {
+                                              "items": {
+                                                "properties": {
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "value": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
                                             }
                                           },
                                           "type": "object"
@@ -18688,6 +18914,29 @@
                                   },
                                   "type": "object"
                                 },
+                                "python_operator_task": {
+                                  "properties": {
+                                    "main": {
+                                      "maxLength": 255,
+                                      "type": "string"
+                                    },
+                                    "parameters": {
+                                      "items": {
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
                                 "python_wheel_task": {
                                   "properties": {
                                     "entry_point": {
@@ -19464,8 +19713,7 @@
                   },
                   "performance_target": {
                     "enum": [
-                      "PERFORMANCE_OPTIMIZED",
-                      "STANDARD"
+                      "PERFORMANCE_OPTIMIZED"
                     ],
                     "type": "string"
                   },

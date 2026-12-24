@@ -23,10 +23,7 @@ const TIME_SYSTEM_DESCRIPTIONS = {
 };
 
 // Find the argument that contains the cursor offset
-export const findArgumentAtOffset = (
-  args: ESQLAstItem[],
-  targetOffset: number
-): ESQLAstItem | null => {
+const findArgumentAtOffset = (args: ESQLAstItem[], targetOffset: number): ESQLAstItem | null => {
   for (const arg of args) {
     if (Array.isArray(arg)) {
       const found = findArgumentAtOffset(arg, targetOffset);
@@ -53,8 +50,7 @@ export async function getFunctionArgumentHover(
   }
 
   const argIdentifier = 'name' in argumentAtOffset ? argumentAtOffset.name : 'unknown';
-  // Use function name + argument identifier as cache key
-  const cacheKey = `${fnNode.name}:${argIdentifier}`;
+  const cacheKey = `arg:${fnNode.name}:${argIdentifier}`;
   const cached = fromCache(cacheKey);
   if (cached) {
     return cached;

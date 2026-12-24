@@ -26,10 +26,12 @@ import {
   parseSelectionCondition,
 } from '@kbn/trace-latency-map';
 import type {
+  DurationStats,
   LatencyMapCell,
   LatencyMapOperation,
   LatencyMapSelection,
   RunEsql,
+  TraceSource,
 } from '@kbn/trace-latency-map';
 import type { UnifiedMetricsGridProps } from '../../../types';
 import { expressionReadsParams } from '../../../utils/esql_commands';
@@ -65,6 +67,8 @@ export interface TracesLatencyMapViewProps {
   actions: UnifiedMetricsGridProps['actions'];
   /** Discover's documents query is running, as after a committed selection rewrites it. */
   isChartLoading?: boolean;
+  /** Reports that the map of the current search has spans, as the Lens charts report theirs. */
+  onChartLoaded?: UnifiedMetricsGridProps['onChartLoaded'];
   /** The id of the document open in Discover's flyout, if any. */
   expandedDocId?: string;
 }
@@ -118,6 +122,7 @@ export function TracesLatencyMapView({
   services,
   actions,
   isChartLoading,
+  onChartLoaded,
   expandedDocId,
 }: TracesLatencyMapViewProps) {
   const { updateESQLQuery, setExpandedDoc } = actions;
@@ -348,6 +353,19 @@ export function TracesLatencyMapView({
     [setExpandedDoc, indexPattern, baseFilters, searchEsql, selection]
   );
 
+  // Discover hands a new callback per fetch, and the map does not reload for an unchanged
+  // source (a committed selection), so report again on either change. Keyed by source: the
+  // previous map stays on screen while a new one loads.
+  const [sourceWithSpans, setSourceWithSpans] = useState<TraceSource>();
+  const handleStats = useCallback(
+    ({ spans }: DurationStats) => setSourceWithSpans(spans > 0 ? source : undefined),
+    [source]
+  );
+  const hasSpans = source !== undefined && sourceWithSpans === source;
+  useEffect(() => {
+    if (hasSpans) onChartLoaded?.();
+  }, [hasSpans, onChartLoaded]);
+
   if (!source) return null;
 
   return (
@@ -374,6 +392,7 @@ export function TracesLatencyMapView({
         onFocusOperation={updateESQLQuery ? focusOperation : undefined}
         focusedOperation={focusedOperation}
         onClearOperation={updateESQLQuery ? clearOperation : undefined}
+        onStats={handleStats}
         // A committed selection rewrites the query; the line says the documents are following.
         isUpdating={isChartLoading}
         timeZone={timeZone}

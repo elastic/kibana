@@ -5,11 +5,15 @@
  * 2.0.
  */
 
+import { ExecutionError } from '@kbn/workflows/server';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
-import type {
-  SessionEventPosition,
-  SessionEventsService,
-  StoredSessionEvent,
+import { toIsoDate } from '../../common/validation';
+import {
+  MISSING_SEQ,
+  type SessionEventPosition,
+  type SessionEventsAfter,
+  type SessionEventsService,
+  type StoredSessionEvent,
 } from '../session_events/types';
 import { SESSION_TURN_ID_PREFIX } from './ids';
 import { estimateTokens } from './transcript_batches';
@@ -23,10 +27,10 @@ import {
 
 export const SESSION_TURN_TYPE = 'session.turn';
 
-const TURN_LOAD_CONCURRENCY = 10;
-const MAX_TURN_EVENTS = 1000;
+export const TURN_LOAD_CONCURRENCY = 10;
+export const MAX_TURN_EVENTS = 1000;
 
-interface SessionTurn {
+export interface SessionTurn {
   sessionId: string;
   turnId: string;
   endedAt: string;
@@ -81,34 +85,48 @@ export const buildTurnTranscript = (events: readonly StoredSessionEvent[]): stri
   return spoken && lines.length > 0 ? capRound(lines.join('\n')) : undefined;
 };
 
-const toMemory = (
-  { sessionId, turnId, endedAt }: SessionTurn,
+/** When the last event of a turn happened (`event_at`), which for an imported turn is not when it was saved. */
+const latestEventAt = (events: readonly StoredSessionEvent[]): string | undefined =>
+  events.reduce<string | undefined>((latest, { event_at: eventAt }) => {
+    // Dates share one UTC form, so the later one is the greater string. An unreadable `event_at` is skipped.
+    const date = toIsoDate(eventAt);
+    return date !== undefined && (latest === undefined || date > latest) ? date : latest;
+  }, undefined);
+
+export const toMemory = (
+  { sessionId, turnId, endedAt, events }: SessionTurn,
   transcript: string,
   spaceId: string
-): DreamingMemory => ({
-  id: `${SESSION_TURN_ID_PREFIX}${sessionId}/${turnId}`,
-  type: SESSION_TURN_TYPE,
-  title: `Agent conversation, turn ending ${endedAt}`,
-  content: transcript,
-  updated_at: endedAt,
-  attributes: { 'session.id': sessionId, 'session.turn_id': turnId },
-  permissions: { kibana: { privileges: [{ space: spaceId }] } },
-});
+): DreamingMemory => {
+  const occurredAt = latestEventAt(events);
+  return {
+    id: `${SESSION_TURN_ID_PREFIX}${sessionId}/${turnId}`,
+    type: SESSION_TURN_TYPE,
+    title: `Agent conversation, turn ending ${occurredAt ?? endedAt}`,
+    content: transcript,
+    updated_at: endedAt,
+    ...(occurredAt && { occurred_at: occurredAt }),
+    attributes: { 'session.id': sessionId, 'session.turn_id': turnId },
+    permissions: { kibana: { privileges: [{ space: spaceId }] } },
+  };
+};
 
 /** The cursor of a read that stopped after an event: where the next read continues. */
-export const encodeAfter = ({
-  sessionId,
-  eventId,
-}: Pick<SessionEventPosition, 'sessionId' | 'eventId'>) => JSON.stringify([sessionId, eventId]);
+export const encodeAfter = ({ sessionId, seq, eventId }: SessionEventsAfter): string =>
+  JSON.stringify([sessionId, seq, eventId]);
 
-export const decodeAfter = (after: string): { sessionId: string; eventId: string } | undefined => {
+/** Reads a cursor back. One saved without a `seq` restarts its session, so no event is skipped. */
+export const decodeAfter = (after: string): SessionEventsAfter | undefined => {
   try {
     const parsed: unknown = JSON.parse(after);
-    return Array.isArray(parsed) &&
-      parsed.length === 2 &&
-      typeof parsed[0] === 'string' &&
-      typeof parsed[1] === 'string'
-      ? { sessionId: parsed[0], eventId: parsed[1] }
+    if (!Array.isArray(parsed) || typeof parsed[0] !== 'string') {
+      return undefined;
+    }
+    if (parsed.length === 2 && typeof parsed[1] === 'string') {
+      return { sessionId: parsed[0], seq: MISSING_SEQ, eventId: '' };
+    }
+    return parsed.length === 3 && Number.isSafeInteger(parsed[1]) && typeof parsed[2] === 'string'
+      ? { sessionId: parsed[0], seq: parsed[1], eventId: parsed[2] }
       : undefined;
   } catch {
     return undefined;
@@ -199,6 +217,14 @@ export const readSessionTranscripts = async ({
   skipped: number;
 }> => {
   const afterEvent = after ? decodeAfter(after) : undefined;
+  if (after && !afterEvent) {
+    throw new ExecutionError({
+      type: 'ValidationError',
+      message:
+        "'after' must be the resume_after of an earlier read: a JSON array of session id, seq and event id",
+      retryable: false,
+    });
+  }
   if (Date.parse(until) <= Date.parse(since)) {
     return { memories: [], resume_from: since, ...(after && { resume_after: after }), skipped: 0 };
   }

@@ -10,7 +10,9 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   settleIncompleteProposalStatusSchema,
   settleIncompleteProposalStepCommonDefinition,
+  undecidedEndStatus,
 } from '@kbn/proposals-common';
+import { ProposalNotFoundError } from '../services/errors/proposal_not_found_error';
 import type { ProposalsService } from '../services/proposals_service';
 import { getWorkflowCaller } from './get_workflow_caller';
 import { parseStepInput } from './parse_step_input';
@@ -34,11 +36,13 @@ export const getSettleIncompleteProposalStepDefinition = ({
   createServerStepDefinition({
     ...settleIncompleteProposalStepCommonDefinition,
     handler: async (context) => {
+      let settling: { proposalId: string; status?: 'failed' | 'expired' | 'aborted' } | undefined;
       try {
         const input = parseStepInput(
           settleIncompleteProposalStepCommonDefinition.inputSchema,
           context.input
         );
+        settling = input;
         const workflowContext = context.contextManager.getContext();
         const request = context.contextManager.getFakeRequest();
         const spaceId = getSpaceId(request);
@@ -49,7 +53,25 @@ export const getSettleIncompleteProposalStepDefinition = ({
         const latest = await service.getLatestRevision(input.proposalId, spaceId);
         const proposal = await service.get(latest.proposalId, spaceId, request);
 
-        const status = input.status ?? (proposal.decision !== undefined ? 'failed' : 'expired');
+        // Something else already closed the proposal without a decision, such as the orphan
+        // sweep after a cancelled gate. Rewriting it would conflict and fail the run. Settled
+        // outcomes (`failed`, `succeeded`, `no_action`) still conflict, so a late settle can't
+        // rewrite what an action did.
+        if (proposal.status === 'expired' || proposal.status === 'aborted') {
+          return {
+            output: {
+              proposalId: latest.proposalId,
+              status: proposal.status,
+              decision: proposal.decision,
+            },
+          };
+        }
+
+        const status =
+          input.status ??
+          (proposal.decision !== undefined ? 'failed' : undecidedEndStatus(proposal, Date.now()));
+        // Kept so that a proposal deleted before the write still reports this status.
+        settling = { proposalId: input.proposalId, status };
 
         const updated = await service.update(
           {
@@ -70,6 +92,14 @@ export const getSettleIncompleteProposalStepDefinition = ({
           },
         };
       } catch (error) {
+        // The proposal was deleted with its conversation while the gate was parked, whether
+        // before the lookup or between the lookup and the write: nothing is left to settle, and
+        // failing would end an expired gate as a failed run.
+        if (error instanceof ProposalNotFoundError && settling !== undefined) {
+          return {
+            output: { proposalId: settling.proposalId, status: settling.status ?? 'expired' },
+          };
+        }
         throw toStepError(error, 'Failed to settle incomplete proposal');
       }
     },

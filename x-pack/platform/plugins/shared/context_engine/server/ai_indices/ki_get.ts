@@ -68,23 +68,20 @@ export interface KiSearchOptions {
   esClient: ElasticsearchClient;
   dest: AiIndexDest;
   kiId: string;
-  /** Pins the search to one physical backing index (ignored for data streams). */
-  backingIndex?: string;
   /** Fetches the full `_source` for an index-type dest instead of just `id`/`governance`. */
   includeSource?: boolean;
   abortSignal?: AbortSignal;
 }
 
 /**
- * Searches for every hit matching a KI id, scoped to a dest and (optionally) pinned to one
- * backing index, sized and sorted to resolve the current revision when more than one physical
- * document could match. Shared by `getKi` and `findKiRevision`.
+ * Searches for the hits matching a KI id in a dest. An index dest holds one document per KI; a
+ * data stream holds every revision, so the search is sized and sorted to resolve the current one.
+ * Shared by `getKi` and `findKiRevision`.
  */
 export const findKiHits = async <T>({
   esClient,
   dest,
   kiId,
-  backingIndex,
   includeSource,
   abortSignal,
 }: KiSearchOptions): Promise<{
@@ -92,19 +89,16 @@ export const findKiHits = async <T>({
   resolveNewestRevision: boolean;
 }> => {
   const isDataStream = dest.type === 'data_stream';
-  const useBackingIndexFilter = !isDataStream && backingIndex !== undefined;
-  const resolveNewestRevision = isDataStream || useBackingIndexFilter;
+  const resolveNewestRevision = isDataStream;
   const response = await esClient.search<T>(
     {
       index: dest.value,
       ...LENIENT_INDEX_OPTIONS,
-      query: useBackingIndexFilter
-        ? { bool: { filter: [kiIdQuery(kiId), { term: { _index: backingIndex } }] } }
-        : kiIdQuery(kiId),
+      query: kiIdQuery(kiId),
       ...(resolveNewestRevision && {
         sort: [{ '@timestamp': { order: 'desc' as const, unmapped_type: 'date' as const } }],
       }),
-      size: resolveNewestRevision ? REVISION_TIE_WINDOW : 2,
+      size: resolveNewestRevision ? REVISION_TIE_WINDOW : 1,
       seq_no_primary_term: true,
       _source: isDataStream || includeSource ? true : ['id', 'governance'],
     },
@@ -116,7 +110,6 @@ export const findKiHits = async <T>({
 export interface GetKiOptions {
   aiIndexId: string;
   dest: AiIndexDest;
-  index: string;
   kiId: string;
   /** When omitted, deleted KIs are excluded (unset status counts as active). */
   lifecycleStatuses?: KiLifecycleStatus[];
@@ -125,13 +118,12 @@ export interface GetKiOptions {
 /** Fetches the current revision of a KI. */
 export const getKi = async (
   esClient: ElasticsearchClient,
-  { aiIndexId, dest, index, kiId, lifecycleStatuses }: GetKiOptions
-): Promise<GetKiResponse> => {
+  { aiIndexId, dest, kiId, lifecycleStatuses }: GetKiOptions
+): Promise<Pick<GetKiResponse, 'id' | 'document'>> => {
   const { hits, resolveNewestRevision } = await findKiHits<KiDocument>({
     esClient,
     dest,
     kiId,
-    backingIndex: index,
     includeSource: true,
   });
 

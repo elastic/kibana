@@ -8,10 +8,7 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import {
-  RELAY_APP_CONNECTION_STATUS,
-  type SlackAppStatusResponse,
-} from '@kbn/significant-events-plugin/common';
+import { RELAY_APP_CONNECTION_STATUS, type SlackAppStatusResponse } from '@kbn/elastic-apps-common';
 import {
   useRelayAppConnection,
   RELAY_APP_CONNECTION_STATUS_QUERY_KEY,
@@ -118,6 +115,26 @@ describe('useRelayAppConnection', () => {
 
     await flush(POLL_INTERVAL_MS);
     expect(httpGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a timed-out install and still catches a late approval on a manual refetch', async () => {
+    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.oauthInProgress));
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useRelayAppConnection(), { wrapper });
+
+    await flush();
+    expect(result.current.pollTimedOut).toBe(false);
+
+    await flush(POLL_TIMEOUT_MS);
+    expect(result.current.pollTimedOut).toBe(true);
+
+    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.connected));
+    await act(async () => {
+      result.current.retryStatusRequest();
+    });
+    await flush();
+    expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.connected);
+    expect(result.current.pollTimedOut).toBe(false);
   });
 
   it('stops polling once the poll timeout elapses while still in progress', async () => {
@@ -230,8 +247,43 @@ describe('useRelayAppConnection', () => {
       await result.current.disconnect();
     });
 
-    expect(httpPost).toHaveBeenCalledWith('/internal/significant_events/apps/slack/disconnect');
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/disconnect');
   });
+
+  it.each([
+    {
+      status: RELAY_APP_CONNECTION_STATUS.oauthInProgress,
+      tenantKey: undefined,
+      expectedBody: { cancelPendingInstall: true },
+    },
+    {
+      status: RELAY_APP_CONNECTION_STATUS.pendingConfirmation,
+      tenantKey: 'T0123ABC',
+      expectedBody: { cancelPendingInstall: true, tenantKey: 'T0123ABC' },
+    },
+  ])(
+    'cancels only the pending install during $status and refreshes the status',
+    async ({ status, tenantKey, expectedBody }) => {
+      httpGet.mockResolvedValue(statusResponse(status));
+      httpPost.mockResolvedValue({ status: 'disconnected' });
+      const { wrapper } = createSetup();
+      const { result } = renderHook(() => useRelayAppConnection(), { wrapper });
+      await flush();
+      expect(result.current.status).toBe(status);
+
+      httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.notConnected));
+      await act(async () => {
+        await result.current.cancelPendingInstall(tenantKey);
+      });
+      await flush();
+
+      expect(httpPost).toHaveBeenCalledTimes(1);
+      const [[route, { body }]] = httpPost.mock.calls;
+      expect(route).toBe('/internal/elastic_apps/slack/disconnect');
+      expect(JSON.parse(body)).toEqual(expectedBody);
+      expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.notConnected);
+    }
+  );
 
   it('does not poll while a workspace is awaiting confirmation, and exposes it', async () => {
     const workspace = { tenantKey: 'T0123ABC', name: 'Acme', url: 'https://acme.slack.com/' };
@@ -261,7 +313,7 @@ describe('useRelayAppConnection', () => {
     });
     await flush();
 
-    expect(httpPost).toHaveBeenCalledWith('/internal/significant_events/apps/slack/confirm', {
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/confirm', {
       body: JSON.stringify({ tenantKey: 'T0123ABC' }),
     });
     expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.connected);

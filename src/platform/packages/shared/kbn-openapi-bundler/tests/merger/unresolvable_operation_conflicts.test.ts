@@ -245,7 +245,7 @@ describe('OpenAPI Merger - unresolvable operation object conflicts', () => {
       }),
     ],
   ])('throws an error when operations %s do not match', async (_, spec1, spec2) => {
-    expect(
+    await expect(
       mergeSpecs({
         1: spec1,
         2: spec2,
@@ -281,7 +281,7 @@ describe('OpenAPI Merger - unresolvable operation object conflicts', () => {
       },
     });
 
-    expect(
+    await expect(
       mergeSpecs({
         1: spec1,
         2: spec2,
@@ -318,7 +318,7 @@ describe('OpenAPI Merger - unresolvable operation object conflicts', () => {
       },
     });
 
-    expect(
+    await expect(
       mergeSpecs({
         1: spec1,
         2: spec2,

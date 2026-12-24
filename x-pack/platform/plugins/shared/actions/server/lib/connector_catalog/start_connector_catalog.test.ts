@@ -13,14 +13,16 @@ import type { ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
 
 const definition: StoredCatalogDefinition = {
   connectorId: '.catalog-test',
-  version: '1.0.0',
+  version: '1.0',
   yaml: 'id: .catalog-test',
   contentHash: 'sha256:abc',
   catalogVersion: '2026.11.1',
 };
 
 const manifest = {
-  raw: JSON.stringify({ connectors: [{ id: '.catalog-test', version: '1.0.0' }] }),
+  raw: JSON.stringify({ connectors: [{ id: '.catalog-test', version: '1.0' }] }),
+  seqNo: 0,
+  primaryTerm: 1,
 };
 
 describe('startConnectorCatalog', () => {
@@ -29,7 +31,13 @@ describe('startConnectorCatalog', () => {
     getManifest: jest.fn(),
     getDefinitions: jest.fn(),
   };
-  const actionTypeRegistry = { has: jest.fn(), register: jest.fn() };
+  const actionTypeRegistry = {
+    has: jest.fn(),
+    isVersioned: jest.fn(),
+    hasVersion: jest.fn(),
+    registerNewVersion: jest.fn(),
+    markUnbuildableVersion: jest.fn(),
+  };
   const buildType = jest.fn();
 
   const startCatalog = (overrides: Partial<Parameters<typeof startConnectorCatalog>[0]> = {}) =>
@@ -47,6 +55,8 @@ describe('startConnectorCatalog', () => {
     storage.getManifest.mockResolvedValue(manifest);
     storage.getDefinitions.mockResolvedValue([definition]);
     actionTypeRegistry.has.mockReturnValue(false);
+    actionTypeRegistry.isVersioned.mockReturnValue(false);
+    actionTypeRegistry.hasVersion.mockReturnValue(false);
     buildType.mockReturnValue(
       getConnectorType({
         id: '.catalog-test',
@@ -67,14 +77,18 @@ describe('startConnectorCatalog', () => {
 
     expect(storage.getManifest).not.toHaveBeenCalled();
     expect(storage.getDefinitions).not.toHaveBeenCalled();
-    expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+    expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
   });
 
   it('loads and logs the count at info', async () => {
     await startCatalog().ready;
 
     expect(storage.getManifest).toHaveBeenCalledTimes(1);
-    expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+    expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledTimes(1);
+    expect(actionTypeRegistry.registerNewVersion).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '.catalog-test' }),
+      definition.version
+    );
     expect(logger.info).toHaveBeenCalledWith(
       expect.stringMatching(/^Registered 1 connector type\(s\) from the connector catalog\.$/)
     );
@@ -101,7 +115,7 @@ describe('startConnectorCatalog', () => {
     expect(writableStorage.createDefinition).not.toHaveBeenCalled();
     expect(writableStorage.createAsset).not.toHaveBeenCalled();
     expect(writableStorage.replaceManifest).not.toHaveBeenCalled();
-    expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+    expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
@@ -147,7 +161,7 @@ describe('startConnectorCatalog', () => {
       jest.useFakeTimers();
       let resolveManifest: (value: typeof manifest) => void = () => {};
       storage.getManifest.mockReturnValue(
-        new Promise((resolve) => {
+        new Promise<typeof manifest>((resolve) => {
           resolveManifest = resolve;
         })
       );
@@ -159,7 +173,7 @@ describe('startConnectorCatalog', () => {
       await jest.advanceTimersByTimeAsync(0);
 
       expect(storage.getDefinitions).not.toHaveBeenCalled();
-      expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+      expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
 
@@ -188,7 +202,7 @@ describe('startConnectorCatalog', () => {
       expect(signal.aborted).toBe(true);
       expect(logger.warn).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
-      expect(actionTypeRegistry.register).not.toHaveBeenCalled();
+      expect(actionTypeRegistry.registerNewVersion).not.toHaveBeenCalled();
       expect(jest.getTimerCount()).toBe(0);
     });
   });

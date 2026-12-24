@@ -242,6 +242,7 @@ These routes use `access: internal` and are **not** included in the public OpenA
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/internal/workflows/config` | Execution engine feature flags for the plugin. |
+| POST | `/internal/workflows/quotas` | Get current [trigger quota usage](../workflows_extensions/dev_docs/TRIGGERS.md#trigger-quotas) for up to 100 workflows. |
 | POST | `/internal/workflows/disable` | Disable all workflows (administrative). |
 | POST | `/api/workflows/validate` | Validate a workflow YAML definition without saving. |
 | GET | `/internal/workflows/library/templates` | List Workflow Template library catalog rows (optional `solution` / `category` / `search` filters). Gated by the `workflowsManagement:library:enabled` global uiSetting; returns `503` when off. |
@@ -493,7 +494,7 @@ ACL. Keeping an ownerless workflow public does not assign an owner. Making it
 private assigns the caller as owner. Subsequent checks use profile IDs.
 
 Workflow searches apply ACL filters before pagination and aggregation. Execution
-and Inbox searches exclude inaccessible workflow IDs, including soft-deleted
+searches exclude inaccessible workflow IDs, including soft-deleted
 workflows. This requires a search of inaccessible workflows in the space before
 querying execution data. Writes retain the ACL during YAML updates and imports.
 Execution checks use the current ACL and the execution identity.

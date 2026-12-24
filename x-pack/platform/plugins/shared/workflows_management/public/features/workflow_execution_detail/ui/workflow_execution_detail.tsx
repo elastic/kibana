@@ -137,7 +137,10 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
       waitingStepStartedAt,
       resumeMessage,
       resumeSchema,
+      resumeUi,
       approvalLabels,
+      isBreakpointPause,
+      pausedStepInput,
       hasResumeError,
       retryResume,
     } = useWaitingStepResume(executionId, workflowExecution);
@@ -174,7 +177,10 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
               workflowId: workflowExecution?.workflowId,
               stepStartedAt: waitingStepStartedAt,
               resumeSchema,
+              resumeUi,
               approvalLabels,
+              isBreakpointPause,
+              pausedStepInput,
               autoOpen: shouldAutoResume,
               submitState: resumeSubmitState,
             }
@@ -182,8 +188,11 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
       [
         approvalLabels,
         executionId,
+        isBreakpointPause,
+        pausedStepInput,
         resumeMessage,
         resumeSchema,
+        resumeUi,
         resumeSubmitState,
         shouldAutoResume,
         waitingStepExecutionId,
@@ -319,7 +328,10 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
               workflowExecutionStatus={workflowExecution?.status}
               resumeMessage={resumeMessage}
               resumeSchema={resumeSchema}
+              resumeUi={resumeUi}
               approvalLabels={approvalLabels}
+              isBreakpointPause={isBreakpointPause}
+              pausedStepInput={pausedStepInput}
               shouldAutoResume={shouldAutoResume}
               submitState={resumeSubmitState}
               waitingStepExecutionId={waitingStepExecutionId}

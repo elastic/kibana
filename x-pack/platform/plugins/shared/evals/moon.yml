@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/occ'
   - '@kbn/es-errors'
   - '@kbn/evals-common'
+  - '@kbn/eis-model-pricing'
   - '@kbn/zod-helpers'
   - '@kbn/data-streams'
   - '@kbn/core-data-streams-server'
@@ -73,6 +74,7 @@ tags:
   - prod
   - group-platform
   - shared
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
 fileGroups:

@@ -33,10 +33,12 @@ export {
   ALERTZERO_THREAT_INTEL_EXTRACT_DIAMOND_TELEMETRY_PLUGIN_ID,
   ALERTZERO_INTERNAL_URL,
   ALERTZERO_PLUGIN_NAME,
+  MATCH_REVIEW_TITLE,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
   ALERTZERO_ACTIONS_URL,
   ALERTZERO_INVESTIGATIONS_COUNT_URL,
+  ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL,
   ALERTZERO_SCAN_FAILURES_URL,
   ALERTZERO_ACTIONS_LIST_TOOL_ID,
   ALERTZERO_PROPOSALS_CATEGORY_URL,
@@ -177,6 +179,7 @@ export {
   HuntIncompleteReason,
   HuntIoc,
   HuntIocType,
+  HuntUnlinkedMatch,
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
@@ -206,6 +209,8 @@ export {
   HuntCoordinatorStatus,
   FindOrCreateInvestigationRequestBody,
   FindOrCreateInvestigationResponse,
+  FindOrCreateWorkerInvestigationRequestBody,
+  FindOrCreateWorkerInvestigationResponse,
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from './impl/schemas';
@@ -296,4 +301,9 @@ export {
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
 export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
+export {
+  findingMatchStatus,
+  isUnlinkedExecution,
+  type FindingMatchStatus,
+} from './impl/hunt/match_status';
 export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';

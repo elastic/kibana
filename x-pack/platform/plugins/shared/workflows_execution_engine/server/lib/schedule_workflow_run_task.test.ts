@@ -86,6 +86,22 @@ describe('schedule_workflow_run_task', () => {
       await scheduleRunTaskOrMarkFailed(deps, tasks[0], request);
 
       expect(bulkUpdateWorkflowExecutions).not.toHaveBeenCalled();
+      expect(taskManager.schedule).toHaveBeenCalledWith(tasks[0], {
+        request,
+        cloneApiKey: true,
+      });
+    });
+
+    it('requests an immediate claim with the create when asked to', async () => {
+      taskManager.schedule.mockImplementation(async (task) => task as never);
+
+      await scheduleRunTaskOrMarkFailed(deps, tasks[0], request, { requestImmediateClaim: true });
+
+      expect(taskManager.schedule).toHaveBeenCalledWith(tasks[0], {
+        request,
+        cloneApiKey: true,
+        requestImmediateClaim: true,
+      });
     });
 
     it('logs and still rethrows the schedule error when marking the execution FAILED also fails', async () => {
@@ -119,6 +135,20 @@ describe('schedule_workflow_run_task', () => {
         failedExecutionIds: new Set(['exec-a', 'exec-b']),
         message: scheduleError.message,
       });
+    });
+
+    it('frees the quota of a run that never started', async () => {
+      getWorkflowExecutionById.mockImplementation(async (id: string) => ({
+        id,
+        ...(id === 'exec-a' && { quotaKey: 'alert' }),
+      }));
+
+      await bulkScheduleRunTasksOrMarkFailed(deps, tasks, request);
+
+      expect(bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+        { ...failedUpdate('exec-a'), quotaKey: null },
+        failedUpdate('exec-b'),
+      ]);
     });
 
     it('passes each loaded execution and the failed write to the publisher', async () => {

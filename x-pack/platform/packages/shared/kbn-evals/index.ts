@@ -81,14 +81,38 @@ export {
 } from './src/cli/utils';
 
 export { evaluate } from './src/evaluate';
-export { createAgentBuilderClient } from './src/utils/agent_builder_client';
+export {
+  createAgentBuilderClient,
+  isExecutionAlreadyExistsError,
+} from './src/utils/agent_builder_client';
 export type {
   AgentBuilderClient,
+  AgentBuilderExecutionsClient,
   AgentBuilderConverseAttachment,
   AgentBuilderConverseParams,
   AgentBuilderClientResponse,
+  AgentBuilderExecutionStream,
+  AgentBuilderStartTurnParams,
+  AgentBuilderFollowParams,
+  AgentBuilderTurnTerminal,
   ConverseStep,
 } from './src/utils/agent_builder_client';
+export { agentBuilderTarget, modelConnectorTarget, customTarget } from './src/conversation/targets';
+export type {
+  AgentBuilderTargetOptions,
+  ModelConnectorTargetOptions,
+  CustomTargetOptions,
+  CustomTurnResult,
+  AgentPrompt,
+  ConversationHistoryTurn,
+  ConversationMode,
+  ConversationSession,
+  ConversationTarget,
+  ConversationTurnRequest,
+  ConversationTurnResult,
+  ConversationTurnUsage,
+  StartConversationParams,
+} from './src/conversation/targets';
 export type { DefaultEvaluators, EvaluatorKind, ReportDisplayOptions } from './src/types';
 export type { Direction } from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
@@ -106,6 +130,8 @@ export type {
   OnEvaluationComplete,
   ExperimentStartEvent,
   OnExperimentStart,
+  ExperimentCompleteEvent,
+  OnExperimentComplete,
 } from './src/types';
 export { KibanaEvalsClient } from './src/kibana_evals_executor/client';
 export { createQuantitativeCorrectnessEvaluators } from './src/evaluators/correctness';
@@ -122,6 +148,7 @@ export {
 export type { EvaluationDataset, EvaluationWorkerFixtures, EvaluationReport } from './src/types';
 export { withEvaluatorSpan, withTaskSpan, getCurrentTraceId } from './src/utils/tracing';
 export { withRetry, type RetryOptions } from './src/utils/retry_utils';
+export { readGcsObject, type ReadGcsObject } from './src/utils/read_gcs_object';
 export { calculateSetMetrics, type SetMetrics } from './src/utils/set_metrics';
 export {
   containsAllTerms,

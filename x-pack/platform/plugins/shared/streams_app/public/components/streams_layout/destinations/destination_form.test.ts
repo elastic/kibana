@@ -513,6 +513,19 @@ describe('S3', () => {
     );
   });
 
+  it('checks the credential name length against the id a re-create gets after Undo', () => {
+    const name = 'a'.repeat(238);
+    const formData = { ...s3Form({}), destinationName: name };
+    expect(getDestinationCreationFormErrors({ formData, unitDefinition }).destinationName).toBe(
+      undefined
+    );
+    expect(
+      getDestinationCreationFormErrors({ formData, unitDefinition, reservedIds: [name] })
+        .destinationName
+    ).toBe('tooLong');
+    expect(canSubmitDestinationForm({ formData, unitDefinition, reservedIds: [name] })).toBe(false);
+  });
+
   it('rejects a name whose credential name is already referenced in the unit', () => {
     const unit: StreamsUnit.GetResponse = {
       ...unitDefinition,
@@ -553,6 +566,60 @@ describe('S3', () => {
       getDestinationCreationFormErrors({ formData: s3Form({}), unitDefinition: unit })
         .destinationName
     ).toBe('duplicate');
+  });
+
+  it('frees the name of a destination removed on the Map, but not its credential names', () => {
+    const merged: StreamsUnit.GetResponse = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        destinations: [
+          {
+            id: 's3-archive',
+            name: 'S3 archive',
+            type: 'elasticsearch',
+            supported_telemetry: ['traces'],
+          },
+        ],
+      },
+    };
+    const withRemovedSource: StreamsUnit.GetResponse = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        sources: [
+          {
+            id: 'src',
+            type: 'otlp',
+            supported_telemetry: ['logs'],
+            config: [{ name: 'token', value: { credential: 's3-archive-access-key-id' } }],
+          },
+        ],
+      },
+    };
+    const formData = s3Form({});
+
+    expect(
+      getDestinationCreationFormErrors({
+        formData,
+        unitDefinition: merged,
+        mapUnitDefinition: unitDefinition,
+      }).destinationName
+    ).toBeUndefined();
+    expect(
+      canSubmitDestinationForm({
+        formData,
+        unitDefinition: merged,
+        mapUnitDefinition: unitDefinition,
+      })
+    ).toBe(true);
+    expect(
+      getDestinationCreationFormErrors({
+        formData,
+        unitDefinition: withRemovedSource,
+        mapUnitDefinition: unitDefinition,
+      }).destinationName
+    ).toBe('credentialConflict');
   });
 });
 

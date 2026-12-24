@@ -8,7 +8,7 @@
  */
 
 import { setTlsConfigMock } from './http_server.test.mocks';
-import type { Server } from 'http';
+import { request as httpRequest, type Server } from 'http';
 import { rm, mkdtemp, readFile, writeFile } from 'fs/promises';
 import supertest from 'supertest';
 import type { Request } from '@hapi/hapi';
@@ -35,6 +35,7 @@ import { createServer } from '@kbn/server-http-tools';
 import type { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
 import { Readable } from 'stream';
+import { randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
 import { KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
 import moment from 'moment';
@@ -125,6 +126,36 @@ beforeEach(() => {
 afterEach(async () => {
   await server.stop();
   jest.clearAllMocks();
+});
+
+describe('HTTP response log redaction', () => {
+  test.each([true, false])('httpResponseLogRedact=%s', async (redact) => {
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/redirect',
+        validate: false,
+        security: { authz: { enabled: false, reason: 'test' } },
+        options: { access: 'internal', httpResponseLogRedact: redact },
+      },
+      (_context, _req, res) =>
+        res.redirected({ headers: { location: '/next?code=redirect-secret' } })
+    );
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+    jest.mocked(logger.debug).mockClear();
+
+    await supertest(innerServer.listener).get('/redirect?code=query-secret').expect(302);
+
+    const calls = JSON.stringify(jest.mocked(logger.debug).mock.calls);
+    if (redact) {
+      expect(calls).toContain('GET /redirect 302');
+      expect(calls).not.toMatch(/query-secret|redirect-secret/);
+    } else {
+      expect(calls).toMatch(/query-secret/);
+    }
+  });
 });
 
 test('log listening address after started', async () => {
@@ -1496,6 +1527,12 @@ describe('body options', () => {
   });
 });
 
+interface SlowChunkedPayload {
+  headers: Record<string, string>;
+  firstChunk: Buffer | string;
+  secondChunk: Buffer | string;
+}
+
 describe('timeout options', () => {
   describe('payload timeout', () => {
     test('POST routes set the payload timeout', async () => {
@@ -1650,6 +1687,80 @@ describe('timeout options', () => {
           },
         });
     });
+
+    // Data arriving after the payload timeout must not crash the process once it
+    // exceeds maxBytes.
+    const sendSlowChunkedPayload = (
+      port: number,
+      { headers, firstChunk, secondChunk }: SlowChunkedPayload
+    ): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        const req = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/',
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'transfer-encoding': 'chunked',
+              ...headers,
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          }
+        );
+        req.on('error', reject);
+        req.write(firstChunk);
+        setTimeout(() => req.end(secondChunk), 300);
+      });
+
+    const compressed = gzipSync(randomBytes(1024 * 1024));
+
+    test.each<[string, SlowChunkedPayload]>([
+      ['plain', { headers: {}, firstChunk: '{"test":"', secondChunk: `${'x'.repeat(256)}"}` }],
+      [
+        'gzip',
+        {
+          headers: { 'content-encoding': 'gzip' },
+          firstChunk: compressed.subarray(0, 10),
+          secondChunk: compressed.subarray(10),
+        },
+      ],
+    ])(
+      'returns 408 when a slow %s chunked payload exceeds maxBytes after payload timeout',
+      async (_, payload) => {
+        const { registerRouter, server: innerServer } = await server.setup({ config$ });
+        const handler = jest.fn((context, req, res) => res.ok());
+
+        const router = new Router('', logger, enhanceWithContext, routerOptions);
+        router.post(
+          {
+            path: '/',
+            validate: false,
+            options: {
+              body: { maxBytes: 64 },
+              timeout: { payload: 100 },
+            },
+            security: {
+              authz: {
+                requiredPrivileges: ['foo'],
+              },
+            },
+          },
+          handler
+        );
+        registerRouter(router);
+        await server.start();
+
+        const statusCode = await sendSlowChunkedPayload(innerServer.info.port as number, payload);
+
+        expect(statusCode).toBe(408);
+        expect(handler).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('idleSocket timeout', () => {
@@ -2565,4 +2676,17 @@ describe('space extraction in onRequest', () => {
       });
     });
   }
+});
+
+test('logs when reloaded config is invalid, instead of silently stopping TLS reloads', async () => {
+  const sslConfig$ = new BehaviorSubject(configWithSSL);
+  await server.setup({ config$: sslConfig$ });
+
+  // An error terminates the subscription. Without the handler it does so silently, and TLS is
+  // never hot-reloaded again for the rest of the process lifetime.
+  sslConfig$.error(new Error('invalid config'));
+
+  expect(loggingSystemMock.collect(loggingService).error.flat().join(' ')).toContain(
+    'TLS configuration will no longer be reloaded'
+  );
 });

@@ -24,10 +24,10 @@ describe('applyTimePrecision', () => {
     expect(applyTimePrecision('HH:mm:ss.SSS', 's')).toBe('HH:mm:ss');
   });
 
-  it('strips seconds and milliseconds for none', () => {
-    expect(applyTimePrecision('MMM D, YYYY, HH:mm:ss.SSS', 'none')).toBe('MMM D, YYYY, HH:mm');
-    expect(applyTimePrecision('HH:mm:ss.SSS', 'none')).toBe('HH:mm');
-    expect(applyTimePrecision('HH:mm:ss', 'none')).toBe('HH:mm');
+  it('strips seconds and milliseconds for m', () => {
+    expect(applyTimePrecision('MMM D, YYYY, HH:mm:ss.SSS', 'm')).toBe('MMM D, YYYY, HH:mm');
+    expect(applyTimePrecision('HH:mm:ss.SSS', 'm')).toBe('HH:mm');
+    expect(applyTimePrecision('HH:mm:ss', 'm')).toBe('HH:mm');
   });
 
   it('defaults to s when no precision is given', () => {
@@ -134,8 +134,8 @@ describe('timeRangeToDisplayText', () => {
       expect(toDisplay('Feb 3 2016 to now')).toBe('Feb 3, 2016, 00:00:00 → now');
     });
 
-    it('shows only minutes with none', () => {
-      expect(toDisplay('Feb 3 2016 to now', { timePrecision: 'none' })).toBe(
+    it('shows only minutes with m', () => {
+      expect(toDisplay('Feb 3 2016 to now', { timePrecision: 'm' })).toBe(
         'Feb 3, 2016, 00:00 → now'
       );
     });
@@ -301,6 +301,45 @@ describe('timeRangeToFullFormattedText', () => {
   it('supports a custom delimiter', () => {
     expect(toFullFormatted('Feb 3 2016 to Feb 3 2026', { delimiter: '—' })).toBe(
       'Feb 3, 2016, 00:00:00.000 — Feb 3, 2026, 00:00:00.000'
+    );
+  });
+});
+
+describe('custom dateFormat', () => {
+  const dateFormat = 'DD.MM.YYYY HH:mm';
+  const sameDayRange = textToTimeRange('2020-10-19T14:30:15.123 to 2020-10-19T16:05:07.456');
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('shows absolute dates as written, without abbreviating or trimming them', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2020, 11, 1));
+
+    expect(timeRangeToDisplayText(sameDayRange, { dateFormat, timePrecision: 'ms' })).toBe(
+      '19.10.2020 14:30 → 19.10.2020 16:05'
+    );
+  });
+
+  it('shows the time of a range within a day when the format has none', () => {
+    expect(timeRangeToDisplayText(sameDayRange, { dateFormat: 'DD.MM.YYYY' })).toBe(
+      '19.10.2020 14:30 → 19.10.2020 16:05'
+    );
+  });
+
+  it('leaves relative ranges alone', () => {
+    expect(timeRangeToDisplayText(textToTimeRange('-15m'), { dateFormat })).toBe('Last 15 minutes');
+  });
+
+  it('shows full precision in the fully formatted text', () => {
+    expect(timeRangeToFullFormattedText(sameDayRange, { dateFormat })).toBe(
+      '19.10.2020 14:30:15.123 → 19.10.2020 16:05:07.456'
+    );
+  });
+
+  it('keeps the picker format when the custom one cannot carry a date exactly', () => {
+    expect(timeRangeToDisplayText(sameDayRange, { dateFormat: 'MMM D HH:mm' })).toBe(
+      'Oct 19, 2020, 14:30:15 → 16:05:07'
     );
   });
 });

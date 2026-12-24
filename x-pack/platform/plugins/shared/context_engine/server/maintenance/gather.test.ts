@@ -5,14 +5,25 @@
  * 2.0.
  */
 
+import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
-import { gatherMaintenance, type GatherOptions } from './gather';
-import type { ChangedPage, MaintenanceReader } from './reader';
+import { gatherMaintenance, parseRelationship, type GatherOptions } from './gather';
+import type { ChangeCursor, ChangedPage, MaintenanceReader } from './reader';
 
 const WRITER = 'workflow://system-context-engine-maintenance-a';
 const deleted = { lifecycle: { status: 'deleted' as const } };
 const derivedFrom = (...ids: string[]) =>
   ids.map((id) => ({ uri: `ki://${id}`, relation: 'derived_from' as const }));
+const derivedFromSessionMemories = (...ids: string[]) =>
+  ids.map((id) => ({ uri: `session-memory://${id}`, relation: 'derived_from' as const }));
+
+const sessionMemory = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
+  id: `session-memory:${id}`,
+  type: 'memory.session',
+  title: `Session memory ${id}`,
+  content: `What ${id} says.`,
+  ...overrides,
+});
 
 const memory = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
   id,
@@ -41,13 +52,13 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 
 const relationship = (from: string, relation: string, to: string, overrides = {}): DreamedKi => ({
   id: `rel-${from}-${relation}-${to}`,
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
-  attributes: { 'memory.key': `${from}|${relation}|${to}` },
-  references: [
-    { uri: `ki://${from}`, relation: 'relates_to', description: 'from' },
-    { uri: `ki://${to}`, relation: 'relates_to', description: 'to' },
-  ],
+  attributes: {
+    'relationship.from': from,
+    'relationship.relation': relation,
+    'relationship.to': to,
+  },
   ...overrides,
 });
 
@@ -66,25 +77,39 @@ const fakeReader = (
     changed = [],
     resume,
     similar = {},
+    forgotten = [],
+    forgottenCursors = forgotten.map((id) => ({ from: '2026-11-01T12:00:00.000Z', afterId: id })),
+    forgottenResume,
   }: Partial<Omit<ChangedPage, 'cursors'>> & {
     changed?: DreamedKi[];
     similar?: Record<string, string[]>;
+    forgotten?: string[];
+    forgottenCursors?: ChangeCursor[];
+    forgottenResume?: ChangeCursor;
   } = {}
 ): MaintenanceReader => {
   const byId = new Map(stored.map((ki) => [ki.id, ki]));
+  const byIds = async (ids: readonly string[]) =>
+    new Map(ids.flatMap((id) => (byId.has(id) ? [[id, byId.get(id)!] as const] : [])));
   return {
     changedSince: async () => ({
       kis: changed,
       cursors: changed.map((_, position) => cursorAt(position)),
       ...(resume && { resume }),
     }),
-    latestByIds: async (ids) =>
-      new Map(ids.flatMap((id) => (byId.has(id) ? [[id, byId.get(id)!] as const] : []))),
-    citing: async (uris, kind) =>
+    latestByIds: byIds,
+    citing: async (uris) =>
       stored.filter(
         (ki) =>
-          (kind === 'items' ? kindOf(ki) !== undefined : ki.type === 'memory.relationship') &&
-          (ki.references ?? []).some(({ uri }) => uris.includes(uri))
+          kindOf(ki) !== undefined && (ki.references ?? []).some(({ uri }) => uris.includes(uri))
+      ),
+    linking: async (kiIds) =>
+      stored.filter(
+        ({ type, attributes }) =>
+          type === 'relationship' &&
+          [attributes?.['relationship.from'], attributes?.['relationship.to']].some((endId) =>
+            kiIds.includes(String(endId))
+          )
       ),
     sweep: async (afterId, size) =>
       stored
@@ -93,6 +118,14 @@ const fakeReader = (
         .slice(0, size),
     similar: async (items) =>
       new Map(items.map((ki) => [ki.id, (similar[ki.id] ?? []).map((id) => byId.get(id)!)])),
+    forgottenSessionMemories: async () => ({
+      memoryIds: forgotten,
+      cursors: forgottenCursors,
+      ...(forgottenResume && { resume: forgottenResume }),
+    }),
+    sessionMemories: byIds,
+    countLiveItems: async () =>
+      stored.filter((ki) => kindOf(ki) !== undefined && ki.governance !== deleted).length,
   };
 };
 
@@ -101,8 +134,35 @@ const options: GatherOptions = {
   writerUri: WRITER,
   neighbors: 5,
   sweepSize: 0,
+  maxStaleRemovalsPercent: 50,
+  maxModelRemovalsPercent: 30,
   since: '2026-11-01T00:00:00.000Z',
 };
+
+describe('parseRelationship', () => {
+  it('reads the ends and type of a relationship, whatever its ids contain', () => {
+    const ki = relationship('entity|a', 'knows', 'entity|b', { description: 'They met.' });
+
+    expect(parseRelationship(ki)).toEqual({
+      ki,
+      id: ki.id,
+      from: 'entity|a',
+      relation: 'knows',
+      to: 'entity|b',
+      description: 'They met.',
+    });
+  });
+
+  it.each(['relationship.from', 'relationship.relation', 'relationship.to'])(
+    'ignores a relationship without %s',
+    (attribute) => {
+      const ki = relationship('entity-a', 'knows', 'entity-b');
+      const { [attribute]: _missing, ...attributes } = ki.attributes ?? {};
+
+      expect(parseRelationship({ ...ki, attributes })).toBeUndefined();
+    }
+  );
+});
 
 describe('gatherMaintenance', () => {
   it('reviews changed items with their similar items, skipping its own writes', async () => {
@@ -183,6 +243,32 @@ describe('gatherMaintenance', () => {
     expect(output.batches[0].neighbors).toEqual([]);
   });
 
+  it('never shows an item the run rewrites as a neighbor, nor neighbors of it', async () => {
+    const stored = [
+      memory('m-1'),
+      memory('m-gone', { governance: deleted }),
+      fact('fact-a'),
+      fact('fact-partial', { references: derivedFrom('m-1', 'm-gone') }),
+      fact('fact-b'),
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, {
+        changed: [stored[1], stored[2]],
+        similar: { 'fact-a': ['fact-partial'], 'fact-partial': ['fact-a', 'fact-b'] },
+      }),
+      options
+    );
+
+    const items = output.batches.flatMap((batch) => batch.items);
+    expect(items.map(({ id }) => id)).toEqual(['fact-a', 'fact-partial']);
+    expect(items.map(({ neighbor_ids: neighborIds }) => neighborIds)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(output.batches.flatMap(({ neighbors }) => neighbors)).toEqual([]);
+  });
+
   it('leaves out items and relationships that belong to one user, even broken ones', async () => {
     const stored = [
       memory('m-1'),
@@ -235,7 +321,212 @@ describe('gatherMaintenance', () => {
       lost_sources: 1,
       about_facts_changed: 0,
       sweep: 0,
+      retry: 0,
     });
+    expect(output.held_back).toEqual([]);
+  });
+
+  it('removes no more items for losing their memories than one run may, holding back the rest', async () => {
+    const stale = Array.from({ length: 13 }, (_, index) =>
+      fact(`fact-${String(index).padStart(2, '0')}`)
+    );
+    const stored = [
+      memory('m-1', { governance: deleted }),
+      ...stale,
+      ...Array.from({ length: 7 }, (_, index) =>
+        fact(`fact-live-${index}`, { references: derivedFrom('m-2') })
+      ),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[0]] }), options);
+
+    expect(output.fixes.map(({ id }) => id)).toEqual(stale.slice(0, 10).map(({ id }) => id));
+    expect(output.held_back).toEqual([
+      {
+        reason:
+          '13 items lost all their memories, more than the 10 one run may remove (50% of 20 facts and entities). The others wait for the next runs.',
+        count: 3,
+        changes: stale
+          .slice(10)
+          .map(({ id }) => expect.objectContaining({ id, change: 'tombstoned' })),
+      },
+    ]);
+  });
+
+  it('removes all the items that lost their memories when few enough did', async () => {
+    const stored = [
+      memory('m-1', { governance: deleted }),
+      ...Array.from({ length: 11 }, (_, index) => fact(`fact-${index}`)),
+      ...Array.from({ length: 12 }, (_, index) =>
+        fact(`fact-live-${index}`, { references: derivedFrom('m-2') })
+      ),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[0]] }), options);
+
+    expect(output.fixes).toHaveLength(11);
+    expect(output.held_back).toEqual([]);
+  });
+
+  it('reviews again the items the last run held back', async () => {
+    const stored = [memory('m-1'), fact('fact-a'), fact('fact-b', { user_id: 'u-1' })];
+
+    const output = await gatherMaintenance(fakeReader(stored), {
+      ...options,
+      retryIds: ['fact-a', 'fact-b', 'fact-missing'],
+    });
+
+    expect(output.batches.flatMap(({ items }) => items)).toEqual([
+      expect.objectContaining({ id: 'fact-a', reasons: ['retry'] }),
+    ]);
+    expect(output.counts.retry).toBe(1);
+    expect(output.retried).toEqual(['fact-a', 'fact-b', 'fact-missing']);
+    expect(output.retry_next).toEqual([]);
+  });
+
+  it('hands on to the next run the held-back items that do not fit in this one', async () => {
+    const changed = Array.from({ length: 100 }, (_, index) =>
+      fact(`fact-${index}`, { permissions: restrictedTo(`audience-${index}`) })
+    );
+    const stored = [memory('m-1'), ...changed, fact('fact-retry')];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed }), {
+      ...options,
+      retryIds: ['fact-retry'],
+    });
+
+    expect(output.batches).toHaveLength(100);
+    expect(output.counts.retry).toBe(0);
+    expect(output.retried).toEqual([]);
+    expect(output.retry_next).toEqual(['fact-retry']);
+  });
+
+  it('lets the model remove a share of the reviewed items, and always a few', async () => {
+    const stored = [
+      memory('m-1'),
+      ...Array.from({ length: 20 }, (_, index) => fact(`fact-${index}`)),
+    ];
+    const reviewing = (count: number) =>
+      gatherMaintenance(fakeReader(stored, { changed: stored.slice(1, count + 1) }), options);
+
+    expect((await reviewing(20)).max_model_removals).toBe(6);
+    expect((await reviewing(2)).max_model_removals).toBe(3);
+  });
+
+  it('tombstones items whose session memories were all forgotten, and rewrites those that lost some', async () => {
+    const stored = [
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      sessionMemory('sm-2'),
+      fact('fact-lost', { references: derivedFromSessionMemories('sm-1') }),
+      fact('fact-partial', { references: derivedFromSessionMemories('sm-1', 'sm-2') }),
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, { forgotten: ['session-memory:sm-1'] }),
+      options
+    );
+
+    expect(output.fixes).toEqual([
+      { id: 'fact-lost', change: 'tombstoned', reason: 'Every memory it came from was deleted.' },
+    ]);
+    expect(output.batches[0].items).toEqual([
+      expect.objectContaining({
+        id: 'fact-partial',
+        reasons: ['lost_sources'],
+        lost_source_ids: ['session-memory:sm-1'],
+        remaining_memories: [
+          { id: 'session-memory:sm-2', title: 'Session memory sm-2', content: 'What sm-2 says.' },
+        ],
+      }),
+    ]);
+    expect(output.counts.lost_sources).toBe(1);
+    expect(output.resume_from).toBe('');
+  });
+
+  it('resumes after the last forget read when more were forgotten than one read takes', async () => {
+    const stored = [
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      fact('fact-lost', { references: derivedFromSessionMemories('sm-1') }),
+    ];
+    const forgottenResume = { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' };
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, { forgotten: ['session-memory:sm-1'], forgottenResume }),
+      options
+    );
+
+    expect(output.fixes).toEqual([
+      { id: 'fact-lost', change: 'tombstoned', reason: 'Every memory it came from was deleted.' },
+    ]);
+    expect(output.resume_from).toBe(forgottenResume.from);
+    expect(output.resume_after_id).toBe(forgottenResume.afterId);
+  });
+
+  it.each([
+    [
+      'the forgets stop first',
+      { from: '2026-11-02T00:00:00.001Z', afterId: 'sm-9' },
+      { from: '2026-11-02T00:00:00.001Z', afterId: 'sm-9' },
+    ],
+    ['the changes stop first', { from: '2026-11-02T00:00:00.005Z', afterId: 'sm-9' }, cursorAt(3)],
+    [
+      'both stop at the same time',
+      { from: cursorAt(3).from, afterId: 'a-0' },
+      { from: cursorAt(3).from, afterId: 'a-0' },
+    ],
+  ])(
+    'resumes at the earlier of the changes and the forgets when %s',
+    async (_, forgottenResume, expected) => {
+      const output = await gatherMaintenance(
+        fakeReader([], { resume: cursorAt(3), forgottenResume }),
+        options
+      );
+
+      expect(output.resume_from).toBe(expected.from);
+      expect(output.resume_after_id).toBe(expected.afterId);
+    }
+  );
+
+  it.each([
+    [
+      'before the forget behind an item that does not fit',
+      { from: cursorAt(50).from, afterId: 'sm-1' },
+      cursorAt(50),
+    ],
+    [
+      'past that forget when it was the first read',
+      { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' },
+      { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' },
+    ],
+  ])('resumes %s', async (_name, forgetCursor, expected) => {
+    const changed = Array.from({ length: 100 }, (_, index) =>
+      fact(`fact-${String(index).padStart(3, '0')}`, { permissions: restrictedTo(`r${index}`) })
+    );
+    const leftOut = entity('entity-left-out', {
+      permissions: restrictedTo('r-left-out'),
+      references: derivedFromSessionMemories('sm-1', 'sm-2'),
+    });
+    const stored = [
+      memory('m-1'),
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      sessionMemory('sm-2'),
+      leftOut,
+      ...changed,
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, {
+        changed,
+        forgotten: ['session-memory:sm-1'],
+        forgottenCursors: [forgetCursor],
+      }),
+      options
+    );
+
+    expect(output.batches).toHaveLength(100);
+    expect(output.counts.lost_sources).toBe(0);
+    expect(output.resume_from).toBe(expected.from);
+    expect(output.resume_after_id).toBe(expected.afterId);
   });
 
   it('lists for review items that lost memories but also came from traces', async () => {
@@ -467,6 +758,45 @@ describe('gatherMaintenance', () => {
     expect(output.resume_after_id).toBe('fact-b');
   });
 
+  it('shows two similar items together in one batch only, so a change is proposed once', async () => {
+    const facts = Array.from({ length: 21 }, (_, index) =>
+      fact(`fact-${String(index).padStart(3, '0')}`)
+    );
+
+    const output = await gatherMaintenance(
+      fakeReader([memory('m-1'), ...facts], {
+        changed: facts,
+        similar: { 'fact-000': ['fact-020'], 'fact-020': ['fact-000'] },
+      }),
+      options
+    );
+
+    const [first, second] = output.batches;
+    expect(first.items[0].neighbor_ids).toEqual(['fact-020']);
+    expect(first.neighbors.map(({ id }) => id)).toEqual(['fact-020']);
+    expect(second.items.map(({ id }) => id)).toEqual(['fact-020']);
+    expect(second.items[0].neighbor_ids).toBeUndefined();
+    expect(second.neighbors).toEqual([]);
+  });
+
+  it('tells apart pairs of items whose ids contain spaces', async () => {
+    const fillers = Array.from({ length: 19 }, (_, index) => fact(`filler-${index}`));
+    const [first, last] = [fact('a'), fact('c')];
+
+    const output = await gatherMaintenance(
+      fakeReader([memory('m-1'), first, ...fillers, last, fact('b c'), fact('a b')], {
+        changed: [first, ...fillers, last],
+        similar: { a: ['b c'], c: ['a b'] },
+      }),
+      options
+    );
+
+    expect(output.batches.map(({ neighbors }) => neighbors.map(({ id }) => id))).toEqual([
+      ['b c'],
+      ['a b'],
+    ]);
+  });
+
   it('marks person-edited items', async () => {
     const stored = [
       memory('m-1'),
@@ -478,6 +808,30 @@ describe('gatherMaintenance', () => {
     const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
 
     expect(output.batches[0].items[0].person_edited).toBe(true);
+  });
+
+  it('shows the access patterns of items apart from their content', async () => {
+    const patterns = [
+      {
+        question_type: 'preference',
+        esql_template: 'FROM prefs | WHERE user == ?',
+        esql_example: 'FROM prefs | WHERE user == "Bob"',
+        returns: 'Bob prefers tea',
+      },
+    ];
+    const stored = [
+      memory('m-1'),
+      fact('fact-a', {
+        content: renderContent('Bob prefers tea.', patterns),
+        attributes: accessPatternAttributes(patterns),
+      }),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
+
+    expect(output.batches[0].items[0]).toEqual(
+      expect.objectContaining({ content: 'Bob prefers tea.', access_patterns: patterns })
+    );
   });
 
   it('never shows an entity the facts about it that its audience cannot see', async () => {
@@ -579,5 +933,37 @@ describe('gatherMaintenance', () => {
     expect(output.counts.sweep).toBe(20);
     expect(output.sweep_after_id).toBe('s-019');
     expect(output.resume_from).toBe('');
+  });
+
+  it('emits structured review_items alongside needs_review for lost-source edge cases', async () => {
+    const gone = memory('m-gone', { governance: deleted });
+    const edited = fact('fact-edited', {
+      references: derivedFrom('m-gone'),
+      attributes: { 'memory.edited_by': 'u_editor' },
+    });
+    const aged = fact('fact-aged', {
+      references: derivedFrom('m-gone', 'm-aged-out'),
+    });
+
+    const output = await gatherMaintenance(
+      fakeReader([gone, edited, aged], { changed: [gone] }),
+      options
+    );
+
+    expect(output.review_items).toEqual([
+      {
+        kind: 'lost_sources',
+        ids: ['fact-edited'],
+        trigger: 'person_edited',
+        reason: 'A person edited it, and 1 of the memories it came from were deleted.',
+      },
+      {
+        kind: 'lost_sources',
+        ids: ['fact-aged'],
+        trigger: 'unreadable_sources',
+        reason:
+          '1 of the memories it came from were deleted, and 1 more aged out, so a rewrite from those left would drop what the aged-out ones stated.',
+      },
+    ]);
   });
 });

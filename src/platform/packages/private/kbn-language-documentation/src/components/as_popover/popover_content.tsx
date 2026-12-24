@@ -29,6 +29,7 @@ import { Markdown } from '@kbn/shared-ux-markdown';
 import { getFilteredGroups } from '../../utils/get_filtered_groups';
 import type { LanguageDocumentationSections } from '../../types';
 import { SEARCH_DEBOUNCE_TIME } from '../shared';
+import { documentationLinkLabel } from '../shared/labels';
 
 interface DocumentationProps {
   language: string;
@@ -68,7 +69,7 @@ function DocumentationContent({
   );
 
   const filteredGroups = useMemo(() => {
-    return getFilteredGroups(debouncedSearchText, searchInDescription, sections, 0, false);
+    return getFilteredGroups(debouncedSearchText, searchInDescription, sections?.groups ?? []);
   }, [sections, debouncedSearchText, searchInDescription]);
 
   return (
@@ -95,9 +96,7 @@ function DocumentationContent({
           {linkToDocumentation && (
             <EuiFlexItem grow={false}>
               <EuiLink external href={linkToDocumentation} target="_blank">
-                {i18n.translate('languageDocumentation.documentationLinkLabel', {
-                  defaultMessage: 'View full documentation',
-                })}
+                {documentationLinkLabel}
               </EuiLink>
             </EuiFlexItem>
           )}

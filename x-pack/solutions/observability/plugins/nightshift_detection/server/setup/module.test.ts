@@ -14,19 +14,34 @@ import { CoreSetup, CoreStart, PluginInitializer, Request } from '@kbn/core-di-s
 import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { DetectionSignal } from '../../common/detection_signal';
-import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
+import {
+  NIGHTSHIFT_DETECTION_TIERED_FEATURES,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
+} from '../../common/constants';
+import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../common/detection_case';
+import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../tools/detection_sample_logs/tool';
+import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../tools/detection_summarize_logs/tool';
+import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../tools/lookup_service_topology/tool';
 import { module } from '..';
+import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
+import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
+import { DependencyMap } from '../lib/dependency_map/tokens';
+import { AccountScope } from '../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
 import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
+import { MaxRunsPerMinute } from '../lib/rules/tokens';
 import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 import { WorkflowInstaller } from '../lib/workflows/workflow_installer';
 import { DetectionSignalStore } from '../lib/signals/signal_store';
 import { DetectionStateClient, detectionStateSavedObjectType } from '../lib/state';
@@ -35,7 +50,13 @@ import { StrategyCatalog } from '../lib/strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../test_utils/in_memory_saved_objects_repository';
 import { DETECTION_ENGINE_WORKLOAD_TYPE } from '../lib/service_account/workload';
 
-function createContainer() {
+function createContainer({ withAgentBuilder = true }: { withAgentBuilder?: boolean } = {}) {
+  const agentBuilderSetup = {
+    agents: { registerType: jest.fn() },
+    attachments: { registerType: jest.fn() },
+    tools: { register: jest.fn() },
+  };
+  const agentBuilderStart = { agents: { ensure: jest.fn().mockResolvedValue(undefined) } };
   const core = coreMock.createStart();
   core.featureFlags.getBooleanValue$.mockReturnValue(of(true));
   const coreSetup = coreMock.createSetup();
@@ -53,9 +74,12 @@ function createContainer() {
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
   container.bind(CoreStart('security')).toConstantValue(core.security);
   container.bind(CoreSetup('security')).toConstantValue(coreSetup.security);
-  container
-    .bind(PluginInitializer('env'))
-    .toConstantValue(coreMock.createPluginInitializerContext().env);
+  const initializerContext = coreMock.createPluginInitializerContext({
+    enabled: true,
+    rules: { maxRunsPerMinute: 123 },
+  });
+  container.bind(PluginInitializer('env')).toConstantValue(initializerContext.env);
+  container.bind(PluginInitializer('config')).toConstantValue(initializerContext.config);
   container.bind(Request).toConstantValue(httpServerMock.createKibanaRequest());
   const createSignalEvent = jest.fn().mockResolvedValue({ group_hash: 'hash' });
   const alerting = {
@@ -81,6 +105,17 @@ function createContainer() {
       listQueries: async () => [],
       listFeatures: async () => [],
     }),
+    getTopologySnapshotReader: () => ({
+      get: async () => ({
+        built_at: '2026-01-01T00:00:00.000Z',
+        source_ids: [],
+        nodes: [],
+        edges: [],
+        node_count: 0,
+        edge_count: 0,
+        truncated: false,
+      }),
+    }),
   });
   container.bind(PluginStart('workflowsExtensions')).toConstantValue({});
   container.bind(PluginSetup('workflowsExtensions')).toConstantValue({
@@ -88,9 +123,13 @@ function createContainer() {
   });
   container.bind(PluginSetup('nightshiftSources')).toConstantValue({ onSourceChange: jest.fn() });
   container.bind(PluginSetup('workflowsManagement')).toConstantValue({});
+  if (withAgentBuilder) {
+    container.bind(PluginSetup('agentBuilder')).toConstantValue(agentBuilderSetup);
+    container.bind(PluginStart('agentBuilder')).toConstantValue(agentBuilderStart);
+  }
   container.load(module);
 
-  return { container, core, coreSetup, alerting };
+  return { container, core, coreSetup, alerting, agentBuilderSetup, agentBuilderStart };
 }
 
 const SIGNAL = {
@@ -108,7 +147,10 @@ describe('module', () => {
   it('resolves every token the module binds and registers the pricing feature', () => {
     const { container, core, coreSetup } = createContainer();
 
+    // The rule budget comes from the plugin config, not from a constant in the binding.
+    expect(container.get(MaxRunsPerMinute)).toBe(123);
     container.get(AvailabilityService);
+    expect(container.get(DependencyMapCache)).toBe(container.get(DependencyMapCache));
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
     container.get(DetectionStateClient);
@@ -121,6 +163,9 @@ describe('module', () => {
     container.get(ScopedReconcileRunner);
     container.get(SpaceReconcileLock);
     container.get(EngineHealthService);
+    container.get(NightshiftSpaceGate);
+    container.get(DetectionCaseBuilder);
+    container.get(DetectionCaseBuilderRef);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
@@ -135,6 +180,88 @@ describe('module', () => {
     // Engine indices are written as kibana_system, never as the requesting user.
     expect(container.get(DetectionEngineSystemClient)).toBe(
       core.elasticsearch.client.asInternalUser
+    );
+  });
+
+  it('registers the triager type, its case attachment and its tools at setup and installs the agent at start', async () => {
+    const { container, agentBuilderSetup, agentBuilderStart } = createContainer();
+
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    // Before start the ref holds no builder, so a case asked for then is refused (503).
+    expect(() => container.get(DetectionCaseBuilderRef).get()).toThrow();
+    container.getAll(OnStart).forEach((onStart) => onStart(container));
+    // `OnStart` does not await the install, which first asks the space gate.
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(agentBuilderSetup.agents.registerType).toHaveBeenCalledWith(
+      expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID })
+    );
+    expect(agentBuilderSetup.attachments.registerType).toHaveBeenCalledWith(
+      expect.objectContaining({ id: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(3);
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DETECTION_SUMMARIZE_LOGS_TOOL_ID })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DETECTION_SAMPLE_LOGS_TOOL_ID })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID })
+    );
+    expect(container.get(DetectionCaseBuilderRef).get()).toBe(container.get(DetectionCaseBuilder));
+    expect(agentBuilderStart.agents.ensure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceId: 'default',
+        agent: expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID }),
+      })
+    );
+  });
+
+  it('runs setup and start without Agent Builder, registering and installing nothing', () => {
+    const { container, agentBuilderSetup, agentBuilderStart } = createContainer({
+      withAgentBuilder: false,
+    });
+
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    container.getAll(OnStart).forEach((onStart) => onStart(container));
+
+    expect(agentBuilderSetup.agents.registerType).not.toHaveBeenCalled();
+    expect(agentBuilderSetup.tools.register).not.toHaveBeenCalled();
+    expect(agentBuilderStart.agents.ensure).not.toHaveBeenCalled();
+    expect(() => container.get(DetectionCaseBuilderRef).get()).toThrow();
+  });
+
+  it('gates the triager tools on the engine requirements, resolved from the module container', async () => {
+    const { container, agentBuilderSetup } = createContainer();
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    const getUnavailableReason = jest
+      .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
+      .mockResolvedValue('license');
+    const [{ availability }] = agentBuilderSetup.tools.register.mock.calls[0];
+
+    expect(await availability?.handler({ spaceId: 'default' } as never)).toEqual({
+      status: 'unavailable',
+      reason: expect.stringContaining('license'),
+    });
+    expect(getUnavailableReason).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves the dependency map in a forked scope, over the cache the module shares', async () => {
+    const { container, core } = createContainer();
+    core.dataStreams.initializeClient.mockResolvedValue({ create: jest.fn() } as never);
+
+    const edges = await container.get(AccountScope).run({
+      accountRequest: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      runId: 'map-run',
+      // No source is listed, so the map is unavailable, which reaches the cache and the lister.
+      fn: (scope) => scope.get(DependencyMap).edgesOf({ service: 'web', sourceId: 'src-1' }),
+    });
+
+    expect(edges).toEqual({ edges: [], coverage: 'unavailable' });
+    expect(container.get(DependencyMapCache).get('default', 'src-1')).toEqual(
+      expect.objectContaining({ unlisted: true })
     );
   });
 
@@ -158,23 +285,33 @@ describe('module', () => {
     await container.unbind(SpaceRunLock);
     container.bind(SpaceRunLock).toConstantValue(lock as unknown as SpaceRunLock);
 
+    const onRunnerStart = jest.fn();
     const runTick = () =>
       container.get(ScopedTickRunner).run({
         accountRequest: httpServerMock.createKibanaRequest(),
         spaceId: 'default',
+        runId: 'tick-run',
         skipBacklog: false,
         abortSignal: new AbortController().signal,
+        onRunnerStart,
       });
 
-    return { runTick, create };
+    return { runTick, create, onRunnerStart };
   };
 
   it('runs a tick through a forked scope', async () => {
-    const { runTick, create } = await createTickContainer({
+    const { runTick, create, onRunnerStart } = await createTickContainer({
       run: async ({ callback }) => ({ ran: true, result: await callback() }),
     });
 
     const result = await runTick();
+
+    // The route stores no summary of a failure after this call, since the runner stores its own. It
+    // has to come before the runner's first write, or a runner failure would also count as refused.
+    expect(onRunnerStart).toHaveBeenCalledTimes(1);
+    expect(onRunnerStart.mock.invocationCallOrder[0]).toBeLessThan(
+      create.mock.invocationCallOrder[0]
+    );
 
     // Known failures is due on a first tick and finds nothing: no managed rule, no knowledge.
     expect(result).toMatchObject({
@@ -226,6 +363,7 @@ describe('module', () => {
           {
             id: 'orphan',
             enabled: true,
+            schedule: { every: '5m' },
             created_at: '2026-11-13T10:00:00.000Z',
             metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
           },

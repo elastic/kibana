@@ -111,6 +111,43 @@ describe('validateAttackDiscoveries', () => {
     });
   });
 
+  it('passes the index the alert documents are written to, so the stored attack URL can resolve them', async () => {
+    (transformToAlertDocuments as jest.Mock).mockReturnValue([]);
+
+    const { dataClient } = createAdhocAttackDiscoveryDataClient();
+    await validateAttackDiscoveries({
+      adhocAttackDiscoveryDataClient: dataClient,
+      authenticatedUser,
+      esClient,
+      logger,
+      validateRequestBody,
+      spaceId: 'default',
+    });
+
+    expect(transformToAlertDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({ index: '.adhoc.alerts-test', spaceId: 'default' })
+    );
+  });
+
+  it('passes `publicBaseUrl` to the alert documents transform', async () => {
+    (transformToAlertDocuments as jest.Mock).mockReturnValue([]);
+
+    const { dataClient } = createAdhocAttackDiscoveryDataClient();
+    await validateAttackDiscoveries({
+      adhocAttackDiscoveryDataClient: dataClient,
+      authenticatedUser,
+      esClient,
+      logger,
+      publicBaseUrl: 'https://example.com/kibana',
+      validateRequestBody,
+      spaceId: 'default',
+    });
+
+    expect(transformToAlertDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({ publicBaseUrl: 'https://example.com/kibana' })
+    );
+  });
+
   it('uses a generated uuid when the alert document is missing a uuid', async () => {
     (transformToAlertDocuments as jest.Mock).mockReturnValue([{}]);
 

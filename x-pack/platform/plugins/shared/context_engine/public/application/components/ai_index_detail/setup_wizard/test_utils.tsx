@@ -66,7 +66,6 @@ export const createTestLayoutControls = (
   isLastStep: false,
   isBusy: false,
   onBack: jest.fn(),
-  onSkip: jest.fn(),
   onExit: jest.fn(),
   onContinue: jest.fn(),
   ...overrides,

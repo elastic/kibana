@@ -38,13 +38,12 @@ import type { Start as InspectorPublicPluginStart } from '@kbn/inspector-plugin/
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { UiCounterMetricType } from '@kbn/analytics';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { UrlForwardingStart } from '@kbn/url-forwarding-plugin/public';
 import type { NavigationPublicPluginStart } from '@kbn/navigation-plugin/public';
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
-import type { SavedSearchPublicPluginStart } from '@kbn/saved-search-plugin/public';
 import type { SpacesApi } from '@kbn/spaces-plugin/public';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
@@ -54,9 +53,7 @@ import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { SettingsStart } from '@kbn/core-ui-settings-browser';
-import type { ContentClient } from '@kbn/content-management-plugin/public';
 import type { ObservabilityAIAssistantPublicStart } from '@kbn/observability-ai-assistant-plugin/public';
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import { noop } from 'lodash';
 import type { NoDataPagePluginStart } from '@kbn/no-data-page-plugin/public';
 import type { AiopsPluginStart } from '@kbn/aiops-plugin/public';
@@ -85,6 +82,7 @@ import { InitialTabStateService } from './plugin_imports/initial_tab_state_servi
 import {
   createDiscoverSessionClient,
   createDiscoverSessionService,
+  type DiscoverSessionClient,
   type DiscoverSessionService,
 } from './session';
 
@@ -116,11 +114,11 @@ export interface DiscoverServices {
   i18n: I18nStart;
   capabilities: Capabilities;
   chrome: ChromeStart;
-  contentManagement: ContentManagementPublicStart;
   core: CoreStart;
   data: DataPublicPluginStart;
   discoverShared: DiscoverSharedPublicStart;
   discoverFeatureFlags: DiscoverFeatureFlags;
+  discoverSessionClient: DiscoverSessionClient;
   discoverSessionService: DiscoverSessionService;
   docLinks: DocLinksStart;
   embeddable: EmbeddableStart;
@@ -159,12 +157,10 @@ export interface DiscoverServices {
   charts: ChartsPluginStart;
   savedObjectsManagement: SavedObjectsManagementPluginStart;
   savedObjectsTagging?: SavedObjectsTaggingApi;
-  savedSearch: SavedSearchPublicPluginStart;
   searchSessionsManagement?: SearchSessionsManagementPluginStart;
   unifiedSearch: UnifiedSearchPublicPluginStart;
   lens: LensPublicStart;
   uiActions: UiActionsStart;
-  contentClient: ContentClient;
   noDataPage?: NoDataPagePluginStart;
   observabilityAIAssistant?: ObservabilityAIAssistantPublicStart;
   profilesManager: ProfilesManager;
@@ -224,8 +220,9 @@ export const buildServices = ({
 }): DiscoverServices => {
   const { usageCollection } = plugins;
   const storage = new Storage(localStorage);
+  const discoverSessionClient = createDiscoverSessionClient(core.http);
   const discoverSessionService = createDiscoverSessionService({
-    apiClient: createDiscoverSessionClient(core.http),
+    apiClient: discoverSessionClient,
   });
 
   return {
@@ -236,12 +233,12 @@ export const buildServices = ({
     addBasePath: core.http.basePath.prepend,
     analytics: core.analytics,
     capabilities: core.application.capabilities,
-    contentManagement: plugins.contentManagement,
     chrome: core.chrome,
     core,
     data: plugins.data,
     dataVisualizer: plugins.dataVisualizer,
     discoverShared: plugins.discoverShared,
+    discoverSessionClient,
     discoverSessionService,
     discoverFeatureFlags: {
       getCascadeLayoutEnabled: () =>
@@ -288,12 +285,10 @@ export const buildServices = ({
     charts: plugins.charts,
     savedObjectsTagging: plugins.savedObjectsTaggingOss?.getTaggingApi(),
     savedObjectsManagement: plugins.savedObjectsManagement,
-    savedSearch: plugins.savedSearch,
     searchSessionsManagement: plugins.searchSessionsManagement,
     unifiedSearch: plugins.unifiedSearch,
     lens: plugins.lens,
     uiActions: plugins.uiActions,
-    contentClient: plugins.contentManagement.client,
     noDataPage: plugins.noDataPage,
     observabilityAIAssistant: plugins.observabilityAIAssistant,
     profilesManager,

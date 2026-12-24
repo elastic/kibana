@@ -84,6 +84,7 @@
       "automaticImport",
       "serverless",
       "agentBuilder",
+      "workflowsManagement",
       "llmTasks",
       "mitreAttack",
       "cps",
@@ -95,7 +96,6 @@
     "requiredBundles": [
       "esUiShared",
       "fleet",
-      "kibanaUtils",
       "kibanaReact",
       "usageCollection",
       "lists",

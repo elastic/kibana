@@ -10,12 +10,12 @@
 import { ExistenceFetchStatus } from '@kbn/unified-field-list';
 import { EsqlSource, registerEsqlSourceInDataViewsCache } from '@kbn/data-source';
 import { createMockDataViewsService } from '@kbn/data-source/src/__mocks__/data_views_service.mock';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { getDiscoverInternalStateMock } from '../../../../__mocks__/discover_state.mock';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
+import { createTabItem } from '../../../../utils/create_tab_item';
 import { TABS_LOCAL_STORAGE_KEY } from '../tabs_storage_manager';
 import {
-  createTabItem,
   DEFAULT_EXPANDED_DOC_OWNER,
   DEFAULT_HISTOGRAM_KEY_PREFIX,
   internalStateActions,

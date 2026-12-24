@@ -7,26 +7,37 @@
 
 import path from 'node:path';
 import { schema } from '@kbn/config-schema';
-import type { IRouter, KibanaRequest } from '@kbn/core/server';
+import type { IRouter, KibanaRequest, RouteSecurity } from '@kbn/core/server';
 import {
-  AI_INDEX_API_VERSION,
-  MAX_AI_INDEX_ID_LENGTH,
   MAX_KI_CONTENT_LENGTH,
-  MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTES,
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
+  type SessionMemoryExistsResponse,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_API_VERSION,
+  AI_INDEX_INTERNAL_API_VERSION,
+  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+  MAX_AI_INDEX_ID_LENGTH,
+  MAX_MEMORY_AI_INDEX_IDS,
+  MAX_MEMORY_USER_ID_LENGTH,
+  MAX_SESSION_EVENT_TIMESTAMP_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
-import { validateAiIndexId, validateNonBlank } from '../../common/validation';
+import { apiPrivileges } from '../../common/features';
+import { validateAiIndexId, validateNonBlank, validateStoredDate } from '../../common/validation';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
-import { MEMORY_WRITE_SECURITY, toMemoryWriteErrorResponse } from './memory_write';
-import { errorResponseSchema } from './schemas/ai_indices_schema';
+import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
+import { aiIndexIdParamsSchema, errorResponseSchema } from './schemas/ai_indices_schema';
+
+const EXISTS_SECURITY: RouteSecurity = {
+  authz: { requiredPrivileges: [apiPrivileges.readContextEngine] },
+};
 
 const rememberBodySchema = schema.object({
   id: schema.maybe(
@@ -36,7 +47,7 @@ const rememberBodySchema = schema.object({
       validate: validateNonBlank,
       meta: {
         description:
-          'The id of an existing memory to revise. The revision replaces the memory in full and returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.',
+          'The id of an existing memory to revise. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises. It returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.',
       },
     })
   ),
@@ -81,6 +92,16 @@ const rememberBodySchema = schema.object({
       description: 'The memory text. Elasticsearch indexes this field for semantic search.',
     },
   }),
+  occurred_at: schema.maybe(
+    schema.string({
+      maxLength: MAX_SESSION_EVENT_TIMESTAMP_LENGTH,
+      validate: validateStoredDate,
+      meta: {
+        description:
+          'When the memory happened, as an ISO 8601 date and time with an offset or `Z`, such as `2026-11-16T09:58:00.000Z`. A date and time without one is read in the time zone of the Kibana server. Set it when you import a memory from the past, so dreaming works out relative dates in it, such as "yesterday", from this date and not from the save time. If you omit it, the memory counts as having happened when it was saved, and a revision keeps the date of the memory it revises. A revision can set or replace the date but cannot clear it.',
+      },
+    })
+  ),
   attributes: schema.maybe(
     schema.recordOf(
       schema.string({
@@ -135,6 +156,16 @@ const forgetBodySchema = schema.object({
   ),
 });
 
+const existsResponseSchema = () =>
+  schema.object({
+    exists: schema.boolean({
+      meta: {
+        description:
+          'True when the caller saved a session memory for this AI index, including one forgotten later.',
+      },
+    }),
+  });
+
 const forgetResponseSchema = () =>
   schema.object(
     {
@@ -172,7 +203,7 @@ const forgetResponseSchema = () =>
     { meta: { description: 'The outcome for every requested memory.' } }
   );
 
-/** Registers the public `_remember` and `_forget` session memory routes. */
+/** Registers the public `_remember` and `_forget` routes and the internal `_exists` route. */
 export const registerSessionMemoryRoutes = ({
   router,
   getSessionMemoryClient,
@@ -187,7 +218,7 @@ export const registerSessionMemoryRoutes = ({
       access: 'public',
       summary: 'Remember a session memory',
       description: [
-        'Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full.',
+        'Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises.',
         'Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.',
         'Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.',
         'Each AI index in `ai_index_ids` must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index. Otherwise, the route rejects the request and writes nothing.',
@@ -241,6 +272,7 @@ export const registerSessionMemoryRoutes = ({
           ai_index_ids: aiIndexIds,
           content,
           attributes,
+          occurred_at: occurredAt,
         } = request.body;
         try {
           const client = await getSessionMemoryClient(request);
@@ -251,10 +283,11 @@ export const registerSessionMemoryRoutes = ({
             aiIndexIds,
             content,
             attributes,
+            occurredAt,
           });
           return response.accepted({ body });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );
@@ -310,7 +343,55 @@ export const registerSessionMemoryRoutes = ({
           const results = await client.forget({ userId, ids });
           return response.ok({ body: { results } });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
+        }
+      }
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+      security: EXISTS_SECURITY,
+      access: 'internal',
+      summary: 'Check whether the caller saved a session memory for an AI index',
+      description: [
+        'Returns `exists: true` when the caller (its user profile, or the service account itself) saved a session memory for this AI index in this space. A memory forgotten later still counts, because it shows that an agent wrote for this AI index.',
+        "Reads only the caller's own memories, so it requires only the `contextEngine:read` privilege. It matches the AI index id against the memories that retention still keeps and does not check that the AI index exists. An id with no memories returns `exists: false`. A deleted AI index can still return `exists: true` until retention removes its memories.",
+        'A memory shows up after the background write completes and Elasticsearch refreshes, usually within a second. It stops counting once data stream retention removes all of its revisions.',
+        'Returns 403 when the caller has no user profile and is not a service account. Returns 404 when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).',
+      ].join('\n\n'),
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: { params: aiIndexIdParamsSchema },
+          response: {
+            200: {
+              body: existsResponseSchema,
+              description: 'Whether the caller saved a session memory for the AI index.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description: 'The caller has no user profile and is not a service account.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: 'Context Engine or memory is turned off.',
+            },
+          },
+        },
+      },
+      async (_ctx, request, response) => {
+        const { aiIndexId } = request.params;
+        try {
+          const client = await getSessionMemoryClient(request);
+          const body: SessionMemoryExistsResponse = {
+            exists: await client.hasMemories({ aiIndexId }),
+          };
+          return response.ok({ body });
+        } catch (error) {
+          return toMemoryErrorResponse(error, response);
         }
       }
     );

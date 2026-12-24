@@ -20,6 +20,7 @@ import {
   getOptionShorthand,
   getOptionInputText,
   formatDateRange,
+  formatInputDateRange,
   msToAutoRefreshInterval,
   autoRefreshIntervalToMs,
   formatAutoRefreshCountdown,
@@ -142,7 +143,7 @@ describe('getOptionDisplayLabel', () => {
     expect(
       getOptionDisplayLabel(
         { start, end, label: 'May 25, 00:00:00.000 → May 27, 23:59:59.999' },
-        { timePrecision: 'none' }
+        { timePrecision: 'm' }
       )
     ).toBe(
       `${moment.utc(start).local().format('MMM D, HH:mm')} → ${moment
@@ -324,6 +325,47 @@ describe('getOptionInputText', () => {
   });
 });
 
+describe('custom dateFormat', () => {
+  const option = {
+    start: new Date(2020, 9, 19).toISOString(),
+    end: new Date(2020, 9, 19, 23, 59, 59, 999).toISOString(),
+  };
+  const dateFormat = 'DD.MM.YYYY';
+
+  it('labels an option with the format, adding the time it lacks', () => {
+    expect(getOptionDisplayLabel(option, { dateFormat })).toBe(
+      '19.10.2020 00:00 → 19.10.2020 23:59'
+    );
+  });
+
+  it('labels a preset saved with input text in the format from its bounds', () => {
+    const preset = { ...option, label: '19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999' };
+
+    expect(getOptionDisplayLabel(preset, { dateFormat })).toBe(
+      '19.10.2020 00:00 → 19.10.2020 23:59'
+    );
+  });
+
+  it('writes input text that parses back to the exact bounds', () => {
+    const text = getOptionInputText(option, { dateFormat });
+    const range = textToTimeRange(text, { dateFormat });
+
+    expect(text).toBe('19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999');
+    expect(range.start).toBe(option.start);
+    expect(range.end).toBe(option.end);
+  });
+
+  it('formats an input date range with full precision', () => {
+    expect(
+      formatInputDateRange(
+        new Date(2020, 9, 19),
+        new Date(2020, 9, 19, 23, 59, 59, 999),
+        dateFormat
+      )
+    ).toBe('19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999');
+  });
+});
+
 describe('getStartDate', () => {
   it('sets time to 00:00:00.000', () => {
     const d = new Date(2026, 2, 15, 14, 30, 45, 500);
@@ -405,7 +447,7 @@ describe('formatDateRange', () => {
     expect(formatDateRange(start, end, 'ms')).toBe(
       'Feb 10, 2026, 10:15:30.500 to Feb 11, 2026, 23:30:00.000'
     );
-    expect(formatDateRange(start, end, 'none')).toBe('Feb 10, 2026, 10:15 to Feb 11, 2026, 23:30');
+    expect(formatDateRange(start, end, 'm')).toBe('Feb 10, 2026, 10:15 to Feb 11, 2026, 23:30');
   });
 
   it('handles same-day ranges', () => {

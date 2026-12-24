@@ -14,16 +14,19 @@ import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { workflowIdSchema } from '@kbn/workflows-management-plugin/common/lib/workflow_id_schema';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import {
   executeWorkflow,
   hasWorkflowExecutePrivilege,
+  hasWorkflowReadManagedPrivilege,
   hasWorkflowReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
 import { stringify } from 'yaml';
 import { confirmToolCall, hashDefinition } from './utils/confirm_tool_call';
 import { formatCodeBlock } from './utils/code_block';
+import { getSpecProvider } from './utils/get_spec_provider';
 import { findUnsafeSteps, getWorkflowSteps, type UnsafeStep } from './utils/step_risk';
 
 /** `execute_api` selectors for the same operations, so one auto-approval covers both tools. */
@@ -110,6 +113,7 @@ const confirmRun = ({
   toolContext,
   workflowApi,
   getSecurity,
+  getActions,
   yaml,
   workflowId,
   name,
@@ -118,6 +122,7 @@ const confirmRun = ({
   toolContext: ToolHandlerContext;
   workflowApi: WorkflowsServerPluginSetup['management'];
   getSecurity: () => SecurityPluginStart | undefined;
+  getActions: () => ActionsPluginStart | undefined;
   yaml?: string;
   workflowId?: string;
   name?: string;
@@ -125,7 +130,9 @@ const confirmRun = ({
 }) => {
   const { request, spaceId, interactivity } = toolContext;
   // Loaded once: the prompt key and the prompt must describe the same definition.
-  let definition: Promise<{ persisted?: { name?: string }; workflowYaml?: string }> | undefined;
+  let definition:
+    | Promise<{ persisted?: { name?: string; managed?: boolean }; workflowYaml?: string }>
+    | undefined;
   const loadDefinition = () => {
     definition ??= (async () => {
       const persisted =
@@ -155,15 +162,22 @@ const confirmRun = ({
       }
       const parsed = getWorkflowSteps(workflowYaml);
       // Steps that cannot be read are not known to be safe, so ask.
-      const unsafeSteps = 'error' in parsed ? [] : findUnsafeSteps(parsed.steps, interactivity);
+      const unsafeSteps =
+        'error' in parsed
+          ? []
+          : findUnsafeSteps(parsed.steps, interactivity, getSpecProvider(getActions));
       if ('steps' in parsed && unsafeSteps.length === 0) {
         return undefined;
       }
 
       // Execute and read are separate privileges, so an execute-only caller sees no step details.
+      // A managed workflow also needs the managed read privilege, as in the Workflows API.
+      const security = getSecurity();
       const canReadDefinition =
         persisted === undefined ||
-        (await hasWorkflowReadPrivilege({ security: getSecurity(), request, spaceId }));
+        ((await hasWorkflowReadPrivilege({ security, request, spaceId })) &&
+          (persisted.managed !== true ||
+            (await hasWorkflowReadManagedPrivilege({ security, request, spaceId }))));
       const workflowName = name ?? (canReadDefinition ? persisted?.name : undefined) ?? workflowId;
       return {
         title: workflowName
@@ -201,10 +215,12 @@ const confirmRun = ({
 export const executeWorkflowTool = ({
   workflowsManagement,
   getSecurity,
+  getActions,
   logger,
 }: {
   workflowsManagement: WorkflowsServerPluginSetup;
   getSecurity: () => SecurityPluginStart | undefined;
+  getActions: () => ActionsPluginStart | undefined;
   logger: Logger;
 }): BuiltinToolDefinition<typeof executeWorkflowSchema> => {
   const { management: workflowApi } = workflowsManagement;
@@ -349,6 +365,7 @@ If set to false, or if the workflow does not complete within the timeout, the to
         toolContext,
         workflowApi,
         getSecurity,
+        getActions,
         yaml: resolvedYaml,
         workflowId: resolvedWorkflowId,
         name: resolvedName,

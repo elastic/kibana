@@ -56,13 +56,13 @@ tags: "${{ inputs.tags }}"  # ✅ Works
 items: "${{ inputs.items | slice: 0, 2 }}"  # ✅ Works with filters
 ```
 
-#### Page inputs
+#### Form inputs
 
-A `page` trigger declares its own `inputs`. Steps read the values a page visitor submitted as `page.inputs.<name>`, not as `inputs.<name>`. `inputs.*` holds only the values of manual runs, API calls, and child runs, so a template shows where its data comes from. A workflow can declare inputs on both its `manual` and `page` triggers.
+A `form` trigger declares its own `inputs`. Steps read the values a form visitor submitted as `form.inputs.<name>`, not as `inputs.<name>`. `inputs.*` holds only the values of manual runs, API calls, and child runs, so a template shows where its data comes from. A workflow can declare inputs on both its `manual` and `form` triggers.
 
 ```yaml
 triggers:
-  - type: page
+  - type: form
     title: Report an incident
     inputs:
       properties:
@@ -72,12 +72,12 @@ steps:
   - name: log
     type: console
     with:
-      message: "{{ page.inputs.summary }}"
+      message: "{{ form.inputs.summary }}"
 ```
 
 #### Expressions in provided input values
 
-A caller can pass a `${{ }}` string as an input value when it starts a run. The engine evaluates that value only when the execution's `triggeredBy` is `manual`. Every other `triggeredBy` keeps the value as a literal string, for example child runs (`workflow-step`), scheduled runs, alerts, event triggers, Agent Builder hooks (`agent-builder-hook`), and workflow pages (`page`). A `page` visitor is anonymous, and an expression can read `consts` and the rest of the render context.
+A caller can pass a `${{ }}` string as an input value when it starts a run. The engine evaluates that value only when the execution's `triggeredBy` is `manual`. Every other `triggeredBy` keeps the value as a literal string, for example child runs (`workflow-step`), scheduled runs, alerts, event triggers, Agent Builder hooks (`agent-builder-hook`), and workflow forms (`form`). A `form` visitor is anonymous, and an expression can read `consts` and the rest of the render context.
 
 The engine records `triggeredBy: manual` when a caller does not set it. This includes runs from the Run API and the UI, and plugin callers that call `runWorkflow` or `executeWorkflow` without `triggeredBy`. A plugin that passes values it does not control, such as LLM output, must set its own `triggeredBy` to keep them literal.
 
@@ -172,3 +172,26 @@ Filters are applied during rendering and can be chained:
 name: "{{ user.name | upcase }}"
 data: "{{ jsonString | json_parse | json }}"
 ```
+
+#### `flatten_keys`
+
+Flattens a nested object into one whose keys are the dotted paths to its leaves. Use it when a
+name that contains dots was split into nested objects, such as the ES|QL columns of an alert
+(`Esql.session.user_agents`), so each name reads as one entry again. Arrays, `null`, empty objects
+and values that are not plain objects (such as a `Date`) are leaves, and a value that is not a plain
+object is returned unchanged. A cyclic reference is kept as a leaf instead of being followed.
+
+```yaml
+# alert.Esql is { session: { user_agents: ['curl/8'], source_ips: ['10.0.0.1'] } }
+columns: "${{ alert.Esql | flatten_keys }}"
+# => { 'session.user_agents': ['curl/8'], 'session.source_ips': ['10.0.0.1'] }
+```
+
+The filter cannot always undo the split. A key that already contains a dot and a nested path that
+spell the same name both become one key, and only the last one is kept: `{ 'a.b': 1, a: { b: 2 } }`
+becomes `{ 'a.b': 2 }`. The split itself also loses information: `Esql.a.b` and an `Esql.a` that
+holds `{ b }` look the same once nested, so the filter returns `a.b` for both.
+
+Every key repeats the whole path to its leaf, so the result can be much larger than the input. The
+keys count toward the template memory limit, and an object too large to flatten fails the step
+with the template limit error.

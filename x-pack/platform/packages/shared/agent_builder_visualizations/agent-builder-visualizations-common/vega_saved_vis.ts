@@ -5,13 +5,7 @@
  * 2.0.
  */
 
-import { VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
-
-/**
- * The `savedVis.type` of a Vega visualization that Kibana's legacy-vis embeddable renders. A Vega
- * dashboard panel's `type` is `VEGA_EMBEDDABLE_TYPE` from `@kbn/vega-constants`.
- */
-export const VEGA_VIS_TYPE = 'vega';
+import { VEGA_VIS_NAME } from '@kbn/vega-constants';
 
 /** Vega config carried by the standalone visualization attachment (`visualization`). */
 export interface VegaConfig {
@@ -29,24 +23,26 @@ export interface VegaConfig {
 interface VegaSavedVis {
   title: string;
   description: string;
-  type: typeof VEGA_VIS_TYPE;
+  type: typeof VEGA_VIS_NAME;
   params: { spec: string };
   uiState: Record<string, unknown>;
   data: { aggs: unknown[]; searchSource: Record<string, unknown> };
 }
 
-/** Build the by-value `savedVis` the inline chat renderer embeds for a Vega/Vega-Lite spec. */
-export const buildVegaSavedVis = ({
-  spec,
-  title = '',
-  description = '',
-}: VegaConfig): VegaSavedVis => ({
+/**
+ * Build the by-value `savedVis` the inline chat renderer embeds for a Vega/Vega-Lite spec, with
+ * the panel's own query and filters in its search source.
+ */
+export const buildVegaSavedVis = (
+  { spec, title = '', description = '' }: VegaConfig,
+  searchSource: Record<string, unknown> = {}
+): VegaSavedVis => ({
   title,
   description,
-  type: VEGA_VIS_TYPE,
+  type: VEGA_VIS_NAME,
   params: { spec },
   uiState: {},
-  data: { aggs: [], searchSource: {} },
+  data: { aggs: [], searchSource },
 });
 
 /**
@@ -71,29 +67,4 @@ export const normalizeVegaConfig = (input: unknown): VegaConfig | undefined => {
     config.description = record.description;
   }
   return config;
-};
-
-/**
- * Read the serialized Vega spec out of a legacy-vis (`visualization`) panel's
- * by-value `config`, i.e. `config.savedVis.params.spec`. Returns `undefined` when
- * the config is not a Vega legacy-vis panel, or its spec does not fit a native `vega` panel.
- */
-export const extractVegaSpecFromSavedVis = (
-  config: unknown
-): { spec: string; title: string; description: string } | undefined => {
-  const savedVis = (config as { savedVis?: unknown } | null | undefined)?.savedVis as
-    | { type?: unknown; title?: unknown; description?: unknown; params?: { spec?: unknown } }
-    | undefined;
-  if (!savedVis || savedVis.type !== VEGA_VIS_TYPE) {
-    return undefined;
-  }
-  const spec = savedVis.params?.spec;
-  if (typeof spec !== 'string' || spec.length === 0 || spec.length > VEGA_MAX_SPEC_LENGTH) {
-    return undefined;
-  }
-  return {
-    spec,
-    title: typeof savedVis.title === 'string' ? savedVis.title : '',
-    description: typeof savedVis.description === 'string' ? savedVis.description : '',
-  };
 };
