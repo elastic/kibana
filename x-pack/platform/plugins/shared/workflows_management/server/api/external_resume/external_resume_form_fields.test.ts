@@ -216,6 +216,22 @@ describe('external resume form with if/then/else rules', () => {
     });
   });
 
+  it('stops filling boxes after a fixed number of passes', () => {
+    // Each box applies only once the box before it is `false`: one more box per pass.
+    const chain = {
+      properties: { kind: { type: 'string' } },
+      allOf: Array.from({ length: 40 }, (_, i) => ({
+        if:
+          i === 0
+            ? kindIs('bug')
+            : { properties: { [`b${i - 1}`]: { const: false } }, required: [`b${i - 1}`] },
+        then: { properties: { [`b${i}`]: { type: 'boolean' } } },
+      })),
+    } as unknown as JsonModelSchemaType;
+    const input = parseExternalResumeFormBody({ kind: 'bug' }, chain);
+    expect(Object.keys(input).length).toBeLessThan(41);
+  });
+
   it('drops a filled box whose branch a later `false` box switches off', () => {
     const switchedOff = {
       properties: { kind: { type: 'string' } },

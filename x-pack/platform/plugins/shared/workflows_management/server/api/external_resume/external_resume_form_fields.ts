@@ -282,6 +282,9 @@ export function parseExternalResumeFormFields(
   return { input, errors };
 }
 
+// Caps the passes for rules that never settle: the form is public, so the work stays bounded.
+const MAX_BOX_PASSES = 32;
+
 // A `false` box can switch branches on or off, so repeat until a set of boxes comes back:
 // a stable set, or a cycle that the final validation rejects.
 const getActiveBoxes = (
@@ -291,7 +294,7 @@ const getActiveBoxes = (
 ): string[] => {
   let filled: string[] = [];
   const seen = new Set<string>();
-  while (!seen.has(JSON.stringify(filled))) {
+  while (!seen.has(JSON.stringify(filled)) && seen.size < MAX_BOX_PASSES) {
     seen.add(JSON.stringify(filled));
     const values = { ...input, ...Object.fromEntries(filled.map((name) => [name, false])) };
     const active = resolveConditionalSchema(schema, values).properties ?? {};
