@@ -14,6 +14,11 @@ export const MAX_TRANSCRIPT_BYTES = 1024 * 1024;
 const STEP_VALUE_LIMITS = [4096, 512] as const;
 const MESSAGE_LIMIT = 8192;
 
+/** The most a `TranscriptTurn` accepts per field. A turn over any of them fails validation. */
+const FIELD_LIMITS = { message: 65536, reply: 262144, steps: 500, traceIds: 50 } as const;
+/** Room for the note `shorten` adds, so a shortened value stays within its field limit. */
+const TRUNCATION_NOTE_LENGTH = 64;
+
 const measure = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
 const shorten = (value: string, limit: number): string =>
@@ -47,6 +52,37 @@ const mapTurns = (
   })),
 });
 
+const fitField = (value: string, limit: number): string =>
+  value.length <= limit ? value : shorten(value, limit - TRUNCATION_NOTE_LENGTH);
+
+const fitTurnFields = (turn: TranscriptTurn): TranscriptTurn => {
+  const { message, reply, steps, trace_ids: traceIds } = turn;
+  if (
+    message.length <= FIELD_LIMITS.message &&
+    (reply?.length ?? 0) <= FIELD_LIMITS.reply &&
+    (steps?.length ?? 0) <= FIELD_LIMITS.steps &&
+    traceIds.length <= FIELD_LIMITS.traceIds
+  ) {
+    return turn;
+  }
+  return {
+    ...turn,
+    message: fitField(message, FIELD_LIMITS.message),
+    ...(reply !== undefined ? { reply: fitField(reply, FIELD_LIMITS.reply) } : {}),
+    ...(steps ? { steps: steps.slice(0, FIELD_LIMITS.steps) } : {}),
+    trace_ids: traceIds.slice(0, FIELD_LIMITS.traceIds),
+    truncated: true,
+  };
+};
+
+const fitFields = (transcript: Transcript): Transcript => {
+  const fitted = mapTurns(transcript, fitTurnFields);
+  const changed = fitted.conversations.some(({ turns }, conversationIndex) =>
+    turns.some((turn, index) => turn !== transcript.conversations[conversationIndex].turns[index])
+  );
+  return changed ? { ...fitted, truncated: true } : transcript;
+};
+
 const markIfChanged = (before: TranscriptTurn, after: TranscriptTurn): TranscriptTurn =>
   measure(after) < measure(before) ? { ...after, truncated: true } : before;
 
@@ -55,22 +91,23 @@ export type LimitTranscriptResult =
   | { status: 'too_large'; sizeBytes: number };
 
 /**
- * Fits a transcript within the size limit. Large step values (tool results) are shortened
+ * Fits a transcript within the field limits of its schema and then the size limit. Large step values (tool results) are shortened
  * first, then steps are dropped, then messages and replies are shortened. Every turn that
  * lost content is marked `truncated`. Returns `too_large` when the transcript still doesn't
  * fit, such as one with a very large number of turns.
  */
 export const limitTranscriptSize = (
-  transcript: Transcript,
+  original: Transcript,
   maxBytes: number = MAX_TRANSCRIPT_BYTES
 ): LimitTranscriptResult => {
-  const originalSize = measure(transcript);
-  if (originalSize <= maxBytes) {
+  const transcript = fitFields(original);
+  const fittedSize = measure(transcript);
+  if (fittedSize <= maxBytes) {
     return {
       status: 'ok',
       transcript,
       truncated: transcript.truncated ?? false,
-      sizeBytes: originalSize,
+      sizeBytes: fittedSize,
     };
   }
 

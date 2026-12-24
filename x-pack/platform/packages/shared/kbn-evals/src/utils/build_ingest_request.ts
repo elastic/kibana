@@ -27,6 +27,8 @@ const MAX_INGEST_BATCH_SIZE = 1000;
 const MAX_TURN_SCORE_BATCH_SIZE = 5000;
 // Transcripts can be up to a megabyte each, so few go in one request to stay under the body limit.
 const MAX_TRANSCRIPT_BATCH_SIZE = 4;
+// The route accepts 5 MB. The rest is left for the fields every request repeats.
+const MAX_REQUEST_ITEM_BYTES = 4.5 * 1024 * 1024;
 
 type IngestScore = IngestScoresRequestBodyInput['scores'][number];
 type IngestTurnScore = NonNullable<IngestScoresRequestBodyInput['turn_scores']>[number];
@@ -242,8 +244,44 @@ function buildScores(source: BuildIngestRequestSource): BuildableScore[] {
   ]);
 }
 
-const chunk = <T>(items: T[], size: number, index: number): T[] =>
-  items.slice(index * size, (index + 1) * size);
+interface IngestBatch {
+  scores: IngestScore[];
+  turnScores: IngestTurnScore[];
+  transcripts: IngestTranscript[];
+}
+
+/**
+ * Splits items into requests by count and by size. An item too large for any request is sent on
+ * its own, so the server's rejection is reported.
+ */
+const toBatches = ({ scores, turnScores, transcripts }: IngestBatch): IngestBatch[] => {
+  const position = { scores: 0, turnScores: 0, transcripts: 0 };
+  const batches: IngestBatch[] = [];
+
+  while (
+    position.scores < scores.length ||
+    position.turnScores < turnScores.length ||
+    position.transcripts < transcripts.length
+  ) {
+    let bytes = 0;
+    const take = <T>(items: T[], key: keyof typeof position, maxCount: number): T[] => {
+      const start = position[key];
+      while (position[key] < items.length && position[key] - start < maxCount) {
+        const size = Buffer.byteLength(JSON.stringify(items[position[key]]), 'utf8') + 1;
+        if (bytes > 0 && bytes + size > MAX_REQUEST_ITEM_BYTES) break;
+        bytes += size;
+        position[key] += 1;
+      }
+      return items.slice(start, position[key]);
+    };
+    batches.push({
+      scores: take(scores, 'scores', MAX_INGEST_BATCH_SIZE),
+      turnScores: take(turnScores, 'turnScores', MAX_TURN_SCORE_BATCH_SIZE),
+      transcripts: take(transcripts, 'transcripts', MAX_TRANSCRIPT_BATCH_SIZE),
+    });
+  }
+  return batches;
+};
 
 export function buildIngestRequest({
   taskModel,
@@ -269,15 +307,7 @@ export function buildIngestRequest({
     return [];
   }
 
-  const requestsByExperiment = new Map<
-    string,
-    {
-      experimentName?: string;
-      scores: IngestScore[];
-      turnScores: IngestTurnScore[];
-      transcripts: IngestTranscript[];
-    }
-  >();
+  const requestsByExperiment = new Map<string, IngestBatch & { experimentName?: string }>();
 
   for (const { experimentId, experimentName, score, turnScores, transcript } of scores) {
     const existing = requestsByExperiment.get(experimentId) ?? {
@@ -294,23 +324,13 @@ export function buildIngestRequest({
 
   const requests: IngestScoresRequestBodyInput[] = [];
 
-  for (const [
-    experimentId,
-    { experimentName, scores: experimentScores, turnScores, transcripts },
-  ] of requestsByExperiment) {
+  for (const [experimentId, { experimentName, ...items }] of requestsByExperiment) {
     const gitInfo = {
       ...(gitMetadata.branch != null && { branch: gitMetadata.branch }),
       ...(gitMetadata.commitSha != null && { commit_sha: gitMetadata.commitSha }),
     };
-    const requestCount = Math.max(
-      Math.ceil(experimentScores.length / MAX_INGEST_BATCH_SIZE),
-      Math.ceil(turnScores.length / MAX_TURN_SCORE_BATCH_SIZE),
-      Math.ceil(transcripts.length / MAX_TRANSCRIPT_BATCH_SIZE)
-    );
 
-    for (let index = 0; index < requestCount; index++) {
-      const turnScoreChunk = chunk(turnScores, MAX_TURN_SCORE_BATCH_SIZE, index);
-      const transcriptChunk = chunk(transcripts, MAX_TRANSCRIPT_BATCH_SIZE, index);
+    for (const batch of toBatches(items)) {
       requests.push({
         experiment_id: experimentId,
         ...(experimentName != null && { experiment_name: experimentName }),
@@ -325,9 +345,9 @@ export function buildIngestRequest({
           ...(Object.keys(gitInfo).length > 0 && { git: gitInfo }),
           ...(buildkiteMetadata != null && { ci: buildkiteMetadata }),
         },
-        scores: chunk(experimentScores, MAX_INGEST_BATCH_SIZE, index),
-        ...(turnScoreChunk.length > 0 && { turn_scores: turnScoreChunk }),
-        ...(transcriptChunk.length > 0 && { transcripts: transcriptChunk }),
+        scores: batch.scores,
+        ...(batch.turnScores.length > 0 && { turn_scores: batch.turnScores }),
+        ...(batch.transcripts.length > 0 && { transcripts: batch.transcripts }),
       });
     }
   }

@@ -16,7 +16,7 @@ import type {
   TranscriptFailurePhase,
   TranscriptTurn,
 } from '@kbn/evals-common';
-import { getExampleConversations } from '@kbn/evals-runner';
+import { getExampleConversations, MAX_EXAMPLE_TURNS } from '@kbn/evals-runner';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { Example, ExperimentTaskContext } from '../types';
 import { withTurnSpan } from '../utils/tracing';
@@ -60,7 +60,8 @@ export interface ConversationTaskOptions {
   /**
    * Most turns sent across every conversation of an example. Reaching it before the
    * conversations end is recorded as a failure, since the last turn sent isn't the final one.
-   * Defaults to 50, or to the number of scripted turns when there are more.
+   * Defaults to 50, or to the number of scripted turns when there are more. Never above 200, the
+   * most a transcript holds.
    */
   maxTurns?: number;
   /** Most automatic confirmations within one turn. Defaults to 3. */
@@ -218,7 +219,11 @@ export const createConversationTask = ({
           promptResponses?: Record<string, unknown>
         ): Promise<ConversationTurnResult> => {
           try {
-            return await session.sendTurn({ ...request, promptResponses });
+            const result = await session.sendTurn({ ...request, promptResponses });
+            // A target that ignores the signal can still reply after the time limit.
+            return controller.signal.aborted && result.status === 'completed'
+              ? { ...result, status: 'aborted', error: 'The turn passed its time limit' }
+              : result;
           } catch (error) {
             return {
               status: controller.signal.aborted ? 'aborted' : 'failed',
@@ -306,7 +311,10 @@ export const createConversationTask = ({
         (total, { turns }) => total + turns.length,
         0
       );
-      const maxTurns = requestedMaxTurns ?? Math.max(DEFAULT_MAX_TURNS, scriptedTurnCount);
+      const maxTurns = Math.min(
+        requestedMaxTurns ?? Math.max(DEFAULT_MAX_TURNS, scriptedTurnCount),
+        MAX_EXAMPLE_TURNS
+      );
       const { seeding_data: seedingData } = input;
       await runPhase('setup', {}, () => hooks.beforeExample?.({ ...hookContext, seedingData }));
 
@@ -351,7 +359,24 @@ export const createConversationTask = ({
             }
             return turn;
           });
-          if (!nextTurn) break;
+          // The policy may have taken long enough to pass the deadline.
+          if (Date.now() >= deadline) {
+            throw new ConversationFailure('next_message', 'The example passed its deadline', {
+              conversationId,
+            });
+          }
+          if (!nextTurn) {
+            // A question, or a confirmation left to the suite, is a reply that can be graded. One
+            // that automatic approval should have settled means the agent never finished the turn.
+            if (autoConfirm && pendingPrompts.length > 0 && !needsUserMessage(pendingPrompts)) {
+              throw new ConversationFailure(
+                'agent_call',
+                `The agent still asked for confirmation after ${maxPromptContinuations} automatic approvals`,
+                { conversationId, turnId: transcriptConversation.turns.at(-1)?.id }
+              );
+            }
+            break;
+          }
           if (turnCount >= maxTurns) {
             throw new ConversationFailure(
               'next_message',

@@ -349,6 +349,41 @@ describe('createConversationTask', () => {
       ]);
     });
 
+    it('fails a run whose confirmations outlast the automatic approvals', async () => {
+      const { target, requests } = createTarget(() => ({
+        reply: 'May I?',
+        prompts: [{ id: 'p1', type: 'confirmation' }],
+      }));
+
+      const transcript = await createConversationTask({ target, maxPromptContinuations: 2 })(
+        { input: { turns: [{ id: 't1', message: 'Create a rule.' }] } },
+        CONTEXT
+      );
+
+      expect(requests).toHaveLength(3);
+      expect(transcript.failure).toEqual({
+        phase: 'agent_call',
+        message: 'The agent still asked for confirmation after 2 automatic approvals',
+        conversation_id: 'default',
+        turn_id: 't1',
+      });
+    });
+
+    it.each([
+      ['a question', {}, 'ask_user_question'],
+      ['a confirmation left to the suite', { prompts: { autoConfirm: false } }, 'confirmation'],
+    ])('completes a run that ends with %s', async (_, options, type) => {
+      const { target } = createTarget(() => ({ reply: 'Which?', prompts: [{ id: 'p1', type }] }));
+
+      const transcript = await createConversationTask({ target, ...options })(
+        { input: { turns: [{ id: 't1', message: 'Create a rule.' }] } },
+        CONTEXT
+      );
+
+      expect(transcript.failure).toBeUndefined();
+      expect(transcript.conversations[0].turns[0].metadata?.pending_prompts).toHaveLength(1);
+    });
+
     it('leaves confirmations for the next message when automatic approval is off', async () => {
       const { target, requests } = createTarget(({ turnId }) =>
         turnId === 't1' ? { prompts: [{ id: 'p1', type: 'confirmation' }] } : { reply: 'done' }
@@ -404,6 +439,63 @@ describe('createConversationTask', () => {
 
       expect(turnIds(transcript).length).toBeLessThan(3);
       expect(transcript.failure).toMatchObject({ phase: 'agent_call' });
+    });
+
+    it('aborts a turn whose target replies after the time limit', async () => {
+      const { target } = createTarget(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return { reply: 'late', steps: [{ type: 'reasoning' }] };
+      });
+
+      const transcript = await createConversationTask({ target, turnTimeoutMs: 5 })(
+        { input: { turns: [{ id: 't1', message: 'hi' }] } },
+        CONTEXT
+      );
+
+      expect(transcript.conversations[0].turns[0]).toMatchObject({
+        status: 'aborted',
+        steps: [{ type: 'reasoning' }],
+        trace_ids: ['trace-t1-1'],
+      });
+      expect(transcript.failure).toMatchObject({
+        phase: 'agent_call',
+        message: 'The turn passed its time limit',
+        turn_id: 't1',
+      });
+    });
+
+    it('fails when the deadline passes while choosing the next message', async () => {
+      const { target } = createTarget();
+      const userPolicy = reactive(async ({ history }) => {
+        if (history.length === 0) return { id: 'r1', message: 'hi' };
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return undefined;
+      });
+
+      const transcript = await createConversationTask({
+        target,
+        userPolicy,
+        exampleTimeoutMs: 200,
+      })({ input: { turns: [{ id: 't1', message: 'hi' }] } }, CONTEXT);
+
+      expect(turnIds(transcript)).toEqual(['r1']);
+      expect(transcript.failure).toMatchObject({
+        phase: 'next_message',
+        message: 'The example passed its deadline',
+      });
+    });
+
+    it('never runs more turns than a transcript holds', async () => {
+      const { target } = createTarget();
+      const userPolicy = reactive(({ history }) => ({ id: `r${history.length}`, message: 'hi' }));
+
+      const transcript = await createConversationTask({ target, userPolicy, maxTurns: 300 })(
+        { input: { turns: [{ id: 't1', message: 'hi' }] } },
+        CONTEXT
+      );
+
+      expect(turnIds(transcript)).toHaveLength(200);
+      expect(transcript.failure).toMatchObject({ phase: 'next_message' });
     });
 
     it('records reaching the maximum number of turns early as a failure', async () => {

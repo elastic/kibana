@@ -566,6 +566,36 @@ describe('buildIngestRequest', () => {
       expect(JSON.stringify(request).length).toBeLessThan(1024 * 1024);
     });
 
+    it('splits large exports so each request stays under the body limit', () => {
+      const event = createEvent();
+      const turnResults = Array.from({ length: 2000 }, (_, index) => ({
+        conversationId: 'default',
+        turnId: `t${index}`,
+        turnIndex: index,
+        traceIds: [],
+        result: { score: 1, explanation: 'é'.repeat(4096) },
+      }));
+
+      const requests = buildIngestRequest({
+        ...baseArgs,
+        source: {
+          kind: 'event',
+          event: { ...event, evaluationRun: { ...event.evaluationRun, turnResults } },
+        },
+      });
+
+      expect(requests.length).toBeGreaterThan(1);
+      for (const request of requests) {
+        expect(Buffer.byteLength(JSON.stringify(request), 'utf8')).toBeLessThan(5 * 1024 * 1024);
+      }
+      expect(requests.flatMap(({ scores }) => scores)).toHaveLength(1);
+      expect(
+        requests
+          .flatMap(({ turn_scores: turnScores }) => turnScores ?? [])
+          .map(({ turn }) => turn.id)
+      ).toEqual(turnResults.map(({ turnId }) => turnId));
+    });
+
     it('exports transcripts and turn scores of finished experiments', () => {
       const experiment: DatasetRunResult = {
         id: 'exp-1',

@@ -346,6 +346,16 @@ function createSingleOutputEvaluator({
   };
 }
 
+/** A partial value would make a turn, and the sum over turns, look cheaper or faster than it was. */
+const withoutPartialScore = (result: EvaluationResult): EvaluationResult =>
+  result.metadata?.incomplete === true && typeof result.score === 'number'
+    ? {
+        ...result,
+        score: null,
+        metadata: { ...result.metadata, partialScore: result.score },
+      }
+    : result;
+
 /**
  * Creates an evaluator that scores a metric read from the task's trace.
  *
@@ -368,24 +378,21 @@ export function createTraceBasedEvaluator(params: {
         sumTraces?: unknown;
         traceIds?: unknown;
       };
-      if (
-        sumTraces !== true ||
-        params.config.requiresEveryTrace ||
-        !Array.isArray(traceIds) ||
-        traceIds.length <= 1
-      ) {
+      if (sumTraces !== true) {
         return evaluator.evaluate(evaluatorParams);
+      }
+      if (params.config.requiresEveryTrace || !Array.isArray(traceIds) || traceIds.length <= 1) {
+        return withoutPartialScore(await evaluator.evaluate(evaluatorParams));
       }
 
       const results = await Promise.all(
-        traceIds.map((traceId) => evaluator.evaluate({ ...evaluatorParams, output: { traceId } }))
+        traceIds.map(async (traceId) =>
+          withoutPartialScore(await evaluator.evaluate({ ...evaluatorParams, output: { traceId } }))
+        )
       );
-      // A partial sum would read as a cheaper or faster turn, so one bad trace decides the result.
-      const incomplete = results.find(
-        ({ score, metadata }) => typeof score !== 'number' || metadata?.incomplete === true
-      );
-      if (incomplete) {
-        return { ...incomplete, score: null };
+      const unscored = results.find(({ score }) => typeof score !== 'number');
+      if (unscored) {
+        return { ...unscored, score: null };
       }
       return {
         score: results.reduce((total, { score }) => total + (score ?? 0), 0),

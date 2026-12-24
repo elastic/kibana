@@ -446,5 +446,35 @@ describe('createTraceBasedEvaluator', () => {
 
       expect(result).toMatchObject({ score: null, label: 'error' });
     });
+
+    it.each([
+      ['no score for a multi-turn output', { sumTraces: true }, null],
+      ['the partial score for a single-turn output', {}, 0],
+    ])('returns %s when its only trace stays incomplete', async (_, marker, score) => {
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: { ...mockConfig, isResultValid: (value) => value !== null && value > 0 },
+      });
+      (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
+        columns: [{ name: 'result', type: 'number' }],
+        values: [[0]],
+      });
+
+      const evaluation = evaluator.evaluate({
+        input: {},
+        output: { traceIds: [VALID_TRACE_ID], ...marker },
+        expected: {},
+        metadata: {},
+      });
+      await jest.runAllTimersAsync();
+      const result = await evaluation;
+
+      expect(result).toMatchObject({
+        score,
+        label: 'potentially_incomplete',
+        metadata: { incomplete: true },
+      });
+    });
   });
 });
