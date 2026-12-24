@@ -89,19 +89,17 @@ export const listKiTypeCounts = (
 interface GetKiArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   lifecycleStatus?: KiLifecycleStatus[];
   signal?: AbortSignal;
 }
 
 export const getKi = (
   http: HttpStart,
-  { aiIndexId, kiId, index, lifecycleStatus, signal }: GetKiArgs
+  { aiIndexId, kiId, lifecycleStatus, signal }: GetKiArgs
 ): Promise<GetKiResponse> =>
   http.get<GetKiResponse>(buildPath(AI_INDEX_KI_BY_ID_PATH, { aiIndexId, kiId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
     query: {
-      index,
       ...(lifecycleStatus !== undefined ? { lifecycle_status: lifecycleStatus } : {}),
     },
     ...(signal ? { signal } : {}),
@@ -128,18 +126,16 @@ export const getKiConnections = (
 interface UpdateKiArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   content: string;
   signal?: AbortSignal;
 }
 
 export const updateKi = (
   http: HttpStart,
-  { aiIndexId, kiId, index, content, signal }: UpdateKiArgs
+  { aiIndexId, kiId, content, signal }: UpdateKiArgs
 ): Promise<UpdateKiResponse> =>
   http.patch<UpdateKiResponse>(buildPath(AI_INDEX_KI_BY_ID_PATH, { aiIndexId, kiId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
-    query: { index },
     body: JSON.stringify({ ki: { content } } satisfies UpdateKiBody),
     ...(signal ? { signal } : {}),
   });
@@ -147,34 +143,30 @@ export const updateKi = (
 interface DeleteKiArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   signal?: AbortSignal;
 }
 
 export const deleteKi = (
   http: HttpStart,
-  { aiIndexId, kiId, index, signal }: DeleteKiArgs
+  { aiIndexId, kiId, signal }: DeleteKiArgs
 ): Promise<DeleteKiResponse> =>
   http.delete<DeleteKiResponse>(buildPath(AI_INDEX_KI_BY_ID_PATH, { aiIndexId, kiId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
-    query: { index },
     ...(signal ? { signal } : {}),
   });
 
 interface RestoreKiArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   signal?: AbortSignal;
 }
 
 export const restoreKi = (
   http: HttpStart,
-  { aiIndexId, kiId, index, signal }: RestoreKiArgs
+  { aiIndexId, kiId, signal }: RestoreKiArgs
 ): Promise<RestoreKiResponse> =>
   http.post<RestoreKiResponse>(buildPath(AI_INDEX_KI_RESTORE_PATH, { aiIndexId, kiId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
-    query: { index },
     ...(signal ? { signal } : {}),
   });
 

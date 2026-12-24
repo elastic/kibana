@@ -1,0 +1,35 @@
+{
+  "searchMessages": {
+    "input": [
+      { "mailbox": "analyst@contoso.com", "query": "from:attacker@evil.com" },
+      { "mailbox": "analyst@contoso.com", "query": "subject:invoice", "folderId": "inbox", "top": 50 }
+    ]
+  },
+  "listMessages": {
+    "input": [
+      { "mailbox": "analyst@contoso.com" },
+      {
+        "mailbox": "analyst@contoso.com",
+        "folderId": "inbox",
+        "filter": "receivedDateTime ge 2026-01-01T00:00:00Z",
+        "orderby": "receivedDateTime desc",
+        "top": 50
+      }
+    ]
+  },
+  "listAttachments": {
+    "input": { "mailbox": "analyst@contoso.com", "messageId": "AAMkAGI2THVSAAA=" }
+  },
+  "listFolders": {
+    "input": [
+      { "mailbox": "analyst@contoso.com" },
+      { "mailbox": "analyst@contoso.com", "includeHidden": true, "top": 50 }
+    ]
+  },
+  "listMailboxes": {
+    "input": [{}, { "filter": "endsWith(mail,'@contoso.com')", "top": 100 }]
+  },
+  "listMailboxRules": {
+    "input": { "mailbox": "analyst@contoso.com" }
+  }
+}

@@ -196,6 +196,16 @@ describe('resolveScope, source scope', () => {
     });
   });
 
+  it('refuses a string filter on a field an incomplete column read does not list', async () => {
+    const { resolve } = setup({ columns: { ...COLUMNS, is_partial: true } });
+
+    expect(await resolve(source({ where: [{ field: 'remote.only', value: 'x' }] }))).toEqual({
+      status: 'error',
+      reason: expect.stringContaining('remote.only'),
+    });
+    expect(await resolve(source())).toMatchObject({ kind: 'lines' });
+  });
+
   it('matches a boolean within a multi-value column, and a number by equality', async () => {
     const { resolve } = setup();
 

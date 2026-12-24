@@ -17,10 +17,10 @@ import {
  * Re-uses the `ids` / `query` shapes from the API's `BulkActionBase`.
  *
  * Trade-off: the "exactly one of" rule is a `.refine()`, which is stripped
- * before Monaco JSON Schema generation — so it surfaces at workflow
- * validation time, not in the YAML editor. Expressing it as a union of two
- * strict objects would reach the editor as `anyOf`, but unions in step input
- * schemas currently break workflow validation for template-string inputs
+ * before Monaco JSON Schema generation — so Monaco's schema check misses it and
+ * the editor's separate refinement check reports it. Expressing it as a union of
+ * two strict objects would reach the JSON Schema as `anyOf`, but unions in step
+ * input schemas currently break workflow validation for template-string inputs
  * (see the workflows-eng bug linked in PR #275187 review).
  */
 export const bulkRuleSelectorSchema = lazySchema(() =>

@@ -1,5 +1,5 @@
 {
-  "sha1": "78a5ce70dd24752067ff07b7ea92e81dc557d906",
+  "sha1": "0a090a0e9bc983a509dc16286acbb50f689d1d87",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -201,6 +201,20 @@
       }
     },
     {
+      "id": "06aed8e54c07390-31f3c6d79bfddd8",
+      "title": "Workflow secrets while secrets are disabled tells the browser that secrets are disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/secrets_disabled.spec.ts",
+        "line": 54,
+        "column": 9
+      }
+    },
+    {
       "id": "53c31978e7b7e91-d0aa6da81406bba",
       "title": "Workflow execution concurrency admission burst drop admits one run and skips the rest when fifty runs start together",
       "expectedStatus": "passed",
@@ -378,8 +392,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/hitl_recorded_step_input.spec.ts",
-        "line": 258,
-        "column": 30
+        "line": 263,
+        "column": 43
       }
     },
     {
@@ -394,8 +408,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/hitl_recorded_step_input.spec.ts",
-        "line": 326,
-        "column": 14
+        "line": 331,
+        "column": 5
       }
     },
     {

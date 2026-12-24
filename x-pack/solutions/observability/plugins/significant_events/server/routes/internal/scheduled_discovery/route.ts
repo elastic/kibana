@@ -136,6 +136,11 @@ const putScheduledDiscoverySettingsRoute = createServerRoute({
         OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED
       ] as boolean) ?? false;
     const nextEnabled = scheduledDiscovery.enabled ?? previousEnabled;
+    if (nextEnabled && !previousEnabled && !server.isDiscoveryEnabled) {
+      throw new FeatureNotEnabledError(
+        'Scheduled discovery is off in this deployment (xpack.significantEvents.discovery.enabled: false)'
+      );
+    }
 
     // Feature toggles are owned by Pause/Resume while paused — no edits allowed
     // (enable, disable, or config-only updates).
