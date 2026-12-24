@@ -52,8 +52,9 @@ export class ScoutFailureReport extends ScoutReport {
    * Save the report to a non-ephemeral location
    *
    * @param destination - Full path to the save location. Must not exist.
+   * @param flakyTestIds - IDs of tests that failed, then passed on a retry.
    */
-  save(destination: string) {
+  save(destination: string, { flakyTestIds }: { flakyTestIds?: Set<string> } = {}) {
     this.raiseIfConcluded('nothing to save because workdir has been cleared');
 
     if (fs.existsSync(destination)) {
@@ -101,6 +102,7 @@ export class ScoutFailureReport extends ScoutReport {
       return {
         name: `${failure.target} - ${failure.suite} - ${failure.title}`,
         htmlReportFilename: `${failure.id}.html`,
+        ...(flakyTestIds?.has(failure.id) ? { flaky: true } : {}),
       };
     });
 

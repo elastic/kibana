@@ -36,9 +36,12 @@ const loadGithubIssues = (dirPath: string): Record<string, ScoutGithubIssueDetai
 export async function generateScoutTestFailureArtifacts({
   log,
   bkMeta,
+  flakyOnly = false,
 }: {
   log: ToolingLog;
   bkMeta: BuildkiteMetadata;
+  /** Only write the artifacts of tests that failed, then passed on a retry. */
+  flakyOnly?: boolean;
 }) {
   log.info('Searching for Scout test failure reports');
 
@@ -60,13 +63,15 @@ export async function generateScoutTestFailureArtifacts({
       continue;
     }
 
-    const summaryData: Array<{ name: string; htmlReportFilename: string }> = JSON.parse(
-      fs.readFileSync(summaryFilePath, 'utf-8')
-    );
+    const summaryData: Array<{ name: string; htmlReportFilename: string; flaky?: boolean }> =
+      JSON.parse(fs.readFileSync(summaryFilePath, 'utf-8'));
     const githubIssues = loadGithubIssues(dirPath);
 
     log.info(`Creating failure artifacts for report in ${dirPath}`);
-    for (const { name, htmlReportFilename } of summaryData) {
+    for (const { name, htmlReportFilename, flaky } of summaryData) {
+      if (flakyOnly && !flaky) {
+        continue;
+      }
       const htmlFilePath = Path.join(dirPath, htmlReportFilename);
       const failureHTML = fs.readFileSync(htmlFilePath, 'utf-8');
       const failureId = Path.basename(htmlReportFilename, '.html');
@@ -86,6 +91,7 @@ export async function generateScoutTestFailureArtifacts({
           url: bkMeta.url,
           jobUrl: bkMeta.jobUrl,
           jobName: bkMeta.jobName,
+          ...(flaky ? { flaky } : {}),
           ...(githubIssue ? { githubIssue } : {}),
           ...(failureCount !== undefined ? { failureCount } : {}),
           ...(infraReason ? { infraReason } : {}),

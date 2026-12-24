@@ -111,4 +111,31 @@ describe('generateScoutTestFailureArtifacts', () => {
     expect(artifact.infraReason).toEqual(infraReason);
     expect(artifact).not.toHaveProperty('githubIssue');
   });
+
+  describe('with a test that passed on a retry', () => {
+    beforeEach(() => {
+      fs.writeFileSync(
+        Path.join(reportDir, 'test-failures-summary.json'),
+        JSON.stringify([
+          { name: 'suite - flaky test', htmlReportFilename: 'with-issue.html', flaky: true },
+          { name: 'suite - failed test', htmlReportFilename: 'without-issue.html' },
+        ]),
+        'utf-8'
+      );
+    });
+
+    it('marks only that test as flaky in its artifact', async () => {
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {} });
+
+      expect(readArtifactFor('suite - flaky test').flaky).toBe(true);
+      expect(readArtifactFor('suite - failed test')).not.toHaveProperty('flaky');
+    });
+
+    it('writes only the flaky artifacts when asked to', async () => {
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {}, flakyOnly: true });
+
+      expect(readArtifactFor('suite - flaky test').flaky).toBe(true);
+      expect(() => readArtifactFor('suite - failed test')).toThrow('No artifact found');
+    });
+  });
 });
