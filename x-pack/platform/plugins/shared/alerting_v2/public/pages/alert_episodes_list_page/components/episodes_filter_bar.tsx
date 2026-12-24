@@ -43,6 +43,7 @@ export interface EpisodesFilterBarProps {
   timeRange: TimeRange;
   onTimeChange: (range: TimeRange) => void;
   ruleOptions: Array<{ label: string; value: string }>;
+  ruleTags?: string[];
   assigneeUids: string[];
   onRefresh?: () => void;
   isLoading?: boolean;
@@ -107,6 +108,7 @@ export const EpisodesFilterBar = ({
   timeRange,
   onTimeChange,
   ruleOptions,
+  ruleTags,
   assigneeUids,
   onRefresh,
   isLoading = false,
@@ -285,6 +287,7 @@ export const EpisodesFilterBar = ({
             <AlertEpisodesTagFilter
               selectedTags={filterState.tags}
               onTagsChange={onTagsChange}
+              ruleTags={ruleTags}
               services={services}
               timeRange={timeRange}
               data-test-subj="episodesFilterBar-tags"

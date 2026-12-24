@@ -327,6 +327,21 @@ describe('EpisodesFilterBar', () => {
     expect(screen.getByTestId('episodesFilterBar-datePicker')).toBeInTheDocument();
   });
 
+  it('offers the given rule tags in the tags filter', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <TestProviders>
+        <EpisodesFilterBar {...defaultProps} ruleTags={['team-a']} />
+      </TestProviders>
+    );
+
+    await user.click(screen.getByTestId('episodesFilterBar-tags-button'));
+
+    expect(
+      await screen.findByTestId('episodesFilterBar-tags-popover-option-team-a')
+    ).toBeInTheDocument();
+  });
+
   it('collapses the date picker and hides time window buttons in a narrow container', () => {
     mockUseEuiContainerQuery.mockReturnValue(true);
 

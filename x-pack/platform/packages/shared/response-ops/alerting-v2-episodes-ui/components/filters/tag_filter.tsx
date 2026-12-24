@@ -7,50 +7,89 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { EuiFilterButton, EuiPopover } from '@elastic/eui';
+import { useDebouncedValue } from '@kbn/react-hooks';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { TimeRange } from '@kbn/es-query';
 import { useFetchEpisodeTagOptions } from '../../hooks/use_fetch_episode_tag_options';
+import { mergeTagOptions } from '../../utils/merge_tag_options';
+import { TAG_FILTER_SEARCH_LIMIT } from '../../constants';
 import { InlineFilterPopover } from './inline_filter_popover';
 import * as i18n from './translations';
+
+const TAG_SEARCH_DEBOUNCE_MS = 250;
 
 interface AlertEpisodesTagFilterProps {
   selectedTags?: string[] | null;
   onTagsChange: (tags: string[] | undefined) => void;
+  /** Rule tags already known to the host, such as those of the rules behind the listed alerts. */
+  ruleTags?: string[];
   services: { expressions: ExpressionsStart; http: HttpStart; spaces: SpacesPluginStart };
   timeRange: TimeRange;
   'data-test-subj'?: string;
 }
 
+const toOptions = (tags: string[]) => tags.map((tag) => ({ label: tag, value: tag }));
+
+const NO_RULE_TAGS: string[] = [];
+
+const NO_MATCH = -1;
+
+/** Exact matches rank first, then prefix matches, then matches anywhere in the tag. */
+const getMatchRank = (tag: string, query: string): number => {
+  if (tag === query) return 0;
+  if (tag.startsWith(query)) return 1;
+  if (tag.includes(query)) return 2;
+  return NO_MATCH;
+};
+
 export function AlertEpisodesTagFilter({
   selectedTags,
   onTagsChange,
+  ruleTags = NO_RULE_TAGS,
   services,
   timeRange,
   'data-test-subj': dataTestSubj = 'tagFilter',
 }: AlertEpisodesTagFilterProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const { data: tagOptions = [], isLoading } = useFetchEpisodeTagOptions({ services, timeRange });
+  const debouncedSearch = useDebouncedValue(search, TAG_SEARCH_DEBOUNCE_MS).trim();
 
-  const allOptions = useMemo(() => {
-    const fromApi = tagOptions.map((t) => ({ label: t, value: t }));
-    const selected = selectedTags ?? [];
-    const apiValues = new Set(tagOptions);
-    const missingSelected = selected
-      .filter((t) => !apiValues.has(t))
-      .map((t) => ({ label: t, value: t }));
-    return [...missingSelected, ...fromApi];
-  }, [tagOptions, selectedTags]);
+  const { data: tagOptions = [], isLoading } = useFetchEpisodeTagOptions({ services, timeRange });
+  const { data: searchedTags = [], isLoading: isSearchLoading } = useFetchEpisodeTagOptions({
+    services,
+    timeRange,
+    search: debouncedSearch,
+  });
+
+  const selectedValues = useMemo(() => selectedTags ?? [], [selectedTags]);
+
+  const knownTags = useMemo(
+    () => mergeTagOptions([...tagOptions, ...ruleTags]),
+    [tagOptions, ruleTags]
+  );
+
+  const defaultTags = useMemo(
+    () => mergeTagOptions([...selectedValues, ...knownTags]),
+    [selectedValues, knownTags]
+  );
 
   const options = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) {
-      return allOptions;
+    const query = search.trim().toLowerCase();
+    if (!query) {
+      return toOptions(defaultTags);
     }
-    return allOptions.filter((o) => o.label.toLowerCase().includes(q));
-  }, [allOptions, search]);
+    // Remote results can lag one debounce behind the input, so both lists are re-matched.
+    const remoteTags = debouncedSearch ? searchedTags : [];
+    const matches = mergeTagOptions([...knownTags, ...remoteTags])
+      .map((tag) => ({ tag, rank: getMatchRank(tag.toLowerCase(), query) }))
+      .filter(({ rank }) => rank !== NO_MATCH)
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, TAG_FILTER_SEARCH_LIMIT)
+      .map(({ tag }) => tag);
+    return toOptions(mergeTagOptions([...selectedValues, ...matches]));
+  }, [search, debouncedSearch, defaultTags, knownTags, searchedTags, selectedValues]);
 
   const handleSelectionChange = useCallback(
     (values: string[]) => {
@@ -59,7 +98,6 @@ export function AlertEpisodesTagFilter({
     [onTagsChange]
   );
 
-  const selectedValues = selectedTags ?? [];
   const activeCount = selectedValues.length;
 
   return (
@@ -72,7 +110,7 @@ export function AlertEpisodesTagFilter({
           onClick={() => setIsOpen(!isOpen)}
           isSelected={isOpen}
           hasActiveFilters={activeCount > 0}
-          numFilters={allOptions.length}
+          numFilters={defaultTags.length}
           numActiveFilters={activeCount > 0 ? activeCount : undefined}
           data-test-subj={`${dataTestSubj}-button`}
         >
@@ -94,7 +132,7 @@ export function AlertEpisodesTagFilter({
         onSearchChange={setSearch}
         searchPlaceholder={i18n.TAG_FILTER_SEARCH_PLACEHOLDER}
         emptyMessage={i18n.TAG_FILTER_NO_MATCH}
-        isLoading={isLoading}
+        isLoading={isLoading || isSearchLoading}
         data-test-subj={`${dataTestSubj}-popover`}
       />
     </EuiPopover>

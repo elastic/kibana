@@ -17,6 +17,7 @@ export {
 } from './is_alerting_v2_enabled';
 export { normalizeMatcher } from './normalize_matcher';
 export { normalizeTags } from './normalize_tags';
+export { escapeTermsInclude } from './escape_terms_include';
 export { resolveArtifactId } from './resolve_artifact_id';
 export { resolveTimeField, type ResolveTimeFieldParams } from './time_field';
 export { parseEpisodeDataJson, getValueByFieldPath } from './episode_data';

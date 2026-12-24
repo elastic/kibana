@@ -12,6 +12,7 @@ import { buildAlertEvent, test, testData } from '../fixtures';
 const SEEDED_TAG = 'scout-alerts-mgmt-priv-v2';
 const SEEDED_RULE_ID = 'scout-alerts-mgmt-priv-rule';
 const SEEDED_GROUP_HASH = 'scout-alerts-mgmt-priv-group';
+const SEEDED_EPISODE_ID = 'scout-alerts-mgmt-priv-episode';
 
 const assertEpisodesManagementHappyPath = async ({
   alertEpisodesList,
@@ -70,7 +71,7 @@ test.describe('Alerts management page - privilege-based access', { tag: testData
         '@timestamp': now,
         rule: { id: SEEDED_RULE_ID, version: 1 },
         group_hash: SEEDED_GROUP_HASH,
-        alert: { id: 'scout-alerts-mgmt-priv-episode', status: 'active' },
+        alert: { id: SEEDED_EPISODE_ID, status: 'active' },
       }),
     ]);
     await apiServices.alertingV2.alertActionsEvents.seed([
@@ -79,6 +80,7 @@ test.describe('Alerts management page - privilege-based access', { tag: testData
         last_series_event_timestamp: now,
         actor: { type: 'user' },
         action_type: 'tag',
+        alert_id: SEEDED_EPISODE_ID,
         group_hash: SEEDED_GROUP_HASH,
         rule_id: SEEDED_RULE_ID,
         tags: [SEEDED_TAG],

@@ -10,6 +10,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import {
   applyFilterState,
   buildEpisodesBaseQuery,
+  type EpisodesFilterOptions,
   type EpisodesFilterState,
 } from '@kbn/alerting-v2-common-queries';
 import type { AlertEpisode as BaseAlertEpisode } from '@kbn/alerting-v2-schemas';
@@ -84,6 +85,11 @@ export interface AlertEpisode extends BaseAlertEpisode {
    */
   maintenance_window_ids?: string[];
   /**
+   * Rule tags stored on the source alert document when it was written.
+   * Only set for source alert rows; native episodes read rule tags from the rule.
+   */
+  source_rule_tags?: string[];
+  /**
    * Extra top-level source fields requested for client-side grouping (e.g. `host.name` or
    * `kibana.alert.rule.consumer`). Only set on source alert rows when extra `_source` fields
    * are requested.
@@ -118,12 +124,13 @@ export const episodeSupportsTimeline = (episode: AlertEpisode): boolean =>
 export const buildEpisodesKpisQuery = (
   spaceId: string,
   currentUserUid?: string,
-  filterState?: EpisodesFilterState
+  filterState?: EpisodesFilterState,
+  filterOptions?: EpisodesFilterOptions
 ): string => {
   const query = buildEpisodesBaseQuery(spaceId, filterState);
 
   if (filterState) {
-    applyFilterState(query, filterState);
+    applyFilterState(query, filterState, filterOptions);
   }
 
   // Indicator columns — null for distinct count, 1/0 for sum-based counts.
@@ -159,12 +166,13 @@ export const buildEpisodesKpisQuery = (
 export const buildEpisodesHistogramQuery = (
   spaceId: string,
   filterState?: EpisodesFilterState,
-  breakdownField?: string
+  breakdownField?: string,
+  filterOptions?: EpisodesFilterOptions
 ): ComposerQuery => {
   const query = buildEpisodesBaseQuery(spaceId, filterState);
 
   if (filterState) {
-    applyFilterState(query, filterState);
+    applyFilterState(query, filterState, filterOptions);
   }
 
   const keepFields = [
