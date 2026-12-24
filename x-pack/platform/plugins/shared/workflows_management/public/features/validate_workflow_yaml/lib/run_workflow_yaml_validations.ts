@@ -25,6 +25,7 @@ import { validateJsonSchemaDefaults } from './validate_json_schema_defaults';
 import { validateParallelFanOut } from './validate_parallel_fan_out';
 import { validateStepNameUniqueness } from './validate_step_name_uniqueness';
 import { validateTriggerConditions } from './validate_trigger_conditions';
+import { validateUnsupportedPatterns } from './validate_unsupported_patterns';
 import { validateWorkflowOutputsInYaml } from './validate_workflow_outputs_in_yaml';
 import type { WorkflowLookup } from '../../../entities/workflows/store/workflow_detail/utils/build_workflow_lookup';
 
@@ -73,6 +74,7 @@ export function runWorkflowYamlValidations({
   const results: YamlValidationResult[] = [
     ...validateStepNameUniqueness(yamlDocument, lineCounter),
     ...validateIgnoredTimezoneSetting(yamlDocument, lineCounter),
+    ...validateUnsupportedPatterns(yamlDocument, lineCounter),
     ...liquidScalarResults.filter((result) => result.owner === 'liquid-template-validation'),
     ...validateWorkflowOutputsInYaml(yamlDocument, model, workflowDefinition?.outputs),
   ];

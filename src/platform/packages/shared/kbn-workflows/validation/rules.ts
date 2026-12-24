@@ -208,6 +208,14 @@ export interface WorkflowValidationRules {
     values: { propertyName: string; reason: string };
   };
 
+  // -- json schema patterns -----------------------------------------------------
+  /** A field `pattern` that the RE2 regex engine can't compile. */
+  unsupportedPattern: {
+    owner: 'json-schema-pattern-validation';
+    defaultSeverity: 'warning';
+    values: { reason: string };
+  };
+
   // -- parallel -----------------------------------------------------------------
   /** A parallel step with no `concurrency` limit. */
   unboundedParallelFanOut: {
@@ -393,6 +401,8 @@ export const WORKFLOW_VALIDATION_RULES: {
   invalidTriggerCondition: { owner: 'trigger-condition-validation', defaultSeverity: 'error' },
 
   invalidDefaultValue: { owner: 'json-schema-default-validation', defaultSeverity: 'error' },
+
+  unsupportedPattern: { owner: 'json-schema-pattern-validation', defaultSeverity: 'warning' },
 
   unboundedParallelFanOut: { owner: 'parallel-fan-out-validation', defaultSeverity: 'warning' },
   parallelFanOutExceedsLimit: {
