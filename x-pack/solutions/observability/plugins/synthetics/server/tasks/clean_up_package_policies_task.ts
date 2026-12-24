@@ -19,10 +19,7 @@ import {
   deletePackagePolicies,
   findLeftoverPackagePolicies,
 } from './clean_up_duplicate_policies';
-import {
-  fetchIdlePerLocationSyncTasks,
-  runTaskPerPrivateLocation,
-} from './sync_private_locations_monitors_task';
+import { runTasksForPrivateLocations } from './sync_private_locations_monitors_task';
 
 export const SYNTHETICS_SERVICE_CLEAN_UP_TASK_TYPE = 'Synthetics:Clean-Up-Package-Policies';
 export const SYNTHETICS_SERVICE_CLEAN_UP_TASK_ID =
@@ -109,26 +106,20 @@ export async function runCleanUpTask(
           ? await getExistingLocationIds(soClient, missingLocationIds)
           : [];
 
+      let idsToDelete = [...expiredTestNowIds, ...leftoverIds];
       // Create before delete: if a location is missing expected new-format policies,
       // schedule sync first and defer leftover removal until the replacements exist
       // so blocked/failing sync tasks or timeouts cannot leave monitors without policies.
       if (locationsToRecreate.length > 0) {
-        await recreateAtLocations(server, locationsToRecreate);
+        await runTasksForPrivateLocations({ server, privateLocationIds: locationsToRecreate });
         if (leftoverIds.length > 0) {
           server.logger.warn(
             `[PrivateLocationCleanUpTask] Deferring deletion of ${leftoverIds.length} leftover package policies while ${locationsToRecreate.length} private location(s) are missing expected policies; scheduled sync to recreate them first`
           );
         }
-        await deletePackagePolicies(expiredTestNowIds, soClient, esClient, server, signal);
-      } else {
-        await deletePackagePolicies(
-          [...expiredTestNowIds, ...leftoverIds],
-          soClient,
-          esClient,
-          server,
-          signal
-        );
+        idsToDelete = expiredTestNowIds;
       }
+      await deletePackagePolicies(idsToDelete, soClient, esClient, server, signal);
     }
   } catch (e) {
     server.logger.error(e);
@@ -193,24 +184,6 @@ const getExistingLocationIds = async (
   const missing = new Set(missingLocationIds);
   const privateLocations = await getPrivateLocations(soClient, ALL_SPACES_ID);
   return privateLocations.filter(({ id }) => missing.has(id)).map(({ id }) => id);
-};
-
-const recreateAtLocations = async (server: SyntheticsServerSetup, locationIds: string[]) => {
-  // Fetch idle sync tasks once across all missing locations instead of once per location.
-  let idleTasks: ConcreteTaskInstance[] = [];
-  try {
-    idleTasks = await fetchIdlePerLocationSyncTasks(server.pluginsStart.taskManager);
-  } catch (error) {
-    server.logger.warn(
-      '[PrivateLocationCleanUpTask] Failed to check for existing idle sync tasks; proceeding to schedule per location',
-      { error }
-    );
-  }
-  // A per-location sync rewrites and redeploys every policy on its location, so
-  // only touch locations that actually have something missing.
-  for (const privateLocationId of locationIds) {
-    await runTaskPerPrivateLocation({ server, privateLocationId, idleTasks });
-  }
 };
 
 /** Schedules the removal of the run-once package policies a Test Now run just created. */

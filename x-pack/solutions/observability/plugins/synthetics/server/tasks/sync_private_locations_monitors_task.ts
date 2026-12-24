@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  TaskManagerSetupContract,
-  TaskManagerStartContract,
-} from '@kbn/task-manager-plugin/server/plugin';
+import type { TaskManagerSetupContract } from '@kbn/task-manager-plugin/server/plugin';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type {
@@ -590,6 +587,31 @@ export const disableSyncPrivateLocationTask = async ({
   logger.debug(`Synthetics sync private location monitors disableAutoSync set successfully`);
 };
 
+const fetchIdlePerLocationSyncTasks = async (
+  server: SyntheticsServerSetup
+): Promise<ConcreteTaskInstance[]> => {
+  try {
+    const { docs } = await server.pluginsStart.taskManager.fetch({
+      size: 1000,
+      query: {
+        bool: {
+          filter: [
+            { term: { 'task.taskType': TASK_TYPE } },
+            { term: { 'task.status': TaskStatus.Idle } },
+          ],
+        },
+      },
+    });
+    return docs;
+  } catch (error) {
+    server.logger.warn(
+      '[SyncPrivateLocationMonitorsTask] Failed to fetch idle per-location sync tasks',
+      { error }
+    );
+    return [];
+  }
+};
+
 /**
  * Removes redundant idle one-shot sync tasks for the same location that were
  * already queued before this run started (e.g. a backlog built up while sync
@@ -613,30 +635,25 @@ const pruneDuplicateIdlePerLocationSyncTasks = async ({
     logger,
     pluginsStart: { taskManager },
   } = server;
+  const idleTasks = await fetchIdlePerLocationSyncTasks(server);
+  const candidateIds = idleTasks
+    .filter((doc) => {
+      if (doc.id === currentTaskId || doc.scheduledAt.getTime() > startedAt.getTime()) {
+        return false;
+      }
+      const state = doc.state as Partial<SyncTaskState> | undefined;
+      if (state?.privateLocationId !== privateLocationId) {
+        return false;
+      }
+      return !state.previousAgentPolicyId || state.previousAgentPolicyId === previousAgentPolicyId;
+    })
+    .map(({ id }) => id);
+
+  if (candidateIds.length === 0) {
+    return;
+  }
+
   try {
-    const idleTasks = await fetchIdlePerLocationSyncTasks(taskManager);
-    const candidateIds = idleTasks
-      .filter((doc) => {
-        if (doc.id === currentTaskId) {
-          return false;
-        }
-        if (doc.scheduledAt.getTime() > startedAt.getTime()) {
-          return false;
-        }
-        const state = doc.state as Partial<SyncTaskState> | undefined;
-        if (state?.privateLocationId !== privateLocationId) {
-          return false;
-        }
-        return (
-          !state.previousAgentPolicyId || state.previousAgentPolicyId === previousAgentPolicyId
-        );
-      })
-      .map(({ id }) => id);
-
-    if (candidateIds.length === 0) {
-      return;
-    }
-
     // `_search` can lag behind recent claims by up to ES's refresh interval; re-read
     // via realtime `_mget` so we never delete a sibling task already claimed and running.
     const fetched = await taskManager.bulkGet(candidateIds);
@@ -663,24 +680,6 @@ const pruneDuplicateIdlePerLocationSyncTasks = async ({
   }
 };
 
-/** Fetches idle per-location sync tasks so callers can skip queuing duplicates. */
-export const fetchIdlePerLocationSyncTasks = async (
-  taskManager: TaskManagerStartContract
-): Promise<ConcreteTaskInstance[]> => {
-  const { docs } = await taskManager.fetch({
-    size: 1000,
-    query: {
-      bool: {
-        filter: [
-          { term: { 'task.taskType': TASK_TYPE } },
-          { term: { 'task.status': TaskStatus.Idle } },
-        ],
-      },
-    },
-  });
-  return docs;
-};
-
 const hasMatchingIdleTask = (
   idleTasks: ConcreteTaskInstance[],
   privateLocationId: string,
@@ -697,7 +696,7 @@ const hasMatchingIdleTask = (
     return !previousAgentPolicyId || state.previousAgentPolicyId === previousAgentPolicyId;
   });
 
-export const runTaskPerPrivateLocation = async ({
+const schedulePerLocationSync = async ({
   server,
   privateLocationId,
   previousAgentPolicyId,
@@ -706,30 +705,14 @@ export const runTaskPerPrivateLocation = async ({
   server: SyntheticsServerSetup;
   privateLocationId: string;
   previousAgentPolicyId?: string;
-  /** Pre-fetched idle sync tasks so batch callers avoid querying once per location. */
-  idleTasks?: ConcreteTaskInstance[];
+  idleTasks: ConcreteTaskInstance[];
 }) => {
   const {
     logger,
     pluginsStart: { taskManager },
   } = server;
 
-  let existingIdleTasks = idleTasks;
-  if (!existingIdleTasks) {
-    try {
-      existingIdleTasks = await fetchIdlePerLocationSyncTasks(taskManager);
-    } catch (error) {
-      logger.warn(
-        `Failed to check for existing idle sync tasks for private location [${privateLocationId}]; proceeding to schedule`,
-        { error }
-      );
-    }
-  }
-
-  if (
-    existingIdleTasks &&
-    hasMatchingIdleTask(existingIdleTasks, privateLocationId, previousAgentPolicyId)
-  ) {
+  if (hasMatchingIdleTask(idleTasks, privateLocationId, previousAgentPolicyId)) {
     logger.debug(
       `Skipping scheduling sync task for private location [${privateLocationId}]: an idle sync task is already queued`
     );
@@ -747,4 +730,34 @@ export const runTaskPerPrivateLocation = async ({
     runAt: new Date(Date.now() + 3 * 1000),
     state: { privateLocationId, ...(previousAgentPolicyId && { previousAgentPolicyId }) },
   });
+};
+
+export const runTaskPerPrivateLocation = async ({
+  server,
+  privateLocationId,
+  previousAgentPolicyId,
+}: {
+  server: SyntheticsServerSetup;
+  privateLocationId: string;
+  previousAgentPolicyId?: string;
+}) => {
+  const idleTasks = await fetchIdlePerLocationSyncTasks(server);
+  await schedulePerLocationSync({ server, privateLocationId, previousAgentPolicyId, idleTasks });
+};
+
+/** Schedules one-shot sync tasks for multiple locations with a single idle-task lookup. */
+export const runTasksForPrivateLocations = async ({
+  server,
+  privateLocationIds,
+}: {
+  server: SyntheticsServerSetup;
+  privateLocationIds: string[];
+}) => {
+  if (privateLocationIds.length === 0) {
+    return;
+  }
+  const idleTasks = await fetchIdlePerLocationSyncTasks(server);
+  for (const privateLocationId of privateLocationIds) {
+    await schedulePerLocationSync({ server, privateLocationId, idleTasks });
+  }
 };

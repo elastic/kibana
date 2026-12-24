@@ -10,6 +10,7 @@ import {
   SyncPrivateLocationMonitorsTask,
   runSynPrivateLocationMonitorsTaskSoon,
   runTaskPerPrivateLocation,
+  runTasksForPrivateLocations,
   DEFAULT_TASK_SCHEDULE,
   FAILED_RUN_RETRY_DELAY_MS,
   MAX_FAILED_RUN_RETRIES,
@@ -1558,25 +1559,6 @@ describe('runTaskPerPrivateLocation', () => {
     expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
   });
 
-  it('uses pre-fetched idleTasks without querying task manager again', async () => {
-    const idleTasks = [
-      taskManagerMock.createTask({
-        taskType: 'Synthetics:Sync-Private-Location-Monitors',
-        status: TaskStatus.Idle,
-        state: { privateLocationId: 'pl-1' },
-      }),
-    ];
-
-    await runTaskPerPrivateLocation({
-      server: mockServerSetup as any,
-      privateLocationId: 'pl-1',
-      idleTasks,
-    });
-
-    expect(mockTaskManagerStart.fetch).not.toHaveBeenCalled();
-    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
-  });
-
   it('still schedules if checking for existing idle tasks fails', async () => {
     mockTaskManagerStart.fetch.mockRejectedValueOnce(new Error('es unavailable'));
 
@@ -1584,6 +1566,44 @@ describe('runTaskPerPrivateLocation', () => {
 
     expect(mockLogger.warn).toHaveBeenCalled();
     expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runTasksForPrivateLocations', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
+  });
+
+  it('fetches idle sync tasks once and skips locations that already have one queued', async () => {
+    mockTaskManagerStart.fetch.mockResolvedValue({
+      docs: [
+        taskManagerMock.createTask({
+          taskType: 'Synthetics:Sync-Private-Location-Monitors',
+          status: TaskStatus.Idle,
+          state: { privateLocationId: 'pl-1' },
+        }),
+      ],
+      versionMap: new Map(),
+    });
+
+    await runTasksForPrivateLocations({
+      server: mockServerSetup as any,
+      privateLocationIds: ['pl-1', 'pl-2'],
+    });
+
+    expect(mockTaskManagerStart.fetch).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({ state: { privateLocationId: 'pl-2' } })
+    );
+  });
+
+  it('does not query task manager when given no locations', async () => {
+    await runTasksForPrivateLocations({ server: mockServerSetup as any, privateLocationIds: [] });
+
+    expect(mockTaskManagerStart.fetch).not.toHaveBeenCalled();
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
   });
 });
 
