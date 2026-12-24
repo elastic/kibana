@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux-v7';
 import { v4 } from 'uuid';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
@@ -19,12 +19,11 @@ import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import { setAiAssisted } from '../../../../entities/workflows/store/workflow_detail/slice';
 import {
   AttachmentBridge,
-  clearActiveEditorChat,
   consumeSidebarRestoreFor,
+  EditorChatContext,
   findLinkedWorkflowAttachment,
   hasPersistedConversation,
   ProposalManager,
-  setActiveEditorChat,
   setActiveProposalManager,
   setLastCreateSessionId,
   setSidebarOpen,
@@ -633,11 +632,14 @@ export const useAgentBuilderIntegration = ({
 
   // Lets other surfaces on this page, such as the failed-step "Diagnose with AI"
   // action, open the chat in this editor's session.
+  const editorChatRef = useContext(EditorChatContext);
   useEffect(() => {
-    if (!workflowId || !agentBuilder || !isChatAccessible) return;
-    setActiveEditorChat({ workflowId, openChat: openAgentChat });
-    return () => clearActiveEditorChat(openAgentChat);
-  }, [workflowId, agentBuilder, isChatAccessible, openAgentChat]);
+    if (!editorChatRef || !workflowId || !agentBuilder || !isChatAccessible) return;
+    editorChatRef.current = { workflowId, openChat: openAgentChat };
+    return () => {
+      editorChatRef.current = null;
+    };
+  }, [editorChatRef, workflowId, agentBuilder, isChatAccessible, openAgentChat]);
 
   return {
     openAgentChat,

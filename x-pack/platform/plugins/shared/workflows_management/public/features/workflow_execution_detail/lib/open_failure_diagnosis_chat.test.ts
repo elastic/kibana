@@ -11,10 +11,6 @@ import { ChatEventType } from '@kbn/agent-builder-common/chat/events';
 import type { HttpSetup } from '@kbn/core-http-browser';
 import type { DiagnosisContextPackage } from './build_diagnosis_context_package';
 import { openFailureDiagnosisChat } from './open_failure_diagnosis_chat';
-import {
-  clearActiveEditorChat,
-  setActiveEditorChat,
-} from '../../ai_integration/active_editor_chat';
 
 const contextPackage: DiagnosisContextPackage = {
   error: { type: 'Error', message: 'ECONNREFUSED' },
@@ -66,15 +62,16 @@ describe('openFailureDiagnosisChat', () => {
   describe('when the workflow editor is mounted', () => {
     const openEditorChat = jest.fn();
 
-    afterEach(() => {
-      clearActiveEditorChat(openEditorChat);
-      openEditorChat.mockReset();
-    });
+    afterEach(() => openEditorChat.mockReset());
 
     it('opens the chat in the editor session for the same workflow', () => {
-      setActiveEditorChat({ workflowId: 'wf-1', openChat: openEditorChat });
-
-      openFailureDiagnosisChat({ agentBuilder, http, contextPackage, workflowName: 'Demo' });
+      openFailureDiagnosisChat({
+        agentBuilder,
+        http,
+        contextPackage,
+        workflowName: 'Demo',
+        editorChat: { workflowId: 'wf-1', openChat: openEditorChat },
+      });
 
       expect(openChat).not.toHaveBeenCalled();
       expect(openEditorChat).toHaveBeenCalledTimes(1);
@@ -88,9 +85,13 @@ describe('openFailureDiagnosisChat', () => {
     });
 
     it('keeps its own session when the editor shows another workflow', () => {
-      setActiveEditorChat({ workflowId: 'wf-other', openChat: openEditorChat });
-
-      openFailureDiagnosisChat({ agentBuilder, http, contextPackage, workflowName: 'Demo' });
+      openFailureDiagnosisChat({
+        agentBuilder,
+        http,
+        contextPackage,
+        workflowName: 'Demo',
+        editorChat: { workflowId: 'wf-other', openChat: openEditorChat },
+      });
 
       expect(openEditorChat).not.toHaveBeenCalled();
       expect(openChat).toHaveBeenCalledTimes(1);
