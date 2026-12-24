@@ -442,10 +442,10 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#00BDA0",
+                "defaultVizColor": "#16C5C0",
                 "vizColors": Array [
-                  "#00BDA0",
-                  "#93F0D9",
+                  "#16C5C0",
+                  "#A6EDEA",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -493,6 +493,55 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 },
                 "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -1404,10 +1453,10 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#00BDA0",
+                "defaultVizColor": "#16C5C0",
                 "vizColors": Array [
-                  "#00BDA0",
-                  "#93F0D9",
+                  "#16C5C0",
+                  "#A6EDEA",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -1455,6 +1504,55 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 },
                 "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -2426,10 +2524,10 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#00BDA0",
+                "defaultVizColor": "#16C5C0",
                 "vizColors": Array [
-                  "#00BDA0",
-                  "#93F0D9",
+                  "#16C5C0",
+                  "#A6EDEA",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -2477,6 +2575,55 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 },
                 "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -3450,10 +3597,10 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#00BDA0",
+                "defaultVizColor": "#16C5C0",
                 "vizColors": Array [
-                  "#00BDA0",
-                  "#93F0D9",
+                  "#16C5C0",
+                  "#A6EDEA",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -3501,6 +3648,55 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 },
                 "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -4412,10 +4608,10 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#00BDA0",
+                "defaultVizColor": "#16C5C0",
                 "vizColors": Array [
-                  "#00BDA0",
-                  "#93F0D9",
+                  "#16C5C0",
+                  "#A6EDEA",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -4463,6 +4659,55 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 },
                 "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -5329,10 +5574,10 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#00BDA0",
+                "defaultVizColor": "#16C5C0",
                 "vizColors": Array [
-                  "#00BDA0",
-                  "#93F0D9",
+                  "#16C5C0",
+                  "#A6EDEA",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -5380,6 +5625,55 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 },
                 "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,

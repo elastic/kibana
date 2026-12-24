@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 import type { EuiPanelProps, IconType } from '@elastic/eui';
 import type { eventWithTime } from '@rrweb/types';
+import type { VideoReplayEvent } from './model/video_events';
 
 /** A single rrweb event as recorded in the browser. */
 export type ReplayEvent = eventWithTime;
@@ -184,11 +185,19 @@ export interface SessionReplayPlayerProps {
 }
 
 /** What a thumbnail is drawn from; produced by `extractThumbnailSnapshot`. */
-export interface ReplayThumbnailSnapshot {
-  readonly viewport: { readonly width: number; readonly height: number };
-  /** The first full snapshot of the recording. */
-  readonly fullSnapshot: ReplayEvent;
-}
+export type ReplayThumbnailSnapshot =
+  | {
+      readonly viewport: { readonly width: number; readonly height: number };
+      /** The first full snapshot of an rrweb recording. */
+      readonly fullSnapshot: ReplayEvent;
+      readonly videoEvent?: undefined;
+    }
+  | {
+      readonly viewport: { readonly width: number; readonly height: number };
+      /** The first video segment of a mobile B2 MP4/H.264 recording. */
+      readonly videoEvent: VideoReplayEvent;
+      readonly fullSnapshot?: undefined;
+    };
 
 export interface SessionReplayThumbnailProps {
   /** Absent while the host has not loaded it, or when the recording has none; a placeholder shows. */

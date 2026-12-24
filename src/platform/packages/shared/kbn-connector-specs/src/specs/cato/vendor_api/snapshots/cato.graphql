@@ -163,6 +163,56 @@ type AdminRef implements ActorRef & ObjectRef {
   name: String!
 }
 
+type AggregationClear {
+  clearAfter: TimeSpan!
+  unconditionally: Boolean!
+}
+
+input AggregationClearInput {
+  clearAfter: TimeSpanInput! = { unit: MONTHS }
+  unconditionally: Boolean! = false
+}
+
+input AggregationClearUpdateInput {
+  clearAfter: TimeSpanUpdateInput
+  unconditionally: Boolean
+}
+
+type AggregationConfig {
+  clear: AggregationClear
+  window: AggregationWindow!
+}
+
+input AggregationConfigInput {
+  clear: AggregationClearInput = { clearAfter: { unit: MONTHS }, unconditionally: false }
+  window: AggregationWindowInput! = { type: SLIDING, windowDuration: { unit: MONTHS } }
+}
+
+input AggregationConfigUpdateInput {
+  clear: AggregationClearUpdateInput
+  window: AggregationWindowUpdateInput
+}
+
+type AggregationWindow {
+  type: AggregationWindowType!
+  windowDuration: TimeSpan!
+}
+
+input AggregationWindowInput {
+  type: AggregationWindowType! = SLIDING
+  windowDuration: TimeSpanInput! = { unit: MONTHS }
+}
+
+enum AggregationWindowType {
+  PERIODIC
+  SLIDING
+}
+
+input AggregationWindowUpdateInput {
+  type: AggregationWindowType
+  windowDuration: TimeSpanUpdateInput
+}
+
 type AiOperationsIncident implements MergedIncident {
   accountOperationIncident: AccountOperationsIncident
   analystFeedback: AnalystFeedback
@@ -238,6 +288,46 @@ type AiSecurityHomegrownAppRef implements ObjectRef {
   name: String!
 }
 
+input AlertAddRuleDataInput {
+  advancedFilters: [[AlertFilterInput!]!]! = []
+  advancedPostAggFilters: [[AlertPostAggFilterInput!]!]! = []
+  aggregationConfig: AggregationConfigInput = {
+    window: { type: SLIDING, windowDuration: { unit: MONTHS } }
+    clear: { clearAfter: { unit: MONTHS }, unconditionally: false }
+  }
+  description: String! = ""
+  dimensions: [AlertDimensionInput!]! = []
+  enabled: Boolean!
+  labels: [String!]! = []
+  name: String!
+  severity: AlertSeverity! = LOW
+  source: Source! = TUNNEL
+  templateId: ID
+  tracking: PolicyTrackingInput! = {
+    event: { enabled: false }
+    alert: {
+      enabled: false
+      frequency: HOURLY
+      subscriptionGroup: []
+      webhook: []
+      mailingList: []
+    }
+  }
+}
+
+input AlertAddRuleInput {
+  at: PolicyRulePositionInput
+  rule: AlertAddRuleDataInput!
+}
+
+enum AlertAggregationType {
+  avg
+  count
+  max
+  min
+  sum
+}
+
 enum AlertClassificationEnum {
   FALSE_POSITIVE
   INFORMATIONAL_EXPECTED_ACTIVITY
@@ -259,6 +349,746 @@ enum AlertDeterminationEnum {
   SECURITY_PERSONNEL
   SECURITY_TESTING
   UNWANTED_SOFTWARE
+}
+
+type AlertDimension {
+  fieldName: AlertFieldName!
+}
+
+input AlertDimensionInput {
+  fieldName: AlertFieldName!
+}
+
+enum AlertFieldName {
+  ISP_name
+  access_method
+  access_point_id
+  access_point_name
+  account_id
+  account_name
+  action
+  actions_taken
+  active_auth_browser
+  activity_resource_id
+  actor_type
+  ad_name
+  admin_id
+  affected_entities
+  ai_app_risk_level
+  ai_gateway_key_id
+  ai_gateway_key_name
+  ai_proxy_rule_name
+  ai_reason
+  alert_id
+  alert_name
+  alerts
+  always_on_configuration
+  analyst_verdict
+  anti_tamper_bypass_duration_sec
+  anti_tamper_bypass_method
+  anti_tamper_bypass_result
+  api_key_id
+  api_name
+  api_type
+  app_activity
+  app_activity_category
+  app_activity_type
+  app_connector_id
+  app_connector_name
+  app_stack
+  application_description
+  application_id
+  application_name
+  application_risk
+  application_risk_level
+  application_risk_level_current_state
+  application_risk_score
+  application_risk_score_current_state
+  application_type
+  atp_feed_reasons
+  audit_id
+  auth_browser_fallback_reason
+  auth_method
+  authentication_type
+  baseline_average
+  baseline_std
+  bgp_cato_asn
+  bgp_cato_ip
+  bgp_error_code
+  bgp_peer_asn
+  bgp_peer_ip
+  bgp_peer_name
+  bgp_route_cidr
+  bgp_suberror_code
+  bit_rate_kbps
+  browser_type
+  browser_version
+  bssid
+  bypass_duration_sec
+  bypass_method
+  bypass_reason
+  bytes_count
+  bytes_total
+  categories
+  categories_current_state
+  category @deprecated(reason: "use categories instead. Planned end-of-life (EoL) date: June 30, 2026.")
+  cato_app
+  changes
+  channel_number
+  channel_util_pct
+  classification
+  client_cert_expires
+  client_cert_name
+  client_class
+  client_connection_mode
+  client_ip
+  client_key_exchange_algorithm
+  client_version
+  collaborator_name
+  collaborator_origin
+  collaborator_tenant
+  collaborators
+  confidence_level
+  configured_auth_browser
+  configured_host_name
+  congestion_algorithm
+  connect_on_boot
+  connected_devices_count
+  connection_origin
+  connection_security
+  connection_type
+  connector_id
+  connector_name
+  connector_status
+  connector_type
+  container_name
+  content_transfer_action
+  context_type
+  contributing_component_name
+  core
+  correlation_id
+  country_code
+  cpu_core_id
+  cpu_experience_score
+  cpu_experience_score_label
+  cpu_usage
+  cpu_utilization
+  created_at
+  criticality
+  custom_category_id
+  custom_category_name
+  data_categories
+  data_classifiers
+  default_gateway_ip
+  department
+  dest_country
+  dest_country_code
+  dest_domain
+  dest_endpoint_type
+  dest_group_id
+  dest_group_name
+  dest_ip
+  dest_is_site_or_vpn
+  dest_pid
+  dest_port
+  dest_process_cmdline
+  dest_process_parent_path
+  dest_process_parent_pid
+  dest_process_path
+  dest_site
+  dest_site_id
+  dest_site_name
+  destination_location_id
+  destination_location_name
+  destination_machine_id
+  destination_pop_name
+  destination_type
+  detection_name
+  detection_stage
+  detectors
+  device_categories
+  device_certificate
+  device_compliance_state
+  device_crowdstrike_risk_score_label
+  device_hostname
+  device_id
+  device_manufacturer
+  device_model
+  device_name
+  device_os_type
+  device_posture_profile
+  device_type
+  direction
+  directory_host_name
+  directory_ip
+  directory_sync_result
+  directory_sync_type
+  discarded
+  discarded_pkts
+  disconnection_reason
+  discovered_app
+  disinfect_result
+  display_name
+  dlp_fail_mode
+  dlp_profiles
+  dlp_scan_types
+  dns_answer
+  dns_protection_category
+  dns_query
+  dns_record_type
+  dns_reply_code
+  domain_name
+  downstream
+  duration
+  duration_ms
+  duration_sec
+  dynamic_control_ids
+  dynamic_control_names
+  dynamic_control_scope
+  dynamic_control_threat_categories
+  egress_pop_name
+  egress_site_name
+  email_subject
+  endpoint_id
+  endpoint_type
+  engagement_outcome_action
+  engine_type
+  epp_profile
+  event_count
+  event_id
+  event_message
+  event_sub_type
+  event_type
+  evidence
+  experience_score_level
+  failure_reason
+  file_hash
+  file_name
+  file_operation
+  file_path
+  file_size
+  file_topic
+  file_topic_category
+  file_type
+  final_object_status
+  flow_bytes_downstream
+  flow_bytes_total
+  flow_bytes_upstream
+  flow_id
+  flow_packets_downstream
+  flow_packets_total
+  flow_packets_upstream
+  flow_rate
+  flows
+  flows_cardinality
+  flows_created
+  frame_rate
+  frequency_band
+  full_path_url
+  guard_id
+  guard_name
+  guard_type
+  guest_user
+  hardware_experience_score
+  hardware_experience_score_label
+  harness
+  homegrown_agent_id
+  homegrown_agent_name
+  hop_city
+  hop_country_code
+  hop_ip
+  hop_isp
+  hop_ttl
+  hop_type
+  host_count
+  host_ip
+  host_mac
+  hq_location
+  http_error_rate
+  http_latency
+  http_request_method
+  http_response_code
+  incident_aggregation
+  incident_id
+  incoming_pkts
+  indication
+  indicator
+  initial_object_status
+  initiated_by
+  inspection_mode
+  interaction_id
+  interaction_intent
+  interaction_sub_topic
+  interaction_topic
+  interface_id
+  interface_name
+  investigation_time_window
+  invocation_id
+  ip_address
+  ip_protocol
+  is_acknowledged
+  is_admin
+  is_admin_activity
+  is_billable
+  is_cloud_app
+  is_compliant
+  is_dest_reached
+  is_encrypted
+  is_flow_terminated
+  is_in_use
+  is_managed
+  is_muted
+  is_public
+  is_sanctioned_app
+  is_sanctioned_app_current_state
+  is_sinkhole
+  jitter
+  job_title
+  key_name
+  labels
+  last_modified_at
+  last_seen_at
+  last_turn_role
+  latency
+  license_group
+  license_type
+  link_health_is_congested
+  link_health_jitter
+  link_health_latency
+  link_health_pkt_loss
+  link_type
+  local_ip
+  logged_in_user
+  login_type
+  mac_address
+  machine_readable_posture
+  matched_count
+  matched_counts
+  matched_data_types
+  md5
+  meeting_end_time
+  meeting_host_email
+  meeting_host_id
+  meeting_host_name
+  meeting_id
+  meeting_start_time
+  meeting_ucass_score
+  meeting_ucass_score_label
+  meeting_ucass_score_level
+  memory_experience_score
+  memory_experience_score_label
+  memory_total_bytes
+  memory_utilization
+  message_id
+  metric
+  metric_units
+  metric_value
+  mitre_attack_subtechniques
+  mitre_attack_tactics
+  mitre_attack_techniques
+  nat_error
+  network_access
+  network_interface_id
+  network_rule
+  new_app
+  noise_dbm
+  notification_api_error
+  notification_description
+  object_id
+  object_module
+  object_name
+  object_type
+  office_mode
+  os_type
+  os_version
+  out_of_band_access
+  outpost_environment_name
+  owner
+  pac_file
+  packet_loss_pct
+  packets_downstream
+  packets_total
+  packets_upstream
+  parent_connector_name
+  participant_end_time
+  participant_start_time
+  participants_count
+  pop_name
+  posture_check_type
+  precedence
+  priority
+  process_memory
+  processes_count
+  producer
+  product_name
+  product_vendor
+  product_version
+  projects
+  prompt_action
+  protocol
+  protocol_version
+  provider
+  provider_name
+  proxy_error_code
+  public_ip
+  qos_priority
+  qos_reported_time
+  quarantine_folder_path
+  quarantine_uuid
+  radio_channel
+  radio_channel_width
+  raw_data
+  rbi_profile
+  recommended_actions
+  reconnections_count
+  reference_url
+  referer_url
+  region_name
+  registration_code
+  related_checks
+  request_size
+  resource_id
+  resource_name
+  resource_type
+  response_size
+  retention_label
+  risk_level @deprecated(reason: "use application_risk_level instead. Planned end-of-life (EoL) date: June 30, 2026.")
+  risk_score @deprecated(reason: "use application_risk_score instead. Planned end-of-life (EoL) date: June 30, 2026.")
+  role
+  round_trip_delay
+  rssi
+  rtt
+  rule_expiration_time
+  rule_id
+  rule_name
+  rx_rate_kbps
+  sample_count
+  sensitivity_display_name
+  sequence_time
+  server_ip
+  server_key_exchange_algorithm
+  service_name
+  session_id
+  severity
+  sharing_audience
+  sharing_scope
+  sign_in_event_types
+  signal_source
+  signal_strength
+  signature_id
+  site_country
+  site_id
+  site_name
+  site_state
+  site_web_proxy_id
+  site_web_proxy_name
+  site_web_proxy_rule_action
+  site_web_proxy_rule_id
+  site_web_proxy_rule_name
+  snr_db
+  socket_description
+  socket_interface
+  socket_interface_id
+  socket_mac_address
+  socket_new_version
+  socket_old_version
+  socket_reset
+  socket_role
+  socket_serial
+  socket_version
+  source_event_ids
+  split_tunnel_configuration
+  src_city
+  src_country
+  src_country_code
+  src_endpoint_type
+  src_ip
+  src_is_site_or_vpn
+  src_isp_ip
+  src_pid
+  src_port
+  src_process_cmdline
+  src_process_parent_path
+  src_process_parent_pid
+  src_process_path
+  src_site_connection_type
+  src_site_country_code
+  src_site_id
+  src_site_name
+  src_site_state
+  ssid_name
+  static_host
+  status
+  story_entities
+  story_entity_links
+  story_id
+  stream_type
+  subnet_name
+  subscription_name
+  system_uptime
+  targets_cardinality
+  tcp_acceleration
+  tcp_latency
+  tenant_id
+  tenant_name
+  tenant_restriction_rule_name
+  threat_confidence
+  threat_name
+  threat_reference
+  threat_score
+  threat_type
+  threat_verdict
+  throttled_event_aggregation_start_time
+  throttled_event_sub_type
+  throughput
+  ticket
+  time_str
+  title
+  tld
+  tls_certificate_error
+  tls_error_description
+  tls_error_type
+  tls_inspection
+  tls_latency
+  tls_rule_name
+  tls_version
+  top_host
+  total_tokens
+  traffic
+  traffic_direction
+  transaction_size
+  translated_client_ip
+  translated_server_ip
+  transport_layer
+  trigger
+  trust_type
+  trusted_networks
+  ttfb
+  tunnel_ip_protocol
+  tunnel_protocol
+  tx_rate_kbps
+  ucass_score
+  ucass_score_label
+  ucass_score_level
+  upgrade_end_time
+  upgrade_initiated_by
+  upgrade_start_time
+  upstream
+  url
+  user_agent
+  user_awareness_method
+  user_count
+  user_email
+  user_id
+  user_justification
+  user_name
+  user_origin
+  user_reference_id
+  user_risk_level
+  user_status
+  vendor
+  vendor_actor_app_id
+  vendor_actor_app_name
+  vendor_actor_type
+  vendor_collaborator_id
+  vendor_device_id
+  vendor_device_name
+  vendor_event_id
+  vendor_location
+  vendor_org_id
+  vendor_policy_description
+  vendor_policy_id
+  vendor_policy_name
+  vendor_site_id
+  vendor_start_time
+  vendor_user_id
+  vendor_version
+  verdict_author
+  verdict_elaboration
+  vpn_lan_access
+  vpn_user_email
+  wifi_authentication_type
+  wifi_band
+  wifi_bssid
+  wifi_channel
+  wifi_description
+  wifi_event_reason_code
+  wifi_event_type
+  wifi_event_type_code
+  wifi_event_vendor_name
+  wifi_experience_score
+  wifi_experience_score_label
+  wifi_mcs_index
+  wifi_metrics_unavailable
+  wifi_nss
+  wifi_phy_mode
+  wifi_protocol
+  wifi_radio_band
+  wifi_rssi
+  wifi_security
+  wifi_signal_strength
+  wifi_ssid
+  wifi_time_since_assoc_ms
+  windows_domain_name
+  xff
+}
+
+type AlertFilter {
+  fieldName: AlertFieldName!
+  operator: AlertFilterOperator!
+  values: [String!]!
+}
+
+input AlertFilterInput {
+  fieldName: AlertFieldName!
+  operator: AlertFilterOperator! = is
+  values: [String!]! = []
+}
+
+enum AlertFilterOperator {
+  gt
+  gte
+  in
+  is
+  is_not
+  lt
+  lte
+}
+
+type AlertPolicy implements IPolicy {
+  audit: PolicyAudit
+  enabled: Boolean!
+  revision: PolicyRevision
+  rules: [AlertRulePayload!]!
+  sections: [PolicySectionPayload!]!
+}
+
+input AlertPolicyInput {
+  revision: PolicyRevisionInput
+}
+
+input AlertPolicyMutationInput {
+  revision: PolicyMutationRevisionInput
+}
+
+type AlertPolicyMutationPayload implements IPolicyMutationPayload {
+  errors: [PolicyMutationError!]!
+  policy: AlertPolicy
+  status: PolicyMutationStatus!
+}
+
+type AlertPolicyMutations {
+  addRule(input: AlertAddRuleInput!): AlertRuleMutationPayload!
+  addSection(input: PolicyAddSectionInput!): PolicySectionMutationPayload!
+  createPolicyRevision(input: PolicyCreateRevisionInput!): AlertPolicyMutationPayload!
+  discardPolicyRevision(input: PolicyDiscardRevisionInput): AlertPolicyMutationPayload!
+  moveRule(input: PolicyMoveRuleInput!): AlertRuleMutationPayload!
+  moveSection(input: PolicyMoveSectionInput!): PolicySectionMutationPayload!
+  publishPolicyRevision(input: PolicyPublishRevisionInput): AlertPolicyMutationPayload!
+  removeRule(input: AlertRemoveRuleInput!): AlertRuleMutationPayload!
+  removeSection(input: PolicyRemoveSectionInput!): PolicySectionMutationPayload!
+  updatePolicy(input: AlertPolicyUpdateInput!): AlertPolicyMutationPayload!
+  updateRule(input: AlertUpdateRuleInput!): AlertRuleMutationPayload!
+  updateSection(input: PolicyUpdateSectionInput!): PolicySectionMutationPayload!
+}
+
+type AlertPolicyQueries {
+  policy(input: AlertPolicyInput): AlertPolicy!
+  revisions(
+    input: PolicyRevisionsInput! = {
+      filter: { state: { in: [UNPUBLISHED] } }
+      sort: {
+        state: { direction: ASC, priority: 1 }
+        updatedTime: { direction: DESC, priority: 2 }
+      }
+      paging: { limit: 100, from: 0 }
+    }
+  ): PolicyRevisionsPayload
+}
+
+input AlertPolicyUpdateInput {
+  state: PolicyToggleState
+}
+
+type AlertPostAggFilter {
+  aggType: AlertAggregationType!
+  filter: AlertFilter!
+}
+
+input AlertPostAggFilterInput {
+  aggType: AlertAggregationType! = avg
+  filter: AlertFilterInput!
+}
+
+input AlertRemoveRuleInput {
+  id: ID!
+}
+
+type AlertRule implements IPolicyRule {
+  advancedFilters: [[AlertFilter!]!]!
+  advancedPostAggFilters: [[AlertPostAggFilter!]!]!
+  aggregationConfig: AggregationConfig
+  description: String!
+  dimensions: [AlertDimension!]!
+  enabled: Boolean!
+  id: ID!
+  index: Int!
+  labels: [String!]!
+  name: String!
+  section: PolicySectionInfo!
+  severity: AlertSeverity!
+  source: Source!
+  templateId: ID
+  tracking: PolicyTracking!
+}
+
+type AlertRuleMutationPayload implements IPolicyRuleMutationPayload {
+  errors: [PolicyMutationError!]!
+  revision: PolicyRevision
+  rule: AlertRulePayload
+  status: PolicyMutationStatus!
+}
+
+type AlertRulePayload implements IPolicyRulePayload {
+  audit: PolicyElementAudit!
+  metadata: PolicyElementMetadata
+  properties: [PolicyElementPropertiesEnum!]!
+  rule: AlertRule!
+}
+
+enum AlertSeverity {
+  HIGH
+  LOW
+  MEDIUM
+}
+
+enum AlertTimeUnit {
+  DAYS
+  HOURS
+  MINUTES
+  MONTHS
+  SECONDS
+  WEEKS
+}
+
+input AlertUpdateRuleDataInput {
+  advancedFilters: [[AlertFilterInput!]!]
+  advancedPostAggFilters: [[AlertPostAggFilterInput!]!]
+  aggregationConfig: AggregationConfigUpdateInput
+  description: String
+  dimensions: [AlertDimensionInput!]
+  enabled: Boolean
+  labels: [String!]
+  name: String
+  severity: AlertSeverity
+  source: Source
+  templateId: ID
+  tracking: PolicyTrackingUpdateInput
+}
+
+input AlertUpdateRuleInput {
+  id: ID!
+  rule: AlertUpdateRuleDataInput!
 }
 
 type AllocatedIpRef implements ObjectRef {
@@ -3136,6 +3966,7 @@ enum EventFieldName {
   connector_status
   connector_type
   container_name
+  content_transfer_action
   correlation_id
   cpu_core_id
   created_at
@@ -3363,6 +4194,7 @@ enum EventFieldName {
   socket_role
   socket_serial
   socket_version
+  source_event_ids
   split_tunnel_configuration
   src_city
   src_country
@@ -4969,6 +5801,7 @@ type NetworkXDRIncident implements MergedIncident {
   id: ID!
   ilmmDetails: IlmmDetails
   ilmmOnboardingStatus: IlmmOnboardingStatus
+  ilmmOnboardingStatusReason: XdrIlmmOnboardingStatusReason
   indication: String!
   isp: String
   lastSignal: DateTime!
@@ -5198,6 +6031,7 @@ enum PolicyMutationStatus {
 
 type PolicyMutations {
   adaptiveThreatPrevention(input: AdaptiveThreatPreventionPolicyMutationInput): AdaptiveThreatPreventionPolicyMutations
+  alert(input: AlertPolicyMutationInput): AlertPolicyMutations
   antiMalwareFileHash(input: AntiMalwareFileHashPolicyMutationInput): AntiMalwareFileHashPolicyMutations
   appTenantRestriction(input: AppTenantRestrictionPolicyMutationInput): AppTenantRestrictionPolicyMutations
   applicationControl(input: ApplicationControlPolicyMutationInput): ApplicationControlPolicyMutations
@@ -5225,6 +6059,7 @@ input PolicyPublishRevisionInput {
 
 type PolicyQueries {
   adaptiveThreatPrevention: AdaptiveThreatPreventionPolicyQueries
+  alert: AlertPolicyQueries
   antiMalwareFileHash: AntiMalwareFileHashPolicyQueries
   appTenantRestriction: AppTenantRestrictionPolicyQueries
   applicationControl: ApplicationControlPolicyQueries
@@ -7608,6 +8443,19 @@ input SortOrderInput {
   priority: Int! = 1
 }
 
+enum Source {
+  APPLICATION
+  CLIENT_STATS
+  EVENTS
+  PORT
+  PROBE
+  SOCKET_STATS
+  TRACEROUTE
+  TUNNEL
+  UCAAS
+  USER_RISK
+}
+
 enum SplitTunnelActionEnum {
   EXCLUDE
   INCLUDE
@@ -8368,6 +9216,21 @@ type TimeSeriesEvents {
   filters: [GraphEventsFilter!]!
   measures: [GraphEventsMeasure!]!
   timeFrame: TimeFrame!
+}
+
+type TimeSpan {
+  unit: AlertTimeUnit!
+  value: Int
+}
+
+input TimeSpanInput {
+  unit: AlertTimeUnit! = MONTHS
+  value: Int
+}
+
+input TimeSpanUpdateInput {
+  unit: AlertTimeUnit
+  value: Int
 }
 
 type TimelineItem {
@@ -10135,6 +10998,13 @@ type WifiSsidRef implements ObjectRef {
 type XDR {
   stories(input: StoryInput!): StoriesData
   story(incidentId: ID, producer: StoryProducerEnum, storyId: ID): Story
+}
+
+enum XdrIlmmOnboardingStatusReason {
+  LINK_DISABLED
+  NOT_IN_LEMMING
+  NOT_ONBOARDED
+  NO_ACTIVE_LICENSE
 }
 
 type XdrMutations {

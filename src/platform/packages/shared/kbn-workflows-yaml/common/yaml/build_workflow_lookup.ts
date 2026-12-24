@@ -113,14 +113,14 @@ export function buildWorkflowLookup(
 /**
  * Keys that identify a step *body* rather than a step *property*.
  * Used to exclude these from `propInfos` so downstream validators (e.g.
- * `validate_parallel_mode`, `validate_parallel_fan_out`) can use
+ * `validate_parallel_fan_out`) can use
  * `propInfos` to inspect step-level config keys like `foreach`, `branches`,
  * `cases` without confusing them with step body containers.
  *
  * `branches`, `cases`, and `default` are intentionally **not** in this list —
- * they must appear in `propInfos` so the parallel-mode validators can detect
+ * they must appear in `propInfos` so the parallel fan-out validator can detect
  * whether a parallel step uses static branches or dynamic fan-out. Widening
- * this set to include those keys would silently break those validators.
+ * this set to include those keys would silently break that validator.
  */
 export const STEP_BODY_KEYS = [
   'steps',
@@ -251,7 +251,7 @@ export function inspectStep(
     node.items.forEach((innerNode) => {
       if (YAML.isPair(innerNode) && YAML.isScalar(innerNode.key)) {
         // propInfos excludes only STEP_BODY_KEYS — branches/cases/default are
-        // intentionally kept so parallel-mode validators can detect the step shape.
+        // intentionally kept so the parallel fan-out validator can detect the step shape.
         if (!isNestedStepKey(innerNode.key.value)) {
           Object.assign(propNodes, visitStepProps(innerNode));
         }

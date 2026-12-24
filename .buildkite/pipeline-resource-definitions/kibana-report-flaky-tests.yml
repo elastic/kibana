@@ -35,8 +35,10 @@ spec:
         # '' for a dry run against elastic/kibana that writes nothing, or another repository to try
         # changes out.
         FLAKY_TESTS_GITHUB_REPO: 'elastic/kibana'
-        # Suite issues created per run, worst suites first
-        FLAKY_TESTS_MAX_NEW_ISSUES: '50'
+        # Suite issues created per run, worst suites first; the rest wait for the next run
+        FLAKY_TESTS_MAX_NEW_ISSUES: '10'
+        # A new issue is only filed for a suite that failed in the last hours of the report window
+        FLAKY_TESTS_RECENT_FAILURE_HOURS: '24'
         # Leave out flaky tests that were skipped since
         FLAKY_TESTS_OMIT_SKIPPED_TESTS: 'true'
         # Refresh the suite issues of suites flaky again: a comment with the new numbers on new
@@ -79,9 +81,9 @@ spec:
         kibana-tech-leads:
           access_level: MANAGE_BUILD_AND_READ
       schedules:
-        Daily flaky tests (Kibana on-merge and Elastic Cloud testing pipelines):
-          cronline: 0 6 * * * America/New_York
-          message: Daily flaky test report for the on-merge and Elastic Cloud testing pipelines
+        Flaky test report (every 2 hours):
+          cronline: 0 */2 * * *
+          message: Flaky test report
           branch: main
       tags:
         - kibana
