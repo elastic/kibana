@@ -47,6 +47,21 @@ create_and_push_manifest() {
   docker manifest push "$image"
 }
 
+set_image_cdn_url() {
+  local image="$1"
+  # Release images keep the CDN URL their deployment provides; kibana-docker applies the override
+  if [[ "$(docker_registry_tier)" == "publish" ]]; then
+    echo "Release image, keeping the deployment's CDN URL"
+  else
+    # docker create/commit runs nothing in the image, so it works for images of any architecture
+    local container_id
+    container_id="$(docker create "$image")"
+    docker commit --change "ENV KBN_CDN_URL_OVERRIDE=$GCS_SA_CDN_URL" "$container_id" "$image"
+    docker rm "$container_id"
+    echo "Image $image loads static assets from $GCS_SA_CDN_URL"
+  fi
+}
+
 echo "--- Verify manifest and CDN assets do not already exist"
 echo "Checking manifest for $KIBANA_IMAGE"
 MANIFEST_EXISTS=false
@@ -89,6 +104,8 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
 
   echo "--- Tag images"
   retag_image_with_architecture "$BUILD_OUTPUT_IMAGE" "$KIBANA_IMAGE" "kibana-serverless-$BASE_VERSION-docker-image"
+  set_image_cdn_url "$KIBANA_IMAGE-amd64"
+  set_image_cdn_url "$KIBANA_IMAGE-arm64"
 
   echo "--- Push images"
   docker_with_retry push "$KIBANA_IMAGE-arm64"
