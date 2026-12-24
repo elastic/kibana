@@ -77,6 +77,7 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   coldStart: { value: 1200, previous: 1000, delta: 200, count: 4, previousCount: 3 },
   warmStart: { value: null, previous: null, delta: null, count: 0, previousCount: 0 },
   platforms: ['ios'],
+  framework: null,
   environments: ['production'],
 };
 

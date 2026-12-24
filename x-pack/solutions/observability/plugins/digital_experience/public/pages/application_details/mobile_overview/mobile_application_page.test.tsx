@@ -104,6 +104,7 @@ const KPIS_STATE: MobileKpisState = {
     coldStart: { value: 1800, previous: 1500, delta: 300, count: 42, previousCount: 30 },
     warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
     platforms: ['android', 'ios'],
+    framework: null,
     environments: ['production'],
   },
   currentKpis: undefined,
@@ -354,6 +355,24 @@ describe('MobileApplicationPage', () => {
       'Android'
     );
     expect(screen.getByTestId('digitalExperienceMobilePlatformBadge-ios')).toHaveTextContent('iOS');
+  });
+
+  it('shows the React Native badge of a React Native application only', () => {
+    const { unmount } = render(
+      <MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />
+    );
+    expect(screen.queryByTestId('digitalExperienceMobileFrameworkBadge-react-native')).toBeNull();
+    unmount();
+
+    jest.mocked(useMobileKpis).mockReturnValue({
+      ...KPIS_STATE,
+      kpis: { ...KPIS_STATE.kpis!, framework: 'react-native' },
+    });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+
+    expect(
+      screen.getByTestId('digitalExperienceMobileFrameworkBadge-react-native')
+    ).toHaveTextContent('React Native');
   });
 
   it('shows no platform badges before the first response', () => {

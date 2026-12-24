@@ -136,6 +136,7 @@ describe('GET /internal/digital_experience/applications', () => {
           source: 'otel',
           applicationType: 'mobile',
           platforms: ['android'],
+          framework: null,
           environments: [],
           latestRelease: '1.0.0',
           sessions: { count: 3 },

@@ -85,6 +85,7 @@ const toCrashGroup = (
     release: row[RESULT_COLUMNS.lastRelease] ?? null,
   },
   newInRelease,
+  isJavascript: (row[RESULT_COLUMNS.javascriptCrashes] ?? 0) > 0,
 });
 
 /**

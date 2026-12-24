@@ -27,6 +27,7 @@ const group = (overrides: Partial<MobileCrashGroup>): MobileCrashGroup => ({
   firstSeen: { time: '2021-01-18T06:00:00.000Z', release: '4.2.0' },
   lastSeen: { time: '2021-01-18T11:58:00.000Z', release: '4.2.0' },
   newInRelease: '4.2.0',
+  isJavascript: false,
   ...overrides,
 });
 
@@ -116,6 +117,28 @@ describe('MobileCrashGroupsTable', () => {
     expect(within(crashCell).getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
       'New in 4.2.0'
     );
+  });
+
+  it('says whether each group crashed in JavaScript or native code, only when asked to', () => {
+    const groups = [group({}), group({ fingerprint: 'js', users: 1, isJavascript: true })];
+    const { unmount } = renderTable(groups);
+    expect(screen.queryByTestId('digitalExperienceMobileCrashGroupSource')).toBeNull();
+    unmount();
+
+    render(
+      <MobileCrashGroupsTable
+        crashGroups={groups}
+        isLoading={false}
+        onSelect={jest.fn()}
+        showSource
+      />,
+      { wrapper: Wrapper }
+    );
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceMobileCrashGroupSource')
+        .map((badge) => badge.textContent)
+    ).toEqual(['Native', 'JavaScript']);
   });
 
   it('sorts by events, the most first, then the fewest', () => {

@@ -428,6 +428,7 @@ describe('getCrashGroups', () => {
         firstSeen: { time: '2026-12-08T12:05:00.000Z', release: '4.2.0' },
         lastSeen: { time: '2026-12-08T12:55:00.000Z', release: '4.2.0' },
         newInRelease: '4.2.0',
+        isJavascript: false,
       },
       expect.objectContaining({
         fingerprint: 'oom',
@@ -437,6 +438,32 @@ describe('getCrashGroups', () => {
         firstSeen: { time: '2026-11-20T09:00:00.000Z', release: '4.1.0' },
         newInRelease: null,
       }),
+    ]);
+  });
+
+  it('marks the groups of fatal JavaScript errors', async () => {
+    const { client, esClient } = createClient();
+    answerWith(client, {
+      groups: [
+        groupRow('js', { javascript_crashes: 2 }),
+        groupRow('npe', { javascript_crashes: 0 }),
+      ],
+      history: [historyRow('js'), historyRow('npe')],
+    });
+
+    const groups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+      environment: 'production',
+    });
+
+    expect(groups.map(({ fingerprint, isJavascript }) => [fingerprint, isJavascript])).toEqual([
+      ['js', true],
+      ['npe', false],
     ]);
   });
 
