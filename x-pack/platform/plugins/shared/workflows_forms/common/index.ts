@@ -18,6 +18,19 @@ const FORM_PATH_PATTERN = new RegExp(`^${WORKFLOW_FORM_APP_ROUTE}/([A-Za-z0-9_-]
 export const parseWorkflowFormPath = (path: string): string | undefined =>
   FORM_PATH_PATTERN.exec(path)?.[1];
 
+/**
+ * Replaces a forms app path with a fixed path that is safe for telemetry. The real path holds the
+ * form link id, which is the form secret. Returns `undefined` for a path outside the forms app.
+ */
+export const redactWorkflowFormPath = (path: string): string | undefined => {
+  if (!path.startsWith(`${WORKFLOW_FORM_APP_ROUTE}/`)) {
+    return undefined;
+  }
+  return path.startsWith(`${WORKFLOW_FORM_APP_ROUTE}/resume/`)
+    ? `${WORKFLOW_FORM_APP_ROUTE}/resume/[executionId]/[stepId]`
+    : `${WORKFLOW_FORM_APP_ROUTE}/[formLinkId]`;
+};
+
 /** Builds the JSON API path of a form, without the base path. */
 export const getWorkflowFormApiPath = (formLinkId: string): string =>
   WORKFLOW_FORM_API_PATH.replace('{formLinkId}', formLinkId);

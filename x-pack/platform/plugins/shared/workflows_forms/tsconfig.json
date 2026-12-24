@@ -12,6 +12,7 @@
     "@kbn/workflows",
     "@kbn/workflows-form-renderer",
     "@kbn/i18n-react",
+    "@kbn/logging-mocks",
   ],
   "exclude": ["target/**/*"]
 }

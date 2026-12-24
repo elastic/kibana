@@ -5,16 +5,20 @@
  * 2.0.
  */
 
-import type { AppMountParameters, CoreSetup, Plugin } from '@kbn/core/public';
+import { BehaviorSubject, Subscription } from 'rxjs';
+import type { AppMountParameters, CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { WORKFLOW_FORM_APP_ROUTE } from '@kbn/workflows/common/forms';
-import { parseWorkflowFormLocation } from '../common';
+import { parseWorkflowFormLocation, redactWorkflowFormPath } from '../common';
 
 /**
  * Registers the chromeless app behind a workflow form URL and a `waitForInput` form URL. The plugin
  * loads on anonymous pages, so a visitor without a Kibana session gets the form.
  */
 export class WorkflowsFormsPlugin implements Plugin {
+  private readonly pageUrl$ = new BehaviorSubject<{ page_url?: string }>({});
+  private readonly subscriptions = new Subscription();
+
   public setup(core: CoreSetup): void {
     // Anonymous paths match exactly, and every form URL is unique. Register the current one, so
     // core loads default capabilities and the security plugin does not send the visitor to log in.
@@ -28,6 +32,38 @@ export class WorkflowsFormsPlugin implements Plugin {
       referrerPolicy.content = 'no-referrer';
       document.head.prepend(referrerPolicy);
     }
+
+    // The form path holds the form secret, and core adds the path to every telemetry event as
+    // `page_url`. Providers merge in registration order and core registers first, so this value
+    // wins on a form. An `undefined` value keeps the core value on every other page.
+    this.pageUrl$.next({ page_url: redactWorkflowFormPath(currentPath) });
+    core.analytics.registerContextProvider({
+      name: 'workflowsFormsPageUrl',
+      context$: this.pageUrl$,
+      schema: {
+        page_url: {
+          type: 'text',
+          _meta: {
+            description: 'The page url of a workflow form, without the form secret',
+            optional: true,
+          },
+        },
+      },
+    });
+
+    // Core sends the execution context `url`, by default the real path, in the `x-kbn-context`
+    // header of every request, and resets it when the current app changes.
+    this.subscriptions.add(
+      core.executionContext.context$.subscribe(({ url }) => {
+        const redactedPath = redactWorkflowFormPath(
+          core.http.basePath.remove(window.location.pathname)
+        );
+        const redactedUrl = redactedPath && core.http.basePath.prepend(redactedPath);
+        if (redactedUrl && url !== redactedUrl) {
+          core.executionContext.set({ url: redactedUrl });
+        }
+      })
+    );
 
     core.application.register({
       id: 'workflowsForms',
@@ -45,7 +81,15 @@ export class WorkflowsFormsPlugin implements Plugin {
     });
   }
 
-  public start(): void {}
+  public start(core: CoreStart): void {
+    this.subscriptions.add(
+      core.application.currentLocation$.subscribe((location) =>
+        this.pageUrl$.next({ page_url: redactWorkflowFormPath(location) })
+      )
+    );
+  }
 
-  public stop(): void {}
+  public stop(): void {
+    this.subscriptions.unsubscribe();
+  }
 }
