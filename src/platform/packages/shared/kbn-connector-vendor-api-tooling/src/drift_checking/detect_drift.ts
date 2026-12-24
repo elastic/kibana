@@ -202,6 +202,7 @@ export const detectDrift = async ({
   directory,
   fetchText: plainFetchText,
   fetchWithHeaders,
+  postJson,
   fetchLatestPage = plainFetchText,
   now,
   log,
@@ -222,7 +223,7 @@ export const detectDrift = async ({
   }
   const fetchText =
     hasCredentials && fetchWithHeaders
-      ? withSourceCredentials(manifest, fetchWithHeaders)
+      ? withSourceCredentials(manifest, fetchWithHeaders, process.env, postJson)
       : plainFetchText;
   const checkedAt = now().toISOString();
   const snapshot = await checkSnapshot(connector, directory, now);

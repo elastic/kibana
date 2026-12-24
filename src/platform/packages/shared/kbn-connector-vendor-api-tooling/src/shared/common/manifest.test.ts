@@ -259,6 +259,32 @@ describe('MCP sources', () => {
     ).toThrow(/captured or authenticated, not both/);
   });
 
+  it('takes a fetch kind only where it fits the format', () => {
+    const graphql = {
+      format: 'graphql',
+      url: 'https://x.com/graphql',
+      endpoints: ['https://x.com/graphql'],
+    };
+
+    expect(() =>
+      parseManifest(
+        withSource({ ...graphql, authenticated: { secret: 'x', fetch: 'introspection' } })
+      )
+    ).not.toThrow();
+    expect(() =>
+      parseManifest(withSource({ ...graphql, authenticated: { secret: 'x', fetch: 'tools_list' } }))
+    ).toThrow(/introspection is for GraphQL/);
+    expect(() =>
+      parseManifest(
+        withSource({
+          ...mcp,
+          tools: ['a.json'],
+          authenticated: { secret: 'x', fetch: 'tools_list' },
+        })
+      )
+    ).toThrow(/tools_list for MCP sources without/);
+  });
+
   it('accepts a pinned source, which needs a note saying why it cannot follow the vendor', () => {
     const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
     const note = 'The vendor publishes a file per release and no URL for the latest.';

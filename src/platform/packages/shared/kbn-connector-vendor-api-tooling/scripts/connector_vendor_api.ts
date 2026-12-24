@@ -40,7 +40,9 @@ import {
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
 import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
+import { JSON_HEADERS } from '../src/emulator/contract/json_headers';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
+import type { PostJson } from '../src/shared/spec/live_protocol_sources';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -82,11 +84,36 @@ const readBounded = async (response: Response, url: string): Promise<string> => 
 const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline, headers });
+    // A redirect would carry a credential's header to wherever it points, so one is an error.
+    const redirect = Object.keys(headers).length > 0 ? 'error' : 'follow';
+    const response = await fetch(url, { signal: deadline, headers, redirect });
     if (!response.ok) {
       throw new HttpStatusError(response.status, response.statusText);
     }
     return await readBounded(response, url);
+  } finally {
+    deadline.dispose();
+  }
+};
+
+const postJson: PostJson = async (url, headers, body) => {
+  const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      signal: deadline,
+      redirect: 'error',
+      headers: { ...headers, ...JSON_HEADERS },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new HttpStatusError(response.status, response.statusText);
+    }
+    return {
+      text: await readBounded(response, url),
+      contentType: response.headers.get('content-type'),
+      header: (name) => response.headers.get(name),
+    };
   } finally {
     deadline.dispose();
   }
@@ -263,6 +290,7 @@ run(
             directory,
             fetchText,
             fetchWithHeaders: fetchWith,
+            postJson,
             fetchLatestPage,
             now,
             log,

@@ -16,6 +16,7 @@ import type { GraphQLFieldUse } from './graphql/resolve_graphql_field_use';
 import type { DriftCoverage } from './drift_coverage';
 import type { DriftProblem } from '../shared/common/problems';
 import type { VendorApiLog } from '../shared/common/vendor_api_files';
+import type { PostJson } from '../shared/spec/live_protocol_sources';
 import type { DiffSpecs } from './spec_diff/run_oasdiff';
 
 export type ChangeKind = 'breaking' | 'deprecation' | 'non-breaking';
@@ -261,6 +262,8 @@ export interface DetectDriftOptions {
    * origin of that source only, so a connector that has one needs it.
    */
   readonly fetchWithHeaders?: (url: string, headers: Record<string, string>) => Promise<string>;
+  /** Sends the requests of an authenticated GraphQL or MCP source that asks its server. */
+  readonly postJson?: PostJson;
   /**
    * Reads the pages sources name in `latest`; defaults to `fetchText`. Specs choose the URLs
    * `fetchText` reads, through their `$ref`s, so only this one may send credentials.

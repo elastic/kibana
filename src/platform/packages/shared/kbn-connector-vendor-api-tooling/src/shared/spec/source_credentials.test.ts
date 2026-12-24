@@ -77,6 +77,61 @@ describe('withSourceCredentials', () => {
     expect((error as Error).message).not.toContain('secret-token');
   });
 
+  it('asks the server of a live source, with the credential, instead of reading its URL', async () => {
+    const live = parseManifest(
+      JSON.stringify({
+        sources: {
+          graphql: {
+            format: 'graphql',
+            url: 'https://api.vendor.example.com/graphql',
+            endpoints: ['https://api.vendor.example.com/graphql'],
+            authenticated: { secret: 'vendor', fetch: 'introspection' },
+            fetchedAt: '2026-12-01T00:00:00.000Z',
+          },
+        },
+        operations: {},
+      })
+    );
+    const fetchWith = jest.fn();
+    const post = jest.fn().mockResolvedValue({
+      text: JSON.stringify({ data: { __schema: {} } }),
+      contentType: 'application/json',
+      header: () => null,
+    });
+
+    await withSourceCredentials(
+      live,
+      fetchWith,
+      env,
+      post
+    )('https://api.vendor.example.com/graphql');
+
+    expect(fetchWith).not.toHaveBeenCalled();
+    expect(post.mock.calls[0][1]).toMatchObject({ authorization: 'Bearer secret-token' });
+  });
+
+  it('reports a live source refused with a 401 as an expired credential', async () => {
+    const live = parseManifest(
+      JSON.stringify({
+        sources: {
+          mcp: {
+            format: 'mcp',
+            url: 'https://mcp.vendor.example.com',
+            endpoints: ['https://mcp.vendor.example.com'],
+            authenticated: { secret: 'vendor', fetch: 'tools_list' },
+            fetchedAt: '2026-12-01T00:00:00.000Z',
+          },
+        },
+        operations: {},
+      })
+    );
+    const post = jest.fn().mockRejectedValue(new HttpStatusError(401, 'Unauthorized'));
+
+    await expect(
+      withSourceCredentials(live, jest.fn(), env, post)('https://mcp.vendor.example.com')
+    ).rejects.toMatchObject({ reason: 'expired' });
+  });
+
   it('leaves other failures as they are', async () => {
     const failure = new HttpStatusError(500, 'Boom');
     const fetchWith = jest.fn().mockRejectedValue(failure);

@@ -140,6 +140,13 @@ const sourceSchema = lazySchema(() =>
             .regex(/^[a-z][a-z0-9-]*$/, 'a lowercase header name')
             .optional(),
           scheme: z.string().min(1).optional(),
+          /**
+           * How the spec is fetched. `get` (the default) reads the document at `url`. `introspection`
+           * (GraphQL) sends an introspection query to `url`, the server's endpoint, and
+           * `tools_list` (MCP, without `tools`) starts a session with the server at `url` and lists
+           * its tools.
+           */
+          fetch: z.enum(['get', 'introspection', 'tools_list']).optional(),
         })
         .strict()
         .optional(),
@@ -228,6 +235,18 @@ const sourceSchema = lazySchema(() =>
       {
         message: '"latest" needs a pattern with a capture group that finds a version in "url"',
         path: ['latest'],
+      }
+    )
+    .refine(
+      ({ authenticated, format, tools }) =>
+        authenticated?.fetch === undefined ||
+        authenticated.fetch === 'get' ||
+        (authenticated.fetch === 'introspection' && format === 'graphql') ||
+        (authenticated.fetch === 'tools_list' && format === 'mcp' && tools === undefined),
+      {
+        message:
+          'authenticated.fetch introspection is for GraphQL sources, and tools_list for MCP sources without "tools"',
+        path: ['authenticated', 'fetch'],
       }
     )
     .refine(

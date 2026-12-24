@@ -9,6 +9,8 @@
 
 import type { VendorApiManifest } from '../common/manifest';
 import { HttpStatusError } from './http_status_error';
+import type { PostJson } from './live_protocol_sources';
+import { introspectGraphql, listMcpTools } from './live_protocol_sources';
 
 type FetchText = (url: string) => Promise<string>;
 type Authenticated = NonNullable<VendorApiManifest['sources'][string]['authenticated']>;
@@ -43,19 +45,29 @@ const headerOf = (
 export const withSourceCredentials = (
   manifest: VendorApiManifest,
   fetchWith: (url: string, headers: Record<string, string>) => Promise<string>,
-  env: Readonly<Record<string, string | undefined>> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  post?: PostJson
 ): FetchText => {
   const byOrigin = new Map<string, Authenticated>();
+  // The sources that ask the server instead of reading a document, by the URL they ask.
+  const live = new Map<string, Authenticated>();
   for (const { url, endpoints = [], authenticated } of Object.values(manifest.sources)) {
     if (authenticated === undefined) continue;
     for (const sourceUrl of [url, ...endpoints]) {
       byOrigin.set(new URL(sourceUrl).origin, authenticated);
+    }
+    if (authenticated.fetch === 'introspection' || authenticated.fetch === 'tools_list') {
+      live.set(url, authenticated);
     }
   }
   return async (url) => {
     const authenticated = byOrigin.get(new URL(url).origin);
     if (authenticated === undefined) {
       return fetchWith(url, {});
+    }
+    const liveSource = live.get(url);
+    if (liveSource !== undefined && post === undefined) {
+      throw new Error(`${url} is fetched with a request of its own, so it needs a post`);
     }
     const variable = credentialVariable(authenticated.secret);
     const credential = env[variable];
@@ -66,7 +78,15 @@ export const withSourceCredentials = (
       );
     }
     try {
-      return await fetchWith(url, headerOf(authenticated, credential));
+      const headers = headerOf(authenticated, credential);
+      if (liveSource === undefined || post === undefined) {
+        return await fetchWith(url, headers);
+      }
+      return await (liveSource.fetch === 'introspection' ? introspectGraphql : listMcpTools)(
+        url,
+        headers,
+        post
+      );
     } catch (error) {
       if (error instanceof HttpStatusError && (error.status === 401 || error.status === 403)) {
         throw new SourceCredentialError(
