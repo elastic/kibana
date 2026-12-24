@@ -57,3 +57,11 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: record_indicator
+    type: opencti.createIndicator
+    connector-id: __OPENCTI_CONNECTOR_ID__
+    with:
+      name: "Seen in alert"
+      pattern: "[ipv4-addr:value = '203.0.113.7']"
+      patternType: stix
+      score: 80

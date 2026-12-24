@@ -146,6 +146,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__OPENCTI_CONNECTOR_ID__',
+        name: 'scout-rebuild-opencti',
+        connectorTypeId: '.opencti',
+        // Creating a connector does not call out, so the platform is never reached.
+        config: { url: 'https://opencti.example.com' },
+        secrets: { authType: 'bearer_with_tls', token: 'scout' },
+      },
     ],
     knownGaps: [],
   },
