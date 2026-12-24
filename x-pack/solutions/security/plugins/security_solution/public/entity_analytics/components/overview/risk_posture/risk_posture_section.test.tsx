@@ -43,7 +43,10 @@ jest.mock('@elastic/charts', () => ({
   Axis: () => null,
   // The drawn levels are what matters: a level that is off must not be rendered at all.
   AreaSeries: ({ id }: { id: string }) => <div data-test-subj={`riskPostureArea-${id}`} />,
-  Position: { Left: 'left', Bottom: 'bottom' },
+  // The flag of a spike is the marker the chart draws on the annotation.
+  LineAnnotation: ({ marker }: { marker: React.ReactNode }) => <div>{marker}</div>,
+  AnnotationDomainType: { XDomain: 'xDomain' },
+  Position: { Left: 'left', Bottom: 'bottom', Top: 'top' },
   ScaleType: { Linear: 'linear', Time: 'time' },
   CurveType: { CURVE_MONOTONE_X: 'curveMonotoneX', LINEAR: 'linear' },
 }));
@@ -68,8 +71,11 @@ const storeResponse = () =>
     },
   });
 
-/** History where the oldest point had Critical 1 + High 4 = 5, and every other point 2 + 5. */
-const seriesResponse = (timeRange: TimeRange) => {
+/**
+ * History where the oldest point had Critical 1 + High 4 = 5, and every other point the same 3 + 12
+ * as the entity store now. The oldest to the second point is a lasting rise, not a spike.
+ */
+const seriesResponse = (timeRange: TimeRange, spikeAt?: number) => {
   const { points } = getPostureWindow(timeRange);
   const oldest = points - 1;
   const columns: Array<{ name: string; type: string }> = [];
@@ -80,8 +86,8 @@ const seriesResponse = (timeRange: TimeRange) => {
       row.push(
         (
           {
-            Critical: k === oldest ? 1 : 2,
-            High: k === oldest ? 4 : 5,
+            Critical: k === oldest ? 1 : 3,
+            High: k === oldest ? 4 : k === spikeAt ? 30 : 12,
             Moderate: 3,
             Low: 3,
           } as const
@@ -98,13 +104,14 @@ interface Setup {
   seriesMissingIndex?: boolean;
   seriesError?: Error;
   timeRange?: TimeRange;
+  spikeAt?: number;
 }
 
-const setup = ({ seriesMissingIndex, seriesError, timeRange = '24h' }: Setup = {}) => {
+const setup = ({ seriesMissingIndex, seriesError, timeRange = '24h', spikeAt }: Setup = {}) => {
   const esql = jest.fn(async ({ query }: { query: string }) => {
     if (seriesMissingIndex) throw new Error('Unknown index [risk-score.risk-score-default]');
     if (seriesError) throw seriesError;
-    return seriesResponse(timeRange);
+    return seriesResponse(timeRange, spikeAt);
   });
   mockUseKibana.mockReturnValue({
     services: {
@@ -209,6 +216,30 @@ describe('RiskPostureSection', () => {
     );
     expect(screen.getByTestId('riskPostureHeadline')).toHaveTextContent('15');
     expect(screen.getByTestId('riskPostureLegend-Critical')).toHaveTextContent('3');
+  });
+
+  it('flags a short-lived jump in critical and high entities, whichever levels are shown', async () => {
+    setup({ spikeAt: 4 });
+
+    // 15 critical and high entities, then 33, then 15 again. The lasting rise from 5 is not flagged.
+    expect(
+      await screen.findByRole('img', {
+        name: /^Spike: Critical and High entities rose from 15 to 33, /,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /^Spike: / })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Moderate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Critical' }));
+    fireEvent.click(screen.getByRole('button', { name: 'High' }));
+    expect(screen.getByRole('img', { name: /^Spike: / })).toBeInTheDocument();
+  });
+
+  it('shows no flag when the counts only change a little', async () => {
+    setup();
+
+    await screen.findByTestId('riskPostureArea-High');
+    expect(screen.queryByRole('img', { name: /^Spike: / })).not.toBeInTheDocument();
   });
 
   it('asks nothing and says what is missing when the user cannot read risk scores', async () => {

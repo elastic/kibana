@@ -47,9 +47,11 @@ import {
   getTimedOutTitle,
 } from './translations';
 import { useRiskPosture } from './use_risk_posture';
+import { useRiskSpikes } from './spikes/use_risk_spikes';
 import { StatusMessage } from '../status_message';
 
 const SIDE_COLUMN_WIDTH = 220;
+const NO_POINTS: readonly PosturePoint[] = [];
 const DEFAULT_SELECTED_LEVELS: readonly PostureLevel[] = ['Critical', 'High'];
 
 // The levels in severity order
@@ -97,6 +99,8 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
   const [selectedLevels, setSelectedLevels] =
     useState<readonly PostureLevel[]>(DEFAULT_SELECTED_LEVELS);
   const [highlightedLevel, setHighlightedLevel] = useState<PostureLevel | null>(null);
+
+  const spikes = useRiskSpikes(series.status === 'ready' ? series.points : NO_POINTS);
 
   const toggleLevel = useCallback((level: PostureLevel) => {
     setSelectedLevels((current) => {
@@ -198,6 +202,7 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
             timeRange={timeRange}
             selectedLevels={sortLevels(selectedLevels)}
             highlightedLevel={highlightedLevel}
+            spikes={spikes}
           />
         );
       case 'failed':

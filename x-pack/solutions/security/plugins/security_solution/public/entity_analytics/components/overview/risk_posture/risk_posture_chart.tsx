@@ -7,10 +7,12 @@
 
 import React, { useMemo } from 'react';
 import {
+  AnnotationDomainType,
   AreaSeries,
   Axis,
   Chart,
   CurveType,
+  LineAnnotation,
   Position,
   ScaleType,
   Settings,
@@ -22,6 +24,8 @@ import { i18n } from '@kbn/i18n';
 import { useTimeZone } from '../../../../common/lib/kibana';
 import type { TimeRange } from '../../home/queries/time_range';
 import type { PostureLevel, PosturePoint } from './risk_posture_types';
+import { RiskSpikeFlag } from './spikes/risk_spike_flag';
+import type { RiskSpike } from './spikes/detect_risk_spikes';
 import { LEVEL_LABEL } from './translations';
 import { RISK_SEVERITY_COLOUR } from '../../../common/utils';
 
@@ -29,6 +33,9 @@ const CHART_HEIGHT = 200;
 const X_AXIS_TICKS: Record<TimeRange, number> = { '24h': 2, '7d': 4, '30d': 6 };
 const TIME_OF_DAY_MAX_SPAN_MS = 2 * 24 * 60 * 60 * 1000;
 const HIDDEN_AREA_STYLE = { area: { opacity: 0 } };
+const SPIKE_FLAG_MARGIN_TOP = 28;
+const SPIKE_FLAG_MARGIN_RIGHT = 40;
+const SPIKE_NEAR_EDGE_POINTS = 3;
 
 const CHART_ARIA_LABEL = i18n.translate(
   'xpack.securitySolution.entityAnalytics.overview.riskPosture.chart.ariaLabel',
@@ -42,6 +49,7 @@ interface RiskPostureChartProps {
   timeRange: TimeRange;
   selectedLevels: readonly PostureLevel[];
   highlightedLevel: PostureLevel | null;
+  spikes?: readonly RiskSpike[];
 }
 
 export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
@@ -49,6 +57,7 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
   timeRange,
   selectedLevels,
   highlightedLevel,
+  spikes = [],
 }) => {
   const baseTheme = useElasticChartsTheme();
   const { euiTheme } = useEuiTheme();
@@ -70,6 +79,9 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
       })),
     [points, selectedLevels]
   );
+  const hasSpikeNearEnd = spikes.some(
+    ({ endIndex }) => endIndex >= points.length - SPIKE_NEAR_EDGE_POINTS
+  );
   // The axis and the tooltip never show the year. A day reads as times of day, since its points
   // are hours apart on one date; longer ranges read as short dates ("Nov 24").
   const formatX = useMemo(() => {
@@ -90,7 +102,16 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
           locale={i18n.getLocale()}
           showLegend={false}
           ariaLabel={CHART_ARIA_LABEL}
-          theme={{ background: { color: 'transparent' } }}
+          theme={{
+            background: { color: 'transparent' },
+            chartMargins:
+              spikes.length > 0
+                ? {
+                    top: SPIKE_FLAG_MARGIN_TOP,
+                    right: hasSpikeNearEnd ? SPIKE_FLAG_MARGIN_RIGHT : undefined,
+                  }
+                : undefined,
+          }}
         />
         <Tooltip headerFormatter={({ value }) => formatX(value)} />
         <Axis
@@ -108,6 +129,26 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
           gridLine={{ visible: true, dash: [2, 4] }}
           tickFormat={(value) => Number(value).toLocaleString()}
         />
+        {spikes.map(({ endTime, countBefore, countAfter }) => (
+          <LineAnnotation
+            key={endTime}
+            id={`riskPostureSpike-${endTime}`}
+            domainType={AnnotationDomainType.XDomain}
+            dataValues={[{ dataValue: endTime, details: '' }]}
+            marker={
+              <RiskSpikeFlag
+                before={countBefore}
+                after={countAfter}
+                date={formatX(endTime)}
+              />
+            }
+            markerPosition={Position.Top}
+            hideTooltips
+            style={{
+              line: { strokeWidth: 1, stroke: euiTheme.colors.danger, dash: [4, 4], opacity: 0.6 },
+            }}
+          />
+        ))}
         {selectedLevels.map((level) => {
           const hide = isFaded(level);
           return (
