@@ -108,7 +108,7 @@ describe('AlertTimelineSection', () => {
     mockUseFetchRuleEvents.mockReturnValue(successResult);
   });
 
-  it('renders the section with an empty prompt when there are no episodes', () => {
+  it('renders the section with an empty prompt when there are no alerts', () => {
     renderSection();
     expect(screen.getByTestId('ruleAlertTimelineSection')).toBeInTheDocument();
     expect(screen.getByTestId('alertTimelineDatePicker')).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe('AlertTimelineSection', () => {
     jest.useRealTimers();
   });
 
-  it('episodes link params resolve to episodes URL with filters for the bound host', async () => {
+  it('view-all link params resolve to the alerts URL with filters for the bound host', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-08-14T12:00:00.000Z'));
     renderSection();
