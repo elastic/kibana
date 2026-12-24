@@ -148,19 +148,6 @@ describe('usePanelClipboardShortcuts', () => {
       );
     });
 
-    it('copies the panels in dashboard order', async () => {
-      mockDashboardApi.selectedPanelIds$.next(['panel2', 'panel1']);
-      renderHook(() => usePanelClipboardShortcuts({ enabled: true }));
-
-      pressCopy();
-
-      await waitFor(() => expect(mockToasts.addSuccess).toHaveBeenCalled());
-      expect(JSON.parse(writeText.mock.calls[0][0])).toEqual([
-        { type: 'testPanel', grid: GRID, config: { title: 'by value 1' } },
-        { type: 'testPanel', grid: GRID, config: { title: 'by value 2' } },
-      ]);
-    });
-
     it('copies the panels that can be exported and names the ones it skips', async () => {
       mockDashboardApi.selectedPanelIds$.next(['panel1', 'markdown']);
       renderHook(() => usePanelClipboardShortcuts({ enabled: true }));

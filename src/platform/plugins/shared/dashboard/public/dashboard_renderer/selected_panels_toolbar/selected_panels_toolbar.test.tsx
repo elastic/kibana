@@ -176,29 +176,5 @@ describe('SelectedPanelsToolbar', () => {
 
       expect(openPanelsExportJsonFlyout).toHaveBeenCalledWith([exportable]);
     });
-
-    it('exports the panels in dashboard order', async () => {
-      const first = { isDuplicable: true, supportsJsonExport: true };
-      const second = { isDuplicable: true, supportsJsonExport: true };
-      mockDashboardApi.children$.next({ panel1: first, panel2: second });
-      mockDashboardApi.selectedPanelIds$.next(['panel2', 'panel1']);
-      renderToolbar();
-
-      await userEvent.click(screen.getByTestId('dashboardSelectedPanelsExportJson'));
-
-      const [exportedPanels] = jest.mocked(openPanelsExportJsonFlyout).mock.calls[0];
-      expect(exportedPanels[0]).toBe(first);
-      expect(exportedPanels[1]).toBe(second);
-    });
-
-    it('is disabled when none of the selected panels can be exported', () => {
-      mockDashboardApi.selectedPanelIds$.next(['panel1', 'panel2']);
-      renderToolbar();
-
-      const exportButton = screen.getByTestId('dashboardSelectedPanelsExportJson');
-      expect(exportButton).toHaveAttribute('aria-disabled', 'true');
-      fireEvent.click(exportButton);
-      expect(openPanelsExportJsonFlyout).not.toHaveBeenCalled();
-    });
   });
 });

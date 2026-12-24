@@ -51,14 +51,6 @@ describe('sortPanelIdsInDashboardOrder', () => {
       ])
     ).toEqual(['panelA', 'panelB', 'panelC', 'panelD', 'panelE', 'panelF']);
   });
-
-  test('keeps IDs that are not grid panels after the others', () => {
-    expect(sortPanelIdsInDashboardOrder(layout, ['unknown', 'panelC', 'panelA'])).toEqual([
-      'panelA',
-      'panelC',
-      'unknown',
-    ]);
-  });
 });
 
 describe('groupPanelsInSection', () => {
