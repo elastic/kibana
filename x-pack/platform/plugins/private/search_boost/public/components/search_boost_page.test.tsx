@@ -19,6 +19,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
 import {
   BOOST_LIMITS_API_PATH,
+  PROFILE_FIELD_ACCESS_API_PATH,
   PROFILES_API_PATH,
   RULES_API_PATH,
   SIMULATE_API_PATH,
@@ -45,15 +46,10 @@ import { SearchBoostServicesProvider } from '../services_context';
 import type { IndexManagementServices } from '../types';
 import { showErrorToast } from './error_details/show_error_toast';
 import { createFetchError } from './test_utils/create_fetch_error';
-import { mockProfiles, mockRules } from './test_utils/mock_boost_data';
+import { VECTOR_DB_FIELD_ACCESS, mockProfiles, mockRules } from './test_utils/mock_boost_data';
 import { SearchBoostPage } from './search_boost_page';
 
 jest.mock('./error_details/show_error_toast', () => ({ showErrorToast: jest.fn() }));
-
-jest.mock('../../common/profile_fields', () => ({
-  ...jest.requireActual('../../common/profile_fields'),
-  PROFILE_FIELD_FLAGS: { oneExtraCopy: false, prewarm: true, pinned: true },
-}));
 
 const showErrorToastMock = jest.mocked(showErrorToast);
 
@@ -115,12 +111,14 @@ interface CreateHttpOptions {
   profiles?: readonly BoostProfile[];
   /** Fails every request to this path. */
   failingPath?: string;
+  getFieldAccess?: () => Promise<unknown>;
 }
 
 const createHttp = ({
   rules = mockRules,
   profiles: initialProfiles = mockProfiles,
   failingPath,
+  getFieldAccess = async () => ({ fieldAccess: VECTOR_DB_FIELD_ACCESS }),
 }: CreateHttpOptions = {}) => {
   const http = httpServiceMock.createStartContract();
   // Profiles created and default rules changed in a test are listed when the lists load again,
@@ -138,6 +136,8 @@ const createHttp = ({
         return TARGETS;
       case BOOST_LIMITS_API_PATH:
         return LIMITS;
+      case PROFILE_FIELD_ACCESS_API_PATH:
+        return getFieldAccess();
       case getRuleFallbacksApiPath('catalog'):
         return CATALOG_FALLBACKS;
       case getProfileDeletedRulesApiPath('catalog-fast'):
@@ -379,6 +379,36 @@ describe('SearchBoostPage', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'catalog-fast' }));
     expect(history.location.pathname).toBe('/profiles/catalog-fast');
     expect(await screen.findByTestId('searchBoostProfileSettings')).toBeInTheDocument();
+  });
+
+  describe('profile details while the field access loads', () => {
+    it('shows a loading state until the field access loads', async () => {
+      const http = createHttp({ getFieldAccess: () => new Promise(() => {}) });
+      renderPage({ http, initialPath: '/profiles/catalog-fast' });
+
+      expect(await screen.findByTestId('searchBoostLoading')).toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostProfileSettings')).not.toBeInTheDocument();
+    });
+
+    it('shows the error when the field access fails, and loads again on Try again', async () => {
+      let fails = true;
+      const http = createHttp({
+        getFieldAccess: async () => {
+          if (fails) throw fetchError({ statusCode: 500, message: 'Something broke' });
+          return { fieldAccess: VECTOR_DB_FIELD_ACCESS };
+        },
+      });
+      renderPage({ http, initialPath: '/profiles/catalog-fast' });
+
+      expect(await screen.findByTestId('searchBoostLoadError')).toHaveTextContent(
+        'Something broke'
+      );
+
+      fails = false;
+      await userEvent.click(screen.getByTestId('searchBoostLoadRetry'));
+
+      expect(await screen.findByTestId('searchBoostProfileSettings')).toBeInTheDocument();
+    });
   });
 
   it('opens the details page of a rule from its name', async () => {

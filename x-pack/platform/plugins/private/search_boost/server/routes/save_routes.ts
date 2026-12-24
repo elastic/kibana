@@ -20,6 +20,7 @@ import {
   RULE_API_ROUTE,
 } from '../../common/api_paths';
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
+import { withPublicFields } from '../../common/profile_restrictions';
 import { isDefaultRule } from '../../common/rules';
 import type { BoostProfileInput, SaveBoostResponse, SaveErrorAttributes } from '../../common/types';
 import {
@@ -38,6 +39,7 @@ import {
   putBoostRule,
 } from '../lib/boost_client';
 import { toSaveError } from '../lib/es_errors';
+import { getProfileFieldAccess } from '../lib/profile_restrictions';
 import { NAME, NAME_PARAMS, SECURITY, profileNotFound, ruleNotFound } from './shared';
 
 // Such as "3650d". Elasticsearch checks the age; this only bounds the string.
@@ -48,11 +50,15 @@ const newNameSchema = schema.string({
   validate: (name) => validateName(name)?.message,
 });
 
-const periodProps = { min_boost: schema.number(), max_boost: schema.number() };
+// Optional, since the form leaves out the fields the project doesn't make public.
+const periodProps = {
+  min_boost: schema.maybe(schema.number()),
+  max_boost: schema.maybe(schema.number()),
+};
 
 const agedPeriodSchema = schema.object({
   ...periodProps,
-  max_age: schema.string({ maxLength: MAX_AGE_MAX_LENGTH }),
+  max_age: schema.maybe(schema.string({ maxLength: MAX_AGE_MAX_LENGTH })),
 });
 
 const indicesSettingsProps = {
@@ -67,14 +73,20 @@ const indicesSettingsProps = {
 
 const dataStreamsSettingsProps = {
   type: schema.literal('data_streams'),
-  recent: agedPeriodSchema,
-  standard: agedPeriodSchema,
-  background: schema.object(periodProps),
+  recent: schema.maybe(agedPeriodSchema),
+  standard: schema.maybe(agedPeriodSchema),
+  background: schema.maybe(schema.object(periodProps)),
 };
 
 const newProfileSchema = schema.oneOf([
   schema.object({ name: newNameSchema, ...indicesSettingsProps }),
   schema.object({ name: newNameSchema, ...dataStreamsSettingsProps }),
+]);
+
+/** A profile to simulate. Drops keys such as `is_builtin` that a stored profile brings along. */
+export const simulatedProfileSchema = schema.oneOf([
+  schema.object({ name: NAME, ...indicesSettingsProps }, { unknowns: 'ignore' }),
+  schema.object({ name: NAME, ...dataStreamsSettingsProps }, { unknowns: 'ignore' }),
 ]);
 
 const profileSettingsSchema = schema.oneOf([
@@ -126,14 +138,18 @@ const saveProfile = async (
   response: KibanaResponseFactory
 ): Promise<IKibanaResponse> => {
   // PUT creates a profile when the name is new, so create and edit both check first.
-  const profileExists = await hasBoostProfile(client.asCurrentUser, profile.name);
+  const [profileExists, fieldAccess] = await Promise.all([
+    hasBoostProfile(client.asCurrentUser, profile.name),
+    getProfileFieldAccess(client.asInternalUser),
+  ]);
   if (isNew && profileExists) {
     return nameInUse(response, `boost profile [${profile.name}] already exists`);
   }
   if (!isNew && !profileExists) {
     return response.notFound(profileNotFound(profile.name));
   }
-  await putBoostProfile(client.asCurrentUser, profile);
+  // Elasticsearch rejects any field that isn't public, even read-only ones left unchanged.
+  await putBoostProfile(client.asCurrentUser, withPublicFields(profile, fieldAccess));
   return saved(response, profile.name);
 };
 

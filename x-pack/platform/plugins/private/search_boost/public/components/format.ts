@@ -13,6 +13,9 @@ const boostFormat = new Intl.NumberFormat(i18n.getLocale(), { maximumFractionDig
 
 export const formatBoost = (boost: number): string => boostFormat.format(boost);
 
+export const formatOptionalBoost = (boost?: number): string =>
+  boost === undefined ? '—' : formatBoost(boost);
+
 export const formatStorageSize = (bytes?: number): string =>
   bytes === undefined ? '—' : numeral(bytes).format('0.[0] b');
 

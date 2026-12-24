@@ -11,7 +11,7 @@ import type {
   DataStreamsBoostProfile,
   IndicesBoostProfile,
 } from '../../../common/types';
-import type { ProfileFieldFlags } from '../../../common/profile_fields';
+import { ALL_PUBLIC_FIELD_ACCESS, MOCK_INDICES_DEFAULTS } from '../test_utils/mock_boost_data';
 import {
   getDefaultMinBoost,
   getDefaultValues,
@@ -19,8 +19,6 @@ import {
   toTimelineProfile,
   withProfileSettings,
 } from './profile_form_values';
-
-const ALL_FIELDS_SHOWN: ProfileFieldFlags = { oneExtraCopy: true, prewarm: true, pinned: true };
 
 const bothTypes = (limits: BoostLimits): BoostLimitsByType => ({
   indices: limits,
@@ -62,7 +60,7 @@ describe('getDefaultMinBoost', () => {
 
 describe('getDefaultValues', () => {
   it('starts every period at a min boost of 1 and the highest max boost', () => {
-    const values = getDefaultValues('indices', LIMITS);
+    const values = getDefaultValues('indices', LIMITS, MOCK_INDICES_DEFAULTS);
 
     expect(values.indices).toEqual({
       minBoost: '1',
@@ -80,20 +78,47 @@ describe('getDefaultValues', () => {
     });
   });
 
-  it('keeps the defaults within the limits and the ratio', () => {
-    expect(
-      getDefaultValues('indices', bothTypes({ minBoost: 2, maxBoost: 19, maxRatio: 3 })).indices
-    ).toEqual(expect.objectContaining({ minBoost: '2', maxBoost: '6' }));
-    expect(getDefaultValues('indices', bothTypes({ minBoost: 0, maxBoost: 0.5 })).indices).toEqual(
-      expect.objectContaining({ minBoost: '0.5', maxBoost: '0.5' })
+  it('starts the indices options from the defaults it gets', () => {
+    const values = getDefaultValues('indices', LIMITS, {
+      availability: 'one_extra_copy',
+      prewarm: false,
+      pinned: false,
+    });
+
+    expect(values.indices).toEqual(
+      expect.objectContaining({ oneExtraCopy: true, prewarm: false, pinned: false })
     );
   });
 
+  it('starts pinned off when prewarm starts off', () => {
+    const values = getDefaultValues('indices', LIMITS, { prewarm: false });
+
+    expect(values.indices).toEqual(expect.objectContaining({ prewarm: false, pinned: false }));
+  });
+
+  it('keeps the defaults within the limits and the ratio', () => {
+    expect(
+      getDefaultValues(
+        'indices',
+        bothTypes({ minBoost: 2, maxBoost: 19, maxRatio: 3 }),
+        MOCK_INDICES_DEFAULTS
+      ).indices
+    ).toEqual(expect.objectContaining({ minBoost: '2', maxBoost: '6' }));
+    expect(
+      getDefaultValues('indices', bothTypes({ minBoost: 0, maxBoost: 0.5 }), MOCK_INDICES_DEFAULTS)
+        .indices
+    ).toEqual(expect.objectContaining({ minBoost: '0.5', maxBoost: '0.5' }));
+  });
+
   it('starts the fields of each type within the limits of that type', () => {
-    const values = getDefaultValues('indices', {
-      indices: { minBoost: 1, maxBoost: 20 },
-      data_streams: { minBoost: 1, maxBoost: 1 },
-    });
+    const values = getDefaultValues(
+      'indices',
+      {
+        indices: { minBoost: 1, maxBoost: 20 },
+        data_streams: { minBoost: 1, maxBoost: 1 },
+      },
+      MOCK_INDICES_DEFAULTS
+    );
 
     expect(values.indices).toEqual(expect.objectContaining({ minBoost: '1', maxBoost: '20' }));
     expect(values.recent).toEqual(expect.objectContaining({ minBoost: '1', maxBoost: '1' }));
@@ -104,7 +129,10 @@ describe('getDefaultValues', () => {
 
 describe('withProfileSettings', () => {
   it('fills in an indices profile, keeping the name', () => {
-    const values = withProfileSettings(getDefaultValues('indices', LIMITS), indicesProfile);
+    const values = withProfileSettings(
+      getDefaultValues('indices', LIMITS, MOCK_INDICES_DEFAULTS),
+      indicesProfile
+    );
 
     expect(values.name).toBe('');
     expect(values.indices).toEqual({
@@ -116,9 +144,22 @@ describe('withProfileSettings', () => {
     });
   });
 
+  it('keeps the value a field starts from when the profile comes without it', () => {
+    const { availability, ...profile } = indicesProfile;
+    const values = withProfileSettings(
+      getDefaultValues('indices', LIMITS, {
+        ...MOCK_INDICES_DEFAULTS,
+        availability: 'one_extra_copy',
+      }),
+      profile
+    );
+
+    expect(values.indices.oneExtraCopy).toBe(true);
+  });
+
   it('fills in the periods of a data streams profile', () => {
     const values = withProfileSettings(
-      getDefaultValues('data_streams', LIMITS),
+      getDefaultValues('data_streams', LIMITS, MOCK_INDICES_DEFAULTS),
       dataStreamsProfile
     );
 
@@ -133,16 +174,19 @@ describe('withProfileSettings', () => {
   });
 
   it('leaves a max age in other units empty', () => {
-    const values = withProfileSettings(getDefaultValues('data_streams', LIMITS), {
-      ...dataStreamsProfile,
-      recent: { ...dataStreamsProfile.recent, max_age: '90m' },
-    });
+    const values = withProfileSettings(
+      getDefaultValues('data_streams', LIMITS, MOCK_INDICES_DEFAULTS),
+      {
+        ...dataStreamsProfile,
+        recent: { ...dataStreamsProfile.recent, max_age: '90m' },
+      }
+    );
 
     expect(values.recent).toEqual(expect.objectContaining({ maxAge: '', maxAgeUnit: 'd' }));
   });
 
   it('never fills in pinned without prewarm', () => {
-    const values = withProfileSettings(getDefaultValues('indices', LIMITS), {
+    const values = withProfileSettings(getDefaultValues('indices', LIMITS, MOCK_INDICES_DEFAULTS), {
       ...indicesProfile,
       prewarm: false,
       pinned: true,
@@ -153,10 +197,13 @@ describe('withProfileSettings', () => {
 });
 
 describe('withProfileSettings for a profile that leaves out fields', () => {
-  it('starts them with the defaults Elasticsearch applies', () => {
+  it('keeps the values they start from', () => {
     const { availability, prewarm, pinned, ...profile } = indicesProfile;
 
-    const { indices } = withProfileSettings(getDefaultValues('indices', LIMITS), profile);
+    const { indices } = withProfileSettings(
+      getDefaultValues('indices', LIMITS, MOCK_INDICES_DEFAULTS),
+      profile
+    );
 
     expect(indices).toEqual({
       minBoost: '3',
@@ -171,20 +218,32 @@ describe('withProfileSettings for a profile that leaves out fields', () => {
 describe('toProfileInput', () => {
   it.each([indicesProfile, dataStreamsProfile])('turns the values back into %p', (profile) => {
     const values = {
-      ...withProfileSettings(getDefaultValues(profile.type, LIMITS), profile),
+      ...withProfileSettings(
+        getDefaultValues(profile.type, LIMITS, MOCK_INDICES_DEFAULTS),
+        profile
+      ),
       name: profile.name,
     };
     // `toEqual` treats an undefined property as missing.
-    expect(toProfileInput(values, ALL_FIELDS_SHOWN)).toEqual({ ...profile, is_builtin: undefined });
+    expect(toProfileInput(values, ALL_PUBLIC_FIELD_ACCESS)).toEqual({
+      ...profile,
+      is_builtin: undefined,
+    });
   });
 
-  it('leaves out the indices fields that are hidden', () => {
+  it("leaves out the indices options that aren't public", () => {
     const values = {
-      ...withProfileSettings(getDefaultValues('indices', LIMITS), indicesProfile),
+      ...withProfileSettings(
+        getDefaultValues('indices', LIMITS, MOCK_INDICES_DEFAULTS),
+        indicesProfile
+      ),
       name: indicesProfile.name,
     };
 
-    const input = toProfileInput(values, { oneExtraCopy: false, prewarm: true, pinned: false });
+    const input = toProfileInput(values, {
+      ...ALL_PUBLIC_FIELD_ACCESS,
+      indices: { ...ALL_PUBLIC_FIELD_ACCESS.indices, availability: 'private', pinned: 'read_only' },
+    });
 
     expect(input).toStrictEqual({
       name: 'storefront-search',
@@ -195,11 +254,41 @@ describe('toProfileInput', () => {
     });
   });
 
+  it("leaves out the period fields that aren't public", () => {
+    const values = {
+      ...withProfileSettings(
+        getDefaultValues('data_streams', LIMITS, MOCK_INDICES_DEFAULTS),
+        dataStreamsProfile
+      ),
+      name: dataStreamsProfile.name,
+    };
+    const { data_streams: periodsAccess } = ALL_PUBLIC_FIELD_ACCESS;
+
+    const input = toProfileInput(values, {
+      ...ALL_PUBLIC_FIELD_ACCESS,
+      data_streams: {
+        ...periodsAccess,
+        recent: { ...periodsAccess.recent, max_age: 'read_only' },
+        background: { min_boost: 'private', max_boost: 'private' },
+      },
+    });
+
+    expect(input).toStrictEqual({
+      name: dataStreamsProfile.name,
+      type: 'data_streams',
+      recent: {
+        min_boost: dataStreamsProfile.recent?.min_boost,
+        max_boost: dataStreamsProfile.recent?.max_boost,
+      },
+      standard: dataStreamsProfile.standard,
+    });
+  });
+
   it('turns pinned off along with prewarm', () => {
-    const values = getDefaultValues('indices', LIMITS);
+    const values = getDefaultValues('indices', LIMITS, MOCK_INDICES_DEFAULTS);
     const prewarmOff = { ...values, indices: { ...values.indices, prewarm: false, pinned: true } };
 
-    expect(toProfileInput(prewarmOff, ALL_FIELDS_SHOWN)).toMatchObject({
+    expect(toProfileInput(prewarmOff, ALL_PUBLIC_FIELD_ACCESS)).toMatchObject({
       prewarm: false,
       pinned: false,
     });
@@ -208,7 +297,10 @@ describe('toProfileInput', () => {
 
 describe('toTimelineProfile', () => {
   it('shows the saved value of a field that is empty or invalid', () => {
-    const saved = withProfileSettings(getDefaultValues('data_streams', LIMITS), dataStreamsProfile);
+    const saved = withProfileSettings(
+      getDefaultValues('data_streams', LIMITS, MOCK_INDICES_DEFAULTS),
+      dataStreamsProfile
+    );
     const values = {
       ...saved,
       recent: { ...saved.recent, maxAge: '', minBoost: '' },

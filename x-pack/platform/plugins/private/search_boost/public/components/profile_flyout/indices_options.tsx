@@ -18,7 +18,13 @@ import {
 import type { Control } from 'react-hook-form';
 import { useController } from 'react-hook-form';
 
-import type { ProfileFieldFlags } from '../../../common/profile_fields';
+import type {
+  IndicesFieldDefaults,
+  IndicesProfileField,
+  ProfileFieldAccess,
+} from '../../../common/profile_restrictions';
+import { isFieldShown } from '../../../common/profile_restrictions';
+import type { BoostProfile } from '../../../common/types';
 import { CardLabel } from './form_layout';
 import type { ProfileFormValues } from './profile_form_values';
 import {
@@ -31,14 +37,66 @@ import {
   PREWARM_LABEL,
 } from './translations';
 
+/** The fields this section holds, in the order it shows them. */
+const INDICES_OPTION_FIELDS = [
+  'availability',
+  'prewarm',
+  'pinned',
+] as const satisfies readonly IndicesProfileField[];
+
+export type IndicesOptionField = (typeof INDICES_OPTION_FIELDS)[number];
+
+/** Whether the section has an option to show. */
+export const hasShownIndicesOptions = (fieldAccess: ProfileFieldAccess['indices']): boolean =>
+  INDICES_OPTION_FIELDS.some((field) => isFieldShown(fieldAccess[field]));
+
+/**
+ * The read-only options an edit resets to the default: saving can't send them, and Elasticsearch
+ * applies its default to what a profile leaves out.
+ */
+export const getResetIndicesOptions = (
+  profile: BoostProfile,
+  fieldAccess: ProfileFieldAccess['indices'],
+  defaults: IndicesFieldDefaults
+): IndicesOptionField[] =>
+  profile.type === 'indices'
+    ? INDICES_OPTION_FIELDS.filter(
+        (field) =>
+          fieldAccess[field] === 'read_only' &&
+          profile[field] !== undefined &&
+          profile[field] !== defaults[field]
+      )
+    : [];
+
+/**
+ * A profile to copy, without the read-only options: saving the copy can't send them, so it gets
+ * the defaults instead.
+ */
+export const withoutReadOnlyIndicesOptions = (
+  profile: BoostProfile,
+  fieldAccess: ProfileFieldAccess['indices']
+): BoostProfile => {
+  if (profile.type !== 'indices') {
+    return profile;
+  }
+  const { availability, prewarm, pinned, ...rest } = profile;
+  const isCopied = (field: IndicesOptionField) => fieldAccess[field] !== 'read_only';
+  return {
+    ...rest,
+    availability: isCopied('availability') ? availability : undefined,
+    prewarm: isCopied('prewarm') ? prewarm : undefined,
+    pinned: isCopied('pinned') ? pinned : undefined,
+  };
+};
+
 export interface IndicesOptionsProps {
   control: Control<ProfileFormValues>;
   isDisabled: boolean;
-  /** Which of the options to show. Pinned is only shown along with prewarm. */
-  fieldFlags: ProfileFieldFlags;
+  /** A read-only option shows disabled and a private one is hidden. */
+  fieldAccess: ProfileFieldAccess['indices'];
 }
 
-export const IndicesOptions = ({ control, isDisabled, fieldFlags }: IndicesOptionsProps) => {
+export const IndicesOptions = ({ control, isDisabled, fieldAccess }: IndicesOptionsProps) => {
   const idPrefix = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutOption' });
   const { field: oneExtraCopyField } = useController({ control, name: 'indices.oneExtraCopy' });
   const { field: prewarmField } = useController({ control, name: 'indices.prewarm' });
@@ -59,7 +117,7 @@ export const IndicesOptions = ({ control, isDisabled, fieldFlags }: IndicesOptio
         </>
       }
       checked={pinnedField.value}
-      disabled={isDisabled || !canPin}
+      disabled={isDisabled || !canPin || fieldAccess.pinned === 'read_only'}
       aria-hidden={!canPin || undefined}
       onChange={(event) => pinnedField.onChange(event.target.checked)}
       data-test-subj="searchBoostProfileFlyoutPinned"
@@ -98,7 +156,7 @@ export const IndicesOptions = ({ control, isDisabled, fieldFlags }: IndicesOptio
 
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
-      {fieldFlags.oneExtraCopy ? (
+      {isFieldShown(fieldAccess.availability) ? (
         <EuiFlexItem>
           <EuiCheckableCard
             id={`${idPrefix}-oneExtraCopy`}
@@ -107,20 +165,20 @@ export const IndicesOptions = ({ control, isDisabled, fieldFlags }: IndicesOptio
               <CardLabel title={ONE_EXTRA_COPY_LABEL} description={ONE_EXTRA_COPY_DESCRIPTION} />
             }
             checked={oneExtraCopyField.value}
-            disabled={isDisabled}
+            disabled={isDisabled || fieldAccess.availability === 'read_only'}
             onChange={(event) => oneExtraCopyField.onChange(event.target.checked)}
             data-test-subj="searchBoostProfileFlyoutOneExtraCopy"
           />
         </EuiFlexItem>
       ) : null}
-      {fieldFlags.prewarm ? (
+      {isFieldShown(fieldAccess.prewarm) ? (
         <EuiFlexItem>
           <EuiCheckableCard
             id={`${idPrefix}-prewarm`}
             checkableType="checkbox"
             label={<CardLabel title={PREWARM_LABEL} description={PREWARM_DESCRIPTION} />}
             checked={prewarmField.value}
-            disabled={isDisabled}
+            disabled={isDisabled || fieldAccess.prewarm === 'read_only'}
             onChange={(event) => {
               const { checked } = event.target;
               prewarmField.onChange(checked);
@@ -130,7 +188,7 @@ export const IndicesOptions = ({ control, isDisabled, fieldFlags }: IndicesOptio
             }}
             data-test-subj="searchBoostProfileFlyoutPrewarm"
           >
-            {fieldFlags.pinned ? pinnedControl : null}
+            {isFieldShown(fieldAccess.pinned) ? pinnedControl : null}
           </EuiCheckableCard>
         </EuiFlexItem>
       ) : null}

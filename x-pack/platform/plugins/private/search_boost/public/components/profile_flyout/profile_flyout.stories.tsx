@@ -17,6 +17,7 @@ import type {
   IndicesBoostProfile,
 } from '../../../common/types';
 import { SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
+import { ALL_PUBLIC_FIELD_ACCESS, MOCK_INDICES_DEFAULTS } from '../test_utils/mock_boost_data';
 import { FLYOUT_PADDING_SIZE } from './form_layout';
 import type { ProfileFlyoutProps, ProfileSaveButton } from './profile_flyout';
 import { ProfileFlyout, ProfileFlyoutContent } from './profile_flyout';
@@ -120,6 +121,8 @@ const meta: Meta<ProfileFlyoutProps> = {
   args: {
     title: CREATE_TITLE,
     limits: BOOST_LIMITS,
+    fieldAccess: ALL_PUBLIC_FIELD_ACCESS,
+    indicesDefaults: MOCK_INDICES_DEFAULTS,
     docsUrl: 'https://www.elastic.co/docs',
     saveButtons: CREATE_BUTTONS,
     isSaving: false,

@@ -7,9 +7,15 @@
 
 import React, { useMemo, useState } from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
+import { getIndicesFieldDefaults } from '../../../common/profile_restrictions';
 import { isDefaultRule } from '../../../common/rules';
 import type { BoostProfileType } from '../../../common/types';
-import { useBoostLimits, useBoostLists, useBoostSimulation } from '../../api';
+import {
+  useBoostLimits,
+  useBoostLists,
+  useBoostSimulation,
+  useProfileFieldAccess,
+} from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
@@ -36,6 +42,7 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
   const profileTitleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
   const listsQuery = useBoostLists(http);
   const limitsQuery = useBoostLimits(http);
+  const fieldAccessQuery = useProfileFieldAccess(http);
   const defaultSave = useProjectDefaultSave();
   const { profileForm, openProfileForm, closeProfileForm, saveProfile, ...profileSave } =
     useProfileForm();
@@ -43,6 +50,7 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
 
   const { data: lists } = listsQuery;
   const { data: limits } = limitsQuery;
+  const { data: fieldAccess } = fieldAccessQuery;
   const rule = lists?.rules.find((item) => item.type === type && isDefaultRule(item));
 
   // Simulates the default rule with the profile selected in the flyout.
@@ -90,7 +98,7 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
       onClose={onClose}
       data-test-subj={`searchBoostProjectDefaultFlyout-${type}`}
     >
-      {lists && limits && rule ? (
+      {lists && limits && fieldAccess && rule ? (
         <>
           <div
             css={getFormBehindStyles(!profileForm)}
@@ -121,6 +129,8 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
               isTypeFixed
               isTypeInTitle
               limits={limits}
+              fieldAccess={fieldAccess}
+              indicesDefaults={getIndicesFieldDefaults(lists.profiles, fieldAccess.indices)}
               saveButtons={[
                 {
                   id: 'saveAndUseAsDefault',
@@ -139,8 +149,10 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
         <FlyoutLoadState
           title={TITLES[type]}
           titleId={defaultTitleId}
-          queries={[listsQuery, limitsQuery]}
-          missingMessage={lists && limits ? DEFAULT_RULE_NOT_FOUND_MESSAGES[type] : undefined}
+          queries={[listsQuery, limitsQuery, fieldAccessQuery]}
+          missingMessage={
+            lists && limits && fieldAccess ? DEFAULT_RULE_NOT_FOUND_MESSAGES[type] : undefined
+          }
         />
       )}
     </EuiFlyout>

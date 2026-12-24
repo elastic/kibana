@@ -8,7 +8,11 @@
 import React, { useMemo, useState } from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
 import { isEqual } from 'lodash';
-import { PROFILE_FIELD_FLAGS, resolveProfileFieldFlags } from '../../../common/profile_fields';
+import type {
+  IndicesFieldDefaults,
+  ProfileFieldAccess,
+} from '../../../common/profile_restrictions';
+import { getIndicesFieldDefaults } from '../../../common/profile_restrictions';
 import type {
   BoostLimitsByType,
   BoostProfile,
@@ -17,7 +21,12 @@ import type {
   BoostRuleMatch,
   ProfileTarget,
 } from '../../../common/types';
-import { useBoostLimits, useBoostLists, useBoostSimulation } from '../../api';
+import {
+  useBoostLimits,
+  useBoostLists,
+  useBoostSimulation,
+  useProfileFieldAccess,
+} from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import { SAVED_AS_NEW_TOAST_TEXT, SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
 import { UpdateProfileModal } from '../modals/update_profile_modal';
@@ -65,13 +74,17 @@ const getAppliesTo = (
   return { matches, storageSizeInBytes, targets };
 };
 
-const FIELD_FLAGS = resolveProfileFieldFlags(PROFILE_FIELD_FLAGS);
-
 const hasChanges = (
   input: BoostProfileInput,
   profile: BoostProfile,
-  limits: BoostLimitsByType
-): boolean => !isEqual(input, toProfileInput(toProfileFormValues(profile, limits), FIELD_FLAGS));
+  limits: BoostLimitsByType,
+  fieldAccess: ProfileFieldAccess,
+  indicesDefaults: IndicesFieldDefaults
+): boolean =>
+  !isEqual(
+    input,
+    toProfileInput(toProfileFormValues(profile, limits, indicesDefaults), fieldAccess)
+  );
 
 export interface SaveProfileFlyoutProps {
   /** The profile to edit. Without one, the flyout creates a profile. */
@@ -96,16 +109,19 @@ export const SaveProfileFlyout = ({
   const { http } = useSearchBoostServices();
   const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
   const limitsQuery = useBoostLimits(http);
+  const fieldAccessQuery = useProfileFieldAccess(http);
   const listsQuery = useBoostLists(http);
   const { data: lists } = listsQuery;
   const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const { isSaving, isNameTaken, save } = useProfileSave();
   const isNew = profile === undefined;
   const title = getTitle(profile, duplicateOf);
-  const needsLists = !isNew || duplicateOf !== undefined;
-  const queries = needsLists ? [limitsQuery, listsQuery] : [limitsQuery];
   const [pendingInput, setPendingInput] = useState<BoostProfileInput>();
   const [newProfileName, setNewProfileName] = useState<string>();
+  const indicesDefaults =
+    lists && fieldAccessQuery.data
+      ? getIndicesFieldDefaults(lists.profiles, fieldAccessQuery.data.indices)
+      : undefined;
 
   const appliesTo = useMemo(
     () =>
@@ -124,8 +140,16 @@ export const SaveProfileFlyout = ({
     };
 
   const saveChanges = async (input: BoostProfileInput): Promise<void> => {
-    const limits = limitsQuery.data;
-    if (profile && limits && appliesTo && hasChanges(input, profile, limits)) {
+    const { data: limits } = limitsQuery;
+    const { data: fieldAccess } = fieldAccessQuery;
+    if (
+      profile &&
+      limits &&
+      fieldAccess &&
+      indicesDefaults &&
+      appliesTo &&
+      hasChanges(input, profile, limits, fieldAccess, indicesDefaults)
+    ) {
       setPendingInput(input);
       return;
     }
@@ -162,14 +186,16 @@ export const SaveProfileFlyout = ({
       onClose={onClose}
       data-test-subj="searchBoostProfileFlyout"
     >
-      {limitsQuery.data && (!needsLists || lists) ? (
+      {lists && limitsQuery.data && fieldAccessQuery.data && indicesDefaults ? (
         <ProfileFlyoutContent
           title={title}
           titleId={titleId}
           profile={profile}
           duplicateOf={duplicateOf}
-          initialName={duplicateOf && lists && getCopyName(duplicateOf.name, lists.profiles)}
+          initialName={duplicateOf && getCopyName(duplicateOf.name, lists.profiles)}
           limits={limitsQuery.data}
+          fieldAccess={fieldAccessQuery.data}
+          indicesDefaults={indicesDefaults}
           matches={appliesTo?.matches}
           storageSizeInBytes={appliesTo?.storageSizeInBytes}
           saveButtons={saveButtons}
@@ -178,7 +204,11 @@ export const SaveProfileFlyout = ({
           onClose={onClose}
         />
       ) : (
-        <FlyoutLoadState title={title} titleId={titleId} queries={queries} />
+        <FlyoutLoadState
+          title={title}
+          titleId={titleId}
+          queries={[listsQuery, limitsQuery, fieldAccessQuery]}
+        />
       )}
       {profile && lists && appliesTo && pendingInput ? (
         <UpdateProfileModal
