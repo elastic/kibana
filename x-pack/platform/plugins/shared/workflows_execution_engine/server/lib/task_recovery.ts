@@ -330,6 +330,13 @@ export async function resolveExhaustedWorkflowRunTask({
       );
     }
   } catch (markFailedErr) {
+    if (markFailedErr instanceof WorkflowExecutionStorageStoppedError) {
+      // Kibana is shutting down. Task recovery on another node marks this execution FAILED.
+      logger.warn(
+        `Could not mark workflow execution ${workflowRunId} as FAILED: execution storage stopped during shutdown. Task recovery will handle it.`
+      );
+      return;
+    }
     logger.error(
       `Failed to mark workflow execution ${workflowRunId} as FAILED after task attempts exhausted: ${
         markFailedErr instanceof Error ? markFailedErr.message : String(markFailedErr)
