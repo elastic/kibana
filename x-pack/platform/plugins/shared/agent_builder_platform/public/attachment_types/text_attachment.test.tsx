@@ -46,7 +46,10 @@ describe('textAttachmentDefinition.getActionButtons', () => {
   const getButtons = (name?: string) =>
     textAttachmentDefinition.getActionButtons?.({
       attachment: textAttachment(undefined, name),
-    } as never) ?? [];
+      isSidebar: false,
+      isCanvas: false,
+      updateOrigin: jest.fn(),
+    }) ?? [];
 
   beforeEach(() => {
     jest.mocked(downloadFileAs).mockClear();

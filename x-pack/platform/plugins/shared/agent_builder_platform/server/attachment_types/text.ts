@@ -50,7 +50,7 @@ export const createTextAttachmentType = (): AttachmentTypeDefinition<
     getAgentDescription: () => {
       return `A text attachment contains plain text content.
       Rendering it inline displays the text content as a plain text block in the conversation UI.
-      Set "name" to a file name with the right extension (for example "report.md", "data.csv", "page.html" or "data.json") when the text is a document the user may want to save. The user can download the content under that name; without it the download is "attachment.txt".`;
+      Set "name" to a file name with the right extension (md, csv, tsv, html, json, yaml, xml, sql, log or txt, for example "report.md") when the text is a document the user may want to save. The user can download the content under that name; any other extension gets ".txt" added, and without a name the download is "attachment.txt".`;
     },
     getTools: () => [],
   };
