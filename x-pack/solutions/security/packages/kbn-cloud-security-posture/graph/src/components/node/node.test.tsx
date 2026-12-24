@@ -359,7 +359,7 @@ describe('Entity Nodes', () => {
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('72.00');
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent('High');
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).toHaveTextContent(
-        '↑ 22.0'
+        '+22.00 ↑'
       );
     });
 
@@ -394,7 +394,7 @@ describe('Entity Nodes', () => {
       expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).not.toBeInTheDocument();
     });
 
-    it('shows an increase since the first score in the time range', () => {
+    it('shows an increase since the score before the time range', () => {
       renderNodeInFlow({
         isOrigin: true,
         riskScore: { min: 72, max: 72 },
@@ -402,21 +402,21 @@ describe('Entity Nodes', () => {
       });
       const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
       expect(change).toHaveTextContent('Increased by');
-      expect(change).toHaveTextContent('↑ 22.0 since Mar 5, 2020');
+      expect(change).toHaveTextContent('+22.00 ↑ since Mar 5, 2020');
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
         /euiTextColor-danger/
       );
     });
 
-    it('shows a decrease rounded to one decimal', () => {
+    it('shows a decrease rounded to two decimals', () => {
       renderNodeInFlow({
         isOrigin: true,
         riskScore: { min: 40, max: 40 },
-        ...withRisk({ riskScoreChange: -12.345, riskScoreChangeSince: FIRST_SCORED_AT }),
+        ...withRisk({ riskScoreChange: -12.346, riskScoreChangeSince: FIRST_SCORED_AT }),
       });
       const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
       expect(change).toHaveTextContent('Decreased by');
-      expect(change).toHaveTextContent('↓ 12.3');
+      expect(change).toHaveTextContent('-12.35 ↓');
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
         /euiTextColor-success/
       );
@@ -424,7 +424,7 @@ describe('Entity Nodes', () => {
 
     it.each([
       ['a zero change', 0],
-      ['a change that rounds to zero', -0.04],
+      ['a change that rounds to zero', -0.004],
     ])('shows %s as unchanged', (_, riskScoreChange) => {
       renderNodeInFlow({
         isOrigin: true,
@@ -433,7 +433,7 @@ describe('Entity Nodes', () => {
       });
       const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
       expect(change).toHaveTextContent('Unchanged');
-      expect(change).toHaveTextContent('= 0.0 since Mar 5, 2020');
+      expect(change).toHaveTextContent('0.00 = since Mar 5, 2020');
       expect(
         screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID)
       ).not.toBeInTheDocument();
@@ -446,7 +446,7 @@ describe('Entity Nodes', () => {
         ...withRisk({ riskScoreChange: 22 }),
       });
       const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
-      expect(change).toHaveTextContent('↑ 22.0');
+      expect(change).toHaveTextContent('+22.00 ↑');
       expect(change).not.toHaveTextContent('since');
     });
 

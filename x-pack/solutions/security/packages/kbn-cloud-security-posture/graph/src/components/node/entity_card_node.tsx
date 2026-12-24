@@ -717,10 +717,13 @@ const RiskLevelBadge = memo<{ level: RiskLevel; euiTheme: EuiThemeComputed }>(
 );
 RiskLevelBadge.displayName = 'RiskLevelBadge';
 
-/** Risk score change since its first score in the graph's time range, e.g. "↑ 24.0 since Dec 18". */
+/**
+ * Risk score change since the score before the graph's time range, e.g. "+24.00 ↑ since Dec 18".
+ * Same format as the Entity Analytics grid's risk score change cell.
+ */
 const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, since }) => {
-  // Compare the displayed (rounded) value so a change shown as 0.0 isn't flagged as a rise or drop.
-  const delta = Number(change.toFixed(1));
+  // Compare the displayed (rounded) value so a change shown as 0.00 isn't flagged as a rise or drop.
+  const delta = Number(change.toFixed(2));
   const sinceLabel = since ? ` ${getRiskScoreChangeSinceLabel(since)}` : '';
   const noWrapCss = css`
     white-space: nowrap;
@@ -737,7 +740,7 @@ const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, sinc
         <EuiScreenReaderOnly>
           <span>{RISK_SCORE_UNCHANGED}</span>
         </EuiScreenReaderOnly>
-        <span aria-hidden={true}>{'= 0.0'}</span>
+        <span aria-hidden={true}>{'0.00 ='}</span>
         {sinceLabel}
       </EuiText>
     );
@@ -754,8 +757,8 @@ const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, sinc
         <EuiScreenReaderOnly>
           <span>{isIncrease ? RISK_SCORE_INCREASED_BY : RISK_SCORE_DECREASED_BY}</span>
         </EuiScreenReaderOnly>
+        {`${isIncrease ? '+' : '-'}${Math.abs(delta).toFixed(2)} `}
         <span aria-hidden={true}>{isIncrease ? '↑' : '↓'}</span>
-        {` ${Math.abs(delta).toFixed(1)}`}
       </EuiTextColor>
       <EuiTextColor color="subdued">{sinceLabel}</EuiTextColor>
     </EuiText>
