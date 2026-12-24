@@ -18,8 +18,8 @@ import {
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
-import { createSupervisor } from './delivery/supervisor';
-import { runBroadcast } from './durable/broadcast/run_broadcast';
+import { supervise, type SupervisedMachine } from './delivery/supervisor';
+import { createBroadcastDrain } from './durable/broadcast/broadcast_drain';
 import { createIO, type EventsIO } from './durable/io';
 import { readStartCheckpoint } from './durable/start_checkpoint';
 import { createEventStore, type EventStore } from './durable/event_store';
@@ -265,29 +265,23 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     );
   }
 
+  /** Runs one drain per broadcast consumer of a registered durable topic, until Kibana stops. */
   private superviseDrains(io: EventsIO, from: number): void {
-    const { signal } = this.lifetime;
-    const supervisor = createSupervisor<Subscription>({
-      run: ({ topic, consumer, handler }, drainSignal) =>
-        runWithoutRequestContext(() =>
-          runBroadcast({
-            io,
-            handler,
-            from,
-            topic,
-            consumer,
-            logger: this.logger.get('durable', 'drain'),
-            signal: drainSignal,
-          })
-        ),
-      logger: this.logger.get('durable', 'supervisor'),
-      signal,
-    });
-    supervisor.setOwnedKeys(
-      this.subscriptions.filter(
-        ({ mode, topic }) => mode === 'broadcast' && this.topics.get(topic)?.durable === true
+    const logger = this.logger.get('durable', 'drain');
+    const machines = this.subscriptions
+      .filter(({ mode, topic }) => mode === 'broadcast' && this.topics.get(topic)?.durable === true)
+      .map(({ topic, consumer, handler }) =>
+        createBroadcastDrain({ io, handler, topic, consumer, logger, from })
       )
-    );
+      .map((drain): SupervisedMachine => ({
+        ...drain,
+        run: (signal) => runWithoutRequestContext(() => drain.run(signal)),
+      }));
+    supervise({
+      machines,
+      logger: this.logger.get('durable', 'supervisor'),
+      signal: this.lifetime.signal,
+    });
   }
 
   private registerTopic<TData>(

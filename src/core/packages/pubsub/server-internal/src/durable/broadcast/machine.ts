@@ -50,6 +50,8 @@ export const BROADCAST_POLICY: DeliveryPolicy = { maxHandlerRetries: 6 };
 export interface BroadcastMachineParams extends InitialStateParams {
   readonly io: ConsumerIO;
   readonly policy?: DeliveryPolicy;
+  /** The last state of a previous run that crashed: the machine resumes where it stopped. */
+  readonly lastState?: State;
 }
 
 /** Delivers the topic's events to one consumer, forever: the machine has no final state. */
@@ -59,8 +61,12 @@ export const createBroadcastMachine = ({
   consumer,
   from,
   policy = BROADCAST_POLICY,
+  lastState,
 }: BroadcastMachineParams): BroadcastMachine => ({
-  initialState: createInitialState({ topic, consumer, from }),
+  initialState:
+    lastState === undefined
+      ? createInitialState({ topic, consumer, from })
+      : resumeFrom(lastState).state,
   next: (state) => () => act(state, io),
   model: (state, result) =>
     result.ok ? transition(state, result.value, policy) : recover(state, result.error),
@@ -112,13 +118,20 @@ const mismatch = (state: State, outcome: Outcome): never => {
 };
 
 /**
+ * Reads the checkpoint again at the last position the consumer is done with: where it goes after
+ * a thrown action, and where a restarted run starts. An event in flight is delivered again.
+ */
+const resumeFrom = (state: State): Transition<typeof RECOVERY_TARGET> =>
+  transitionTo(state, RECOVERY_TARGET, { position: positionOf(state) });
+
+/**
  * An action threw: a bug. The consumer backs off and reads again from where it was, so it stalls
  * on the cause instead of skipping events or dying.
  */
 const recover = (state: State, error: Error): Transition<typeof RECOVERY_TARGET> =>
   retryAs(
     state,
-    transitionTo(state, RECOVERY_TARGET, { position: positionOf(state) }),
+    resumeFrom(state),
     `Unexpected error in ${state.controlState}: ${error.message}.`,
     'error'
   );

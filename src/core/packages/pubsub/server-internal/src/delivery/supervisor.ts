@@ -38,16 +38,20 @@ export const SUPERVISOR_COUNTERS: SupervisorCounters = {
     }),
 };
 
-/** One consumer of one topic: the unit the supervisor runs one machine for. */
-export interface SubscriptionKey {
+/** The delivery machine of one consumer of one topic. */
+export interface SupervisedMachine {
   readonly topic: string;
   /** The scoped consumer name, `${pluginId}.${consumer}`. */
   readonly consumer: string;
+  /**
+   * Runs the machine until `signal` aborts. A rejection is a crash, and so is an end before the
+   * abort. Each restart calls it again: where to resume is the machine's to decide.
+   */
+  readonly run: (signal: AbortSignal) => Promise<void>;
 }
 
-export interface SupervisorParams<TKey extends SubscriptionKey> {
-  /** Runs the key's machine until `signal` aborts. A rejection is a crash. */
-  readonly run: (key: TKey, signal: AbortSignal) => Promise<void>;
+export interface SuperviseParams {
+  readonly machines: readonly SupervisedMachine[];
   readonly logger: Logger;
   /** Aborted when Kibana stops: every machine ends, and none restarts. */
   readonly signal: AbortSignal;
@@ -55,71 +59,43 @@ export interface SupervisorParams<TKey extends SubscriptionKey> {
   readonly counters?: SupervisorCounters;
 }
 
-export interface Supervisor<TKey extends SubscriptionKey> {
-  /**
-   * Runs one machine per key this node owns: starts the machines of new keys, and stops the
-   * machines of keys no longer in `keys`. Keys are told apart by consumer and topic.
-   */
-  readonly setOwnedKeys: (keys: readonly TKey[]) => void;
-}
-
-const idOf = ({ topic, consumer }: SubscriptionKey): string => `${consumer}:${topic}`;
-
-/** Keeps one machine running per owned key, restarting it with a growing delay when it crashes. */
-export const createSupervisor = <TKey extends SubscriptionKey>({
-  run,
+/** Runs every machine until Kibana stops, restarting a crashed one with a growing delay. */
+export const supervise = ({
+  machines,
   logger,
   signal,
   clock = realClock,
   counters: { restarts } = SUPERVISOR_COUNTERS,
-}: SupervisorParams<TKey>): Supervisor<TKey> => {
-  const running = new Map<string, AbortController>();
-
-  const supervise = async (key: TKey, keySignal: AbortSignal, crashes = 0): Promise<void> => {
+}: SuperviseParams): void => {
+  const keepRunning = async (machine: SupervisedMachine, crashes = 0): Promise<void> => {
+    const { topic, consumer } = machine;
     const startedAt = clock.now();
-    const result = await attempt(() => run(key, keySignal), clock.now);
-    if (keySignal.aborted) {
+    const result = await attempt(() => machine.run(signal), clock.now);
+    if (signal.aborted) {
       return;
     }
 
-    const error = result.ok
-      ? new Error('the machine ended while its key was still owned')
-      : result.error;
+    const error = result.ok ? new Error('the machine ended before Kibana stopped') : result.error;
     const count = result.completedAt - startedAt >= RESTART_DELAY_RESET_MS ? 1 : crashes + 1;
     const delay = restartDelayFor(count);
     logger.error(
-      `Pubsub consumer "${key.consumer}" on topic "${key.topic}": delivery crashed: ${
+      `Pubsub consumer "${consumer}" on topic "${topic}": delivery crashed: ${
         error.message
       }. Restarting in ${delay / 1000}s.`,
       { tags: MACHINE_CRASHED_TAGS }
     );
-    restarts.add(1, { 'kibana.pubsub.topic': key.topic, 'kibana.pubsub.consumer': key.consumer });
-    await clock.sleep(delay, keySignal);
-    if (keySignal.aborted) {
+    restarts.add(1, { 'kibana.pubsub.topic': topic, 'kibana.pubsub.consumer': consumer });
+    await clock.sleep(delay, signal);
+    if (signal.aborted) {
       return;
     }
-    return supervise(key, keySignal, count);
+    return keepRunning(machine, count);
   };
 
-  const start = (key: TKey) => {
-    const controller = new AbortController();
-    running.set(idOf(key), controller);
-    void supervise(key, AbortSignal.any([signal, controller.signal]));
-  };
-
-  return {
-    setOwnedKeys: (keys) => {
-      if (signal.aborted) {
-        return;
-      }
-      const owned = new Map(keys.map((key) => [idOf(key), key]));
-      [...running.entries()]
-        .filter(([id]) => !owned.has(id))
-        .forEach(([id, controller]) => {
-          controller.abort();
-          running.delete(id);
-        });
-      [...owned.entries()].filter(([id]) => !running.has(id)).forEach(([, key]) => start(key));
-    },
-  };
+  if (signal.aborted) {
+    return;
+  }
+  machines.forEach((machine) => {
+    void keepRunning(machine);
+  });
 };

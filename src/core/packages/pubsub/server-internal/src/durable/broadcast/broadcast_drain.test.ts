@@ -19,7 +19,7 @@ import {
   type RetryableFailure,
   type WaitForChangeResult,
 } from '../io';
-import { runBroadcast } from './run_broadcast';
+import { createBroadcastDrain } from './broadcast_drain';
 import { BROADCAST_POLICY } from './machine';
 import { UNCHANGED_WAIT_MS } from './steps/wait_for_change';
 
@@ -209,7 +209,7 @@ const createHarness = ({
     },
   };
   const counters = { skippedEvents: { add: jest.fn() }, handlerTimeouts: { add: jest.fn() } };
-  const drain = runBroadcast({
+  const drain = createBroadcastDrain({
     io: fake.io,
     handler,
     from: fake.checkpoint(),
@@ -217,10 +217,10 @@ const createHarness = ({
     topic: TOPIC,
     consumer: CONSUMER,
     logger,
-    signal: lifetime.signal,
     clock: clock ?? recordingClock,
     counters,
   });
+  const runs = [drain.run(lifetime.signal)];
 
   return {
     fake,
@@ -228,9 +228,14 @@ const createHarness = ({
     waits,
     skippedEvents: counters.skippedEvents,
     handlerTimeouts: counters.handlerTimeouts,
+    firstRun: runs[0],
+    /** Runs the drain again, as the supervisor does after a crash. */
+    restart: () => {
+      runs.push(drain.run(lifetime.signal));
+    },
     stop: async () => {
       lifetime.abort();
-      await drain;
+      await Promise.allSettled(runs);
     },
   };
 };
@@ -247,7 +252,7 @@ const recordingHandler = (fail: (id: string, attempt: number) => boolean = () =>
   return { received, handler };
 };
 
-describe('runBroadcast', () => {
+describe('createBroadcastDrain', () => {
   it('delivers the events of the topic after its start position, in order, across pages', async () => {
     const { received, handler } = recordingHandler();
     const { fake, stop } = createHarness({
@@ -492,6 +497,88 @@ describe('runBroadcast', () => {
       'kibana.pubsub.topic': TOPIC,
       'kibana.pubsub.consumer': CONSUMER,
     });
+    await stop();
+  });
+
+  it('resumes a restarted run after the last event it handled, not at its start position', async () => {
+    let clockBroke = false;
+    const clock: Clock = {
+      now: () => 0,
+      sleep: async () => {
+        if (!clockBroke) {
+          clockBroke = true;
+          throw new Error('clock broke');
+        }
+      },
+    };
+    const { received, handler } = recordingHandler(
+      (id, attempt) => id === 'order-2' && attempt === 1
+    );
+    const { fake, firstRun, restart, stop } = createHarness({ handler, clock });
+    await waitFor(fake.isWaiting);
+
+    fake.publish('order-1');
+    fake.publish('order-2');
+    await expect(firstRun).rejects.toThrow('clock broke');
+    restart();
+    await waitFor(() => received.length === 3);
+
+    // The event in flight when the run crashed is delivered again; the ones before it are not.
+    expect(received).toEqual(['order-1', 'order-2', 'order-2']);
+    await stop();
+  });
+
+  it('keeps delivering, without ending the run, when logging what it did fails', async () => {
+    const { received, handler } = recordingHandler();
+    const { fake, logger, firstRun, stop } = createHarness({ handler });
+    logger.error.mockImplementation(() => {
+      throw new Error('log sink down');
+    });
+    let ended = false;
+    void firstRun.then(
+      () => {
+        ended = true;
+      },
+      () => {
+        ended = true;
+      }
+    );
+    await waitFor(fake.isWaiting);
+
+    fake.publish('order-1');
+    fake.publish('broken', { serializedData: '{"total":' });
+    fake.publish('order-2');
+    fake.publish('order-3');
+    await waitFor(() => received.length === 3 && fake.isWaiting());
+
+    expect(received).toEqual(['order-1', 'order-2', 'order-3']);
+    expect(logger.error).toHaveBeenCalled();
+    expect(ended).toBe(false);
+    await stop();
+  });
+
+  it('keeps delivering when reporting a slow handler fails', async () => {
+    const release = Promise.withResolvers<void>();
+    const received: string[] = [];
+    const handler = async ({ id }: PubSubEvent<unknown>) => {
+      received.push(id);
+      if (id === 'slow') {
+        await release.promise;
+      }
+    };
+    const { fake, logger, stop } = createHarness({ handler, handlerTimeoutMs: 5 });
+    logger.error.mockImplementation(() => {
+      throw new Error('log sink down');
+    });
+    await waitFor(fake.isWaiting);
+
+    fake.publish('slow');
+    fake.publish('order-2');
+    await waitFor(() => logger.error.mock.calls.length === 1);
+    release.resolve();
+    await waitFor(() => received.length === 2);
+
+    expect(received).toEqual(['slow', 'order-2']);
     await stop();
   });
 

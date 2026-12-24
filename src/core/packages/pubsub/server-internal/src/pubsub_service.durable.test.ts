@@ -11,7 +11,7 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
-import type { RunBroadcastParams } from './durable/broadcast/run_broadcast';
+import type { BroadcastDrainParams } from './durable/broadcast/broadcast_drain';
 import type { createEventStore, EventStore, EventToStore } from './durable/event_store';
 import { PubSubService } from './pubsub_service';
 
@@ -20,9 +20,19 @@ jest.mock('./durable/event_store', () => ({
   createEventStore: (...args: Parameters<typeof createEventStore>) => mockCreateEventStore(...args),
 }));
 
-const mockRunBroadcast = jest.fn<Promise<void>, [RunBroadcastParams]>();
-jest.mock('./durable/broadcast/run_broadcast', () => ({
-  runBroadcast: (params: RunBroadcastParams) => mockRunBroadcast(params),
+/** One run of a drain: what the service created it with, and the signal the supervisor gave it. */
+type DrainRun = BroadcastDrainParams & { readonly signal: AbortSignal };
+const mockRunDrain = jest.fn<Promise<void>, [DrainRun]>();
+const mockDrainCreated = jest.fn<void, [BroadcastDrainParams]>();
+jest.mock('./durable/broadcast/broadcast_drain', () => ({
+  createBroadcastDrain: (params: BroadcastDrainParams) => {
+    mockDrainCreated(params);
+    return {
+      topic: params.topic,
+      consumer: params.consumer,
+      run: (signal: AbortSignal) => mockRunDrain({ ...params, signal }),
+    };
+  },
 }));
 
 const PLUGIN = 'ordersPlugin';
@@ -54,7 +64,7 @@ const waitFor = async (condition: () => boolean): Promise<void> => {
 
 /** The topic, consumer and start position of every drain started so far. */
 const startedDrains = () =>
-  mockRunBroadcast.mock.calls.map(([{ topic, consumer, from }]) => [topic, consumer, from]);
+  mockRunDrain.mock.calls.map(([{ topic, consumer, from }]) => [topic, consumer, from]);
 
 /** Every service a test creates is stopped after it, so no drain outlives its test. */
 const services: PubSubService[] = [];
@@ -66,7 +76,8 @@ const createService = () => {
 
 beforeEach(() => {
   answerCheckpoint(START_CHECKPOINT);
-  mockRunBroadcast
+  mockDrainCreated.mockReset();
+  mockRunDrain
     .mockReset()
     .mockImplementation(
       ({ signal }) =>
@@ -156,7 +167,7 @@ describe('PubSubService durable topics', () => {
 
     await service.start(startDeps);
     service.startDelivery();
-    await waitFor(() => mockRunBroadcast.mock.calls.length === 2);
+    await waitFor(() => mockRunDrain.mock.calls.length === 2);
 
     expect(startedDrains()).toEqual([
       ['orders', 'auditPlugin.audit', START_CHECKPOINT],
@@ -177,7 +188,7 @@ describe('PubSubService durable topics', () => {
 
     await service.start(startDeps);
     service.startDelivery();
-    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+    await waitFor(() => mockRunDrain.mock.calls.length === 1);
     await flushDispatch();
 
     expect(startedDrains()).toEqual([['orders', 'auditPlugin.audit', START_CHECKPOINT]]);
@@ -188,13 +199,25 @@ describe('PubSubService durable topics', () => {
     setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
     await service.start(startDeps);
     service.startDelivery();
-    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
-    const [[{ signal }]] = mockRunBroadcast.mock.calls;
+    await waitFor(() => mockRunDrain.mock.calls.length === 1);
+    const [[{ signal }]] = mockRunDrain.mock.calls;
     expect(signal.aborted).toBe(false);
 
     service.stop();
 
     expect(signal.aborted).toBe(true);
+  });
+
+  it('runs a crashed drain again, so it resumes where it stopped', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} }, BROADCAST);
+    mockRunDrain.mockRejectedValueOnce(new Error('boom'));
+
+    await service.start(startDeps);
+    service.startDelivery();
+    await waitFor(() => mockRunDrain.mock.calls.length === 2);
+
+    expect(mockDrainCreated).toHaveBeenCalledTimes(1);
   });
 
   it('fails to start when a consumer of a durable topic does not choose broadcast', async () => {
@@ -266,10 +289,10 @@ describe('PubSubService durable topics', () => {
     await service.start(startDeps);
     await flushDispatch();
     expect(elasticsearchClient.fleet.globalCheckpoints).toHaveBeenCalled();
-    expect(mockRunBroadcast).not.toHaveBeenCalled();
+    expect(mockRunDrain).not.toHaveBeenCalled();
 
     service.startDelivery();
-    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+    await waitFor(() => mockRunDrain.mock.calls.length === 1);
   });
 
   it('starts the drains at the checkpoint read at start, so events published while plugins start are delivered', async () => {
@@ -281,7 +304,7 @@ describe('PubSubService durable topics', () => {
     await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
     answerCheckpoint(START_CHECKPOINT + 1);
     service.startDelivery();
-    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+    await waitFor(() => mockRunDrain.mock.calls.length === 1);
 
     expect(startedDrains()).toEqual([['orders', 'auditPlugin.audit', START_CHECKPOINT]]);
   });
@@ -294,10 +317,10 @@ describe('PubSubService durable topics', () => {
     await service.start(startDeps);
     service.startDelivery();
     await flushDispatch();
-    expect(mockRunBroadcast).not.toHaveBeenCalled();
+    expect(mockRunDrain).not.toHaveBeenCalled();
 
     answerCheckpoint(START_CHECKPOINT);
-    await waitFor(() => mockRunBroadcast.mock.calls.length === 1);
+    await waitFor(() => mockRunDrain.mock.calls.length === 1);
     expect(startedDrains()).toEqual([['orders', 'auditPlugin.audit', START_CHECKPOINT]]);
   });
 
@@ -311,7 +334,7 @@ describe('PubSubService durable topics', () => {
     service.startDelivery();
     await flushDispatch();
 
-    expect(mockRunBroadcast).not.toHaveBeenCalled();
+    expect(mockRunDrain).not.toHaveBeenCalled();
   });
 
   it('starts no drain when Kibana stops while the start checkpoint cannot be read', async () => {
@@ -326,7 +349,7 @@ describe('PubSubService durable topics', () => {
     answerCheckpoint(START_CHECKPOINT);
     await new Promise((resolve) => setTimeout(resolve, 1_200));
 
-    expect(mockRunBroadcast).not.toHaveBeenCalled();
+    expect(mockRunDrain).not.toHaveBeenCalled();
   });
 
   it('resolves publish only once the event is stored', async () => {

@@ -329,6 +329,19 @@ describe('broadcast machine', () => {
     expect(invariantViolations(initialState)).toEqual([]);
   });
 
+  it.each(RECOVERY_ROWS)(
+    'resumes a run that crashed in $from.controlState where the consumer stopped',
+    ({ from, to }) => {
+      const { initialState } = createBroadcastMachine({
+        ...IDENTITY,
+        from: 5,
+        io: NO_IO,
+        lastState: from,
+      });
+      expect(initialState).toEqual({ ...to, retryCount: 0 });
+    }
+  );
+
   describe('takes one step from a state and an outcome', () => {
     it.each(ROWS)('$title', ({ from, outcome, policy, to, event, wait }) => {
       expect(invariantViolations(from)).toEqual([]);
