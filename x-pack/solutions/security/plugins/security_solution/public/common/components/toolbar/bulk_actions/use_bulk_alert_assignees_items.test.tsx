@@ -49,11 +49,12 @@ const mockAssigneeItems = [
   },
 ];
 
-const renderPanel = (panel: UseBulkAlertAssigneesPanel) => {
+const renderPanel = (panel: UseBulkAlertAssigneesPanel, isAllSelected?: boolean) => {
   const content = panel.renderContent({
     closePopoverMenu: jest.fn(),
     setIsBulkActionsLoading: jest.fn(),
     alertItems: mockAssigneeItems,
+    isAllSelected,
   });
   return render(content);
 };
@@ -172,10 +173,88 @@ describe('useBulkAlertAssigneesItems', () => {
     expect(mockSetAlertAssignees).toHaveBeenCalled();
     expect(mockSetAlertAssignees).toHaveBeenCalledWith(
       { add: [], remove: ['user1', 'user2', 'user3'] },
-      ['alert1', 'alert2', 'alert3'],
+      { ids: ['alert1', 'alert2', 'alert3'] },
       expect.any(Function),
       setAlertLoadingMock
     );
+  });
+
+  describe('select all', () => {
+    const selectAllQuery = { bool: { filter: [{ match_all: {} }] } };
+    const selectAllProps: UseBulkAlertAssigneesItemsProps = {
+      ...defaultProps,
+      getSelectAllQuery: () => selectAllQuery,
+    };
+
+    it('keeps the assign action disabled on query without a select-all query', () => {
+      const { result } = renderHook(() => useBulkAlertAssigneesItems(defaultProps), {
+        wrapper: TestProviders,
+      });
+
+      expect(result.current.alertAssigneesItems[0]).toMatchObject({ disableOnQuery: true });
+    });
+
+    it('enables the assign action on query with a select-all query', () => {
+      const { result } = renderHook(() => useBulkAlertAssigneesItems(selectAllProps), {
+        wrapper: TestProviders,
+      });
+
+      expect(result.current.alertAssigneesItems[0]).toMatchObject({ disableOnQuery: false });
+    });
+
+    it('submits the select-all query when all alerts are selected', () => {
+      const mockSetAlertAssignees = jest.fn();
+      (useSetAlertAssignees as jest.Mock).mockReturnValue(mockSetAlertAssignees);
+      const { result } = renderHook(() => useBulkAlertAssigneesItems(selectAllProps), {
+        wrapper: TestProviders,
+      });
+
+      const wrapper = renderPanel(result.current.alertAssigneesPanels[0], true);
+      act(() => {
+        fireEvent.click(wrapper.getByText('fakeUser2'));
+      });
+      act(() => {
+        fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+      });
+
+      expect(mockSetAlertAssignees).toHaveBeenCalledWith(
+        { add: ['user-id-2'], remove: [] },
+        { query: selectAllQuery },
+        expect.any(Function),
+        expect.any(Function)
+      );
+    });
+
+    it('submits ids without a query for an explicit row selection', () => {
+      const mockSetAlertAssignees = jest.fn();
+      (useSetAlertAssignees as jest.Mock).mockReturnValue(mockSetAlertAssignees);
+      const { result } = renderHook(() => useBulkAlertAssigneesItems(selectAllProps), {
+        wrapper: TestProviders,
+      });
+
+      const wrapper = renderPanel(result.current.alertAssigneesPanels[0], false);
+      act(() => {
+        fireEvent.click(wrapper.getByText('fakeUser2'));
+      });
+      act(() => {
+        fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+      });
+
+      expect(mockSetAlertAssignees).toHaveBeenCalledWith(
+        { add: [], remove: ['user-id-2'] },
+        { ids: ['test-id'] },
+        expect.any(Function),
+        expect.any(Function)
+      );
+    });
+
+    it('keeps the unassign all action disabled on query', () => {
+      const { result } = renderHook(() => useBulkAlertAssigneesItems(selectAllProps), {
+        wrapper: TestProviders,
+      });
+
+      expect(result.current.alertAssigneesItems[1]).toMatchObject({ disableOnQuery: true });
+    });
   });
 
   it('should set unnasign alert action to disabled if no assignees exist', () => {

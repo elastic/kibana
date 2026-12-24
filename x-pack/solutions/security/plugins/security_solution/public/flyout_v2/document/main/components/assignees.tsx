@@ -148,7 +148,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
         onAlertUpdated?.();
       };
 
-      await setAlertAssignees(assignees, [eventId], onSuccess, noop);
+      await setAlertAssignees(assignees, { ids: [eventId] }, onSuccess, noop);
     },
     [eventId, onAlertUpdated, reportActionClicked, setAlertAssignees]
   );

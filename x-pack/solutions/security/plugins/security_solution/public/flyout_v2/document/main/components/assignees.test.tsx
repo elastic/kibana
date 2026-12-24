@@ -183,7 +183,7 @@ describe('<Assignees />', () => {
         add: ['user-id-3'],
         remove: [],
       },
-      ['event-1'],
+      { ids: ['event-1'] },
       expect.any(Function),
       expect.any(Function)
     );

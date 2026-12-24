@@ -205,6 +205,20 @@ export const UPDATE_ALERT_ASSIGNEES_SUCCESS_TOAST = (totalAlerts: number) =>
       'Successfully updated assignees for {totalAlerts} {totalAlerts, plural, =1 {alert} other {alerts}}.',
   });
 
+export const UPDATE_ALERT_ASSIGNEES_CONFLICTS_TOAST = (conflicts: number) =>
+  i18n.translate('xpack.securitySolution.bulkActions.updateAlertAssigneesConflictsToastTitle', {
+    values: { conflicts },
+    defaultMessage:
+      'Failed to update assignees for {conflicts} {conflicts, plural, =1 {alert} other {alerts}}.',
+  });
+
+export const UPDATE_ALERT_ASSIGNEES_CONFLICTS_DETAILED = (updated: number, conflicts: number) =>
+  i18n.translate('xpack.securitySolution.bulkActions.updateAlertAssigneesConflictsToastMessage', {
+    values: { updated, conflicts },
+    defaultMessage:
+      'Assignees were updated for {updated} {updated, plural, =1 {alert} other {alerts}}, but {conflicts} {conflicts, plural, =1 {alert was} other {alerts were}} skipped because {conflicts, plural, =1 {it was} other {they were}} already being modified.',
+  });
+
 export const UPDATE_ALERT_ASSIGNEES_FAILURE = i18n.translate(
   'xpack.securitySolution.bulkActions.updateAlertAssigneesFailedToastMessage',
   {

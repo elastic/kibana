@@ -141,6 +141,19 @@ describe('useBulkActionsByTableType', () => {
     );
   });
 
+  it('resolves a "select all" assignment with the query the table runs when a host overrides it', () => {
+    const caseQuery = { ids: { values: ['alert-1', 'alert-2'] } };
+
+    renderHook(() =>
+      useBulkActionsByTableType(mockTableId, mockQuery, mockRefresh, undefined, caseQuery)
+    );
+
+    const [[{ getSelectAllQuery }]] = (
+      useBulkAlertAssigneesItemsModule.useBulkAlertAssigneesItems as jest.Mock
+    ).mock.calls;
+    expect(getSelectAllQuery()).toEqual(caseQuery);
+  });
+
   it('forwards runtimeMappings to useBulkAlertActionItems', () => {
     const runtimeMappings = { object_name: { type: 'keyword' as const } };
 
