@@ -200,6 +200,21 @@ describe('Actions Plugin', () => {
       );
     });
 
+    it('should share its outbound network settings with secret providers', async () => {
+      const setProviderNetworkSettings = jest.fn();
+      await plugin.setup(coreSetup, { ...pluginsSetup, secrets: { setProviderNetworkSettings } });
+
+      const [[getNetworkSettings]] = setProviderNetworkSettings.mock.calls;
+      expect(getNetworkSettings()).toEqual({
+        proxySettings: undefined,
+        sslSettings: { verificationMode: 'full' },
+        timeoutInMs: 60000,
+        maxResponseContentLengthInBytes: 1000000,
+        getCustomHostSettings: expect.any(Function),
+        ensureUriAllowed: expect.any(Function),
+      });
+    });
+
     it('should always register user_connector_token saved object type and encryption', async () => {
       await plugin.setup(coreSetup, pluginsSetup);
       expect(coreSetup.savedObjects.registerType).toHaveBeenCalledWith(

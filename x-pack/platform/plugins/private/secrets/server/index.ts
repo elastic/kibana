@@ -32,6 +32,10 @@ export type {
   UpdateSecretProviderRequest,
 } from './providers/client_types';
 export type {
+  GetSecretProviderNetworkSettings,
+  SecretProviderNetworkSettings,
+} from './providers/network_settings';
+export type {
   GetSecretProvidersClientParams,
   GetSecretsClientParams,
   GetSecretsResolverParams,

@@ -13,6 +13,7 @@ import type { SecretsClient } from './client/types';
 import { config } from './config';
 import { SecretsPlugin } from './plugin';
 import type { SecretProvidersClient } from './providers/client_types';
+import { DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS } from './providers/network_settings';
 import { createAwsSsmProviderRequest } from './providers/test_fixtures';
 import { SECRET_PROVIDER_SAVED_OBJECT_TYPE } from './saved_objects/secret_provider_saved_object';
 import { SECRET_SAVED_OBJECT_TYPE } from './saved_objects/secret_saved_object';
@@ -152,4 +153,20 @@ describe('SecretsPlugin without an encryption key', () => {
       ]);
     }
   );
+});
+
+describe('SecretsPlugin setup', () => {
+  it('takes the network settings of secret providers from one plugin only', () => {
+    const plugin = new SecretsPlugin(
+      coreMock.createPluginInitializerContext(config.schema.validate({}))
+    );
+    const { setProviderNetworkSettings } = plugin.setup(coreMock.createSetup(), {
+      encryptedSavedObjects: encryptedSavedObjectsMock.createSetup({ canEncrypt: true }),
+    });
+    const getNetworkSettings = () => DEFAULT_SECRET_PROVIDER_NETWORK_SETTINGS;
+
+    setProviderNetworkSettings(getNetworkSettings);
+
+    expect(() => setProviderNetworkSettings(getNetworkSettings)).toThrow(/already set/);
+  });
 });

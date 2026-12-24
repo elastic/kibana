@@ -122,7 +122,10 @@ describe('secret providers on Elasticsearch', () => {
     const start = jest.spyOn(SecretsPlugin.prototype, 'start');
     const { startES } = createTestServers({ adjustTimeout: jest.setTimeout });
     esServer = await startES();
-    root = createRootWithCorePlugins({ xpack: { secrets: { enabled: true } } }, { oss: false });
+    root = createRootWithCorePlugins(
+      { xpack: { secrets: { enabled: true }, actions: { allowedHosts: ['allowed.example'] } } },
+      { oss: false }
+    );
     await root.preboot();
     await root.setup();
     coreStart = await root.start();
@@ -284,6 +287,17 @@ describe('secret providers on Elasticsearch', () => {
     expect(String(requests[0].headers.Authorization)).toContain(
       `Credential=${AWS_SSM_CREDENTIALS.accessKeyId}/`
     );
+  });
+
+  it('sends the requests of a provider with the network settings of connectors', async () => {
+    const client = getClient();
+    const { id } = await client.create(createAwsSsmProviderRequest({ id: 'not-allowed' }));
+
+    // The connectors plugin allows one host, so the request to AWS is refused before it is sent.
+    await expect(client.test({ id })).resolves.toEqual({
+      ok: false,
+      message: expect.stringContaining('xpack.actions.allowedHosts'),
+    });
   });
 
   describe('update', () => {

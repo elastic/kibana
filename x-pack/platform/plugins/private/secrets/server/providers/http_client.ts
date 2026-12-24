@@ -10,10 +10,18 @@ import type { AxiosInstance } from 'axios';
 import { getCustomAgents } from '@kbn/actions-utils';
 import type { Logger } from '@kbn/logging';
 import type { SecretProviderNetworkSettings } from './network_settings';
+import { SecretProviderRequestError } from './provider_definition';
 
 /** Creates the client a secret provider sends its requests with, which follows the network settings of secret providers. */
 export const createSecretProviderHttpClient = ({
-  networkSettings: { proxySettings, sslSettings, timeoutInMs, maxResponseContentLengthInBytes },
+  networkSettings: {
+    proxySettings,
+    sslSettings,
+    timeoutInMs,
+    maxResponseContentLengthInBytes,
+    getCustomHostSettings,
+    ensureUriAllowed,
+  },
   logger,
 }: {
   networkSettings: SecretProviderNetworkSettings;
@@ -28,13 +36,23 @@ export const createSecretProviderHttpClient = ({
     maxContentLength: maxResponseContentLengthInBytes,
   });
 
-  // Whether a request goes through the proxy depends on its host, so the agents are chosen for each request.
+  // Whether a request is allowed, goes through the proxy and has TLS settings of its own depends
+  // on its host, so all three are decided for each request.
   http.interceptors.request.use((request) => {
+    const url = http.getUri(request);
+    try {
+      ensureUriAllowed(url);
+    } catch (error) {
+      // Reported as the answer of the request: the message tells the operator which setting refuses the host.
+      throw new SecretProviderRequestError(error instanceof Error ? error.message : String(error));
+    }
+
     const { httpAgent, httpsAgent } = getCustomAgents({
+      customHostSettings: getCustomHostSettings(url),
       logger,
       proxySettings,
       sslSettings,
-      url: http.getUri(request),
+      url,
     });
 
     request.httpAgent = httpAgent;

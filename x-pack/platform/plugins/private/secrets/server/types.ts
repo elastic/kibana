@@ -13,6 +13,7 @@ import type {
 import type { SecretAuditWorkload } from './audit/secret_audit_log';
 import type { SecretsClient } from './client/types';
 import type { SecretProvidersClient } from './providers/client_types';
+import type { GetSecretProviderNetworkSettings } from './providers/network_settings';
 import type { SecretsResolver } from './resolver/types';
 
 export interface GetSecretsClientParams {
@@ -35,11 +36,17 @@ export interface GetSecretsResolverParams {
   readonly workload: SecretAuditWorkload;
 }
 
-/**
- * Setup contract of the secrets plugin. It has no members: dependants use its presence to know,
- * at setup, that the plugin is enabled.
- */
-export type SecretsPluginSetup = Record<string, never>;
+/** Setup contract of the secrets plugin. Its presence says, at setup, that the plugin is enabled. */
+export interface SecretsPluginSetup {
+  /**
+   * Makes the requests of secret providers follow the outbound network settings of the caller:
+   * its allowed hosts, proxy, TLS verification, TLS settings of single hosts, response timeout and
+   * response size limit. The plugin that owns
+   * the outbound settings of Kibana calls it, so that an operator sets them in one place. Without
+   * a call, the requests connect directly to any host. Throws when it is called a second time.
+   */
+  setProviderNetworkSettings(getNetworkSettings: GetSecretProviderNetworkSettings): void;
+}
 
 export interface SecretsPluginStart {
   /**
