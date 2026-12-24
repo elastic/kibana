@@ -22,7 +22,7 @@ import type { UnifiedDocViewerStart } from '@kbn/unified-doc-viewer-plugin/publi
 import type { ComponentType } from 'react';
 import type { AlertSubjectSnapshot } from '../../../common/subjects/subject';
 import { isUniversalAlertSnapshot } from '../../../common/subjects/subject';
-import type { AlertFlyoutProps } from '../../types';
+import type { AlertFlyoutProps, ViaFlyoutProps } from '../../types';
 
 /** The services a subject row reads. Every entry is optional: without one the row degrades. */
 export interface SubjectServices {
@@ -47,6 +47,8 @@ export interface SubjectServices {
     source?: string,
     snapshot?: AlertSubjectSnapshot
   ) => ComponentType<AlertFlyoutProps> | undefined;
+  /** The flyout a solution registered for the page a locator opens, if any. */
+  getViaFlyout?: (locatorId: string) => ComponentType<ViaFlyoutProps> | undefined;
 }
 
 /** The services the alerting v2 episode flyout requires, all present. */

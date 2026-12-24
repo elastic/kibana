@@ -20,7 +20,7 @@ import { useKi } from '../../../hooks/use_ki';
 import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
 import { useListKiByType } from '../../../hooks/use_list_ki_by_type';
 import { useMemoryEnabled } from '../../../hooks/use_memory_enabled';
-import { useSelectedKi, type SelectedKi } from '../../../hooks/use_selected_ki';
+import { useSelectedKi } from '../../../hooks/use_selected_ki';
 import {
   DEFAULT_STATUS_FILTER,
   getStatusesForFilter,
@@ -95,9 +95,6 @@ const toggleInSet = <T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> => {
 
 const getNextPageCount = (count: number, loaded: number): number =>
   Math.max(0, Math.min(KI_TREE_PAGE_SIZE, count - loaded, MAX_KI_PAGE_SIZE - loaded));
-
-const isSameKi = (ki: KiListItem, { kiId, index }: SelectedKi): boolean =>
-  ki.id === kiId && (index.length === 0 || ki.index === index);
 
 /**
  * State and data of the Knowledge documents tree: every type with its count up front, the
@@ -190,7 +187,6 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
   const { ki: selectedDocument } = useKi({
     aiIndexId,
     kiId: selectedKi?.kiId ?? '',
-    index: selectedKi?.index ?? '',
     enabled: selectedKi !== undefined,
   });
   const selectedType = selectedDocument ? getKiTreeType(selectedDocument.document.type) : undefined;
@@ -234,7 +230,7 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
 
   // A deep link or a selection opens the document's type and group, once per document, so the
   // user can still close them afterwards.
-  const selectionKey = selectedKi ? `${selectedKi.index}:${selectedKi.kiId}` : '';
+  const selectionKey = selectedKi?.kiId ?? '';
   const revealedSelectionRef = useRef('');
   useEffect(() => {
     if (selectedType === undefined || revealedSelectionRef.current === selectionKey) {
@@ -397,17 +393,6 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     [docsByType]
   );
 
-  // Old links may miss the backing index. Take it from a loaded row when the document is there.
-  const resolvedSelectedKi = useMemo((): SelectedKi | undefined => {
-    if (!selectedKi || selectedKi.index.length > 0) {
-      return selectedKi;
-    }
-    const loadedKi = Object.values(docsByType)
-      .flatMap((result) => result?.kis ?? [])
-      .find((ki) => isSameKi(ki, selectedKi));
-    return loadedKi ? { kiId: selectedKi.kiId, index: loadedKi.index } : selectedKi;
-  }, [docsByType, selectedKi]);
-
   return {
     aiIndexId,
     total,
@@ -425,7 +410,7 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     onSearchSubmit: submitSearch,
     hasActiveFilters,
     clearFilters,
-    selectedKi: resolvedSelectedKi,
+    selectedKi,
     selectKi,
     /** The first document is being opened on load; the viewer shows a placeholder meanwhile. */
     isAutoSelecting: autoSelect !== 'done',

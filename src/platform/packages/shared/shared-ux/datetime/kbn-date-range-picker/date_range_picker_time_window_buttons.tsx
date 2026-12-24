@@ -67,6 +67,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     readOnly,
     minDate,
     maxDate,
+    transformOptions,
   } = useDateRangePickerContext();
   const isDisabled = disabled || readOnly;
   const {
@@ -94,7 +95,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     timeRange.startDate,
     timeRange.endDate,
     applySelectableRange,
-    { zoomFactor, minDate, maxDate }
+    { zoomFactor, minDate, maxDate, dateFormat: transformOptions.dateFormat }
   );
 
   const onChange = useCallback(
@@ -266,8 +267,9 @@ function useTimeWindow(
   startDate: Date | null,
   endDate: Date | null,
   apply: (range: { start: string; end: string }, inputText: string) => void,
-  options: { zoomFactor: number | string; minDate?: Date; maxDate?: Date }
+  options: { zoomFactor: number | string; minDate?: Date; maxDate?: Date; dateFormat?: string }
 ) {
+  const { minDate, maxDate, dateFormat } = options;
   // Prefer pre-parsed dates when available to avoid passing non-standard date
   // strings (e.g. "Jan 2, 2025, 01:00:00") through dateMath.parse → moment(),
   // which triggers deprecation warnings for non-ISO/non-RFC2822 formats.
@@ -312,7 +314,6 @@ function useTimeWindow(
     };
   }, [minTime, maxTime, zoomMultiplier]);
 
-  const { minDate, maxDate } = options;
   const crossesDateLimits = (candidate?: { start: moment.Moment; end: moment.Moment }) =>
     Boolean(
       candidate &&
@@ -324,10 +325,10 @@ function useTimeWindow(
     (s: moment.Moment, e: moment.Moment) => {
       apply(
         { start: s.toISOString(), end: e.toISOString() },
-        formatInputDateRange(s.toDate(), e.toDate())
+        formatInputDateRange(s.toDate(), e.toDate(), dateFormat)
       );
     },
-    [apply]
+    [apply, dateFormat]
   );
 
   const stepForward = useCallback(() => {

@@ -53,6 +53,22 @@ const ENDPOINT_ID_PLACEHOLDER = '/{id}';
  */
 export const HTTP_CANCELLED_ERROR_TYPES: readonly string[] = [];
 
+/**
+ * Whether an HTTP request failed, as the Network tab classifies it: a 4xx or 5xx status, or no
+ * status with an error span status, the status 0 counting as none as no response came back. The
+ * session summaries and the session timeline read it this way too, so a request is red in one only
+ * if it is counted failed in the other. `status` is the status code as a number, and `hasNoResponse`
+ * says the span ended in error; a null counts as false, as in a filter.
+ */
+export const httpRequestFailedCondition = ({
+  status,
+  hasNoResponse,
+}: {
+  status: string;
+  hasNoResponse: string;
+}): string =>
+  `((${status} >= 400 AND ${status} < 600) OR (${hasNoResponse} AND (${status} IS NULL OR ${status} == 0)))`;
+
 /** Where the mobile HTTP requests are read, and which of them count. */
 export interface MobileRequestOptions {
   environment?: string;
@@ -321,6 +337,42 @@ export const mobileEndpointsQuery = (
       // Ties by key, so the same endpoints make the cut at the row limit on every read.
       .pipe`SORT ${count} DESC, ${method}, ${host}, ${endpoint}`.pipe`LIMIT ${MOBILE_ENDPOINT_ROWS}`
   );
+};
+
+/**
+ * The most trace and host pairs the coverage reads. An ES|QL query has no cursor to page with, and
+ * returns 10,000 rows at most, whatever its `LIMIT`: one more than this is asked for, which stays
+ * under that cap and tells whether there are more.
+ */
+export const MOBILE_HOST_TRACES_ROWS = 9_999;
+
+/** One row of `mobileHostTracesQuery`: a trace, a host it called, and the time of its requests. */
+export interface MobileHostTraceRow {
+  trace_id: string;
+  [RESULT_COLUMNS.host]: string;
+  /** The remote cluster the spans were read from; empty for this cluster's. */
+  request_cluster?: string | null;
+  first_seen: string;
+  last_seen: string;
+}
+
+/**
+ * The app's HTTP requests by trace and host, with the time of each trace's requests there, to look
+ * for the backend spans of the traces, in the order of the trace so that the same traces make the
+ * cut at the row limit on every read. Each request counts once (`requestsPerSpan`), with the page's
+ * filters, the environment and the tab's KQL query.
+ */
+export const mobileHostTracesQuery = (
+  filters: MobilePanelFilters,
+  options: MobileRequestOptions
+): ComposerQuery => {
+  const host = resultColumn('host');
+  const timestamp = esql.col('@timestamp');
+  return requestsPerSpan(filters, options, { byEndpoint: true })
+    .pipe`WHERE trace_id IS NOT NULL AND ${host} IS NOT NULL`
+    .pipe`STATS first_seen = MIN(${timestamp}), last_seen = MAX(${timestamp})
+      BY trace_id, ${host}, request_cluster`.pipe`SORT trace_id, ${host}, request_cluster`
+    .pipe`LIMIT ${MOBILE_HOST_TRACES_ROWS + 1}`;
 };
 
 /** The request of a `TOP` sample payload and its duration. */

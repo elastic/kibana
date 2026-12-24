@@ -22,7 +22,7 @@ import {
 } from '../date_range_picker_panel_ui';
 import { calendarPanelTexts, mainPanelTexts } from '../translations';
 import { timeRangeToDisplayText } from '../format';
-import { getEndDate, getStartDate, formatAbsoluteDate, formatDateRange } from '../utils';
+import { getEndDate, getStartDate, formatDateRange, formatInputDate } from '../utils';
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import type { DateString, ResolvedDateLimits, TimeRangeTransformOptions } from '../types';
 
@@ -31,10 +31,15 @@ import type { DateString, ResolvedDateLimits, TimeRangeTransformOptions } from '
  * `now-3d`) when it sits exactly on a relative limit, so it stays on the limit as the clock
  * moves, both before and after the range is applied.
  */
-function formatCalendarBound(date: Date, limit?: Date, limitText?: DateString): string {
+function formatCalendarBound(
+  date: Date,
+  limit?: Date,
+  limitText?: DateString,
+  dateFormat?: string
+): string {
   return limitText?.startsWith('now') && limit?.getTime() === date.getTime()
     ? limitText
-    : formatAbsoluteDate(date, 'ms');
+    : formatInputDate(date, dateFormat);
 }
 
 /** Formats calendar dates as input text, writing a bound on a relative limit as the limit. */
@@ -42,10 +47,11 @@ function formatCalendarInputText(
   start: Date,
   end: Date,
   { minDate, maxDate }: ResolvedDateLimits,
-  limitTexts: Pick<TimeRangeTransformOptions, 'minDate' | 'maxDate'>
+  limitTexts: Pick<TimeRangeTransformOptions, 'minDate' | 'maxDate'>,
+  dateFormat?: string
 ): string {
-  const startText = formatCalendarBound(start, minDate, limitTexts.minDate);
-  const endText = formatCalendarBound(end, maxDate, limitTexts.maxDate);
+  const startText = formatCalendarBound(start, minDate, limitTexts.minDate, dateFormat);
+  const endText = formatCalendarBound(end, maxDate, limitTexts.maxDate, dateFormat);
   return `${startText} ${DATE_RANGE_INPUT_DELIMITER} ${endText}`;
 }
 
@@ -65,6 +71,7 @@ export function CalendarPanel() {
   } = useDateRangePickerContext();
   const calendarTimeZone = timeZone === 'Browser' ? undefined : timeZone;
   const timePrecision = transformOptions.timePrecision ?? 's';
+  const { dateFormat } = transformOptions;
   const saveAsPresetCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });
 
   const [pendingFrom, setPendingFrom] = useState<Date | null>(null);
@@ -98,9 +105,9 @@ export function CalendarPanel() {
     const { startDate, endDate } = timeSourceRef.current;
     if (startDate && endDate) {
       const { resolved, texts } = dateLimitsRef.current;
-      setText(formatCalendarInputText(startDate, endDate, resolved, texts));
+      setText(formatCalendarInputText(startDate, endDate, resolved, texts, dateFormat));
     }
-  }, [setText]);
+  }, [setText, dateFormat]);
 
   const restoreOriginalText = useCallback(() => {
     setText(originalTextRef.current);
@@ -128,10 +135,18 @@ export function CalendarPanel() {
         clampedStart,
         clampedEnd,
         { minDate, maxDate },
-        { minDate: transformOptions.minDate, maxDate: transformOptions.maxDate }
+        { minDate: transformOptions.minDate, maxDate: transformOptions.maxDate },
+        dateFormat
       );
     },
-    [getOrderedDates, minDate, maxDate, transformOptions.minDate, transformOptions.maxDate]
+    [
+      getOrderedDates,
+      minDate,
+      maxDate,
+      transformOptions.minDate,
+      transformOptions.maxDate,
+      dateFormat,
+    ]
   );
 
   const handleRangeChange = useCallback(

@@ -1,0 +1,105 @@
+# Stands in for the project's Elasticsearch Service.
+#
+# Backend services address a project's Elasticsearch as <project>.es.svc.<suffix>. On ECP that
+# name is a Service in front of the project's nodes. Locally Elasticsearch runs on the host
+# with a certificate from Kibana's development CA, which no collector image trusts. This proxy
+# answers on the Service name over plain HTTP and forwards to the host over verified TLS, so
+# the collectors run the configuration they are given with no TLS overrides.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: __NAMESPACE__
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elasticsearch-proxy
+  namespace: __NAMESPACE__
+data:
+  ca.crt: |
+    __ES_CA_PEM__
+  nginx.conf: |
+    worker_processes 1;
+    error_log /dev/stderr warn;
+    pid /tmp/nginx.pid;
+    events { worker_connections 1024; }
+    http {
+      access_log off;
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+
+      upstream elasticsearch {
+        server __ES_HOST__:__ES_PORT__;
+        keepalive 16;
+      }
+
+      server {
+        listen 9200;
+        # Bulk requests are large and long-lived: no size limit, no buffering to disk.
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+
+        location / {
+          proxy_pass https://elasticsearch;
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_set_header Host __ES_HOST__:__ES_PORT__;
+          proxy_ssl_verify on;
+          proxy_ssl_trusted_certificate /etc/elasticsearch-proxy/ca.crt;
+          proxy_ssl_server_name on;
+          proxy_ssl_name __ES_HOST__;
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elasticsearch-proxy
+  namespace: __NAMESPACE__
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: elasticsearch-proxy
+  template:
+    metadata:
+      labels:
+        app: elasticsearch-proxy
+      annotations:
+        checksum/config: "__CONFIG_CHECKSUM__"
+    spec:
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.29-alpine
+          args: ["nginx", "-c", "/etc/elasticsearch-proxy/nginx.conf", "-g", "daemon off;"]
+          ports:
+            - containerPort: 9200
+          readinessProbe:
+            tcpSocket:
+              port: 9200
+          volumeMounts:
+            - name: config
+              mountPath: /etc/elasticsearch-proxy
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: elasticsearch-proxy
+---
+# Named after the project, so <project>.es.svc.cluster.local resolves to the proxy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: __TARGET_ID__
+  namespace: __NAMESPACE__
+spec:
+  selector:
+    app: elasticsearch-proxy
+  ports:
+    - port: 9200

@@ -177,6 +177,8 @@ export interface PanelBodySectionInfoProps {
   children?: React.ReactNode;
   /** Markdown content rendered with EuiMarkdownFormat. */
   markdown?: string;
+  /** `id` of the markdown block, e.g. to reference it from `aria-describedby`. */
+  markdownDescriptionId?: string;
   /** Label for an optional external link shown below the markdown. Requires `linkHref`. */
   linkLabel?: string;
   /** href for the optional external link. Requires `linkLabel`. */
@@ -190,6 +192,7 @@ export const PanelBodySectionInfo = ({
   heading,
   children,
   markdown,
+  markdownDescriptionId,
   linkLabel,
   linkHref,
   textSize = 's',
@@ -208,6 +211,7 @@ export const PanelBodySectionInfo = ({
       {children}
       {markdown && (
         <EuiMarkdownFormat
+          id={markdownDescriptionId}
           color="text"
           textSize={textSize}
           css={css`

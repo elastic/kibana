@@ -1287,6 +1287,9 @@
       },
       "v1alpha1ApplicationStatus": {
         "properties": {
+          "autoSyncResumeCode": {
+            "type": "string"
+          },
           "conditions": {
             "items": {
               "$ref": "#/components/schemas/v1alpha1ApplicationCondition"
@@ -1326,6 +1329,16 @@
               "$ref": "#/components/schemas/applicationv1alpha1ResourceStatus"
             },
             "title": "Resources is a list of Kubernetes resources managed by this application",
+            "type": "array"
+          },
+          "rolledBackRevision": {
+            "type": "string"
+          },
+          "rolledBackRevisions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "RolledBackRevisions is the multi-source equivalent of RolledBackRevision",
             "type": "array"
           },
           "sourceHydrator": {
@@ -2771,6 +2784,16 @@
             },
             "type": "array"
           },
+          "rolledBackFromRevision": {
+            "type": "string"
+          },
+          "rolledBackFromRevisions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "RolledBackFromRevisions is the multi-source equivalent of RolledBackFromRevision",
+            "type": "array"
+          },
           "source": {
             "$ref": "#/components/schemas/v1alpha1ApplicationSource"
           },
@@ -2885,6 +2908,9 @@
           },
           "prune": {
             "title": "Prune specifies whether to delete resources from the cluster that are not found in the sources anymore as part of automated sync (default: false)",
+            "type": "boolean"
+          },
+          "rollbackAware": {
             "type": "boolean"
           },
           "selfHeal": {

@@ -20,6 +20,7 @@ import type {
   LensTransformIn,
 } from './types';
 import { LENS_SAVED_OBJECT_REF_NAME, isByRefLensConfig } from './utils';
+import { withLensPanelTransformContext } from './transform_error';
 import type { LensSerializedState } from '../../public';
 import { isFlattenedAPIConfig, unflattenAPIConfig } from './utils';
 
@@ -78,9 +79,12 @@ export const getTransformIn = (
       throw new Error(`Lens "${chartType}" chart type is not supported`);
     }
 
-    const attributes = isLensAPIFormat(lensConfig.attributes)
-      ? builder.fromAPIFormat(lensConfig.attributes)
-      : lensConfig.attributes;
+    const { attributes: configAttributes } = lensConfig;
+    const attributes = isLensAPIFormat(configAttributes)
+      ? withLensPanelTransformContext({ direction: 'from_api', chartType }, () =>
+          builder.fromAPIFormat(configAttributes)
+        )
+      : configAttributes;
     const { state, references } = extractLensReferences({
       ...lensConfig,
       attributes,
