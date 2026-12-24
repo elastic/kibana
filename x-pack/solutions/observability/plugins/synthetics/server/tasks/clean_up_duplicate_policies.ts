@@ -91,6 +91,60 @@ export const findLeftoverPackagePolicies = async (
 };
 
 /**
+ * Splits `leftoverIds` into policies safe to delete now vs. policies sitting on
+ * agent policies that still have missing expected policies. Only called when a
+ * location is missing policies so healthy daily sweeps keep using ID-only scans.
+ */
+export const partitionLeftoverPoliciesByAgentPolicy = async (
+  leftoverIds: string[],
+  blockedAgentPolicyIds: Set<string>,
+  server: SyntheticsServerSetup,
+  soClient: SavedObjectsClientContract
+): Promise<{ deletableIds: string[]; deferredCount: number }> => {
+  if (leftoverIds.length === 0 || blockedAgentPolicyIds.size === 0) {
+    return { deletableIds: leftoverIds, deferredCount: 0 };
+  }
+
+  const leftoverIdSet = new Set(leftoverIds);
+  const deferredIds = new Set<string>();
+  try {
+    const pages = await server.pluginsStart.fleet.packagePolicyService.fetchAllItems(soClient, {
+      kuery: getFilterForTestNowRun(true),
+      spaceIds: ['*'],
+      perPage: PACKAGE_POLICY_SCAN_PAGE_SIZE,
+      fields: ['policy_id', 'policy_ids'],
+    });
+    for await (const policies of pages) {
+      for (const policy of policies) {
+        if (!leftoverIdSet.has(policy.id)) {
+          continue;
+        }
+        const agentPolicyIds = [
+          ...(policy.policy_ids ?? []),
+          ...(policy.policy_id ? [policy.policy_id] : []),
+        ];
+        if (agentPolicyIds.some((id) => blockedAgentPolicyIds.has(id))) {
+          deferredIds.add(policy.id);
+        }
+      }
+    }
+  } catch (error) {
+    // Fail safe: if we cannot tell which leftovers belong to locations missing policies,
+    // defer all of them rather than risking deleting live legacy policies.
+    server.logger.warn(
+      '[PrivateLocationCleanUpTask] Failed to resolve agent policies for leftover package policies; deferring all leftover deletions until missing policies are recreated',
+      { error }
+    );
+    return { deletableIds: [], deferredCount: leftoverIds.length };
+  }
+
+  return {
+    deletableIds: leftoverIds.filter((id) => !deferredIds.has(id)),
+    deferredCount: deferredIds.size,
+  };
+};
+
+/**
  * Deletes package policies across all spaces, then bumps each affected agent
  * policy once rather than once per batch.
  */

@@ -18,6 +18,7 @@ import {
   PACKAGE_POLICY_SCAN_PAGE_SIZE,
   deletePackagePolicies,
   findLeftoverPackagePolicies,
+  partitionLeftoverPoliciesByAgentPolicy,
 } from './clean_up_duplicate_policies';
 import { runTasksForPrivateLocations } from './sync_private_locations_monitors_task';
 
@@ -103,23 +104,43 @@ export async function runCleanUpTask(
       );
       const locationsToRecreate =
         missingLocationIds.length > 0
-          ? await getExistingLocationIds(soClient, missingLocationIds)
+          ? await getExistingLocations(soClient, missingLocationIds)
           : [];
 
-      let idsToDelete = [...expiredTestNowIds, ...leftoverIds];
+      let deletableLeftoverIds = leftoverIds;
       // Create before delete: if a location is missing expected new-format policies,
-      // schedule sync first and defer leftover removal until the replacements exist
-      // so blocked/failing sync tasks or timeouts cannot leave monitors without policies.
+      // schedule sync first and defer leftover removal on those locations' agent policies
+      // until replacements exist, while still cleaning up unrelated healthy locations.
       if (locationsToRecreate.length > 0) {
-        await runTasksForPrivateLocations({ server, privateLocationIds: locationsToRecreate });
+        await runTasksForPrivateLocations({
+          server,
+          privateLocationIds: locationsToRecreate.map(({ id }) => id),
+        });
         if (leftoverIds.length > 0) {
-          server.logger.warn(
-            `[PrivateLocationCleanUpTask] Deferring deletion of ${leftoverIds.length} leftover package policies while ${locationsToRecreate.length} private location(s) are missing expected policies; scheduled sync to recreate them first`
+          const blockedAgentPolicyIds = new Set(
+            locationsToRecreate.map(({ agentPolicyId }) => agentPolicyId)
           );
+          const { deletableIds, deferredCount } = await partitionLeftoverPoliciesByAgentPolicy(
+            leftoverIds,
+            blockedAgentPolicyIds,
+            server,
+            soClient
+          );
+          deletableLeftoverIds = deletableIds;
+          if (deferredCount > 0) {
+            server.logger.warn(
+              `[PrivateLocationCleanUpTask] Deferring deletion of ${deferredCount} leftover package policies while ${locationsToRecreate.length} private location(s) are missing expected policies; scheduled sync to recreate them first`
+            );
+          }
         }
-        idsToDelete = expiredTestNowIds;
       }
-      await deletePackagePolicies(idsToDelete, soClient, esClient, server, signal);
+      await deletePackagePolicies(
+        [...expiredTestNowIds, ...deletableLeftoverIds],
+        soClient,
+        esClient,
+        server,
+        signal
+      );
     }
   } catch (e) {
     server.logger.error(e);
@@ -175,15 +196,15 @@ const findExpiredTestNowPolicyIds = async (
   return ids;
 };
 
-const getExistingLocationIds = async (
+const getExistingLocations = async (
   soClient: ReturnType<
     SyntheticsServerSetup['coreStart']['savedObjects']['createInternalRepository']
   >,
   missingLocationIds: string[]
-): Promise<string[]> => {
+) => {
   const missing = new Set(missingLocationIds);
   const privateLocations = await getPrivateLocations(soClient, ALL_SPACES_ID);
-  return privateLocations.filter(({ id }) => missing.has(id)).map(({ id }) => id);
+  return privateLocations.filter(({ id }) => missing.has(id));
 };
 
 /** Schedules the removal of the run-once package policies a Test Now run just created. */

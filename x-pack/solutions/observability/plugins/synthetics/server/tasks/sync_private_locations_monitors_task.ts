@@ -590,8 +590,12 @@ export const disableSyncPrivateLocationTask = async ({
 const fetchIdlePerLocationSyncTasks = async (
   server: SyntheticsServerSetup
 ): Promise<ConcreteTaskInstance[]> => {
+  const {
+    logger,
+    pluginsStart: { taskManager },
+  } = server;
   try {
-    const { docs } = await server.pluginsStart.taskManager.fetch({
+    const { docs } = await taskManager.fetch({
       size: 1000,
       query: {
         bool: {
@@ -602,12 +606,27 @@ const fetchIdlePerLocationSyncTasks = async (
         },
       },
     });
-    return docs;
+    const candidateIds = docs
+      .filter((doc) =>
+        Boolean((doc.state as Partial<SyncTaskState> | undefined)?.privateLocationId)
+      )
+      .map(({ id }) => id);
+    if (candidateIds.length === 0) {
+      return [];
+    }
+    // `_search` can lag behind claim/complete/remove by up to ES's refresh interval;
+    // re-read via realtime `_mget` so neither dedupe nor pruning acts on stale hits.
+    const fetched = await taskManager.bulkGet(candidateIds);
+    return fetched
+      .filter(
+        (item): item is { tag: 'ok'; value: ConcreteTaskInstance } =>
+          item.tag === 'ok' && item.value.status === TaskStatus.Idle
+      )
+      .map(({ value }) => value);
   } catch (error) {
-    server.logger.warn(
-      '[SyncPrivateLocationMonitorsTask] Failed to fetch idle per-location sync tasks',
-      { error }
-    );
+    logger.warn('[SyncPrivateLocationMonitorsTask] Failed to fetch idle per-location sync tasks', {
+      error,
+    });
     return [];
   }
 };
@@ -636,7 +655,7 @@ const pruneDuplicateIdlePerLocationSyncTasks = async ({
     pluginsStart: { taskManager },
   } = server;
   const idleTasks = await fetchIdlePerLocationSyncTasks(server);
-  const candidateIds = idleTasks
+  const duplicateIds = idleTasks
     .filter((doc) => {
       if (doc.id === currentTaskId || doc.scheduledAt.getTime() > startedAt.getTime()) {
         return false;
@@ -649,25 +668,11 @@ const pruneDuplicateIdlePerLocationSyncTasks = async ({
     })
     .map(({ id }) => id);
 
-  if (candidateIds.length === 0) {
+  if (duplicateIds.length === 0) {
     return;
   }
 
   try {
-    // `_search` can lag behind recent claims by up to ES's refresh interval; re-read
-    // via realtime `_mget` so we never delete a sibling task already claimed and running.
-    const fetched = await taskManager.bulkGet(candidateIds);
-    const duplicateIds = fetched
-      .filter(
-        (item): item is { tag: 'ok'; value: ConcreteTaskInstance } =>
-          item.tag === 'ok' && item.value.status === TaskStatus.Idle
-      )
-      .map(({ value }) => value.id);
-
-    if (duplicateIds.length === 0) {
-      return;
-    }
-
     await taskManager.bulkRemove(duplicateIds);
     logger.info(
       `[SyncPrivateLocationMonitorsTask] Pruned ${duplicateIds.length} duplicate idle sync task(s) for private location [${privateLocationId}]`
