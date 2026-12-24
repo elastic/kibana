@@ -42,12 +42,14 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: D
 
   const presetOptions = useMemo(
     (): readonly ComboBoxPresetOption[] =>
-      (definition.options ?? []).map((option) => ({
-        value: option.value,
-        label: definition.getOptionLabel(option),
-        'data-test-subj': definition.getOptionTestSubj(option),
-        append: option.value === defaultValue ? <DefaultBadge /> : undefined,
-      })),
+      definition
+        .getDisplayOptions()
+        .map(({ value: optionValue, label, 'data-test-subj': optionTestSubj }) => ({
+          value: optionValue,
+          label,
+          'data-test-subj': optionTestSubj,
+          append: optionValue === defaultValue ? <DefaultBadge /> : undefined,
+        })),
     [definition, defaultValue]
   );
 

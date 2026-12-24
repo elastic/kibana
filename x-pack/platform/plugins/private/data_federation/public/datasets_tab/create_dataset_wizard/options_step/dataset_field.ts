@@ -33,6 +33,14 @@ const toPascalCase = (id: string): string =>
 /** Names an option in message ids and test subjects: its id, or else its value. */
 export const getFieldOptionKey = ({ id, value }: FieldOptionDefinition): string => id ?? value;
 
+/** An option of a field as a form control shows it. */
+export interface DatasetFieldDisplayOption {
+  readonly value: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly 'data-test-subj': string;
+}
+
 /** A dataset setting field built from its definition, with the text, test subjects and form bindings derived from it. */
 export class DatasetField implements FieldDefinition {
   public readonly id: string;
@@ -135,6 +143,16 @@ export class DatasetField implements FieldDefinition {
     return option.description
       ? this.translate(`options.${getFieldOptionKey(option)}.description`, option.description)
       : undefined;
+  }
+
+  /** The field's options with their translated text and test subjects. */
+  public getDisplayOptions(): DatasetFieldDisplayOption[] {
+    return (this.options ?? []).map((option) => ({
+      value: option.value,
+      label: this.getOptionLabel(option),
+      description: this.getOptionDescription(option),
+      'data-test-subj': this.getOptionTestSubj(option),
+    }));
   }
 
   /** Label of the option with the given value, or the value itself when no option matches. */

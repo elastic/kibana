@@ -49,18 +49,11 @@ export function FieldDefinitionComboBoxRow<T extends string>({
   const options = useMemo(
     (): ReadonlyArray<EuiComboBoxNoCustomOptionOption<T>> =>
       providedOptions ??
-      (definition.options ?? []).flatMap((option) =>
-        isValue(option.value)
-          ? [
-              {
-                value: option.value,
-                label: definition.getOptionLabel(option),
-                description: definition.getOptionDescription(option),
-                'data-test-subj': definition.getOptionTestSubj(option),
-              },
-            ]
-          : []
-      ),
+      definition
+        .getDisplayOptions()
+        .flatMap(({ value: optionValue, ...option }) =>
+          isValue(optionValue) ? [{ ...option, value: optionValue }] : []
+        ),
     [definition, isValue, providedOptions]
   );
 

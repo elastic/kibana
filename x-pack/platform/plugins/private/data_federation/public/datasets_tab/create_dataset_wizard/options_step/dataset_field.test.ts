@@ -66,6 +66,24 @@ describe('DatasetField', () => {
     expect(field.getValueLabel('other')).toBe('other');
   });
 
+  it('lists its options with their text and test subjects', () => {
+    expect(field.getDisplayOptions()).toEqual([
+      {
+        value: 'true',
+        label: 'Yes',
+        description: 'Trim them.',
+        'data-test-subj': 'createDatasetSettingsTrimSpacesOption-true',
+      },
+      {
+        value: '\t',
+        label: '\t',
+        description: undefined,
+        'data-test-subj': 'createDatasetSettingsTrimSpacesOption-tab',
+      },
+    ]);
+    expect(new DatasetField({ ...field, options: undefined }).getDisplayOptions()).toEqual([]);
+  });
+
   it('keys an option by its id, or else its value', () => {
     expect(getFieldOptionKey({ id: 'tab', value: '\t' })).toBe('tab');
     expect(getFieldOptionKey({ value: 'true' })).toBe('true');
