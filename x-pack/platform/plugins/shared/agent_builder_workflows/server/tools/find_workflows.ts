@@ -6,6 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import type { Logger } from '@kbn/logging';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { getInputsFromDefinition } from '@kbn/workflows/spec/lib/field_conversion';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
@@ -66,9 +67,11 @@ const findWorkflowsSchema = lazySchema(() =>
 export const findWorkflowsTool = ({
   workflowsManagement,
   getSecurity,
+  logger,
 }: {
   workflowsManagement: WorkflowsServerPluginSetup;
   getSecurity: () => SecurityPluginStart | undefined;
+  logger: Logger;
 }): BuiltinToolDefinition<typeof findWorkflowsSchema> => {
   const { management: workflowApi } = workflowsManagement;
 
@@ -87,6 +90,14 @@ export const findWorkflowsTool = ({
     When no workflow matches, try at most one broader query, then tell the user nothing matched.
     `),
     schema: findWorkflowsSchema,
+    // Hides the tool when Workflows is unavailable for this deployment, as execute_workflow does.
+    availability: {
+      cacheMode: 'global',
+      handler: async () =>
+        workflowApi.isWorkflowsAvailable
+          ? { status: 'available' }
+          : { status: 'unavailable', reason: 'Workflows is not available.' },
+    },
     annotations: {
       title: 'Find Workflows',
       readOnlyHint: true,
@@ -95,9 +106,6 @@ export const findWorkflowsTool = ({
       openWorldHint: false,
     },
     handler: async ({ query, tags, enabled, includeManaged, size, page }, { spaceId, request }) => {
-      const resolvedSize = size ?? DEFAULT_SIZE;
-      const resolvedPage = page ?? 1;
-
       try {
         const security = getSecurity();
         const canRead = await hasWorkflowReadPrivilege({ security, request, spaceId });
@@ -130,8 +138,8 @@ export const findWorkflowsTool = ({
             tags,
             enabled: enabled === undefined ? undefined : [enabled],
             managedFilter: includeManaged === true ? 'all' : 'unmanaged',
-            size: resolvedSize,
-            page: resolvedPage,
+            size: size ?? DEFAULT_SIZE,
+            page: page ?? 1,
           },
           spaceId,
           { request }
@@ -159,9 +167,10 @@ export const findWorkflowsTool = ({
           ],
         };
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
+        // The raw error can name internal indices, so it stays in the server log.
+        logger.error(`find_workflows failed: ${e instanceof Error ? e.message : String(e)}`);
         return {
-          results: [errorResult(`Failed to find workflows: ${message}`)],
+          results: [errorResult('Failed to find workflows. Try again later.')],
         };
       }
     },

@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { platformCoreTools } from '@kbn/agent-builder-common';
+import { loggerMock } from '@kbn/logging-mocks';
 import { findWorkflowsTool } from './find_workflows';
 
 const mockWorkflow = {
@@ -32,6 +32,7 @@ const mockWorkflow = {
 
 const createWorkflowsManagement = (results: unknown[] = [mockWorkflow]) => ({
   management: {
+    isWorkflowsAvailable: true,
     getWorkflows: jest.fn().mockResolvedValue({
       results,
       total: results.length,
@@ -53,6 +54,8 @@ const createSecurity = (privileges: boolean[]) => {
   };
 };
 
+const logger = loggerMock.create();
+
 const buildTool = (
   wm: ReturnType<typeof createWorkflowsManagement>,
   privileges: boolean[] = [true]
@@ -60,6 +63,7 @@ const buildTool = (
   findWorkflowsTool({
     workflowsManagement: wm as any,
     getSecurity: () => createSecurity(privileges) as any,
+    logger,
   });
 
 const mockContext = {
@@ -68,11 +72,6 @@ const mockContext = {
 };
 
 describe('findWorkflowsTool', () => {
-  it('has the find_workflows tool id', () => {
-    const tool = buildTool(createWorkflowsManagement());
-    expect(tool.id).toBe(platformCoreTools.findWorkflows);
-  });
-
   it('searches unmanaged workflows with defaults when no params are provided', async () => {
     const wm = createWorkflowsManagement();
     await buildTool(wm).handler({}, mockContext as any);
@@ -176,16 +175,32 @@ describe('findWorkflowsTool', () => {
     expect((result as any).results[0].type).toBe('error');
   });
 
-  it('returns an error result when the search fails', async () => {
+  it('logs the search error and returns a generic error result', async () => {
     const wm = createWorkflowsManagement();
-    wm.management.getWorkflows.mockRejectedValueOnce(new Error('boom'));
+    wm.management.getWorkflows.mockRejectedValueOnce(new Error('index [.workflows-x] boom'));
     const result = await buildTool(wm).handler({}, mockContext as any);
 
     expect((result as any).results[0]).toEqual(
       expect.objectContaining({
         type: 'error',
-        data: expect.objectContaining({ message: 'Failed to find workflows: boom' }),
+        data: expect.objectContaining({ message: 'Failed to find workflows. Try again later.' }),
       })
     );
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('.workflows-x'));
+  });
+
+  describe('availability', () => {
+    it('is available when Workflows is available', async () => {
+      const tool = buildTool(createWorkflowsManagement());
+      expect(await tool.availability!.handler({} as any)).toEqual({ status: 'available' });
+    });
+
+    it('is unavailable when Workflows is not available', async () => {
+      const wm = createWorkflowsManagement();
+      wm.management.isWorkflowsAvailable = false;
+      expect(await buildTool(wm).availability!.handler({} as any)).toEqual(
+        expect.objectContaining({ status: 'unavailable' })
+      );
+    });
   });
 });

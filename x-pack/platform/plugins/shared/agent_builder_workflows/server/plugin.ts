@@ -91,7 +91,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
       getWorkflowExecutionStatusTool({ workflowsManagement, getSecurity }),
       resumeWorkflowExecutionTool({ workflowsManagement, getSecurity }),
       listWorkflowExecutionsTool({ workflowsManagement, getSecurity }),
-      findWorkflowsTool({ workflowsManagement, getSecurity }),
+      findWorkflowsTool({ workflowsManagement, getSecurity, logger: this.logger }),
       generateWorkflowTool({ workflowsManagement, aiTelemetryClient }),
       executeWorkflowTool({ workflowsManagement, getSecurity, getActions, logger: this.logger }),
     ];
