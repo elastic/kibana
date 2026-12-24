@@ -7,7 +7,7 @@
 
 import { mean } from '@elastic/statistics';
 import type { LeaderboardExample } from '../schemas/leaderboard/get_leaderboard_examples_route.gen';
-import { isRunCompleted, type LeaderboardObservation } from './completion';
+import { isRunCompleted, selectLatestRuns, type LeaderboardObservation } from './completion';
 
 /** Where a run's scores can be opened: the experiment an execution belongs to. */
 export type ExperimentByExecution = ReadonlyMap<string, string>;
@@ -30,16 +30,22 @@ const latestOf = (observations: LeaderboardObservation[]) =>
  * One model's examples on one suite: per example, its completed and failed runs, each
  * evaluator's average over the completed runs (repetitions of a run averaged first, as in the
  * leaderboard), and its latest run. Failed examples come first, then by dataset and example.
+ * `latestRunsPerExample` keeps the same runs as the leaderboard does with that limit.
  */
 export const buildLeaderboardExamples = (
   observations: readonly LeaderboardObservation[],
   {
     experiments,
     datasetNames,
-  }: { experiments: ExperimentByExecution; datasetNames: ReadonlyMap<string, string> }
+    latestRunsPerExample,
+  }: {
+    experiments: ExperimentByExecution;
+    datasetNames: ReadonlyMap<string, string>;
+    latestRunsPerExample?: number;
+  }
 ): LeaderboardExample[] => {
   const examples = new Map<string, ExampleRuns>();
-  for (const observation of observations) {
+  for (const observation of selectLatestRuns(observations, latestRunsPerExample)) {
     const { datasetId, exampleId } = observation;
     const key = `${datasetId}\0${exampleId}`;
     const example = examples.get(key) ?? { datasetId, exampleId, runs: new Map() };

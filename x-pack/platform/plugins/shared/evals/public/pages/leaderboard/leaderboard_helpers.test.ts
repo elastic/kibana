@@ -21,6 +21,7 @@ import {
   getCostQualityPoints,
   getCellIntensity,
   getColumnWinRates,
+  getCompletion,
   groupByTier,
   hasMissingExamples,
   joinList,
@@ -188,6 +189,63 @@ describe('buildScorecardSections', () => {
   });
 });
 
+describe('evaluators no ranked model shares examples on', () => {
+  const unshared = { ranked: false, unrankedReason: 'no_shared_examples' } as const;
+  const build = (breakdown: string, groupByDataset = false) =>
+    buildScorecardSections({
+      breakdown,
+      evaluators: evaluators.map((evaluator) =>
+        evaluator.ranked ? { ...evaluator, ...unshared } : evaluator
+      ),
+      slices: slices.map((original) => ({
+        ...original,
+        ...(original.ranked && unshared),
+        sharedExamples: 0,
+      })),
+      view: 'quality',
+      groupByDataset,
+      datasetOrder: [],
+    });
+
+  it('keeps them in the quality view as percentages, by suite, evaluator and dataset', () => {
+    expect(build(BY_SUITE)[0].columns.map(({ label }) => label)).toEqual(['suite-a', 'suite-b']);
+    const [{ columns }] = build('suite-a');
+    expect(columns.map(({ label, format }) => [label, format])).toEqual([
+      ['goal_pass', 'percent'],
+      ['hallucination', 'percent'],
+    ]);
+    expect(build('suite-a', true).map(({ title }) => title)).toEqual(['golden', 'orca']);
+  });
+
+  it('does not compare models on them, since each has its own examples', () => {
+    const [{ columns }] = build('suite-a');
+    const models = [withScores('a', 0.9, 0.3), withScores('b', 0.5, 0.1)];
+    expect(getCellIntensity(columns[0], models, models[0])).toBeUndefined();
+    expect(getColumnWinRates(columns, models).get('a')).toBeNull();
+  });
+});
+
+describe('getCompletion', () => {
+  const model = makeModel({
+    completion: { completed: 14, total: 20 },
+    datasetCompletion: [
+      { suiteId: 'suite-a', datasetId: 'golden', completed: 5, total: 5 },
+      { suiteId: 'suite-a', datasetId: 'orca', completed: 3, total: 5 },
+      { suiteId: 'suite-b', datasetId: 'golden', completed: 6, total: 10 },
+    ],
+  });
+
+  it('counts only the runs of the suite and dataset shown', () => {
+    const [bySuite] = sections(BY_SUITE);
+    const [suiteA] = sections('suite-a');
+    const [golden] = sections('suite-a', { groupByDataset: true });
+    expect(getCompletion(model, bySuite)).toEqual({ completed: 14, total: 20 });
+    expect(getCompletion(model, suiteA)).toEqual({ completed: 8, total: 10 });
+    expect(getCompletion(model, golden)).toEqual({ completed: 5, total: 5 });
+    expect(getCompletion(model, { suiteId: 'suite-c' })).toBeNull();
+  });
+});
+
 describe('formatScorecardValue', () => {
   it('shows quality scores as percentages and measurements as compact numbers', () => {
     const [quality] = sections('suite-a')[0].columns;
@@ -335,7 +393,14 @@ describe('getCellIntensity', () => {
     withScores('b', 0.5, 0.1),
     withScores('c', 1, 0, 'provisional'),
   ];
-  const [goalPass, hallucination] = sections('suite-a')[0].columns;
+  const [goalPass, hallucination] = buildScorecardSections({
+    breakdown: 'suite-a',
+    evaluators,
+    slices: [...slices, slice('golden', 'hallucination')],
+    view: 'quality',
+    groupByDataset: false,
+    datasetOrder: [],
+  })[0].columns;
 
   it('shades the best ranked model darkest, ignoring provisional models', () => {
     expect(getCellIntensity(goalPass, models, models[0])).toBe(1);

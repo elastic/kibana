@@ -631,10 +631,10 @@ export const useModelLeaderboard = (filters: LeaderboardFilters) => {
   });
 };
 
-export type LeaderboardExamplesFilters = Omit<
-  LeaderboardFilters,
-  'suite_ids' | 'latest_runs_per_example' | 'min_coverage'
-> & { suite_id: string; model_id: string };
+export type LeaderboardExamplesFilters = Omit<LeaderboardFilters, 'suite_ids' | 'min_coverage'> & {
+  suite_id: string;
+  model_id: string;
+};
 
 /** The examples behind one model's leaderboard scores on one suite; idle while `filters` is null. */
 export const useLeaderboardExamples = (filters: LeaderboardExamplesFilters | null) => {

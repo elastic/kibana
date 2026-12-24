@@ -76,6 +76,44 @@ const runKey = ({
 const hasScore = ({ meanScore }: LeaderboardObservation) => meanScore !== null;
 
 /**
+ * Keeps only each model's `latestRuns` most recent executions of every example, or everything
+ * when unset. Executions are picked before failed runs are removed and for all evaluators at
+ * once, so a failed latest run is not replaced by an older one that succeeded.
+ */
+export const selectLatestRuns = (
+  observations: readonly LeaderboardObservation[],
+  latestRuns: number | undefined
+): readonly LeaderboardObservation[] => {
+  if (latestRuns === undefined) {
+    return observations;
+  }
+  const exampleKey = ({ suiteId, datasetId, exampleId, modelId }: LeaderboardObservation) =>
+    [suiteId, datasetId, exampleId, modelId].join('\0');
+
+  const executionsByExample = new Map<string, Map<string, number>>();
+  for (const observation of observations) {
+    const { executionId, timestamp } = observation;
+    const executions = getOrCreate(executionsByExample, exampleKey(observation), () => new Map());
+    executions.set(executionId, Math.max(executions.get(executionId) ?? -Infinity, timestamp));
+  }
+
+  const latestByExample = new Map(
+    [...executionsByExample].map(([key, executions]) => [
+      key,
+      new Set(
+        [...executions]
+          .sort(([idA, a], [idB, b]) => b - a || idA.localeCompare(idB))
+          .slice(0, latestRuns)
+          .map(([executionId]) => executionId)
+      ),
+    ])
+  );
+  return observations.filter((observation) =>
+    latestByExample.get(exampleKey(observation))?.has(observation.executionId)
+  );
+};
+
+/**
  * Whether a run completed, from the observations of one example in one repetition of one run.
  * Suites recording `execution_success` say so explicitly; otherwise a run in which no evaluator
  * could score anything is taken to have failed.
@@ -103,7 +141,9 @@ const count = (map: Map<string, CompletionCount>, key: string, completed: boolea
  * score instead, so completion counts once in the ranking. Repetitions of a run are then
  * averaged into one observation per (run, example, evaluator).
  */
-export const prepareObservations = (raw: LeaderboardObservation[]): PreparedObservations => {
+export const prepareObservations = (
+  raw: readonly LeaderboardObservation[]
+): PreparedObservations => {
   const runs = new Map<string, Run>();
   for (const observation of raw) {
     getOrCreate(runs, runKey(observation), () => ({

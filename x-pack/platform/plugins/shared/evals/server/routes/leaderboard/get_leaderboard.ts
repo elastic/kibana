@@ -22,7 +22,6 @@ import {
   MAX_LEADERBOARD_BUCKETS,
   MAX_LEADERBOARD_PIPELINES,
   MAX_LEADERBOARD_SUITES,
-  buildLeaderboardSliceId,
   type CompositeAfterKey,
   type GetModelLeaderboardResponse,
   type LeaderboardDataset,
@@ -37,21 +36,21 @@ import type { RouteDependencies } from '../register_routes';
 
 type Query = ReturnType<typeof buildLeaderboardFilterQuery>;
 
+/** A failed shard or a timeout must be an error: missing scores would silently change the ranking. */
+export const COMPLETE_RESULTS_ONLY = { allow_partial_search_results: false } as const;
+
 const MAX_LEADERBOARD_DATASETS = 100;
 
-/** Every (suite, dataset) with observations, named from the slice metadata. */
+/** Every (suite, dataset) with scores, from the slice metadata. */
 const listDatasets = (
-  observations: LeaderboardObservation[],
   sliceMetadata: Map<string, LeaderboardSliceMetadata>
 ): LeaderboardDataset[] => {
   const datasets = new Map<string, LeaderboardDataset>();
-  for (const { suiteId, datasetId, evaluatorName } of observations) {
+  for (const [sliceId, { datasetName }] of sliceMetadata) {
+    const [suiteId, datasetId] = sliceId.split('|');
     const key = `${suiteId}|${datasetId}`;
     if (!datasets.has(key)) {
-      const datasetName =
-        sliceMetadata.get(buildLeaderboardSliceId(suiteId, datasetId, evaluatorName))
-          ?.datasetName ?? datasetId;
-      datasets.set(key, { suiteId, datasetId, datasetName });
+      datasets.set(key, { suiteId, datasetId, datasetName: datasetName ?? datasetId });
     }
   }
   return [...datasets.values()].sort(
@@ -69,6 +68,7 @@ export const fetchObservations = async (
   let bucketCount = 0;
   do {
     const response = await scoreService.search({
+      ...COMPLETE_RESULTS_ONLY,
       query,
       size: 0,
       aggs: buildLeaderboardObservationsAggregation(afterKey),
@@ -89,6 +89,7 @@ const fetchSliceMetadata = async (
   let afterKey: CompositeAfterKey | undefined;
   do {
     const response = await scoreService.search({
+      ...COMPLETE_RESULTS_ONLY,
       query,
       size: 0,
       aggs: buildLeaderboardSlicesAggregation(afterKey),
@@ -152,7 +153,7 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
 
           const { evaluationScoreService } = await context.evals;
           const spaceId = getSpaceId ? await getSpaceId(request) : DEFAULT_SPACE_ID;
-          const query = buildLeaderboardFilterQuery({
+          const suitesFilter = {
             suiteIds,
             from,
             to,
@@ -161,7 +162,7 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             includeLocalRuns,
             judgeModelId,
             spaceId,
-          });
+          };
           // The pickers list every suite and pipeline in the window, whatever is selected.
           const optionsQuery = buildLeaderboardFilterQuery({
             from,
@@ -174,12 +175,20 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
 
           const [{ observations, truncated }, sliceMetadata, optionsResponse] = await Promise.all([
             hasSuites
-              ? fetchObservations(evaluationScoreService, query)
+              ? fetchObservations(
+                  evaluationScoreService,
+                  buildLeaderboardFilterQuery({ ...suitesFilter, datasetIds })
+                )
               : { observations: [], truncated: false },
+            // Not limited to the selected datasets, because the dataset picker lists them all.
             hasSuites
-              ? fetchSliceMetadata(evaluationScoreService, query)
+              ? fetchSliceMetadata(
+                  evaluationScoreService,
+                  buildLeaderboardFilterQuery(suitesFilter)
+                )
               : new Map<string, LeaderboardSliceMetadata>(),
             evaluationScoreService.search({
+              ...COMPLETE_RESULTS_ONLY,
               query: optionsQuery,
               size: 0,
               aggs: buildFilterOptionsAggregation(),
@@ -197,21 +206,15 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             );
           }
 
-          const selectedDatasets = new Set(datasetIds);
-          const rankedObservations =
-            selectedDatasets.size === 0
-              ? observations
-              : observations.filter(({ datasetId }) => selectedDatasets.has(datasetId));
-
           const body: GetModelLeaderboardResponse = {
-            ...buildLeaderboard(rankedObservations, sliceMetadata, {
+            ...buildLeaderboard(observations, sliceMetadata, {
               latestRunsPerExample,
               minCoverage,
               bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             }),
             availableSuites,
             availablePipelines,
-            availableDatasets: listDatasets(observations, sliceMetadata),
+            availableDatasets: listDatasets(sliceMetadata),
             bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             truncated,
           };

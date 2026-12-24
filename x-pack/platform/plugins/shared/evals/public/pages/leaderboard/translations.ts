@@ -307,6 +307,11 @@ export const NO_EFFICIENCY_COLUMNS = i18n.translate('xpack.evals.leaderboard.noE
     'This suite records no token, latency or tool call evaluators. Add the trace-based evaluators to its specs to see them here.',
 });
 
+export const NO_QUALITY_COLUMNS = i18n.translate('xpack.evals.leaderboard.noQualityColumns', {
+  defaultMessage:
+    'There are no quality scores to show here. Measurements such as tokens and latency are in each suite’s efficiency view.',
+});
+
 export const getEvaluatorCount = (evaluators: number) =>
   i18n.translate('xpack.evals.leaderboard.evaluatorCount', {
     defaultMessage: '{evaluators, plural, one {# evaluator} other {# evaluators}}',
@@ -726,6 +731,20 @@ export const getShowExamplesLabel = (modelId: string) =>
   i18n.translate('xpack.evals.leaderboard.examples.showLabel', {
     defaultMessage: 'Show the examples behind {modelId}’s scores',
     values: { modelId },
+  });
+
+export const getShowScoreExamplesLabel = ({
+  score,
+  column,
+  modelId,
+}: {
+  score: string;
+  column: string;
+  modelId: string;
+}) =>
+  i18n.translate('xpack.evals.leaderboard.examples.showScoreLabel', {
+    defaultMessage: '{score} on {column}, show the examples behind {modelId}’s score',
+    values: { score, column, modelId },
   });
 
 export const CELL_DRILLDOWN_HINT = i18n.translate('xpack.evals.leaderboard.cellDrilldownHint', {

@@ -94,6 +94,8 @@ const getFormat = (evaluatorName: string, view: ScorecardView): ScorecardFormat 
 export interface ScorecardSection {
   key: string;
   title?: string;
+  /** The suite the columns belong to, unless they compare suites. */
+  suiteId?: string;
   /** Set on dataset sections, so completion can be shown for that dataset. */
   datasetId?: string;
   columns: ScorecardColumn[];
@@ -102,16 +104,25 @@ export interface ScorecardSection {
 /** Completion rate below which a model's quality scores are flagged as resting on few runs. */
 export const LOW_COMPLETION_RATE = 0.5;
 
-/** A model's completed and total runs, for one dataset or over everything. */
+/** A model's completed and total runs behind a section: its dataset, its suite or everything. */
 export const getCompletion = (
   model: LeaderboardModel,
-  datasetId?: string
+  { suiteId, datasetId }: Pick<ScorecardSection, 'suiteId' | 'datasetId'>
 ): { completed: number; total: number } | null => {
-  if (datasetId === undefined) {
+  if (suiteId === undefined) {
     return model.completion;
   }
-  const entry = model.datasetCompletion.find((dataset) => dataset.datasetId === datasetId);
-  return entry ? { completed: entry.completed, total: entry.total } : null;
+  const entries = model.datasetCompletion.filter(
+    (entry) =>
+      entry.suiteId === suiteId && (datasetId === undefined || entry.datasetId === datasetId)
+  );
+  if (entries.length === 0) {
+    return null;
+  }
+  return {
+    completed: entries.reduce((sum, { completed }) => sum + completed, 0),
+    total: entries.reduce((sum, { total }) => sum + total, 0),
+  };
 };
 
 /**
@@ -175,9 +186,19 @@ export const formatScorecardValue = (
   value: number | null | undefined
 ): string => formatValue(column.format, value);
 
+/**
+ * Whether an evaluator scores quality rather than measuring something such as tokens. It still
+ * does when it cannot be ranked for now because no example was run by every ranked model.
+ */
+export const isQualityEvaluator = ({
+  ranked,
+  unrankedReason,
+}: Pick<LeaderboardEvaluator, 'ranked' | 'unrankedReason'>): boolean =>
+  ranked || unrankedReason === 'no_shared_examples';
+
 /** The format of an evaluator's values, wherever they are shown. */
-export const getEvaluatorFormat = ({ evaluatorName, ranked }: LeaderboardEvaluator) =>
-  getFormat(evaluatorName, ranked ? 'quality' : 'efficiency');
+export const getEvaluatorFormat = (evaluator: LeaderboardEvaluator) =>
+  getFormat(evaluator.evaluatorName, isQualityEvaluator(evaluator) ? 'quality' : 'efficiency');
 
 /** Datasets in `datasetOrder` first, in that order, then the rest by name. */
 const compareDatasets = (datasetOrder: string[]) => {
@@ -191,7 +212,10 @@ const compareDatasets = (datasetOrder: string[]) => {
     a.evaluatorName.localeCompare(b.evaluatorName);
 };
 
-const isInView = (ranked: boolean, view: ScorecardView) => ranked === (view === 'quality');
+const isInView = (
+  evaluator: Pick<LeaderboardEvaluator, 'ranked' | 'unrankedReason'>,
+  view: ScorecardView
+) => isQualityEvaluator(evaluator) === (view === 'quality');
 
 const sliceColumn = (slice: LeaderboardSlice, view: ScorecardView): ScorecardColumn => ({
   key: `slice:${slice.sliceId}`,
@@ -216,12 +240,14 @@ const buildDatasetSections = (
   datasetOrder: string[]
 ): ScorecardSection[] => {
   const sections = new Map<string, ScorecardSection>();
-  slices
+  const suiteSlices = slices.filter((slice) => slice.suiteId === suiteId);
+  // When nothing in the suite can be ranked, models still report scores on their own examples.
+  const showUnshared = !suiteSlices.some(({ ranked }) => ranked);
+  suiteSlices
     .filter(
       (slice) =>
-        slice.suiteId === suiteId &&
-        slice.sharedExamples > 0 &&
-        isInView(slice.ranked, view) &&
+        (slice.sharedExamples > 0 || showUnshared) &&
+        isInView(slice, view) &&
         isShownAsEvaluator(slice.evaluatorName)
     )
     .sort(compareDatasets(datasetOrder))
@@ -229,6 +255,7 @@ const buildDatasetSections = (
       const section = sections.get(slice.datasetId) ?? {
         key: `dataset:${slice.datasetId}`,
         title: slice.datasetName,
+        suiteId,
         datasetId: slice.datasetId,
         columns: [],
       };
@@ -260,7 +287,7 @@ const evaluatorColumns = (
     .filter(
       (evaluator) =>
         evaluator.suiteId === suiteId &&
-        isInView(evaluator.ranked, view) &&
+        isInView(evaluator, view) &&
         isShownAsEvaluator(evaluator.evaluatorName)
     )
     .map((evaluator) => ({
@@ -275,7 +302,7 @@ const evaluatorColumns = (
           (slice) =>
             slice.suiteId === evaluator.suiteId &&
             slice.evaluatorName === evaluator.evaluatorName &&
-            slice.ranked === evaluator.ranked
+            isInView(slice, view)
         )
         .reduce((total, { sharedExamples }) => total + sharedExamples, 0),
       format: getFormat(evaluator.evaluatorName, view),
@@ -309,18 +336,20 @@ export const buildScorecardSections = ({
   datasetOrder: string[];
 }): ScorecardSection[] => {
   if (breakdown === BY_SUITE) {
-    return [{ key: 'suites', columns: suiteColumns(evaluators.filter(({ ranked }) => ranked)) }];
+    const columns = suiteColumns(evaluators.filter(isQualityEvaluator));
+    return columns.length > 0 ? [{ key: 'suites', columns }] : [];
   }
   if (groupByDataset) {
     return buildDatasetSections(breakdown, slices, view, datasetOrder);
   }
   const columns = evaluatorColumns(breakdown, evaluators, slices, view);
-  return columns.length > 0 ? [{ key: 'evaluators', columns }] : [];
+  return columns.length > 0 ? [{ key: 'evaluators', suiteId: breakdown, columns }] : [];
 };
 
 /**
  * Mean win rate of each ranked model over `columns`: per column, the share of the other ranked
- * models it beats (ties count half), averaged over the columns. Neutral columns are left out.
+ * models it beats (ties count half), averaged over the columns. Neutral columns are left out,
+ * and so are columns without shared examples, where models are scored on different ones.
  * Null for provisional models and models with no comparable column.
  */
 export const getColumnWinRates = (
@@ -330,7 +359,10 @@ export const getColumnWinRates = (
   const ranked = models.filter(({ status }) => status === 'ranked');
   const rates = new Map<string, number[]>(ranked.map(({ modelId }) => [modelId, []]));
   for (const column of columns) {
-    if (column.direction !== 'maximize' && column.direction !== 'minimize') {
+    if (
+      (column.direction !== 'maximize' && column.direction !== 'minimize') ||
+      column.sharedExamples === 0
+    ) {
       continue;
     }
     const values = ranked.flatMap((model) => {
@@ -371,7 +403,8 @@ export const getColumnWinRates = (
 /**
  * How strongly to shade a ranked model's cell, from 0 for the worst ranked model in the
  * column to 1 for the best. Undefined for cells that should not be shaded, including
- * neutral evaluators, where neither direction is better.
+ * neutral evaluators, where neither direction is better, and columns without shared examples,
+ * whose values are not comparable.
  */
 export const getCellIntensity = (
   column: ScorecardColumn,
@@ -379,7 +412,12 @@ export const getCellIntensity = (
   model: LeaderboardModel
 ): number | undefined => {
   const own = column.value(model).value;
-  if (model.status !== 'ranked' || own === null || column.direction === 'neutral') {
+  if (
+    model.status !== 'ranked' ||
+    own === null ||
+    column.direction === 'neutral' ||
+    column.sharedExamples === 0
+  ) {
     return undefined;
   }
   const lowerIsBetter = column.direction === 'minimize';
