@@ -13,7 +13,6 @@ import { tmpdir } from 'os';
 import { createHash } from 'crypto';
 import execa from 'execa';
 import * as tar from 'tar';
-import { setTimeout as sleep } from 'timers/promises';
 import { ToolingLog } from '@kbn/tooling-log';
 import { Build, downloadToDisk, exec } from '../../lib';
 import { getMockConfig } from '../../lib/__mocks__/get_config';
@@ -30,7 +29,6 @@ import {
 jest.mock('../../lib/exec', () => ({ exec: jest.fn() }));
 jest.mock('../../lib/download', () => ({ downloadToDisk: jest.fn() }));
 jest.mock('execa', () => jest.fn());
-jest.mock('timers/promises', () => ({ setTimeout: jest.fn(async () => undefined) }));
 
 const prebuiltStep = 'fips-provider-arm64';
 const prebuiltInputs = `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}\nOPENSSL_VERSION=${OPENSSL_FIPS_VERSION}\nOPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}\n`;
@@ -65,19 +63,12 @@ async function writeProvider(destination: string, machineId: number, license: st
 }
 
 function mockPrebuiltStep({
-  states = ['finished'],
-  outcome = 'passed',
   inputs = prebuiltInputs,
   machineId = 183,
-}: { states?: string[]; outcome?: string; inputs?: string; machineId?: number } = {}) {
+}: { inputs?: string; machineId?: number } = {}) {
   process.env.KBN_FIPS_PROVIDER_ARM64_STEP = prebuiltStep;
   jest.mocked(execa).mockImplementation((async (command: string, args: string[]) => {
     expect(command).toBe('buildkite-agent');
-    if (args[1] === 'cancel') return { stdout: '' };
-    if (args[0] === 'step') {
-      const state = states.length > 1 ? states.shift() : states[0];
-      return { stdout: args[2] === 'state' ? state : outcome };
-    }
     const destination = args[3];
     expect((await stat(destination)).isDirectory()).toBe(true);
     const providerDir = join(destination, 'provider');
@@ -298,14 +289,24 @@ it('fails the release and removes the build context when a provider build fails'
 });
 
 describe('with a natively built arm64 provider step', () => {
-  const cancelArgs = ['step', 'cancel', '--step', prebuiltStep];
+  const expectNoArm64Provider = async () => {
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith(
+      log,
+      'docker',
+      expect.arrayContaining(['--platform', 'linux/amd64']),
+      expect.anything()
+    );
+    await expect(
+      readFile(join(temporaryDir, 'linux-arm64/node/fips/modules/fips.so'))
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+  };
 
-  it('waits for the step and bundles its provider instead of building arm64 locally', async () => {
-    mockPrebuiltStep({ states: ['running', 'finished'] });
+  it('bundles the provider from the step instead of building arm64 locally', async () => {
+    mockPrebuiltStep();
     await BundleFipsProvider.run(config, log, build);
 
-    expect(sleep).toHaveBeenCalledTimes(1);
-    expect(execa).not.toHaveBeenCalledWith('buildkite-agent', cancelArgs, expect.anything());
+    expect(execa).toHaveBeenCalledTimes(1);
     expect(execa).toHaveBeenCalledWith('buildkite-agent', [
       'artifact',
       'download',
@@ -331,59 +332,21 @@ describe('with a natively built arm64 provider step', () => {
     });
   });
 
-  it.each([
-    { reason: 'the step failed', step: { outcome: 'soft_failed' } },
-    {
-      reason: 'the step used different inputs',
-      step: { inputs: prebuiltInputs.replace(OPENSSL_FIPS_VERSION, '3.0.9') },
-    },
-  ])('builds arm64 locally when $reason', async ({ step }) => {
-    mockPrebuiltStep(step);
-    await BundleFipsProvider.run(config, log, build);
-
-    expect(execa).not.toHaveBeenCalledWith('buildkite-agent', cancelArgs, expect.anything());
-    expect(exec).toHaveBeenCalledTimes(2);
-    expect(exec).toHaveBeenCalledWith(
-      log,
-      'docker',
-      expect.arrayContaining(['--platform', 'linux/arm64']),
-      expect.anything()
+  it('fails the build instead of building arm64 locally when the provider cannot be downloaded', async () => {
+    mockPrebuiltStep();
+    jest.mocked(execa).mockRejectedValue(new Error('No artifacts found for downloading'));
+    await expect(BundleFipsProvider.run(config, log, build)).rejects.toThrow(
+      'No artifacts found for downloading'
     );
-    expect(await readFile(join(temporaryDir, 'linux-arm64/node/fips/LICENSE.txt'), 'utf8')).toBe(
-      'upstream Apache license'
-    );
+    await expectNoArm64Provider();
   });
 
-  it.each(['scheduled', 'running'])(
-    'cancels the still %s step when polling times out and builds arm64 locally',
-    async (state) => {
-      mockPrebuiltStep({ states: [state] });
-      await BundleFipsProvider.run(config, log, build);
-
-      expect(sleep).toHaveBeenCalledTimes(29);
-      expect(execa).toHaveBeenLastCalledWith('buildkite-agent', cancelArgs, {
-        timeout: expect.any(Number),
-      });
-      expect(exec).toHaveBeenCalledWith(
-        log,
-        'docker',
-        expect.arrayContaining(['--platform', 'linux/arm64']),
-        expect.anything()
-      );
-    }
-  );
-
-  it('still builds arm64 locally if the agent cannot check or cancel the step', async () => {
-    mockPrebuiltStep();
-    jest.mocked(execa).mockRejectedValue(new Error('agent unavailable'));
-    const warning = jest.spyOn(log, 'warning');
-    await BundleFipsProvider.run(config, log, build);
-
-    expect(execa).toHaveBeenLastCalledWith('buildkite-agent', cancelArgs, expect.anything());
-    expect(warning).toHaveBeenCalledWith(
-      `Could not cancel step ${prebuiltStep}: agent unavailable`
+  it('fails the build instead of building arm64 locally when the step used different inputs', async () => {
+    mockPrebuiltStep({ inputs: prebuiltInputs.replace(OPENSSL_FIPS_VERSION, '3.0.9') });
+    await expect(BundleFipsProvider.run(config, log, build)).rejects.toThrow(
+      `Step ${prebuiltStep} built the linux/arm64 FIPS provider from different inputs`
     );
-    expect(exec).toHaveBeenCalledTimes(2);
+    await expectNoArm64Provider();
   });
 
   it('still validates the natively built provider', async () => {

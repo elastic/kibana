@@ -11,7 +11,6 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createHash } from 'crypto';
-import { setTimeout as sleep } from 'timers/promises';
 import execa from 'execa';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { Task } from '../../lib';
@@ -25,16 +24,9 @@ import {
   OPENSSL_FIPS_VERSION,
 } from '../../lib/fips_config';
 
-const PREBUILT_POLL_INTERVAL_MS = 10_000;
-const PREBUILT_POLL_ATTEMPTS = 30;
-
-const getStepAttribute = async (step: string, attribute: 'state' | 'outcome') =>
-  (await execa('buildkite-agent', ['step', 'get', attribute, '--step', step])).stdout.trim();
-
 /**
- * Uses the provider built natively by .buildkite/scripts/steps/artifacts/build_fips_provider.sh
- * in another step of the same Buildkite build. Any problem falls back to the local build, so a
- * slow or failed step only costs time.
+ * Downloads the provider built natively by .buildkite/scripts/steps/artifacts/build_fips_provider.sh
+ * in a step of the same Buildkite build that this one depends on.
  */
 async function downloadPrebuiltProvider(
   log: ToolingLog,
@@ -45,55 +37,25 @@ async function downloadPrebuiltProvider(
 ) {
   const artifact = `fips-provider-${dockerPlatform.replace('/', '-')}`;
   const downloadDir = join(temporaryDir, `prebuilt-${artifact}`);
-  let state: string | undefined;
-  try {
-    for (let attempt = 1; ; attempt++) {
-      state = await getStepAttribute(step, 'state');
-      if (state === 'finished') break;
-      if (attempt >= PREBUILT_POLL_ATTEMPTS) {
-        throw new Error(`the step is still ${state || 'not started'}`);
-      }
-      log.info(`Waiting for the ${dockerPlatform} FIPS provider from step ${step} (${state})`);
-      await sleep(PREBUILT_POLL_INTERVAL_MS);
-    }
-    const outcome = await getStepAttribute(step, 'outcome');
-    if (outcome !== 'passed') {
-      throw new Error(`the step finished with outcome ${outcome}`);
-    }
-
-    // buildkite-agent requires the download destination to exist
-    await mkdir(downloadDir, { recursive: true });
-    await execa('buildkite-agent', [
-      'artifact',
-      'download',
-      `${artifact}.*`,
-      downloadDir,
-      '--step',
-      step,
-    ]);
-    const inputs = await readFile(join(downloadDir, `${artifact}.inputs`), 'utf8');
-    if (
-      inputs !==
-      `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}\nOPENSSL_VERSION=${OPENSSL_FIPS_VERSION}\nOPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}\n`
-    ) {
-      throw new Error('the step used different build inputs');
-    }
-    await untar(join(downloadDir, `${artifact}.tar`), providerDir);
-    log.info(`Using the ${dockerPlatform} FIPS provider built natively by step ${step}`);
-    return true;
-  } catch (error) {
-    log.warning(
-      `Building the ${dockerPlatform} FIPS provider locally because step ${step} could not be used: ${error.message}`
-    );
-    // The pipeline's wait still blocks on queued steps, even with soft_fail enabled.
-    if (state !== 'finished') {
-      await execa('buildkite-agent', ['step', 'cancel', '--step', step], { timeout: 30_000 }).catch(
-        (cancelError) => log.warning(`Could not cancel step ${step}: ${cancelError.message}`)
-      );
-    }
-    await rm(providerDir, { recursive: true, force: true });
-    return false;
+  // buildkite-agent requires the download destination to exist
+  await mkdir(downloadDir, { recursive: true });
+  await execa('buildkite-agent', [
+    'artifact',
+    'download',
+    `${artifact}.*`,
+    downloadDir,
+    '--step',
+    step,
+  ]);
+  const inputs = await readFile(join(downloadDir, `${artifact}.inputs`), 'utf8');
+  if (
+    inputs !==
+    `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}\nOPENSSL_VERSION=${OPENSSL_FIPS_VERSION}\nOPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}\n`
+  ) {
+    throw new Error(`Step ${step} built the ${dockerPlatform} FIPS provider from different inputs`);
   }
+  await untar(join(downloadDir, `${artifact}.tar`), providerDir);
+  log.info(`Using the ${dockerPlatform} FIPS provider built natively by step ${step}`);
 }
 
 export const BundleFipsProvider: Task = {
@@ -124,16 +86,15 @@ export const BundleFipsProvider: Task = {
         const providerDir = join(temporaryDir, architecture);
         const prebuiltStep =
           architecture === 'arm64' ? process.env.KBN_FIPS_PROVIDER_ARM64_STEP : undefined;
-        if (
-          !prebuiltStep ||
-          !(await downloadPrebuiltProvider(
+        if (prebuiltStep) {
+          await downloadPrebuiltProvider(
             log,
             prebuiltStep,
             dockerPlatform,
             temporaryDir,
             providerDir
-          ))
-        ) {
+          );
+        } else {
           await exec(
             log,
             'docker',
