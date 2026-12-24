@@ -189,6 +189,56 @@ describe('useApplicationLinks', () => {
     expect(paramsOf(sessionsHref(sessionsQuery))).toMatchObject(query);
   });
 
+  describe('the page filters, which the Sessions list has no facet for', () => {
+    const page = { value: '/cart', exclude: false };
+    const browser = { value: 'Chrome', exclude: false };
+
+    it('carries them, the query and the percentile to Sessions and a session', () => {
+      const filters = encodeOverviewFilters({ browser: [browser], pageUrl: [page] }) ?? '';
+      mockSearch(`?source=otel&filters=${filters}&kuery=user.id:1&percentile=95`);
+      mockRouteQuery({ source: 'otel', filters, kuery: 'user.id:1', percentile: '95' });
+
+      const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+      const { sessionsHref, sessionHref } = result.current;
+
+      [sessionsHref(), sessionHref('s-1')].forEach((href) => {
+        const params = paramsOf(href);
+        // The shared ones are the list's facets, so they are not in `filters` as well.
+        expect(readOverviewFilters(params.filters)).toEqual({ pageUrl: [page] });
+        expect(params.kuery).toBe('user.id:1');
+        expect(params.percentile).toBe('95');
+        expect(decodeSessionFacets(params)).toEqual({ browser: [browser] });
+      });
+    });
+
+    it('adds no filters to Sessions without a page filter', () => {
+      const filters = encodeOverviewFilters({ browser: [browser] }) ?? '';
+      mockSearch(`?source=otel&filters=${filters}`);
+      mockRouteQuery({ source: 'otel', filters });
+
+      const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+
+      expect(paramsOf(result.current.sessionsHref())).not.toHaveProperty('filters');
+    });
+
+    it("restores them with the list's facets on the way back to the Overview and the tabs", () => {
+      const facets = encodeSessionFacets({ browser: [{ value: 'Firefox', exclude: true }] });
+      const filters = encodeOverviewFilters({ pageUrl: [page] }) ?? '';
+      mockSearch(`?${new URLSearchParams({ ...facets, source: 'otel', filters })}`);
+      mockRouteQuery({ source: 'otel', filters });
+
+      const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+      const { overviewHref, errorsHref } = result.current;
+
+      [overviewHref, errorsHref].forEach((href) =>
+        expect(readOverviewFilters(paramsOf(href).filters)).toEqual({
+          browser: [{ value: 'Firefox', exclude: true }],
+          pageUrl: [page],
+        })
+      );
+    });
+  });
+
   it("keeps a mobile application's type and filters, as the route validated them", () => {
     const mobileFilters =
       mobileFiltersParam.encode({ osVersion: [{ value: 'iOS 18', exclude: true }] }) ?? '';

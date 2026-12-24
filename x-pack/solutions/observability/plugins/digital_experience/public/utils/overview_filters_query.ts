@@ -6,7 +6,12 @@
  */
 
 import * as t from 'io-ts';
-import { OVERVIEW_KUERY_MAX_LENGTH, OVERVIEW_PERCENTILES } from '../../common/overview_filters';
+import {
+  OVERVIEW_FILTER_NAMES,
+  OVERVIEW_KUERY_MAX_LENGTH,
+  OVERVIEW_PERCENTILES,
+  type OverviewFilterName,
+} from '../../common/overview_filters';
 import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { filtersParamRt } from './filters_param_rt';
 import { filterValueRt } from './sessions_list_query';
@@ -31,6 +36,14 @@ export const overviewQueryProps = {
 
 /** The filters the Sessions list has too, and so the tabs' links keep. */
 export const SHARED_FILTER_NAMES = ['browser', 'os', 'device', 'country', 'appVersion'] as const;
+
+/**
+ * The Overview's filters the Sessions list has no facet for: the page filters. On the Sessions pages
+ * they stay in the `filters` param, which the list ignores, so the links back restore them; the
+ * shared ones are the list's facets there.
+ */
+export const OVERVIEW_ONLY_FILTER_NAMES: readonly OverviewFilterName[] =
+  OVERVIEW_FILTER_NAMES.filter((name) => !SHARED_FILTER_NAMES.some((shared) => shared === name));
 
 /** The shared filters the Network tab applies: its HTTP spans carry no app version. */
 export const NETWORK_SHARED_FILTER_NAMES = [
