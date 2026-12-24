@@ -64,6 +64,8 @@ The connector gets its token from the Palo Alto Networks identity service (`auth
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add both hosts to it: `auth.apps.paloaltonetworks.com` (token URL) and `api.strata.paloaltonetworks.com` (API). Without them, the connector test and every action fail.
+
 ### Test connectors [palo-alto-scm-connector-test]
 
 You can test connectors when you create or edit the connector in {{kib}}. The test gets a token and lists the tenant folders. It confirms the client ID, the client secret, the TSG ID, and that the service account has a role.
