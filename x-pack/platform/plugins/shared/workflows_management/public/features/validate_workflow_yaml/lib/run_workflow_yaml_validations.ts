@@ -37,6 +37,8 @@ export interface RunWorkflowYamlValidationsParams {
   workflowLookup?: WorkflowLookup;
   workflowGraph?: WorkflowGraph;
   workflowDefinition?: WorkflowYaml;
+  /** Leaves `secrets.*` to the secret rules, instead of reporting an unknown variable. */
+  secretsEnabled?: boolean;
 }
 
 /**
@@ -55,6 +57,7 @@ export function runWorkflowYamlValidations({
   workflowLookup,
   workflowGraph,
   workflowDefinition,
+  secretsEnabled = false,
 }: RunWorkflowYamlValidationsParams): YamlValidationResult[] {
   const stepContext =
     workflowGraph && workflowDefinition
@@ -93,7 +96,8 @@ export function runWorkflowYamlValidations({
         variableItems,
         workflowDefinition,
         yamlDocument,
-        yamlString
+        yamlString,
+        { secretsEnabled }
       ),
       ...liquidScalarResults.filter((result) => result.owner === 'variable-validation'),
       ...validateJsonSchemaDefaults(yamlDocument, workflowDefinition, model)

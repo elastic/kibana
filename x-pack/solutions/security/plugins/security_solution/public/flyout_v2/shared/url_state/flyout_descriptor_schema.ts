@@ -286,6 +286,12 @@ export const entityGraphViewDescriptorSchema = lazySchema(() =>
      * backward compatibility with URLs encoded before this field existed.
      */
     entityType: str.optional(),
+    /**
+     * Entity-store lookup mode of the originating entity flyout; `resolved` makes the graph show the
+     * resolution group's AI summary instead of the single entity's. Optional for backward
+     * compatibility with URLs encoded before this field existed.
+     */
+    mode: entityDescriptorModeSchema.optional(),
   })
 );
 

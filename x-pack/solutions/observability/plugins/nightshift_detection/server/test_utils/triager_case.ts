@@ -62,6 +62,28 @@ export const detectionBatchData = (
   cases: DetectionCaseData[] = [detectionCaseData()]
 ): DetectionBatchData => ({ cases });
 
+/**
+ * A batch a grounding tool can read: E1 selects a window, and the candidate event has a member in
+ * `source-2`, which makes that source one the batch names.
+ */
+export const readableBatchData = (): DetectionBatchData =>
+  detectionBatchData([
+    detectionCaseData({
+      case: {
+        ...triagerCase,
+        candidates: [{ event: { id: 'event-1', members: [{ source_id: 'source-2' }] } }],
+        evidence: [
+          {
+            id: 'E1',
+            query:
+              'FROM logs-* | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" AND @timestamp < "2026-12-01T10:30:00.000Z"',
+            result: 'found',
+          },
+        ],
+      } as unknown as JudgeCase,
+    }),
+  ]);
+
 /** A conversation's attachments holding `data` as its detection batch; `null` is no attachment. */
 export const attachmentsOf = (data: unknown): AttachmentStateManager => {
   const active =

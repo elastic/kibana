@@ -285,6 +285,7 @@ const groupIntoSuites = (
       const lead = group.reduce((earliest, item) =>
         item.failingBuilds[0].build < earliest.failingBuilds[0].build ? item : earliest
       );
+      const leadTarget = targetOf(lead.setup);
       const titles = unique(group.map((item) => item.suiteTitle));
       const tests = new Map<string, FailingTest>(
         group.map(({ candidate }) => [
@@ -302,6 +303,7 @@ const groupIntoSuites = (
         tests: [...tests.values()].sort((a, b) => a.title.localeCompare(b.title)),
         failingBuilds: lead.failingBuilds,
         lastPassingBuild: lead.lastPassingBuild,
+        ...(leadTarget ? { leadTarget } : {}),
         failures: failuresByTarget(group),
         ...errorsOf(group, runErrors),
       };
@@ -511,7 +513,13 @@ export const reportConsistentFailureIssues = async (
     );
     await github.addIssueComment(
       issue.number,
-      withPreviouslyTracked(renderFailingSuiteComment(suite, build), replacing)
+      withPreviouslyTracked(
+        renderFailingSuiteComment(suite, {
+          ...build,
+          ...(last ? { previousPostAt: new Date(last) } : {}),
+        }),
+        replacing
+      )
     );
     await github.editIssue(issue.number, { body: newBody, ...(reopen ? { state: 'open' } : {}) });
     log.info(

@@ -9,16 +9,19 @@ import React from 'react';
 import type {
   VersionedAttachment,
   AttachmentVersionRef,
+  ScreenContextAttachmentData,
 } from '@kbn/agent-builder-common/attachments';
 import {
   renderAttachmentElement,
   type RenderAttachmentElementAttributes,
 } from '@kbn/agent-builder-common/tools/custom_rendering';
 import type { AttachmentsService } from '../../../../../../services';
+import type { ThreadParentAttachments } from '../../../../../hooks/threads/use_thread';
 import { createTagParser } from './utils';
 import { InlineAttachmentWithActions } from '../attachments/inline_attachment_with_actions';
 import { AttachmentLoadingSkeleton } from '../attachments/attachment_loading_skeleton';
-import { getScreenContext, toInlineAttachment } from '../attachments/to_inline_attachment_props';
+import { AttachmentUnavailable } from '../attachments/attachment_unavailable';
+import { toInlineAttachment } from '../attachments/to_inline_attachment_props';
 
 interface ResolveAttachmentVersionParams {
   explicitVersion: string | number | undefined;
@@ -75,68 +78,85 @@ export const renderAttachmentTagParser = createTagParser({
   }),
 });
 
-interface RenderAttachmentRendererProps {
+export interface RenderAttachmentProps extends RenderAttachmentElementAttributes {
   attachmentsService: AttachmentsService;
   conversationAttachments?: VersionedAttachment[];
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
+  parentAttachments?: ThreadParentAttachments;
+  /** True while the conversation's attachments may still arrive, so a missing id shows as loading. */
+  isLoadingAttachments?: boolean;
   isSidebar: boolean;
   isStreaming: boolean;
   readOnly?: boolean;
+  screenContext?: ScreenContextAttachmentData;
 }
+
 /**
- * Creates a renderer for <render_attachment> tags.
+ * Renders one <render_attachment> tag. Everything it reads comes in as props, so the component
+ * type never changes and an attachment keeps its state when the conversation refetches.
  */
-export const createRenderAttachmentRenderer = ({
+export const RenderAttachment = ({
+  attachmentId,
+  version: explicitVersion,
   attachmentsService,
   conversationAttachments,
   attachmentRefs,
   conversationId,
+  parentAttachments,
+  isLoadingAttachments = false,
   isSidebar,
   isStreaming,
   readOnly,
-}: RenderAttachmentRendererProps) => {
-  const screenContext = getScreenContext(conversationAttachments);
+  screenContext,
+}: RenderAttachmentProps) => {
+  if (!attachmentId || !conversationId) {
+    return null;
+  }
 
-  return (props: RenderAttachmentElementAttributes) => {
-    const { attachmentId, version: explicitVersion } = props;
+  const ownAttachment = conversationAttachments?.find((att) => att.id === attachmentId);
 
-    if (!attachmentId || !conversationId) {
-      return null;
-    }
+  const parentAttachment = ownAttachment
+    ? undefined
+    : parentAttachments?.attachments.find((att) => att.id === attachmentId);
+  const attachment = ownAttachment ?? parentAttachment;
+  const owningConversationId =
+    parentAttachment && parentAttachments ? parentAttachments.conversationId : conversationId;
 
-    const attachment = conversationAttachments?.find((att) => att.id === attachmentId);
+  if (isStreaming) {
+    return <AttachmentLoadingSkeleton />;
+  }
 
-    if (isStreaming || !attachment) {
-      return <AttachmentLoadingSkeleton />;
-    }
+  if (!attachment) {
+    const isStillLoading = isLoadingAttachments || Boolean(parentAttachments?.isLoading);
+    return isStillLoading ? <AttachmentLoadingSkeleton /> : <AttachmentUnavailable />;
+  }
 
-    const versionToUse = resolveAttachmentVersion({
-      explicitVersion,
-      attachmentId,
-      attachmentRefs,
-      attachment,
-    });
+  const versionToUse = resolveAttachmentVersion({
+    explicitVersion,
+    attachmentId,
+    attachmentRefs,
+    attachment,
+  });
 
-    if (versionToUse === undefined) {
-      return null;
-    }
+  if (versionToUse === undefined) {
+    return null;
+  }
 
-    const inlineAttachment = toInlineAttachment(attachment, versionToUse);
+  const inlineAttachment = toInlineAttachment(attachment, versionToUse);
 
-    if (!inlineAttachment) {
-      return null;
-    }
+  if (!inlineAttachment) {
+    return null;
+  }
 
-    return (
-      <InlineAttachmentWithActions
-        attachment={inlineAttachment}
-        conversationId={conversationId}
-        attachmentsService={attachmentsService}
-        isSidebar={isSidebar}
-        screenContext={screenContext}
-        readOnly={readOnly}
-      />
-    );
-  };
+  return (
+    <InlineAttachmentWithActions
+      attachment={inlineAttachment}
+      conversationId={owningConversationId}
+      attachmentsService={attachmentsService}
+      isSidebar={isSidebar}
+      screenContext={screenContext}
+      readOnly={readOnly || Boolean(parentAttachment)}
+    />
+  );
 };
