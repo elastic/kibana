@@ -102,7 +102,7 @@ jest.mock('@tanstack/react-virtual', () => {
       return {
         scrollOffset: start * ROW_HEIGHT,
         scrollRect: { width: 0, height: VISIBLE_ROW_COUNT * ROW_HEIGHT },
-        options: { scrollPaddingStart: 0 },
+        options: { scrollMargin: 0 },
         getTotalSize: () => options.count * ROW_HEIGHT,
         getVirtualItems: () => virtualItems,
         measureElement: mockMeasureElement,
