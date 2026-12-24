@@ -15,6 +15,7 @@ import type {
   MedianIndexPatternColumn,
   TermsIndexPatternColumn,
 } from '@kbn/lens-common';
+import type { CustomPaletteParams } from '@kbn/coloring';
 import type { LensAttributes } from '../../types';
 import { LENS_ITEM_LATEST_VERSION } from '@kbn/lens-common/content_management/constants';
 
@@ -272,7 +273,7 @@ export const complexMetricAttributes: LensAttributes = {
 /**
  * Simple metric generated from kibana
  */
-export const simpleMetricAttributes: LensAttributes = {
+export const simpleMetricAttributes = {
   title: 'Lens Metric - By Ref',
   description: '',
   visualizationType: 'lnsMetric',
@@ -314,7 +315,6 @@ export const simpleMetricAttributes: LensAttributes = {
           },
         },
       },
-      // @ts-expect-error - deprecated layer
       indexpattern: {
         layers: {},
       },
@@ -674,7 +674,7 @@ export const selectorColorByValueAttributes: LensAttributes = {
   ],
 };
 
-export const dynamicColorsMetricAttributes: LensAttributes = {
+export const dynamicColorsMetricAttributes = {
   description: 'Metric - dynamic colors',
   state: {
     visualization: {
@@ -786,7 +786,6 @@ export const dynamicColorsMetricAttributes: LensAttributes = {
           },
         },
       },
-      // @ts-expect-error
       indexpattern: {
         layers: {},
       },
@@ -808,3 +807,67 @@ export const dynamicColorsMetricAttributes: LensAttributes = {
     },
   ],
 } satisfies LensAttributes;
+
+const withBackgroundPalette = (
+  metric: typeof dynamicColorsMetricAttributes | typeof simpleMetricAttributes,
+  params: CustomPaletteParams
+): Extract<LensAttributes, { visualizationType: 'lnsMetric' }> => ({
+  ...metric,
+  state: {
+    ...metric.state,
+    visualization: {
+      ...metric.state.visualization,
+      applyColorTo: 'background',
+      palette: { type: 'palette', name: 'custom', params },
+    },
+  },
+});
+
+/**
+ * A metric built in the Lens editor stores the data max at edit time (3447) as the band stop,
+ * even when the user sets an upper bound of 3000.
+ */
+const editorBand = {
+  steps: 3,
+  name: 'custom',
+  reverse: false,
+  rangeType: 'number',
+  rangeMin: 2000,
+  rangeMax: 3000,
+  progression: 'fixed',
+  stops: [{ color: '#24c292', stop: 3447 }],
+  colorStops: [{ color: '#24c292', stop: 2000 }],
+  continuity: 'none',
+} satisfies CustomPaletteParams;
+
+export const singleBandMetricAttributes = {
+  above: withBackgroundPalette(dynamicColorsMetricAttributes, {
+    ...editorBand,
+    rangeMax: Infinity,
+    continuity: 'above',
+  }),
+  none: withBackgroundPalette(dynamicColorsMetricAttributes, editorBand),
+  below: withBackgroundPalette(dynamicColorsMetricAttributes, {
+    ...editorBand,
+    rangeMin: -Infinity,
+    colorStops: [{ color: '#24c292', stop: -Infinity }],
+    continuity: 'below',
+  }),
+};
+
+/**
+ * TSVB metric with one background color rule (>= 1000) and no base color, converted to Lens
+ */
+export const tsvbSingleRuleMetricAttributes = withBackgroundPalette(simpleMetricAttributes, {
+  continuity: 'above',
+  maxSteps: 5,
+  name: 'custom',
+  progression: 'fixed',
+  rangeMax: Infinity,
+  rangeMin: 1000,
+  rangeType: 'number',
+  reverse: false,
+  colorStops: [{ color: '#24c292', stop: 1000 }],
+  steps: 2,
+  stops: [{ color: '#24c292', stop: Infinity }],
+});
