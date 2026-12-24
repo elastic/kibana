@@ -5,39 +5,37 @@
  * 2.0.
  */
 
-import { isoToEpochRt } from '@kbn/io-ts-utils';
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
+import { isoToEpoch } from '@kbn/zod-helpers/v4';
 import type { DataStreamType } from '../../common/types';
-import { dataStreamTypesRt } from '../../common/types';
 
-export const typeRt = t.type({
-  type: dataStreamTypesRt,
-});
-
-export const typesRt = new t.Type<DataStreamType[], DataStreamType[], unknown>(
-  'typesRt',
-  (input: unknown): input is DataStreamType[] =>
-    (typeof input === 'string' && input.split(',').every((value) => dataStreamTypesRt.is(value))) ||
-    (Array.isArray(input) && input.every((value) => dataStreamTypesRt.is(value))),
-  (input, context) =>
-    typeof input === 'string' && input.split(',').every((value) => dataStreamTypesRt.is(value))
-      ? t.success(input.split(',') as DataStreamType[])
-      : t.failure(input, context),
-  t.identity
+const dataStreamTypeSchema = lazySchema(() =>
+  z.enum(['logs', 'metrics', 'traces', 'synthetics', 'profiling'])
 );
 
-export const rangeRt = t.type({
-  start: isoToEpochRt,
-  end: isoToEpochRt,
-});
+export const typeSchema = lazySchema(() =>
+  z.object({
+    type: dataStreamTypeSchema,
+  })
+);
 
-export const groupByRt = new t.Type<string[], string, unknown>(
-  'groupByRt',
-  (input: unknown): input is string[] =>
-    Array.isArray(input) && input.every((value) => typeof value === 'string'),
-  (input: unknown, context: t.Context) =>
-    typeof input === 'string' && input.split(',').every((value) => typeof value === 'string')
-      ? t.success(input.split(',') as string[])
-      : t.failure(input, context),
-  (output: string[]) => output.join(',')
+export const typesSchema = lazySchema(
+  () =>
+    z.union([
+      boundedString({ maxLength: 256 })
+        .transform((value) => value.split(','))
+        .pipe(z.array(dataStreamTypeSchema).max(20)),
+      z.array(dataStreamTypeSchema).max(20),
+    ]) as unknown as z.ZodType<DataStreamType[], DataStreamType[]>
+);
+
+export const rangeSchema = lazySchema(() =>
+  z.object({
+    start: boundedString({ maxLength: 64 }).transform(isoToEpoch),
+    end: boundedString({ maxLength: 64 }).transform(isoToEpoch),
+  })
+);
+
+export const groupBySchema = boundedString({ maxLength: 1024 }).transform((value) =>
+  value.split(',')
 );

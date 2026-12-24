@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { isRight } from 'fp-ts/Either';
 import { errors } from '@elastic/elasticsearch';
 import type { TransportResult } from '@elastic/elasticsearch';
 import { INGEST_RECEIPTS_DATA_STREAM } from '../../../common/ingest_receipts';
@@ -24,26 +23,26 @@ const createEsResponseError = (statusCode: number, body: Record<string, unknown>
     meta: {} as TransportResult['meta'],
   });
 
-describe('verification query codec', () => {
+describe('verification query schema', () => {
   const { params } = apiEndpointsRouteRepository[verificationEndpoint];
 
   it('accepts an API key id', () => {
-    expect(isRight(params.decode({ query: { apiKeyId: 'key-id' } }))).toBe(true);
+    expect(params.safeParse({ query: { apiKeyId: 'key-id' } }).success).toBe(true);
   });
 
   it('requires the API key id', () => {
-    expect(isRight(params.decode({ query: {} }))).toBe(false);
+    expect(params.safeParse({ query: {} }).success).toBe(false);
   });
 
   // An empty id makes Elasticsearch list every key the caller owns, so the ownership check
   // would pass for anybody holding a key.
   it('rejects an empty API key id', () => {
-    expect(isRight(params.decode({ query: { apiKeyId: '' } }))).toBe(false);
+    expect(params.safeParse({ query: { apiKeyId: '' } }).success).toBe(false);
   });
 
   it('rejects an API key id longer than 64 characters', () => {
-    expect(isRight(params.decode({ query: { apiKeyId: 'a'.repeat(65) } }))).toBe(false);
-    expect(isRight(params.decode({ query: { apiKeyId: 'a'.repeat(64) } }))).toBe(true);
+    expect(params.safeParse({ query: { apiKeyId: 'a'.repeat(65) } }).success).toBe(false);
+    expect(params.safeParse({ query: { apiKeyId: 'a'.repeat(64) } }).success).toBe(true);
   });
 });
 

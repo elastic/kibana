@@ -23,7 +23,7 @@ import type {
 import { stripNullishRequestParameters } from '@kbn/server-route-repository';
 import { merge } from 'lodash';
 import { makeZodValidationObject, parseEndpoint } from '@kbn/server-route-repository';
-import { isZod, z } from '@kbn/zod/v4';
+import { z } from '@kbn/zod/v4';
 import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import type { InspectResponse } from '@kbn/observability-plugin/typings/common';
 import apm from 'elastic-apm-node';
@@ -237,21 +237,14 @@ export function registerRoutes({
     // Wrapped in a thunk so that schema construction is deferred to the first
     // request rather than happening at plugin.setup() time. Route params defined
     // with lazySchema() return a Proxy whose factory is triggered on the first
-    // property access — both the `isZod` check (via the `has` trap) and
-    // `makeZodValidationObject` (via the `get` trap on `.shape.*`) would
-    // materialize all ~300 schemas synchronously at startup if called eagerly.
+    // property access — `makeZodValidationObject` (via the `get` trap on `.shape.*`)
+    // would materialize all ~300 schemas synchronously at startup if called eagerly.
     // Core wraps this function with `lodash.once`, so the result is built once
     // on the first request and cached for all subsequent requests.
-    const makeValidate = () => {
-      if (params !== undefined && !isZod(params)) {
-        throw new Error(
-          `Route ${endpoint} has non-zod params; io-ts route params are no longer supported.`
-        );
-      }
-      return makeZodValidationObject(
+    const makeValidate = () =>
+      makeZodValidationObject(
         withInspectQueryParam((params as ZodParamsObject) ?? (z.object({}) as ZodParamsObject))
       );
-    };
 
     if (!version) {
       (router[method] as RouteRegistrar<typeof method, ApmPluginRequestHandlerContext>)(

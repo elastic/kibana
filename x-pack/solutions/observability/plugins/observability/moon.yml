@@ -184,6 +184,7 @@ dependsOn:
   - '@kbn/alerting-v2-episodes-ui'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/zod'
 tags:
   - plugin
   - prod

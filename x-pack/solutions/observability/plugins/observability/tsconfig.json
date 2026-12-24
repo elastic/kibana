@@ -179,7 +179,8 @@
     "@kbn/alerting-v2-common-queries",
     "@kbn/alerting-v2-episodes-ui",
     "@kbn/kibana-utils-common",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/zod"
   ],
   "exclude": ["target/**/*"]
 }

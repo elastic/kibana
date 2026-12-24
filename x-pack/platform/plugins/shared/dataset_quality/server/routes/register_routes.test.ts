@@ -16,7 +16,7 @@ import type {
 import { coreMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import * as t from 'io-ts';
+import { z } from '@kbn/zod/v4';
 import { registerRoutes } from './register_routes';
 
 type WrappedHandler = RequestHandler<unknown, unknown, unknown, RequestHandlerContext>;
@@ -25,7 +25,7 @@ const buildRouteHandler = (handler: jest.Mock) => {
   const repository = {
     'GET /internal/dataset_quality/__test': {
       endpoint: 'GET /internal/dataset_quality/__test' as const,
-      params: t.type({}),
+      params: z.object({}),
       options: {},
       security: { authz: { enabled: false, reason: 'test' } },
       handler,

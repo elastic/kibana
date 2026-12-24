@@ -4,8 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import * as t from 'io-ts';
-import { toBooleanRt } from '@kbn/io-ts-utils';
+import { z, boundedString, unboundedString, lazySchema } from '@kbn/zod/v4';
+import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import {
   type ConversationCreateRequest,
   type ConversationUpdateRequest,
@@ -15,158 +15,161 @@ import {
   type StarterPrompt,
 } from '../../common/types';
 
-export const deanonymizationRt = t.type({
-  start: t.number,
-  end: t.number,
-  entity: t.type({
-    class_name: t.string,
-    value: t.string,
-    mask: t.string,
-  }),
-});
-
-export const messageRt: t.Type<Message> = t.type({
-  '@timestamp': t.string,
-  message: t.intersection([
-    t.type({
-      role: t.union([
-        t.literal(MessageRole.System),
-        t.literal(MessageRole.Assistant),
-        t.literal(MessageRole.Function),
-        t.literal(MessageRole.User),
-        t.literal(MessageRole.Elastic),
-      ]),
+export const deanonymizationSchema = lazySchema(() =>
+  z.object({
+    start: z.number(),
+    end: z.number(),
+    entity: z.object({
+      class_name: boundedString({ maxLength: 256 }),
+      value: unboundedString({ reason: 'Deanonymized entity value may be arbitrarily long' }),
+      mask: boundedString({ maxLength: 512 }),
     }),
-    t.partial({
-      content: t.string,
-      name: t.string,
-      event: t.string,
-      data: t.string,
-      function_call: t.intersection([
-        t.type({
-          name: t.string,
-          trigger: t.union([
-            t.literal(MessageRole.Assistant),
-            t.literal(MessageRole.User),
-            t.literal(MessageRole.Elastic),
-          ]),
-        }),
-        t.partial({
-          arguments: t.string,
-        }),
-      ]),
-      deanonymizations: t.array(deanonymizationRt),
+  })
+);
+
+const messageRoleSchema = lazySchema(() =>
+  z.enum([
+    MessageRole.System,
+    MessageRole.Assistant,
+    MessageRole.Function,
+    MessageRole.User,
+    MessageRole.Elastic,
+  ])
+);
+
+const functionCallTriggerSchema = lazySchema(() =>
+  z.enum([MessageRole.Assistant, MessageRole.User, MessageRole.Elastic])
+);
+
+const functionCallSchema = lazySchema(() =>
+  z.object({
+    name: boundedString({ maxLength: 256 }),
+    trigger: functionCallTriggerSchema,
+    arguments: unboundedString({
+      reason: 'Serialized function call arguments may be large',
+    }).optional(),
+  })
+);
+
+export const messageSchema: z.ZodType<Message, Message> = lazySchema(() =>
+  z.object({
+    '@timestamp': boundedString({ maxLength: 128 }),
+    message: z.object({
+      role: messageRoleSchema,
+      content: unboundedString({
+        reason: 'Chat message content may be arbitrarily large',
+      }).optional(),
+      name: boundedString({ maxLength: 256 }).optional(),
+      event: boundedString({ maxLength: 256 }).optional(),
+      data: unboundedString({
+        reason: 'Serialized function response data may be large',
+      }).optional(),
+      function_call: functionCallSchema.optional(),
+      deanonymizations: z.array(deanonymizationSchema).max(5000).optional(),
     }),
-  ]),
-});
+  })
+);
 
-export const publicMessageRt: t.Type<Omit<Message, 'unredactions'>> = t.type({
-  '@timestamp': t.string,
-  message: t.intersection([
-    t.type({
-      role: t.union([
-        t.literal(MessageRole.System),
-        t.literal(MessageRole.Assistant),
-        t.literal(MessageRole.Function),
-        t.literal(MessageRole.User),
-        t.literal(MessageRole.Elastic),
-      ]),
+export const publicMessageSchema: z.ZodType<
+  Omit<Message, 'unredactions'>,
+  Omit<Message, 'unredactions'>
+> = lazySchema(() =>
+  z.object({
+    '@timestamp': boundedString({ maxLength: 128 }),
+    message: z.object({
+      role: messageRoleSchema,
+      content: unboundedString({
+        reason: 'Chat message content may be arbitrarily large',
+      }).optional(),
+      name: boundedString({ maxLength: 256 }).optional(),
+      event: boundedString({ maxLength: 256 }).optional(),
+      data: unboundedString({
+        reason: 'Serialized function response data may be large',
+      }).optional(),
+      function_call: functionCallSchema.optional(),
     }),
-    t.partial({
-      content: t.string,
-      name: t.string,
-      event: t.string,
-      data: t.string,
-      function_call: t.intersection([
-        t.type({
-          name: t.string,
-          trigger: t.union([
-            t.literal(MessageRole.Assistant),
-            t.literal(MessageRole.User),
-            t.literal(MessageRole.Elastic),
-          ]),
-        }),
-        t.partial({
-          arguments: t.string,
-        }),
-      ]),
+  })
+);
+
+const tokenCountSchema = lazySchema(() =>
+  z.object({
+    prompt: z.number(),
+    completion: z.number(),
+    total: z.number(),
+  })
+);
+
+export const assistantScopeSchema = lazySchema(() => z.enum(['observability', 'search', 'all']));
+
+export const conversationCreateSchema = lazySchema(() =>
+  z.object({
+    '@timestamp': boundedString({ maxLength: 128 }),
+    conversation: z.object({
+      id: boundedString({ maxLength: 512 }).optional(),
+      title: boundedString({ maxLength: 1024 }),
     }),
-  ]),
-});
+    messages: z.array(messageSchema).max(1000),
+    labels: z.record(boundedString({ maxLength: 256 }), boundedString({ maxLength: 1024 })),
+    numeric_labels: z.record(boundedString({ maxLength: 256 }), z.number()),
+    public: BooleanFromString.default(false),
+    systemMessage: unboundedString({
+      reason: 'System prompt message may be arbitrarily large',
+    }).optional(),
+    archived: BooleanFromString.optional(),
+  })
+) satisfies z.ZodType<ConversationCreateRequest, unknown>;
 
-const tokenCountRt = t.type({
-  prompt: t.number,
-  completion: t.number,
-  total: t.number,
-});
-
-export const conversationCreateRt: t.Type<ConversationCreateRequest> = t.intersection([
-  t.type({
-    '@timestamp': t.string,
-    conversation: t.type({
-      title: t.string,
+export const conversationUpdateSchema = lazySchema(() =>
+  conversationCreateSchema.extend({
+    conversation: z.object({
+      id: boundedString({ maxLength: 512 }),
+      title: boundedString({ maxLength: 1024 }),
+      token_count: tokenCountSchema.optional(), // deprecated, but kept for backwards compatibility
     }),
-    messages: t.array(messageRt),
-    labels: t.record(t.string, t.string),
-    numeric_labels: t.record(t.string, t.number),
-    public: toBooleanRt,
-  }),
-  t.partial({
-    systemMessage: t.string,
-    archived: toBooleanRt,
-  }),
-]);
+  })
+) satisfies z.ZodType<ConversationUpdateRequest, unknown>;
 
-export const assistantScopeType = t.union([
-  t.literal('observability'),
-  t.literal('search'),
-  t.literal('all'),
-]);
+export const functionSchema = lazySchema(() =>
+  z.object({
+    name: boundedString({ maxLength: 256 }),
+    description: unboundedString({ reason: 'Function description may be arbitrarily long' }),
+    parameters: z.any().optional(),
+  })
+);
 
-export const conversationUpdateRt: t.Type<ConversationUpdateRequest> = t.intersection([
-  conversationCreateRt,
-  t.type({
-    conversation: t.intersection([
-      t.type({
-        id: t.string,
-        title: t.string,
-      }),
-      t.partial({
-        token_count: tokenCountRt, // deprecated, but kept for backwards compatibility
-      }),
-    ]),
-  }),
-]);
+export const starterPromptSchema: z.ZodType<StarterPrompt, StarterPrompt> = lazySchema(() =>
+  z.object({
+    title: boundedString({ maxLength: 512 }),
+    prompt: unboundedString({ reason: 'Starter prompt text may be arbitrarily long' }),
+    icon: z.any(),
+    scopes: z.array(assistantScopeSchema).max(20).optional(),
+  })
+);
 
-export const functionRt = t.intersection([
-  t.type({
-    name: t.string,
-    description: t.string,
-  }),
-  t.partial({
-    parameters: t.any,
-  }),
-]);
-
-export const starterPromptRt: t.Type<StarterPrompt> = t.intersection([
-  t.type({
-    title: t.string,
-    prompt: t.string,
-    icon: t.any,
-  }),
-  t.partial({ scopes: t.array(assistantScopeType) }),
-]);
-
-export const screenContextRt: t.Type<ObservabilityAIAssistantScreenContextRequest> = t.partial({
-  description: t.string,
-  data: t.array(
-    t.type({
-      name: t.string,
-      description: t.string,
-      value: t.any,
-    })
-  ),
-  actions: t.array(functionRt),
-  screenDescription: t.string,
-  starterPrompts: t.array(starterPromptRt),
-});
+export const screenContextSchema: z.ZodType<
+  ObservabilityAIAssistantScreenContextRequest,
+  ObservabilityAIAssistantScreenContextRequest
+> = lazySchema(() =>
+  z.object({
+    description: unboundedString({
+      reason: 'Screen context description may be arbitrarily long',
+    }).optional(),
+    data: z
+      .array(
+        z.object({
+          name: boundedString({ maxLength: 256 }),
+          description: unboundedString({
+            reason: 'Screen context data description may be arbitrarily long',
+          }),
+          value: z.any(),
+        })
+      )
+      .max(200)
+      .optional(),
+    actions: z.array(functionSchema).max(200).optional(),
+    screenDescription: unboundedString({
+      reason: 'Screen description may be arbitrarily long',
+    }).optional(),
+    starterPrompts: z.array(starterPromptSchema).max(100).optional(),
+  })
+);

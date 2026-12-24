@@ -10,7 +10,6 @@ import type {
   ServerRoute,
   ServerRouteRepository,
 } from '@kbn/server-route-repository';
-import { passThroughValidationObject } from '@kbn/server-route-repository';
 import { z } from '@kbn/zod/v4';
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { APMConfig } from '../..';
@@ -262,10 +261,6 @@ describe('createApi', () => {
 
       // validate is now a thunk; call it to get the validation object
       const validate = validateFn();
-
-      // Every route (including param-less ones) is now Core-validated via a zod
-      // validation object, never the pass-through object.
-      expect(validate).not.toBe(passThroughValidationObject);
 
       // path: only the declared keys are allowed
       expect(validate.params.parse({ id: 'abc' })).toEqual({ id: 'abc' });

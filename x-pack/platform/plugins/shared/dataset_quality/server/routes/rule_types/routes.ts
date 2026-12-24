@@ -5,23 +5,25 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import type { PreviewChartResponse } from '../../../common/api_types';
 import { createDatasetQualityServerRoute } from '../create_datasets_quality_server_route';
 import { getChartPreview } from '../../rule_types/degraded_docs/get_chart_preview';
-import { groupByRt } from '../../types/default_api_types';
+import { groupBySchema } from '../../types/default_api_types';
 
 const degradedDocsChartPreviewRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/rule_types/degraded_docs/chart_preview',
-  params: t.type({
-    query: t.type({
-      index: t.string,
-      groupBy: groupByRt,
-      start: t.string,
-      end: t.string,
-      interval: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        index: boundedString({ maxLength: 512 }),
+        groupBy: groupBySchema,
+        start: boundedString({ maxLength: 64 }),
+        end: boundedString({ maxLength: 64 }),
+        interval: boundedString({ maxLength: 64 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },

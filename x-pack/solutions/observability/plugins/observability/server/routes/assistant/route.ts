@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
-import { alertDetailsContextRt } from '../../services';
+import { z, lazySchema } from '@kbn/zod/v4';
+import { alertDetailsContextSchema } from '../../services';
 import { createObservabilityServerRoute } from '../create_observability_server_route';
 
 const getObservabilityAlertDetailsContextRoute = createObservabilityServerRoute({
@@ -19,9 +19,11 @@ const getObservabilityAlertDetailsContextRoute = createObservabilityServerRoute(
       requiredPrivileges: ['ai_assistant'],
     },
   },
-  params: t.type({
-    query: alertDetailsContextRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: alertDetailsContextSchema,
+    })
+  ),
   handler: async ({ dependencies, params, context, request }) => {
     const alertContext =
       await dependencies.assistant.alertDetailsContextualInsightsService.getAlertDetailsContext(

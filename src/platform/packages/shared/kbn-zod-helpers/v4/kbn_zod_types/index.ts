@@ -7,5 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { PassThroughAny, isPassThroughAny } from './pass_through_any';
 export { BooleanFromString, isBooleanFromString } from './boolean_from_string';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import { Dataset } from '@kbn/rule-registry-plugin/server';
 import { createObservabilityServerRoute } from '../create_observability_server_route';
 
@@ -19,12 +19,14 @@ const alertsDynamicIndexPatternRoute = createObservabilityServerRoute({
     },
   },
   options: { access: 'public' },
-  params: t.type({
-    query: t.type({
-      registrationContexts: t.array(t.string),
-      namespace: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        registrationContexts: z.array(boundedString({ maxLength: 256 })).max(100),
+        namespace: boundedString({ maxLength: 256 }),
+      }),
+    })
+  ),
   handler: async ({ dependencies, params }) => {
     const { namespace, registrationContexts } = params.query;
     const { ruleDataService } = dependencies;
