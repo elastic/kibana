@@ -59,6 +59,65 @@ describe('Metric', () => {
     ignore_global_filters: false,
   } satisfies MetricConfig;
 
+  describe('secondary comparison palette', () => {
+    const esqlMetric = (palette?: string) => ({
+      type: 'metric',
+      data_source: { type: 'esql', query: 'FROM logs' },
+      metrics: [
+        { type: 'primary', column: 'clusters' },
+        { type: 'secondary', column: 'clusters_2', compare: { to: 'primary', palette } },
+      ],
+    });
+
+    it.each(['random', 'reversed', 'status_reversed_extra', 'status_reversed_reversed'])(
+      'rejects %s',
+      (palette) => {
+        expect(metricConfigSchema.safeParse(esqlMetric(palette)).success).toBe(false);
+      }
+    );
+
+    it.each([
+      'default',
+      'elastic_line_optimized',
+      'severity',
+      'eui_amsterdam',
+      'kibana_v7_legacy',
+      'elastic_brand_2023',
+      'status',
+      'compare_to',
+      'complementary',
+      'temperature',
+    ])('round-trips %s', (palette) => {
+      validator.metric.fromApi(metricConfigSchema.parse(esqlMetric(palette)));
+    });
+
+    it.each([
+      { palette: undefined, paletteId: 'compare_to', reversed: false },
+      { palette: 'compare_to_reversed', paletteId: 'compare_to', reversed: true },
+      { palette: 'status_reversed', paletteId: 'status', reversed: true },
+    ])('stores $palette as a base ID and reversal flag', ({ palette, paletteId, reversed }) => {
+      const builder = new LensConfigBuilder();
+      const state = builder.fromAPIFormat(metricConfigSchema.parse(esqlMetric(palette)));
+      const viz = state.state.visualization as MetricVisualizationState;
+      expect(viz.secondaryTrend).toMatchObject({ paletteId, reversed });
+      const output = metricConfigSchema.parse(builder.toAPIFormat(state));
+      expect(output.metrics[1]).toMatchObject({ compare: { palette: palette ?? 'compare_to' } });
+    });
+
+    it.each([
+      ['status_reversed', 'status_reversed'],
+      ['reversed', 'compare_to_reversed'],
+    ])('exports legacy palette ID %s with a single suffix', (paletteId, palette) => {
+      const builder = new LensConfigBuilder();
+      const state = builder.fromAPIFormat(metricConfigSchema.parse(esqlMetric('status')));
+      const viz = state.state.visualization as MetricVisualizationState;
+      Object.assign(viz.secondaryTrend ?? {}, { paletteId, reversed: true });
+
+      const output = metricConfigSchema.parse(builder.toAPIFormat(state));
+      expect(output.metrics[1]).toMatchObject({ compare: { palette } });
+    });
+  });
+
   describe('state transform validation', () => {
     it('should convert a simple metric', () => {
       validator.metric.fromState(simpleMetricAttributes);

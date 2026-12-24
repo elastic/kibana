@@ -36,6 +36,7 @@ import {
   DEFAULT_SECONDARY_LABEL_PLACEMENT,
   DEFAULT_SECONDARY_VALUE_ALIGNMENT,
   DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
+  SECONDARY_COMPARE_PALETTES,
 } from './metric/defaults';
 import { DEFAULT_LAYER_ID } from '../../constants';
 import { LENS_DEFAULT_TIME_FIELD } from '../constants';
@@ -94,7 +95,6 @@ type WritableMetricConfigWithoutDataset = DeepWriteable<Omit<MetricConfig, 'data
 const ACCESSOR = 'metric_accessor';
 const HISTOGRAM_COLUMN_NAME = 'x_date_histogram';
 const TRENDLINE_LAYER_ID = 'layer_0_trendline';
-const LENS_METRIC_COMPARE_TO_REVERSED = false;
 const LEGACY_METRIC_DENSITY = 'compact' as const;
 
 type MetricStyling = NonNullable<MetricConfig['styling']>;
@@ -149,17 +149,25 @@ function getCompareVisualsState(compare: MetricApiCompareType) {
   return 'both';
 }
 
+const getComparePaletteId = (palette: string) =>
+  SECONDARY_COMPARE_PALETTES.find((name) => palette === name || palette === `${name}_reversed`);
+
 function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
   secondaryTrend: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>;
 } {
+  const { palette = DEFAULT_SECONDARY_COMPARE_TO_PALETTE } = compareToConfig;
+  const paletteId = getComparePaletteId(palette);
+  if (!paletteId) {
+    throw new Error(`Unsupported metric comparison palette: ${palette}`);
+  }
   return {
     secondaryTrend: {
       type: 'dynamic',
       baselineValue:
         compareToConfig.to === 'primary' ? compareToConfig.to : compareToConfig.baseline,
       visuals: getCompareVisualsState(compareToConfig),
-      reversed: compareToConfig.palette?.includes('reversed') ?? LENS_METRIC_COMPARE_TO_REVERSED,
-      paletteId: (compareToConfig.palette as KbnPaletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
+      reversed: palette !== paletteId,
+      paletteId: paletteId as KbnPaletteId,
     },
   };
 }
@@ -365,8 +373,10 @@ function buildVisualizationState(config: MetricConfig): MetricVisualizationState
 function fromCompareLensStateToAPI(
   compare: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>
 ): MetricApiCompareType {
+  // Older states may already include the suffix in the palette ID.
+  const paletteId = getComparePaletteId(compare.paletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE;
   const sharedProps = {
-    palette: `${compare.paletteId}${compare.reversed ? '_reversed' : ''}`,
+    palette: compare.reversed ? (`${paletteId}_reversed` as const) : paletteId,
     icon: compare.visuals === 'icon' || compare.visuals === 'both',
     value: compare.visuals === 'value' || compare.visuals === 'both',
   };
