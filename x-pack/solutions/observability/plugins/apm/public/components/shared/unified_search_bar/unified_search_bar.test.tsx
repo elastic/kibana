@@ -8,7 +8,7 @@
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react';
 import { PerformanceContextProvider } from '@kbn/ebt-tools/react';
-import type { Query } from '@kbn/es-query';
+import type { Query, TimeRange } from '@kbn/es-query';
 import type { MemoryHistory } from 'history';
 import { createMemoryHistory } from 'history';
 import { useLocation } from 'react-router-dom';
@@ -27,6 +27,10 @@ jest.mock('react-router-dom', () => ({
   useLocation: jest.fn(),
 }));
 
+interface SearchBarProps {
+  onQuerySubmit: (payload: { dateRange: TimeRange; query?: Query }, isUpdate: boolean) => void;
+}
+
 interface SetupResult {
   setQuerySpy: jest.SpyInstance;
   getQuerySpy: jest.SpyInstance;
@@ -38,9 +42,11 @@ interface SetupResult {
 async function setup({
   urlParams,
   history,
+  SearchBar,
 }: {
   urlParams: UrlParams;
   history: MemoryHistory;
+  SearchBar?: React.ComponentType<SearchBarProps>;
 }): Promise<SetupResult> {
   history.replace({
     pathname: '/services',
@@ -63,6 +69,7 @@ async function setup({
       history={history}
       value={
         {
+          ...(SearchBar && { unifiedSearch: { ui: { SearchBar } } }),
           core: {
             usageCollection: {
               reportUiCounter: () => {},
@@ -210,6 +217,87 @@ describe('UnifiedSearchBar', () => {
 
     const firstCallProps = (searchBarSpy.mock.calls as any[])[0][0] as { showFilterBar: boolean };
     expect(firstCallProps.showFilterBar).toBe(true);
+  });
+
+  describe('while the APM data view is loading', () => {
+    const dateRange = { from: 'now-15m', to: 'now' };
+    const urlParams = {
+      kuery: '',
+      rangeFrom: dateRange.from,
+      rangeTo: dateRange.to,
+      environment: 'ENVIRONMENT_ALL',
+      comparisonEnabled: true,
+      serviceGroup: '',
+      offset: '1d',
+    };
+
+    async function renderSearchBar() {
+      jest.spyOn(useProcessorEventHook, 'useProcessorEvent').mockReturnValue(undefined);
+      jest.spyOn(useApmParamsHook, 'useApmParams').mockReturnValue({ query: urlParams, path: {} });
+      (useLocation as jest.Mock).mockReturnValue({
+        pathname: '/services',
+        search: fromQuery(urlParams),
+      });
+
+      const capture = jest.fn<void, [SearchBarProps]>();
+      function SearchBar(props: SearchBarProps) {
+        capture(props);
+        const initialSubmit = React.useRef(props.onQuerySubmit);
+        React.useEffect(() => {
+          initialSubmit.current(
+            {
+              dateRange: { from: 'now-1d', to: 'now' },
+              query: { query: 'stale', language: 'kuery' },
+            },
+            true
+          );
+        }, []);
+        return null;
+      }
+
+      await setup({ history, urlParams, SearchBar });
+      return capture.mock.calls[0][0].onQuerySubmit;
+    }
+
+    it('ignores the stale mount submit and the subsequent URL echo', async () => {
+      const submit = await renderSearchBar();
+      act(() => {
+        submit({ dateRange, query: { query: '', language: 'kuery' } }, true);
+      });
+      expect(history.push).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { from: 'now-30m', query: '' },
+      { from: dateRange.from, query: 'service.name: checkout' },
+    ])('applies from=$from and query="$query" once', async ({ from, query }) => {
+      const submit = await renderSearchBar();
+      act(() => {
+        submit({ dateRange: { ...dateRange, from }, query: { query, language: 'kuery' } }, true);
+      });
+
+      expect(history.push).toHaveBeenCalledTimes(1);
+      const params = new URLSearchParams(history.location.search);
+      expect(params.get('rangeFrom')).toBe(from);
+      expect(params.get('rangeTo')).toBe(dateRange.to);
+      expect(params.get('kuery') ?? '').toBe(query);
+      expect(params.get('offset')).toBe('1d');
+      expect(params.get('comparisonEnabled')).toBe('true');
+    });
+
+    it('rejects invalid KQL even when the time range changes', async () => {
+      const submit = await renderSearchBar();
+      act(() => {
+        submit(
+          {
+            dateRange: { from: 'now-30m', to: 'now' },
+            query: { query: 'service.name: "unterminated', language: 'kuery' },
+          },
+          true
+        );
+      });
+      expect(history.push).not.toHaveBeenCalled();
+    });
   });
 
   it('preserves comparison params when query is updated', async () => {

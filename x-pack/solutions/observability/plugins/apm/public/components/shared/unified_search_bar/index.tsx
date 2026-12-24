@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import {
@@ -103,7 +103,7 @@ function getSearchBarPlaceholder(searchbarPlaceholder?: string, processorEvent?:
   );
 }
 
-function convertKueryToEsQuery(kuery: string, dataView: DataView) {
+function convertKueryToEsQuery(kuery: string, dataView?: DataView) {
   const ast = fromKueryExpression(kuery);
   return toElasticsearchQuery(ast, dataView);
 }
@@ -180,6 +180,14 @@ export function UnifiedSearchBar({
     syncSearchBarWithUrl();
   }, [syncSearchBarWithUrl]);
 
+  const hasSyncedWithUrl = useRef(false);
+  useEffect(() => {
+    hasSyncedWithUrl.current = true;
+    return () => {
+      hasSyncedWithUrl.current = false;
+    };
+  }, []);
+
   const location = useLocation();
   const history = useHistory();
   const { dataView } = useAdHocApmDataView();
@@ -233,19 +241,31 @@ export function UnifiedSearchBar({
   };
   const handleSubmit = (payload: { dateRange: TimeRange; query?: Query }, isUpdate?: boolean) => {
     let action = SearchQueryActions.Submit;
-    if (dataView == null) {
+    const { dateRange, query } = payload;
+    const { from: rangeFrom, to: rangeTo } = dateRange;
+    const expression = query?.query ?? kuery?.query ?? '';
+
+    // Default behaviors submit global state on mount and echo changes from URL sync.
+    if (
+      isUpdate &&
+      (!hasSyncedWithUrl.current ||
+        (rangeFrom === urlTimeRange?.from &&
+          rangeTo === urlTimeRange?.to &&
+          expression === (kuery?.query ?? '')))
+    ) {
       return;
     }
 
-    const { dateRange, query } = payload;
-    const { from: rangeFrom, to: rangeTo } = dateRange;
+    if (typeof expression !== 'string') {
+      return;
+    }
 
     try {
-      const res = convertKueryToEsQuery(query?.query as string, dataView as DataView);
+      const res = convertKueryToEsQuery(expression, dataView);
       if (!res) {
         return;
       }
-      const kueryFields = getKqlFieldNamesFromExpression(query?.query as string);
+      const kueryFields = getKqlFieldNamesFromExpression(expression);
 
       const existingQueryParams = toQuery(location.search);
       const updatedQueryWithTime = {
@@ -255,7 +275,7 @@ export function UnifiedSearchBar({
       };
       const newSearchParams = {
         ...updatedQueryWithTime,
-        kuery: query?.query,
+        kuery: expression,
       };
 
       if (isUpdate) {
