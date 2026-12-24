@@ -80,17 +80,38 @@ const withBranchFieldNames = (root: JSONSchema7, all: JSONSchema7 | undefined): 
   return { ...root, properties };
 };
 
-// Describes an `if` that only matches `const` values, such as "`kind` is `bug`".
+// Describes an `if` that only requires fields and matches their `const` values, such as
+// "`kind` is `bug`". Any other keyword gets no description: the hint must not say less than the rule.
 const describeCondition = (condition: unknown): string | undefined => {
-  if (!isRecord(condition) || !isRecord(condition.properties)) {
+  if (
+    !isRecord(condition) ||
+    !isRecord(condition.properties) ||
+    !Array.isArray(condition.required)
+  ) {
     return undefined;
   }
-  const parts = Object.entries(condition.properties).map(([name, field]) =>
-    isRecord(field) && field.const !== undefined
-      ? `\`${name}\` is \`${typeof field.const === 'string' ? field.const : JSON.stringify(field.const)}\``
-      : undefined
-  );
-  return parts.length > 0 && parts.every(Boolean) ? parts.join(' and ') : undefined;
+  const { properties, required } = condition;
+  const entries = Object.entries(properties);
+  const isPlainMatch =
+    Object.keys(condition).every((key) => key === 'properties' || key === 'required') &&
+    entries.length > 0 &&
+    entries.length === required.length &&
+    entries.every(
+      ([name, field]) =>
+        required.includes(name) &&
+        isRecord(field) &&
+        field.const !== undefined &&
+        Object.keys(field).every((key) => key === 'const' || key === 'type')
+    );
+  if (!isPlainMatch) {
+    return undefined;
+  }
+  return entries
+    .map(([name, field]) => {
+      const value = (field as { const: unknown }).const;
+      return `\`${name}\` is \`${typeof value === 'string' ? value : JSON.stringify(value)}\``;
+    })
+    .join(' and ');
 };
 
 // The tool schema cannot express that a branch requires a field, so its description says when.

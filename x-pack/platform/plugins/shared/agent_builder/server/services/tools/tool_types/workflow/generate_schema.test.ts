@@ -236,6 +236,34 @@ describe('generateSchema', () => {
     expect(properties?.kind).not.toHaveProperty('description');
   });
 
+  it('gives the generic hint when the `if` has more than `const` matches', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: { kind: { type: 'string' }, approved: { type: 'boolean' } },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind', 'approved'] },
+              then: { properties: { steps: { type: 'string' } } },
+              else: { properties: { reason: { type: 'string' } }, required: ['reason'] },
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    const { properties } = z.toJSONSchema(generateSchema({ workflow }), { io: 'input' });
+
+    expect(properties?.reason).toMatchObject({
+      description: 'Required when a condition on other fields is not met.',
+    });
+  });
+
   it('keeps root field schemas and leaves branch defaults to the run', () => {
     const workflow = buildWorkflow({
       definition: {
