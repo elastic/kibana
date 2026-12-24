@@ -47,7 +47,7 @@ describe('findUncoveredRuns', () => {
   });
 
   it('reports multi-turn runs that recorded a failure apart', () => {
-    const { missingScores, failedTranscripts } = findUncoveredRuns({
+    const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({
       runs: { a: taskRun(0, { ...transcript, failure: { phase: 'setup', message: 'x' } }) },
       evaluationRuns: [],
       expectedRunCount: 1,
@@ -55,6 +55,31 @@ describe('findUncoveredRuns', () => {
 
     expect(missingScores).toEqual([]);
     expect(failedTranscripts).toEqual(['example 0 repetition 0 (setup)']);
+    expect(allFailed).toBe(true);
+  });
+
+  it('does not report every run failed when one finished', () => {
+    const { allFailed } = findUncoveredRuns({
+      runs: {
+        a: taskRun(0, { ...transcript, failure: { phase: 'agent_call', message: 'x' } }),
+        b: taskRun(1, transcript),
+      },
+      evaluationRuns: [evaluationRun('b', 1)],
+      expectedRunCount: 2,
+    });
+    expect(allFailed).toBe(false);
+  });
+
+  it('still needs a score for a run that only failed to clean up', () => {
+    const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({
+      runs: { a: taskRun(0, { ...transcript, failure: { phase: 'teardown', message: 'x' } }) },
+      evaluationRuns: [],
+      expectedRunCount: 1,
+    });
+
+    expect(missingScores).toEqual([{ label: 'example 0 repetition 0', multiTurn: true }]);
+    expect(failedTranscripts).toEqual(['example 0 repetition 0 (teardown)']);
+    expect(allFailed).toBe(false);
   });
 
   it('flags runs that never produced a result', () => {

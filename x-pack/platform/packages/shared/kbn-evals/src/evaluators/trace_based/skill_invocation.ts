@@ -33,6 +33,9 @@ export function createSkillInvocationEvaluator({
     config: {
       name: `Skill Invoked (${skillName})`,
       direction: 'maximize',
+      // Whether the skill was used at any point, so turns and traces don't add up.
+      defaultScope: 'conversation',
+      combineTraces: 'any',
       buildQuery: (traceId) => `FROM traces-*
 | WHERE trace.id == "${traceId}"
 | STATS

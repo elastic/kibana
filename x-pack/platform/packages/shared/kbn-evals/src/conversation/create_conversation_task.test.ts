@@ -354,13 +354,14 @@ describe('createConversationTask', () => {
         reply: 'May I?',
         prompts: [{ id: 'p1', type: 'confirmation' }],
       }));
+      const turns = ['t1', 't2'].map((id) => ({ id, message: `message ${id}` }));
 
       const transcript = await createConversationTask({ target, maxPromptContinuations: 2 })(
-        { input: { turns: [{ id: 't1', message: 'Create a rule.' }] } },
+        { input: { turns } },
         CONTEXT
       );
 
-      expect(requests).toHaveLength(3);
+      expect(requests.map(({ turnId }) => turnId)).toEqual(['t1', 't1', 't1']);
       expect(transcript.failure).toEqual({
         phase: 'agent_call',
         message: 'The agent still asked for confirmation after 2 automatic approvals',
@@ -482,6 +483,62 @@ describe('createConversationTask', () => {
       expect(transcript.failure).toMatchObject({
         phase: 'next_message',
         message: 'The example passed its deadline',
+      });
+    });
+
+    describe('with something that never settles', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+      const example = { input: { turns: [{ id: 't1', message: 'hi' }] } };
+
+      it('gives up on a target after a grace period', async () => {
+        const { target } = createTarget(() => new Promise(() => {}));
+
+        const run = createConversationTask({ target, turnTimeoutMs: 1000 })(example, CONTEXT);
+        await jest.advanceTimersByTimeAsync(31_000);
+        const transcript = await run;
+
+        expect(transcript.conversations[0].turns[0].status).toBe('aborted');
+        expect(transcript.failure).toMatchObject({
+          phase: 'agent_call',
+          message: 'The turn passed its time limit and the target did not stop',
+        });
+      });
+
+      it('gives up on choosing the next message at the example deadline', async () => {
+        const { target } = createTarget();
+        const userPolicy = reactive(() => new Promise(() => {}));
+
+        const run = createConversationTask({ target, userPolicy, exampleTimeoutMs: 1000 })(
+          example,
+          CONTEXT
+        );
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect((await run).failure).toMatchObject({
+          phase: 'next_message',
+          message: 'The example passed its deadline',
+        });
+      });
+    });
+
+    it('stores usage in snake case and marks fixed-history turns', async () => {
+      const { target } = createTarget(() => ({
+        reply: 'ok',
+        usage: { inputTokens: 5, outputTokens: 2 },
+      }));
+
+      const transcript = await createConversationTask({
+        target: { ...target, mode: 'fixed_history' },
+      })({ input: { turns: [{ id: 't1', message: 'hi' }] } }, CONTEXT);
+
+      expect(transcript.conversations[0].turns[0].metadata).toEqual({
+        usage: { input_tokens: 5, output_tokens: 2 },
+        history_mode: 'fixed_history',
       });
     });
 

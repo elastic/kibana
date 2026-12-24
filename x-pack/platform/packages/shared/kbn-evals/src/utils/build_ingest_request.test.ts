@@ -460,6 +460,7 @@ describe('buildIngestRequest', () => {
             turnIndex: 0,
             traceIds: ['trace-t1'],
             result: { score: 0.5, explanation: 'partly grounded' },
+            evaluatorTraceId: 'judge-t1',
           },
         ],
       },
@@ -485,6 +486,7 @@ describe('buildIngestRequest', () => {
             explanation: 'partly grounded',
             direction: 'maximize',
             kind: 'llm',
+            trace_id: 'judge-t1',
           },
         },
       ]);

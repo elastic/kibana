@@ -16,7 +16,9 @@ export interface CoverageGap {
 
 /**
  * Finds runs that produced no result or that no evaluator scored. Multi-turn runs whose
- * transcript records a failure are reported apart: the failure is their result.
+ * transcript records a failure are reported apart: the failure is their result. A run that only
+ * failed to clean up still finished its conversation, so it needs a score. `allFailed` is set when
+ * no run finished, such as when the agent was down.
  */
 export const findUncoveredRuns = ({
   runs,
@@ -26,7 +28,7 @@ export const findUncoveredRuns = ({
   runs: DatasetRunResult['runs'];
   evaluationRuns: DatasetRunResult['evaluationRuns'];
   expectedRunCount: number;
-}): { missingScores: CoverageGap[]; failedTranscripts: string[] } => {
+}): { missingScores: CoverageGap[]; failedTranscripts: string[]; allFailed: boolean } => {
   const scoredRuns = new Set(
     evaluationRuns
       .filter(({ result }) => typeof result?.score === 'number')
@@ -36,13 +38,17 @@ export const findUncoveredRuns = ({
   const missingScores: CoverageGap[] = [];
   const failedTranscripts: string[] = [];
   const runEntries = Object.entries(runs);
+  let unfinishedCount = 0;
 
   for (const [runKey, { exampleIndex, repetition, output }] of runEntries) {
     const label = `example ${exampleIndex} repetition ${repetition}`;
     const multiTurn = isTranscript(output);
     if (multiTurn && output.failure) {
       failedTranscripts.push(`${label} (${output.failure.phase})`);
-      continue;
+      if (output.failure.phase !== 'teardown') {
+        unfinishedCount += 1;
+        continue;
+      }
     }
     if (!scoredRuns.has(runKey)) {
       missingScores.push({ label, multiTurn });
@@ -54,5 +60,9 @@ export const findUncoveredRuns = ({
     missingScores.push({ label: `${missingRuns} run(s) without a result`, multiTurn: true });
   }
 
-  return { missingScores, failedTranscripts };
+  return {
+    missingScores,
+    failedTranscripts,
+    allFailed: runEntries.length > 0 && unfinishedCount === runEntries.length,
+  };
 };

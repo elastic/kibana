@@ -9,7 +9,8 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { isValidTraceId } from '@opentelemetry/api';
 import pRetry from 'p-retry';
-import type { Direction } from '@kbn/evals-common';
+import type { Direction, EvaluatorScope } from '@kbn/evals-common';
+import { mapWithConcurrency } from '@kbn/evals-runner';
 import type { EvaluationResult, Evaluator } from '../../types';
 
 export interface EsqlResponse {
@@ -64,7 +65,17 @@ export interface TraceBasedEvaluatorConfig {
    * at all (`neutral`).
    */
   direction: Direction;
+  /** What the metric grades in multi-turn examples. Defaults to `summed`, for metrics that add up. */
+  defaultScope?: EvaluatorScope;
+  /**
+   * How the traces of one multi-turn output combine: added up (`sum`, the default), or `any` for a
+   * 0/1 check that passes when one of them passes.
+   */
+  combineTraces?: 'sum' | 'any';
 }
+
+/** Traces of one multi-turn output read in parallel. */
+const TRACE_CONCURRENCY = 8;
 
 /**
  * The task's main trace and every trace it reported, the main one last, plus what `traceIds`
@@ -359,46 +370,61 @@ const withoutPartialScore = (result: EvaluationResult): EvaluationResult =>
 /**
  * Creates an evaluator that scores a metric read from the task's trace.
  *
- * For multi-turn examples it is graded per turn and summed. A turn resumed after a prompt spans
- * several traces, so the executor sets `output.sumTraces` and the metric is read from each trace
- * and added up. Single-turn tasks that report `traceIds` don't set it: they keep reading their
- * main trace, except for metrics that query every trace themselves (`requiresEveryTrace`).
+ * For multi-turn examples the executor sets `output.multiTurn`, and the metric is read from each of
+ * the output's traces, since a turn resumed after a prompt spans several, and combined with
+ * `combineTraces`. Single-turn tasks that report `traceIds` keep reading their main trace, except
+ * for metrics that query every trace themselves (`requiresEveryTrace`).
  */
 export function createTraceBasedEvaluator(params: {
   traceEsClient: EsClient;
   log: ToolingLog;
   config: TraceBasedEvaluatorConfig;
 }): Evaluator {
+  const { requiresEveryTrace, defaultScope = 'summed', combineTraces = 'sum' } = params.config;
   const evaluator = createSingleOutputEvaluator(params);
   return {
     ...evaluator,
-    defaultScope: 'summed',
+    defaultScope,
     evaluate: async (evaluatorParams) => {
-      const { sumTraces, traceIds } = (evaluatorParams.output ?? {}) as {
-        sumTraces?: unknown;
+      const { multiTurn, traceIds } = (evaluatorParams.output ?? {}) as {
+        multiTurn?: unknown;
         traceIds?: unknown;
       };
-      if (sumTraces !== true) {
+      if (multiTurn !== true) {
         return evaluator.evaluate(evaluatorParams);
       }
-      if (params.config.requiresEveryTrace || !Array.isArray(traceIds) || traceIds.length <= 1) {
+      if (requiresEveryTrace || !Array.isArray(traceIds) || traceIds.length <= 1) {
         return withoutPartialScore(await evaluator.evaluate(evaluatorParams));
       }
 
-      const results = await Promise.all(
-        traceIds.map(async (traceId) =>
-          withoutPartialScore(await evaluator.evaluate({ ...evaluatorParams, output: { traceId } }))
-        )
+      const results = await mapWithConcurrency(
+        traceIds,
+        async (traceId) =>
+          withoutPartialScore(
+            await evaluator.evaluate({ ...evaluatorParams, output: { traceId } })
+          ),
+        { concurrency: TRACE_CONCURRENCY }
       );
+      const metadata = {
+        traces: results.map(({ score }, index) => ({
+          trace_id: traceIds[index],
+          score: score ?? null,
+        })),
+      };
+      // One trace that passed settles the check, even when another could not be read.
+      if (combineTraces === 'any' && results.some(({ score }) => score === 1)) {
+        return { score: 1, metadata };
+      }
       const unscored = results.find(({ score }) => typeof score !== 'number');
       if (unscored) {
         return { ...unscored, score: null };
       }
       return {
-        score: results.reduce((total, { score }) => total + (score ?? 0), 0),
-        metadata: {
-          traces: results.map(({ score }, index) => ({ trace_id: traceIds[index], score })),
-        },
+        score:
+          combineTraces === 'any'
+            ? 0
+            : results.reduce((total, { score }) => total + (score ?? 0), 0),
+        metadata,
       };
     },
   };

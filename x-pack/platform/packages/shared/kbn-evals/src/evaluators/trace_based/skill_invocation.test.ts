@@ -66,6 +66,15 @@ describe('createSkillInvocationEvaluator', () => {
     expect(calledQuery).toContain('*/data-exploration/SKILL.md*');
   });
 
+  it('grades a multi-turn conversation once instead of counting turns', () => {
+    const { defaultScope } = createSkillInvocationEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      skillName: 'data-exploration',
+    });
+    expect(defaultScope).toBe('conversation');
+  });
+
   it('should return 1 when the skill was invoked', async () => {
     const evaluator = createSkillInvocationEvaluator({
       traceEsClient: mockEsClient,

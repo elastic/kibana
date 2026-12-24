@@ -199,6 +199,31 @@ describe('KibanaEvalsClient', () => {
       expect(onEvaluationComplete).toHaveBeenCalledTimes(3);
     });
 
+    it('stamps the run with the trace of its last turn', async () => {
+      const client = createClient();
+      const [result] = await client.runExperiment(
+        { datasets: [dataset], task: async () => transcript },
+        [judge]
+      );
+      expect(Object.values(result.runs).map(({ traceId }) => traceId)).toEqual(['trace-t2']);
+    });
+
+    it('fails when every run recorded a failure, but not when one finished', async () => {
+      const failed = { ...transcript, failure: { phase: 'agent_call' as const, message: 'down' } };
+
+      await expect(
+        createClient().runExperiment({ datasets: [dataset], task: async () => failed }, [judge])
+      ).rejects.toThrow('every multi-turn run failed: example 0 repetition 0 (agent_call)');
+
+      const outputs = [failed, transcript];
+      await expect(
+        createClient({ repetitions: 2 }).runExperiment(
+          { datasets: [dataset], task: async () => outputs.shift() ?? transcript },
+          [judge]
+        )
+      ).resolves.toHaveLength(1);
+    });
+
     it('fails the run when a multi-turn example got no score', async () => {
       const client = createClient();
       const unscored: Evaluator = { ...judge, evaluate: async () => ({ score: null }) };

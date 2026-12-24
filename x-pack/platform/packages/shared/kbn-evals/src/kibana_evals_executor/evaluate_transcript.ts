@@ -5,10 +5,16 @@
  * 2.0.
  */
 
-import type { EvaluatorScope, Transcript, TranscriptTurn } from '@kbn/evals-common';
+import type {
+  EvaluatorScope,
+  MultiTurnExampleInput,
+  Transcript,
+  TranscriptTurn,
+} from '@kbn/evals-common';
 import {
   combineTurnValues,
   deriveScoreName,
+  getExampleConversations,
   getTranscriptTurns,
   mapWithConcurrency,
   resolveExpected,
@@ -44,7 +50,7 @@ export const toTurnOutput = (turn: TranscriptTurn): Record<string, unknown> => (
   messages: toMessages([turn]),
   traceId: turn.trace_ids.at(-1),
   traceIds: turn.trace_ids,
-  sumTraces: true,
+  multiTurn: true,
 });
 
 /** What an evaluator sees as the task output for the whole conversation. */
@@ -56,7 +62,7 @@ export const toConversationOutput = (transcript: Transcript): Record<string, unk
     messages: toMessages(turns),
     traceId: traceIds.at(-1),
     traceIds,
-    sumTraces: true,
+    multiTurn: true,
   };
 };
 
@@ -78,18 +84,73 @@ export const toEvaluatorExpected = (
   return { ...rest, expected };
 };
 
-const toTurnInput = (input: Example['input'], turn: TranscriptTurn) => ({
-  ...input,
-  question: turn.message,
-  turn: { id: turn.id, conversation_id: turn.conversation_id, message: turn.message },
-});
+const getReferenceReplies = (input: Example['input']): Map<string, string | undefined> =>
+  new Map(
+    getExampleConversations((input ?? {}) as MultiTurnExampleInput).flatMap(({ turns }) =>
+      turns.map(({ id, reference_reply: referenceReply }) => [id, referenceReply] as const)
+    )
+  );
+
+/**
+ * What an evaluator sees as the input of one turn: its message, and `history` with the turns before
+ * it. The example's script is left out, since it shows messages the user hasn't sent yet. In
+ * fixed-history mode the history has the reference replies, which is what the agent was shown.
+ */
+export const toTurnInput = (
+  input: Example['input'],
+  turn: TranscriptTurn,
+  allTurns: TranscriptTurn[]
+): Record<string, unknown> => {
+  const {
+    turns: _turns,
+    conversations: _conversations,
+    seeding_data: seedingData,
+    ...rest
+  } = (input ?? {}) as MultiTurnExampleInput;
+  const earlierTurns = allTurns.slice(0, allTurns.indexOf(turn));
+  const seenIds = new Set([...earlierTurns, turn].map(({ id }) => id));
+  const referenceReplies =
+    turn.metadata?.history_mode === 'fixed_history' ? getReferenceReplies(input) : undefined;
+
+  return {
+    ...rest,
+    ...(seedingData
+      ? {
+          seeding_data: {
+            ...seedingData,
+            ...(seedingData.turns
+              ? { turns: seedingData.turns.filter(({ id }) => seenIds.has(id)) }
+              : {}),
+          },
+        }
+      : {}),
+    question: turn.message,
+    turn: { id: turn.id, conversation_id: turn.conversation_id, message: turn.message },
+    history: earlierTurns.map(({ id, conversation_id: conversationId, message, reply }) => {
+      const shownReply = referenceReplies ? referenceReplies.get(id) : reply;
+      return {
+        turn_id: id,
+        conversation_id: conversationId,
+        message,
+        ...(shownReply !== undefined ? { reply: shownReply } : {}),
+      };
+    }),
+  };
+};
 
 export interface ScopedEvaluation {
   /** The score name: the evaluator name, or a derived one when the scope changed. */
   name: string;
   config: ResolvedScopeConfig;
   result: EvaluationResult;
+  /** Trace of the evaluator call. Unset when several turns were graded; each has its own. */
+  evaluatorTraceId?: string | null;
   turnResults?: TurnEvaluationResult[];
+}
+
+export interface EvaluatorCall {
+  result: EvaluationResult;
+  evaluatorTraceId?: string | null;
 }
 
 const COMBINE_LABELS = { sum: 'Sum', mean: 'Average', min: 'Lowest' } as const;
@@ -126,7 +187,8 @@ const combineResults = (
 /**
  * Grades a multi-turn transcript with one evaluator at its scope. The final turn and the
  * whole conversation are graded once; `summed` and `turn` grade every selected turn and
- * combine the values, keeping each turn's result for the turn-scores stream.
+ * combine the values, keeping each turn's result for the turn-scores stream. A turn that didn't
+ * complete has no reply to judge, so `turn` reports it as unavailable; `summed` still counts it.
  */
 export const evaluateTranscript = async <TExample extends Example, TTaskOutput extends TaskOutput>({
   evaluator,
@@ -138,7 +200,7 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
   example: TExample;
   transcript: Transcript;
   /** Calls the evaluator, for example inside its trace span. */
-  runEvaluate: (params: EvaluatorParams<TExample, TTaskOutput>) => Promise<EvaluationResult>;
+  runEvaluate: (params: EvaluatorParams<TExample, TTaskOutput>) => Promise<EvaluatorCall>;
 }): Promise<ScopedEvaluation> => {
   const config = resolveScopeConfig({
     defaultScope: evaluator.defaultScope,
@@ -166,9 +228,10 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
     };
   }
 
+  const allTurns = getTranscriptTurns(transcript);
   const evaluateTurn = (turn: TranscriptTurn, scope: EvaluatorScope) =>
     runEvaluate({
-      input: toTurnInput(example.input, turn) as TExample['input'],
+      input: toTurnInput(example.input, turn, allTurns) as TExample['input'],
       output: toTurnOutput(turn) as TTaskOutput,
       expected: toEvaluatorExpected(example.output, scope, turn.id) as TExample['output'],
       metadata,
@@ -187,13 +250,13 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
     if (turns.length === 0) {
       return { name, config, result: unavailable };
     }
-    const result = await runEvaluate({
+    const call = await runEvaluate({
       input: example.input as TExample['input'],
       output: toConversationOutput(transcript) as TTaskOutput,
       expected: toEvaluatorExpected(example.output, 'conversation') as TExample['output'],
       metadata,
     });
-    return { name, config, result };
+    return { name, config, ...call };
   }
 
   if (config.scope === 'final_turn') {
@@ -201,7 +264,7 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
     if (!finalTurn) {
       return { name, config, result: unavailable };
     }
-    return { name, config, result: await evaluateTurn(finalTurn, 'final_turn') };
+    return { name, config, ...(await evaluateTurn(finalTurn, 'final_turn')) };
   }
 
   const turnResults = await mapWithConcurrency(
@@ -211,7 +274,15 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
       turnId: turn.id,
       turnIndex: turn.index,
       traceIds: turn.trace_ids,
-      result: await evaluateTurn(turn, config.scope),
+      ...(config.scope === 'turn' && turn.status !== 'completed'
+        ? {
+            result: {
+              score: null,
+              label: 'unavailable',
+              explanation: `The turn ${turn.status} before it completed`,
+            },
+          }
+        : await evaluateTurn(turn, config.scope)),
     }),
     { concurrency: TURN_CONCURRENCY }
   );

@@ -12,7 +12,7 @@ import { withInferenceContext } from '@kbn/inference-tracing';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import type { Model } from '@kbn/inference-common';
 import { DEFAULT_SPACE_ID, getDatasetId } from '@kbn/evals-common';
-import { isTranscript } from '@kbn/evals-runner';
+import { getTranscriptTurns, isTranscript } from '@kbn/evals-runner';
 import type {
   EvalsExecutorClient,
   Evaluator,
@@ -270,9 +270,14 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                 }
               );
 
+              const transcript = isTranscript(taskOutput) ? taskOutput : undefined;
               // Prefer the trace id the task itself surfaced (e.g. converse's response
-              // trace_id) over the eval client's own task-span trace id. See #276308.
-              const taskOrClientTraceId = (taskOutput as { traceId?: string })?.traceId || traceId;
+              // trace_id) over the eval client's own task-span trace id. See #276308. Each turn
+              // of a transcript has its own traces, so the last turn's stands for the run.
+              const taskOrClientTraceId =
+                (taskOutput as { traceId?: string })?.traceId ||
+                (transcript && getTranscriptTurns(transcript).at(-1)?.trace_ids.at(-1)) ||
+                traceId;
 
               runs[runKey] = {
                 exampleIndex,
@@ -305,23 +310,20 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                 `🧠 Evaluating run (exampleIndex=${exampleIndex}, repetition=${rep}) with ${evaluators.length} evaluators`
               );
 
-              const transcript = isTranscript(taskOutput) ? taskOutput : undefined;
-
               const results = await Promise.all(
                 evaluators.map(async (evaluator) => {
                   this.options.log.info(
                     `🧠 Evaluating run (exampleIndex=${exampleIndex}, repetition=${rep}) with evaluator "${evaluator.name}"`
                   );
                   if (transcript) {
-                    let transcriptEvaluatorTraceId: string | null | undefined;
                     const scoped = await evaluateTranscript({
                       evaluator,
                       example,
                       transcript,
                       runEvaluate: (params) =>
                         withEvaluatorSpan(evaluator.name, {}, async () => {
-                          transcriptEvaluatorTraceId ??= getCurrentTraceId();
-                          return evaluator.evaluate(params);
+                          const evaluatorTraceId = getCurrentTraceId();
+                          return { result: await evaluator.evaluate(params), evaluatorTraceId };
                         }),
                     });
                     this.options.log.info(
@@ -331,7 +333,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                       evaluatorName: scoped.name,
                       direction: evaluator.direction,
                       result: scoped.result,
-                      evaluatorTraceId: transcriptEvaluatorTraceId,
+                      evaluatorTraceId: scoped.evaluatorTraceId,
                       kind: evaluator.kind,
                       model: evaluator.getModel?.(),
                       version: evaluator.getVersion?.(),
@@ -441,7 +443,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       }
 
       if (evaluators.length > 0) {
-        const { missingScores, failedTranscripts } = findUncoveredRuns({
+        const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({
           runs,
           evaluationRuns,
           expectedRunCount: selectedExamples.length * repetitions,
@@ -458,6 +460,11 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         if (failedTranscripts.length > 0) {
           this.options.log.warning(
             `Experiment "${experimentName}": ${failedTranscripts.length} multi-turn run(s) recorded a failure: ${failedTranscripts.join(', ')}`
+          );
+        }
+        if (allFailed) {
+          throw new Error(
+            `Experiment "${experimentName}": every multi-turn run failed: ${failedTranscripts.join(', ')}`
           );
         }
         if (multiTurnGaps.length > 0) {

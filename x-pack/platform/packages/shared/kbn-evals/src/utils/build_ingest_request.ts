@@ -131,7 +131,7 @@ function buildScorePayload(event: EvaluationCompleteEvent): IngestScore {
 function buildTurnScorePayloads(event: EvaluationCompleteEvent): IngestTurnScore[] {
   const { taskRun, evaluationRun } = event;
   return (evaluationRun.turnResults ?? []).map(
-    ({ conversationId, turnId, turnIndex, traceIds, result }) => ({
+    ({ conversationId, turnId, turnIndex, traceIds, result, evaluatorTraceId }) => ({
       example: toExampleRef(event),
       task: { repetition_index: taskRun.repetition },
       conversation: { key: conversationId },
@@ -143,6 +143,7 @@ function buildTurnScorePayloads(event: EvaluationCompleteEvent): IngestTurnScore
         ...(result.label !== undefined && { label: result.label }),
         ...(result.explanation != null && { explanation: result.explanation.slice(0, 4096) }),
         ...(isPlainObject(result.metadata) && { metadata: result.metadata }),
+        ...(evaluatorTraceId != null && { trace_id: evaluatorTraceId }),
         direction: evaluationRun.direction,
         ...(evaluationRun.kind !== undefined && { kind: toIngestKind(evaluationRun.kind) }),
         ...(evaluationRun.model !== undefined && { model: evaluationRun.model }),

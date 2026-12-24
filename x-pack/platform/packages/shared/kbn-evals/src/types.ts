@@ -240,6 +240,8 @@ export interface TurnEvaluationResult {
   turnIndex: number;
   traceIds: string[];
   result: EvaluationResult;
+  /** Trace of the evaluator call that graded this turn. */
+  evaluatorTraceId?: string | null;
 }
 
 export interface DatasetRunResult {

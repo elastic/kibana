@@ -77,6 +77,10 @@ const DEFAULT_MAX_TURNS = 50;
 const DEFAULT_MAX_PROMPT_CONTINUATIONS = 3;
 const DEFAULT_TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_EXAMPLE_TIMEOUT_MS = 60 * 60 * 1000;
+/** How long a target has to stop and report what it did once its turn passes the time limit. */
+const ABORT_GRACE_MS = 30 * 1000;
+/** The longest delay a timer accepts; anything above fires immediately. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 class ConversationFailure extends Error {
   constructor(
@@ -90,6 +94,23 @@ class ConversationFailure extends Error {
 
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/** Runs `fn`, or `onTimeout` if it hasn't settled in time. `fn` is then left running. */
+const settleWithin = async <T>(
+  fn: () => T | Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => T
+): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, Math.min(Math.max(0, timeoutMs), MAX_TIMER_MS));
+  });
+  try {
+    return await Promise.race([(async () => fn())(), timeout.then(onTimeout)]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const runPhase = async <T>(
   phase: TranscriptFailurePhase,
@@ -146,6 +167,16 @@ const addUsage = (
   };
 };
 
+const toStoredUsage = ({
+  inputTokens,
+  outputTokens,
+  cachedInputTokens,
+}: ConversationTurnUsage): Record<string, number> => ({
+  ...(inputTokens !== undefined ? { input_tokens: inputTokens } : {}),
+  ...(outputTokens !== undefined ? { output_tokens: outputTokens } : {}),
+  ...(cachedInputTokens !== undefined ? { cached_input_tokens: cachedInputTokens } : {}),
+});
+
 /**
  * Creates a task that runs the conversations of a multi-turn example against a target and
  * returns the transcript.
@@ -200,10 +231,11 @@ export const createConversationTask = ({
       async () => {
         const startedAt = Date.now();
         const controller = new AbortController();
-        const timer = setTimeout(
-          () => controller.abort(),
-          Math.max(0, Math.min(turnTimeoutMs, deadline - startedAt))
+        const timeLimitMs = Math.min(
+          Math.max(0, Math.min(turnTimeoutMs, deadline - startedAt)),
+          MAX_TIMER_MS
         );
+        const timer = setTimeout(() => controller.abort(), timeLimitMs);
         const request = {
           turnId: turn.id,
           message: turn.message,
@@ -219,7 +251,17 @@ export const createConversationTask = ({
           promptResponses?: Record<string, unknown>
         ): Promise<ConversationTurnResult> => {
           try {
-            const result = await session.sendTurn({ ...request, promptResponses });
+            const result = await settleWithin<ConversationTurnResult>(
+              () => session.sendTurn({ ...request, promptResponses }),
+              startedAt + timeLimitMs + ABORT_GRACE_MS - Date.now(),
+              () => ({
+                status: 'aborted',
+                steps: [],
+                traceIds: [],
+                prompts: [],
+                error: 'The turn passed its time limit and the target did not stop',
+              })
+            );
             // A target that ignores the signal can still reply after the time limit.
             return controller.signal.aborted && result.status === 'completed'
               ? { ...result, status: 'aborted', error: 'The turn passed its time limit' }
@@ -263,7 +305,8 @@ export const createConversationTask = ({
 
           const metadata = {
             ...result.metadata,
-            ...(usage ? { usage } : {}),
+            ...(usage ? { usage: toStoredUsage(usage) } : {}),
+            ...(target.mode === 'fixed_history' ? { history_mode: target.mode } : {}),
             ...(result.prompts.length > 0 ? { pending_prompts: result.prompts } : {}),
             ...(result.error ? { error: result.error } : {}),
           };
@@ -345,13 +388,20 @@ export const createConversationTask = ({
             });
           }
           const nextTurn = await runPhase('next_message', { conversationId }, async () => {
-            const turn = await userPolicy.nextTurn({
-              runKey,
-              conversationId,
-              history: transcriptConversation.turns,
-              pendingPrompts,
-              scriptedTurns,
-            });
+            const turn = await settleWithin(
+              () =>
+                userPolicy.nextTurn({
+                  runKey,
+                  conversationId,
+                  history: transcriptConversation.turns,
+                  pendingPrompts,
+                  scriptedTurns,
+                }),
+              deadline - Date.now(),
+              () => {
+                throw new Error('The example passed its deadline');
+              }
+            );
             if (turn && (!turn.id || usedTurnIds.has(turn.id))) {
               throw new Error(
                 `The user policy returned a missing or repeated turn id "${turn.id}"`
@@ -359,24 +409,7 @@ export const createConversationTask = ({
             }
             return turn;
           });
-          // The policy may have taken long enough to pass the deadline.
-          if (Date.now() >= deadline) {
-            throw new ConversationFailure('next_message', 'The example passed its deadline', {
-              conversationId,
-            });
-          }
-          if (!nextTurn) {
-            // A question, or a confirmation left to the suite, is a reply that can be graded. One
-            // that automatic approval should have settled means the agent never finished the turn.
-            if (autoConfirm && pendingPrompts.length > 0 && !needsUserMessage(pendingPrompts)) {
-              throw new ConversationFailure(
-                'agent_call',
-                `The agent still asked for confirmation after ${maxPromptContinuations} automatic approvals`,
-                { conversationId, turnId: transcriptConversation.turns.at(-1)?.id }
-              );
-            }
-            break;
-          }
+          if (!nextTurn) break;
           if (turnCount >= maxTurns) {
             throw new ConversationFailure(
               'next_message',
@@ -416,6 +449,15 @@ export const createConversationTask = ({
             throw new ConversationFailure(
               'agent_call',
               String(transcriptTurn.metadata?.error ?? `The turn ${transcriptTurn.status}`),
+              { conversationId, turnId: nextTurn.id }
+            );
+          }
+          // Only a confirmation that outlasted the automatic approvals is left here. The agent never
+          // finished the turn, and the next message would approve it instead of being sent.
+          if (autoConfirm && prompts.length > 0 && !needsUserMessage(prompts)) {
+            throw new ConversationFailure(
+              'agent_call',
+              `The agent still asked for confirmation after ${maxPromptContinuations} automatic approvals`,
               { conversationId, turnId: nextTurn.id }
             );
           }

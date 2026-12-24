@@ -6,9 +6,9 @@
  */
 
 import type { Transcript } from '@kbn/evals-common';
-import type { EvaluationResult, Evaluator, EvaluatorParams, Example } from '../types';
+import type { Evaluator, EvaluatorParams, Example } from '../types';
 import { withScope } from '../evaluators/with_scope';
-import { evaluateTranscript, toEvaluatorExpected } from './evaluate_transcript';
+import { evaluateTranscript, toEvaluatorExpected, toTurnInput } from './evaluate_transcript';
 
 const turn = (
   id: string,
@@ -65,9 +65,10 @@ const run = (evaluator: Evaluator) => {
     evaluator,
     example,
     transcript,
-    runEvaluate: async (params): Promise<EvaluationResult> => {
+    runEvaluate: async (params) => {
       calls.push(params);
-      return evaluator.evaluate(params);
+      const { id = 'conversation' } = params.output as { id?: string };
+      return { result: await evaluator.evaluate(params), evaluatorTraceId: `judge-${id}` };
     },
   }).then((result) => ({ ...result, calls }));
 };
@@ -77,10 +78,13 @@ const outputOf = (params: EvaluatorParams<Example, unknown>) =>
 
 describe('evaluateTranscript', () => {
   it('grades the final turn with its own expected answer by default', async () => {
-    const { name, result, turnResults, calls } = await run(createEvaluator(() => 1));
+    const { name, result, evaluatorTraceId, turnResults, calls } = await run(
+      createEvaluator(() => 1)
+    );
 
     expect(name).toBe('groundedness');
     expect(result).toEqual({ score: 1 });
+    expect(evaluatorTraceId).toBe('judge-q2');
     expect(turnResults).toBeUndefined();
     expect(calls).toHaveLength(1);
     expect(outputOf(calls[0])).toMatchObject({
@@ -123,6 +127,7 @@ describe('evaluateTranscript', () => {
         turnIndex: 0,
         traceIds: ['a'],
         result: { score: 1 },
+        evaluatorTraceId: 'judge-s1-t1',
       },
       {
         conversationId: 'question',
@@ -130,6 +135,7 @@ describe('evaluateTranscript', () => {
         turnIndex: 1,
         traceIds: ['b', 'c'],
         result: { score: 0.5 },
+        evaluatorTraceId: 'judge-q1',
       },
       {
         conversationId: 'question',
@@ -137,8 +143,96 @@ describe('evaluateTranscript', () => {
         turnIndex: 2,
         traceIds: ['d'],
         result: { score: 0 },
+        evaluatorTraceId: 'judge-q2',
       },
     ]);
+  });
+
+  it('shows a turn only what was said before it', () => {
+    const input = {
+      topic: 'checkout',
+      conversations: [
+        { id: 'session-1', turns: [{ id: 's1-t1', message: 'm', reference_reply: 'ref s1-t1' }] },
+        {
+          id: 'question',
+          turns: [
+            { id: 'q1', message: 'm', reference_reply: 'ref q1' },
+            { id: 'q2', message: 'later question', reference_reply: 'later answer' },
+          ],
+        },
+      ],
+      seeding_data: { history_ref: 'x.json', turns: [{ id: 's1-t1' }, { id: 'q2' }] },
+    };
+    const allTurns = transcript.conversations.flatMap(({ turns }) => turns);
+    const [first, second] = allTurns;
+
+    expect(toTurnInput(input, second, allTurns)).toEqual({
+      topic: 'checkout',
+      seeding_data: { history_ref: 'x.json', turns: [{ id: 's1-t1' }] },
+      question: 'message q1',
+      turn: { id: 'q1', conversation_id: 'question', message: 'message q1' },
+      history: [
+        {
+          turn_id: 's1-t1',
+          conversation_id: 'session-1',
+          message: 'message s1-t1',
+          reply: 'reply s1-t1',
+        },
+      ],
+    });
+    expect(toTurnInput(input, first, allTurns).history).toEqual([]);
+
+    const fixedTurn = { ...second, metadata: { history_mode: 'fixed_history' } };
+    expect(toTurnInput(input, fixedTurn, [first, fixedTurn]).history).toEqual([
+      expect.objectContaining({ turn_id: 's1-t1', reply: 'ref s1-t1' }),
+    ]);
+  });
+
+  it('leaves a turn that failed out of the per-turn score without judging it', async () => {
+    const failed: Transcript = {
+      conversations: [
+        {
+          id: 'default',
+          turns: [
+            turn('t1', 0, 'default', ['a']),
+            { ...turn('t2', 1, 'default', []), status: 'failed' },
+          ],
+        },
+      ],
+      failure: { phase: 'agent_call', message: 'HTTP 502', turn_id: 't2' },
+    };
+    const runEvaluate = jest.fn().mockResolvedValue({ result: { score: 0.8 } });
+
+    const { result, turnResults } = await evaluateTranscript({
+      evaluator: withScope(
+        createEvaluator(() => 1),
+        'turn'
+      ),
+      example,
+      transcript: failed,
+      runEvaluate,
+    });
+
+    expect(runEvaluate).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      score: 0.8,
+      explanation: 'Average of 1 of 2 turn scores',
+      metadata: { completed: false },
+    });
+    expect(turnResults?.[1]).toMatchObject({
+      turnId: 't2',
+      result: { score: null, label: 'unavailable' },
+    });
+  });
+
+  it('rejects scope options that do not apply to the scope', () => {
+    const evaluator = createEvaluator(() => 1);
+    expect(() => withScope(evaluator, 'conversation', { combine: 'min' })).toThrow(
+      "only apply to the 'turn' scope"
+    );
+    expect(() => withScope(evaluator, 'summed', { turns: ['q1'] })).toThrow(
+      "only apply to the 'turn' scope"
+    );
   });
 
   it('grades chosen turns combined by the lowest', async () => {
@@ -283,7 +377,9 @@ describe('evaluateTranscript', () => {
       evaluator: createEvaluator(() => 7, { name: 'input_tokens', defaultScope: 'summed' }),
       example,
       transcript: failed,
-      runEvaluate: (params) => createEvaluator(() => 7).evaluate(params),
+      runEvaluate: async (params) => ({
+        result: await createEvaluator(() => 7).evaluate(params),
+      }),
     });
 
     expect(result.score).toBe(7);

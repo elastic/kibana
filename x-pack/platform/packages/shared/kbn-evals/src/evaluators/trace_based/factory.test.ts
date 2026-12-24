@@ -357,7 +357,7 @@ describe('createTraceBasedEvaluator', () => {
         output: {
           traceId: SECOND_TRACE_ID,
           traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID],
-          sumTraces: true,
+          multiTurn: true,
         },
         expected: {},
         metadata: {},
@@ -415,7 +415,7 @@ describe('createTraceBasedEvaluator', () => {
         output: {
           traceId: SECOND_TRACE_ID,
           traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID],
-          sumTraces: true,
+          multiTurn: true,
         },
         expected: {},
         metadata: {},
@@ -439,7 +439,7 @@ describe('createTraceBasedEvaluator', () => {
 
       const result = await evaluator.evaluate({
         input: {},
-        output: { traceIds: [VALID_TRACE_ID, 'not-a-trace'], sumTraces: true },
+        output: { traceIds: [VALID_TRACE_ID, 'not-a-trace'], multiTurn: true },
         expected: {},
         metadata: {},
       });
@@ -448,7 +448,7 @@ describe('createTraceBasedEvaluator', () => {
     });
 
     it.each([
-      ['no score for a multi-turn output', { sumTraces: true }, null],
+      ['no score for a multi-turn output', { multiTurn: true }, null],
       ['the partial score for a single-turn output', {}, 0],
     ])('returns %s when its only trace stays incomplete', async (_, marker, score) => {
       const evaluator = createTraceBasedEvaluator({
@@ -475,6 +475,34 @@ describe('createTraceBasedEvaluator', () => {
         label: 'potentially_incomplete',
         metadata: { incomplete: true },
       });
+    });
+
+    it.each([
+      ['passes when one trace passes', [0, 1], 1],
+      ['fails when no trace passes', [0, 0], 0],
+      ['passes when one trace passes and another has no data', [null, 1], 1],
+      ['has no score when no trace passes and one has no data', [0, null], null],
+    ])('a 0/1 check over any trace %s', async (_, values, score) => {
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: { ...mockConfig, defaultScope: 'conversation', combineTraces: 'any' },
+      });
+      (mockEsClient.esql.query as jest.Mock).mockImplementation(async ({ query }) => ({
+        columns: [{ name: 'result', type: 'number' }],
+        values: [[query.includes(VALID_TRACE_ID) ? values[0] : values[1]]],
+      }));
+
+      const evaluation = evaluator.evaluate({
+        input: {},
+        output: { traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID], multiTurn: true },
+        expected: {},
+        metadata: {},
+      });
+      await jest.runAllTimersAsync();
+
+      expect(evaluator.defaultScope).toBe('conversation');
+      expect((await evaluation).score).toBe(score);
     });
   });
 });
