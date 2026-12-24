@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AnnotationDomainType,
   AreaSeries,
@@ -26,7 +26,7 @@ import type { TimeRange } from '../../home/queries/time_range';
 import type { PostureLevel, PosturePoint } from './risk_posture_types';
 import { RiskSpikeFlag } from './spikes/risk_spike_flag';
 import type { RiskSpike } from './spikes/detect_risk_spikes';
-import { LEVEL_LABEL } from './translations';
+import { LEVEL_LABEL, getSpikeMarkerLabel } from './translations';
 import { RISK_SEVERITY_COLOUR } from '../../../common/utils';
 
 const CHART_HEIGHT = 200;
@@ -62,6 +62,8 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
   const baseTheme = useElasticChartsTheme();
   const { euiTheme } = useEuiTheme();
   const timeZone = useTimeZone();
+
+  const [pinnedSpikeEndTime, setPinnedSpikeEndTime] = useState<number | null>(null);
 
   // While a level is highlighted, the other shown levels turn grey so it stands out.
   const isFaded = (level: PostureLevel): boolean =>
@@ -102,6 +104,11 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
           locale={i18n.getLocale()}
           showLegend={false}
           ariaLabel={CHART_ARIA_LABEL}
+          onAnnotationClick={({ lines }) => {
+            const endTime = lines[0]?.datum.dataValue;
+            if (typeof endTime !== 'number') return;
+            setPinnedSpikeEndTime((pinned) => (pinned === endTime ? null : endTime));
+          }}
           theme={{
             background: { color: 'transparent' },
             chartMargins:
@@ -129,17 +136,31 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
           gridLine={{ visible: true, dash: [2, 4] }}
           tickFormat={(value) => Number(value).toLocaleString()}
         />
-        {spikes.map(({ endTime, countBefore, countAfter }) => (
+        {spikes.map((spike) => (
           <LineAnnotation
-            key={endTime}
-            id={`riskPostureSpike-${endTime}`}
+            key={spike.endTime}
+            id={`riskPostureSpike-${spike.endTime}`}
             domainType={AnnotationDomainType.XDomain}
-            dataValues={[{ dataValue: endTime, details: '' }]}
+            dataValues={[
+              {
+                dataValue: spike.endTime,
+                details: '',
+                ariaLabel: getSpikeMarkerLabel(
+                  spike.countBefore,
+                  spike.countAfter,
+                  formatX(spike.endTime)
+                ),
+              },
+            ]}
             marker={
               <RiskSpikeFlag
-                before={countBefore}
-                after={countAfter}
-                date={formatX(endTime)}
+                spike={spike}
+                startTimeLabel={formatX(spike.startTime)}
+                endTimeLabel={formatX(spike.endTime)}
+                endsOnNewestPoint={spike.endIndex === points.length - 1}
+                timeRange={timeRange}
+                isPinned={pinnedSpikeEndTime === spike.endTime}
+                onUnpin={() => setPinnedSpikeEndTime(null)}
               />
             }
             markerPosition={Position.Top}

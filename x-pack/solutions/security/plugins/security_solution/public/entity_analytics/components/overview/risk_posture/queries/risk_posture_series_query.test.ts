@@ -31,10 +31,11 @@ describe('readPostureSeries', () => {
     const result = readPostureSeries({ columns, values: [values] }, '24h');
 
     expect(result).toHaveLength(points);
-    expect(result[0]).toEqual({ hoursBack: (points - 1) * 3, counts: null });
+    expect(result[0]).toEqual({ hoursBack: (points - 1) * 3, counts: null, scored: 0 });
     expect(result.at(-1)).toEqual({
       hoursBack: 0,
       counts: { Critical: 7, High: 7, Moderate: 7, Low: 7 },
+      scored: 7,
     });
   });
 

@@ -151,6 +151,7 @@ export const buildEmptyPostureSeries = (timeRange: TimeRange): PostureSeriesPoin
   return Array.from({ length: points }, (_, i) => ({
     hoursBack: (points - 1 - i) * stepHours,
     counts: null,
+    scored: 0,
   }));
 };
 
@@ -184,6 +185,6 @@ export const readPostureSeries = (
               return [level, readNumber(row, indexOf(column), column)];
             })
           ) as LevelCounts);
-    return { hoursBack: k * stepHours, counts };
+    return { hoursBack: k * stepHours, counts, scored };
   });
 };

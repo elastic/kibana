@@ -140,3 +140,55 @@ export const getHeadlineLabel = (levels: string): string =>
     defaultMessage: '{levels} entities',
     values: { levels },
   });
+
+export const getSpikeMarkerLabel = (before: number, after: number, date: string): string =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.markerLabel', {
+    defaultMessage:
+      'Spike: Critical and High entities rose from {before} to {after}, {date}',
+    values: { before, after, date },
+  });
+
+export const SPIKE_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.badge',
+  { defaultMessage: 'Spike' }
+);
+
+export const SPIKE_POPOVER_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.popoverTitle',
+  { defaultMessage: 'What changed' }
+);
+
+export const SPIKE_WHAT_HAPPENED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.whatHappened',
+  { defaultMessage: 'What happened:' }
+);
+
+export const getSpikeRiseSentence = (
+  countBefore: number,
+  countAfter: number,
+  start: string,
+  end: string
+): string =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.rise', {
+    defaultMessage:
+      'critical- and high-risk entities rose from {countBefore, number} to {countAfter, number} between {start} and {end}.',
+    values: { countBefore, countAfter, start, end },
+  });
+
+export const SPIKE_NOT_SETTLED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.notSettled',
+  {
+    defaultMessage:
+      'There is not enough data after this rise yet to know whether it will hold, or become the new level.',
+  }
+);
+
+export const SPIKE_ENTITIES_FAILED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.entitiesFailed',
+  { defaultMessage: "Couldn't load which entities moved." }
+);
+
+export const SPIKE_ENTITIES_LOADING = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.entitiesLoading',
+  { defaultMessage: 'Loading the entities that moved' }
+);

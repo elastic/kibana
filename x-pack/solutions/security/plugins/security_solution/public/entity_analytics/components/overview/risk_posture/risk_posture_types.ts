@@ -15,6 +15,8 @@ export interface PostureSeriesPoint {
   hoursBack: number;
   /** Null when no entity had a risk doc then: a gap in the history, not a count of 0. */
   counts: LevelCounts | null;
+  /** The entities that had any risk level then, whichever the level. */
+  scored: number;
 }
 
 export interface PosturePoint {
@@ -22,4 +24,6 @@ export interface PosturePoint {
   x: number;
   /** Null for a gap in the history. */
   counts: LevelCounts | null;
+  /** The entities that had any risk level then, whichever the level. */
+  scored: number;
 }

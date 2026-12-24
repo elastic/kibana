@@ -158,7 +158,8 @@ const buildPosturePoints = (
   liveCounts: LevelCounts | undefined,
   now: number
 ): PosturePoint[] =>
-  series.map(({ hoursBack, counts }) => ({
+  series.map(({ hoursBack, counts, scored }) => ({
     x: now - hoursBack * HOUR_MS,
     counts: hoursBack === 0 ? (liveCounts ?? counts) : counts,
+    scored,
   }));

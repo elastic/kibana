@@ -11,6 +11,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TestProviders } from '../../../../common/mock';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useMissingRiskEnginePrivileges } from '../../../hooks/use_missing_risk_engine_privileges';
+import { getEntityAnalyticsOverviewScopeId } from '../../../common/scope_time_ranges';
 import { QueryTimeoutError } from '../../home/queries/query_timeout';
 import type { TimeRange } from '../../home/queries/time_range';
 import { RiskPostureSection } from './risk_posture_section';
@@ -35,16 +36,40 @@ jest.mock('@kbn/security-solution-navigation/links', () => ({
     },
   }),
 }));
+const mockOpenEntityFlyout = jest.fn();
+jest.mock('../../../../flyout_v2/use_flyout_api', () => ({
+  useFlyoutApi: () => ({ openEntityFlyout: mockOpenEntityFlyout }),
+}));
 jest.mock('@kbn/charts-theme', () => ({ useElasticChartsTheme: () => ({}) }));
+// Elastic Charts draws the marker of an annotation inside a button, and reports its clicks to the
+// chart's settings.
+let mockOnAnnotationClick: ((click: { lines: Array<{ datum: unknown }> }) => void) | undefined;
 jest.mock('@elastic/charts', () => ({
   Chart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  Settings: () => null,
+  Settings: ({ onAnnotationClick }: { onAnnotationClick?: typeof mockOnAnnotationClick }) => {
+    mockOnAnnotationClick = onAnnotationClick;
+    return null;
+  },
   Tooltip: () => null,
   Axis: () => null,
   // The drawn levels are what matters: a level that is off must not be rendered at all.
   AreaSeries: ({ id }: { id: string }) => <div data-test-subj={`riskPostureArea-${id}`} />,
   // The flag of a spike is the marker the chart draws on the annotation.
-  LineAnnotation: ({ marker }: { marker: React.ReactNode }) => <div>{marker}</div>,
+  LineAnnotation: ({
+    marker,
+    dataValues,
+  }: {
+    marker: React.ReactNode;
+    dataValues: Array<{ ariaLabel?: string }>;
+  }) => (
+    <button
+      type="button"
+      aria-label={dataValues[0].ariaLabel}
+      onClick={() => mockOnAnnotationClick?.({ lines: [{ datum: dataValues[0] }] })}
+    >
+      {marker}
+    </button>
+  ),
   AnnotationDomainType: { XDomain: 'xDomain' },
   Position: { Left: 'left', Bottom: 'bottom', Top: 'top' },
   ScaleType: { Linear: 'linear', Time: 'time' },
@@ -100,15 +125,43 @@ const seriesResponse = (timeRange: TimeRange, spikeAt?: number) => {
   return { rawResponse: { columns, values: [row] } };
 };
 
+/** Of the entities behind a spike, 3 crossed in; the query returns the two biggest risers. */
+const spikeDetailsResponse = () => ({
+  rawResponse: {
+    columns: [
+      { name: 'entity.id', type: 'keyword' },
+      { name: 'entity.name', type: 'keyword' },
+      { name: 'entity.EngineMetadata.Type', type: 'keyword' },
+      { name: 'score_change', type: 'double' },
+      { name: 'moved_in', type: 'long' },
+    ],
+    values: [
+      ['host:a', 'host-a', 'host', 40, 3],
+      ['user:b', 'user-b', 'user', 25, 3],
+    ],
+  },
+});
+
 interface Setup {
   seriesMissingIndex?: boolean;
   seriesError?: Error;
   timeRange?: TimeRange;
   spikeAt?: number;
+  spikeDetailsError?: boolean;
 }
 
-const setup = ({ seriesMissingIndex, seriesError, timeRange = '24h', spikeAt }: Setup = {}) => {
+const setup = ({
+  seriesMissingIndex,
+  seriesError,
+  timeRange = '24h',
+  spikeAt,
+  spikeDetailsError,
+}: Setup = {}) => {
   const esql = jest.fn(async ({ query }: { query: string }) => {
+    if (query.includes('moved_in')) {
+      if (spikeDetailsError) throw new Error('The query failed');
+      return spikeDetailsResponse();
+    }
     if (seriesMissingIndex) throw new Error('Unknown index [risk-score.risk-score-default]');
     if (seriesError) throw seriesError;
     return seriesResponse(timeRange, spikeAt);
@@ -223,23 +276,57 @@ describe('RiskPostureSection', () => {
 
     // 15 critical and high entities, then 33, then 15 again. The lasting rise from 5 is not flagged.
     expect(
-      await screen.findByRole('img', {
+      await screen.findByRole('button', {
         name: /^Spike: Critical and High entities rose from 15 to 33, /,
       })
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: /^Spike: / })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Spike: / })).toHaveLength(1);
 
+    // The flag is about both levels, so it stays when they are switched off.
     fireEvent.click(screen.getByRole('button', { name: 'Moderate' }));
     fireEvent.click(screen.getByRole('button', { name: 'Critical' }));
     fireEvent.click(screen.getByRole('button', { name: 'High' }));
-    expect(screen.getByRole('img', { name: /^Spike: / })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Spike: / })).toBeInTheDocument();
+  });
+
+  it('tells what changed behind a spike, and opens an entity that moved in', async () => {
+    setup({ spikeAt: 4 });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Spike: / }));
+
+    expect(await screen.findByText(/rose from 15 to 33 between/)).toBeInTheDocument();
+    expect(screen.getByText('What happened:')).toBeInTheDocument();
+    // Two names, the rest counted.
+    expect(await screen.findByRole('button', { name: 'host-a' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'user-b' })).toBeInTheDocument();
+    expect(screen.getByText(/ and 1 more crossed into high or critical risk\./)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'host-a' }));
+    expect(mockOpenEntityFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityId: 'host:a',
+        entityName: 'host-a',
+        engineType: 'host',
+        scopeId: getEntityAnalyticsOverviewScopeId('24h'),
+        mode: 'resolved',
+      })
+    );
+  });
+
+  it('keeps the numbers of a spike and says so when the entities behind it cannot be loaded', async () => {
+    setup({ spikeAt: 4, spikeDetailsError: true });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Spike: / }));
+
+    expect(await screen.findByText(/Couldn't load which entities moved/)).toBeInTheDocument();
+    expect(screen.getByText(/rose from 15 to 33 between/)).toBeInTheDocument();
   });
 
   it('shows no flag when the counts only change a little', async () => {
     setup();
 
     await screen.findByTestId('riskPostureArea-High');
-    expect(screen.queryByRole('img', { name: /^Spike: / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Spike: / })).not.toBeInTheDocument();
   });
 
   it('asks nothing and says what is missing when the user cannot read risk scores', async () => {
