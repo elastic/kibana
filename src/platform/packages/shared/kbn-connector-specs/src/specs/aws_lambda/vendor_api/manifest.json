@@ -60,7 +60,7 @@
   "sources": {
     "lambda": {
       "apiVersion": "2015-03-31",
-      "fetchedAt": "2026-11-20T21:22:37.712Z",
+      "fetchedAt": "2026-12-21T11:19:55.056Z",
       "format": "smithy",
       "url": "https://raw.githubusercontent.com/aws/api-models-aws/main/models/lambda/service/2015-03-31/lambda-2015-03-31.json"
     }
