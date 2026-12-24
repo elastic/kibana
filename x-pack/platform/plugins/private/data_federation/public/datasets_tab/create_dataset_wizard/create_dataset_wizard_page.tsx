@@ -17,13 +17,13 @@ import {
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import { isHttpFetchError } from '@kbn/core-http-browser';
-import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useHistory } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import type { DataSetWithName, DataSource } from '../../../common';
 import { DATASETS_PATH } from '../../app_paths';
+import { ErrorBanner } from '../../error_banner';
 import { getFlyoutSaveErrorMessage } from '../../get_flyout_save_error_message';
 import type { DataFederationKibanaServices } from '../../types';
 import type { DatasetFormat } from '../../../common/dataset_types';
@@ -241,16 +241,11 @@ export function CreateDatasetWizardPage({
   const apiError = useMemo(
     () =>
       saveError ? (
-        <>
-          <KbnDangerCallout
-            title={saveError.title}
-            text={saveError.text}
-            size="s"
-            announceOnMount
-            data-test-subj="createDatasetWizardSaveError"
-          />
-          <EuiSpacer size="m" />
-        </>
+        <ErrorBanner
+          title={saveError.title}
+          message={saveError.text}
+          data-test-subj="createDatasetWizardSaveError"
+        />
       ) : null,
     [saveError]
   );

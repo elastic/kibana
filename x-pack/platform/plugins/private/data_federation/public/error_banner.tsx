@@ -10,13 +10,14 @@ import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 
-export interface FlyoutErrorBannerProps {
+export interface ErrorBannerProps {
   title: string;
   message: string;
   'data-test-subj'?: string;
 }
 
-export const FlyoutErrorBanner: FunctionComponent<FlyoutErrorBannerProps> = ({
+/** A danger callout announcing an error, followed by a spacer. */
+export const ErrorBanner: FunctionComponent<ErrorBannerProps> = ({
   title,
   message,
   'data-test-subj': dataTestSubj,
