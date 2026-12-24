@@ -26,6 +26,7 @@ const EIDENT_SUBJECT =
   'EIDENT.abcdef12345678901234567890123456.project.elasticsearch.type.org1234567890.organization';
 const SPIFFE_SUBJECT = 'spiffe://kibana.elastic.co';
 const NOW = Date.parse('2027-01-01T00:00:00Z');
+const LIFETIME_SECONDS = { apiKey: 5 * 60, token: 30 };
 
 const bearerCredential = new HTTPAuthorizationHeader('Bearer', 'essu_access_token');
 const apiKeyCredential = new HTTPAuthorizationHeader('ApiKey', 'essu_api_key');
@@ -50,6 +51,7 @@ describe('createUiamAssertionSigner', () => {
     const signer = createUiamAssertionSigner({
       certificate: rsaCertificate,
       key: rsaKey,
+      lifetimeSeconds: LIFETIME_SECONDS,
       now: () => NOW,
     });
 
@@ -70,6 +72,7 @@ describe('createUiamAssertionSigner', () => {
       const annotated = createUiamAssertionSigner({
         certificate: `subject=leaf\n${leaf}\nsubject=issuer\n${issuer}\ntrailing text\n`,
         key: rsaKey,
+        lifetimeSeconds: LIFETIME_SECONDS,
         now: () => NOW,
       });
 
@@ -133,6 +136,7 @@ describe('createUiamAssertionSigner', () => {
       const expiredSigner = createUiamAssertionSigner({
         certificate: rsaCertificate,
         key: rsaKey,
+        lifetimeSeconds: LIFETIME_SECONDS,
         now: () => Date.parse('2100-01-01T00:00:00Z'),
       });
 
@@ -142,11 +146,14 @@ describe('createUiamAssertionSigner', () => {
 
   describe('with configured lifetimes', () => {
     it.each([
-      ['an API key', { apiKey: 120 }, apiKeyCredential, 120],
-      ['a token', { token: 10 }, bearerCredential, 10],
-      ['an API key when only the token lifetime is set', { token: 10 }, apiKeyCredential, 300],
-      ['a token when only the API key lifetime is set', { apiKey: 120 }, bearerCredential, 30],
-      ['a token when the lifetime is not a whole second', { token: 10.9 }, bearerCredential, 10],
+      ['an API key', { apiKey: 120, token: 30 }, apiKeyCredential, 120],
+      ['a token', { apiKey: 300, token: 10 }, bearerCredential, 10],
+      [
+        'a token when the lifetime is not a whole second',
+        { apiKey: 300, token: 10.9 },
+        bearerCredential,
+        10,
+      ],
     ])(
       'issues an assertion for %s that lives the expected time',
       (_label, lifetimeSeconds, credential, lifetime) => {
@@ -167,7 +174,7 @@ describe('createUiamAssertionSigner', () => {
       const signer = createUiamAssertionSigner({
         certificate: rsaCertificate,
         key: rsaKey,
-        lifetimeSeconds: { apiKey: 90 },
+        lifetimeSeconds: { apiKey: 90, token: 30 },
         now: () => currentTime,
       });
       const assertion = signer.sign(apiKeyCredential);
@@ -184,6 +191,7 @@ describe('createUiamAssertionSigner', () => {
     const signer = createUiamAssertionSigner({
       certificate: ecCertificate,
       key: ecKey,
+      lifetimeSeconds: LIFETIME_SECONDS,
       now: () => NOW,
     });
 
@@ -217,6 +225,7 @@ describe('createUiamAssertionSigner', () => {
       signer = createUiamAssertionSigner({
         certificate: rsaCertificate,
         key: rsaKey,
+        lifetimeSeconds: LIFETIME_SECONDS,
         now: () => currentTime,
       });
     });
@@ -296,9 +305,13 @@ describe('createUiamAssertionSigner', () => {
 
   describe('validation', () => {
     it('rejects input without certificates', () => {
-      expect(() => createUiamAssertionSigner({ certificate: '', key: rsaKey })).toThrow(
-        /contains no certificates/
-      );
+      expect(() =>
+        createUiamAssertionSigner({
+          certificate: '',
+          key: rsaKey,
+          lifetimeSeconds: LIFETIME_SECONDS,
+        })
+      ).toThrow(/contains no certificates/);
     });
 
     it('rejects a certificate that has no end marker', () => {
@@ -306,6 +319,7 @@ describe('createUiamAssertionSigner', () => {
         createUiamAssertionSigner({
           certificate: rsaCertificate.replaceAll('-----END CERTIFICATE-----', ''),
           key: rsaKey,
+          lifetimeSeconds: LIFETIME_SECONDS,
         })
       ).toThrow(/contains no certificates/);
     });
@@ -315,6 +329,7 @@ describe('createUiamAssertionSigner', () => {
         createUiamAssertionSigner({
           certificate: rsaCertificate,
           key: readFixture('rsa_no_identity.key'),
+          lifetimeSeconds: LIFETIME_SECONDS,
         })
       ).toThrow(/does not match the certificate/);
     });
@@ -324,6 +339,7 @@ describe('createUiamAssertionSigner', () => {
         createUiamAssertionSigner({
           certificate: readFixture('ec_p384.crt'),
           key: readFixture('ec_p384.key'),
+          lifetimeSeconds: LIFETIME_SECONDS,
         })
       ).toThrow(/unsupported key type \[ec\/secp384r1\]/);
     });
@@ -333,6 +349,7 @@ describe('createUiamAssertionSigner', () => {
         createUiamAssertionSigner({
           certificate: readFixture('rsa_no_identity.crt'),
           key: readFixture('rsa_no_identity.key'),
+          lifetimeSeconds: LIFETIME_SECONDS,
         })
       ).toThrow(/neither a SPIFFE URI SAN nor an eident DNS SAN/);
     });
@@ -342,6 +359,7 @@ describe('createUiamAssertionSigner', () => {
     const signer = createUiamAssertionSigner({
       certificate: rsaCertificate,
       key: rsaKey,
+      lifetimeSeconds: LIFETIME_SECONDS,
       now: () => NOW,
     });
 
@@ -353,6 +371,7 @@ describe('createUiamAssertionSigner', () => {
       const pastSigner = createUiamAssertionSigner({
         certificate: rsaCertificate,
         key: rsaKey,
+        lifetimeSeconds: LIFETIME_SECONDS,
         now: () => NOW - 60 * 60 * 1000,
       });
 
@@ -363,6 +382,7 @@ describe('createUiamAssertionSigner', () => {
       const otherSigner = createUiamAssertionSigner({
         certificate: ecCertificate,
         key: ecKey,
+        lifetimeSeconds: LIFETIME_SECONDS,
         now: () => NOW,
       });
 

@@ -26,8 +26,6 @@ export const UIAM_ASSERTION_SCHEME = 'Assertion';
 
 const ASSERTION_TYPE = 'uiam-provenance+jwt';
 const ASSERTION_AUDIENCE = 'spiffe://uiam.elastic.co';
-const DEFAULT_TOKEN_LIFETIME_SECONDS = 30;
-const DEFAULT_API_KEY_LIFETIME_SECONDS = 5 * 60;
 // An assertion is reused for this share of its lifetime, so a reused one always has at least the
 // rest of it left to reach UIAM.
 const REUSABLE_LIFETIME_SHARE = 2 / 3;
@@ -66,11 +64,8 @@ export interface UiamAssertionSignerParams {
   certificate: string;
   /** PEM private key that matches the leaf certificate. */
   key: string;
-  /**
-   * Lifetime of an assertion in seconds, by the kind of credential it is bound to. Defaults to
-   * five minutes for an API key and 30 seconds for a token.
-   */
-  lifetimeSeconds?: { apiKey?: number; token?: number };
+  /** Lifetime of an assertion in seconds, by the kind of credential it is bound to. */
+  lifetimeSeconds: { apiKey: number; token: number };
   /** Clock in milliseconds since the Unix epoch. */
   now?: () => number;
 }
@@ -110,6 +105,12 @@ const parseSubjectAltNames = (subjectAltName: string | undefined) =>
     })
     .filter(({ type, value }) => type.length > 0 && value.length > 0);
 
+/**
+ * Returns the identity the assertions are issued for, read from the SANs of the leaf certificate.
+ * A SPIFFE URI is preferred, for example `spiffe://kibana.elastic.co`. Without one, the `eident`
+ * DNS name is used as the certificate spells it. The certificate of a serverless project has one,
+ * for example `EIDENT.<project id>.project.security.type.<organization id>.organization`.
+ */
 const getAssertionSubject = (leaf: X509Certificate) => {
   const subjectAltNames = parseSubjectAltNames(leaf.subjectAltName);
 
@@ -148,10 +149,7 @@ const parseCertificateChain = (pem: string): X509Certificate[] =>
 export function createUiamAssertionSigner({
   certificate,
   key,
-  lifetimeSeconds: {
-    apiKey: apiKeyLifetimeSeconds = DEFAULT_API_KEY_LIFETIME_SECONDS,
-    token: tokenLifetimeSeconds = DEFAULT_TOKEN_LIFETIME_SECONDS,
-  } = {},
+  lifetimeSeconds: { apiKey: apiKeyLifetimeSeconds, token: tokenLifetimeSeconds },
   now = Date.now,
 }: UiamAssertionSignerParams): UiamAssertionSigner {
   const chain = parseCertificateChain(certificate);
@@ -168,6 +166,8 @@ export function createUiamAssertionSigner({
   const algorithm = getAssertionAlgorithm(privateKey);
   const subject = getAssertionSubject(leaf);
   const leafExpiresAt = new Date(leaf.validTo).getTime();
+  // JWS takes an ES256 signature as the raw R and S values, 64 bytes in all (RFC 7518, section
+  // 3.4). Node.js encodes an ECDSA signature as DER unless told otherwise.
   const dsaOptions = algorithm === 'ES256' ? { dsaEncoding: 'ieee-p1363' as const } : {};
   const encodedHeader = toBase64Url(
     JSON.stringify({
