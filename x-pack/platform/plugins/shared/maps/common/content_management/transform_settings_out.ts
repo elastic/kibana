@@ -10,7 +10,6 @@ import type { CustomIcon, MapSettings } from '../../server';
 
 /*
  * Settings transform.
- * Where a key has multiple words, it is read from its snake_case spelling first and its camelCase spelling second.
  * Output only contains the keys defined in the settings schema, in snake_case.
  * Any other keys in the settings are dropped.
  */

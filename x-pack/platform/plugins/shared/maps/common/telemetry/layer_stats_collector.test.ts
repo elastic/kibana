@@ -11,6 +11,9 @@ import { LayerStatsCollector } from './layer_stats_collector';
 import type { StoredMapAttributes } from '../../server';
 import { transformMapAttributesOut } from '../content_management/transform_map_attributes_out';
 import type { SavedObject } from '@kbn/core/server';
+import type { TransformRegisteredSourceOut } from '../content_management/transform_source_out';
+
+const transformRegisteredSourceOut: TransformRegisteredSourceOut = (source) => source;
 
 const expecteds = [
   {
@@ -73,8 +76,10 @@ const expecteds = [
 const testsToRun = mapSavedObjects.map(
   (savedObject: SavedObject<StoredMapAttributes>, index: number) => {
     return [
-      transformMapAttributesOut(savedObject.attributes, (targetName: string) =>
-        savedObject.references.find(({ name }) => name === targetName)
+      transformMapAttributesOut(
+        savedObject.attributes,
+        (targetName: string) => savedObject.references.find(({ name }) => name === targetName),
+        transformRegisteredSourceOut
       ),
       expecteds[index],
     ] as const;

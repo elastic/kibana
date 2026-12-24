@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { registerSource } from './source_registry/source_registry';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { HomeServerPluginSetup } from '@kbn/home-plugin/server';
@@ -16,6 +17,14 @@ import type {
   PluginStart as DataPluginStart,
 } from '@kbn/data-plugin/server';
 import type { CustomIntegrationsPluginSetup } from '@kbn/custom-integrations-plugin/server';
+
+export interface MapsServerSetup {
+  /**
+   * Register a source owned by another plugin.
+   * Registered sources are validated and transformed when maps are written and read.
+   */
+  registerSource: typeof registerSource;
+}
 
 export interface SetupDeps {
   data: DataPluginSetup;

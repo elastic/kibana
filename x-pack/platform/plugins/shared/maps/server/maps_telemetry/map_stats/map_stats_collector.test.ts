@@ -9,6 +9,9 @@
 import mapSavedObjects from '../../../common/telemetry/test_resources/sample_map_saved_objects.json';
 import { transformMapAttributesOut } from '../../../common/content_management/transform_map_attributes_out';
 import { MapStatsCollector } from './map_stats_collector';
+import type { TransformRegisteredSourceOut } from '../../../common/content_management/transform_source_out';
+
+const transformRegisteredSourceOut: TransformRegisteredSourceOut = (source) => source;
 
 test('returns zeroed telemetry data when there are no saved objects', () => {
   const statsCollector = new MapStatsCollector();
@@ -48,8 +51,10 @@ test('returns expected telemetry data from saved objects', () => {
   const statsCollector = new MapStatsCollector();
   mapSavedObjects.forEach((savedObject) => {
     statsCollector.push(
-      transformMapAttributesOut(savedObject.attributes, (targetName: string) =>
-        savedObject.references.find(({ name }) => name === targetName)
+      transformMapAttributesOut(
+        savedObject.attributes,
+        (targetName: string) => savedObject.references.find(({ name }) => name === targetName),
+        transformRegisteredSourceOut
       )
     );
   });

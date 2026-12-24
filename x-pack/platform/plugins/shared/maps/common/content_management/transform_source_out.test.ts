@@ -85,8 +85,32 @@ describe('transformSourceOut', () => {
     });
   });
 
-  test('should pass sources from source registry through unchanged', () => {
-    const source = { type: 'typeFromSourceRegistry', someKey: 'value', nestedKey: { innerKey: 1 } };
-    expect(transformSourceOut(source)).toEqual(source);
+  describe('sources from source registry', () => {
+    test('should return source unchanged when no transform is registered', () => {
+      const source = {
+        type: 'typeFromSourceRegistry',
+        someKey: 'value',
+        nestedKey: { innerKey: 1 },
+      };
+      expect(transformSourceOut(source)).toEqual(source);
+    });
+
+    test('should call transformRegisteredSourceOut for sources from source registry', () => {
+      const source = { type: 'typeFromSourceRegistry', someKey: 'value' };
+      const transformed = { type: 'typeFromSourceRegistry', some_key: 'value' };
+      const transformRegisteredSourceOut = jest.fn().mockReturnValue(transformed);
+      expect(transformSourceOut(source, transformRegisteredSourceOut)).toEqual(transformed);
+      expect(transformRegisteredSourceOut).toHaveBeenCalledTimes(1);
+      expect(transformRegisteredSourceOut).toHaveBeenCalledWith(source);
+    });
+
+    test('should not call transformRegisteredSourceOut for sources owned by maps', () => {
+      const transformRegisteredSourceOut = jest.fn();
+      transformSourceOut(
+        { type: SOURCE_TYPES.ESQL, id: '1', esql: 'from foo' },
+        transformRegisteredSourceOut
+      );
+      expect(transformRegisteredSourceOut).not.toHaveBeenCalled();
+    });
   });
 });

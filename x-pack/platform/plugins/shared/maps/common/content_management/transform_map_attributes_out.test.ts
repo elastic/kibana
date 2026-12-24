@@ -6,11 +6,16 @@
  */
 
 import { transformMapAttributesOut } from './transform_map_attributes_out';
+import type { TransformRegisteredSourceOut } from './transform_source_out';
+
+const transformRegisteredSourceOut: TransformRegisteredSourceOut = (source) => source;
 
 describe('transformMapOut', () => {
   const findReference = () => undefined;
   test('should only return provided values', () => {
-    expect(transformMapAttributesOut({ title: 'my map' }, findReference)).toMatchInlineSnapshot(`
+    expect(
+      transformMapAttributesOut({ title: 'my map' }, findReference, transformRegisteredSourceOut)
+    ).toMatchInlineSnapshot(`
       Object {
         "title": "my map",
       }
@@ -21,7 +26,8 @@ describe('transformMapOut', () => {
     expect(
       transformMapAttributesOut(
         { title: 'my map', description: 'this is a great map' },
-        findReference
+        findReference,
+        transformRegisteredSourceOut
       )
     ).toMatchInlineSnapshot(`
       Object {
@@ -44,7 +50,8 @@ describe('transformMapOut', () => {
           ],
         }),
       },
-      findReference
+      findReference,
+      transformRegisteredSourceOut
     );
     expect(filters).toEqual([
       expect.objectContaining({
@@ -75,7 +82,8 @@ describe('transformMapOut', () => {
           ],
         }),
       },
-      findReference
+      findReference,
+      transformRegisteredSourceOut
     );
     expect(filters).toEqual([
       expect.objectContaining({
@@ -99,7 +107,8 @@ describe('transformMapOut', () => {
           id: 'c698b940-e149-11e8-a35a-370a8516603a',
           name: 'layer_0_source_index_pattern',
           type: 'index-pattern',
-        })
+        }),
+        transformRegisteredSourceOut
       )
     ).toMatchInlineSnapshot(`
       Object {
@@ -130,7 +139,8 @@ describe('transformMapOut', () => {
           mapStateJSON:
             '{"center":{"lat":60,"lon":120},"refreshConfig":{"isPaused":false,"interval":500}}',
         },
-        findReference
+        findReference,
+        transformRegisteredSourceOut
       )
     ).toMatchInlineSnapshot(`
       Object {
@@ -160,7 +170,8 @@ describe('transformMapOut', () => {
             },
           }),
         },
-        findReference
+        findReference,
+        transformRegisteredSourceOut
       )
     ).toMatchInlineSnapshot(`
       Object {
@@ -180,7 +191,8 @@ describe('transformMapOut', () => {
           title: 'my map',
           uiStateJSON: '{"isLayerTOCOpen":false,"openTOCDetails":["layer1"]}',
         },
-        findReference
+        findReference,
+        transformRegisteredSourceOut
       )
     ).toMatchInlineSnapshot(`
       Object {
@@ -201,7 +213,8 @@ describe('transformMapOut', () => {
           mapStateJSON: '{"idDarkMode":false}',
           uiStateJSON: '{"idDarkMode":false}',
         },
-        findReference
+        findReference,
+        transformRegisteredSourceOut
       )
     ).toMatchInlineSnapshot(`
       Object {
@@ -219,7 +232,8 @@ describe('settings', () => {
           title: 'my map',
           mapStateJSON: '{"settings":{"autoFitToDataBounds":true,"hideLayerControl":true}}',
         },
-        () => undefined
+        () => undefined,
+        transformRegisteredSourceOut
       ).settings
     ).toEqual({ auto_fit_to_data_bounds: true, hide_layer_control: true });
   });
