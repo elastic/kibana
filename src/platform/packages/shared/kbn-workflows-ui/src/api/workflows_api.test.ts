@@ -150,6 +150,19 @@ describe('WorkflowApi', () => {
     });
   });
 
+  describe('getTriggerQuotaUsage', () => {
+    it('should call POST /internal/workflows/quotas with ids and the abort signal', async () => {
+      const { signal } = new AbortController();
+      await api.getTriggerQuotaUsage({ ids: ['wf-1', 'wf-2'], signal });
+
+      expect(http.post).toHaveBeenCalledWith('/internal/workflows/quotas', {
+        body: JSON.stringify({ ids: ['wf-1', 'wf-2'] }),
+        version: INTERNAL_VERSION,
+        signal,
+      });
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // Workflow operations
   // ---------------------------------------------------------------------------

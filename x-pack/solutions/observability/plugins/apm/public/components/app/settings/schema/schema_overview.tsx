@@ -8,6 +8,7 @@
 import {
   EuiButton,
   EuiCard,
+  EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -33,18 +34,24 @@ interface Props {
   isMigrating: boolean;
   isMigrated: boolean;
   isLoading: boolean;
+  hasError: boolean;
+  errorMessage: string | undefined;
+  onRetry: () => void;
   isLoadingConfirmation: boolean;
   cloudApmMigrationEnabled: boolean;
   hasCloudAgentPolicy: boolean;
   hasRequiredRole: boolean;
   cloudApmPackagePolicy: PackagePolicy | undefined;
-  latestApmPackageVersion: string;
+  latestApmPackageVersion: string | undefined;
 }
 export function SchemaOverview({
   onSwitch,
   isMigrating,
   isMigrated,
   isLoading,
+  hasError,
+  errorMessage,
+  onRetry,
   isLoadingConfirmation,
   cloudApmMigrationEnabled,
   hasCloudAgentPolicy,
@@ -54,7 +61,8 @@ export function SchemaOverview({
 }: Props) {
   const isDisabled = !cloudApmMigrationEnabled || !hasCloudAgentPolicy || !hasRequiredRole;
   const packageVersion = cloudApmPackagePolicy?.package?.version;
-  const isUpgradeAvailable = packageVersion && semverLt(packageVersion, latestApmPackageVersion);
+  const isUpgradeAvailable =
+    packageVersion && latestApmPackageVersion && semverLt(packageVersion, latestApmPackageVersion);
 
   if (isLoading) {
     return (
@@ -63,6 +71,37 @@ export function SchemaOverview({
         <EuiFlexGroup justifyContent="center">
           <EuiLoadingSpinner size="xl" />
         </EuiFlexGroup>
+      </>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <>
+        <SchemaOverviewHeading />
+        <EuiEmptyPrompt
+          data-test-subj="apmSchemaErrorPrompt"
+          iconType="warning"
+          title={
+            <h2>
+              {i18n.translate('xpack.apm.settings.schema.errorPromptTitle', {
+                defaultMessage: 'Could not load the schema settings',
+              })}
+            </h2>
+          }
+          body={errorMessage && <p>{errorMessage}</p>}
+          actions={
+            <EuiButton
+              data-test-subj="apmSchemaErrorRetryButton"
+              iconType="refresh"
+              onClick={onRetry}
+            >
+              {i18n.translate('xpack.apm.settings.schema.errorPromptRetryButton', {
+                defaultMessage: 'Try again',
+              })}
+            </EuiButton>
+          }
+        />
       </>
     );
   }

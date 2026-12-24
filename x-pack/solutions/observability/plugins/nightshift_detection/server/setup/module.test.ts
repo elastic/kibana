@@ -20,7 +20,8 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../common/constants';
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../common/detection_case';
-import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../tools/detection_read_case_evidence/tool';
+import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../tools/detection_sample_logs/tool';
+import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../tools/detection_summarize_logs/tool';
 import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../tools/lookup_service_topology/tool';
 import { module } from '..';
 import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
@@ -198,9 +199,12 @@ describe('module', () => {
     expect(agentBuilderSetup.attachments.registerType).toHaveBeenCalledWith(
       expect.objectContaining({ id: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE })
     );
-    expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(2);
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(3);
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
-      expect.objectContaining({ id: DETECTION_READ_CASE_EVIDENCE_TOOL_ID })
+      expect.objectContaining({ id: DETECTION_SUMMARIZE_LOGS_TOOL_ID })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DETECTION_SAMPLE_LOGS_TOOL_ID })
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
       expect.objectContaining({ id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID })

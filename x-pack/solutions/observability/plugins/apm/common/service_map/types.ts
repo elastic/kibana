@@ -42,6 +42,7 @@ export type {
   ServiceMapNode,
   EdgeMarker,
   ServiceMapEdgeData,
+  ServiceMapEdgeDirection,
   ServiceMapEdge,
   GroupResourceNodesResult,
   ReactFlowServiceMapResponse,

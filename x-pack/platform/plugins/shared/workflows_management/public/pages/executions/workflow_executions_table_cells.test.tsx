@@ -7,7 +7,11 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
+import {
+  buildTriggerQuotaSkipReason,
+  ExecutionStatus,
+  type WorkflowExecutionListItemDto,
+} from '@kbn/workflows';
 import {
   WorkflowExecutionDurationCell,
   WorkflowExecutionRunNameCell,
@@ -110,6 +114,25 @@ describe('WorkflowExecutionWorkflowCell', () => {
 
     expect(screen.getByTestId('workflowExecutionWorkflowLink')).toHaveTextContent('Deploy');
     expect(screen.queryByText('Deploy staging')).not.toBeInTheDocument();
+  });
+
+  it('shows why a workflow execution was skipped', async () => {
+    const cancellationReason = buildTriggerQuotaSkipReason({
+      max: 20,
+      window: '1d',
+      key: 'alerts',
+      resetsAt: '2026-01-02T00:00:00.000Z',
+    });
+    const execution = createExecution({
+      workflowName: 'Deploy',
+      status: ExecutionStatus.SKIPPED,
+      cancellationReason,
+    });
+    render(<WorkflowExecutionWorkflowCell execution={execution} onOpen={onOpen} />, {
+      wrapper: getTestProvider({}),
+    });
+    fireEvent.mouseOver(screen.getByText('Reason for skipped execution'));
+    expect(await screen.findByText(cancellationReason)).toBeInTheDocument();
   });
 
   it('renders action required badge when status is WAITING_FOR_INPUT', () => {
