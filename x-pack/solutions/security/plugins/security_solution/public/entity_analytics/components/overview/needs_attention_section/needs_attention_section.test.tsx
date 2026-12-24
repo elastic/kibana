@@ -11,7 +11,9 @@ import { SecurityPageName } from '../../../../app/types';
 import { TestProviders } from '../../../../common/mock';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
 import * as tileHooks from '../../home/needs_attention_tiles/hooks';
-import { useNeedsAttentionAccess } from '../../needs_attention/use_needs_attention_access';
+import { useEntityAnalyticsReadAccess } from '../../needs_attention/use_entity_analytics_read_access';
+import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
+import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { NeedsAttentionSection } from './needs_attention_section';
 
 const mockNavigate = jest.fn();
@@ -29,8 +31,8 @@ jest.mock('@kbn/security-solution-navigation/links', () => ({
 }));
 const mockUseSpaceId = jest.fn();
 jest.mock('../../../../common/hooks/use_space_id', () => ({ useSpaceId: () => mockUseSpaceId() }));
-jest.mock('../../needs_attention/use_needs_attention_access', () => ({
-  useNeedsAttentionAccess: jest.fn(),
+jest.mock('../../needs_attention/use_entity_analytics_read_access', () => ({
+  useEntityAnalyticsReadAccess: jest.fn(),
 }));
 jest.mock('../../home/needs_attention_tiles/hooks', () => ({
   useAlertBasedTiles: jest.fn(),
@@ -85,7 +87,7 @@ const DEFAULT_SIGNALS: Signals = {
 };
 
 const mockAccess = (access: { alerts?: boolean; anomalies?: boolean; risk?: boolean } = {}) => {
-  (useNeedsAttentionAccess as jest.Mock).mockReturnValue({
+  (useEntityAnalyticsReadAccess as jest.Mock).mockReturnValue({
     readAccess: { alerts: true, anomalies: true, risk: true, cases: true, ...access },
   });
 };
@@ -148,10 +150,39 @@ const mockSignals = (overrides: Partial<Signals> = {}) => {
   });
 };
 
+// The Overview page reads the signals once and hands them to the section.
+const SectionWithSignals = ({ timeRange }: { timeRange: TimeRange }) => {
+  const spaceId = mockUseSpaceId();
+  const { readAccess } = useEntityAnalyticsReadAccess();
+  const { cards, signalsEntityIds } = useNeedsAttentionSignals({
+    page: 'overview',
+    spaceId: spaceId ?? 'default',
+    timeRange,
+    entityFilters: EMPTY_ENTITY_FILTERS,
+    readAccess,
+    skip: !spaceId,
+    withTrends: false,
+  });
+  const isWaitingForAccess =
+    !spaceId ||
+    readAccess.alerts === undefined ||
+    readAccess.anomalies === undefined ||
+    readAccess.risk === undefined;
+
+  return (
+    <NeedsAttentionSection
+      timeRange={timeRange}
+      cards={cards}
+      signalsEntityIds={signalsEntityIds}
+      isWaitingForAccess={isWaitingForAccess}
+    />
+  );
+};
+
 const renderSection = (timeRange: TimeRange = '24h') =>
   render(
     <TestProviders>
-      <NeedsAttentionSection timeRange={timeRange} />
+      <SectionWithSignals timeRange={timeRange} />
     </TestProviders>
   );
 

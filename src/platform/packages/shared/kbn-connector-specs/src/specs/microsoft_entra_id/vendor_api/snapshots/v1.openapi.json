@@ -846,6 +846,10 @@
                 "nullable": true,
                 "type": "string"
               },
+              "mailboxId": {
+                "nullable": true,
+                "type": "string"
+              },
               "membershipRule": {
                 "nullable": true,
                 "type": "string"

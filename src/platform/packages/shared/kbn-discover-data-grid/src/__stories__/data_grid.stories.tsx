@@ -466,7 +466,7 @@ export const CellActionsAndDetails: StoryObj<typeof CellActionsDataGrid> = {
     docs: {
       description: {
         story:
-          "Hover a cell for its actions trigger, and hover the trigger to show the toolbar. With the keyboard, press Enter on a cell to open its details, which repeat the actions in their footer, and Escape to close them and return to the cell. Expand cell opens them too. Press F2 instead to move into the cell's content and actions, and F2 or Escape to return to the cell. Drag the container's bottom-right corner to try narrow columns. Every 25th row, from the 6th, has a long value.",
+          "Hover or focus a cell for its actions tab. With the keyboard, press Enter on a cell to open its details, which repeat the actions in their footer, and Escape to close them and return to the cell. Expand cell opens them too. Press F2 instead to move into the cell's content and actions, and F2 or Escape to return to the cell. Drag the container's bottom-right corner to try narrow columns. Every 25th row, from the 6th, has a long value.",
       },
     },
   },

@@ -15,13 +15,6 @@
 
 import { ReplaySubject, type Observable } from 'rxjs';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { HEALTH_CHECK_REQUEST_TIMEOUT } from './constants';
-import {
-  compatibilityFromNodesInfo,
-  sameCompatibility,
-  type NodesInfo,
-  type NodesVersionCompatibility,
-} from './nodes_version_compatibility';
 import {
   attempt,
   realClock,
@@ -31,7 +24,14 @@ import {
   type AugmentedState,
   type Clock,
   type StateActionMachine,
-} from './state_action_machine';
+} from '@kbn/core-base-server-internal';
+import { HEALTH_CHECK_REQUEST_TIMEOUT } from './constants';
+import {
+  compatibilityFromNodesInfo,
+  sameCompatibility,
+  type NodesInfo,
+  type NodesVersionCompatibility,
+} from './nodes_version_compatibility';
 
 export interface NodesVersionConfig {
   kibanaVersion: string;

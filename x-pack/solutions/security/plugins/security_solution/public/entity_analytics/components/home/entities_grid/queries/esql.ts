@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import { escapeStringValue } from '@kbn/esql-utils';
-import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
 import { getEuidSourceFields } from '@kbn/entity-store/common/domain/euid';
-import { getUnmappedLatestFieldPlaceholders } from '@kbn/entity-store/common/domain/latest_index_added_fields';
 import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { ESQLSearchResponse } from '@kbn/es-types';
@@ -20,7 +17,6 @@ import {
   ALLOWED_ENTITY_TYPES,
   ENTITY_FIELDS,
   ENTITY_ID_FIELD,
-  ENTITY_TYPE_FIELD,
   RESOLUTION_RISK_SCORE_FIELD,
   RISK_SCORE_NORM_FIELD,
   getEntityId,
@@ -29,16 +25,10 @@ import type { QueryArgs, Row, SortDir, SortValue } from '../common';
 import { runEsqlQuery } from '../../queries/run_esql_query';
 import type { EsqlContext } from '../../queries/run_esql_query';
 import type { EsqlRunner } from './types';
+import { buildLookupJoinClause, toList } from './esql_fragments';
 
-export const getEntityAlias = (namespace: string) => getEntitiesAlias(ENTITY_LATEST, namespace);
 export const getAlertsIndex = (namespace: string) => `${DEFAULT_ALERTS_INDEX}-${namespace}`;
 export const getRiskScoreIndex = (namespace: string) => getRiskScoreTimeSeriesIndex(namespace);
-
-/**
- * Alert and anomaly indices don't map every EUID field, and an entity index created before the
- * definition stored a field lacks it; unmapped ones read as null instead of failing.
- */
-export const SET_UNMAPPED_NULLIFY = 'SET unmapped_fields="nullify";';
 
 export const RISK_SCORE_TYPE = `COALESCE(host.risk.score_type, user.risk.score_type, service.risk.score_type)`;
 
@@ -57,8 +47,6 @@ export const ESQL_MAX_RESULT_ROWS = 10_000;
 
 /** Longest ES|QL query Elasticsearch parses, in characters (`EsqlParser.MAX_LENGTH`). */
 export const ESQL_MAX_QUERY_LENGTH = 1_000_000;
-
-export const toList = (items: readonly string[]) => items.map(escapeStringValue).join(', ');
 
 /** Resolved entities with aliases read apart must fit beside the page and its extra row in one result. */
 export const getMaxAliasGroups = (pageSize: number): number => ESQL_MAX_RESULT_ROWS - pageSize - 1;
@@ -150,14 +138,6 @@ export const joinAnd = (...parts: Array<string | undefined | null | false>): str
   return filtered.length ? filtered.join(' AND ') : undefined;
 };
 
-/** Joins on `entity.id` only: ES|QL rejects KQL in `ON`, and the join needs a concrete index name. */
-export const buildLookupJoinClause = (concreteEntityIndexName: string): string =>
-  [
-    // The grid keeps every field the entity store added to the latest index after it shipped.
-    ...getUnmappedLatestFieldPlaceholders(),
-    `| LOOKUP JOIN ${concreteEntityIndexName} ON \`entity.id\``,
-  ].join('\n');
-
 /** The order of every grid page, `field <dir> NULLS LAST, entity.id ASC`, and its limit. */
 export const buildSortSuffix = (field: string, direction: SortDir, limit: number): string[] => [
   `| SORT ${field} ${direction.toUpperCase()} NULLS LAST, ${ENTITY_ID_FIELD} ASC`,
@@ -176,8 +156,6 @@ export const buildJoinedPageSteps = (
   // LOOKUP JOIN may not keep the input order.
   ...buildSortSuffix(sortField, args.sort.direction, args.pageSize + 1),
 ];
-
-export const ENTITY_TYPE_FILTER = `${ENTITY_TYPE_FIELD} IN (${toList(ALLOWED_ENTITY_TYPES)})`;
 
 type ResolvedEntityAggregation = 'SUM' | 'MAX';
 

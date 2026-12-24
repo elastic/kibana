@@ -7,7 +7,7 @@
 
 import omit from 'lodash/omit';
 import { v4 as generateUuid } from 'uuid';
-import type { EsWorkflowExecution, WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type { WorkflowEffectiveIdentity, WorkflowExecutionEngineModel } from '@kbn/workflows';
 import {
   ExecutionStatus,
   pickManagedWorkflowFields,
@@ -24,13 +24,27 @@ import { normalizeEventChainVisitedWorkflowIds } from './telemetry/utils/extract
 import { hasExecutionChain, toExecutionChainHop } from '../utils';
 import type { WorkflowExecutionForInputRendering } from '../workflow_context_manager/build_workflow_context';
 
+/**
+ * Who started a run: a user (or API key), or the schedule. A schedule starter records no
+ * `executedBy`. A run without a starter is stored failed.
+ */
+export type ExecutionStarter =
+  | { type: 'user'; identity: ResolvedExecutionIdentity }
+  | { type: 'schedule' };
+
+/** The starter for an identity resolved from a request, or none when it didn't resolve. */
+export const toUserStarter = (
+  identity: ResolvedExecutionIdentity | undefined
+): ExecutionStarter | undefined => (identity ? { type: 'user', identity } : undefined);
+
 export interface BuildWorkflowExecutionDocumentParams {
   workflow: WorkflowExecutionEngineModel;
-  inheritedIdentity?: EsWorkflowExecution['effectiveIdentity'];
+  /** Whose identity the run acts as, from `resolveRunRequest`. */
+  effectiveIdentity?: WorkflowEffectiveIdentity;
   spaceId: string;
   context: Record<string, unknown>;
   defaultTriggeredBy: string;
-  authenticatedUser: ResolvedExecutionIdentity | undefined;
+  starter: ExecutionStarter | undefined;
   /** The profile that passed the start-time access check, for a private workflow. */
   admittedProfileUid?: string;
   now: Date;
@@ -54,11 +68,11 @@ export const buildWorkflowExecutionDocument = (
 ): WorkflowExecutionForInputRendering => {
   const {
     workflow,
-    inheritedIdentity,
+    effectiveIdentity,
     spaceId,
     context,
     defaultTriggeredBy,
-    authenticatedUser,
+    starter,
     admittedProfileUid,
     now,
     maxEventChainDepth,
@@ -94,11 +108,8 @@ export const buildWorkflowExecutionDocument = (
   );
   const dispatchEventId =
     typeof metadata?.eventId === 'string' ? metadata.eventId.trim() || undefined : undefined;
-  const missingIdentity = authenticatedUser == null;
-  const serviceAccountId = workflow.definition?.settings?.run_as;
-  const effectiveIdentity: EsWorkflowExecution['effectiveIdentity'] =
-    inheritedIdentity ??
-    (serviceAccountId ? { type: 'service_account', id: serviceAccountId } : undefined);
+  const missingIdentity = starter == null;
+  const user = starter?.type === 'user' ? starter.identity : undefined;
   const id = generateUuid();
   const workflowExecution: WorkflowExecutionForInputRendering = {
     id,
@@ -114,8 +125,11 @@ export const buildWorkflowExecutionDocument = (
     context: executionContext,
     status: missingIdentity ? ExecutionStatus.FAILED : ExecutionStatus.PENDING,
     createdAt: now.toISOString(),
-    executedBy: authenticatedUser?.executedBy ?? UNKNOWN_EXECUTION_IDENTITY,
-    ...(authenticatedUser ? { executedByUser: authenticatedUser.user } : {}),
+    ...(user
+      ? { executedBy: user.executedBy, executedByUser: user.user }
+      : starter?.type === 'schedule'
+        ? {}
+        : { executedBy: UNKNOWN_EXECUTION_IDENTITY }),
     ...(effectiveIdentity ? { effectiveIdentity } : {}),
     ...(admittedProfileUid ? { admittedProfileUid } : {}),
     triggeredBy,
