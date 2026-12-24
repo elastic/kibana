@@ -23,6 +23,7 @@ export interface ApiDescribeResultData {
   method: ApiRegistryDefinition['method'];
   path: string;
   description: string;
+  read_only: boolean;
   destructive: boolean;
   params_schema_yaml: string;
   expandable_types: string[];
@@ -67,6 +68,8 @@ other tools instead, or tell the user the operation is not available.
 ${usageGuidance}Returns:
 - The HTTP \`method\` and \`path\` template (e.g. \`PUT /{index}/_create/{id}\`). Every name it
   interpolates is one of the parameters below, and must be supplied for the call to run.
+- \`read_only\`: whether the operation only reads data without changing state. Write operations
+  (\`read_only: false\`) require user confirmation unless pre-approved.
 - \`destructive\`: whether the operation modifies or deletes existing data. Prefer a non-destructive
   alternative when one exists.
 - A YAML document describing every accepted parameter with its type and description. It is one flat
@@ -133,6 +136,7 @@ ${identifierGuidance}
         method: definition.method,
         path: definition.path,
         description: definition.description,
+        read_only: definition.readOnly,
         destructive: definition.destructive,
         params_schema_yaml: paramsYaml,
         expandable_types: expandableTypes,

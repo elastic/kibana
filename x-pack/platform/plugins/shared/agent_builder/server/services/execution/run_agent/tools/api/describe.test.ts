@@ -230,7 +230,7 @@ describe('createDescribeApiTool', () => {
     );
   });
 
-  it('surfaces the destructive flag so the model can anticipate the confirmation', async () => {
+  it('surfaces the read_only and destructive flags so the model can anticipate confirmation', async () => {
     loadApi.mockResolvedValue(
       createLoadedApi({
         name: 'delete',
@@ -250,6 +250,7 @@ describe('createDescribeApiTool', () => {
     )) as ToolHandlerStandardReturn;
 
     const data = result.results[0].data as ApiDescribeResultData;
+    expect(data.read_only).toBe(false);
     expect(data.destructive).toBe(true);
   });
 

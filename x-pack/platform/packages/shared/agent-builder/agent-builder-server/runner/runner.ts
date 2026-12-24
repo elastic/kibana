@@ -188,7 +188,7 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
  */
 export interface RunApprovals {
   /**
-   * Destructive APIs the run may call without a user confirmation.
+   * Write APIs the run may call without a user confirmation.
    */
   autoApprovedApis?: AutoApprovedApi[];
 }

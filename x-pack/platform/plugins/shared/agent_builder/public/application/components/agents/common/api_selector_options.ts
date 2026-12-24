@@ -43,13 +43,15 @@ export type ApiSelectorOption =
   | NamespaceApiSelectorOption
   | ExactApiSelectorOption;
 
-const toDestructiveApiSelectorOptions = (
-  manifest: ReadonlyArray<{ id: string; description: string; destructive: boolean }>
+const toAutoApprovedApiSelectorOptions = (
+  manifest: ReadonlyArray<{ id: string; description: string; readOnly: boolean }>
 ): ApiSelectorOption[] => {
-  const destructiveApis = manifest.filter(({ destructive }) => destructive);
-  const apiCountByNamespace = countBy(compact(destructiveApis.map(({ id }) => toApiNamespace(id))));
+  const autoApprovableApis = manifest.filter(({ readOnly }) => !readOnly);
+  const apiCountByNamespace = countBy(
+    compact(autoApprovableApis.map(({ id }) => toApiNamespace(id)))
+  );
   return [
-    { kind: 'all', selector: allApisSelector, apiCount: destructiveApis.length },
+    { kind: 'all', selector: allApisSelector, apiCount: autoApprovableApis.length },
     ...Object.keys(apiCountByNamespace)
       .sort()
       .map((namespace): NamespaceApiSelectorOption => ({
@@ -58,7 +60,7 @@ const toDestructiveApiSelectorOptions = (
         namespace,
         apiCount: apiCountByNamespace[namespace],
       })),
-    ...destructiveApis.map(({ id, description }): ExactApiSelectorOption => ({
+    ...autoApprovableApis.map(({ id, description }): ExactApiSelectorOption => ({
       kind: 'api',
       selector: id,
       description,
@@ -67,12 +69,12 @@ const toDestructiveApiSelectorOptions = (
 };
 
 /**
- * Destructive selectors keyed by API target, from broadest to narrowest.
+ * Auto-approvable selectors keyed by API target, from broadest to narrowest.
  */
-export const destructiveApiSelectorOptionsByTarget: Record<
+export const autoApprovedApiSelectorOptionsByTarget: Record<
   ApiTarget,
   readonly ApiSelectorOption[]
 > = {
-  elasticsearch: toDestructiveApiSelectorOptions(esManifest),
-  kibana: toDestructiveApiSelectorOptions(kibanaManifest),
+  elasticsearch: toAutoApprovedApiSelectorOptions(esManifest),
+  kibana: toAutoApprovedApiSelectorOptions(kibanaManifest),
 };

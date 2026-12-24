@@ -43,7 +43,7 @@ import type {
 } from '@kbn/agent-builder-server';
 import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import type { ToolHandlerPromptReturn, ToolHandlerReturn } from '@kbn/agent-builder-server/tools';
-import { partitionDestructiveApis } from '../api';
+import { partitionAutoApprovedApis } from '../api';
 import type { ResolvedSubagent } from '../../../agents/utils/resolve_allowed_subagents';
 import type { BackgroundExecutionService } from '../background_execution_service';
 import type { SubagentTracker } from '../subagent_tracker';
@@ -102,16 +102,16 @@ const TRANSIENT_ONLY_DESCRIPTION = `
 - Persistent sub-agents listed in the conversation history cannot be reached from this execution.
 `;
 
-const destructiveApiDescription = (transientOnly: boolean) => `
-## Destructive API access
+const writeApiDescription = (transientOnly: boolean) => `
+## Write API access
 
-A sub-agent has no user of its own to confirm anything, so every destructive \`${
+A sub-agent has no user of its own to confirm anything, so every write \`${
   internalTools.executeApi
-}\` call it attempts is refused unless you grant it here.
+}\` call it attempts is refused unless its existing approvals cover it or you grant it here.
 
-- Only pass \`auto_approved_apis\` when the task you are delegating genuinely has to mutate state. A read-only task needs no grant, and a read-only API is dropped from one: the sub-agent can already call it.
-- Each entry is an exact identifier (\`indices.create\`), a namespace wildcard (\`indices.*\`), or \`*\` for every API on that backend. Grant the narrowest set that lets the task finish: \`indices.*\` includes \`indices.delete\`, and \`*\` lets the sub-agent perform any destructive operation the user could, unattended.
-- The user is asked once, for the whole grant, before the sub-agent starts. If they deny it, the sub-agent still runs but without destructive access — report that back rather than re-requesting the same grant.
+- Only pass \`auto_approved_apis\` when the task you are delegating genuinely has to change state. A read-only task needs no grant, and a read-only API is dropped from one. The sub-agent can already call it.
+- Each entry is an exact identifier (\`indices.create\`), a namespace wildcard (\`indices.*\`), or \`*\` for every API on that backend. Grant the narrowest set that lets the task finish. \`indices.*\` includes \`indices.delete\`, and \`*\` lets the sub-agent perform any write operation the user could, unattended.
+- The user is asked once, before the sub-agent starts, to approve the requested APIs that aren't already covered. If they deny the request, the sub-agent still runs with its existing approvals. Report that back rather than re-requesting the same grant.
 - The grant covers only this delegation.${
   transientOnly
     ? ''
@@ -132,31 +132,31 @@ const orderAllowedWithSelfFirst = (list: ResolvedSubagent[]): ResolvedSubagent[]
 const buildToolDescription = (allowed: ResolvedSubagent[], transientOnly: boolean): string => {
   const lines = allowed.map((a) => `- ${a.id}: ${a.description}`).join('\n');
   const modes = transientOnly ? TRANSIENT_ONLY_DESCRIPTION : PERSISTENT_AND_BACKGROUND_DESCRIPTION;
-  return `${INTRO_DESCRIPTION}${modes}${destructiveApiDescription(
+  return `${INTRO_DESCRIPTION}${modes}${writeApiDescription(
     transientOnly
   )}\nAvailable sub-agents:\n${lines}\n`;
 };
 
 /**
- * How the requested destructive API grant was settled, reported back to the delegating agent.
+ * How the requested write API grant was settled, reported back to the delegating agent.
  *
  * - `granted`: the sub-agent runs with the requested APIs pre-approved.
  * - `denied`: the user refused, and the sub-agent runs without them.
  * - `unavailable`: nobody could be asked, so the sub-agent runs without them.
  * - `not_required`: nothing requested could change state, so there was nothing to approve.
  */
-type SubagentDestructiveAccess = 'granted' | 'denied' | 'unavailable' | 'not_required';
+type SubagentApiAccess = 'granted' | 'denied' | 'unavailable' | 'not_required';
 
 interface SubagentGrantReport {
-  destructive_access?: SubagentDestructiveAccess;
-  non_destructive_apis?: AutoApprovedApi[];
+  api_access?: SubagentApiAccess;
+  read_only_apis?: AutoApprovedApi[];
 }
 
 type SubagentApiGrant =
   | {
-      status: SubagentDestructiveAccess;
+      status: SubagentApiAccess;
       autoApprovedApis?: AutoApprovedApi[];
-      nonDestructiveApis?: AutoApprovedApi[];
+      readOnlyApis?: AutoApprovedApi[];
     }
   | { status: 'unknown_apis'; message: string }
   | { status: 'prompted'; promptReturn: ToolHandlerPromptReturn };
@@ -231,22 +231,22 @@ const resolveSubagentApiGrant = async ({
     };
   }
 
-  const { destructive, nonDestructive } = await partitionDestructiveApis(requested);
+  const { requiresApproval, notRequired, destructive } = await partitionAutoApprovedApis(requested);
   const settled = (
-    grantStatus: SubagentDestructiveAccess,
+    grantStatus: SubagentApiAccess,
     autoApprovedApis?: AutoApprovedApi[]
   ): SubagentApiGrant => ({
     status: grantStatus,
     ...(autoApprovedApis ? { autoApprovedApis } : {}),
-    ...(nonDestructive.length > 0 ? { nonDestructiveApis: nonDestructive } : {}),
+    ...(notRequired.length > 0 ? { readOnlyApis: notRequired } : {}),
   });
 
-  if (destructive.length === 0) {
+  if (requiresApproval.length === 0) {
     return settled('not_required');
   }
 
   const coveredGrant = applyAgentApprovals({ interactivity, approvals: subagentApprovals });
-  const pending = destructive.filter(
+  const pending = requiresApproval.filter(
     ({ target, api }) => !isApiAutoApproved({ interactivity: coveredGrant, target, api })
   );
   if (pending.length === 0) {
@@ -264,14 +264,25 @@ const resolveSubagentApiGrant = async ({
   }
 
   if (status === ConfirmationStatus.unprompted) {
-    const intro = i18n.translate(
-      'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.message',
-      {
-        defaultMessage:
-          'The agent is attempting to delegate a task that can modify or delete existing data to `{agentId}`. Approving allows the sub-agent to call these APIs.',
-        values: { agentId },
-      }
-    );
+    const destructiveSet = new Set(destructive);
+    const hasDestructivePending = pending.some((entry) => destructiveSet.has(entry));
+    const intro = hasDestructivePending
+      ? i18n.translate(
+          'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.message',
+          {
+            defaultMessage:
+              'The agent is attempting to delegate a task that can create, modify, or delete data to `{agentId}`. Approving allows the sub-agent to call these APIs.',
+            values: { agentId },
+          }
+        )
+      : i18n.translate(
+          'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.writeMessage',
+          {
+            defaultMessage:
+              'The agent is attempting to delegate a task that can create or modify data to `{agentId}`. Approving allows the sub-agent to call these APIs.',
+            values: { agentId },
+          }
+        );
     const denyExplanation = i18n.translate(
       'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.denyExplanation',
       {
@@ -292,6 +303,7 @@ const resolveSubagentApiGrant = async ({
           }
         ),
         message: `${intro}\n\n${formatGrantedApis(pending)}\n\n${denyExplanation}`,
+        color: hasDestructivePending ? 'danger' : 'warning',
         confirm_text: i18n.translate(
           'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.confirmText',
           { defaultMessage: 'Approve' }
@@ -403,8 +415,8 @@ export const createSubagentTool = ({
       })
       .optional()
       .describe(
-        'Destructive APIs to request for the sub-agent, keyed by backend. Only pass this when the ' +
-          'delegated task has to mutate state. The user is asked once to approve the whole grant.'
+        'Write APIs to request for the sub-agent, keyed by backend. Only pass this when the ' +
+          'delegated task has to change state. The user is asked once to approve the whole grant.'
       ),
   });
 
@@ -490,8 +502,8 @@ export const createSubagentTool = ({
             ? { autoApprovedApis: grant.autoApprovedApis }
             : {}),
           grantReport: {
-            destructive_access: grant.status,
-            ...(grant.nonDestructiveApis ? { non_destructive_apis: grant.nonDestructiveApis } : {}),
+            api_access: grant.status,
+            ...(grant.readOnlyApis ? { read_only_apis: grant.readOnlyApis } : {}),
           },
         };
       };

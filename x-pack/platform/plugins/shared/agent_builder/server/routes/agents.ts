@@ -120,7 +120,7 @@ const APPROVALS_SCHEMA = schema.object(
       autoApprovedApisSchema({
         scope: 'every run of this agent',
         description:
-          'Destructive Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.',
+          'Write Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.',
         knownApisOnly: false,
       })
     ),

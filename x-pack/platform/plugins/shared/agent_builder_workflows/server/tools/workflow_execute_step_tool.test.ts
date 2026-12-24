@@ -872,19 +872,12 @@ steps:
       expect(mockApi.testStep).toHaveBeenCalled();
     });
 
-    it('runs index creation without prompting, as execute_api does', async () => {
-      jest.useRealTimers();
-      mockApi.testStep.mockResolvedValue('exec-run');
-      mockApi.getWorkflowExecution.mockResolvedValue({
-        status: ExecutionStatus.COMPLETED,
-        stepExecutions: [],
-        error: null,
-        duration: 1,
-      });
+    it('prompts with warning color for index creation, as execute_api does', async () => {
       const context = createMockContext(undefined, {
         executionMode: AgentExecutionMode.conversation,
       });
-      await registeredTool.handler(
+      const result = await invokePromptHandler(
+        registeredTool,
         {
           stepName: 'create_index',
           yaml: `steps:
@@ -893,12 +886,12 @@ steps:
     with:
       index: test-kir-100
 `,
-        } as never,
-        context as never
+        },
+        context
       );
 
-      expect(context.prompts.askForConfirmation).not.toHaveBeenCalled();
-      expect(mockApi.testStep).toHaveBeenCalled();
+      expect(result.prompt.color).toBe('warning');
+      expect(mockApi.testStep).not.toHaveBeenCalled();
     });
 
     it('falls back to a generated preview when confirmation_body is omitted', async () => {
