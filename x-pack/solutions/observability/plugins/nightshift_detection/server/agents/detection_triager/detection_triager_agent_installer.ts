@@ -20,7 +20,8 @@ interface InstallerStart {
 }
 
 /**
- * Installs the triager agent in a space just before it runs there, once per space and process.
+ * Installs the triager agent in a space just before it runs there. Runs that ask at the same time
+ * share one install; a later run checks again, so a deleted agent comes back.
  * The plugin sets the Agent Builder start contract here at start; without Agent Builder it stays
  * unset and `ensure` is refused (503).
  */
@@ -54,10 +55,8 @@ export class DetectionTriagerAgentInstaller {
       spaceId,
       spaceGate: this.spaceGate,
       availability,
-    }).catch((error: unknown) => {
-      // A failed install is forgotten, so the next run in the space tries again.
+    }).finally(() => {
       this.installs.delete(spaceId);
-      throw error;
     });
     this.installs.set(spaceId, pending);
     return pending;

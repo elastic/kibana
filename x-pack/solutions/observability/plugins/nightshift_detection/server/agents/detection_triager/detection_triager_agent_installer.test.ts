@@ -19,15 +19,24 @@ const createInstaller = (ensure: jest.Mock) => {
 };
 
 describe('DetectionTriagerAgentInstaller', () => {
-  it('installs once per space however many runs ask for it', async () => {
+  it('shares one install among the runs that ask at the same time', async () => {
     const ensure = jest.fn().mockResolvedValue(undefined);
     const installer = createInstaller(ensure);
 
     await Promise.all([installer.ensure('default'), installer.ensure('default')]);
-    await installer.ensure('default');
 
     expect(ensure).toHaveBeenCalledTimes(1);
     expect(ensure).toHaveBeenCalledWith(expect.objectContaining({ spaceId: 'default' }));
+  });
+
+  it('checks again once an install has finished, so a deleted agent comes back', async () => {
+    const ensure = jest.fn().mockResolvedValue(undefined);
+    const installer = createInstaller(ensure);
+
+    await installer.ensure('default');
+    await installer.ensure('default');
+
+    expect(ensure).toHaveBeenCalledTimes(2);
   });
 
   it('tries again after a failed install', async () => {

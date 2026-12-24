@@ -110,9 +110,10 @@ the root cause. A failure can appear as an exception at one hop and a timeout at
 Test each candidate against three checks. Test an earlier case that is not a candidate the same
 way, even when a candidate fits, when a row you read points to it: the row names that case's
 service or target, or carries an identifier of the same unit of work that its source may hold.
-A missing candidate is not evidence of no relation: the map relates only nearby services, so a
-failure can reach another through services with no signal. Without such a pointer, leave the
-case untested.
+A missing candidate is not evidence of no relation: scoring offers only cases from the same
+source, with a known relation inside its time window. A failure can reach another through
+services with no signal, from another source or later. Without such a pointer, leave the case
+untested.
 
 1. Rows read for this case show failures on both sides. Stored narratives and unread members
    provide context only.
