@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
+import { isEqual, noop } from 'lodash';
 import React, {
   createContext,
   useCallback,
@@ -36,6 +36,10 @@ import type {
 } from '../../../../rule_management/logic/types';
 import type { WarningSchema } from '../../../../../../common/api/detection_engine';
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
+import type { RulesQueryResponse } from '../../../../rule_management/api/hooks/use_find_rules_query';
+import type { RuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
+import { getRuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
+import { useIsRuleAiSearchAvailable } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
 import { RULES_TABLE_STATE_STORAGE_KEY } from '../constants';
 import {
   DEFAULT_FILTER_OPTIONS,
@@ -141,6 +145,9 @@ export interface RulesTableState {
    * Warning, such as when the number of rules with gaps is greater than the limit.
    */
   warnings?: WarningSchema[];
+  isAiSearchAvailable: boolean;
+  isAiSearch: boolean;
+  aiSearchError?: RuleAiSearchErrorInfo;
 }
 
 export type LoadingRuleAction =
@@ -196,6 +203,8 @@ export interface RulesTableContextType {
 
 const RulesTableContext = createContext<RulesTableContextType | null>(null);
 
+const EMPTY_RESULT: RulesQueryResponse = { rules: [], total: 0, warnings: [] };
+
 interface RulesTableContextProviderProps {
   children: React.ReactNode;
 }
@@ -217,6 +226,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   } = useRulesTableSavedState();
 
   const [filterOptions, setFilterOptions] = useState<FilterOptions>({
+    aiSearch: DEFAULT_FILTER_OPTIONS.aiSearch,
     filter: savedFilter?.searchTerm ?? DEFAULT_FILTER_OPTIONS.filter,
     tags: savedFilter?.tags ?? DEFAULT_FILTER_OPTIONS.tags,
     showCustomRules: savedFilter?.source
@@ -251,9 +261,12 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   const isActionInProgress = loadingRules.ids.length > 0;
 
   const pagination = useMemo(() => ({ page, perPage }), [page, perPage]);
+  const isAiSearchAvailable = useIsRuleAiSearchAvailable();
 
   const findRulesQueryArgs = useMemo(() => {
     const searchTerm = filterOptions.filter?.trim();
+    const searchMode =
+      filterOptions.aiSearch && isAiSearchAvailable ? ('ai' as const) : ('legacy' as const);
     const structuredKql = convertRulesFilterToKQL({ ...filterOptions, filter: '' });
 
     const shouldApplyGaps = Boolean(filterOptions.gapFillStatuses?.length);
@@ -264,12 +277,12 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
       sort_field: sortingOptions.field,
       sort_order: sortingOptions.order,
       pagination,
-      ...(searchTerm !== '' ? { search: { term: searchTerm, mode: 'legacy' as const } } : {}),
+      ...(searchTerm !== '' ? { search: { term: searchTerm, mode: searchMode } } : {}),
       ...(shouldApplyGaps ? { gap_fill_statuses: filterOptions.gapFillStatuses } : {}),
       ...(gapRange ? { gaps_range_start: gapRange.start, gaps_range_end: gapRange.end } : {}),
       ...(activeSchedulerId ? { gap_auto_fill_scheduler_id: activeSchedulerId } : {}),
     };
-  }, [filterOptions, sortingOptions, pagination, activeSchedulerId]);
+  }, [filterOptions, isAiSearchAvailable, sortingOptions, pagination, activeSchedulerId]);
 
   const handleFilterOptionsChange = useCallback((newFilter: Partial<FilterOptions>) => {
     setFilterOptions((currentFilter) => ({ ...currentFilter, ...newFilter }));
@@ -286,6 +299,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   const replaceUrlParams = useReplaceUrlParams();
   const clearFilters = useCallback(() => {
     setFilterOptions({
+      aiSearch: DEFAULT_FILTER_OPTIONS.aiSearch,
       filter: DEFAULT_FILTER_OPTIONS.filter,
       showElasticRules: DEFAULT_FILTER_OPTIONS.showElasticRules,
       showCustomRules: DEFAULT_FILTER_OPTIONS.showCustomRules,
@@ -320,22 +334,34 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     }
   }, [selectedRuleIds, isRefreshOn]);
 
+  const isAiSearch = findRulesQueryArgs.search?.mode === 'ai';
+  const canAutoRefetch = isRefreshOn && !isActionInProgress && !isAiSearch;
+
   // Fetch rules
   const {
-    data: { rules, total, warnings } = { rules: [], total: 0, warnings: [] },
+    data = EMPTY_RESULT,
+    error: findRulesError,
     refetch,
     dataUpdatedAt,
+    errorUpdatedAt,
     isFetched,
     isFetching,
     isLoading,
     isRefetching,
   } = useFindRules(findRulesQueryArgs, {
     // We don't need refreshes on windows focus and reconnects if auto-refresh if off
-    refetchOnWindowFocus: isRefreshOn && !isActionInProgress,
-    refetchOnReconnect: isRefreshOn && !isActionInProgress,
-    refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
+    refetchOnWindowFocus: canAutoRefetch,
+    refetchOnReconnect: canAutoRefetch,
+    refetchInterval: canAutoRefetch && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
+    ...(isAiSearch ? { onError: noop, retry: false } : {}),
   });
+
+  const aiSearchError =
+    isAiSearch && findRulesError ? getRuleAiSearchErrorInfo(findRulesError) : undefined;
+  // `keepPreviousData` keeps the rows of the previous search after a failed AI search.
+  const { rules, total } = aiSearchError ? EMPTY_RESULT : data;
+  const { warnings } = data;
 
   // Fetch rules snooze settings
   const {
@@ -432,7 +458,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
         isLoading,
         isRefetching,
         isRefreshOn,
-        lastUpdated: dataUpdatedAt,
+        lastUpdated: aiSearchError ? errorUpdatedAt : dataUpdatedAt,
         loadingRuleIds: loadingRules.ids,
         loadingRulesAction: loadingRules.action,
         selectedRuleIds,
@@ -443,6 +469,9 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
           total,
         }),
         warnings,
+        isAiSearchAvailable,
+        isAiSearch,
+        aiSearchError,
       },
       actions,
     };
@@ -465,12 +494,16 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     isRefetching,
     isRefreshOn,
     dataUpdatedAt,
+    errorUpdatedAt,
     loadingRules.ids,
     loadingRules.action,
     selectedRuleIds,
     sortingOptions,
     actions,
     warnings,
+    isAiSearchAvailable,
+    isAiSearch,
+    aiSearchError,
   ]);
 
   return <RulesTableContext.Provider value={providerValue}>{children}</RulesTableContext.Provider>;

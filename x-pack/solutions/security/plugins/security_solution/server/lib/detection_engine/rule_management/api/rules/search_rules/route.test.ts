@@ -27,6 +27,7 @@ import type {
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
 import { getGapFilteredRuleIds } from '../../../logic/search/get_gap_filtered_rule_ids';
+import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 
 const mockGetGapFilteredRuleIds = getGapFilteredRuleIds as jest.MockedFunction<
   typeof getGapFilteredRuleIds
@@ -44,6 +45,13 @@ describe('search rules route', () => {
   let clients: MockClients;
   let context: SecuritySolutionRequestHandlerContextMock;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
+  const search: jest.MockedFunction<RuleAiSearchService['search']> = jest.fn();
+
+  const injectSearch = (body: object, target = server) =>
+    target.inject(
+      requestMock.create({ method: 'post', path: RULE_MANAGEMENT_RULES_URL_SEARCH, body }),
+      requestContextMock.convertContext(context)
+    );
 
   beforeEach(async () => {
     server = serverMock.create();
@@ -55,12 +63,83 @@ describe('search rules route', () => {
       searchAfter: [1234567890, 'abc'],
     });
 
-    searchRulesRoute(server.router, logger);
+    searchRulesRoute(server.router, logger, { search });
   });
 
   afterEach(() => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
+  });
+
+  describe('AI search mode', () => {
+    it('returns one page in rank order and applies only the structured filter', async () => {
+      const [rule] = getFindResultWithSingleHit().data;
+      search.mockResolvedValueOnce([
+        { ...rule, name: 'Zulu' },
+        { ...rule, id: 'second', name: 'Alpha' },
+      ]);
+      context.securitySolution.getSpaceId.mockReturnValue('space-a');
+      const response = await injectSearch({
+        ...defaultInput,
+        page: 5,
+        per_page: 1,
+        search_after: ['x'],
+        filter: { term: 'alert.attributes.enabled: true' },
+        search: { mode: 'ai', term: '  credential access  ' },
+      });
+
+      expect(response.status).toEqual(200);
+      expect(search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rulesClient: clients.rulesClient,
+          spaceId: 'space-a',
+          term: 'credential access',
+          filter: '(alert.attributes.enabled: true)',
+        })
+      );
+      expect(response.body).toMatchObject({
+        page: 1,
+        perPage: 2,
+        total: 2,
+        data: [{ name: 'Zulu' }, { name: 'Alpha' }],
+      });
+      expect(response.body.search_after).toBeUndefined();
+    });
+
+    it('uses the normal paged search for a blank AI term', async () => {
+      const response = await injectSearch({
+        page: 2,
+        per_page: 10,
+        search: { mode: 'ai', term: '  ' },
+      });
+
+      expect(response.status).toBe(200);
+      expect(search).not.toHaveBeenCalled();
+      expect(clients.rulesClient.find).toHaveBeenCalledWith({
+        options: expect.objectContaining({ page: 2, perPage: 10 }),
+      });
+    });
+
+    it('rejects unknown search modes before querying rules', async () => {
+      await expect(
+        injectSearch({ ...defaultInput, search: { mode: 'vector', term: 'test' } })
+      ).rejects.toThrow('search.mode');
+      expect(search).not.toHaveBeenCalled();
+      expect(clients.rulesClient.find).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for search.mode "ai" when the rulesAiSearchEnabled flag is off', async () => {
+      const flagOffServer = serverMock.create();
+      searchRulesRoute(flagOffServer.router, logger);
+      const response = await injectSearch(
+        { per_page: 20, page: 1, search: { term: 'credential access', mode: 'ai' } },
+        flagOffServer
+      );
+
+      expect(response.status).toEqual(400);
+      expect(response.body.message).toEqual(['unsupported search.mode "ai"']);
+      expect(clients.rulesClient.find).not.toHaveBeenCalled();
+    });
   });
 
   describe('search_after pagination', () => {
@@ -288,6 +367,30 @@ describe('search rules route', () => {
       gaps_range_start: '2024-01-01T00:00:00.000Z',
       gaps_range_end: '2024-01-08T00:00:00.000Z',
     };
+
+    it('ignores sorting for AI gap filters and keeps the warning and empty counts', async () => {
+      mockGetGapFilteredRuleIds.mockResolvedValue({ ruleIds: ['id-1'], truncated: true });
+      search.mockResolvedValueOnce([]);
+      const response = await injectSearch({
+        ...gapBody,
+        filter: { term: 'alert.attributes.enabled: true' },
+        search: { mode: 'ai', term: 'credential access' },
+        search_after: ['x'],
+        aggregations: { counts: ['tags'] },
+      });
+
+      expect(response.status).toBe(200);
+      expect(mockGetGapFilteredRuleIds.mock.calls[0][0]).toMatchObject({
+        sortField: undefined,
+        sortOrder: undefined,
+      });
+      expect(search).toHaveBeenCalledWith(expect.objectContaining({ filterRuleIds: ['id-1'] }));
+      expect(response.body).toMatchObject({
+        data: [],
+        counts: { tags: {} },
+        warnings: [{ type: MAX_RULES_WITH_GAPS_LIMIT_REACHED_WARNING_TYPE }],
+      });
+    });
 
     it('calls getGapFilteredRuleIds and passes ruleIds to rulesClient.find when gap params are set', async () => {
       mockGetGapFilteredRuleIds.mockResolvedValue({ ruleIds: ['id-1', 'id-2'], truncated: false });

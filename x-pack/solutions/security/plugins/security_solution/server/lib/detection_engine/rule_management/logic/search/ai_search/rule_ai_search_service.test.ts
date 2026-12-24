@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { coreMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
@@ -14,6 +15,13 @@ import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskAlreadyRunningError, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { createProductFeaturesServiceMock } from '../../../../../product_features_service/mocks';
+import {
+  getEmptyFindResult,
+  getFindResultWithMultiHits,
+  getRuleMock,
+} from '../../../../routes/__mocks__/request_responses';
+import { getQueryRuleParams } from '../../../../rule_schema/mocks';
+import { RULE_SEARCH_INDEX, RULE_SEARCH_RERANK_MODEL } from './rule_search_index';
 import { RuleAiSearchError } from './errors';
 import { RuleAiSearchService } from './rule_ai_search_service';
 import { emptySyncCounts } from './rule_search_sync';
@@ -279,6 +287,100 @@ describe('RuleAiSearchService', () => {
         message: 'AI search is not available: models_missing',
       });
       expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('search', () => {
+    const term = 'credential access';
+    const rulesClient = rulesClientMock.create();
+    const params = { request, spaceId: SPACE_ID, term, rulesClient };
+    const rules = ['first', 'second'].map((id) => getRuleMock(getQueryRuleParams(), { id }));
+
+    beforeEach(() => {
+      taskManager.get.mockResolvedValue(buildTask({ firstSyncComplete: true }));
+      rulesClient.find.mockReset().mockResolvedValue(getFindResultWithMultiHits({ data: rules }));
+      esClient.search.mockResolvedValue({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        hits: {
+          hits: ['first', 'missing', 'second'].map((id) => ({
+            _index: RULE_SEARCH_INDEX,
+            _source: { rule_uuid: id, text: id },
+          })),
+        },
+      });
+    });
+
+    it('requires a completed first sync in the request space', async () => {
+      taskManager.get.mockResolvedValue(buildTask({ firstSyncComplete: false }));
+
+      await expect(service.search(params)).rejects.toMatchObject({
+        statusCode: 503,
+        reason: 'unavailable',
+      });
+      expect(taskManager.get).toHaveBeenCalledWith(TASK_ID);
+      expect(esClient.search).not.toHaveBeenCalled();
+    });
+
+    it('scopes both retrievers to the space and reranks only rules the user can read', async () => {
+      esClient.inference.rerank.mockResolvedValue({
+        rerank: [
+          { index: 0, relevance_score: 0.3 },
+          { index: 1, relevance_score: 0.9 },
+        ],
+      });
+
+      const result = await service.search(params);
+
+      const filter = [{ term: { type: 'rule' } }, { term: { space_id: SPACE_ID } }];
+      const scoped = { standard: { query: { bool: { filter } } } };
+      expect(esClient.search.mock.calls[0][0]).toMatchObject({
+        index: RULE_SEARCH_INDEX,
+        retriever: { rrf: { retrievers: [scoped, scoped] } },
+      });
+      expect(rulesClient.find).toHaveBeenCalledWith({
+        options: expect.objectContaining({ filter: expect.stringContaining('alert:missing') }),
+      });
+      expect(esClient.inference.rerank.mock.calls[0][0]).toMatchObject({
+        inference_id: RULE_SEARCH_RERANK_MODEL,
+        query: term,
+        input: ['first', 'second'],
+      });
+      expect(result).toEqual([rules[1], rules[0]]);
+    });
+
+    it('restricts candidates to the filtered IDs and rejects a weak best score', async () => {
+      esClient.inference.rerank.mockResolvedValue({
+        rerank: [{ index: 0, relevance_score: 0.09 }],
+      });
+
+      await expect(
+        service.search({ ...params, filter: 'alert.attributes.enabled: true' })
+      ).resolves.toEqual([]);
+
+      expect(esClient.search.mock.calls[0][0]).toHaveProperty(
+        'retriever.rrf.retrievers.1.standard.query.bool.filter.2',
+        { terms: { rule_uuid: ['first', 'second'] } }
+      );
+    });
+
+    it('rejects a filter with more than 10,000 rules before calling the models', async () => {
+      rulesClient.find.mockResolvedValue({ ...getEmptyFindResult(), total: 10_001 });
+
+      await expect(
+        service.search({ ...params, filter: 'alert.attributes.enabled: true' })
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        reason: 'too_many_filtered_rules',
+      });
+      expect(esClient.search).not.toHaveBeenCalled();
+    });
+
+    it('does not turn an empty list of rules with gaps into an unfiltered search', async () => {
+      await expect(service.search({ ...params, filterRuleIds: [] })).resolves.toEqual([]);
+      expect(rulesClient.find).not.toHaveBeenCalled();
+      expect(esClient.search).not.toHaveBeenCalled();
     });
   });
 

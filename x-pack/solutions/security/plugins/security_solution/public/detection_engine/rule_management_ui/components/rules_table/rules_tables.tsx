@@ -50,6 +50,7 @@ import { BulkFillRuleGapsRuleLimitErrorModal } from './bulk_actions/bulk_schedul
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { RulesWithGapsOverviewPanel } from '../../../rule_gaps/components/rules_with_gaps_overview_panel';
 import { RulesTableWarnings } from './rules_table_warnings';
+import { AiSearchErrorCallout } from './ai_search/ai_search_error_callout';
 
 const INITIAL_SORT_FIELD = 'enabled';
 
@@ -96,6 +97,8 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
       selectedRuleIds,
       sortingOptions,
       warnings,
+      isAiSearch,
+      aiSearchError,
     },
     actions: {
       setFilterOptions,
@@ -184,13 +187,21 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   });
 
   const paginationMemo = useMemo(() => {
+    if (isAiSearch) {
+      return {
+        pageIndex: 0,
+        pageSize: Math.max(rules.length, 1),
+        totalItemCount: rules.length,
+        showPerPageOptions: false,
+      };
+    }
     return {
       pageIndex: pagination.page - 1,
       pageSize: pagination.perPage,
       totalItemCount: pagination.total,
       pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
     };
-  }, [pagination.page, pagination.perPage, pagination.total]);
+  }, [isAiSearch, rules.length, pagination.page, pagination.perPage, pagination.total]);
 
   const tableOnChangeCallback = useCallback(
     ({ page, sort }: EuiBasicTableOnChange) => {
@@ -257,6 +268,12 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
       setFilterOptions({ gapFillStatuses: undefined });
     }
   }, [filterOptions.gapFillStatuses, selectedTab, setFilterOptions]);
+
+  useEffect(() => {
+    if (selectedTab !== AllRulesTabs.management && filterOptions.aiSearch) {
+      setFilterOptions({ aiSearch: false });
+    }
+  }, [filterOptions.aiSearch, selectedTab, setFilterOptions]);
 
   let tableProps;
   switch (selectedTab) {
@@ -384,6 +401,12 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
           )}
           <RulesTableFilters selectedTab={selectedTab} />
           <RulesTableWarnings warnings={warnings} />
+          {aiSearchError && (
+            <AiSearchErrorCallout
+              error={aiSearchError}
+              onSearchWithoutAi={() => setFilterOptions({ aiSearch: false })}
+            />
+          )}
           <RulesTableUtilityBar
             canBulkEdit={canReadRules}
             onGetBulkItemsPopoverContent={getBulkItemsPopoverContent}
@@ -398,13 +421,17 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
             onChange={tableOnChangeCallback}
             pagination={paginationMemo}
             selection={isTableSelectable ? euiBasicTableSelectionProps : undefined}
-            sorting={{
-              sort: {
-                // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
-                field: sortingOptions.field as keyof Rule,
-                direction: sortingOptions.order,
-              },
-            }}
+            sorting={
+              isAiSearch
+                ? undefined
+                : {
+                    sort: {
+                      // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
+                      field: sortingOptions.field as keyof Rule,
+                      direction: sortingOptions.order,
+                    },
+                  }
+            }
             {...tableProps}
             tableLayout="auto"
             scrollableInline

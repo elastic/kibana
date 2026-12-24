@@ -7,10 +7,11 @@
 
 import React from 'react';
 import type { PropsWithChildren } from 'react';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useUiSetting$ } from '../../../../../common/lib/kibana';
 import type { Rule, RulesSnoozeSettingsMap } from '../../../../rule_management/logic';
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
+import { useIsRuleAiSearchAvailable } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
 import { useFetchRulesSnoozeSettingsQuery } from '../../../../rule_management/api/hooks/use_fetch_rules_snooze_settings_query';
 import { useGetGapsSummaryByRuleIds } from '../../../../rule_gaps/api/hooks/use_get_gaps_summary_by_rule_id';
 import type { RulesTableState } from './rules_table_context';
@@ -28,6 +29,7 @@ jest.mock('../../../../../common/lib/kibana');
 jest.mock('../../../../rule_management/logic/use_find_rules');
 jest.mock('../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_install_review');
 jest.mock('../../../../rule_management/api/hooks/use_fetch_rules_snooze_settings_query');
+jest.mock('../../../../rule_management/api/hooks/use_rule_ai_search_status_query');
 jest.mock('../../../../rule_gaps/api/hooks/use_get_gaps_summary_by_rule_id');
 jest.mock('../../../../rule_gaps/context/gap_auto_fill_scheduler_context', () => ({
   useGapAutoFillSchedulerContext: jest.fn().mockReturnValue({
@@ -44,15 +46,18 @@ jest.mock('../../../../rule_gaps/context/gap_auto_fill_scheduler_context', () =>
 }));
 jest.mock('./use_rules_table_saved_state');
 
-function renderUseRulesTableContext({
+function renderRulesTable({
+  aiSearchAvailable = false,
   rules,
   rulesSnoozeSettings,
   savedState,
 }: {
+  aiSearchAvailable?: boolean;
   rules?: Rule[] | Error;
   rulesSnoozeSettings?: RulesSnoozeSettingsMap | Error;
   savedState?: ReturnType<typeof useRulesTableSavedState>;
-}): RulesTableState {
+}) {
+  jest.mocked(useIsRuleAiSearchAvailable).mockReturnValue(aiSearchAvailable);
   (useFindRules as jest.Mock).mockReturnValue({
     data: rules instanceof Error || !rules ? undefined : { rules, total: rules?.length },
     refetch: jest.fn(),
@@ -94,16 +99,68 @@ function renderUseRulesTableContext({
   const wrapper = ({ children }: PropsWithChildren<{}>) => (
     <RulesTableContextProvider>{children}</RulesTableContextProvider>
   );
-  const {
-    result: {
-      current: { state },
-    },
-  } = renderHook(() => useRulesTableContext(), { wrapper });
+  return renderHook(() => useRulesTableContext(), { wrapper }).result;
+}
 
-  return state;
+function renderUseRulesTableContext(
+  options: Parameters<typeof renderRulesTable>[0]
+): RulesTableState {
+  return renderRulesTable(options).current.state;
 }
 
 describe('RulesTableContextProvider', () => {
+  describe('AI search', () => {
+    it('sends a trimmed AI term, clears the selection and pauses automatic requests', () => {
+      const result = renderRulesTable({ aiSearchAvailable: true });
+      act(() => {
+        result.current.actions.setIsRefreshOn(true);
+        result.current.actions.setIsAllSelected(true);
+        result.current.actions.setSelectedRuleIds(['one']);
+      });
+      act(() =>
+        result.current.actions.setFilterOptions({ aiSearch: true, filter: '  credential access ' })
+      );
+
+      expect(result.current.state).toMatchObject({
+        isAiSearch: true,
+        isAllSelected: false,
+        selectedRuleIds: [],
+      });
+      expect(useFindRules).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: { mode: 'ai', term: 'credential access' } }),
+        expect.objectContaining({
+          refetchInterval: false,
+          refetchOnWindowFocus: false,
+          refetchOnReconnect: false,
+          retry: false,
+        })
+      );
+
+      act(() => result.current.actions.setFilterOptions({ aiSearch: false }));
+      expect(useFindRules).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: { mode: 'legacy', term: 'credential access' } }),
+        expect.objectContaining({ refetchOnWindowFocus: true })
+      );
+    });
+
+    it('hides previous results after a failed AI search', () => {
+      const result = renderRulesTable({ aiSearchAvailable: true });
+      const body = { reason: 'unavailable', message: 'No model', status_code: 503 };
+      (useFindRules as jest.Mock).mockReturnValue({
+        data: { rules: [{ id: 'old' }], total: 1 },
+        error: Object.assign(new Error('failed'), { body }),
+      });
+
+      act(() => result.current.actions.setFilterOptions({ aiSearch: true, filter: 'new' }));
+      expect(result.current.state.rules).toEqual([]);
+      expect(result.current.state.pagination.total).toBe(0);
+      expect(result.current.state.aiSearchError).toMatchObject({
+        reason: 'unavailable',
+        message: 'No model',
+      });
+    });
+  });
+
   describe('persisted state', () => {
     it('restores persisted rules table state', () => {
       const state = renderUseRulesTableContext({
@@ -127,6 +184,7 @@ describe('RulesTableContextProvider', () => {
       });
 
       expect(state.filterOptions).toEqual({
+        aiSearch: false,
         filter: 'test',
         tags: ['test'],
         showCustomRules: true,
@@ -149,6 +207,7 @@ describe('RulesTableContextProvider', () => {
       const state = renderUseRulesTableContext({});
 
       expect(state.filterOptions).toEqual({
+        aiSearch: DEFAULT_FILTER_OPTIONS.aiSearch,
         filter: DEFAULT_FILTER_OPTIONS.filter,
         tags: DEFAULT_FILTER_OPTIONS.tags,
         showCustomRules: DEFAULT_FILTER_OPTIONS.showCustomRules,

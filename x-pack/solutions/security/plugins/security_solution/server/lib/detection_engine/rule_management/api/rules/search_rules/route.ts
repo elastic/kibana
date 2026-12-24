@@ -6,7 +6,6 @@
  */
 
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
-import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
 import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
@@ -18,11 +17,16 @@ import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/ap
 import { SearchRulesRequestBody } from '../../../../../../../common/api/detection_engine/rule_management';
 import { validateSearchRulesRequestBody } from './request_schema_validation';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import {
+  buildRuleAiSearchErrorResponse,
+  type RuleAiSearchService,
+} from '../../../logic/search/ai_search';
 import { findRules } from '../../../logic/search/find_rules';
 import { buildGranularRulesKql } from '../../../logic/search/build_granular_rules_kql';
 import {
   buildAggregations,
   expandRawAggregationResult,
+  fetchGranularFacetCountsChunked,
 } from '../../../logic/search/granular_facet_aggregations';
 import { buildSiemResponse } from '../../../../routes/utils';
 import { resolveGapPreFilter, transformFindAlerts } from '../../../utils/utils';
@@ -31,7 +35,11 @@ import { translateSearchFieldsToSoFields } from '../../../logic/search/search_ru
 /**
  * Internal route for listing rules with facets and deep pagination. To be made public in a future release.
  */
-export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: Logger) => {
+export const searchRulesRoute = (
+  router: SecuritySolutionPluginRouter,
+  _logger: Logger,
+  ruleAiSearch?: Pick<RuleAiSearchService, 'search'>
+) => {
   router.versioned
     .post({
       access: 'internal',
@@ -55,7 +63,22 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
       async (context, request, response): Promise<IKibanaResponse<SearchRulesResponse>> => {
         const siemResponse = buildSiemResponse(response);
 
-        const validationErrors = validateSearchRulesRequestBody(request.body);
+        const { search } = request.body;
+        const isAiSearch = search?.mode === 'ai';
+        const aiSearchTerm = isAiSearch ? search.term.trim() : '';
+        // Sorting must not affect which rules survive the gap filter's result limit.
+        const requestBody = aiSearchTerm
+          ? {
+              ...request.body,
+              sort_field: undefined,
+              sort_order: undefined,
+              search_after: undefined,
+            }
+          : request.body;
+        const validationErrors = validateSearchRulesRequestBody(requestBody);
+        if (isAiSearch && !ruleAiSearch) {
+          validationErrors.push('unsupported search.mode "ai"');
+        }
         if (validationErrors.length) {
           return siemResponse.error({ statusCode: 400, body: validationErrors });
         }
@@ -63,7 +86,6 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
         try {
           const {
             filter,
-            search,
             sort_field: sortField,
             sort_order: sortOrder,
             search_after: searchAfterParam,
@@ -75,7 +97,7 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
             gaps_range_start: gapsRangeStart,
             gaps_range_end: gapsRangeEnd,
             gap_auto_fill_scheduler_id: schedulerId,
-          } = request.body;
+          } = requestBody;
 
           const ctx = await context.resolve(['core', 'securitySolution', 'alerting']);
           const rulesClient = await ctx.alerting.getRulesClient();
@@ -114,7 +136,8 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
               schedulerId,
             });
 
-            if (gapPreFilter.ruleIds.length === 0) {
+            // AI search must still report when it cannot run, so it handles no rules itself.
+            if (gapPreFilter.ruleIds.length === 0 && !aiSearchTerm) {
               return response.ok({
                 body: {
                   page,
@@ -131,13 +154,39 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
           }
 
           const categoryCounts = aggregations?.counts ?? [];
+          const effectiveFields = translateSearchFieldsToSoFields(fields);
+
+          if (ruleAiSearch && aiSearchTerm) {
+            const data = await ruleAiSearch.search({
+              request,
+              rulesClient,
+              spaceId: ctx.securitySolution.getSpaceId(),
+              term: aiSearchTerm,
+              filter: combinedKql,
+              filterRuleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
+              fields: effectiveFields,
+            });
+            const body: SearchRulesResponse = transformFindAlerts(
+              { page: 1, perPage: data.length, total: data.length, data },
+              warnings
+            );
+            if (categoryCounts.length > 0) {
+              body.counts =
+                data.length > 0
+                  ? await fetchGranularFacetCountsChunked({
+                      rulesClient,
+                      ruleIds: data.map(({ id }) => id),
+                      categories: categoryCounts,
+                    })
+                  : Object.fromEntries(categoryCounts.map((category) => [category, {}]));
+            }
+            return response.ok({ body });
+          }
 
           const aggs =
             categoryCounts.length > 0
               ? buildAggregations({ categories: categoryCounts })
               : undefined;
-
-          const effectiveFields = translateSearchFieldsToSoFields(fields);
 
           const rules = await findRules({
             rulesClient,
@@ -169,11 +218,7 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
 
           return response.ok({ body: responseBody });
         } catch (err) {
-          const error = transformError(err);
-          return siemResponse.error({
-            body: error.message,
-            statusCode: error.statusCode,
-          });
+          return buildRuleAiSearchErrorResponse(response, err);
         }
       }
     );

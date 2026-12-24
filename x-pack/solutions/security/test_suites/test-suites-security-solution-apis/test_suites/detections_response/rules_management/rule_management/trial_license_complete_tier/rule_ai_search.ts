@@ -54,6 +54,16 @@ export default ({ getService }: FtrProviderContext): void => {
       expect({ status, body }).toEqual({ status: 200, body: {} });
     });
 
+    it('gives the unavailable error for a rules search with mode ai', async () => {
+      const { body } = await detectionsApi
+        .searchRules({
+          body: { page: 1, per_page: 20, search: { term: 'credential access', mode: 'ai' } },
+        })
+        .expect(503);
+
+      expect(body).toMatchObject({ status_code: 503, reason: 'unavailable' });
+    });
+
     describe('for a user with read-only rule privileges', () => {
       after(async () => {
         await utils.cleanUpCustomRoles();

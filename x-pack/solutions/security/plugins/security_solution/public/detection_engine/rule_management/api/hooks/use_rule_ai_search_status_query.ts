@@ -31,6 +31,22 @@ export const useRuleAiSearchStatusQuery = (enabled: boolean) => {
   });
 };
 
+export const useIsRuleAiSearchAvailable = (): boolean => {
+  const isFeatureEnabled = useIsExperimentalFeatureEnabled('rulesAiSearchEnabled');
+  const { data } = useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {
+    enabled: isFeatureEnabled,
+    retry: false,
+    refetchInterval: (status) =>
+      status?.enabled && !status.first_sync_complete && !status.first_sync_failed
+        ? SYNC_POLL_INTERVAL_MS
+        : false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  return data != null && !data.unavailable_reason && data.enabled && data.first_sync_complete;
+};
+
 export const useToggleRuleAiSearchMutation = () => {
   const queryClient = useQueryClient();
   return useMutation<void, Error, boolean>(setRuleAiSearchEnabled, {
