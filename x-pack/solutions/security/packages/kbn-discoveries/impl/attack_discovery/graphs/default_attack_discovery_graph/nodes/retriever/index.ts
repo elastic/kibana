@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { Replacements } from '@kbn/elastic-assistant-common';
 import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
+import type { Document } from '@langchain/core/documents';
 
 import type { AttackDiscoveryGraphState } from '../../../../../lib/types/graph_types';
 import { AnonymizedAlertsRetriever } from './anonymized_alerts_retriever';
@@ -22,6 +23,7 @@ export const getRetrieveAnonymizedAlertsNode = ({
   onNewReplacements,
   replacements,
   size,
+  transformDocuments,
 }: {
   alertsIndexPattern?: string;
   anonymizationFields?: AnonymizationFieldResponse[];
@@ -30,6 +32,8 @@ export const getRetrieveAnonymizedAlertsNode = ({
   onNewReplacements?: (replacements: Replacements) => void;
   replacements?: Replacements;
   size?: number;
+  /** Applied to the retrieved documents before they are stored in the graph state. */
+  transformDocuments?: (documents: Document[]) => Document[];
 }): ((state: AttackDiscoveryGraphState) => Promise<AttackDiscoveryGraphState>) => {
   let localReplacements = { ...(replacements ?? {}) };
   const localOnNewReplacements = (newReplacements: Replacements) => {
@@ -63,7 +67,7 @@ export const getRetrieveAnonymizedAlertsNode = ({
 
     return {
       ...state,
-      anonymizedDocuments: documents,
+      anonymizedDocuments: transformDocuments != null ? transformDocuments(documents) : documents,
       replacements: localReplacements,
     };
   };
