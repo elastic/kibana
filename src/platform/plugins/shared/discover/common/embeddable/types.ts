@@ -94,7 +94,7 @@ export type DiscoverSessionEmbeddableState =
 export type SearchEmbeddablePanelApiState = DiscoverSessionEmbeddableState | SearchEmbeddableState;
 
 type ClassicTab = Extract<DiscoverSessionApiEmbeddableTab, DiscoverSessionApiClassicTabBase>;
-type EsqlTab = Extract<DiscoverSessionApiEmbeddableTab, DiscoverSessionApiEsqlTabBase>;
+export type EsqlTab = Extract<DiscoverSessionApiEmbeddableTab, DiscoverSessionApiEsqlTabBase>;
 
 export type StoredClassicTab = Assign<
   ClassicTab,
