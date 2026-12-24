@@ -368,6 +368,10 @@ describe('JsonModelSchema with rules', () => {
     ).toBe(true);
   });
 
+  it('accepts a `required` list when no block declares fields', () => {
+    expect(JsonModelSchema.safeParse({ type: 'object', required: ['name'] }).success).toBe(true);
+  });
+
   it('rejects an undeclared `required` key when only branches declare fields', () => {
     const branchOnly = {
       if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
