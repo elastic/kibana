@@ -143,6 +143,15 @@ describe('validateUnsupportedPatterns', () => {
     ]);
   });
 
+  it.each([
+    ['an unresolved alias', ['inputs:', '  properties:', '    code: *missing']],
+    ['a cyclic alias', ['inputs: &loop', '  properties:', '    code: *loop']],
+  ])('skips a schema with %s', (_name, inputs) => {
+    expect(() =>
+      run(['name: alias', ...inputs, 'triggers:', '  - type: manual', ...STEPS])
+    ).not.toThrow();
+  });
+
   it('ignores a pattern outside the field schemas and a field named "pattern"', () => {
     expect(
       run([

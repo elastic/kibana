@@ -9,6 +9,7 @@ import type { Document, LineCounter, YAMLMap, YAMLSeq } from 'yaml';
 import { isCollection, isMap, isScalar, isSeq, visit } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import type { UnsupportedJsonSchemaPattern } from '@kbn/zod/v4/from_json_schema';
 import { getUnsupportedJsonSchemaPatterns } from '@kbn/zod/v4/from_json_schema';
 
 const WAIT_FOR_INPUT_STEP_TYPE = 'waitForInput';
@@ -43,6 +44,18 @@ const collectFieldSchemaNodes = (yamlDocument: Document): FieldSchemaNode[] => {
   return candidates.filter((node): node is FieldSchemaNode => isCollection(node));
 };
 
+/** An unresolved or a cyclic alias fails the conversion. Such a schema is not checked. */
+const getUnsupportedPatterns = (
+  schemaNode: FieldSchemaNode,
+  yamlDocument: Document
+): UnsupportedJsonSchemaPattern[] => {
+  try {
+    return getUnsupportedJsonSchemaPatterns(schemaNode.toJS(yamlDocument));
+  } catch {
+    return [];
+  }
+};
+
 /**
  * Warns about a field `pattern` that the RE2 regex engine can't compile. A public form matches
  * patterns with RE2 only, so it rejects every value of such a field. The workflow still saves.
@@ -54,7 +67,7 @@ export function validateUnsupportedPatterns(
   const results: YamlValidationResult[] = [];
 
   for (const schemaNode of collectFieldSchemaNodes(yamlDocument)) {
-    for (const { path, error } of getUnsupportedJsonSchemaPatterns(schemaNode.toJS(yamlDocument))) {
+    for (const { path, error } of getUnsupportedPatterns(schemaNode, yamlDocument)) {
       const patternNode = schemaNode.getIn([...path, 'pattern'], true);
       if (isScalar(patternNode) && patternNode.range) {
         const [startOffset, endOffset] = patternNode.range;

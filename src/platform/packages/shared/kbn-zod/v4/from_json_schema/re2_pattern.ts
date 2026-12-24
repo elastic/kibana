@@ -98,32 +98,40 @@ export interface UnsupportedJsonSchemaPattern {
   error: string;
 }
 
+/** Keywords that hold values, not schemas. A `pattern` key inside them is data. */
+const DATA_KEYWORDS = new Set(['default', 'examples', 'enum', 'const']);
+/** Keywords that hold a map from a name to a schema. */
+const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties', 'definitions', '$defs']);
+
 /** Lists `pattern` values that RE2 can't compile; call it when the author saves a schema. */
 export const getUnsupportedJsonSchemaPatterns = (
   jsonSchema: unknown
 ): UnsupportedJsonSchemaPattern[] => {
   const result: UnsupportedJsonSchemaPattern[] = [];
 
-  const visit = (node: unknown, path: string[]) => {
+  // `keysAreNames` is true inside a keyword such as `properties`, whose keys name schemas.
+  const visit = (node: unknown, path: string[], keysAreNames: boolean) => {
     if (Array.isArray(node)) {
-      node.forEach((item, index) => visit(item, [...path, String(index)]));
+      node.forEach((item, index) => visit(item, [...path, String(index)], false));
       return;
     }
     if (node === null || typeof node !== 'object') {
       return;
     }
     for (const [key, value] of Object.entries(node)) {
-      if (key === 'pattern' && typeof value === 'string') {
+      if (keysAreNames) {
+        visit(value, [...path, key], false);
+      } else if (key === 'pattern' && typeof value === 'string') {
         const compiled = compileRe2(value);
         if ('error' in compiled) {
           result.push({ path, pattern: value, error: compiled.error });
         }
-      } else {
-        visit(value, [...path, key]);
+      } else if (!DATA_KEYWORDS.has(key)) {
+        visit(value, [...path, key], SCHEMA_MAP_KEYWORDS.has(key));
       }
     }
   };
 
-  visit(jsonSchema, []);
+  visit(jsonSchema, [], false);
   return result;
 };

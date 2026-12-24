@@ -166,6 +166,23 @@ describe('getUnsupportedJsonSchemaPatterns', () => {
     result.forEach(({ error }) => expect(error).toContain('error parsing regexp'));
   });
 
+  it('ignores a "pattern" key inside a value and checks a property named like a value keyword', () => {
+    expect(
+      getUnsupportedJsonSchemaPatterns({
+        type: 'object',
+        default: { pattern: '(?=a)' },
+        properties: {
+          options: {
+            type: 'object',
+            examples: [{ pattern: '(?=a)' }],
+            const: { pattern: '(?=a)' },
+          },
+          default: { type: 'string', pattern: '(?=a)' },
+        },
+      })
+    ).toEqual([expect.objectContaining({ path: ['properties', 'default'], pattern: '(?=a)' })]);
+  });
+
   it('ignores a property named "pattern"', () => {
     expect(
       getUnsupportedJsonSchemaPatterns({
