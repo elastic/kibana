@@ -545,6 +545,7 @@ describe('parseTestFlags', () => {
       logToFile: false,
       preserveEsData: false,
       headed: false,
+      serverConfigSet: 'default',
     };
 
     it('omits the subset entirely when the flag is not passed', async () => {
