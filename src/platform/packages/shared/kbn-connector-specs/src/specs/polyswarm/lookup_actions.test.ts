@@ -118,6 +118,24 @@ describe('searchHash', () => {
     );
   });
 
+  it('does not read an answer without a PolySwarm envelope as no record', async () => {
+    mockClient.request.mockResolvedValue({ data: { message: 'Service unavailable' } });
+    await expect(run('searchHash', { hash: SHA256 })).rejects.toThrow(
+      'searchHash: PolySwarm answered without the list of results (the answer was an object)'
+    );
+    await expect(run('searchUrl', { url: 'https://example.com/' })).rejects.toThrow(
+      'searchUrl: PolySwarm answered without the list of results (the answer was an object)'
+    );
+  });
+
+  it('returns found false on a success answer without results', async () => {
+    mockClient.request.mockResolvedValue({ data: { status: 'OK' } });
+    await expect(run('searchHash', { hash: SHA256 })).resolves.toEqual({
+      found: false,
+      artifacts: [],
+    });
+  });
+
   it('returns found false on an empty answer and names the type of any other answer', async () => {
     const none = { found: false, artifacts: [] };
     for (const data of [undefined, null, '', {}, []]) {

@@ -12,6 +12,7 @@ import { isRecord } from '../../lib/is_record';
 import {
   communityOf,
   compactSandboxTask,
+  hasNoRecords,
   hashType,
   idOf,
   listOf,
@@ -137,6 +138,40 @@ describe('send', () => {
     expect((refused as Error).message).not.toContain('plan text');
   });
 
+  it.each([
+    [{ status: 'error', errors: 'rejected' }, 'x: PolySwarm answered with an error: rejected'],
+    [{ status: 'ERROR' }, 'x: PolySwarm answered with an error'],
+    [
+      { status: 'OK', errors: { message: 'Quota reached' } },
+      'x: PolySwarm answered with an error: Quota reached',
+    ],
+  ])('throws a 200 answer that carries a refusal: %j', async (data, message) => {
+    const ctx = {
+      client: { request: jest.fn().mockResolvedValue({ data }) },
+    } as unknown as ActionContext;
+    await expect(
+      send(ctx, 'x', { method: 'PUT', url: 'https://api.polyswarm.network/v3/x' })
+    ).rejects.toThrow(new RegExp(`^${message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  });
+
+  it.each([
+    [{ status: 'OK', errors: [] }],
+    [{ status: 'OK', errors: '' }],
+    [{ status: 'OK', errors: {} }],
+    [{ status: 'OK', errors: null, result: { id: '1' } }],
+    [Buffer.from('{"status":"error","errors":"x"}')],
+    [new Uint8Array([1, 2, 3])],
+    [undefined],
+  ])('hands over a 200 answer that is not a refusal: %j', async (data) => {
+    const response = { data };
+    const ctx = {
+      client: { request: jest.fn().mockResolvedValue(response) },
+    } as unknown as ActionContext;
+    await expect(
+      send(ctx, 'x', { method: 'GET', url: 'https://api.polyswarm.network/v3/x' })
+    ).resolves.toBe(response);
+  });
+
   it('names the Kibana response limit and the size of an answer that is too large, without a link', async () => {
     const tooLarge = (headers: Record<string, string>) =>
       Object.assign(new Error('maxContentLength size of 1048576 exceeded'), {
@@ -154,6 +189,25 @@ describe('send', () => {
       'x: the answer from PolySwarm is larger than the 1048576-byte limit that Kibana sets for responses (xpack.actions.maxResponseContentLength, 1 MB by default); ask a Kibana administrator to raise it',
     ]);
     expect(errors.every((e) => !JSON.stringify(e).includes('Signature') && !e.cause)).toBe(true);
+  });
+});
+
+describe('hasNoRecords', () => {
+  it.each([
+    [undefined, true],
+    [null, true],
+    ['', true],
+    [{}, true],
+    [[], true],
+    [{ status: 'OK' }, true],
+    [{ status: 'ok', result: [] }, true],
+    [{ result: null }, true],
+    [{ message: 'Service unavailable' }, false],
+    [{ status: 'OK', result: [{ sha256: 'a' }] }, false],
+    [{ status: 'error', errors: 'x' }, false],
+    ['text', false],
+  ])('hasNoRecords(%j) is %s', (data, expected) => {
+    expect(hasNoRecords(data)).toBe(expected);
   });
 });
 

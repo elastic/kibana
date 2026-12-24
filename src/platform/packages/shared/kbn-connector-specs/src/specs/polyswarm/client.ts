@@ -56,6 +56,26 @@ const vendorTextOfBody = (body: unknown): string => {
     : '';
 };
 
+/** PolySwarm answers "no result" with no body at all or an empty one, not with an empty list. */
+const isEmptyAnswer = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0) ||
+  (isRecord(value) && Object.keys(value).length === 0);
+
+/** A 200 answer that carries a refusal: a non-empty errors member or the status error. */
+const isRefusal = (data: unknown): boolean =>
+  isRecord(data) &&
+  (!isEmptyAnswer(data.errors) ||
+    (typeof data.status === 'string' && data.status.toLowerCase() === 'error'));
+
+const throwIfRefusal = (data: unknown, action: string) => {
+  if (!isRefusal(data)) return;
+  const text = vendorTextOfBody(data);
+  throw new Error(`${action}: ${VENDOR} answered with an error${text ? `: ${text}` : ''}`);
+};
+
 const vendorTextOf = (error: unknown): string =>
   vendorTextOfBody((error as AxiosError | undefined)?.response?.data);
 
@@ -88,8 +108,9 @@ export const send = async (
   action: string,
   config: AxiosRequestConfig
 ): Promise<AxiosResponse> => {
+  let response: AxiosResponse;
   try {
-    return await ctx.client.request(config);
+    response = await ctx.client.request(config);
   } catch (error) {
     const tooLarge = responseLimitError(action, error);
     if (tooLarge) throw tooLarge;
@@ -104,6 +125,8 @@ export const send = async (
     }
     throw error;
   }
+  throwIfRefusal(response.data, action);
+  return response;
 };
 
 /** The `result` member of the PolySwarm response envelope. */
@@ -118,14 +141,6 @@ export const pageOf = (data: unknown) => {
   };
 };
 
-/** PolySwarm answers "no result" with no body at all or an empty one, not with an empty list. */
-const isEmptyAnswer = (data: unknown): boolean =>
-  data === undefined ||
-  data === null ||
-  data === '' ||
-  (Array.isArray(data) && data.length === 0) ||
-  (isRecord(data) && Object.keys(data).length === 0);
-
 /** The type (and length) of an answer, never its content. */
 const describeAnswer = (data: unknown): string => {
   if (typeof data === 'string') return `a string of ${data.length} characters`;
@@ -133,22 +148,21 @@ const describeAnswer = (data: unknown): string => {
   return isRecord(data) ? 'an object' : `a ${typeof data}`;
 };
 
-/** A 200 answer that carries a refusal: an errors member or status error. */
-const isRefusal = (data: unknown): boolean =>
-  isRecord(data) &&
-  ((data.errors !== undefined && data.errors !== null) || data.status === 'error');
-
 /**
- * True when the answer means "no record": empty, or a success envelope whose result is
- * absent or an empty list. An answer that carries errors is never "no record".
+ * True when the answer means "no record": empty, or a recognized success envelope (status
+ * OK or a `result` member) whose result is absent or an empty list. Any other object, for
+ * example a service message, is not an answer and is left to listOf to reject.
  */
 export const hasNoRecords = (data: unknown): boolean => {
   if (isEmptyAnswer(data)) return true;
   if (!isRecord(data) || isRefusal(data)) return false;
+  const recognized =
+    (typeof data.status === 'string' && data.status.toLowerCase() === 'ok') || 'result' in data;
   return (
-    data.result === undefined ||
-    data.result === null ||
-    (Array.isArray(data.result) && data.result.length === 0)
+    recognized &&
+    (data.result === undefined ||
+      data.result === null ||
+      (Array.isArray(data.result) && data.result.length === 0))
   );
 };
 
@@ -159,10 +173,7 @@ export const hasNoRecords = (data: unknown): boolean => {
  */
 export const listOf = (data: unknown, action: string): unknown[] => {
   if (isEmptyAnswer(data)) return [];
-  if (isRefusal(data)) {
-    const text = vendorTextOfBody(data);
-    throw new Error(`${action}: ${VENDOR} answered with an error${text ? `: ${text}` : ''}`);
-  }
+  throwIfRefusal(data, action);
   const result = resultOf(data);
   if (!Array.isArray(result)) {
     throw new Error(

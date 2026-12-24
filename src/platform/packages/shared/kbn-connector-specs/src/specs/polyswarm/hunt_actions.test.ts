@@ -85,6 +85,15 @@ describe('updateRuleset', () => {
     expect(JSON.stringify(sent()[0].data)).toBe('{"description":"new"}');
   });
 
+  it('fails on a 200 answer that carries an error, so no ruleset is reported as updated', async () => {
+    mockClient.request.mockResolvedValueOnce({
+      data: { status: 'error', errors: 'The rule was rejected' },
+    });
+    await expect(run('updateRuleset', { rulesetId: BIG_ID, description: 'new' })).rejects.toThrow(
+      'updateRuleset: PolySwarm answered with an error: The rule was rejected'
+    );
+  });
+
   it('needs at least one field to change', () => {
     expect(inputError('updateRuleset', { rulesetId: '1' })).toBe(
       'Give at least one of name, yara or description'
