@@ -14,6 +14,7 @@ import type { ConversationActions } from './use_conversation_actions';
 interface ConversationContextValue {
   conversationId?: string;
   isEmbeddedContext: boolean;
+  isSecondary?: boolean;
   sessionTag?: string;
   agentId?: string;
   initialMessage?: string;

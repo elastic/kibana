@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
+import { z } from '@kbn/zod/v4';
+import { storageKeys } from './application/storage_keys';
 import type { CoreSetup, CoreStart, PluginInitializerContext } from '@kbn/core/public';
 import type { AttachmentGroup } from '@kbn/agent-builder-common/attachments';
 import { AgentBuilderPlugin } from './plugin';
@@ -15,7 +17,11 @@ import type {
   AgentBuilderStartDependencies,
   ConfigSchema,
 } from './types';
-import { clearSidebarRuntimeContext, setSidebarRuntimeContext } from './sidebar';
+import {
+  clearSidebarRuntimeContext,
+  setSidebarRuntimeContext,
+  setSidebarServices,
+} from './sidebar';
 import { AgentBuilderAccessChecker } from './services';
 import { createPublicConversationTemplatesContract } from './services/conversation_templates';
 
@@ -388,6 +394,205 @@ describe('AgentBuilderPlugin', () => {
       expect(coreStart.application.navigateToApp).toHaveBeenCalledWith('agent_builder', {
         path: '/agents/agent-1/conversations/conv-1?openConversationDetails=true&sidebarCollapsed=true',
       });
+    });
+  });
+
+  describe('two-panel chat', () => {
+    const discover = { sessionTag: 'discover' };
+    const discoverKey = storageKeys.getLastConversationKey(discover.sessionTag);
+    const attachment = { type: 'text', id: 'draft', data: { text: 'query' } };
+    let plugin: AgentBuilderPlugin;
+
+    const setupPanel = (restored = false) => {
+      const core = createMockCoreStart(createMockSidebarApp());
+      const primary = new BehaviorSubject('discover');
+      const panel = new BehaviorSubject<string | null>(restored ? 'agent_builder' : null);
+      const full = new BehaviorSubject(false);
+      const open = jest.fn((id: string) => {
+        if (panel.value !== id) panel.next(id);
+      });
+      core.application.currentAppId$ = primary;
+      core.application.secondary = {
+        open,
+        close: () => panel.next(null),
+        getCurrentAppId: () => panel.value,
+        currentAppId$: panel,
+        isOpen: () => panel.value !== null,
+        isOpen$: panel.pipe(map((id) => id !== null)),
+        canDock: () => full.value,
+        canDock$: full,
+        promote: jest.fn(),
+        dock: jest.fn(),
+      };
+      plugin = new AgentBuilderPlugin(createMockInitializerContext());
+      plugin.setup(createMockCoreSetup(), createMockSetupDeps());
+      const api = plugin.start(core, createMockStartDeps());
+      const { panelChat } = jest.mocked(setSidebarServices).mock.calls[0][1];
+      if (!panelChat) throw new Error('Expected panel chat');
+      return { api, panelChat, open, panel, primary, full };
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      localStorage.clear();
+    });
+
+    afterEach(() => {
+      plugin.stop();
+      jest.useRealTimers();
+      localStorage.clear();
+    });
+
+    it('uses page defaults on toggle, replaces them on explicit open and selectively clears live config', () => {
+      const { api, panelChat, open } = setupPanel();
+      const defaults = {
+        ...discover,
+        browserApiTools: [
+          { id: 'tool', description: 'tool', schema: z.object({}), handler: jest.fn() },
+        ],
+        conversationStarters: [{ label: 'Explore' }],
+        attachments: [attachment],
+      };
+      api.setChatConfig(defaults);
+      expect(open).not.toHaveBeenCalled();
+      api.toggleChat();
+      expect(panelChat.config).toEqual(defaults);
+      expect(setSidebarRuntimeContext).not.toHaveBeenCalled();
+      panelChat.bindRoute(undefined, 'agent');
+      api.clearChatConfig();
+      expect(panelChat.config).toEqual({ ...discover, attachments: [attachment] });
+      api.setChatConfig(defaults);
+      api.openChat({ initialMessage: 'Hello', newConversation: true });
+      expect(panelChat.config).toEqual({ initialMessage: 'Hello', newConversation: true });
+      panelChat.resetInitialMessage();
+      expect(panelChat.config?.initialMessage).toBeUndefined();
+      api.toggleChat();
+      api.toggleChat();
+      expect(panelChat.config).toEqual(defaults);
+    });
+
+    it('stages before mount, upserts and removes by ID, and ignores closed or unrelated panels', () => {
+      const { api, panelChat, panel } = setupPanel();
+      api.addAttachment(attachment);
+      const { chatRef } = api.openChat();
+      expect(panelChat.config?.attachments).toBeUndefined();
+      api.addAttachment(attachment);
+      const updated = { ...attachment, data: { text: 'edited' } };
+      api.addAttachment(updated);
+      expect(panelChat.config?.attachments).toEqual([updated]);
+      api.removeAttachment(attachment.id);
+      expect(panelChat.config?.attachments).toEqual([]);
+      panel.next('other');
+      api.addAttachment(attachment);
+      chatRef.close();
+      expect(panel.value).toBe('other');
+      expect(panelChat.config?.attachments).toEqual([]);
+    });
+
+    it('opens a known conversation with default settings and remembers it under the registered scope', () => {
+      const { api, panelChat, open } = setupPanel();
+      api.setChatConfig({ ...discover, newConversation: true, agentId: 'search' });
+      api.openChat({ conversationId: 'A' });
+      api.openChat({ conversationId: 'B', initialMessage: 'ignore' });
+      expect(open).toHaveBeenLastCalledWith('agent_builder', {
+        path: '/conversations/B?sidebarCollapsed=true',
+      });
+      expect(panelChat.config?.initialMessage).toBeUndefined();
+      expect(localStorage.getItem(storageKeys.getLastConversationKey('discover', 'search'))).toBe(
+        '"B"'
+      );
+    });
+
+    it('switches session on normal navigation, then remembers the newly created conversation', () => {
+      const { api, panelChat, primary, open } = setupPanel();
+      const workflow = { sessionTag: 'workflow-editor:123' };
+      const key = storageKeys.getLastConversationKey(workflow.sessionTag);
+      localStorage.setItem(key, '"B"');
+      api.setChatConfig(discover);
+      api.openChat();
+      panelChat.bindRoute('A', 'agent');
+      primary.next('workflows');
+      api.setChatConfig(workflow);
+      expect(open).toHaveBeenLastCalledWith('agent_builder', {
+        path: '/conversations/B?sidebarCollapsed=true',
+      });
+      panelChat.bindRoute('B', 'agent');
+      api.setChatConfig({ ...workflow, newConversation: true });
+      panelChat.bindRoute(undefined, 'agent');
+      expect(localStorage.getItem(key)).toBe('"B"');
+      panelChat.bindRoute('created', 'agent');
+      expect(panelChat.config?.newConversation).toBeUndefined();
+      expect(localStorage.getItem(key)).toBe('"created"');
+      expect(localStorage.getItem(discoverKey)).toBe('"A"');
+    });
+
+    it('clears the remembered ID on a fresh new-chat open', () => {
+      localStorage.setItem(discoverKey, '"A"');
+      const { api, panelChat } = setupPanel();
+      api.openChat({ ...discover, newConversation: true });
+      panelChat.bindRoute(undefined, 'agent');
+      expect(localStorage.getItem(discoverKey)).toBeNull();
+    });
+
+    it('updates the requested scope during startup but leaves management pages in place', () => {
+      const { api, panelChat, open } = setupPanel();
+      api.openChat();
+      api.setChatConfig({ sessionTag: 'security', agentId: 'security-agent' });
+      expect(open).toHaveBeenLastCalledWith('agent_builder', {
+        path: '/agents/security-agent/conversations/new?sidebarCollapsed=true',
+      });
+      const unmount = panelChat.bindRoute(undefined, 'security-agent');
+      unmount();
+      open.mockClear();
+      api.setChatConfig(discover);
+      expect(open).not.toHaveBeenCalled();
+      api.openChat();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(panelChat.config).toEqual(discover);
+    });
+
+    it('keeps C when docking, leaves A remembered and fires onClose only on a real close', () => {
+      const { api, panelChat, primary, panel, full, open } = setupPanel();
+      const onClose = jest.fn();
+      api.openChat({ ...discover, onClose });
+      panelChat.bindRoute('A', 'agent');
+      panel.next(null);
+      full.next(true);
+      primary.next('agent_builder');
+      api.clearChatConfig();
+      jest.runOnlyPendingTimers();
+      expect(onClose).not.toHaveBeenCalled();
+      panelChat.bindRoute('C', 'agent');
+      full.next(false);
+      primary.next('discover');
+      api.setChatConfig(discover);
+      panel.next('agent_builder');
+      panelChat.bindRoute('C', 'agent');
+      api.clearChatConfig();
+      api.setChatConfig({ ...discover, attachments: [attachment] });
+      expect(panelChat.config?.attachments).toEqual([attachment]);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(discoverKey)).toBe('"A"');
+      panel.next(null);
+      jest.runOnlyPendingTimers();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      api.toggleChat();
+      expect(open).toHaveBeenLastCalledWith('agent_builder', {
+        path: '/conversations/A?sidebarCollapsed=true',
+      });
+    });
+
+    it('preserves a refreshed route through repeated setup, then honours an explicit open', () => {
+      localStorage.setItem(discoverKey, '"A"');
+      const { api, panelChat, open } = setupPanel(true);
+      panelChat.bindRoute('C', 'agent');
+      api.setChatConfig(discover);
+      api.clearChatConfig();
+      api.setChatConfig(discover);
+      expect(open).not.toHaveBeenCalled();
+      expect(localStorage.getItem(discoverKey)).toBe('"A"');
+      api.openChat({ conversationId: 'D' });
+      expect(localStorage.getItem(discoverKey)).toBe('"D"');
     });
   });
 

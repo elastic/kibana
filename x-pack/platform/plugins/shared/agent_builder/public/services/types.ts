@@ -26,8 +26,10 @@ import type { OAuthClientsService } from './oauth_clients';
 import type { NavigationService } from './navigation';
 import type { EventsService } from './events';
 import type { SpaceSettingsService } from './space_settings';
+import type { PanelChat } from './panel_chat';
 
 export interface AgentBuilderInternalService {
+  panelChat?: PanelChat;
   filesClient: ScopedFilesClient;
   binaryFilesClient: ScopedFilesClient;
   agentService: AgentService;

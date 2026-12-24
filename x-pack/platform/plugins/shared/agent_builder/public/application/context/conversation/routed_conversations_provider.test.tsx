@@ -6,13 +6,16 @@
  */
 
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
+import { BehaviorSubject, of } from 'rxjs';
+import { PanelChat } from '../../../services/panel_chat';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { RoutedConversationsProvider } from './routed_conversations_provider';
 import { useConversationContext } from './conversation_context';
 
 const mockUseParams = jest.fn();
 const mockUseLocation = jest.fn();
+let mockPanelChat: PanelChat | undefined;
 
 jest.mock('react-router-dom', () => ({
   useParams: () => mockUseParams(),
@@ -26,6 +29,7 @@ jest.mock('@kbn/react-query', () => ({
 jest.mock('../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(() => ({
     conversationsService: {},
+    panelChat: mockPanelChat,
   })),
 }));
 
@@ -152,6 +156,104 @@ describe('RoutedConversationsProvider — attachment lifecycle', () => {
     );
 
     expect(capture.attachments).toEqual(restored);
+  });
+});
+
+describe('RoutedConversationsProvider with panel configuration', () => {
+  beforeEach(() => {
+    const panel = new BehaviorSubject<string | null>(null);
+    mockPanelChat = new PanelChat(
+      { currentAppId$: of('discover'), navigateToApp: jest.fn() },
+      {
+        open: (id) => panel.next(id),
+        close: () => panel.next(null),
+        currentAppId$: panel,
+        getCurrentAppId: () => panel.value,
+        isOpen: () => panel.value !== null,
+        isOpen$: of(true),
+        canDock: () => false,
+        canDock$: of(false),
+        dock: jest.fn(),
+        promote: jest.fn(),
+      }
+    );
+    mockUseParams.mockReturnValue({ conversationId: 'new', agentId: 'agent-1' });
+    mockUseLocation.mockReturnValue({ state: {} });
+  });
+
+  afterEach(() => {
+    mockPanelChat?.stop();
+    mockPanelChat = undefined;
+    localStorage.clear();
+  });
+
+  it('retains page context through the first send and removes only the submitted attachments', () => {
+    const sent = createMockAttachment();
+    const added = createMockAttachment();
+    const onSubmit = jest.fn();
+    mockPanelChat?.open({
+      sessionTag: 'discover',
+      initialMessage: 'Draft',
+      attachments: [sent],
+      greetingMessage: 'Welcome',
+      conversationStarters: [{ label: 'Explore' }],
+      onSubmit,
+    });
+    const { result, rerender } = renderHook(useConversationContext, {
+      wrapper: RoutedConversationsProvider,
+    });
+    expect(result.current).toMatchObject({
+      isEmbeddedContext: false,
+      isSecondary: true,
+      sessionTag: 'discover',
+      agentId: 'agent-1',
+      initialMessage: 'Draft',
+      autoSendInitialMessage: false,
+      greetingMessage: 'Welcome',
+      conversationStarters: [{ label: 'Explore' }],
+      onSubmit,
+    });
+    act(() => {
+      result.current.resetInitialMessage?.();
+      result.current.upsertAttachments?.([added]);
+    });
+    mockUseParams.mockReturnValue({ conversationId: 'saved', agentId: 'agent-1' });
+    rerender();
+    act(() => result.current.removeAttachments?.([sent]));
+    expect(result.current.sessionTag).toBe('discover');
+    expect(result.current.initialMessage).toBeUndefined();
+    expect(result.current.attachments).toEqual([added]);
+    expect(mockPanelChat?.config?.attachments).toEqual([added]);
+    act(() => mockPanelChat?.clearPage());
+    expect(result.current.conversationStarters).toBeUndefined();
+    expect(result.current.attachments).toEqual([added]);
+  });
+
+  it('keeps the URL authoritative and restores the draft on a cancelled send', () => {
+    mockPanelChat?.open({
+      newConversation: true,
+      autoSendInitialMessage: true,
+      initialMessage: 'Send',
+    });
+    const { result, rerender } = renderHook(useConversationContext, {
+      wrapper: RoutedConversationsProvider,
+    });
+    expect(result.current.autoSendInitialMessage).toBe(true);
+    act(() => result.current.resetInitialMessage?.());
+    mockUseParams.mockReturnValue({ conversationId: 'saved', agentId: 'agent-1' });
+    rerender();
+    expect(result.current.conversationId).toBe('saved');
+    const attachments = [createMockAttachment()];
+    mockUseParams.mockReturnValue({ conversationId: 'new', agentId: 'agent-1' });
+    mockUseLocation.mockReturnValue({
+      state: { initialMessage: 'Retry', autoSendInitialMessage: false, attachments },
+    });
+    rerender();
+    expect(result.current).toMatchObject({
+      initialMessage: 'Retry',
+      autoSendInitialMessage: false,
+      attachments,
+    });
   });
 });
 

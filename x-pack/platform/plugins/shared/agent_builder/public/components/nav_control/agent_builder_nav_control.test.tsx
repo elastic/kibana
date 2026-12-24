@@ -149,6 +149,7 @@ describe('AgentBuilderNavControl', () => {
     const toggleChat = jest.fn();
     const openChat$ = new BehaviorSubject(AIChatExperience.Classic);
     const currentAppId$ = new BehaviorSubject<string | undefined>(AGENTBUILDER_APP_ID);
+    const secondaryAppId$ = new BehaviorSubject<string | null>(null);
 
     mockUseUiPrivileges.mockReturnValue({ show: true } as any);
     mockUseKibana.mockReturnValue({
@@ -164,8 +165,8 @@ describe('AgentBuilderNavControl', () => {
         application: {
           currentAppId$,
           secondary: {
-            isOpen: () => false,
-            isOpen$: new BehaviorSubject(false),
+            getCurrentAppId: () => secondaryAppId$.value,
+            currentAppId$: secondaryAppId$,
           },
         },
         chrome: {
@@ -193,5 +194,19 @@ describe('AgentBuilderNavControl', () => {
 
     fireEvent.click(button);
     expect(toggleChat).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      currentAppId$.next('discover');
+      secondaryAppId$.next('another_app');
+    });
+    expect(screen.getByRole('button', { name: 'Open Agent Builder' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    act(() => secondaryAppId$.next(AGENTBUILDER_APP_ID));
+    expect(screen.getByRole('button', { name: 'Hide Agent Builder' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 });

@@ -6,7 +6,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { css } from '@emotion/react';
-import { Subscription } from 'rxjs';
+import { map, Subscription } from 'rxjs';
 import {
   EuiShowFor,
   EuiToolTip,
@@ -93,7 +93,7 @@ export function AgentBuilderNavControl() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<EuiToolTipRef>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(
-    () => application?.secondary?.isOpen() ?? false
+    () => application?.secondary?.getCurrentAppId() === AGENTBUILDER_APP_ID
   );
   const [isInAgentBuilderApp, setIsInAgentBuilderApp] = useState(false);
   const { isProjectChrome, isRailCollapsed } = useSideNavRailState(chrome);
@@ -103,7 +103,9 @@ export function AgentBuilderNavControl() {
   const isAgentOpen = isSidebarOpen || isFullViewOpen;
 
   useEffect(() => {
-    const isOpen$ = application?.secondary ? application.secondary.isOpen$ : sidebarApp.isOpen$();
+    const isOpen$ = application?.secondary
+      ? application.secondary.currentAppId$.pipe(map((id) => id === AGENTBUILDER_APP_ID))
+      : sidebarApp.isOpen$();
     const sub = isOpen$.subscribe((isOpen) => {
       setIsSidebarOpen((prev) => {
         if (prev && !isOpen) {

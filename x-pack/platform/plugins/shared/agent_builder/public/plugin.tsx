@@ -51,6 +51,9 @@ import {
   type AgentBuilderInternalService,
 } from './services';
 import { createPublicEmbeddableChatAccess } from './services/access';
+import { PanelChat } from './services/panel_chat';
+import { upsertAttachmentsIntoList } from './application/context/conversation/upsert_attachments_into_list';
+import { removeAttachmentById } from './application/context/conversation/remove_attachment_by_id';
 import { createPublicAttachmentContract } from './services/attachments';
 import { createPublicConversationTemplatesContract } from './services/conversation_templates';
 import { createPublicRenderersContract } from './services/renderers';
@@ -246,26 +249,14 @@ export class AgentBuilderPlugin implements Plugin<
       }
     });
 
+    const { secondary } = core.application;
+    const panelChat = secondary && new PanelChat(core.application, secondary);
     const openSidebarInternal = (options?: OpenSidebarInternalOptions) => {
+      if (panelChat) return panelChat.open(options);
+
       const { conversationId, ...openOptions } = options ?? {};
       const config =
         Object.keys(openOptions).length > 0 ? openOptions : this.conversationActiveConfig;
-
-      if (core.application.secondary) {
-        if (conversationId) {
-          const path = config.agentId
-            ? getConversationPath({
-                conversationId,
-                agentId: config.agentId,
-                collapseSidebar: true,
-              })
-            : `${appPaths.legacy.conversation({ conversationId })}?${searchParamNames.sidebarCollapsed}=true`;
-          core.application.secondary.open(AGENTBUILDER_APP_ID, { path });
-        } else {
-          core.application.secondary.open(AGENTBUILDER_APP_ID);
-        }
-        return { chatRef: { close: core.application.secondary.close } };
-      }
 
       if (conversationId) {
         const storageKey = storageKeys.getLastConversationKey(config.sessionTag, config.agentId);
@@ -316,6 +307,7 @@ export class AgentBuilderPlugin implements Plugin<
     };
 
     const internalServices: AgentBuilderInternalService = {
+      panelChat,
       filesClient,
       binaryFilesClient,
       agentService,
@@ -418,6 +410,7 @@ export class AgentBuilderPlugin implements Plugin<
             openSidebarInternal({ conversationId });
           },
           openFullscreenConversation: (location) => {
+            panelChat?.close();
             agentBuilderSidebar.close();
             return core.application.navigateToApp(AGENTBUILDER_APP_ID, {
               path: getConversationPath(location),
@@ -440,16 +433,25 @@ export class AgentBuilderPlugin implements Plugin<
         application: core.application,
       }),
       addAttachment: (attachment: AttachmentInput) => {
+        if (panelChat?.isOpen()) {
+          panelChat.updateAttachments((prev) => upsertAttachmentsIntoList(prev, [attachment]));
+          return;
+        }
         if (this.sidebarCallbacks) {
           this.sidebarCallbacks.addAttachment(attachment);
         }
       },
       removeAttachment: (attachmentId: string) => {
+        if (panelChat?.isOpen()) {
+          panelChat.updateAttachments((prev) => prev && removeAttachmentById(prev, attachmentId));
+          return;
+        }
         if (this.sidebarCallbacks) {
           this.sidebarCallbacks.removeAttachmentById(attachmentId);
         }
       },
       setChatConfig: (config: EmbeddableConversationProps) => {
+        if (panelChat) return panelChat.setPage(config);
         // Set config until sidebar is next opened
         this.conversationActiveConfig = config;
         // If there is already an active sidebar, update its props
@@ -459,6 +461,7 @@ export class AgentBuilderPlugin implements Plugin<
         }
       },
       clearChatConfig: () => {
+        if (panelChat) return panelChat.clearPage();
         this.conversationActiveConfig = {};
         if (this.activeSidebarRef && this.sidebarCallbacks) {
           // Removes the stale browserApiTools and conversationStarters of the page from the sidebar
@@ -469,14 +472,11 @@ export class AgentBuilderPlugin implements Plugin<
         return openSidebarInternal(options);
       },
       toggleChat: (options?: OpenConversationSidebarOptions) => {
-        if (core.application.secondary) {
-          if (core.application.secondary.isOpen()) {
-            core.application.secondary.close();
-          } else if (core.application.secondary.canDock()) {
-            // POC: assumes Agent Builder is the only dockable app; Milestone 2 should match AGENTBUILDER_APP_ID.
-            return;
-          } else {
-            openSidebarInternal(options);
+        if (panelChat) {
+          if (panelChat.isOpen()) {
+            panelChat.close();
+          } else if (!secondary?.canDock()) {
+            panelChat.open(options);
           }
           return;
         }
@@ -511,6 +511,7 @@ export class AgentBuilderPlugin implements Plugin<
   }
 
   stop() {
+    this.internalServices?.panelChat?.stop();
     this.experimentalDeepLinksSubscription?.unsubscribe();
     this.sidebarOpenSubscription?.unsubscribe();
   }

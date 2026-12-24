@@ -86,7 +86,8 @@ export function ChatMessageText({
   const { attachmentsService, renderersService, conversationsService, startDependencies } =
     useAgentBuilderServices();
   const stepsFromPreviousTurns = useStepsFromSavedTurns();
-  const { isEmbeddedContext: isSidebar } = useConversationContext();
+  const { isEmbeddedContext, isSecondary } = useConversationContext();
+  const isSidebar = isEmbeddedContext || Boolean(isSecondary);
   const {
     services: { http, application, uiSettings },
   } = useKibana();

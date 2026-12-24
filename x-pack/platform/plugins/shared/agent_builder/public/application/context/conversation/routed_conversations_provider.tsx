@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import React, { useMemo, useCallback, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useCallback, useState, useEffect, useRef, useLayoutEffect } from 'react';
+import useObservable from 'react-use/lib/useObservable';
+import { EMPTY } from 'rxjs';
 import { useLocation, useParams } from 'react-router-dom';
 import { useQueryClient } from '@kbn/react-query';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
@@ -30,7 +32,8 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
   children,
 }) => {
   const queryClient = useQueryClient();
-  const { conversationsService } = useAgentBuilderServices();
+  const { conversationsService, panelChat } = useAgentBuilderServices();
+  const config = useObservable(panelChat?.config$ ?? EMPTY, panelChat?.config);
   const {
     services: { analytics },
   } = useKibana();
@@ -46,11 +49,15 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
   const agentIdFromPath = agentIdParam;
 
   const location = useLocation<LocationState>();
-  const initialMessage = location.state?.initialMessage;
+  const initialMessage = conversationId
+    ? undefined
+    : (config?.initialMessage ?? location.state?.initialMessage);
   const locationAttachments = location.state?.attachments;
   // Defaults to true so existing deep-link auto-send keeps working; the abort bounce-back
   // passes false to prefill the input without sending.
-  const autoSendInitialMessage = location.state?.autoSendInitialMessage ?? true;
+  const autoSendInitialMessage = config?.initialMessage
+    ? (config.autoSendInitialMessage ?? false)
+    : (location.state?.autoSendInitialMessage ?? true);
   const entryPointSource = location.state?.entryPointSource ?? 'direct';
 
   const hasFiredEntryPointRef = useRef(false);
@@ -77,9 +84,16 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
     [navigateToAgentBuilderUrl]
   );
 
-  const [attachments, setAttachments] = useState<ConversationAttachment[] | undefined>(
+  useLayoutEffect(
+    () => panelChat?.bindRoute(conversationId, agentIdFromPath, locationAttachments),
+    [panelChat, conversationId, agentIdFromPath, locationAttachments]
+  );
+
+  const [localAttachments, setLocalAttachments] = useState<ConversationAttachment[] | undefined>(
     locationAttachments
   );
+  const attachments = config ? config.attachments : localAttachments;
+  const setAttachments = config && panelChat ? panelChat.updateAttachments : setLocalAttachments;
 
   // Reset attachments when navigating to a different conversation, but not on initial mount.
   // Skipping initial mount prevents the parent effect from racing with child effects (e.g.
@@ -90,7 +104,7 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
       hasMountedRef.current = true;
       return;
     }
-    setAttachments(locationAttachments);
+    setLocalAttachments(locationAttachments);
   }, [conversationId, locationAttachments]);
 
   const conversationActions = useConversationActions({
@@ -100,35 +114,51 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
     onDeleteConversation,
   });
 
-  const upsertAttachments = useCallback((nextAttachments: ConversationAttachment[]) => {
-    if (nextAttachments.length === 0) {
-      return;
-    }
-    setAttachments((prev) => upsertAttachmentsIntoList(prev, nextAttachments));
-  }, []);
+  const upsertAttachments = useCallback(
+    (nextAttachments: ConversationAttachment[]) => {
+      if (nextAttachments.length === 0) {
+        return;
+      }
+      setAttachments((prev) => upsertAttachmentsIntoList(prev, nextAttachments));
+    },
+    [setAttachments]
+  );
 
   const resetAttachments = useCallback(() => {
     setAttachments(undefined);
-  }, []);
+  }, [setAttachments]);
 
-  const removeAttachment = useCallback((attachmentIndex: number) => {
-    setAttachments((prev) => {
-      if (!prev) return prev;
-      return removeAttachmentFromList(prev, attachmentIndex);
-    });
-  }, []);
+  const removeAttachment = useCallback(
+    (attachmentIndex: number) => {
+      setAttachments((prev) => {
+        if (!prev) return prev;
+        return removeAttachmentFromList(prev, attachmentIndex);
+      });
+    },
+    [setAttachments]
+  );
 
-  const removeAttachments = useCallback((toRemove: readonly ConversationAttachment[]) => {
-    setAttachments((prev) => {
-      if (!prev) return prev;
-      return removeMatchingAttachments(prev, toRemove);
-    });
-  }, []);
+  const removeAttachments = useCallback(
+    (toRemove: readonly ConversationAttachment[]) => {
+      setAttachments((prev) => {
+        if (!prev) return prev;
+        return removeMatchingAttachments(prev, toRemove);
+      });
+    },
+    [setAttachments]
+  );
 
   const contextValue = useMemo(
     () => ({
       conversationId,
       isEmbeddedContext: false,
+      isSecondary: panelChat?.isOpen(),
+      sessionTag: config?.sessionTag,
+      greetingMessage: config?.greetingMessage,
+      conversationStarters: config?.conversationStarters,
+      browserApiTools: config?.browserApiTools,
+      onSubmit: config?.onSubmit,
+      resetInitialMessage: panelChat?.resetInitialMessage,
       conversationActions,
       initialMessage,
       autoSendInitialMessage,
@@ -141,6 +171,8 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
     }),
     [
       conversationId,
+      panelChat,
+      config,
       conversationActions,
       initialMessage,
       autoSendInitialMessage,

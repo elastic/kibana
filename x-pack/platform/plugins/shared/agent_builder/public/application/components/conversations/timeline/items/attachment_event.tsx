@@ -35,7 +35,7 @@ const AttachmentEventComponent: React.FC<AttachmentEventProps> = ({
   const { euiTheme } = useEuiTheme();
   const { attachmentsService } = useAgentBuilderServices();
   const conversationId = useConversationId();
-  const { isEmbeddedContext: isSidebar } = useConversationContext();
+  const { isEmbeddedContext, isSecondary } = useConversationContext();
 
   const inlineAttachment = useMemo(
     () => toInlineAttachment(item.attachment, item.version),
@@ -72,7 +72,7 @@ const AttachmentEventComponent: React.FC<AttachmentEventProps> = ({
           attachment={inlineAttachment}
           conversationId={conversationId}
           attachmentsService={attachmentsService}
-          isSidebar={isSidebar}
+          isSidebar={isEmbeddedContext || Boolean(isSecondary)}
           screenContext={screenContext}
         />
       </EuiFlexItem>
