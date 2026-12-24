@@ -10,6 +10,10 @@ import type { JoinDependencies, JoinEvent, JoinSignal } from '../../../common/jo
 import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
 import { getNodes } from '../triage/joins/get_nodes';
 
+/**
+ * Dependency edges around a signal's nodes, where `from` depends on `to`; `omitted_edges` counts
+ * the ones cut to fit the size budget.
+ */
 export interface CaseTopology extends Pick<JoinDependencies, 'coverage' | 'reason'> {
   roots: string[];
   edges: Array<{ from: string; to: string; kind: DependencyEdgeKind }>;
@@ -17,11 +21,15 @@ export interface CaseTopology extends Pick<JoinDependencies, 'coverage' | 'reaso
 }
 
 /** Keep direct edges first, then earlier signals' edges to the same dependencies in this source. */
-export const buildCaseTopology = (
-  signal: JoinSignal,
-  openEvents: readonly JoinEvent[],
-  dependencies: JoinDependencies
-): CaseTopology | undefined => {
+export const buildCaseTopology = ({
+  signal,
+  openEvents,
+  dependencies,
+}: {
+  signal: JoinSignal;
+  openEvents: readonly JoinEvent[];
+  dependencies: JoinDependencies;
+}): CaseTopology | undefined => {
   const { coverage, reason, edges } = dependencies;
   const roots = getNodes(signal);
   const direct = edges.filter(

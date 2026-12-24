@@ -91,7 +91,7 @@ describe('replayCases', () => {
 
     const entries = replayCases({ signals: [broken, createSignal('checkout')], now });
 
-    expect(entries[0]).toMatchObject({ error: expect.any(String) });
+    expect(entries[0]).toMatchObject({ title: 'broken errors', error: expect.any(String) });
     expect(entries[1]).toMatchObject({ title: 'checkout errors', case: { kind: 'new_event' } });
   });
 

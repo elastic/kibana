@@ -446,6 +446,65 @@ describe('DetectionCaseBuilder', () => {
         expect(omitted).toBe(1);
       });
 
+      const CHECKOUT_CALLS_LEDGER = { ...CHECKOUT_CALLS_PAYMENT, target: 'ledger' };
+
+      it.each([
+        {
+          linkedSignal: 'is no direct candidate',
+          checkoutEdges: [],
+          cartIds: ['1', '2', '3'],
+          checkoutId: '4',
+          expectedOmitted: 1,
+        },
+        {
+          linkedSignal: 'is also a weak candidate the shortlist cut',
+          checkoutEdges: [CHECKOUT_CALLS_LEDGER],
+          cartIds: ['1', '2', '3'],
+          checkoutId: '4',
+          expectedOmitted: 1,
+        },
+        {
+          linkedSignal: 'is also the last direct candidate shown',
+          checkoutEdges: [CHECKOUT_CALLS_LEDGER],
+          cartIds: ['1', '2'],
+          checkoutId: '3',
+          expectedOmitted: 0,
+        },
+      ])('keeps one place for a linked signal that $linkedSignal', async (row) => {
+        const { checkoutEdges, cartIds, checkoutId, expectedOmitted } = row;
+        const { builder, request } = setup({
+          edges: [
+            ...PATH,
+            ...checkoutEdges,
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'payment', target: 'ledger' },
+            { ...CHECKOUT_CALLS_PAYMENT, source: 'cart', target: 'ledger' },
+          ],
+        });
+        const cartAt = (id: string) =>
+          detection({ detection_id: id, rule_uuid: 'rule-4', change_point_at: AT });
+
+        const { cases } = await builder.buildBatch({
+          request,
+          spaceId: 'default',
+          detections: [
+            ...cartIds.map(cartAt),
+            checkoutAt(checkoutId, AT),
+            paymentAt('5', AT),
+            ordersAt('6', AT),
+          ],
+        });
+
+        const payment = cases.find(({ detection_id: id }) => id === '5');
+        const { candidates = [], omitted_candidates: omitted = 0 } = payment?.case ?? {};
+        expect(candidates.map(({ relation }) => relation)).toEqual([
+          'shared_dependency',
+          'shared_dependency',
+          'linked_signals',
+        ]);
+        expect(candidates[2].event.id).toBe(checkoutId);
+        expect(omitted).toBe(expectedOmitted);
+      });
+
       it('does not chain through a shared dependency', async () => {
         const { builder, request } = setup({
           edges: [

@@ -107,6 +107,9 @@ Test each candidate against three checks:
    provide context only.
 2. The case, rows or lookup show a connection between the failures, in order of preference:
    - a shared target, or one side targeting the other's failing service;
+   - the same service or dependency (`same_entity`), when the rows on both sides show it is what
+     fails, or that one fault inside it causes both; a service that only reports calls to
+     different targets is a common reporter;
    - a direct dependency (`ki_edge`), or a path through services that have their own
      signals (`linked_signals`, their ids in `reasons`). It is only a proposal: their rows
      must show failures too;

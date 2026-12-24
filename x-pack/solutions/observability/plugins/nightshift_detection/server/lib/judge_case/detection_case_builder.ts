@@ -88,7 +88,7 @@ interface MappedDetection {
 interface PlannedCase extends MappedDetection {
   topology?: CaseTopology;
   candidates: CaseCandidate[];
-  /** Ranked candidates the join decision left out, plus linked offers that did not fit. */
+  /** Ranked candidates and linked offers that are not shown. */
   omittedCandidates: number;
 }
 
@@ -148,11 +148,15 @@ const toCaseCandidate = ({
  * related to the other yet. The path may have any length, but every step is a relation join scoring
  * found between two signals: a service with no signal of its own links nothing.
  */
-const getLinkedCandidates = (
-  ordered: MappedDetection[],
-  scored: ReadonlyArray<readonly JoinCandidate[]>,
-  nodes: NodesByGroup
-): CaseCandidate[][] => {
+const getLinkedCandidates = ({
+  ordered,
+  scored,
+  nodes,
+}: {
+  ordered: MappedDetection[];
+  scored: ReadonlyArray<readonly JoinCandidate[]>;
+  nodes: NodesByGroup;
+}): CaseCandidate[][] => {
   const indexById = new Map(ordered.map(({ detection }, index) => [detection.detection_id, index]));
   const neighbours = ordered.map(() => new Set<number>());
   scored.forEach((candidates, index) => {
@@ -240,7 +244,8 @@ export class DetectionCaseBuilder {
    * The cases of up to `TRIAGER_BATCH_MAX` detections, oldest signal first. A case whose signal
    * join scoring relates to an earlier signal of the batch is a `join` case: each such signal is
    * a candidate event of one member, ranked and limited by the same join decision the engine uses.
-   * Without a linking candidate, signals reached through others fill the remaining places.
+   * Without a linking candidate, signals reached through others are offered too, the nearest in a
+   * reserved place.
    * Its candidate's event id is that case's `detection_id`. Rejects a duplicate `detection_id` and
    * more than the cap before any query runs. A detection that maps to no signal gets no case and
    * is listed in `unmapped` with its reason, so one bad detection does not cost the others;
@@ -419,17 +424,17 @@ export class DetectionCaseBuilder {
         const signal = toJoinSignal(entry.signal, nodes);
         const openEvents = earlier.map((mate) => toStandInEvent(mate, nodes));
         const dependencies = await readJoinDependencies({ map: dependencyMap, signal, openEvents });
-        const topology = dependencies && buildCaseTopology(signal, openEvents, dependencies);
+        const topology = dependencies && buildCaseTopology({ signal, openEvents, dependencies });
         const { candidates } = scoreJoinCandidates({ signal, openEvents, dependencies });
         return { entry, earlier, topology, candidates };
       })
     );
 
-    const linked = getLinkedCandidates(
+    const linked = getLinkedCandidates({
       ordered,
-      scored.map(({ candidates }) => candidates),
-      nodes
-    );
+      scored: scored.map(({ candidates }) => candidates),
+      nodes,
+    });
     const planned = scored.map(({ entry, earlier, topology, candidates }, index): PlannedCase => {
       const decision = decideJoin({ candidates });
       // `decideJoin` joins on its own only when acceptance is on, which the engine decides; this
@@ -443,21 +448,26 @@ export class DetectionCaseBuilder {
       const direct = ranked.flatMap((candidate) => toCaseCandidate({ candidate, earlier }) ?? []);
 
       // A linking relation already places the signal on its path. A weaker one may not, so the
-      // signals reached through others fill the remaining places.
-      const scoredIds = new Set(candidates.map(({ event_id: eventId }) => eventId));
+      // signals reached through others are offered too, with one place kept for the nearest.
+      const { max_ask_candidates: maxShown } = JOIN_DECISION_SETTINGS;
+      // Only a candidate that keeps its place is left out of the offers: one the shortlist cut can
+      // still be on the path.
+      const held = direct.slice(0, maxShown - 1);
+      const heldIds = new Set(held.map(({ event }) => event.id));
       const offers = candidates.some(({ relation }) => LINKING_RELATIONS.has(relation))
         ? []
-        : linked[index].filter(({ event }) => !scoredIds.has(event.id));
-      const shownOffers = offers.slice(
-        0,
-        JOIN_DECISION_SETTINGS.max_ask_candidates - direct.length
-      );
-      const omittedDirect = decision.decision === 'ask' ? decision.omitted : 0;
+        : linked[index].filter(({ event }) => !heldIds.has(event.id));
+      const shownDirect = offers.length > 0 ? held : direct;
+      const shown = [...shownDirect, ...offers.slice(0, maxShown - shownDirect.length)];
+      const proposedIds = new Set([
+        ...candidates.map(({ event_id: eventId }) => eventId),
+        ...offers.map(({ event }) => event.id),
+      ]);
       return {
         ...entry,
         topology,
-        candidates: [...direct, ...shownOffers],
-        omittedCandidates: omittedDirect + offers.length - shownOffers.length,
+        candidates: shown,
+        omittedCandidates: proposedIds.size - shown.length,
       };
     });
     return { planned, unmapped };

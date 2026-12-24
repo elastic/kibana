@@ -173,6 +173,7 @@ describe('buildCase', () => {
     });
 
     expect(result.candidates?.[0].event.members).toHaveLength(2);
+    expect(result.candidates?.[0].event.unread_member_titles).toEqual(['member c']);
     expect(diagnostics.omitted.members).toBe(1);
   });
 

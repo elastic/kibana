@@ -122,7 +122,8 @@ point backwards, so a join cannot loop or name itself.
 
 Both ends of a failing path can come before its middle, and then neither end relates to the other. A
 signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
-reaches through others of the batch, as `linked_signals`, in the places its weaker candidates leave.
+reaches through others of the batch, as `linked_signals`. One place is reserved for the nearest of
+them; the rest take the places its weaker candidates leave.
 Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
 signal links nothing. The engine's own scoring does not do this.
 
