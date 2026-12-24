@@ -28,6 +28,7 @@ import {
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
 import { fromStoredTableSettings } from '../../../common/embeddable/tab_mapping';
+import type { EsqlTab } from '../../../common/embeddable/types';
 import {
   getInlineDataView,
   restoreInlineDataViewId,
