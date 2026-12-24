@@ -187,7 +187,7 @@ export const findKiConnections = async (
         }
       : { id: link.otherId };
     return {
-      relationship: { id, index: hit._index, ...(typeof title === 'string' && { title }) },
+      relationship: { id, ...(typeof title === 'string' && { title }) },
       relation: link.relation,
       ki,
     };

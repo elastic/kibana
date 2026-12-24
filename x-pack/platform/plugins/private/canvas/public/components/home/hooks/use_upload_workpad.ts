@@ -6,7 +6,6 @@
  */
 
 import { useCallback } from 'react';
-import { get } from 'lodash';
 import { i18n } from '@kbn/i18n';
 
 import type { SavedObject } from '@kbn/core/public';
@@ -33,7 +32,7 @@ export const useImportWorkpad = () => {
         return;
       }
 
-      if (get(file, 'type') !== 'application/json') {
+      if (file.type !== 'application/json' && !(file.type === '' && /\.json$/i.test(file.name))) {
         notifyService.warning(errors.getAcceptJSONOnlyErrorMessage(), {
           title: file.name
             ? errors.getFileUploadFailureWithFileNameErrorMessage(file.name)

@@ -101,6 +101,7 @@ export const validateWorkflowInputs = async (
     const update = {
       id: workflowExecution.id,
       status: ExecutionStatus.FAILED,
+      ...(workflowExecution.quotaKey && { quotaKey: null }),
       error,
       finishedAt,
     };

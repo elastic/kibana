@@ -11,12 +11,13 @@ import { Logger, OnSetup, OnStart, PluginSetup, PluginStart } from '@kbn/core-di
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
 import { createDetectionCaseAttachmentType } from '../agents/detection_triager/detection_case_attachment';
-import { installDetectionTriagerAgent } from '../agents/detection_triager/install_detection_triager_agent';
+import { DetectionTriagerAgentInstaller } from '../agents/detection_triager/detection_triager_agent_installer';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
 import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
 import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
-import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_case_evidence/tool';
+import { createDetectionSampleLogsTool } from '../tools/detection_sample_logs/tool';
+import { createDetectionSummarizeLogsTool } from '../tools/detection_summarize_logs/tool';
 import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
 import { createToolAvailability } from '../tools/tool_availability';
 
@@ -32,6 +33,7 @@ const AgentBuilderStart = PluginStart<AgentBuilderPluginStart>('agentBuilder');
 export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
   bind(DetectionCaseBuilder).toSelf().inSingletonScope();
   bind(DetectionCaseBuilderRef).toSelf().inSingletonScope();
+  bind(DetectionTriagerAgentInstaller).toSelf().inSingletonScope();
 
   bind(OnSetup).toResolvedValue(
     (builderRef, logger) => (container) => {
@@ -51,15 +53,16 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
           typeof agentBuilder.attachments.registerType
         >[0]
       );
-      agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ availability }));
+      agentBuilder.tools.register(createDetectionSummarizeLogsTool({ getBuilder, availability }));
+      agentBuilder.tools.register(createDetectionSampleLogsTool({ getBuilder, availability }));
       agentBuilder.tools.register(createLookupServiceTopologyTool({ getBuilder, availability }));
     },
     [DetectionCaseBuilderRef, Logger]
   );
 
-  // `OnStart` is not awaited: a failed install is logged and the next start retries it.
+  // `OnStart` is not awaited: a failed install is logged and the next `ensure` retries it.
   bind(OnStart).toResolvedValue(
-    (spaceGate, availabilityService, logger, builder, builderRef) => (container) => {
+    (spaceGate, availabilityService, logger, builder, builderRef, installer) => (container) => {
       if (!container.isBound(AgentBuilderStart)) return;
       builderRef.set(builder);
       const availability = createToolAvailability({
@@ -67,12 +70,8 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
         spaceGate: () => spaceGate,
         logger,
       });
-      installDetectionTriagerAgent({
-        agentBuilder: container.get(AgentBuilderStart),
-        spaceId: DEFAULT_SPACE_ID,
-        spaceGate,
-        availability,
-      }).catch((error) => {
+      installer.set({ agentBuilder: container.get(AgentBuilderStart), availability });
+      installer.ensure(DEFAULT_SPACE_ID).catch((error) => {
         logger.error(
           `Could not install the detection triager agent: ${
             error instanceof Error ? (error.stack ?? error.message) : String(error)
@@ -86,6 +85,7 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
       Logger,
       DetectionCaseBuilder,
       DetectionCaseBuilderRef,
+      DetectionTriagerAgentInstaller,
     ]
   );
 }

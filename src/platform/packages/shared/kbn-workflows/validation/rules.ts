@@ -26,9 +26,12 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'error';
     values: { reason: string };
   };
-  /** The document parses but violates the workflow JSON Schema. */
+  /**
+   * The document parses but violates the workflow schema. `schema-refinement-validation`
+   * emits it for the refinements JSON Schema can't express.
+   */
   schemaViolation: {
-    owner: 'yaml';
+    owner: 'yaml' | 'schema-refinement-validation';
     defaultSeverity: 'error';
     values: { reason: string };
   };
@@ -218,13 +221,6 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'warning';
     values: { stepId: string; itemCount: number; maxFanOut: number };
   };
-  /** An unsupported combination of parallel mode options. */
-  invalidParallelMode: {
-    owner: 'parallel-mode-validation';
-    defaultSeverity: 'error';
-    values: Record<string, never>;
-  };
-
   // -- await executions ---------------------------------------------------------
   /** A `from-steps` entry naming a step that does not exist. */
   unknownAwaitedStep: {
@@ -403,8 +399,6 @@ export const WORKFLOW_VALIDATION_RULES: {
     owner: 'parallel-fan-out-validation',
     defaultSeverity: 'warning',
   },
-  invalidParallelMode: { owner: 'parallel-mode-validation', defaultSeverity: 'error' },
-
   unknownAwaitedStep: { owner: 'await-executions-validation', defaultSeverity: 'error' },
   awaitedStepNotFinished: { owner: 'await-executions-validation', defaultSeverity: 'error' },
   awaitedStepStartsNoExecutions: {

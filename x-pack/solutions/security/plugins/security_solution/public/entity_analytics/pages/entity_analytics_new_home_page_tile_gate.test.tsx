@@ -7,7 +7,10 @@
 
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG } from '../../../common/constants';
+import { createStartServicesMock } from '../../common/lib/kibana/kibana_react.mock';
 import { TestProviders } from '../../common/mock';
+import type { StartServices } from '../../types';
 import { EntityAnalyticsNewHomePage } from './entity_analytics_new_home_page';
 import { SecurityPageName } from '../../app/types';
 import * as tileHooks from '../components/home/needs_attention_tiles/hooks';
@@ -68,8 +71,6 @@ let mockRowsMode: 'resolved' | 'individual' = 'individual';
 let mockUrlStateOverrides: Record<string, unknown> = {};
 jest.mock('../components/home/entities_grid/hooks/use_entity_analytics_url_state', () => ({
   useEntityAnalyticsUrlState: () => ({
-    timeRange: '7d',
-    setTimeRange: jest.fn(),
     entityFilters: jest.requireActual('../components/home/entities_grid/common')
       .EMPTY_ENTITY_FILTERS,
     setEntityFilters: jest.fn(),
@@ -85,6 +86,12 @@ jest.mock('../components/home/entities_grid/hooks/use_entity_analytics_url_state
     expandedIds: [],
     toggleExpandedId: jest.fn(),
     ...mockUrlStateOverrides,
+  }),
+}));
+jest.mock('../components/home/use_entity_analytics_time_range', () => ({
+  useEntityAnalyticsTimeRange: () => ({
+    timeRange: mockUrlStateOverrides.timeRange ?? '7d',
+    setTimeRange: jest.fn(),
   }),
 }));
 jest.mock('../components/home/entities_grid/hooks/use_search_bar_expression', () => ({
@@ -1245,5 +1252,44 @@ describe('EntityAnalyticsNewHomePage: the open entity graph row action', () => {
     getRowActions().onOpenEntityGraph({ 'entity.name': 'host-1' });
 
     expect(mockOpenEntityGraphView).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntityAnalyticsNewHomePage: the AI brief button', () => {
+  const renderWithNewNavigation = (isNewNavigationEnabled: boolean) => {
+    const startServices = createStartServicesMock();
+    jest
+      .mocked(startServices.featureFlags.useBooleanValue)
+      .mockImplementation((flag, fallback) =>
+        flag === ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG ? isNewNavigationEnabled : fallback
+      );
+    return render(<HomePage />, {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <TestProviders startServices={startServices as StartServices}>{children}</TestProviders>
+      ),
+    });
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRowsMode = 'resolved';
+    mockPrivileges();
+    (useEntityStoreStatus as jest.Mock).mockReturnValue({
+      data: { status: 'running' },
+      isLoading: false,
+    });
+    mockTiles();
+  });
+
+  it('is offered here without the new navigation, which has no Overview', () => {
+    renderWithNewNavigation(false);
+
+    expect(mockBriefButton).toHaveBeenCalled();
+  });
+
+  it('moves to the Overview with the new navigation', () => {
+    renderWithNewNavigation(true);
+
+    expect(mockBriefButton).not.toHaveBeenCalled();
   });
 });
