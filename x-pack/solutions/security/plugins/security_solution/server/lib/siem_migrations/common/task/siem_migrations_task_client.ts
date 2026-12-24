@@ -57,7 +57,9 @@ export abstract class SiemMigrationsTaskClient<
     private data: SiemMigrationsDataClient<M, I>,
     private request: KibanaRequest,
     private currentUser: AuthenticatedUser,
-    private dependencies: SiemMigrationsClientDependencies
+    private dependencies: SiemMigrationsClientDependencies,
+    /** Space of the request that created this client; task runners translate into it. */
+    private spaceId: string
   ) {}
 
   /** Starts a rule migration task */
@@ -92,7 +94,8 @@ export abstract class SiemMigrationsTaskClient<
       abortController,
       this.data,
       migrationLogger,
-      this.dependencies
+      this.dependencies,
+      this.spaceId
     );
 
     await migrationTaskRunner.setup(connectorId);

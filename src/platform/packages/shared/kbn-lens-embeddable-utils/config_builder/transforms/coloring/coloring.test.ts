@@ -7,11 +7,21 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ColorMapping, CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
+import type {
+  ColorMapping,
+  CustomPaletteParams,
+  PaletteContinuity,
+  PaletteOutput,
+} from '@kbn/coloring';
 import { DEFAULT_COLOR_STEPS } from '@kbn/coloring';
 import { getPalettes } from '@kbn/palettes';
 import type { KbnPaletteId } from '@kbn/palettes';
-import type { ColorByValueType, ColorMappingType, StaticColorType } from '../../schema/color';
+import type {
+  ColorByValueStep,
+  ColorByValueType,
+  ColorMappingType,
+  StaticColorType,
+} from '../../schema/color';
 import {
   getSingleValuePercentColor,
   fromColorByValueAPIToLensState,
@@ -30,6 +40,29 @@ import * as absoluteMocks from './absolute.mocks';
 import * as badMaxStepsMocks from './bad_max_step.mocks';
 
 const SEMANTIC_PALETTE: KbnPaletteId = 'default';
+
+/**
+ * A single band as the Lens editor saves it: the stop is the data max at edit time (3439), not one
+ * of the band's bounds. Open bounds are infinite in memory.
+ */
+const getSingleBandPalette = (
+  params: Partial<CustomPaletteParams>
+): PaletteOutput<CustomPaletteParams> => ({
+  type: 'palette',
+  name: 'custom',
+  params: {
+    name: 'custom',
+    reverse: false,
+    rangeType: 'number',
+    stops: [{ color: 'red', stop: 3439 }],
+    ...params,
+  },
+});
+
+/** A palette as a saved object stores it: JSON turns the infinite bounds into `null`. */
+const toStored = (
+  palette: PaletteOutput<CustomPaletteParams>
+): PaletteOutput<CustomPaletteParams> => JSON.parse(JSON.stringify(palette));
 const CATEGORICAL_PALETTE: KbnPaletteId = 'eui_amsterdam';
 
 describe('Color util transforms', () => {
@@ -340,6 +373,24 @@ describe('Color util transforms', () => {
         { color: 'green', stop: null },
       ]);
     });
+
+    it('should store the lower bound as the stop of a single band with no upper bound', () => {
+      const result = fromColorByValueAPIToLensState({
+        type: 'dynamic',
+        range: 'absolute',
+        steps: [{ color: 'red', gte: 11 }],
+      });
+
+      expect(result?.params).toEqual(
+        expect.objectContaining({
+          rangeMin: 11,
+          rangeMax: null,
+          continuity: 'above',
+          stops: [{ color: 'red', stop: 11 }],
+          colorStops: [{ color: 'red', stop: 11 }],
+        })
+      );
+    });
   });
 
   describe('fromColorByValueLensStateToAPI', () => {
@@ -589,6 +640,83 @@ describe('Color util transforms', () => {
           { color: 'blue', gte: 50 },
         ],
       } satisfies ColorByValueType);
+    });
+
+    describe('single band', () => {
+      it.each<[PaletteContinuity, Partial<CustomPaletteParams>, ColorByValueStep[]]>([
+        [
+          'above',
+          { rangeMin: 2000, rangeMax: Infinity, colorStops: [{ color: 'red', stop: 2000 }] },
+          [{ gte: 2000, color: 'red' }],
+        ],
+        [
+          'none',
+          { rangeMin: 2000, rangeMax: 3000, colorStops: [{ color: 'red', stop: 2000 }] },
+          [{ gte: 2000, lte: 3000, color: 'red' }],
+        ],
+        [
+          'below',
+          { rangeMin: -Infinity, rangeMax: 3000, colorStops: [{ color: 'red', stop: -Infinity }] },
+          [{ lte: 3000, color: 'red' }],
+        ],
+        [
+          'all',
+          {
+            rangeMin: -Infinity,
+            rangeMax: Infinity,
+            colorStops: [{ color: 'red', stop: -Infinity }],
+          },
+          [
+            { lt: 3439, color: 'red' },
+            { gte: 3439, color: 'red' },
+          ],
+        ],
+      ])(
+        'should take the bounds of a band with continuity %s from the range',
+        (continuity, params, steps) => {
+          const palette = getSingleBandPalette({ continuity, ...params });
+
+          for (const config of [palette, toStored(palette)]) {
+            expect(fromColorByValueLensStateToAPI(config)).toEqual({
+              type: 'dynamic',
+              range: 'absolute',
+              steps,
+            } satisfies ColorByValueType);
+          }
+        }
+      );
+
+      it('should export a band with an infinite stop, as converted from TSVB, as one step', () => {
+        const palette = getSingleBandPalette({
+          continuity: 'above',
+          rangeMin: 1000,
+          rangeMax: Infinity,
+          stops: [{ color: 'red', stop: Infinity }],
+          colorStops: [{ color: 'red', stop: 1000 }],
+        });
+
+        for (const config of [palette, toStored(palette)]) {
+          expect(fromColorByValueLensStateToAPI(config)).toEqual({
+            type: 'dynamic',
+            range: 'absolute',
+            steps: [{ gte: 1000, color: 'red' }],
+          } satisfies ColorByValueType);
+        }
+      });
+
+      it('should fall back to the stop for a closed upper bound without a range max', () => {
+        const palette = getSingleBandPalette({
+          continuity: 'none',
+          rangeMin: 0,
+          stops: [{ color: 'red', stop: 50 }],
+        });
+
+        expect(fromColorByValueLensStateToAPI(palette)).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ gte: 0, lte: 50, color: 'red' }],
+        } satisfies ColorByValueType);
+      });
     });
 
     describe('named palette (distributed_palette)', () => {
@@ -1127,6 +1255,140 @@ describe('Color util transforms', () => {
       const returnedPaletteState = fromColorByValueAPIToLensState(apiColorByValue);
 
       expect(returnedPaletteState).toEqual(palette);
+    });
+
+    it.each([0, 2000])(
+      'should preserve two same-color steps with an explicit lower bound of %i',
+      (gte) => {
+        const config = {
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [
+            { gte, lt: 3439, color: 'red' },
+            { gte: 3439, color: 'red' },
+          ],
+        } satisfies ColorByValueType;
+
+        expect(fromColorByValueLensStateToAPI(fromColorByValueAPIToLensState(config))).toEqual(
+          config
+        );
+      }
+    );
+
+    describe('single band', () => {
+      it.each<[string, ColorByValueType]>([
+        [
+          'no upper bound',
+          { type: 'dynamic', range: 'absolute', steps: [{ gte: 11, color: 'red' }] },
+        ],
+        [
+          'no upper bound, percentage',
+          { type: 'dynamic', range: 'percentage', steps: [{ gte: 11, color: 'red' }] },
+        ],
+        [
+          'both bounds',
+          { type: 'dynamic', range: 'absolute', steps: [{ gte: 30, lte: 80, color: 'red' }] },
+        ],
+        [
+          'no lower bound',
+          { type: 'dynamic', range: 'absolute', steps: [{ lte: 30, color: 'red' }] },
+        ],
+      ])(
+        'should round-trip a single step with %s from API to state and back',
+        (_, colorByValue) => {
+          expect(
+            fromColorByValueLensStateToAPI(fromColorByValueAPIToLensState(colorByValue))
+          ).toEqual(colorByValue);
+        }
+      );
+
+      it('should normalize a single lt step to the inclusive upper bound stored by Lens', () => {
+        const palette = fromColorByValueAPIToLensState({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ lt: 0, color: 'red' }],
+        });
+
+        expect(fromColorByValueLensStateToAPI(palette)).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ lte: 0, color: 'red' }],
+        } satisfies ColorByValueType);
+      });
+
+      it.each<[PaletteContinuity, Partial<CustomPaletteParams>, Partial<CustomPaletteParams>]>([
+        [
+          'none',
+          { rangeMin: 2000, rangeMax: 3000, colorStops: [{ color: 'red', stop: 2000 }] },
+          { rangeMin: 2000, rangeMax: 3000, stops: [{ color: 'red', stop: 3000 }] },
+        ],
+        [
+          'below',
+          { rangeMin: -Infinity, rangeMax: 3000, colorStops: [{ color: 'red', stop: -Infinity }] },
+          { rangeMax: 3000, stops: [{ color: 'red', stop: 3000 }] },
+        ],
+        [
+          'above',
+          { rangeMin: 2000, rangeMax: Infinity, colorStops: [{ color: 'red', stop: 2000 }] },
+          { rangeMin: 2000, stops: [{ color: 'red', stop: 2000 }] },
+        ],
+      ])(
+        'should keep the bounds of an editor-saved band with continuity %s from state to API and back',
+        (continuity, params, expected) => {
+          const palette = getSingleBandPalette({ continuity, ...params });
+
+          expect(
+            fromColorByValueAPIToLensState(fromColorByValueLensStateToAPI(toStored(palette)))
+              ?.params
+          ).toEqual(expect.objectContaining({ continuity, ...expected }));
+        }
+      );
+
+      it.each([-Infinity, Infinity])(
+        'should round-trip a fully open band when the data max is %s',
+        (stop) => {
+          const palette = getSingleBandPalette({
+            continuity: 'all',
+            rangeMin: -Infinity,
+            rangeMax: Infinity,
+            stops: [{ color: 'red', stop }],
+            colorStops: [{ color: 'red', stop: -Infinity }],
+          });
+
+          for (const config of [palette, toStored(palette)]) {
+            const api = fromColorByValueLensStateToAPI(config);
+            expect(api).toEqual({
+              type: 'dynamic',
+              range: 'absolute',
+              steps: [
+                { lt: 0, color: 'red' },
+                { gte: 0, color: 'red' },
+              ],
+            } satisfies ColorByValueType);
+            expect(fromColorByValueAPIToLensState(api)?.params).toMatchObject({
+              continuity: 'all',
+              stops: [{ color: 'red', stop: 0 }],
+            });
+          }
+        }
+      );
+
+      it('should give a band saved through the API with a null stop a finite stop', () => {
+        const savedThroughApi = toStored(
+          getSingleBandPalette({
+            continuity: 'above',
+            rangeMin: 11,
+            rangeMax: Infinity,
+            stops: [{ color: 'red', stop: Infinity }],
+            colorStops: [{ color: 'red', stop: 11 }],
+          })
+        );
+
+        expect(
+          fromColorByValueAPIToLensState(fromColorByValueLensStateToAPI(savedThroughApi))?.params
+            ?.stops
+        ).toEqual([{ color: 'red', stop: 11 }]);
+      });
     });
 
     it('should keep colors for a migrated reversed custom palette on round-trip', () => {

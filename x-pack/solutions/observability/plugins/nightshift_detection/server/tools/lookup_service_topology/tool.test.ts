@@ -77,10 +77,12 @@ describe('lookup_service_topology', () => {
     });
   });
 
-  it('reports the edges cut at the limit', async () => {
-    const { read } = setup({ result: graph({ omitted_edges: 7 }) });
+  it('counts both map omissions and edges that cannot fit the result budget', async () => {
+    const [edge] = graph().edges;
+    const edges = [edge, { ...edge, target: 'x'.repeat(3000) }];
+    const { read } = setup({ result: graph({ edges, omitted_edges: 7 }) });
 
-    expect(await read('checkout')).toMatchObject({ omitted_edges: 7 });
+    expect(await read('checkout')).toMatchObject({ edges: [{ to: 'payment' }], omitted_edges: 8 });
   });
 
   it('returns in_topology null, not false, when the map cannot say', async () => {

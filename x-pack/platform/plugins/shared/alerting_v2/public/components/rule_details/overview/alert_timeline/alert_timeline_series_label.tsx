@@ -13,24 +13,21 @@ import { formatSeriesLabel, formatSeriesLabelValues } from '../../../../utils/fo
 export interface AlertTimelineSeriesLabelProps {
   groupHash: string;
   groupingValues: Record<string, string | null>;
-  episodeCount: number;
+  alertCount: number;
 }
 
 export const AlertTimelineSeriesLabel: React.FC<AlertTimelineSeriesLabelProps> = ({
   groupHash,
   groupingValues,
-  episodeCount,
+  alertCount,
 }) => {
   const displayLabel = formatSeriesLabelValues(groupHash, groupingValues);
   const tooltipLabel = formatSeriesLabel(groupHash, groupingValues);
 
-  const episodeCountLabel = i18n.translate(
-    'xpack.alertingV2.alertTimeline.seriesLabel.episodeCount',
-    {
-      defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
-      values: { count: episodeCount },
-    }
-  );
+  const alertCountLabel = i18n.translate('xpack.alertingV2.alertTimeline.seriesLabel.alertCount', {
+    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+    values: { count: alertCount },
+  });
 
   return (
     <EuiFlexGroup direction="column" gutterSize="none" responsive={false} alignItems="flexStart">
@@ -47,8 +44,8 @@ export const AlertTimelineSeriesLabel: React.FC<AlertTimelineSeriesLabelProps> =
         </EuiToolTip>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiText size="xs" color="subdued" data-test-subj="alertTimelineSeriesEpisodeCount">
-          {episodeCountLabel}
+        <EuiText size="xs" color="subdued" data-test-subj="alertTimelineSeriesAlertCount">
+          {alertCountLabel}
         </EuiText>
       </EuiFlexItem>
     </EuiFlexGroup>

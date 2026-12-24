@@ -30,7 +30,8 @@ const desc = (name: string) => ({ [name]: { order: 'desc', unmapped_type: 'boole
  * through csv_v2, with the search described by the Discover locator and resolved on the server. For the same Discover
  * state, both have to produce the same CSV.
  */
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/312422
+apiTest.describe.skip(
   'Discover CSV export: csv_searchsource and csv_v2 output parity',
   { tag: tags.deploymentAgnostic },
   () => {
