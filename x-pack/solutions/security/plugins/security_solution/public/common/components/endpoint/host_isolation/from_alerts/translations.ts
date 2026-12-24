@@ -31,6 +31,13 @@ export const CASES_ASSOCIATED_WITH_ALERT = (caseCount: number): string =>
     }
   );
 
+export const INTEGRATION_BADGE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.endpoint.hostIsolation.integrationBadgeTooltip',
+  {
+    defaultMessage: 'The integration used to execute response actions on this host',
+  }
+);
+
 export const RETURN_TO_ALERT_DETAILS = i18n.translate(
   'xpack.securitySolution.endpoint.hostIsolation.returnToAlertDetails',
   { defaultMessage: 'Return to alert details' }

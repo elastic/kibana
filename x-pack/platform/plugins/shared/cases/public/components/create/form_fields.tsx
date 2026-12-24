@@ -12,7 +12,6 @@ import {
   EuiTitle,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiSpacer,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { useFormContext } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
@@ -268,7 +267,6 @@ export const CreateCaseFormFields: React.FC<CreateCaseFormFieldsProps> = React.m
           />
         ) : (
           <>
-            <EuiSpacer size="l" />
             <EuiFlexGroup direction="column">
               <EuiFlexGroup direction="column">
                 <EuiFlexItem>

@@ -8,7 +8,10 @@
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { TestProviders } from '../../../../common/mock';
-import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../shared/components/test_ids';
+import {
+  ENTITY_PANEL_JSON_TAB_TEST_ID,
+  ENTITY_PANEL_TABLE_TAB_TEST_ID,
+} from '../../shared/components/test_ids';
 import { mockEntityRecord, mockHostRiskScoreState, mockObservedHostData } from '../../shared/mocks';
 import type { HostEntity } from '../../../../../common/api/entity_analytics';
 import { RiskSeverity } from '../../../../../common/search_strategy';
@@ -272,14 +275,16 @@ describe('<Host />', () => {
       mockedUseNewEntityAnalyticsPage.mockReturnValue(true);
       withStoreRecords(targetRecord);
 
-      const { getByTestId, queryByTestId } = render(
+      const { getByTestId } = render(
         <TestProviders>
           <Host {...mockProps} entityId={targetEntityId} mode="resolved" />
         </TestProviders>
       );
 
       expect(getByTestId('asset-criticality-badge')).toHaveTextContent('Low Impact');
-      expect(queryByTestId('asset-criticality-edit-chevron')).toBeInTheDocument();
+      expect(getByTestId('asset-criticality-edit-chevron')).toBeInTheDocument();
+      fireEvent.click(getByTestId('asset-criticality-cell'));
+      expect(getByTestId('asset-criticality-modal-title')).toBeInTheDocument();
     });
 
     it('renders the read-only group view with the max criticality across the group', () => {
@@ -307,6 +312,7 @@ describe('<Host />', () => {
       );
 
       expect(getByTestId(ENTITY_PANEL_TABLE_TAB_TEST_ID)).toBeInTheDocument();
+      expect(getByTestId(ENTITY_PANEL_JSON_TAB_TEST_ID)).toBeInTheDocument();
     });
 
     it('hides the Table tab in the group view', () => {

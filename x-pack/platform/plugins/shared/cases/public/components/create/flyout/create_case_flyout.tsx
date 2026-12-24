@@ -5,9 +5,16 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { css } from '@emotion/react';
-import { EuiFlyout, EuiFlyoutBody, EuiFlyoutHeader, EuiTitle, useEuiTheme } from '@elastic/eui';
+import {
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutFooter,
+  EuiFlyoutHeader,
+  EuiTitle,
+  useEuiTheme,
+} from '@elastic/eui';
 
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { noop } from 'lodash';
@@ -50,6 +57,7 @@ export const CreateCaseFlyout = React.memo<CreateCaseFlyoutProps>(
     const { euiTheme } = useEuiTheme();
     const handleCancel = onClose || noop;
     const handleOnSuccess = onSuccess || noop;
+    const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
 
     return (
       <>
@@ -62,10 +70,10 @@ export const CreateCaseFlyout = React.memo<CreateCaseFlyoutProps>(
           data-test-subj="create-case-flyout"
         >
           <EuiFlyoutHeader data-test-subj="create-case-flyout-header" hasBorder>
-            <EuiTitle size="m">
+                <EuiTitle size="s">
               <h2>{i18n.CREATE_CASE_TITLE}</h2>
             </EuiTitle>
-            {headerContent && headerContent}
+            {headerContent}
           </EuiFlyoutHeader>
           <EuiFlyoutBody
             css={css`
@@ -76,7 +84,7 @@ export const CreateCaseFlyout = React.memo<CreateCaseFlyoutProps>(
 
               && .euiFlyoutBody__overflowContent {
                 display: block;
-                padding: ${euiTheme.size.l} ${euiTheme.size.l} ${euiTheme.size.xxxxl};
+                padding: ${euiTheme.size.l};
                 height: auto;
               }
             `}
@@ -94,9 +102,14 @@ export const CreateCaseFlyout = React.memo<CreateCaseFlyoutProps>(
                 onSuccess={handleOnSuccess}
                 withSteps={false}
                 initialValue={initialValue}
+                actionsInFooter
+                actionsContainer={actionsEl}
               />
             </div>
           </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <div ref={setActionsEl} data-test-subj="create-case-flyout-footer" />
+          </EuiFlyoutFooter>
         </EuiFlyout>
       </>
     );

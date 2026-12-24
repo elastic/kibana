@@ -11,6 +11,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import {
   HostIsolationFlyout,
   HOST_ISOLATION_FLYOUT_TEST_ID,
+  HOST_ISOLATION_FOOTER_TEST_ID,
   HOST_ISOLATION_INTEGRATION_TEST_ID,
   HOST_ISOLATION_PANEL_TEST_ID,
   HOST_ISOLATION_TITLE_TEST_ID,
@@ -115,9 +116,10 @@ describe('<HostIsolationFlyout />', () => {
     );
 
     expect(screen.getByTestId(HOST_ISOLATION_INTEGRATION_TEST_ID)).toBeInTheDocument();
-    expect(screen.getByTestId(`${HOST_ISOLATION_INTEGRATION_TEST_ID}-label`)).toHaveTextContent(
-      'Integration'
+    expect(screen.getByTestId(`${HOST_ISOLATION_INTEGRATION_TEST_ID}-badge`)).toHaveTextContent(
+      'Elastic Defend'
     );
+    expect(screen.getByTestId(HOST_ISOLATION_FOOTER_TEST_ID)).toBeInTheDocument();
   });
 
   it('fires the isolation success toast and calls onClose when form reports success', () => {

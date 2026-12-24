@@ -311,6 +311,120 @@ const migrateAlertsTablePageSize = (
   storage.set(ALERTS_TABLE_PAGE_SIZE_MIGRATION_KEY, true);
 };
 
+const LEADING_PREVIEW_COLUMN_IDS = ['host.name', 'user.name', 'source.ip', 'destination.ip'];
+
+const LEGACY_COLUMN_ORDERS = [
+  [
+    '@timestamp',
+    'message',
+    'host.name',
+    'event.module',
+    'agent.type',
+    'event.dataset',
+    'event.action',
+    'user.name',
+    'source.ip',
+    'destination.ip',
+  ],
+  [
+    '@timestamp',
+    'message',
+    'host.id',
+    'host.name',
+    'host.domain',
+    'host.hostname',
+    'event.module',
+    'agent.type',
+    'event.dataset',
+    'event.action',
+    'user.name',
+    'source.ip',
+    'destination.ip',
+  ],
+  [
+    '@timestamp',
+    'kibana.alert.rule.name',
+    'kibana.alert.workflow_assignee_ids',
+    'kibana.alert.severity',
+    'kibana.alert.risk_score',
+    'kibana.alert.reason',
+    'host.name',
+    'user.name',
+    'process.name',
+    'file.name',
+    'source.ip',
+    'destination.ip',
+  ],
+  [
+    '@timestamp',
+    'kibana.alert.rule.name',
+    'kibana.alert.workflow_assignee_ids',
+    'kibana.alert.severity',
+    'kibana.alert.risk_score',
+    'kibana.alert.reason',
+    'host.name',
+    'user.name',
+    'host.risk.calculated_level',
+    'user.risk.calculated_level',
+    'service.risk.calculated_level',
+    'host.asset.criticality',
+    'user.asset.criticality',
+    'service.asset.criticality',
+    'process.name',
+    'file.name',
+    'source.ip',
+    'destination.ip',
+  ],
+];
+
+const columnIdsMatch = (columns: ColumnHeaderOptions[] | undefined, expected: string[]): boolean =>
+  Array.isArray(columns) &&
+  columns.length === expected.length &&
+  columns.every((column, index) => column.id === expected[index]);
+
+const promoteLeadingColumns = (columns: ColumnHeaderOptions[]): ColumnHeaderOptions[] => {
+  const leading = LEADING_PREVIEW_COLUMN_IDS.flatMap((id) => {
+    const column = columns.find((candidate) => candidate.id === id);
+    return column != null ? [column] : [];
+  });
+  const rest = columns.filter((column) => !LEADING_PREVIEW_COLUMN_IDS.includes(column.id));
+  return [...leading, ...rest];
+};
+
+/**
+ * Moves host, user, and IP columns ahead of the wide message and reason columns
+ * when a browser still has the previous default order saved.
+ */
+const migrateLeadingPreviewColumns = (
+  storage: Storage,
+  dataTableState: DataTableState['dataTable']['tableById']
+) => {
+  let updated = false;
+
+  for (const tableModel of Object.values(dataTableState)) {
+    if (tableModel == null) {
+      continue;
+    }
+
+    const matchesLegacyOrder = LEGACY_COLUMN_ORDERS.some((order) =>
+      columnIdsMatch(tableModel.columns, order)
+    );
+    if (!matchesLegacyOrder) {
+      continue;
+    }
+
+    tableModel.columns = promoteLeadingColumns(tableModel.columns);
+    if (LEGACY_COLUMN_ORDERS.some((order) => columnIdsMatch(tableModel.defaultColumns, order))) {
+      tableModel.defaultColumns = promoteLeadingColumns(tableModel.defaultColumns);
+    }
+    updated = true;
+  }
+
+  if (updated) {
+    storage.set(LOCAL_STORAGE_TABLE_KEY, dataTableState);
+  }
+};
+
 export const getDataTablesInStorageByIds = (storage: Storage, tableIds: TableIdLiteral[]) => {
   let allDataTables = storage.get(LOCAL_STORAGE_TABLE_KEY);
   const legacyTimelineTables = storage.get(LOCAL_STORAGE_TIMELINE_KEY_LEGACY);
@@ -328,6 +442,7 @@ export const getDataTablesInStorageByIds = (storage: Storage, tableIds: TableIdL
   addAssigneesSpecsToSecurityDataTableIfNeeded(storage, allDataTables);
   migrateEntityRiskLevelColumnTitle(storage, allDataTables);
   migrateAlertsTablePageSize(storage, allDataTables);
+  migrateLeadingPreviewColumns(storage, allDataTables);
 
   return tableIds.reduce(
     (acc, tableId) => {

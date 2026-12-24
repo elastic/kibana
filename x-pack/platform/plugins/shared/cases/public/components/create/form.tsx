@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiFormRow } from '@elastic/eui';
 import { useFormContext } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import type { CasePostRequest } from '../../../common/types/api';
@@ -47,6 +48,13 @@ export interface CreateCaseFormProps extends Pick<Partial<CreateCaseFormFieldsPr
   attachments?: CaseAttachmentsWithoutOwner;
   getAttachments?: (owner: string) => CaseAttachmentsWithoutOwner;
   initialValue?: Pick<CasePostRequest, 'title' | 'description'>;
+  /**
+   * When true, Cancel and Create render into `actionsContainer` instead of the form body.
+   * Used by the create-case flyout so the actions sit in the flyout footer.
+   */
+  actionsInFooter?: boolean;
+  /** Mount node for the footer actions. Required once `actionsInFooter` is set. */
+  actionsContainer?: HTMLElement | null;
 }
 
 type FormFieldsWithFormContextProps = Pick<
@@ -116,6 +124,62 @@ export const FormFieldsWithFormContext: React.FC<FormFieldsWithFormContextProps>
 
 FormFieldsWithFormContext.displayName = 'FormFieldsWithFormContext';
 
+const CreateCaseFormActions: React.FC<{
+  actionsContainer?: HTMLElement | null;
+  isSubmitting: boolean;
+  showConfirmationModal: boolean;
+  onOpenModal: () => void;
+  onConfirmModal: () => void;
+  onCancelModal: () => void;
+}> = ({
+  actionsContainer,
+  isSubmitting,
+  showConfirmationModal,
+  onOpenModal,
+  onConfirmModal,
+  onCancelModal,
+}) => {
+  const inFooter = actionsContainer !== undefined;
+  if (inFooter && !actionsContainer) {
+    return null;
+  }
+
+  const actions = (
+    <EuiFlexGroup
+      alignItems="center"
+      justifyContent="flexEnd"
+      gutterSize={inFooter ? 's' : 'l'}
+      responsive={false}
+    >
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          data-test-subj="create-case-cancel"
+          {...(!inFooter && { iconType: 'cross' })}
+          onClick={onOpenModal}
+        >
+          {i18n.CANCEL}
+        </EuiButtonEmpty>
+        {showConfirmationModal && (
+          <CancelCreationConfirmationModal
+            title={i18n.MODAL_TITLE}
+            onConfirm={onConfirmModal}
+            onCancel={onCancelModal}
+          />
+        )}
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <SubmitCaseButton isSubmitting={isSubmitting} />
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+
+  if (actionsContainer) {
+    return createPortal(actions, actionsContainer);
+  }
+
+  return <EuiFormRow fullWidth>{actions}</EuiFormRow>;
+};
+
 export const CreateCaseForm: React.FC<CreateCaseFormProps> = React.memo(
   ({
     withSteps = true,
@@ -126,6 +190,8 @@ export const CreateCaseForm: React.FC<CreateCaseFormProps> = React.memo(
     attachments,
     getAttachments,
     initialValue,
+    actionsInFooter = false,
+    actionsContainer,
   }) => {
     const { owner } = useCasesContext();
     const availableOwners = useAvailableCasesOwners();
@@ -191,35 +257,14 @@ export const CreateCaseForm: React.FC<CreateCaseFormProps> = React.memo(
               isLoadingCaseConfiguration={isLoadingCaseConfiguration}
               currentConfiguration={currentConfiguration}
             />
-            <EuiFormRow fullWidth>
-              <EuiFlexGroup
-                alignItems="center"
-                justifyContent="flexEnd"
-                gutterSize="l"
-                responsive={false}
-              >
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    data-test-subj="create-case-cancel"
-                    iconType="cross"
-                    onClick={onOpenModal}
-                    size="s"
-                  >
-                    {i18n.CANCEL}
-                  </EuiButtonEmpty>
-                  {showConfirmationModal && (
-                    <CancelCreationConfirmationModal
-                      title={i18n.MODAL_TITLE}
-                      onConfirm={onConfirmModal}
-                      onCancel={onCancelModal}
-                    />
-                  )}
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <SubmitCaseButton isSubmitting={isSubmitting || isLoadingCaseConfiguration} />
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </EuiFormRow>
+            <CreateCaseFormActions
+              actionsContainer={actionsInFooter ? actionsContainer : undefined}
+              isSubmitting={isSubmitting || isLoadingCaseConfiguration}
+              showConfirmationModal={showConfirmationModal}
+              onOpenModal={onOpenModal}
+              onConfirmModal={onConfirmModal}
+              onCancelModal={onCancelModal}
+            />
             <InsertTimeline fieldName={descriptionFieldName} />
           </FormContext>
         </TemplateFieldsValidationContext.Provider>

@@ -71,4 +71,20 @@ describe('CreateCaseFlyout', () => {
     expect(screen.getByTestId('create-case-flyout-header')).toBeInTheDocument();
     expect(screen.getByTestId('testing123')).toBeInTheDocument();
   });
+
+  it('does not render a type badge', () => {
+    renderWithTestingProviders(<CreateCaseFlyout {...defaultProps} />);
+
+    expect(screen.queryByTestId('create-case-flyout-entity-type-badge')).not.toBeInTheDocument();
+  });
+
+  it('renders cancel and create in the flyout footer', () => {
+    renderWithTestingProviders(<CreateCaseFlyout {...defaultProps} />);
+
+    const footer = screen.getByTestId('create-case-flyout-footer');
+    const cancel = screen.getByTestId('create-case-cancel');
+    expect(footer).toContainElement(cancel);
+    expect(cancel.querySelector('[data-euiicon-type="cross"]')).not.toBeInTheDocument();
+    expect(footer).toContainElement(screen.getByTestId('create-case-submit'));
+  });
 });
