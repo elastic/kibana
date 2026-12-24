@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
 import { coreMock } from '@kbn/core/public/mocks';
-import { AttachmentType } from '@kbn/agent-builder-common/attachments';
+import { AttachmentType, type ImageAttachmentData } from '@kbn/agent-builder-common/attachments';
 import { createImageAttachmentDefinition } from './image_attachment';
 
 jest.mock('@kbn/agent-builder-plugin/public', () => ({
@@ -17,11 +17,8 @@ jest.mock('@kbn/agent-builder-plugin/public', () => ({
     .getChatFilePath,
 }));
 
-const attachment = {
-  id: 'a-1',
-  type: AttachmentType.image,
-  data: { file_id: 'file-abc', name: 'shot.png', mime_type: 'image/png' },
-};
+const data: ImageAttachmentData = { file_id: 'file-abc', name: 'shot.png', mime_type: 'image/png' };
+const attachment = { id: 'a-1', type: AttachmentType.image, data };
 
 describe('image attachment definition', () => {
   const { http } = coreMock.createStart({ basePath: '/s/space' });
