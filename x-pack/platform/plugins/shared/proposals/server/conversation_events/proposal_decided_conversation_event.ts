@@ -24,8 +24,9 @@ const DISMISS_REASON_TEXT: Record<DismissReason, string | undefined> = {
 };
 
 /**
- * Quotes free text (a title the agent wrote, a rationale a user typed) as a JSON string, so a
- * quote inside it cannot end the quoting and read as part of the note.
+ * Quotes free text (a title the agent wrote, a rationale a user typed, a name from a user's
+ * profile) as a JSON string, so a quote inside it cannot end the quoting and read as part of the
+ * note.
  */
 const quote = (text: string): string => JSON.stringify(text);
 
@@ -47,7 +48,7 @@ export const formatProposalDecidedEvent = (
   actor: EventActor
 ): string => {
   const action = `proposed action ${quote(data.title)} (proposal ${data.proposalId})`;
-  const who = `${deciderName(data, actor)} (a human)`;
+  const who = `${quote(deciderName(data, actor))} (a human)`;
 
   switch (data.outcome) {
     case 'applied':

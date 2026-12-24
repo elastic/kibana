@@ -61,6 +61,7 @@ export {
   createInvestigationConversation,
   decideProposal,
   deleteConversation,
+  getConversationOwner,
   getDecidedEvents,
   PROPOSAL_DECIDER_ROLE,
   proposeTodo,
