@@ -205,6 +205,17 @@ async function executeMcpTool({
 }
 
 /**
+ * How long a failed `listTools` call is reused within a request before it is retried, so one
+ * unreachable server costs one timeout rather than one per tool, yet a long agent run recovers.
+ */
+export const MCP_LIST_TOOLS_FAILURE_RETRY_MS = 10_000;
+
+interface ToolsCacheEntry {
+  promise: Promise<ListToolsResponse | undefined>;
+  expiresAt: number;
+}
+
+/**
  * MCP Tool Type for Agent Builder.
  *
  * An MCP tool maps 1:1 to a tool provided by an MCP server, connected via an MCP Stack Connector.
@@ -222,31 +233,58 @@ export const getMcpToolType = ({
   actions: ActionsPluginStart;
   logger: Logger;
 }): ToolTypeDefinition<ToolType.mcp, McpToolConfig, z.ZodObject<any>> => {
+  // One `listTools` call per connector per request, shared by every tool of that connector.
+  // Scoped to the request so the connector authorization checks in `listMcpTools` always run for
+  // the caller whose request populates it, and entries are released with the request. Failures are
+  // kept too (as `undefined`), but only for a short window.
+  const toolsByRequest = new WeakMap<KibanaRequest, Map<string, ToolsCacheEntry>>();
+
+  const getConnectorToolsOnce = ({
+    request,
+    connectorId,
+  }: {
+    request: KibanaRequest;
+    connectorId: string;
+  }): Promise<ListToolsResponse | undefined> => {
+    let byConnector = toolsByRequest.get(request);
+    if (!byConnector) {
+      byConnector = new Map();
+      toolsByRequest.set(request, byConnector);
+    }
+
+    const cached = byConnector.get(connectorId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.promise;
+    }
+
+    const entry: ToolsCacheEntry = {
+      // Stays valid for the request on success, and while the call is still pending.
+      expiresAt: Number.POSITIVE_INFINITY,
+      promise: listMcpTools({ actions, request, connectorId })
+        .catch((error) => {
+          logger.warn(
+            `Failed to list tools for MCP connector '${connectorId}', falling back to an empty schema: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          return undefined;
+        })
+        .then((result) => {
+          if (!result) {
+            entry.expiresAt = Date.now() + MCP_LIST_TOOLS_FAILURE_RETRY_MS;
+          }
+          return result;
+        }),
+    };
+    byConnector.set(connectorId, entry);
+    return entry.promise;
+  };
+
   return {
     toolType: ToolType.mcp,
     getDynamicProps: (config, { request }) => {
-      // Memoize the listTools call so repeated getSchema() invocations don't
-      // each pay a full connector round-trip.
-      let toolsPromise: Promise<ListToolsResponse | undefined> | undefined;
-      const getToolsOnce = () => {
-        if (!toolsPromise) {
-          toolsPromise = listMcpTools({
-            actions,
-            request,
-            connectorId: config.connector_id,
-          }).catch((error) => {
-            logger.warn(
-              `Failed to list tools for MCP tool '${config.tool_name}' on connector '${
-                config.connector_id
-              }', falling back to an empty schema: ${
-                error instanceof Error ? error.message : String(error)
-              }`
-            );
-            return undefined;
-          });
-        }
-        return toolsPromise;
-      };
+      const getToolsOnce = () =>
+        getConnectorToolsOnce({ request, connectorId: config.connector_id });
 
       return {
         getHandler: () => {
