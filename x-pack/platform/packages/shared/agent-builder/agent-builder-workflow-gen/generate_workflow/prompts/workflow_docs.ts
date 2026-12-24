@@ -509,6 +509,10 @@ Omit \`connector-id\` only for public endpoints that need no auth, or when the
 user asks for it. Then set an absolute \`url\` instead of \`path\`. Never put
 secrets in \`headers\`, \`query\`, \`url\`, or \`consts\`.
 
+A successful \`http\` step returns \`{ status, statusText, headers, data }\`. Read the response body
+from \`steps.<name>.output.data\` and the HTTP status from \`steps.<name>.output.status\`.
+On failure, the HTTP step sets \`steps.<name>.error\` instead of returning output.
+
 #### Conditional API Parameters
 
 \`\`\`yaml
@@ -566,7 +570,8 @@ Allow workflow to proceed even if a step fails:
 
 ### Checking Step Status
 
-After a step with \`continue: true\`, check if it succeeded:
+After a step runs with \`on-failure.continue: true\`, check \`steps.<name>.error\` for failure.
+There is no \`steps.<name>.status\` field.
 
 \`\`\`yaml
 - name: enrichment
@@ -578,7 +583,7 @@ After a step with \`continue: true\`, check if it succeeded:
 
 - name: check_enrichment
   type: if
-  condition: 'steps.enrichment.status: "success"'
+  condition: 'not steps.enrichment.error: *'
   steps:
     - name: use_enrichment
       type: console
@@ -664,7 +669,7 @@ steps:
 # Check if previous step succeeded
 - name: check_result
   type: if
-  condition: 'steps.external_api.status: "success"'
+  condition: 'not steps.external_api.error: *'
   steps:
     - name: use_result
       type: console

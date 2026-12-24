@@ -31,8 +31,8 @@ const renderAt = (path: string) => {
 
 describe('ContextEngineRoutes', () => {
   it('opens the Knowledge documents tab', () => {
-    const history = renderAt('/ai_index/my-index/knowledge_documents/backing-1?doc=a');
-    expect(history.location.pathname).toBe('/ai_index/my-index/knowledge_documents/backing-1');
+    const history = renderAt('/ai_index/my-index/knowledge_documents?doc=a');
+    expect(history.location.pathname).toBe('/ai_index/my-index/knowledge_documents');
     expect(screen.getByTestId('detailPage')).toBeInTheDocument();
   });
 

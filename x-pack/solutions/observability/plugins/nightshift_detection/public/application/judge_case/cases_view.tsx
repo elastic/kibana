@@ -32,8 +32,6 @@ import type {
 } from '../../../common/judge_case_replay';
 import { JoinsView, formatJoinsSummary } from './joins_view';
 
-const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
-
 interface FactItem {
   label: string;
   value: React.ReactNode;
@@ -215,13 +213,6 @@ const formatIdentityOutcome = (identity: IdentityReplay | undefined): string | u
   return result.outcome === 'none' ? `none (${result.reason})` : result.outcome;
 };
 
-const formatEvidenceStatus = (counts: Record<(typeof STATUSES)[number], number>): string => {
-  const parts = STATUSES.filter((status) => counts[status] > 0).map(
-    (status) => `${counts[status]} ${status}`
-  );
-  return parts.length > 0 ? parts.join(', ') : 'none';
-};
-
 const formatDependencies = (dependencies?: DependencyGraph): string =>
   dependencies
     ? `${dependencies.coverage}${dependencies.reason ? ` (${dependencies.reason})` : ''} · ${
@@ -261,10 +252,9 @@ function CaseDetails({ entry }: CaseDetailsProps) {
   }
 
   const {
-    diagnostics: { budget, omitted, skipped_evidence: skippedEvidence },
+    diagnostics: { omitted },
   } = entry;
   const omittedTotal = Object.values(omitted).reduce((sum, count) => sum + count, 0);
-  const skippedTotal = Object.values(skippedEvidence).reduce((sum, count) => sum + count, 0);
 
   return (
     <div style={{ width: '100%' }}>
@@ -291,9 +281,7 @@ function CaseDetails({ entry }: CaseDetailsProps) {
             : []),
           {
             label: 'Evidence',
-            value: `${formatEvidenceStatus(entry.evidence_status)} · ${budget.evidence_chars}/${
-              budget.max_evidence_chars
-            } chars${budget.over_budget ? ' · over budget' : ''} · omitted ${omittedTotal} · evidence skipped ${skippedTotal}`,
+            value: `${entry.case.evidence.length} planned · ${entry.size_chars} chars · omitted ${omittedTotal}`,
             'data-test-subj': 'nightshiftDetectionInspectorCaseSize',
           },
         ]}
@@ -345,7 +333,7 @@ interface CasesViewProps {
 }
 
 export function CasesView({ result }: CasesViewProps) {
-  const { cases, reader } = result;
+  const { cases } = result;
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
 
   const items: CaseItem[] = cases.map((entry, index) => ({
@@ -405,7 +393,7 @@ export function CasesView({ result }: CasesViewProps) {
       name: 'Evidence',
       width: '14em',
       render: ({ entry }: CaseItem) =>
-        'error' in entry ? entry.error : formatEvidenceStatus(entry.evidence_status),
+        'error' in entry ? entry.error : `${entry.case.evidence.length} planned`,
     },
     {
       name: 'Dependencies',
@@ -451,13 +439,8 @@ export function CasesView({ result }: CasesViewProps) {
     <div data-test-subj="nightshiftDetectionInspectorCases">
       <KbnInfoCallout
         size="s"
-        title="Evidence is read with your own access: indices you can't read come back as errors or empty."
+        title="A case plans its evidence queries and runs none: the triager reads their data with its own access."
       />
-      <EuiSpacer size="s" />
-      <EuiText size="xs" color="subdued">
-        Evidence queries started {reader.started} of {reader.max_queries}, {reader.skipped} skipped
-        for the cap
-      </EuiText>
       <EuiSpacer size="s" />
       <EuiBasicTable
         tableCaption="Cases replayed from the newest signals, newest first"

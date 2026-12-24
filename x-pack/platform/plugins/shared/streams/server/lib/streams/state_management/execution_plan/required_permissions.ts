@@ -214,6 +214,6 @@ export function getRequiredPermissionsForActions({
   return mergeRequiredPermissions(permissions);
 }
 
-function assertEmptyObject(object: Record<string, never>) {
+function assertEmptyObject(_object: Record<string, never>) {
   // This is for type checking only
 }

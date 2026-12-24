@@ -480,6 +480,13 @@ export class WorkflowExecutionRuntimeManager {
     const updatedWorkflowExecution: Partial<EsWorkflowExecution> = {
       status: ExecutionStatus.RUNNING,
     };
+    // The resume task now owns the run, even when it originally started inline.
+    if (this.workflowExecution.context?.inlineExecution) {
+      updatedWorkflowExecution.context = {
+        ...this.workflowExecution.context,
+        inlineExecution: false,
+      };
+    }
     this.workflowExecutionState.updateWorkflowExecution(updatedWorkflowExecution);
   }
 

@@ -7,8 +7,13 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '@kbn/code-editor-mock/jest_helper';
 import type { WorkflowMigrationWorkflow } from '../../../../../common/siem_migrations/model/workflow_migration.gen';
-import { SiemMigrationTaskStatus } from '../../../../../common/siem_migrations/constants';
+import {
+  MigrationTranslationResult,
+  SIEM_MIGRATIONS_ASSISTANT_USER,
+  SiemMigrationTaskStatus,
+} from '../../../../../common/siem_migrations/constants';
 import { TestProviders } from '../../../../common/mock';
 import * as api from '../../api';
 import type { WorkflowMigrationStats } from '../../types';
@@ -70,7 +75,7 @@ const lastWorkflowsRequest = () =>
 
 describe('MigrationWorkflowsTable', () => {
   beforeEach(() => {
-    jest.resetAllMocks();
+    jest.clearAllMocks();
     mockTranslationStats(3);
     mockWorkflows([
       getWorkflow(),
@@ -305,6 +310,11 @@ describe('MigrationWorkflowsTable', () => {
     });
 
     it('should show the Translation and Summary tabs in the details', async () => {
+      mockWorkflows([
+        getWorkflow({
+          elastic_workflow: { title: 'Phishing triage', yaml: 'name: Phishing triage\nsteps: []' },
+        }),
+      ]);
       renderTable();
 
       fireEvent.click((await screen.findAllByTestId('workflowName'))[0]);
@@ -339,6 +349,100 @@ describe('MigrationWorkflowsTable', () => {
   describe('details flyout navigation', () => {
     const openFirstWorkflow = async () =>
       fireEvent.click((await screen.findAllByTestId('workflowName'))[0]);
+
+    const showYaml = async () => {
+      const panel = within(screen.getByRole('tabpanel', { name: 'Translation' }));
+      fireEvent.click(await panel.findByRole('button', { name: 'YAML' }));
+      return panel.findByRole('textbox');
+    };
+
+    it('should show the current workflow YAML and clear it when none was generated', async () => {
+      const partial = 'name: Triage\n# Partial: Configure the connector\nsteps: []';
+      const unsupported = 'name: Review\n# Untranslatable: Unsupported action';
+      mockWorkflows([
+        getWorkflow({
+          translation_result: MigrationTranslationResult.PARTIAL,
+          elastic_workflow: { title: 'Triage', yaml: partial },
+        }),
+        getWorkflow({
+          id: 'item-2',
+          translation_result: MigrationTranslationResult.UNTRANSLATABLE,
+          elastic_workflow: { title: 'Review', yaml: unsupported },
+        }),
+        getWorkflow({
+          id: 'item-3',
+          translation_result: MigrationTranslationResult.UNTRANSLATABLE,
+          elastic_workflow: { title: 'Unsupported trigger' },
+        }),
+      ]);
+      renderTable();
+      await openFirstWorkflow();
+      const translation = await screen.findByRole('tabpanel', { name: 'Translation' });
+      expect(within(translation).getByText('Partially translated')).toBeInTheDocument();
+      expect(await showYaml()).toHaveValue(partial);
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(within(translation).getByText('Not translated')).toBeInTheDocument();
+      expect(await showYaml()).toHaveValue(unsupported);
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(screen.queryByTestId('tabTranslation')).not.toBeInTheDocument();
+      expect(screen.getByTestId('tabSummary')).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavPreviousButton'));
+      expect(await showYaml()).toHaveValue(unsupported);
+    });
+
+    const comment = (message: string) => ({
+      message,
+      created_at: '2024-06-01T12:30:00Z',
+      created_by: SIEM_MIGRATIONS_ASSISTANT_USER,
+    });
+
+    it('should render the action-to-step mapping as a table on Summary', async () => {
+      const report = [
+        '## Action ↔ Steps',
+        '',
+        '| Tines Action | Workflow Step | Intent | Fidelity |',
+        '| --- | --- | --- | --- |',
+        '| Check sender | check_sender | Inspect the sender | Translated. |',
+      ].join('\n');
+      mockWorkflows([getWorkflow({ comments: [comment(report)] })]);
+      renderTable();
+      await openFirstWorkflow();
+      fireEvent.click(await screen.findByTestId('tabSummary'));
+
+      expect(await screen.findByRole('cell', { name: 'check_sender' })).toBeInTheDocument();
+    });
+
+    it('should update the summary and translation outcome when navigating workflows', async () => {
+      mockWorkflows([
+        getWorkflow({
+          translation_result: MigrationTranslationResult.PARTIAL,
+          comments: [comment('Configure the email connector.')],
+        }),
+        getWorkflow({
+          id: 'item-2',
+          translation_result: MigrationTranslationResult.UNTRANSLATABLE,
+          comments: [comment('## Untranslatable\n\nUnsupported trigger.')],
+        }),
+        getWorkflow({ id: 'item-3' }),
+      ]);
+      renderTable();
+      await openFirstWorkflow();
+      fireEvent.click(await screen.findByTestId('tabSummary'));
+      expect(await screen.findByText('created a final translation')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(await screen.findByText('failed to translate')).toBeInTheDocument();
+      expect(screen.getByText('Unsupported trigger.')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(screen.queryByText('Unsupported trigger.')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavPreviousButton'));
+      expect(await screen.findByText('Unsupported trigger.')).toBeInTheDocument();
+    });
 
     it('should go to the next workflow with the next button', async () => {
       renderTable();

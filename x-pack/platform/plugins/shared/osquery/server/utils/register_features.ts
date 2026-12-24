@@ -52,6 +52,10 @@ export const registerFeatures = (features: SetupPlugins['features']) => {
         name: i18n.translate('xpack.osquery.features.liveQueriesSubFeatureName', {
           defaultMessage: 'Live queries',
         }),
+        description: i18n.translate('xpack.osquery.features.liveQueriesSubFeatureDescription', {
+          defaultMessage:
+            'All lets users run any query, including saved queries and packs they can read. Grant Run Saved queries to let users run saved queries and packs without writing their own: running a saved query requires Saved queries Read, and running a pack requires Packs Read.',
+        }),
         privilegeGroups: [
           {
             groupType: 'mutually_exclusive',

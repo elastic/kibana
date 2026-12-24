@@ -158,8 +158,8 @@ interface YamlValidationResultParallelFanOut extends YamlValidationDiagnosticBas
   owner: 'parallel-fan-out-validation';
 }
 
-interface YamlValidationResultParallelMode extends YamlValidationDiagnosticBase {
-  owner: 'parallel-mode-validation';
+interface YamlValidationResultSchemaRefinement extends YamlValidationDiagnosticBase {
+  owner: 'schema-refinement-validation';
 }
 
 interface YamlValidationResultGraphBuild extends YamlValidationDiagnosticBase {
@@ -203,7 +203,7 @@ export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'step-exposure-validation',
   'esql-validation',
   'parallel-fan-out-validation',
-  'parallel-mode-validation',
+  'schema-refinement-validation',
   'graph-build-validation',
   'await-executions-validation',
   'secret-validation',
@@ -236,7 +236,7 @@ export type YamlValidationDiagnostic =
   | YamlValidationResultStepExposure
   | YamlValidationResultEsql
   | YamlValidationResultParallelFanOut
-  | YamlValidationResultParallelMode
+  | YamlValidationResultSchemaRefinement
   | YamlValidationResultGraphBuild
   | YamlValidationResultAwaitExecutions
   | YamlValidationResultSecret;

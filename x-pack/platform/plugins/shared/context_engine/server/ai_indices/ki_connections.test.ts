@@ -44,7 +44,7 @@ const relationship = ({
   to: string;
 } & Pick<KiDocument, 'type' | 'governance' | 'permissions'>): KiDocument => ({
   id,
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
   attributes: { 'relationship.relation': relation },
   references: [
@@ -139,7 +139,7 @@ describe('findKiConnections', () => {
         query: {
           bool: {
             filter: [
-              { term: { type: 'memory.relationship' } },
+              { term: { type: 'relationship' } },
               { term: { 'references.uri': 'ki://entity-a' } },
             ],
           },
@@ -151,7 +151,7 @@ describe('findKiConnections', () => {
       truncated: false,
       connections: [
         {
-          relationship: { id: 'rel-1', index: BACKING_INDEX, title: 'entity-a supplies entity-b' },
+          relationship: { id: 'rel-1', title: 'entity-a supplies entity-b' },
           relation: 'supplies',
           ki: {
             id: 'entity-b',
@@ -162,7 +162,7 @@ describe('findKiConnections', () => {
           },
         },
         {
-          relationship: { id: 'rel-2', index: BACKING_INDEX, title: 'entity-c hosts entity-a' },
+          relationship: { id: 'rel-2', title: 'entity-c hosts entity-a' },
           relation: 'hosts',
           ki: { id: 'entity-c', index: BACKING_INDEX, status: 'active', title: 'C' },
         },
