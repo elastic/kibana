@@ -6,7 +6,7 @@
  */
 
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import { FlyoutTemplate } from '@kbn/flyout-template';
+import { FlyoutTemplate, type FlyoutTemplateProps } from '@kbn/flyout-template';
 import React, { type ReactNode } from 'react';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
 import { ACTIONS_BUTTON_LABEL, useRequestFlyoutFooterMenu } from './footer';
@@ -29,6 +29,10 @@ interface RequestFlyoutLevelProps {
   childSession: RequestFlyoutChildSession;
   historyKey: symbol;
   'data-test-subj': string;
+  /** Flyout menu actions. A bidirectional edge passes its direction switch here. */
+  flyoutMenuProps?: FlyoutTemplateProps['flyoutMenuProps'];
+  /** Changing this closes the open child flyout. */
+  childFlyoutKey?: string;
 }
 
 /**
@@ -45,12 +49,15 @@ export function RequestFlyoutLevel({
   childSession,
   historyKey,
   'data-test-subj': dataTestSubj,
+  flyoutMenuProps,
+  childFlyoutKey,
 }: RequestFlyoutLevelProps) {
   const context = useOptionalRequestFlyoutContext();
   const panels = useRequestFlyoutFooterMenu();
 
   return (
     <RequestFlyoutChildProvider
+      selectionKey={childFlyoutKey}
       render={(child, close) =>
         context
           ? renderRequestFlyoutChild({ child, close, context, childSession, historyKey })
@@ -66,6 +73,7 @@ export function RequestFlyoutLevel({
         minWidth={size === 'm' ? 660 : undefined}
         session={session}
         historyKey={historyKey}
+        flyoutMenuProps={flyoutMenuProps}
       >
         <FlyoutTemplate.Header title={title} titleText={titleText} />
         <FlyoutTemplate.Body>

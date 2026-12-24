@@ -5,11 +5,13 @@
  * 2.0.
  */
 
+import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
 import type { Environment } from '../../../../common/environment_rt';
 import { TimeRangeMetadataContextProvider } from '../../../context/time_range_metadata/time_range_metadata_context';
 import { useTimeRange } from '../../../hooks/use_time_range';
-import { RequestFlyoutDirectionTitle } from './direction_switch';
+import { REQUEST_FLYOUT_EBT_ACTIONS, REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
 import { RequestFlyoutLevel } from './request_flyout_level';
 import { RequestFlyoutContextProvider, type RequestFlyoutDeps } from './request_flyout_context';
 import {
@@ -65,6 +67,13 @@ export function RequestFlyout({
   const historyKey = useMemo(() => Symbol('apmRequestFlyout'), []);
 
   const title = `${activeConnection.sourceLabel} → ${activeConnection.targetLabel}`;
+  const otherDirection = reverseConnection && (reversed ? connection : reverseConnection);
+  const directionLabel = otherDirection
+    ? i18n.translate('xpack.apm.requestFlyout.switchDirectionAriaLabel', {
+        defaultMessage: 'Switch to {source} → {target}',
+        values: { source: otherDirection.sourceLabel, target: otherDirection.targetLabel },
+      })
+    : undefined;
 
   return (
     <RequestFlyoutContextProvider value={contextValue}>
@@ -77,23 +86,32 @@ export function RequestFlyout({
       >
         <RequestFlyoutLevel
           data-test-subj="requestFlyout"
-          title={
-            reverseConnection ? (
-              <RequestFlyoutDirectionTitle
-                title={title}
-                other={reversed ? connection : reverseConnection}
-                onSwitch={() => setReversed((current) => !current)}
-              />
-            ) : (
-              title
-            )
-          }
-          titleText={reverseConnection ? title : undefined}
+          title={title}
           onClose={onClose}
           session="start"
           size="m"
           childSession="inherit"
           historyKey={historyKey}
+          childFlyoutKey={title}
+          flyoutMenuProps={
+            directionLabel
+              ? {
+                  trailingActions: [
+                    {
+                      iconType: 'merge',
+                      'aria-label': directionLabel,
+                      toolTipContent: directionLabel,
+                      'data-test-subj': 'requestFlyoutDirectionSwitch',
+                      onClick: () => setReversed((current) => !current),
+                      ...getEbtProps({
+                        action: REQUEST_FLYOUT_EBT_ACTIONS.SWITCH_DIRECTION,
+                        element: REQUEST_FLYOUT_EBT_ELEMENTS.DIRECTION_SWITCH,
+                      }),
+                    },
+                  ],
+                }
+              : undefined
+          }
         />
       </TimeRangeMetadataContextProvider>
     </RequestFlyoutContextProvider>
