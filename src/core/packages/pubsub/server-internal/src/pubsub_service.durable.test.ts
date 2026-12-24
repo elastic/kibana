@@ -133,6 +133,7 @@ describe('PubSubService durable topics', () => {
       },
     });
     const { publish } = await service.start(startDeps);
+    service.startDelivery();
 
     await publish('billingPlugin', invoices, { id: 'invoice-1', data: { amount: 5 } });
     await flushDispatch();

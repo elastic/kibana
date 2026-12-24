@@ -73,6 +73,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private readonly checkJsonRoundTrip: boolean;
   /** Only set when a durable topic is registered. */
   private eventStore?: EventStore;
+  /** Set by `startDelivery`: no handler runs before every plugin started. */
+  private delivering = false;
   private phase: Phase = 'created';
 
   constructor(coreContext: CoreContext) {
@@ -132,6 +134,18 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     return {
       publish: (pluginId, topic, init) => this.publish(pluginId, topic, init),
     };
+  }
+
+  /**
+   * Called by Core once every plugin started. Until then, events are accepted but no handler
+   * runs, so no consumer receives an event before its plugin started.
+   */
+  public startDelivery(): void {
+    if (this.phase !== 'started' || this.delivering) {
+      return;
+    }
+    this.delivering = true;
+    this.subscriptions.forEach((subscription) => this.schedule(subscription));
   }
 
   public stop(): void {
@@ -279,7 +293,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   }
 
   private schedule(subscription: Subscription): void {
-    if (subscription.running || this.phase !== 'started') {
+    if (subscription.running || this.phase !== 'started' || !this.delivering) {
       return;
     }
 

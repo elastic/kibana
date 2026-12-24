@@ -192,7 +192,32 @@ describe('PubSubService dispatch', () => {
     return { logger, service, setup, topic };
   };
 
-  const start = (service: PubSubService): Promise<InternalPubSubStart> => service.start(startDeps);
+  const start = async (service: PubSubService): Promise<InternalPubSubStart> => {
+    const started = await service.start(startDeps);
+    service.startDelivery();
+    return started;
+  };
+
+  it('queues events published before delivery starts, and delivers them once it does', async () => {
+    const { service, setup, topic } = createHarness();
+    const received: string[] = [];
+    setup.subscribe(PLUGIN, topic, {
+      consumer: 'sync',
+      handler: ({ id }) => {
+        received.push(id);
+      },
+    });
+    const { publish } = await service.start(startDeps);
+    const id = nextId();
+
+    await publish(PLUGIN, topic, { id, data: { secret: 'one' } });
+    await flushDispatch();
+    expect(received).toEqual([]);
+
+    service.startDelivery();
+    await flushDispatch();
+    expect(received).toEqual([id]);
+  });
 
   it('resolves publish before the handler starts, and does not wait for the handler to finish', async () => {
     const { service, setup, topic } = createHarness();
@@ -575,6 +600,7 @@ describe('PubSubEvent shape', () => {
     const { service, topic, received, subscribe } = createHarness();
     subscribe('sync');
     const { publish } = await service.start(startDeps);
+    service.startDelivery();
     const data = { secret: 'same' };
 
     await publish(PLUGIN, topic, { id: 'order-42:v7', data });
@@ -597,6 +623,7 @@ describe('PubSubEvent shape', () => {
     subscribe('left');
     subscribe('right');
     const { publish } = await service.start(startDeps);
+    service.startDelivery();
     const data = { secret: 'original', tags: ['a'] };
 
     await publish(PLUGIN, topic, { id: nextId(), data });
@@ -617,6 +644,7 @@ describe('PubSubEvent shape', () => {
     const { service, topic, received, subscribe } = createHarness();
     subscribe('sync');
     const { publish } = await service.start(startDeps);
+    service.startDelivery();
 
     await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'json', tags: undefined } });
     await flushDispatch();
@@ -651,6 +679,7 @@ describe('JSON round-trip check', () => {
   it('in development, rejects data that would arrive mangled and names the path', async () => {
     const { service, topic, received } = createHarness(true);
     const { publish } = await service.start(startDeps);
+    service.startDelivery();
 
     await expect(
       publish(PLUGIN, topic, { id: nextId(), data: { secret: 'dev', createdAt: new Date(0) } })
@@ -665,6 +694,7 @@ describe('JSON round-trip check', () => {
   it('in production, delivers whatever JSON produced', async () => {
     const { service, topic, received } = createHarness(false);
     const { publish } = await service.start(startDeps);
+    service.startDelivery();
 
     await publish(PLUGIN, topic, {
       id: nextId(),
