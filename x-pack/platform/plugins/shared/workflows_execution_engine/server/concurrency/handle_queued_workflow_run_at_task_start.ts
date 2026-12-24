@@ -10,7 +10,7 @@ import type { EsWorkflowExecution } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 
 import { getConcurrencyGroupLock, withConcurrencyGroupLock } from './concurrency_group_lock';
-import { getQueueWaitDeadlineMs, resolveQueueTtlSetting } from './queue_concurrency_utils';
+import { isQueuedRunOverdue, resolveQueueTtlSetting } from './queue_concurrency_utils';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 
@@ -58,39 +58,42 @@ export async function handleQueuedWorkflowRunAtTaskStart({
   );
 }
 
+/** Marks a queued run that waited past its `queue-ttl` as skipped. */
+export const skipQueuedRunPastTtl = async ({
+  execution,
+  workflowRunId,
+  workflowExecutionRepository,
+  logger,
+}: {
+  execution: EsWorkflowExecution;
+  workflowRunId: string;
+  workflowExecutionRepository: WorkflowExecutionRepository;
+  logger: Logger;
+}): Promise<void> => {
+  const ttlSetting = resolveQueueTtlSetting(execution.workflowDefinition?.settings?.concurrency);
+  const skipped = {
+    id: workflowRunId,
+    status: ExecutionStatus.SKIPPED,
+    cancelRequested: true,
+    cancellationReason: `Queue wait exceeded (queue-ttl: ${ttlSetting})`,
+    cancelledAt: new Date().toISOString(),
+    cancelledBy: 'system',
+  };
+  await workflowExecutionRepository.updateWorkflowExecution(skipped);
+  await publishFinishedWorkflowExecution(execution, skipped);
+  logger.debug(
+    `Workflow execution ${workflowRunId} skipped: queue wait exceeded (queue-ttl: ${ttlSetting})`
+  );
+};
+
 const expireOrFailQueuedRun = async (
   execution: EsWorkflowExecution,
   workflowRunId: string,
   workflowExecutionRepository: WorkflowExecutionRepository,
   logger: Logger
 ): Promise<boolean> => {
-  const concurrency = execution.workflowDefinition?.settings?.concurrency;
-  const ttlSetting = resolveQueueTtlSetting(concurrency);
-  const deadlineMs = getQueueWaitDeadlineMs(execution, concurrency);
-  const nowMs = Date.now();
-
-  if (nowMs >= deadlineMs) {
-    const cancelledAt = new Date().toISOString();
-    const cancellationReason = `Queue wait exceeded (queue-ttl: ${ttlSetting})`;
-    await workflowExecutionRepository.updateWorkflowExecution({
-      id: workflowRunId,
-      status: ExecutionStatus.SKIPPED,
-      cancelRequested: true,
-      cancellationReason,
-      cancelledAt,
-      cancelledBy: 'system',
-    });
-    await publishFinishedWorkflowExecution(execution, {
-      id: workflowRunId,
-      status: ExecutionStatus.SKIPPED,
-      cancelRequested: true,
-      cancellationReason,
-      cancelledAt,
-      cancelledBy: 'system',
-    });
-    logger.debug(
-      `Workflow execution ${workflowRunId} skipped: queue wait exceeded (queue-ttl: ${ttlSetting})`
-    );
+  if (isQueuedRunOverdue(execution)) {
+    await skipQueuedRunPastTtl({ execution, workflowRunId, workflowExecutionRepository, logger });
     return true;
   }
 

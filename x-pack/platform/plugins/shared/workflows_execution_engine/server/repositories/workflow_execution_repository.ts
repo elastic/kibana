@@ -670,7 +670,8 @@ export class WorkflowExecutionRepository {
    */
   public async getOldestQueuedExecutionIdByConcurrencyGroup(
     concurrencyGroupKey: string,
-    spaceId: string
+    spaceId: string,
+    excludeExecutionIds: string[] = []
   ): Promise<string | null> {
     const response = await this.workflowExecutionsDataClient.search({
       size: 1,
@@ -681,6 +682,9 @@ export class WorkflowExecutionRepository {
             { term: { spaceId } },
             { term: { status: ExecutionStatus.QUEUED } },
           ],
+          ...(excludeExecutionIds.length > 0
+            ? { must_not: [{ terms: { id: excludeExecutionIds } }] }
+            : {}),
         },
       },
       _source: ['id'],

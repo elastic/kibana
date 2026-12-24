@@ -13,6 +13,7 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
+import { isQueuedRunOverdue } from '../concurrency/queue_concurrency_utils';
 import { finalizeOrphanedCancellation } from '../execution_functions/finalize_workflow_start_failure';
 import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
@@ -99,6 +100,11 @@ export async function resolveInterruptedWorkflowRunTask({
       spaceId,
     });
     return { action: 'task_complete', reason: 'noop', execution: cancelled ?? execution };
+  }
+
+  // The drain leaves an overdue queued run to this task, so a retry must still get to skip it.
+  if (execution.status === ExecutionStatus.QUEUED && isQueuedRunOverdue(execution)) {
+    return { action: 'run_workflow' };
   }
 
   if (!shouldFailOnWorkflowRunRetry(execution)) {
@@ -260,6 +266,9 @@ export async function markExecutionFailedTaskRecovery(
   // away, so its quota search must already see this update.
   const releasesQuota =
     sourceExecution?.status === ExecutionStatus.PENDING && Boolean(sourceExecution.quotaKey);
+  // Concurrency counts slots through search, so a drain or concurrency check that follows must
+  // already see that a run in a concurrency group has left its slot.
+  const releasesSlot = Boolean(sourceExecution?.concurrencyGroupKey);
 
   await workflowExecutionRepository.updateWorkflowExecution(
     {
@@ -269,7 +278,7 @@ export async function markExecutionFailedTaskRecovery(
       finishedAt,
       ...(releasesQuota && { quotaKey: null }),
     },
-    { refresh: options.refresh ?? (releasesQuota ? 'wait_for' : false) }
+    { refresh: options.refresh ?? (releasesQuota || releasesSlot ? 'wait_for' : false) }
   );
 
   await publishFinishedWorkflowExecution(sourceExecution, {

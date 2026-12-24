@@ -86,6 +86,10 @@ describe('drainConcurrencyQueueSlots', () => {
     jest.clearAllMocks();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('promotes at most one queued execution per drain when max is 1', async () => {
     const countMock = jest.fn().mockResolvedValueOnce(0).mockResolvedValue(1);
     const workflowExecutionRepository = {
@@ -229,16 +233,11 @@ describe('drainConcurrencyQueueSlots', () => {
     const updateMock = jest.fn().mockResolvedValue(undefined);
     const getByIdMock = jest
       .fn()
-      .mockResolvedValueOnce({
-        status: ExecutionStatus.PENDING,
-        spaceId: undefined,
-      })
-      .mockResolvedValueOnce({
-        id: 'exec-valid',
-        spaceId: 'default',
-        triggeredBy: 'manual',
-        status: ExecutionStatus.PENDING,
-      });
+      .mockImplementation(async (id: string) =>
+        id === 'exec-corrupt'
+          ? { status: ExecutionStatus.PENDING, spaceId: undefined }
+          : { id, spaceId: 'default', triggeredBy: 'manual', status: ExecutionStatus.PENDING }
+      );
 
     const workflowExecutionRepository = {
       countExecutionsByConcurrencyGroupAndStatuses: countMock,
@@ -267,6 +266,163 @@ describe('drainConcurrencyQueueSlots', () => {
       executionId: 'exec-valid',
       triggeredBy: 'manual',
     });
+  });
+
+  describe('when the oldest queued run outlived its queue-ttl', () => {
+    const createExpiredHeadRepository = () => {
+      const statuses = new Map([
+        ['exec-expired', ExecutionStatus.QUEUED],
+        ['exec-valid', ExecutionStatus.QUEUED],
+      ]);
+      const createdAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const updateMock = jest.fn(
+        async ({ id, status }: { id: string; status: ExecutionStatus }) => {
+          statuses.set(id, status);
+        }
+      );
+      const workflowExecutionRepository = {
+        countExecutionsByConcurrencyGroupAndStatuses: jest.fn(
+          async () =>
+            [...statuses.values()].filter((status) => status === ExecutionStatus.PENDING).length
+        ),
+        getOldestQueuedExecutionIdByConcurrencyGroup: jest.fn(
+          async (_key: string, _spaceId: string, excludedIds: string[] = []) =>
+            [...statuses].find(
+              ([id, status]) => status === ExecutionStatus.QUEUED && !excludedIds.includes(id)
+            )?.[0] ?? null
+        ),
+        tryCasPromoteQueuedWorkflowExecutionToPending: jest.fn(
+          async ({ workflowExecutionId }: { workflowExecutionId: string }) => {
+            statuses.set(workflowExecutionId, ExecutionStatus.PENDING);
+            return true;
+          }
+        ),
+        getWorkflowExecutionById: jest.fn(async (id: string) => ({
+          id,
+          spaceId: 'default',
+          triggeredBy: 'manual',
+          status: statuses.get(id),
+          createdAt,
+          workflowDefinition: {
+            settings: {
+              concurrency: { 'queue-ttl': id === 'exec-expired' ? '5m' : '1h' },
+            },
+          },
+        })),
+        updateWorkflowExecution: updateMock,
+      } as unknown as WorkflowExecutionRepository;
+      return { statuses, workflowExecutionRepository };
+    };
+
+    it('runs its expiry task instead of promoting it and promotes the next run', async () => {
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockResolvedValue(undefined);
+
+      await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+
+      // Still queued: the expiry task skips it and wakes its sync parent.
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.QUEUED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
+      expect(promoteQueuedRunTask.mock.calls).toEqual([
+        [{ executionId: 'exec-expired', triggeredBy: 'manual' }],
+        [{ executionId: 'exec-valid', triggeredBy: 'manual' }],
+      ]);
+    });
+
+    it('leaves it queued for its task when that task cannot be reached right now', async () => {
+      jest.useFakeTimers();
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
+        if (executionId === 'exec-expired') {
+          throw SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error('ES unavailable'));
+        }
+      });
+
+      const drainPromise = drainConcurrencyQueueSlots({
+        ...baseParams,
+        workflowExecutionRepository,
+      });
+      await jest.advanceTimersByTimeAsync(2_000);
+      await drainPromise;
+
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.QUEUED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
+    });
+
+    it('skips it itself when it has no expiry task, without promoting it', async () => {
+      jest.useFakeTimers();
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
+        if (executionId === 'exec-expired') {
+          throw SavedObjectsErrorHelpers.createGenericNotFoundError('task', executionId);
+        }
+      });
+
+      const drainPromise = drainConcurrencyQueueSlots({
+        ...baseParams,
+        workflowExecutionRepository,
+      });
+      await jest.advanceTimersByTimeAsync(2_000);
+      await drainPromise;
+
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.SKIPPED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
+      // One attempt: retrying would only hold the group lock longer before the same skip.
+      expect(
+        promoteQueuedRunTask.mock.calls.filter(
+          ([{ executionId }]) => executionId === 'exec-expired'
+        )
+      ).toHaveLength(1);
+    });
+
+    it('leaves it to its task when that task is already running', async () => {
+      const { statuses, workflowExecutionRepository } = createExpiredHeadRepository();
+      promoteQueuedRunTask.mockImplementation(async ({ executionId }: { executionId: string }) => {
+        if (executionId === 'exec-expired') {
+          throw new TaskAlreadyRunningError(executionId);
+        }
+      });
+
+      await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+
+      expect(Object.fromEntries(statuses)).toEqual({
+        'exec-expired': ExecutionStatus.QUEUED,
+        'exec-valid': ExecutionStatus.PENDING,
+      });
+    });
+  });
+
+  it('looks past a run that search still returns as queued after it left the queue', async () => {
+    const promoteMock = jest.fn().mockResolvedValue(false);
+    const workflowExecutionRepository = {
+      // Bounds the drain when the stale run is not looked past.
+      countExecutionsByConcurrencyGroupAndStatuses: jest
+        .fn()
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValue(1),
+      getOldestQueuedExecutionIdByConcurrencyGroup: jest.fn(
+        async (_key: string, _spaceId: string, excludedIds: string[] = []) =>
+          excludedIds.includes('exec-stale') ? null : 'exec-stale'
+      ),
+      tryCasPromoteQueuedWorkflowExecutionToPending: promoteMock,
+      getWorkflowExecutionById: jest.fn().mockResolvedValue({
+        id: 'exec-stale',
+        spaceId: 'default',
+        status: ExecutionStatus.SKIPPED,
+      }),
+    } as unknown as WorkflowExecutionRepository;
+
+    await drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository });
+
+    expect(promoteMock).toHaveBeenCalledTimes(1);
   });
 
   it('defaults missing triggeredBy to manual when promoting', async () => {
@@ -551,7 +707,7 @@ describe('maybeDrainConcurrencyQueueAfterTerminal', () => {
           settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
         },
       })
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         id: 'exec-q1',
         spaceId: 'default',
         triggeredBy: 'manual',
