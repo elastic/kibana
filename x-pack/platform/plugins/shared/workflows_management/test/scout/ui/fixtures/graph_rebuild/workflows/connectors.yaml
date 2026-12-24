@@ -35,3 +35,8 @@ steps:
     with:
       admin: true
       pageSize: 25
+  - name: get_plugin
+    type: tenable_sc.getPlugin
+    connector-id: __TENABLE_SC_CONNECTOR_ID__
+    with:
+      pluginId: "19506"

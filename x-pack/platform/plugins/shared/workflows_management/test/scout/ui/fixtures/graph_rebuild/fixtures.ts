@@ -106,6 +106,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__TENABLE_SC_CONNECTOR_ID__',
+        name: 'scout-rebuild-tenable-sc',
+        connectorTypeId: '.tenable_sc',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: { authType: 'tenable_sc_api_keys', accessKey: 'scout', secretKey: 'scout' },
+      },
     ],
     knownGaps: [],
   },
