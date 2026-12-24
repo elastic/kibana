@@ -11,12 +11,20 @@ import { isComputedFeature, isFeatureWithFilter } from '@kbn/significant-events-
 import { compactInferenceDocuments, type InferenceDocument } from '@kbn/nightshift-ai';
 import type { KnowledgeIndicatorClient } from '../../knowledge_indicators';
 import { fetchSampleDocuments } from './fetch_sample_documents';
+import { getEntityFields } from './get_entity_filters';
+
+export const MAX_SAMPLING_HISTORY = 1000;
+interface SamplingHistory {
+  docIds: string[];
+  patternIds: string[];
+}
 
 export interface PrepareInferredSamplingResult {
   hasDocuments: boolean;
   documents: InferenceDocument[];
   docsCount: number;
   docIds: string[];
+  history?: SamplingHistory;
   samplingTelemetry: {
     totalFilters: number;
     filtersCapped: boolean;
@@ -38,6 +46,7 @@ export const prepareInferredSampling = async ({
   diverseRatio,
   maxEntityFilters,
   iteration,
+  history,
   samplingTimeoutMs,
 }: {
   esClient: ElasticsearchClient;
@@ -53,12 +62,12 @@ export const prepareInferredSampling = async ({
   diverseRatio: number;
   maxEntityFilters: number;
   iteration: number;
+  history?: SamplingHistory;
   samplingTimeoutMs: number;
 }): Promise<PrepareInferredSamplingResult> => {
   const { hits: allFeatures } = await kiClient.getFeatures(sourceId);
-  const discoveredFeatures = allFeatures.filter(
-    (feature) => !isComputedFeature(feature) && feature.run_id === runId
-  );
+  const inferredFeatures = allFeatures.filter((feature) => !isComputedFeature(feature));
+  const discoveredFeatures = inferredFeatures.filter((feature) => feature.run_id === runId);
 
   const {
     documents: sampledDocuments,
@@ -76,16 +85,31 @@ export const prepareInferredSampling = async ({
     entityFilteredRatio,
     diverseRatio,
     maxEntityFilters,
+    entityFields: getEntityFields(inferredFeatures.filter(isFeatureWithFilter)),
+    seenDocIds: history?.docIds,
+    seenPatternIds: history && new Set(history.patternIds),
     iteration,
     samplingTimeoutMs,
   });
   const documents = compactInferenceDocuments(sampledDocuments);
+  const docIds = documents.map(({ _id }) => _id).filter((id): id is string => id !== undefined);
+  // Compaction can drop a representative before the model sees it.
+  const emitted = new Set(docIds);
+  const patternIds = sampledDocuments.flatMap(({ _id, patternId }) =>
+    _id && patternId && emitted.has(_id) ? [patternId] : []
+  );
 
   return {
     hasDocuments: documents.length > 0,
     documents,
     docsCount: documents.length,
-    docIds: documents.map(({ _id }) => _id).filter((id): id is string => id !== undefined),
+    docIds,
+    ...(history && {
+      history: {
+        docIds: [...history.docIds, ...docIds].slice(-MAX_SAMPLING_HISTORY),
+        patternIds: [...history.patternIds, ...patternIds].slice(-MAX_SAMPLING_HISTORY),
+      },
+    }),
     samplingTelemetry: {
       totalFilters,
       filtersCapped,

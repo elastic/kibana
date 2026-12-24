@@ -112,6 +112,9 @@ steps:
       totalCachedTokens: 0
       discoveredFeatures: []
       iterationResults: []
+      samplingHistory:
+        docIds: []
+        patternIds: []
       connectorId: ""
       barrenCount: 0
       effectivePatience: "${{ inputs.convergencePatience | at_least: 1 }}"
@@ -141,6 +144,7 @@ steps:
             end: "${{ inputs.end }}"
             runId: "${{ execution.id }}"
             iteration: "${{ variables.iterationResults.size | plus: 1 }}"
+            history: "${{ variables.samplingHistory }}"
             sampleSize: "${{ inputs.sampleSize }}"
             entityFilteredRatio: "${{ inputs.entityFilteredRatio }}"
             diverseRatio: "${{ inputs.diverseRatio }}"
@@ -179,6 +183,7 @@ steps:
         type: data.set
         with:
           connectorId: "${{ steps.identify_inferred.output.connectorId }}"
+          samplingHistory: "${{ steps.prepare.output.history }}"
           discoveredFeatures: "${{ steps.identify_inferred.output.discoveredFeatures }}"
           iterationResults: "${{ variables.iterationResults | push: steps.identify_inferred.output.iterationResult }}"
           totalCompletionTokens: "${{ variables.totalCompletionTokens | plus: steps.identify_inferred.output.iterationResult.tokensUsed.completion }}"

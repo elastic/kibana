@@ -18,6 +18,10 @@ export const MAX_ENTITY_FILTER_VALUES = 1000;
 // ES|QL rejects a WHERE nested deeper than 300 levels; negated, a comparison of a compound filter adds two.
 export const MAX_ENTITY_FILTER_COMPARISONS = 100;
 
+export const MAX_ENTITY_FIELDS = 5;
+
+const DEFAULT_ENTITY_FIELD = 'service.name';
+
 type EntityValue = string | number | boolean;
 
 export interface EntityValuesFilter {
@@ -26,6 +30,11 @@ export interface EntityValuesFilter {
 }
 
 export type EntityFilter = EntityValuesFilter | Condition;
+
+export interface EntityField {
+  field: string;
+  values?: string[];
+}
 
 export const isEntityValuesFilter = (filter: EntityFilter): filter is EntityValuesFilter =>
   'values' in filter;
@@ -51,6 +60,26 @@ const countComparisons = (condition: Condition): number => {
     return Math.max(1, Object.keys(condition.range).length);
   }
   return 1;
+};
+
+/** Entity grouping fields from feature equality filters; known `eq` values only, then `service.name`. */
+export const getEntityFields = (features: FeatureWithFilter[]): EntityField[] => {
+  const valuesByField = new Map<string, Set<string>>();
+  for (const { filter } of features) {
+    if (isEqualityFilter(filter)) {
+      valuesByField.set(
+        filter.field,
+        (valuesByField.get(filter.field) ?? new Set<string>()).add(String(filter.eq))
+      );
+    }
+  }
+
+  const ranked = [...valuesByField.entries()]
+    .sort(([a, aValues], [b, bValues]) => bValues.size - aValues.size || a.localeCompare(b))
+    .slice(0, MAX_ENTITY_FIELDS)
+    .map(([field, values]) => ({ field, values: [...values].slice(0, MAX_ENTITY_FILTER_VALUES) }));
+
+  return [...ranked, { field: DEFAULT_ENTITY_FIELD }];
 };
 
 /**

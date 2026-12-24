@@ -29,6 +29,7 @@ import {
   MAX_INFERENCE_DOCUMENT_FIELDS,
   MAX_ENTITY_FILTERS,
   MAX_INFERENCE_FIELD_NAME_LENGTH,
+  MAX_SAMPLING_HISTORY,
   prepareInferredSampling,
 } from '../../../../lib/significant_events/features';
 import { shouldIdentifyFeatures } from '../../../../lib/significant_events/features/should_identify_features';
@@ -158,6 +159,12 @@ const prepareInferredSamplingRoute = createServerRoute({
         end: z.number().optional(),
         runId: z.string().max(MAX_ID_LENGTH).optional(),
         iteration: z.number().int().min(1).optional(),
+        history: z
+          .object({
+            docIds: z.array(z.string().max(MAX_ID_LENGTH)).max(MAX_SAMPLING_HISTORY),
+            patternIds: z.array(z.string().length(40)).max(MAX_SAMPLING_HISTORY),
+          })
+          .optional(),
         sampleSize: z.number().int().min(1).max(100),
         entityFilteredRatio: z.number().min(0).max(1),
         diverseRatio: z.number().min(0).max(1),
@@ -181,6 +188,7 @@ const prepareInferredSamplingRoute = createServerRoute({
       end = now,
       runId,
       iteration = 1,
+      history,
       sampleSize,
       entityFilteredRatio,
       diverseRatio,
@@ -206,6 +214,7 @@ const prepareInferredSamplingRoute = createServerRoute({
       diverseRatio,
       maxEntityFilters,
       iteration,
+      history,
       samplingTimeoutMs,
     });
   },

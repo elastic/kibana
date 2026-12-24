@@ -18,13 +18,19 @@ import { getConditionFields } from '@kbn/streamlang';
 import { partition } from 'lodash';
 import { withSpan } from '@kbn/apm-utils';
 import { timeoutSignal } from '@kbn/std';
-import { type EntityFilter, getEntityFilters, isEntityValuesFilter } from './get_entity_filters';
+import {
+  type EntityField,
+  type EntityFilter,
+  getEntityFilters,
+  isEntityValuesFilter,
+} from './get_entity_filters';
 import { parseError } from '../../streams/parse_error';
 import { createSignificantEventsTracedEsClient } from '../create_significant_events_traced_es_client';
 import { StatusError } from '../../errors/status_error';
 import { probeSampleColumns, withSamplingErrorContext } from './probe_sample_columns';
 
-const EMPTY_SAMPLE: { hits: Array<SearchHit<Record<string, unknown>>> } = { hits: [] };
+type SampleHit = SearchHit<Record<string, unknown>> & { patternId?: string };
+const EMPTY_SAMPLE: { hits: SampleHit[] } = { hits: [] };
 
 type SamplingStrategy = 'entity-filtered' | 'diverse' | 'random';
 
@@ -39,6 +45,9 @@ export async function fetchSampleDocuments({
   entityFilteredRatio,
   diverseRatio,
   maxEntityFilters,
+  entityFields = [],
+  seenDocIds,
+  seenPatternIds,
   iteration,
   samplingTimeoutMs,
 }: {
@@ -53,6 +62,9 @@ export async function fetchSampleDocuments({
   diverseRatio: number;
   iteration: number;
   maxEntityFilters: number;
+  entityFields?: EntityField[];
+  seenDocIds?: readonly string[];
+  seenPatternIds?: ReadonlySet<string>;
   samplingTimeoutMs: number;
 }) {
   if (entityFilteredRatio < 0 || diverseRatio < 0) {
@@ -114,6 +126,8 @@ export async function fetchSampleDocuments({
                   start,
                   end,
                   size: diverseSize,
+                  entityFields,
+                  seenPatternIds,
                   iteration,
                   logger,
                   signal: samplingSignal,
@@ -148,7 +162,8 @@ export async function fetchSampleDocuments({
           { hits: diverseHits, cap: diverseSize, label: 'diverse' },
           { hits: randomHits, cap: size, label: 'random' },
         ],
-        size
+        size,
+        seenDocIds
       );
 
       logger.debug(
@@ -216,7 +231,10 @@ export async function fetchSampleDocuments({
                   index,
                   start,
                   end,
-                  size: diverseSize + entityFilteredSize,
+                  size: diverseSize,
+                  backfillSize: entityFilteredSize,
+                  entityFields,
+                  seenPatternIds,
                   iteration,
                   logger,
                   signal: samplingSignal,
@@ -252,7 +270,8 @@ export async function fetchSampleDocuments({
         { hits: diverseHits, cap: diverseSize, label: 'diverse' },
         { hits: randomHits, cap: size, label: 'random' },
       ],
-      size
+      size,
+      seenDocIds
     );
 
     logger.debug(
@@ -375,17 +394,18 @@ const toExclusionAst = (filter: EntityFilter): ESQLSingleAstItem => {
 
 function mergeDocuments(
   prioritizedHits: Array<{
-    hits: Array<SearchHit<Record<string, unknown>>>;
+    hits: SampleHit[];
     cap: number;
     label: SamplingStrategy;
   }>,
-  totalSize: number
+  totalSize: number,
+  seenDocIds?: readonly string[]
 ): {
-  documents: Array<SearchHit<Record<string, unknown>>>;
+  documents: SampleHit[];
   bucketCounts: Record<SamplingStrategy, number>;
 } {
-  const seen = new Set<string>();
-  const result: Array<SearchHit<Record<string, unknown>>> = [];
+  const seen = new Set(seenDocIds);
+  const result: SampleHit[] = [];
   const bucketCounts = { 'entity-filtered': 0, diverse: 0, random: 0 };
 
   // Cumulative: a bucket's unused slots carry to the next.
