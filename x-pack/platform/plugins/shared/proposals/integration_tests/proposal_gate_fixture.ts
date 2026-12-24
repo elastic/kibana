@@ -318,6 +318,7 @@ export const createProposalGateFixture = (): ProposalGateFixture => {
     // Likewise the note a decision leaves in the conversation.
     getConversationClient: async () => ({ addEvents: jest.fn(async () => undefined) }) as never,
     decisionNoteAgentIds: new Set(),
+    getConversationAgentId: async () => undefined,
     resolveUser: async () => ({
       username: 'analyst',
       fullName: null,

@@ -133,7 +133,6 @@ apiTest.describe(
 
         const reopened = await reopenProposal(apiClient, cookieHeader, proposalId);
         expect(reopened).toHaveStatusCode(200);
-        expect(reopened.body.conversationId).toBe(conversationId);
 
         const entries = await waitForDecidedEvents(apiClient, cookieHeader, conversationId, 2);
         expect(entries.map(({ data }) => data.outcome)).toStrictEqual(['applied', 'reopened']);

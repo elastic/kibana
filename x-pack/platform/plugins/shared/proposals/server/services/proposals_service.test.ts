@@ -181,15 +181,11 @@ const createService = (
     bulkCreate: jest.fn(),
   };
   const getAttachmentsClient = jest.fn().mockResolvedValue(attachmentsClient);
-  // Every conversation runs on an agent that opted in, unless a test says otherwise.
-  const conversationClient = {
-    addEvents: jest.fn().mockResolvedValue(undefined),
-    bulkGet: jest.fn(
-      async (ids: string[]) => new Map(ids.map((id) => [id, { id, agent_id: NOTED_AGENT_ID }]))
-    ),
-  };
+  const conversationClient = { addEvents: jest.fn().mockResolvedValue(undefined) };
   const getConversationClient = jest.fn().mockResolvedValue(conversationClient);
   const decisionNoteAgentIds = new Set([NOTED_AGENT_ID]);
+  // Every conversation runs on an agent that opted in, unless a test says otherwise.
+  const getConversationAgentId = jest.fn().mockResolvedValue(NOTED_AGENT_ID);
   const conversationExists = jest.fn().mockResolvedValue(true);
   const resolveUser = jest.fn().mockResolvedValue(analyst('decider'));
   return {
@@ -206,12 +202,14 @@ const createService = (
       getAttachmentsClient,
       getConversationClient: getConversationClient as never,
       decisionNoteAgentIds,
+      getConversationAgentId,
       conversationExists,
       resolveUser,
     }),
     conversationClient,
     getConversationClient,
     decisionNoteAgentIds,
+    getConversationAgentId,
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
     attachmentsClient,
     logger,
@@ -5462,7 +5460,6 @@ describe('ProposalsService.reopen', () => {
 
     await expect(service.reopen('proposal-1', SPACE_ID, request)).resolves.toEqual({
       proposalId: expect.any(String),
-      conversationId: 'conv-1',
     });
   });
 
@@ -6302,36 +6299,36 @@ describe('ProposalsService — gateless proposals', () => {
 
     it('notes nothing in a conversation whose agent did not opt in', async () => {
       const storage = createStorage(gateless());
-      const { service, conversationClient } = createService(storage);
-      conversationClient.bulkGet.mockResolvedValueOnce(
-        new Map([['conv-1', { id: 'conv-1', agent_id: 'alertzero.worker' }]])
-      );
+      const { service, getConversationClient, getConversationAgentId } = createService(storage);
+      getConversationAgentId.mockResolvedValueOnce('alertzero.worker');
 
       const decided = await service.releaseGate('proposal-1', releaseParams({ approved: true }));
 
       expect(decided).toMatchObject({ decision: 'approved' });
-      expect(conversationClient.bulkGet).toHaveBeenCalledWith(['conv-1']);
-      expect(conversationClient.addEvents).not.toHaveBeenCalled();
+      expect(getConversationAgentId).toHaveBeenCalledWith('conv-1');
+      expect(getConversationClient).not.toHaveBeenCalled();
     });
 
-    it('notes nothing, and reads no conversation, when no agent opted in', async () => {
+    it('notes nothing, and looks up no agent, when no agent opted in', async () => {
       const storage = createStorage(gateless());
-      const { service, getConversationClient, decisionNoteAgentIds } = createService(storage);
+      const { service, getConversationClient, getConversationAgentId, decisionNoteAgentIds } =
+        createService(storage);
       decisionNoteAgentIds.clear();
 
       await service.releaseGate('proposal-1', releaseParams({ approved: true }));
 
+      expect(getConversationAgentId).not.toHaveBeenCalled();
       expect(getConversationClient).not.toHaveBeenCalled();
     });
 
-    it('notes nothing in a conversation the user cannot read or that is gone', async () => {
+    it('notes nothing in a conversation whose agent cannot be read', async () => {
       const storage = createStorage(gateless());
-      const { service, conversationClient } = createService(storage);
-      conversationClient.bulkGet.mockResolvedValueOnce(new Map());
+      const { service, getConversationClient, getConversationAgentId } = createService(storage);
+      getConversationAgentId.mockResolvedValueOnce(undefined);
 
       await service.releaseGate('proposal-1', releaseParams({ approved: true }));
 
-      expect(conversationClient.addEvents).not.toHaveBeenCalled();
+      expect(getConversationClient).not.toHaveBeenCalled();
     });
 
     it('notes nothing for a proposal outside any conversation, and says so in the debug log', async () => {

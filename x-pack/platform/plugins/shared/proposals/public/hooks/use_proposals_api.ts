@@ -586,22 +586,8 @@ export const useProposal = (id: string | undefined) => {
  * investigation flyout's, say, when the decision was made from the queue page's) invalidates
  * its cache too — see `useProposalDecisionSignal`.
  */
-const invalidateProposals = (
-  queryClient: ReturnType<typeof useQueryClient>,
-  decidedInConversationId?: string
-) => {
-  proposalDecisionSignal.bump(decidedInConversationId);
-  if (decidedInConversationId) {
-    // The decision is noted in its conversation: refetch the chat so the note shows at once,
-    // rather than at the chat's next poll. Not awaited, so the decision does not wait on it.
-    void queryClient.invalidateQueries(
-      {
-        queryKey: queryKeys.proposals.agentBuilderConversation(decidedInConversationId),
-        exact: true,
-      },
-      { cancelRefetch: false }
-    );
-  }
+const invalidateProposals = (queryClient: ReturnType<typeof useQueryClient>) => {
+  proposalDecisionSignal.bump();
   return queryClient.invalidateQueries({ queryKey: queryKeys.proposals.all });
 };
 
@@ -726,7 +712,7 @@ export const useApproveProposal = () => {
     onSuccess: async (approved, { id }) => {
       inFlightDecisions.recordApproval(id);
       const lifted = await settleDecision(services.http!, 'approve', id, approved);
-      await invalidateProposals(queryClient, lifted ? undefined : approved.conversationId);
+      await invalidateProposals(queryClient);
       if (lifted) {
         throw new Error(APPROVAL_LIFTED_ERROR);
       }
@@ -748,9 +734,9 @@ export const useDismissProposal = () => {
         body: JSON.stringify(body),
       }),
     onMutate: ({ id }) => inFlightDecisions.start('decline', id),
-    onSuccess: async (dismissed, { id }) => {
+    onSuccess: async (_data, { id }) => {
       await settleDecision(services.http!, 'decline', id);
-      await invalidateProposals(queryClient, dismissed.conversationId);
+      await invalidateProposals(queryClient);
     },
     onError: (error, { id }) => refreshOnConflict(services.http!, queryClient, error, id),
     onSettled: (_data, _error, { id }) => inFlightDecisions.end('decline', id),
@@ -767,14 +753,14 @@ export const useReopenProposal = () => {
 
   return useMutation({
     mutationKey: mutationKeys.proposals.reopen,
-    mutationFn: ({ id }: { id: string }): Promise<{ proposalId: string; conversationId: string }> =>
-      services.http!.post<{ proposalId: string; conversationId: string }>(
+    mutationFn: ({ id }: { id: string }): Promise<{ proposalId: string }> =>
+      services.http!.post<{ proposalId: string }>(
         PROPOSAL_REOPEN_URL.replace('{id}', encodeURIComponent(id)),
         { version: PROPOSALS_API_VERSION }
       ),
     onMutate: ({ id }) => inFlightDecisions.clearUnseen(id),
-    onSuccess: async ({ conversationId }) => {
-      await invalidateProposals(queryClient, conversationId);
+    onSuccess: async () => {
+      await invalidateProposals(queryClient);
     },
     // The to-do was terminal before either reopen started, so only the successor's link shows
     // that the one that won has landed.

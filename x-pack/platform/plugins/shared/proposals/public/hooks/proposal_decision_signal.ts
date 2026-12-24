@@ -20,36 +20,14 @@
 
 type Listener = () => void;
 
-/** Enough for every bump a subscriber can miss between two renders. */
-const MAX_DECIDED_CONVERSATIONS = 50;
-
 let _version = 0;
 const _listeners = new Set<Listener>();
-const _decided: Array<{ version: number; conversationId: string }> = [];
 
 export const proposalDecisionSignal = {
-  /**
-   * Notify every subscriber, wherever their own QueryClient lives. Pass the conversation the
-   * decision was made in, so a subscriber showing that conversation's chat refreshes it too.
-   */
-  bump(conversationId?: string): void {
+  /** Notify every subscriber, wherever their own QueryClient lives. */
+  bump(): void {
     _version += 1;
-    if (conversationId) {
-      _decided.push({ version: _version, conversationId });
-      if (_decided.length > MAX_DECIDED_CONVERSATIONS) {
-        _decided.shift();
-      }
-    }
     _listeners.forEach((fn) => fn());
-  },
-
-  /** The conversations decisions were made in after `version`. */
-  conversationsDecidedSince(version: number): string[] {
-    return [
-      ...new Set(
-        _decided.filter((entry) => entry.version > version).map((entry) => entry.conversationId)
-      ),
-    ];
   },
 
   /**

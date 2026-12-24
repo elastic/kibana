@@ -40,19 +40,6 @@ describe('useProposalDecisionSignal', () => {
     );
   });
 
-  it('refetches the chat of a conversation a decision was made in, from any host', () => {
-    const { invalidateSpy } = renderWithOwnClient();
-
-    act(() => {
-      proposalDecisionSignal.bump('conv-1');
-    });
-
-    expect(invalidateSpy).toHaveBeenCalledWith(
-      { queryKey: ['conversations', 'conv-1'], exact: true },
-      { cancelRefetch: false }
-    );
-  });
-
   it('does not invalidate again on a render with no new bump', () => {
     const { rerender, invalidateSpy } = renderWithOwnClient();
     rerender();
