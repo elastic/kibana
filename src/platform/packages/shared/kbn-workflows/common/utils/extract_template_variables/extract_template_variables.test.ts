@@ -23,6 +23,32 @@ describe('extractTemplateVariables', () => {
     expect(variables).toEqual(['user.name', 'user.isMember', 'order.id']);
   });
 
+  it('includes variables that appear only inside a quoted filter expression', () => {
+    const template =
+      "${{ variables.batch_result_verdicts | where_exp: 'v', 'variables.batch_alert_ids contains v.id' | slice: 0, consts.batch_size }}";
+
+    expect(extractTemplateVariables(template)).toEqual([
+      'variables.batch_result_verdicts',
+      'consts.batch_size',
+      'variables.batch_alert_ids',
+    ]);
+  });
+
+  it('includes any path inside a quoted filter expression, and not the item name', () => {
+    const template =
+      "{{ items | where_exp: 'v', 'steps.lookup.output.ids contains v.id and foreach.item._id == v.id' }}";
+
+    expect(extractTemplateVariables(template)).toEqual([
+      'items',
+      'steps.lookup.output.ids',
+      'foreach.item._id',
+    ]);
+  });
+
+  it('does not treat a quoted property name as an expression', () => {
+    expect(extractTemplateVariables("{{ items | map: 'steps.lookup.output' }}")).toEqual(['items']);
+  });
+
   it('should return an empty array if no variables are found', () => {
     const template = `
       Hello World!

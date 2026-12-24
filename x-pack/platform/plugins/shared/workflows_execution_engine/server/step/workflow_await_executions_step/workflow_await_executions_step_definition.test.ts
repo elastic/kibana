@@ -8,7 +8,7 @@
 import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, StackFrame, WorkflowAwaitExecutionsStep } from '@kbn/workflows';
 import { ExecutionStatus, WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS } from '@kbn/workflows';
-import { executionIoId } from '@kbn/workflows/server';
+import { executionIoId, parseExecutionIoId } from '@kbn/workflows/server';
 import type {
   DurablePhaseResult,
   PollHandlerContext,
@@ -105,12 +105,12 @@ describe('createAwaitExecutionsStepDefinition', () => {
     stepOutputs = {};
     awaitScopeStack = [];
     readBatch = jest.fn(
-      async (refs: Array<{ executionId: string; type: 'input' | 'output' }>) =>
+      async (refs: Array<{ ioId: string }>) =>
         new Map(
-          refs.map(({ executionId, type }) => [
-            executionIoId(type, executionId),
-            stepOutputs[executionId],
-          ])
+          refs.map(({ ioId }) => {
+            const executionId = parseExecutionIoId(ioId)?.executionId ?? '';
+            return [ioId, stepOutputs[executionId]];
+          })
         )
     );
 
@@ -430,7 +430,11 @@ describe('createAwaitExecutionsStepDefinition', () => {
         output: { results: [expect.objectContaining({ executionId: 'a', status: 'completed' })] },
       });
       expect(readBatch).toHaveBeenCalledWith([
-        { executionId: 'step-exec-0', contextId: 'run_agent', type: 'output' },
+        {
+          ioId: executionIoId('output', 'step-exec-0'),
+          contextId: 'run_agent',
+          type: 'output',
+        },
       ]);
     });
 

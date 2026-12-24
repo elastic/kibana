@@ -340,7 +340,7 @@ const resolveExecutionIdsFromSteps = async (
       );
     }
     return {
-      executionId,
+      ioId: executionIoId('output', executionId),
       contextId: buildStepIoContextId(stepExecution.stepId, stepExecution.scopeStack ?? []),
       type: 'output' as const,
     };

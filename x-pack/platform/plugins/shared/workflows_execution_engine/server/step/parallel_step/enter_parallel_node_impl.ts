@@ -21,6 +21,7 @@ import type {
   ParallelStepOutput,
   ParallelStepState,
 } from './types';
+import { createParallelBranchSyntheticNode } from './utils';
 import { isTemplateExpression, parseDuration } from '../../utils';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { StepExecutionRuntimeFactory } from '../../workflow_context_manager/step_execution_runtime_factory';
@@ -253,6 +254,13 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
       (b) => b.status === 'failed' || b.status === 'timed_out'
     );
 
+    // Capture the base scope ONCE, synchronously, before any branch runs. Each
+    // branch's stack frames are derived from this stable base so concurrent
+    // branches never read a base that a sibling's `withBranchScope` mutation has
+    // temporarily changed. This keeps each branch's persisted scope (and thus
+    // its unique step-execution id) correct and distinct per fan-out index.
+    const baseScope = this.wfExecutionRuntimeManager.getCurrentNodeScope();
+
     // Collect every branch eligible to advance on this tick, marking them
     // started up-front so the concurrency window accounts for them.
     const branchesToAdvance: ParallelBranchState[] = [];
@@ -263,6 +271,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
       if (!isTerminal && !blockedByConcurrency && !blockedByFailFast) {
         if (!branch.started) {
           branch.startedAt = now;
+          this.startParallelBranchSynthetic(branch, baseScope);
         }
         branch.started = true;
         branch.status = 'running';
@@ -279,13 +288,6 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     // in-flight work and marks the branch timed out.
     const overallDeadline =
       overallTimeoutMs !== undefined ? state.startedAt + overallTimeoutMs : undefined;
-
-    // Capture the base scope ONCE, synchronously, before any branch runs. Each
-    // branch's stack frames are derived from this stable base so concurrent
-    // branches never read a base that a sibling's `withBranchScope` mutation has
-    // temporarily changed. This keeps each branch's persisted scope (and thus
-    // its unique step-execution id) correct and distinct per fan-out index.
-    const baseScope = this.wfExecutionRuntimeManager.getCurrentNodeScope();
 
     const advanced = await Promise.all(
       branchesToAdvance.map(async (branch) => {
@@ -324,6 +326,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
         }
         if (TERMINAL_BRANCH_STATUSES.has(result.status) && branch.finishedAt === undefined) {
           branch.finishedAt = Date.now();
+          this.settleParallelBranchSynthetic(branch, result.status, baseScope);
         }
       }
     }
@@ -355,6 +358,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
           branch.status = 'timed_out';
           branch.timedOut = true;
           branch.finishedAt = checkNow;
+          this.settleParallelBranchSynthetic(branch, 'timed_out', baseScope);
           timedOutBranches.push(branch);
         }
       }
@@ -652,10 +656,12 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     const nonTerminal = state.branches.filter(
       (branch) => !TERMINAL_BRANCH_STATUSES.has(branch.status)
     );
+    const baseScope = this.wfExecutionRuntimeManager.getCurrentNodeScope();
     for (const branch of nonTerminal) {
       branch.status = 'timed_out';
       branch.timedOut = true;
       branch.finishedAt = now;
+      this.settleParallelBranchSynthetic(branch, 'timed_out', baseScope);
     }
     // Only branches that actually started have a step-execution record to
     // transition (and a node to cancel); not-yet-started (queued) branches have
@@ -766,6 +772,54 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     }).stackFrames;
   }
 
+  /**
+   * Starts the synthetic `parallel-branch` container for a just-started branch.
+   * Owns empty `state.variables` for Phase 7 branch-scoped `data.set` writes.
+   * Not registered in the compiled graph — parallel advances branches in-process.
+   */
+  private startParallelBranchSynthetic(branch: ParallelBranchState, baseScope: StackFrame[]): void {
+    const branchStackFrames = this.buildBranchStackFramesFrom(baseScope, branch.index);
+    const syntheticNode = createParallelBranchSyntheticNode(this.node.id, branch.index);
+    const syntheticRuntime = this.stepExecutionRuntimeFactory.createStepExecutionRuntimeForNode({
+      node: syntheticNode,
+      stackFrames: branchStackFrames,
+    });
+    syntheticRuntime.startStep();
+    syntheticRuntime.setCurrentStepState({ variables: {} });
+    branch.syntheticStepExecutionId = syntheticRuntime.stepExecutionId;
+  }
+
+  /**
+   * Finishes the synthetic branch container to match the branch's terminal status.
+   * Idempotent when the branch never started (no synthetic) or was already settled.
+   */
+  private settleParallelBranchSynthetic(
+    branch: ParallelBranchState,
+    status: ParallelBranchState['status'],
+    baseScope: StackFrame[]
+  ): void {
+    if (!branch.syntheticStepExecutionId) {
+      return;
+    }
+    const branchStackFrames = this.buildBranchStackFramesFrom(baseScope, branch.index);
+    const syntheticNode = createParallelBranchSyntheticNode(this.node.id, branch.index);
+    const syntheticRuntime = this.stepExecutionRuntimeFactory.createStepExecutionRuntimeForNode({
+      node: syntheticNode,
+      stackFrames: branchStackFrames,
+    });
+    if (status === 'completed') {
+      syntheticRuntime.finishStep();
+      return;
+    }
+    if (status === 'timed_out') {
+      syntheticRuntime.timeoutStep(new Error(PARALLEL_BRANCH_TIMEOUT_MESSAGE));
+      return;
+    }
+    if (status === 'failed') {
+      syntheticRuntime.failStep(new Error(`Parallel branch ${branch.index} failed.`));
+    }
+  }
+
   private computeResumeAt(state: ParallelStepState): Date {
     const now = Date.now();
 
@@ -871,6 +925,8 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
   }
 
   private async finish(branches: ParallelBranchState[]): Promise<void> {
+    // Aggregate + terminal step write. Branch-variable join promote runs on the
+    // exit-parallel node (same stepExecutionId / state) before the cursor advances.
     await this.aggregateBranchResults(branches);
   }
 

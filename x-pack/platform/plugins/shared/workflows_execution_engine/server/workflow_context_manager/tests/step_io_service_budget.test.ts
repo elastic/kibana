@@ -13,7 +13,7 @@ import type { StepIoRef } from '../step_io_service';
 import { StepIoService } from '../step_io_service';
 
 const ref = (executionId: string): StepIoRef => ({
-  executionId,
+  ioId: executionIoId('output', executionId),
   contextId: executionId,
   type: 'output',
 });
@@ -52,7 +52,7 @@ const buildService = (
     service: new StepIoService({
       ioClient: {
         getByIds,
-        bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+        bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
       } as unknown as ExecutionsIoClient,
       logger: loggerMock.create(),
       maxBytes,
@@ -105,6 +105,7 @@ describe('StepIoService cache budget', () => {
     const { service, getByIds } = buildService(10_000, [{ id: 'a', output }], 9);
 
     service.write({
+      ioId: executionIoId('output', 'a'),
       executionId: 'a',
       contextId: 'a',
       type: 'output',
@@ -155,6 +156,7 @@ describe('StepIoService cache budget', () => {
     const { service } = buildService(100, []);
 
     service.write({
+      ioId: executionIoId('output', 'a'),
       executionId: 'a',
       contextId: 'a',
       type: 'output',
@@ -162,6 +164,7 @@ describe('StepIoService cache budget', () => {
       sizeBytes: 90,
     });
     service.write({
+      ioId: executionIoId('output', 'b'),
       executionId: 'b',
       contextId: 'b',
       type: 'output',
@@ -169,6 +172,7 @@ describe('StepIoService cache budget', () => {
       sizeBytes: 90,
     });
     service.write({
+      ioId: executionIoId('output', 'c'),
       executionId: 'c',
       contextId: 'c',
       type: 'output',

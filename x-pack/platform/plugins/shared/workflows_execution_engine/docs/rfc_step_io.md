@@ -51,7 +51,10 @@ The target steps come from static analysis of the node and, when a handler passe
 - A named `steps.<id>` reference is fetched as an output.
 - An ambiguous reference, such as `steps[variables.name]`, fetches every predecessor output.
 - An analysis result that names nothing fetches nothing. There is no fallback that reloads every predecessor.
-- `variables` also fetches every `data.set` output. A node that does not read `variables` does not.
+- `variables` on **new runs** (execution has `state.variables` directory) fetches the referenced
+  variable IO docs — static keys when analysis can name them, otherwise every directory entry.
+  **Legacy runs** without a directory still fetch every `data.set` output for the merge path.
+  A node that does not read `variables` fetches neither.
 - `foreach.item` fetches the closest foreach-iteration input (`{ item }`). `foreach.items` fetches the closest foreach step input. `steps.<id>.item` and `steps.<id>.items` fetch that named loop. A dynamic parallel has no iteration step, so its item is still `items[index]` on that step. `index` and `total` do not fetch a payload.
 
 Literal bracket references are recognized: Liquid rewrites `steps["producer"]` to `steps.producer`, and the id extractor also reads `steps['my.produce']` when Liquid keeps the bracket form for a dotted step name. Dynamic `steps[k]` remains ambiguous and still falls back to every predecessor.
@@ -70,7 +73,7 @@ Overlapping reads of the same output can each hold the document they received un
 
 ### Rendering
 
-`getContext` returns the snapshot. A narrowed render of `steps.<id>` reads that snapshot. A narrowed render of `variables` does too: `prepareContext` drops the variables memo and rebuilds it from the `data.set` outputs in the batch.
+`getContext` returns the snapshot. A narrowed render of `steps.<id>` reads that snapshot. A narrowed render of `variables` does too: `prepareContext` drops the variables memo and rebuilds it from the batch (variable IO docs via the directory on new runs; merged `data.set` outputs on legacy runs).
 
 Inside `foreach`, `while`, `if`, and `retry`, narrowing is skipped and the full snapshot is used.
 
@@ -80,7 +83,10 @@ The background eviction loop, read pins, loop-source pins, deferred release, and
 
 ## What this does not change
 
-`data.set` outputs use the same path as any other output. They are loaded when the node reads `variables`, cached only when they fit, and dropped when the budget is full.
+`data.set` still writes a step output blob (history/UI). On new runs it also writes per-key
+variable IO docs and updates `state.variables`. Legacy variable reads still load those step
+outputs when no directory exists. Variable payloads share the same LRU admit/budget rules as
+other IO.
 
 Older executions that stored a foreach or dynamic-parallel expression without the evaluated `items` list still re-evaluate that expression. New runs store `items` on the loop step's input.
 

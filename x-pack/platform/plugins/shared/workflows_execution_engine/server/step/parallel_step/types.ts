@@ -58,6 +58,12 @@ export interface ParallelBranchState extends Record<string, unknown> {
    * count against `max`.
    */
   waiting?: boolean;
+  /**
+   * Step-execution id of the synthetic `parallel-branch` container started with
+   * this branch. Owns `state.variables` for branch-scoped `data.set` writes.
+   * Absent when the branch never started (e.g. fail-fast skip).
+   */
+  syntheticStepExecutionId?: string;
 }
 
 /**

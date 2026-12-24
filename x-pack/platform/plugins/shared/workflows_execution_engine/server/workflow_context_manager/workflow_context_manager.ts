@@ -34,6 +34,15 @@ import type { StepExecutionMetadata, WorkflowExecutionState } from './workflow_e
 import type { RuntimeGraphView } from './workflow_runtime_graph';
 import { WorkflowScopeStack } from './workflow_scope_stack';
 import {
+  combineVariablesReferences,
+  variableNamesForReference,
+  type WorkflowVariableDirectory,
+} from './workflow_variable_directory';
+import {
+  resolveVisibleVariableBindings,
+  resolveVisibleVariableDirectory,
+} from './workflow_variable_scope';
+import {
   callKibanaApi,
   type CallKibanaApiParams,
   type CallKibanaApiResult,
@@ -43,16 +52,12 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
 import { buildStepExecutionId, isTemplateExpression } from '../utils';
 import { isSerializedError } from '../utils/errors';
 
-/** Builds a read ref from a step execution's durable id and persisted scope. */
+/** Builds a read ref for a step execution's input or output document. */
 const toStepIoRef = (
-  exec: {
-    id: string;
-    stepId: string;
-    scopeStack?: readonly StackFrame[];
-  },
+  exec: { id: string; stepId: string; scopeStack?: readonly StackFrame[] },
   type: 'input' | 'output'
 ): StepIoRef => ({
-  executionId: exec.id,
+  ioId: executionIoId(type, exec.id),
   contextId: buildStepIoContextId(exec.stepId, exec.scopeStack ?? []),
   type,
 });
@@ -65,14 +70,16 @@ const toStepIoRef = (
  *    A step contributes its input, its output, or both, matching the template.
  *    Falls back to every predecessor output only when step analysis is ambiguous (`steps === null`).
  *    A node with no step references needs none, so nothing is fetched for it.
- * 2. All `data.set` executions — needed by `getVariables`, only when a context
- *    path reads `variables`.
+ * 2. Variable bindings when a context path reads `variables`: directory entries
+ *    (new runs) or every `data.set` output (legacy runs without a directory).
  * 3. Steps named by `condition`, when a handler evaluates that string on this node.
  * 4. The loop document a foreach field names. `foreach.item` is the closest iteration
  *    input, `foreach.items` is the closest foreach input, and `steps.<id>.item` or
  *    `.items` is that named loop. `index` and `total` stay on the step record.
  *
- * Each ref carries `contextId` from the target execution's own `stepId` + `scopeStack`.
+ * Each ref carries the document id and the shared cache slot. Step input and output
+ * ids are derived from the step execution id. Variable ids are the directory values,
+ * and their slot is the scope of the directory layer that supplied the name.
  * Open scope frames are not included: they have no output until they leave the stack.
  * A template that names `steps.X.input` fetches that input. `error` stays on the step record.
  */
@@ -114,12 +121,30 @@ export function resolveRehydrationTargets(
   if (nodeRefs.steps) addSteps(nodeRefs.steps);
   if (conditionRefs?.steps) addSteps(conditionRefs.steps);
 
-  // `getVariables()` reads every `data.set` output, so those must be resident when the
-  // node or the handler condition can read `variables`. Skipping them otherwise avoids
-  // re-fetching (and thrashing the LRU with) a potentially huge set of outputs on every node run.
-  if (nodeRefs.variables || conditionRefs?.variables) {
-    for (const step of state.getDataSetStepExecutions()) {
-      addRef(step, 'output');
+  // `getVariables()` needs the bindings this node reads. New runs use the visible
+  // directory (main + active branch fallthrough) and only the named (or all) variable
+  // IO docs. Legacy runs without a directory still load every `data.set` output.
+  const variablesRef = combineVariablesReferences(nodeRefs.variables, conditionRefs?.variables);
+  if (variablesRef) {
+    const bindings = resolveVisibleVariableBindings(state, stackFrames ?? []);
+    if (bindings) {
+      const directory = Object.fromEntries(
+        Object.entries(bindings).map(([name, binding]) => [name, binding.ioId])
+      );
+      for (const name of variableNamesForReference(variablesRef, directory)) {
+        const binding = bindings[name];
+        if (binding) {
+          refs.set(binding.ioId, {
+            ioId: binding.ioId,
+            contextId: `${binding.scope}:${name}`,
+            type: 'variable',
+          });
+        }
+      }
+    } else {
+      for (const step of state.getDataSetStepExecutions()) {
+        addRef(step, 'output');
+      }
     }
   }
 
@@ -153,12 +178,6 @@ interface ScopeEntry {
 type ContextPathSegment = string | number;
 type ContextPath = ContextPathSegment[];
 
-// Same reserved keys `pickObjectFields` skips: a path through them must not reach a prototype.
-const RESERVED_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
-
-const hasReservedSegment = (path: ContextPath): boolean =>
-  path.some((segment) => RESERVED_PATH_SEGMENTS.has(String(segment)));
-
 export class WorkflowContextManager {
   private workflowExecutionGraph: RuntimeGraphView;
   private workflowExecutionState: WorkflowExecutionState;
@@ -187,8 +206,8 @@ export class WorkflowContextManager {
   private snapshot: StepContext | undefined;
 
   /**
-   * Values from the `readBatch` that built `snapshot`. Kept until `releaseContext`
-   * so a referenced step that is not a predecessor can still be read by id.
+   * Values from the `readBatch` that built `snapshot`. Set only while
+   * `buildContext` runs. Holds referenced outputs and the loop inputs the node reads.
    */
   private outputBatch: ReadonlyMap<string, StepIoBatchValue> | undefined;
 
@@ -232,13 +251,16 @@ export class WorkflowContextManager {
     this.outputBatch = await this.stepIoService.readBatch(neededRefs);
     // The batch changes what variables resolve to.
     this.variablesCache = undefined;
-    this.snapshot = this.buildContext();
+    try {
+      this.snapshot = this.buildContext();
+    } finally {
+      this.outputBatch = undefined;
+    }
   }
 
   /** Drops the snapshot. Fitting outputs remain in the shared LRU. */
   public releaseContext(): void {
     this.snapshot = undefined;
-    this.outputBatch = undefined;
   }
 
   // Any change here should be reflected in the 'getContextSchemaForPath' function for frontend validation to work
@@ -422,22 +444,57 @@ export class WorkflowContextManager {
   }
 
   /**
-   * Aggregates outputs from all `data.set` step executions in execution order.
-   * Outputs are read from the batch captured for this snapshot.
-   * The aggregate is memoised per instance and recomputed when a data.set execution
-   * is added, so repeated `getContext()` calls within a step do not re-scan every
-   * data.set execution.
+   * Resolves `variables` for the current snapshot.
+   * New runs build from variable IO via the visible directory (main + branch
+   * fallthrough); legacy runs merge `data.set` outputs. Memoised per directory
+   * signature or data.set count.
    */
   public getVariables(): Record<string, unknown> {
     const { workflowExecutionState: state } = this;
-    const version = String(state.getDataSetStepExecutionCount());
+    const directory = resolveVisibleVariableDirectory(state, this.stackFrames);
+    const version = directory
+      ? `dir:${Object.entries(directory)
+          .map(([name, ioId]) => `${name}=${ioId}`)
+          .sort()
+          .join(',')}`
+      : String(state.getDataSetStepExecutionCount());
     if (this.variablesCache?.version !== version) {
-      this.variablesCache = { version, value: this.computeVariables() };
+      this.variablesCache = { version, value: this.computeVariables(directory) };
     }
     return { ...this.variablesCache.value };
   }
 
-  private computeVariables(): Record<string, unknown> {
+  private computeVariables(
+    directory: WorkflowVariableDirectory | undefined
+  ): Record<string, unknown> {
+    if (directory) {
+      return this.computeVariablesFromDirectory(directory);
+    }
+    return this.computeVariablesFromDataSetOutputs();
+  }
+
+  /** Builds `variables` from directory entries present in the current IO batch. */
+  private computeVariablesFromDirectory(
+    directory: WorkflowVariableDirectory
+  ): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    const batch = this.outputBatch;
+    if (!batch) {
+      return result;
+    }
+    for (const [name, ioId] of Object.entries(directory)) {
+      if (batch.has(ioId)) {
+        result[name] = batch.get(ioId);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Legacy path: aggregates outputs from all `data.set` step executions in execution order.
+   * Outputs are read from the batch captured for this snapshot.
+   */
+  private computeVariablesFromDataSetOutputs(): Record<string, unknown> {
     const result: Record<string, unknown> = {};
     const readerBranchScopes = getParallelBranchScopes(this.stackFrames);
     const dataSetSteps = this.workflowExecutionState.getDataSetStepExecutions().filter((step) => {
@@ -494,7 +551,7 @@ export class WorkflowContextManager {
 
   private getContextForVariableSegments(referencedVariableSegments: ContextPath[]): StepContext {
     const hasUnsupportedStepPath = referencedVariableSegments.some(
-      (path) => path[0] === 'steps' && (typeof path[1] !== 'string' || hasReservedSegment(path))
+      (path) => path[0] === 'steps' && typeof path[1] !== 'string'
     );
     if (hasUnsupportedStepPath) {
       return this.getContext();
@@ -551,25 +608,15 @@ export class WorkflowContextManager {
     for (const [stepId, requestedPaths] of pathsByStepId) {
       // The snapshot already holds outputs the LRU refused. Reading IO again
       // would miss them.
-      // Own keys only: a step id like `toString` must not resolve to an inherited member.
-      const snapshottedStep = this.snapshot
-        ? Object.hasOwn(this.snapshot.steps, stepId)
-          ? this.snapshot.steps[stepId]
-          : undefined
-        : undefined;
-      // A step named by the template but absent from the predecessor snapshot was still
-      // loaded into the batch. Read it from there instead of inheriting Object.prototype.
-      const stepData = snapshottedStep ? undefined : this.getStepData(stepId);
-      const mergedStepData =
-        snapshottedStep ??
-        (stepData && {
-          ...stepData.runStepResult,
-          ...(stepData.stepState ?? {}),
-        });
+      const stepData = this.snapshot ? undefined : this.getStepData(stepId);
+      const mergedStepData = this.snapshot
+        ? this.snapshot.steps[stepId]
+        : stepData && {
+            ...stepData.runStepResult,
+            ...(stepData.stepState ?? {}),
+          };
       if (mergedStepData) {
-        if (!Object.hasOwn(stepContext.steps, stepId)) {
-          stepContext.steps[stepId] = {};
-        }
+        stepContext.steps[stepId] ??= {};
         const partialStepData = stepContext.steps[stepId];
         for (const requestedPath of requestedPaths) {
           if (requestedPath.length === 0) {
@@ -589,10 +636,6 @@ export class WorkflowContextManager {
     value: unknown,
     propertyPath: ContextPath
   ): { pathExists: boolean; value: unknown } {
-    if (hasReservedSegment(propertyPath)) {
-      return { pathExists: false, value: undefined };
-    }
-
     let result = value;
 
     for (const segment of propertyPath) {
@@ -601,8 +644,7 @@ export class WorkflowContextManager {
       }
 
       const resultAsRecord = result as Record<string | number, unknown>;
-      // Own keys only, like Liquid's `ownPropertyOnly` on the full context.
-      if (!Object.hasOwn(resultAsRecord, segment)) {
+      if (!(segment in resultAsRecord)) {
         return { pathExists: false, value: undefined };
       }
 
@@ -617,10 +659,6 @@ export class WorkflowContextManager {
     propertyPath: ContextPath,
     value: unknown
   ): void {
-    if (hasReservedSegment(propertyPath)) {
-      return;
-    }
-
     let currentTarget: Record<string, unknown> = target;
 
     for (const [index, segment] of propertyPath.entries()) {

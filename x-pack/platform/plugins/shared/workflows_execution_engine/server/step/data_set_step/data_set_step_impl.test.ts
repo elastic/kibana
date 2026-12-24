@@ -8,6 +8,12 @@
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { DataSetGraphNode } from '@kbn/workflows/graph';
 import { DataSetStepImpl } from './data_set_step_impl';
+import { type VariableWriteState, writeScopedVariables } from './write_scoped_variables';
+
+jest.mock('./write_scoped_variables', () => ({
+  writeScopedVariables: jest.fn(),
+}));
+import { createSecretScrubber } from '../../secrets/secret_scrubber';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { WorkflowContextManager } from '../../workflow_context_manager/workflow_context_manager';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
@@ -18,11 +24,12 @@ describe('DataSetStepImpl', () => {
   let mockStepExecutionRuntime: jest.Mocked<StepExecutionRuntime>;
   let mockWorkflowRuntime: jest.Mocked<WorkflowExecutionRuntimeManager>;
   let mockWorkflowLogger: jest.Mocked<IWorkflowEventLogger>;
+  let variableWriteState: VariableWriteState;
   let mockNode: DataSetGraphNode;
 
   let stepContextAbortController: AbortController;
   let mockContextManager: jest.Mocked<
-    Pick<WorkflowContextManager, 'renderObjectAccordingToContextAsync'>
+    Pick<WorkflowContextManager, 'renderObjectAccordingToContextAsync' | 'getDependencies'>
   > & {
     abortController: AbortController;
   };
@@ -51,12 +58,23 @@ describe('DataSetStepImpl', () => {
       stepExecutionId: 'test-step-exec-id',
       abortController: stepContextAbortController,
       flushEventLogs: jest.fn().mockResolvedValue(undefined),
+      scopeStack: { stackFrames: [] },
       node: {},
     } as any;
 
     mockWorkflowRuntime = {
       navigateToNextNode: jest.fn(),
     } as any;
+    variableWriteState = {
+      workflowExecutionState: {
+        getWorkflowExecution: jest.fn(),
+        updateWorkflowExecution: jest.fn(),
+        getStepExecution: jest.fn(),
+        upsertStep: jest.fn(),
+        getLatestStepExecution: jest.fn(),
+      },
+      stepIoService: { write: jest.fn() },
+    };
 
     mockWorkflowLogger = {
       logInfo: jest.fn(),
@@ -84,7 +102,8 @@ describe('DataSetStepImpl', () => {
       mockNode,
       mockStepExecutionRuntime,
       mockWorkflowRuntime,
-      mockWorkflowLogger
+      mockWorkflowLogger,
+      variableWriteState
     );
   });
 
@@ -114,7 +133,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       const input = await dataSetStep.getInput();
@@ -127,15 +147,19 @@ describe('DataSetStepImpl', () => {
     it('should set variables and return them as output', async () => {
       await dataSetStep.run();
 
-      // Variables are now stored as step output, not via setVariables.
-      // The base atomic node forwards a measured size as the second arg of
-      // finishStep (Layer 2), so we tolerate any positive number here.
+      const expected = {
+        user_id: '12345',
+        email: 'user@example.com',
+        is_active: true,
+      };
+      expect(writeScopedVariables).toHaveBeenCalledWith({
+        variables: expected,
+        stackFrames: [],
+        ...variableWriteState,
+      });
+      // Dual write: step output remains for history/UI.
       expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
-        {
-          user_id: '12345',
-          email: 'user@example.com',
-          is_active: true,
-        },
+        expected,
         expect.any(Number)
       );
       expect(mockWorkflowLogger.logDebug).toHaveBeenCalledWith('Set 3 variable(s)');
@@ -150,7 +174,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -174,7 +199,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -198,7 +224,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -227,7 +254,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -257,7 +285,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -278,7 +307,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -298,7 +328,8 @@ describe('DataSetStepImpl', () => {
         mockNode,
         mockStepExecutionRuntime,
         mockWorkflowRuntime,
-        mockWorkflowLogger
+        mockWorkflowLogger,
+        variableWriteState
       );
 
       await dataSetStep.run();
@@ -319,6 +350,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
       expect(mockWorkflowLogger.logError).toHaveBeenCalledWith(
         'Failed to set variables: invalid input type',
@@ -331,6 +363,7 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
       expect(mockWorkflowLogger.logError).toHaveBeenCalledWith(
         'Failed to set variables: invalid input type',
@@ -343,7 +376,62 @@ describe('DataSetStepImpl', () => {
 
       await dataSetStep.run();
 
+      expect(writeScopedVariables).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
+    });
+
+    it('stores a secret as its mask', async () => {
+      const secret = 'sup3r-s3cret-api-key';
+      const scrubber = createSecretScrubber();
+      scrubber.add({ value: secret, name: 'api_key' });
+      mockContextManager.getDependencies.mockReturnValue({
+        config: { maxResponseSize: new ByteSizeValue(10 * 1024 * 1024) },
+        workflowSecrets: { values: new Map([['api_key', secret]]), scrubber },
+      } as any);
+      mockContextManager.renderObjectAccordingToContextAsync.mockResolvedValue({
+        token: `Bearer ${secret}`,
+        count: 2,
+      });
+
+      await dataSetStep.run();
+
+      expect(writeScopedVariables).toHaveBeenCalledWith({
+        variables: { token: 'Bearer [secrets.api_key]', count: 2 },
+        stackFrames: [],
+        ...variableWriteState,
+      });
+    });
+
+    it('writes nothing when the output is over the size limit', async () => {
+      mockContextManager.getDependencies.mockReturnValue({
+        config: { maxResponseSize: new ByteSizeValue(10) },
+      } as any);
+      mockContextManager.renderObjectAccordingToContextAsync.mockResolvedValue({
+        payload: 'x'.repeat(100),
+      });
+
+      await dataSetStep.run();
+
+      expect(writeScopedVariables).not.toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.finishStep).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when a value cannot be checked for secrets', async () => {
+      const scrubber = createSecretScrubber();
+      mockContextManager.getDependencies.mockReturnValue({
+        config: { maxResponseSize: new ByteSizeValue(10 * 1024 * 1024) },
+        workflowSecrets: { values: new Map(), scrubber },
+      } as any);
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+      mockContextManager.renderObjectAccordingToContextAsync.mockResolvedValue(circular);
+
+      await dataSetStep.run();
+
+      expect(writeScopedVariables).not.toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.failStep).toHaveBeenCalled();
+      expect(mockStepExecutionRuntime.finishStep).not.toHaveBeenCalled();
     });
 
     describe('output size forwarding for eviction', () => {

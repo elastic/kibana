@@ -246,6 +246,13 @@ export interface EsWorkflowExecution {
    * created.
    */
   version?: number;
+  /**
+   * Source-only run metadata (not indexed for search). `variables` maps each
+   * main-scope `data.set` binding name to its executions IO document id.
+   */
+  state?: {
+    variables?: Record<string, string>;
+  };
 }
 
 export interface ProviderInput {

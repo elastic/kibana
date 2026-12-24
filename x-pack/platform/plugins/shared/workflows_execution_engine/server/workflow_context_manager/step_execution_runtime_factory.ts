@@ -8,6 +8,7 @@
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { StackFrame } from '@kbn/workflows';
+import type { GraphNodeUnion } from '@kbn/workflows/graph';
 import { StepExecutionRuntime } from './step_execution_runtime';
 import type { StepIoService } from './step_io_service';
 import type { ContextDependencies } from './types';
@@ -106,13 +107,27 @@ export class StepExecutionRuntimeFactory {
     if (!node) {
       throw new Error(`Node not found for node id: ${nodeId}`);
     }
+    return this.createStepExecutionRuntimeForNode({ node, stackFrames });
+  }
+
+  /**
+   * Builds a runtime for an explicit graph node (including synthetics that are
+   * not looked up from the runtime graph — e.g. parallel-branch containers).
+   */
+  createStepExecutionRuntimeForNode({
+    node,
+    stackFrames,
+  }: {
+    node: GraphNodeUnion;
+    stackFrames: StackFrame[];
+  }): StepExecutionRuntime {
     const workflowExecution = this.params.workflowExecutionState.getWorkflowExecution();
 
     // Guard against duplicate node entries in stack frames by removing self-references.
     // During workflow execution, a node may call enterScope() for itself before executing,
     // causing the node to appear on top of its own stack frames. This removes such self-references
     // to prevent context resolution issues during step execution.
-    const modifiedStackFrames = removeCurrentNodeFromStackFrames(nodeId, stackFrames);
+    const modifiedStackFrames = removeCurrentNodeFromStackFrames(node.id, stackFrames);
 
     const stepExecutionId = buildStepExecutionId(
       workflowExecution.id,

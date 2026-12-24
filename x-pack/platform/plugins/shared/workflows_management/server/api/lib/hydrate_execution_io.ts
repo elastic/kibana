@@ -67,18 +67,22 @@ export async function hydrateExecutionIo({
   }
 }
 
+type IoSourceField = NonNullable<
+  NonNullable<Parameters<ExecutionsIoClient['getByIds']>[1]>['sourceIncludes']
+>[number];
+
 /** `undefined` means load the whole document for that side. */
 function sideSourceIncludes(
   paths: readonly string[],
   side: 'input' | 'output'
-): string[] | undefined {
+): IoSourceField[] | undefined {
   if (paths.includes(side)) {
     return undefined;
   }
   const prefix = `${side}.`;
   const fields = paths
     .filter((path) => path.startsWith(prefix))
-    .map((path) => `value.${path.slice(prefix.length)}`);
+    .map((path): IoSourceField => `value.${path.slice(prefix.length)}`);
   return fields.length > 0 ? fields : undefined;
 }
 
@@ -95,7 +99,7 @@ function sameSourceIncludes(left: string[] | undefined, right: string[] | undefi
 async function fetchSide(
   executionsIoDataClient: ExecutionsIoClient,
   ids: string[],
-  sourceIncludes: string[] | undefined
+  sourceIncludes: IoSourceField[] | undefined
 ): Promise<Awaited<ReturnType<ExecutionsIoClient['getByIds']>>['items']> {
   if (ids.length === 0) {
     return [];

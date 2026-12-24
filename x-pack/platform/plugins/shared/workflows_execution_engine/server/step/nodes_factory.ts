@@ -114,7 +114,13 @@ export class NodesFactory {
     private stepIoService: StepIoService,
     private workflowExecutionState: Pick<
       WorkflowExecutionState,
-      'getStepExecutionsByStepId' | 'getAllStepExecutions' | 'getStepExecution'
+      | 'getStepExecutionsByStepId'
+      | 'getAllStepExecutions'
+      | 'getStepExecution'
+      | 'getWorkflowExecution'
+      | 'updateWorkflowExecution'
+      | 'getLatestStepExecution'
+      | 'upsertStep'
     >
   ) {}
 
@@ -164,7 +170,11 @@ export class NodesFactory {
         node,
         stepExecutionRuntime,
         this.workflowRuntime,
-        stepExecutionRuntime.stepLogger
+        stepExecutionRuntime.stepLogger,
+        {
+          workflowExecutionState: this.workflowExecutionState,
+          stepIoService: this.stepIoService,
+        }
       );
     }
 
@@ -245,7 +255,12 @@ export class NodesFactory {
           this.workflowExecutionState
         );
       case 'exit-parallel':
-        return new ExitParallelNodeImpl(this.workflowRuntime);
+        return new ExitParallelNodeImpl(
+          stepExecutionRuntime,
+          this.workflowRuntime,
+          this.workflowExecutionState,
+          this.stepIoService
+        );
       case 'loop-break':
         return new LoopBreakNodeImpl(
           node as LoopBreakNode,

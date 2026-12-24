@@ -12,8 +12,12 @@ import {
   type ContextReferences,
   type ForeachReference,
   type StepReference,
+  type VariablesReference,
   type WorkflowReference,
 } from '../extract_referenced_step_ids';
+
+const variableKeys = (...keys: string[]): VariablesReference => ({ keys: new Set(keys) });
+const allVariables: VariablesReference = { all: true };
 
 const outputSteps = (...stepIds: string[]): Record<string, StepReference> =>
   Object.fromEntries(
@@ -75,7 +79,7 @@ interface ExpectedPatch {
   contextPaths?: string[];
   foreach?: Partial<ForeachReference>;
   while?: ContextReferences['while'];
-  variables?: boolean;
+  variables?: VariablesReference;
   inputs?: boolean;
   workflow?: Partial<WorkflowReference>;
   execution?: ContextReferences['execution'];
@@ -195,7 +199,7 @@ describe('analyzeNodeReferences', () => {
     const node = makeAtomicNode({
       with: { message: '{{steps[variables.step_name].output}}' },
     });
-    expectRefs(node, null, { variables: true });
+    expectRefs(node, null, { variables: variableKeys('step_name') });
   });
 
   it('should extract a step ID from a literal bracket reference', () => {
@@ -221,6 +225,32 @@ describe('analyzeNodeReferences', () => {
     expectRefs(node, {});
   });
 
+  it('includes a step output that is named only inside a quoted filter expression', () => {
+    const node = makeAtomicNode({
+      with: {
+        batch_verdicts:
+          "${{ variables.batch_result_verdicts | where_exp: 'v', 'steps.lookup.output.ids contains v.id' }}",
+      },
+    });
+    expectRefs(node, outputSteps('lookup'), {
+      variables: variableKeys('batch_result_verdicts'),
+    });
+  });
+
+  it('includes a variable that is named only inside a quoted filter expression', () => {
+    const node = makeAtomicNode({
+      with: {
+        batch_verdicts:
+          "${{ variables.batch_result_verdicts | where_exp: 'v', 'variables.batch_alert_ids contains v.id' }}",
+      },
+    });
+    expectRefs(
+      node,
+      {},
+      { variables: variableKeys('batch_result_verdicts', 'batch_alert_ids'), consts: true }
+    );
+  });
+
   it('reports context paths when no step is referenced', () => {
     const node = makeAtomicNode({
       with: {
@@ -229,7 +259,15 @@ describe('analyzeNodeReferences', () => {
         id: '{{workflow.id}}',
       },
     });
-    expectRefs(node, {}, { variables: true, foreach: { item: true }, workflow: { id: true } });
+    expectRefs(
+      node,
+      {},
+      {
+        variables: variableKeys('counter'),
+        foreach: { item: true },
+        workflow: { id: true },
+      }
+    );
   });
 
   it('reports step ids and context paths from the same node', () => {
@@ -239,7 +277,25 @@ describe('analyzeNodeReferences', () => {
         item: '{{foreach.item}}',
       },
     });
-    expectRefs(node, outputSteps('data_step'), { variables: true, foreach: { item: true } });
+    expectRefs(node, outputSteps('data_step'), {
+      variables: variableKeys('prefix'),
+      foreach: { item: true },
+    });
+  });
+
+  it('records bare variables as all keys', () => {
+    const node = makeAtomicNode({
+      with: { message: '{{ variables }}' },
+    });
+    expectRefs(node, {}, { variables: allVariables });
+  });
+
+  it('records a dynamic variables key as all keys', () => {
+    const node = makeAtomicNode({
+      with: { message: '{{ variables[name] }}' },
+    });
+    // Truncation leaves `variables` (all keys); the bracket index is also a free path.
+    expectRefs(node, {}, { variables: allVariables, contextPaths: ['name'] });
   });
 
   it('should deduplicate step IDs referenced multiple times', () => {
@@ -268,7 +324,11 @@ describe('analyzeNodeReferences', () => {
     const node = makeAtomicNode({
       with: { value: '{{steps.my_step[variables.field_name].value}}' },
     });
-    expectRefs(node, { my_step: { input: true, output: true, error: true } }, { variables: true });
+    expectRefs(
+      node,
+      { my_step: { input: true, output: true, error: true } },
+      { variables: variableKeys('field_name') }
+    );
   });
 
   it('should extract step ID from an enter-while node condition', () => {
@@ -358,7 +418,7 @@ describe('analyzeNodeReferences', () => {
         b: '{{steps[variables.dynamic_name].output}}',
       },
     });
-    expectRefs(node, null, { variables: true });
+    expectRefs(node, null, { variables: variableKeys('dynamic_name') });
   });
 
   it('keeps foreach.item when a dynamic steps path makes step ids unknown', () => {
@@ -368,7 +428,10 @@ describe('analyzeNodeReferences', () => {
         b: '{{foreach.item}}',
       },
     });
-    expectRefs(node, null, { variables: true, foreach: { item: true } });
+    expectRefs(node, null, {
+      variables: variableKeys('dynamic_name'),
+      foreach: { item: true },
+    });
   });
 });
 
@@ -384,7 +447,7 @@ describe('analyzeConditionString', () => {
 
   it('records a variables read', () => {
     expect(analyzeConditionString('{{ variables.connector_id }} == "abc"')).toEqual(
-      expected({}, { variables: true })
+      expected({}, { variables: variableKeys('connector_id') })
     );
   });
 

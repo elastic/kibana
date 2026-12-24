@@ -23,7 +23,7 @@ export const createDataClientJestMock = () => {
     createStepDataClient: jest.fn(() => createMockStepDataClient()),
     createIoDataClient: jest.fn(() => ({
       getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
-      bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+      bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
     })),
   };
 };

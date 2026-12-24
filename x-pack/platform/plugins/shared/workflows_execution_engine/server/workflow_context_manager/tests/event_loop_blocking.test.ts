@@ -15,7 +15,7 @@ import type {
   WorkflowYaml,
 } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
-import { executionIoId } from '@kbn/workflows/server';
+import { parseExecutionIoId } from '@kbn/workflows/server';
 import { mockContextDependencies } from '../../execution_functions/__mock__/context_dependencies';
 import { WorkflowTemplatingEngine } from '../../templating_engine';
 import type { StepIoService } from '../step_io_service';
@@ -197,18 +197,19 @@ const createBroaderSurfaceContainer = () => {
   });
 
   const stepIoService = {
-    readBatch: jest.fn(
-      async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
-        const values = new Map<string, unknown>();
-        for (const ref of refs) {
-          const output = largeStepOutputs[ref.executionId as keyof typeof largeStepOutputs];
-          if (ref.type === 'output' && output) {
-            values.set(executionIoId('output', ref.executionId), output);
+    readBatch: jest.fn(async (refs: ReadonlyArray<{ ioId: string }>) => {
+      const values = new Map<string, unknown>();
+      for (const { ioId } of refs) {
+        const parsed = parseExecutionIoId(ioId);
+        if (parsed?.type === 'output') {
+          const output = largeStepOutputs[parsed.executionId as keyof typeof largeStepOutputs];
+          if (output) {
+            values.set(ioId, output);
           }
         }
-        return values;
       }
-    ),
+      return values;
+    }),
     write: jest.fn(),
     getOutputSizeStats: jest.fn(() => ({ totalBytes: 0, stepCount: 0 })),
   } as unknown as StepIoService;

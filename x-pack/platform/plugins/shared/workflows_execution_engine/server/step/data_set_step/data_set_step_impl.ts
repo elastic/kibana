@@ -7,6 +7,7 @@
 
 import type { DataSetGraphNode } from '@kbn/workflows/graph';
 import { ExecutionError } from '@kbn/workflows/server';
+import { type VariableWriteState, writeScopedVariables } from './write_scoped_variables';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger';
@@ -22,7 +23,8 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
     private node: DataSetGraphNode,
     stepExecutionRuntime: StepExecutionRuntime,
     workflowRuntime: WorkflowExecutionRuntimeManager,
-    private workflowLogger: IWorkflowEventLogger
+    private workflowLogger: IWorkflowEventLogger,
+    private variableWriteState: VariableWriteState
   ) {
     const dataSetStep: DataSetStep = {
       name: node.stepId,
@@ -56,8 +58,6 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
 
       this.workflowLogger.logDebug(`Set ${variableCount} variable(s)`);
 
-      // Variables are stored as step output and will be retrieved by context manager
-      // when building context for subsequent steps
       return { input, output: variables, error: undefined };
     } catch (err) {
       const error = ExecutionError.fromError(err).toSerializableObject();
@@ -67,5 +67,28 @@ export class DataSetStepImpl extends BaseAtomicNodeImplementation<DataSetStep> {
       );
       return { input, output: undefined, error };
     }
+  }
+
+  /**
+   * Stores the accepted variables. A value that cannot be checked throws before any write.
+   * Pass this step's stack frames so a parallel branch writes to its own directory.
+   */
+  protected override onOutputAccepted(output: unknown): void {
+    if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+      return;
+    }
+    const variables = output as Record<string, unknown>;
+    writeScopedVariables({
+      variables: this.scrubSavedVariables(variables),
+      stackFrames: this.stepExecutionRuntime.scopeStack.stackFrames,
+      ...this.variableWriteState,
+    });
+  }
+
+  /** Saved variable values, with this run's secrets removed. Throws when a value cannot be checked. */
+  private scrubSavedVariables(variables: Record<string, unknown>): Record<string, unknown> {
+    const scrubber =
+      this.stepExecutionRuntime.contextManager.getDependencies().workflowSecrets?.scrubber;
+    return scrubber ? scrubber.scrubRecord(variables) : variables;
   }
 }

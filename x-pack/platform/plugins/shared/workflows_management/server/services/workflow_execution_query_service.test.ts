@@ -45,6 +45,7 @@ describe('WorkflowExecutionQueryService', () => {
   let service: WorkflowExecutionQueryService;
   let mockExecutionsIoDataClient: {
     getByIds: jest.Mock;
+    bulk: jest.Mock;
     bulkCreate: jest.Mock;
   };
 
@@ -75,6 +76,7 @@ describe('WorkflowExecutionQueryService', () => {
 
     mockExecutionsIoDataClient = {
       getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+      bulk: jest.fn().mockResolvedValue({ errors: false, items: [], took: 0 }),
       bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
     };
     service = new WorkflowExecutionQueryService({

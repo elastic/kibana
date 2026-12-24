@@ -145,6 +145,16 @@ export interface HitlReference {
   externalRejectLink: boolean;
 }
 
+/**
+ * How a template or condition reads `variables`.
+ * `false` when unused. `{ all: true }` for bare `variables` or a dynamic key.
+ * `{ keys }` lists static root keys (`variables.foo` → `foo`).
+ */
+export type VariablesReference =
+  | false
+  | { readonly all: true }
+  | { readonly keys: ReadonlySet<string> };
+
 /** Step payload references plus every other referenced context root. */
 export interface ContextReferences {
   /**
@@ -159,8 +169,12 @@ export interface ContextReferences {
   contextPaths: ReadonlySet<string> | null;
   foreach: ForeachReference;
   while: WhileReference;
-  /** Any `variables` path. One flag loads every `data.set` output. */
-  variables: boolean;
+  /**
+   * `variables` template references.
+   * `false` — none. `{ all: true }` — bare / dynamic access (load every visible directory key,
+   * or every `data.set` output on legacy runs). `{ keys }` — static root keys only.
+   */
+  variables: VariablesReference;
   inputs: boolean;
   consts: boolean;
   /** Workflow `output`, not `steps.<id>.output`. */
@@ -179,7 +193,6 @@ export interface ContextReferences {
 }
 
 const BOOLEAN_ROOTS = [
-  'variables',
   'inputs',
   'consts',
   'output',
@@ -288,7 +301,7 @@ const UNKNOWN_REFERENCES: ContextReferences = {
     itemsSteps: new Set(),
   },
   while: { iteration: true },
-  variables: true,
+  variables: { all: true },
   inputs: true,
   consts: true,
   output: true,
@@ -318,6 +331,7 @@ interface ScanState {
   stepsAmbiguous: boolean;
   foreach: ForeachReference;
   while: WhileReference;
+  variables: VariablesReference;
   booleans: Record<BooleanRoot, boolean>;
   formInputs: boolean;
   error: ErrorReference;
@@ -333,8 +347,8 @@ const blankScan = (): ScanState => ({
   stepsAmbiguous: false,
   foreach: blankForeach(),
   while: blankWhile(),
+  variables: false,
   booleans: {
-    variables: false,
     inputs: false,
     consts: false,
     output: false,
@@ -543,6 +557,21 @@ function recordContext(state: ScanState, parts: string[]): void {
   }
 }
 
+/** Records a `variables` path: bare/dynamic → all keys; `variables.foo…` → root key `foo`. */
+function recordVariables(state: ScanState, parts: string[]): void {
+  const key = parts[1];
+  if (!key) {
+    state.variables = { all: true };
+    return;
+  }
+  if (state.variables !== false && 'all' in state.variables) {
+    return;
+  }
+  const keys = state.variables === false ? new Set<string>() : new Set(state.variables.keys);
+  keys.add(key);
+  state.variables = { keys };
+}
+
 function recordPath(state: ScanState, variable: string): void {
   const parts = parseJsPropertyAccess(variable);
   const root = parts[0];
@@ -559,6 +588,10 @@ function recordPath(state: ScanState, variable: string): void {
   }
   if (root === 'while') {
     markFields(state.while, parts[1], ['iteration']);
+    return;
+  }
+  if (root === 'variables') {
+    recordVariables(state, parts);
     return;
   }
   if (isBooleanRoot(root)) {
@@ -598,7 +631,7 @@ function toContextReferences(state: ScanState): ContextReferences {
     contextPaths: state.contextPaths,
     foreach: state.foreach,
     while: state.while,
-    variables: state.booleans.variables,
+    variables: state.variables,
     inputs: state.booleans.inputs,
     consts: state.booleans.consts,
     output: state.booleans.output,

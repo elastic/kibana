@@ -175,7 +175,7 @@ const runWorkflowWith = async ({
 
   const executionsIoDataClient = {
     getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
-    bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+    bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
   };
   const engine = {
     __internalStorage: { executionsIoDataClient },
@@ -208,7 +208,7 @@ const runWorkflowWith = async ({
       dependencies.taskManager,
       dependencies.coreStart.analytics.reportEvent,
       engine.triggerEvents.emitEvent,
-      executionsIoDataClient.bulkCreate,
+      executionsIoDataClient.bulk,
       WorkflowExecutionRepository.prototype,
       stepExecutionRepository,
       mockCreateLogs,

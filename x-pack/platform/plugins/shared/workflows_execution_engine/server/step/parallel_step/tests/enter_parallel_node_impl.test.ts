@@ -95,25 +95,39 @@ describe('EnterParallelNodeImpl', () => {
 
     // Each branch run returns a runtime whose stepExecution status reflects the
     // configured outcome for that branch index.
+    const createBranchBodyRuntime = ({ stackFrames }: { stackFrames: unknown[] }) => {
+      const lastFrame = stackFrames[stackFrames.length - 1] as {
+        nestedScopes?: Array<{ scopeId?: string }>;
+      };
+      const scopeId = lastFrame?.nestedScopes?.[lastFrame.nestedScopes.length - 1]?.scopeId;
+      const index = Number(scopeId ?? 0);
+      return {
+        abortController: new AbortController(),
+        contextManager: {
+          prepareContext: jest.fn().mockResolvedValue(undefined),
+          releaseContext: jest.fn(),
+        },
+        stepExecutionId: `exec_branch_${index}`,
+        get stepExecution() {
+          return { status: branchOutcome(index), state: {} };
+        },
+        getCurrentStepResult: () => ({ output: { branch: index }, error: undefined }),
+        getCurrentStepOutput: jest.fn(async () => ({ branch: index })),
+        getCurrentStepError: jest.fn(async () => undefined),
+        timeoutStep: jest.fn(),
+      } as unknown as StepExecutionRuntime;
+    };
     factory = {
-      createStepExecutionRuntime: jest.fn(({ stackFrames }) => {
-        const lastFrame = stackFrames[stackFrames.length - 1];
-        const scopeId = lastFrame?.nestedScopes?.[lastFrame.nestedScopes.length - 1]?.scopeId;
-        const index = Number(scopeId ?? 0);
+      createStepExecutionRuntime: jest.fn(createBranchBodyRuntime),
+      createStepExecutionRuntimeForNode: jest.fn(({ node: syntheticNode }) => {
+        const index = Number(String(syntheticNode.stepId).replace(/^branch-/, '') || 0);
         return {
-          abortController: new AbortController(),
-          contextManager: {
-            prepareContext: jest.fn().mockResolvedValue(undefined),
-            releaseContext: jest.fn(),
-          },
-          stepExecutionId: `exec_branch_${index}`,
-          get stepExecution() {
-            return { status: branchOutcome(index), state: {} };
-          },
-          getCurrentStepResult: () => ({ output: { branch: index }, error: undefined }),
-          getCurrentStepOutput: jest.fn(async () => ({ branch: index })),
-          getCurrentStepError: jest.fn(async () => undefined),
+          stepExecutionId: `exec_parallel_branch_${index}`,
+          startStep: jest.fn(),
+          finishStep: jest.fn(),
+          failStep: jest.fn(),
           timeoutStep: jest.fn(),
+          setCurrentStepState: jest.fn(),
         } as unknown as StepExecutionRuntime;
       }),
     } as unknown as jest.Mocked<StepExecutionRuntimeFactory>;
@@ -184,6 +198,57 @@ describe('EnterParallelNodeImpl', () => {
       items: ['a', 'b', 'c'],
     });
     expect(persistedState?.total).toBe(3);
+  });
+
+  it('starts a synthetic parallel-branch step execution per started branch', async () => {
+    await runToCompletion();
+
+    expect(factory.createStepExecutionRuntimeForNode).toHaveBeenCalledTimes(6);
+    const syntheticRuntimes = (
+      factory.createStepExecutionRuntimeForNode as jest.Mock
+    ).mock.results.map(
+      (result) =>
+        result.value as {
+          startStep: jest.Mock;
+          finishStep: jest.Mock;
+        }
+    );
+    // 3 starts + 3 settles (finish) each recreate the runtime via the factory.
+    expect(syntheticRuntimes.filter((r) => r.startStep.mock.calls.length > 0)).toHaveLength(3);
+    expect(syntheticRuntimes.filter((r) => r.finishStep.mock.calls.length > 0)).toHaveLength(3);
+    expect(persistedState?.branches.map((b) => b.syntheticStepExecutionId)).toEqual([
+      'exec_parallel_branch_0',
+      'exec_parallel_branch_1',
+      'exec_parallel_branch_2',
+    ]);
+  });
+
+  it('seeds empty state.variables on each synthetic branch container', async () => {
+    await runToCompletion();
+
+    const startCalls = (factory.createStepExecutionRuntimeForNode as jest.Mock).mock.results
+      .map((result) => result.value as { setCurrentStepState: jest.Mock })
+      .filter((runtime) => runtime.setCurrentStepState.mock.calls.length > 0);
+    expect(startCalls).toHaveLength(3);
+    for (const runtime of startCalls) {
+      expect(runtime.setCurrentStepState).toHaveBeenCalledWith({ variables: {} });
+    }
+  });
+
+  it('does not start a synthetic for fail-fast skipped branches', async () => {
+    branchOutcome = (index) => (index === 0 ? ExecutionStatus.FAILED : ExecutionStatus.COMPLETED);
+    // Concurrency 1 so branch 0 fails before 1 and 2 start.
+    node = makeNode({
+      mode: 'fail-fast',
+      concurrency: { max: 1 },
+    });
+    await runToCompletion();
+
+    const startedSynthetics = persistedState?.branches.filter((b) => b.syntheticStepExecutionId);
+    const skipped = persistedState?.branches.filter((b) => b.status === 'skipped');
+    expect(skipped?.length).toBeGreaterThan(0);
+    expect(skipped?.every((b) => b.syntheticStepExecutionId === undefined)).toBe(true);
+    expect(startedSynthetics?.length).toBeGreaterThan(0);
   });
 
   it('throws a single clear "must evaluate to an array" error for a non-array foreach', async () => {

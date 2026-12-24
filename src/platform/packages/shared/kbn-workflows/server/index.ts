@@ -26,7 +26,14 @@ export type {
 
 export { WorkflowRepository } from './repositories/workflow_repository';
 export { GLOBAL_WORKFLOW_SPACE_ID } from './constants';
-export { executionIoId, parseExecutionIoId } from './execution_io_id';
+export {
+  MAIN_VARIABLE_SCOPE,
+  buildVariableStorageId,
+  executionIoId,
+  parseExecutionIoId,
+  parseVariableStorageId,
+  variableExecutionIoId,
+} from './execution_io_id';
 export type { ExecutionIoType } from './execution_io_id';
 
 export {
