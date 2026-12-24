@@ -238,6 +238,55 @@ describe('clean up package policies task', () => {
         server,
         privateLocationId: 'pl-2',
       });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('defers deleting leftover policies while existing locations are missing expected policies', async () => {
+      expiredTestNowIds(['tn-old']);
+      findLeftoverPackagePoliciesMock.mockResolvedValue({
+        leftoverIds: ['m1-pl1-default'],
+        missingLocationIds: ['pl-1'],
+      });
+      getPrivateLocationsMock.mockResolvedValue([{ id: 'pl-1' }] as any);
+
+      await runCleanUpTask(server, taskInstance() as any, signal);
+
+      expect(runTaskPerPrivateLocationMock).toHaveBeenCalledWith({
+        server,
+        privateLocationId: 'pl-1',
+      });
+      expect(deletePackagePoliciesMock).toHaveBeenCalledWith(
+        ['tn-old'],
+        soClient,
+        esClient,
+        server,
+        signal
+      );
+      expect(runTaskPerPrivateLocationMock.mock.invocationCallOrder[0]).toBeLessThan(
+        deletePackagePoliciesMock.mock.invocationCallOrder[0]
+      );
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Deferring deletion'));
+    });
+
+    it('still deletes leftover policies when missing locations no longer exist', async () => {
+      expiredTestNowIds(['tn-old']);
+      findLeftoverPackagePoliciesMock.mockResolvedValue({
+        leftoverIds: ['m1-deleted-default'],
+        missingLocationIds: ['deleted-location'],
+      });
+      getPrivateLocationsMock.mockResolvedValue([{ id: 'pl-1' }] as any);
+
+      await runCleanUpTask(server, taskInstance() as any, signal);
+
+      expect(runTaskPerPrivateLocationMock).not.toHaveBeenCalled();
+      expect(deletePackagePoliciesMock).toHaveBeenCalledWith(
+        ['tn-old', 'm1-deleted-default'],
+        soClient,
+        esClient,
+        server,
+        signal
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('does not look up locations when nothing is missing', async () => {
