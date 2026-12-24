@@ -105,6 +105,10 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       mockSyntheticsMonitorClient as unknown as SyntheticsMonitorClient
     );
     mockSoClient.createInternalRepository.mockReturnValue(mockSoClient as any);
+    // The mock task state starts in 2023, so time zone offsets have changed since then.
+    jest
+      .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+      .mockResolvedValue({ failedMonitorIds: [] });
   });
 
   describe('constructor', () => {
@@ -114,7 +118,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         'Synthetics:Sync-Private-Location-Monitors': expect.objectContaining({
           title: 'Synthetics Sync Private Location Monitors Task',
           description:
-            'This task syncs private location monitor package policies, handling maintenance window changes.',
+            'This task syncs private location monitor package policies, handling maintenance window and DST changes.',
           timeout: '10m',
           maxAttempts: 2,
           createTaskRunner: expect.any(Function),
@@ -195,6 +199,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         disableAutoSync: false,
         lastStartedAt: expect.anything(),
         lastSuccessfulSyncAt: expect.anything(),
+        cronSchedulesSyncedAt: result.state.lastStartedAt,
       });
     });
 
@@ -232,6 +237,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         disableAutoSync: false,
         lastStartedAt: expect.anything(),
         lastSuccessfulSyncAt: expect.anything(),
+        cronSchedulesSyncedAt: result.state.lastStartedAt,
       });
     });
 
@@ -260,6 +266,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         disableAutoSync: false,
         lastStartedAt: expect.anything(),
         lastSyncedMwUpdatedAt: expect.any(String),
+        cronSchedulesSyncedAt: result.state.lastStartedAt,
         failedRunCount: 1,
       });
     });
@@ -584,6 +591,128 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         });
 
         expect(result.state.lastSuccessfulSyncAt).toBe(previousSuccess);
+      });
+    });
+
+    describe('cron monitors after a UTC offset change', () => {
+      const runFrom = (
+        cronSchedulesSyncedAt: string,
+        startedAt: string,
+        state = {},
+        monitorMwsIds: string[] = []
+      ) => {
+        jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(monitorMwsIds);
+        jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+          {
+            id: 'pl-1',
+            label: 'Private Location 1',
+            isServiceManaged: false,
+            agentPolicyId: 'policy-1',
+          },
+        ]);
+        return task.runTask({
+          taskInstance: {
+            ...getMockTaskInstance({ lastStartedAt: startedAt, cronSchedulesSyncedAt, ...state }),
+            startedAt: new Date(startedAt),
+          },
+        });
+      };
+
+      it('deploys cron monitors again when a DST change happened since the last sync', async () => {
+        // US clocks moved forward on 2026-03-08.
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).toHaveBeenCalledWith(
+          expect.objectContaining({
+            fromMs: Date.parse('2026-03-07T12:00:00.000Z'),
+            toMs: Date.parse('2026-03-08T12:00:00.000Z'),
+          })
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
+      });
+
+      it('does not look at monitors when no UTC offset changed', async () => {
+        const result = await runFrom('2026-06-10T10:00:00.000Z', '2026-06-10T11:00:00.000Z');
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).not.toHaveBeenCalled();
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-06-10T11:00:00.000Z');
+      });
+
+      it('keeps the previous sync time when deploying throws, and still syncs maintenance windows', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockRejectedValue(new Error('Fleet unavailable'));
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(result.error).toBeUndefined();
+        expect(task.fetchMonitorMwsIds).toHaveBeenCalled();
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          'Sync of cron monitors after a UTC offset change failed: Fleet unavailable'
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-07T12:00:00.000Z');
+      });
+
+      it('advances the sync time and keeps only the monitors that were not deployed', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockResolvedValue({ failedMonitorIds: ['m1'] });
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(result.error).toBeUndefined();
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
+        expect(result.state.failedCronMonitorIds).toEqual(['m1']);
+      });
+
+      it('retries the monitors that failed before when no UTC offset changed', async () => {
+        const result = await runFrom('2026-06-10T10:00:00.000Z', '2026-06-10T11:00:00.000Z', {
+          failedCronMonitorIds: ['m1'],
+        });
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).toHaveBeenCalledWith(
+          expect.objectContaining({ retryMonitorIds: ['m1'] })
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-06-10T11:00:00.000Z');
+        expect(result.state.failedCronMonitorIds).toBeUndefined();
+      });
+
+      it('drops monitors a retry deployed, even when the maintenance window sync fails after it', async () => {
+        jest.spyOn(task, 'hasMWsChanged').mockRejectedValue(new Error('MW sync failed'));
+
+        const result = await runFrom(
+          '2026-06-10T10:00:00.000Z',
+          '2026-06-10T11:00:00.000Z',
+          { failedCronMonitorIds: ['m1'] },
+          ['mw-1']
+        );
+
+        expect(result.error).toEqual(new Error('MW sync failed'));
+        expect(result.state.failedCronMonitorIds).toBeUndefined();
+      });
+
+      it('keeps the cron result when the maintenance window sync fails after it', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockResolvedValue({ failedMonitorIds: ['m1'] });
+        jest.spyOn(task, 'hasMWsChanged').mockRejectedValue(new Error('MW sync failed'));
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z', {}, [
+          'mw-1',
+        ]);
+
+        expect(result.error).toEqual(new Error('MW sync failed'));
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
+        expect(result.state.failedCronMonitorIds).toEqual(['m1']);
+      });
+
+      it('does not deploy while auto sync is disabled, and keeps the previous sync time', async () => {
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z', {
+          disableAutoSync: true,
+        });
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).not.toHaveBeenCalled();
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-07T12:00:00.000Z');
       });
     });
 

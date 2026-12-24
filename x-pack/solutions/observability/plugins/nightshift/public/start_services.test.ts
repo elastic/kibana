@@ -16,6 +16,56 @@ jest.mock('./chat/agent_builder/significant_event_attachments', () => ({
   registerNightshiftAgentBuilderAttachments: jest.fn(() => mockCleanup),
 }));
 
+const getDeepLinkIds = async ({
+  nightshiftInvestigations,
+  hidesSectionLinks = false,
+}: {
+  nightshiftInvestigations?: object;
+  hidesSectionLinks?: boolean;
+}) => {
+  const appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
+  const subscription = startNightshiftServices({
+    pluginsStart: {
+      nightshiftInvestigations,
+      significantEvents: {
+        significantEventsRepositoryClient: {
+          fetch: jest.fn().mockResolvedValue({ available: true }),
+        },
+      },
+    } as never,
+    appUpdater$,
+    context: {
+      logger: {
+        get: jest.fn(() => ({ error: jest.fn() })),
+      },
+    } as never,
+    chrome: {} as never,
+    application: {
+      capabilities: { nightshift: { show: true, manage: true, configure: true } },
+    } as never,
+    focusedSignificantEventService: new FocusedSignificantEventService(),
+    hidesSectionLinks$: new BehaviorSubject(hidesSectionLinks),
+    onAvailabilityChange: jest.fn(),
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  subscription.unsubscribe();
+
+  const app = {
+    deepLinks: [
+      { id: 'overview', title: 'Overview', path: '/' },
+      { id: 'automations', title: 'Automations', path: '/automations' },
+      { id: 'detections', title: 'Detections', path: '/detections' },
+      { id: 'knowledge', title: 'Knowledge', path: '/knowledge' },
+      { id: 'settings', title: 'Settings', path: '/settings' },
+      { id: 'rules', title: 'Rules', path: '/detections/rules' },
+      { id: 'sources', title: 'Sources', path: '/sources' },
+    ],
+  };
+  return appUpdater$
+    .getValue()(app as never)
+    ?.deepLinks?.map(({ id }) => id);
+};
+
 describe('startNightshiftServices', () => {
   beforeEach(() => {
     mockCleanup.mockClear();
@@ -42,6 +92,7 @@ describe('startNightshiftServices', () => {
       chrome: {} as never,
       application: { capabilities: {} } as never,
       focusedSignificantEventService: new FocusedSignificantEventService(),
+      hidesSectionLinks$: new BehaviorSubject(false),
       onAvailabilityChange,
     });
 
@@ -71,6 +122,7 @@ describe('startNightshiftServices', () => {
       chrome: {} as never,
       application: { capabilities: {} } as never,
       focusedSignificantEventService: new FocusedSignificantEventService(),
+      hidesSectionLinks$: new BehaviorSubject(false),
       onAvailabilityChange,
     });
 
@@ -78,5 +130,36 @@ describe('startNightshiftServices', () => {
 
     expect(onAvailabilityChange).toHaveBeenCalledWith(true);
     subscription.unsubscribe();
+  });
+
+  it('shows the Automations deep link only when Nightshift investigations is loaded', async () => {
+    expect(await getDeepLinkIds({})).toEqual([
+      'overview',
+      'detections',
+      'knowledge',
+      'settings',
+      'rules',
+      'sources',
+    ]);
+    expect(
+      await getDeepLinkIds({ nightshiftInvestigations: { investigationsClient: {} } })
+    ).toEqual([
+      'overview',
+      'automations',
+      'detections',
+      'knowledge',
+      'settings',
+      'rules',
+      'sources',
+    ]);
+  });
+
+  it('hides the Nightshift section links while the space sets up or onboards', async () => {
+    expect(
+      await getDeepLinkIds({
+        nightshiftInvestigations: { investigationsClient: {} },
+        hidesSectionLinks: true,
+      })
+    ).toEqual(['overview', 'settings', 'sources']);
   });
 });

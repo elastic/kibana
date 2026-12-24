@@ -112,6 +112,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     selectedAutomation = automation,
     isRunPending = false,
     initialPath = '/automations/automation-1',
+    historyKey,
   }: {
     canManage?: boolean;
     usedToday?: number;
@@ -119,6 +120,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     selectedAutomation?: Automation;
     isRunPending?: boolean;
     initialPath?: string;
+    historyKey?: symbol;
   } = {}) => {
     const history = createMemoryHistory({ initialEntries: [initialPath] });
     const flyout = (currentAutomation: Automation) => (
@@ -127,16 +129,15 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
           <AutomationDetailFlyout
             automations={[currentAutomation]}
             automation={currentAutomation}
-            canManage={canManage}
             editDisabledReason={editDisabledReason}
             usedToday={usedToday}
             runRange={runRange}
             rangeLabel="Last 24 hours"
             onClose={onClose}
             onClone={jest.fn()}
-            onDelete={jest.fn()}
-            onRun={onRun}
-            isRunPending={isRunPending}
+            {...(historyKey
+              ? { historyKey, canManage: false as const }
+              : { canManage, onDelete: jest.fn(), onRun, isRunPending })}
           />
         </Router>
       </I18nProvider>
@@ -470,6 +471,17 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     renderFlyout({ canManage: false });
 
     expect(screen.queryByTestId('automationEditButton')).not.toBeInTheDocument();
+  });
+
+  it('stacked in another flyout, offers only a link to the Automations page', () => {
+    renderFlyout({ historyKey: Symbol('host') });
+
+    expect(screen.getByTestId('automationOpenInAppButton')).toHaveAttribute(
+      'href',
+      '/app/nightshift/automations/automation-1'
+    );
+    expect(screen.queryByTestId('automationEditButton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automationCloseButton')).not.toBeInTheDocument();
   });
 
   it('saves the edited name and leaves edit mode after a successful save', () => {

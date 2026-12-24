@@ -27,14 +27,20 @@ const MORE_ACTIONS_LABEL = i18n.translate('xpack.alertingV2.externalSources.list
 interface ExternalSourceActionsMenuProps {
   sourceId: string;
   webhookUrl: string;
+  /** Edit is offered only when this is set, so the caller decides who may edit. */
+  onEdit?: () => void;
   /** Delete is offered only when this is set, so the caller decides who may delete. */
   onDelete?: () => void;
 }
 
-/** The three-dot menu of an external source row: copy its webhook URL and, optionally, delete it. */
+/**
+ * The three-dot menu of an external source row: copy its webhook URL and, optionally, edit or
+ * delete it.
+ */
 export const ExternalSourceActionsMenu = ({
   sourceId,
   webhookUrl,
+  onEdit,
   onDelete,
 }: ExternalSourceActionsMenuProps) => {
   const { euiTheme } = useEuiTheme();
@@ -43,6 +49,23 @@ export const ExternalSourceActionsMenu = ({
   const closePopover = useCallback(() => setIsOpen(false), []);
 
   const panels = useMemo((): EuiContextMenuPanelDescriptor[] => {
+    const editItems = onEdit
+      ? [
+          {
+            key: 'edit',
+            name: i18n.translate('xpack.alertingV2.externalSources.list.action.edit', {
+              defaultMessage: 'Edit',
+            }),
+            icon: 'pencil',
+            onClick: () => {
+              closePopover();
+              onEdit();
+            },
+            'data-test-subj': `externalSourceEditAction-${sourceId}`,
+          },
+        ]
+      : [];
+
     const copyItem = {
       key: 'copyWebhookUrl',
       name: i18n.translate('xpack.alertingV2.externalSources.list.action.copyWebhookUrl', {
@@ -68,30 +91,29 @@ export const ExternalSourceActionsMenu = ({
       'data-test-subj': `externalSourceCopyWebhookUrlAction-${sourceId}`,
     };
 
-    if (!onDelete) {
-      return [{ id: 0, items: [copyItem] }];
-    }
+    const deleteItems = onDelete
+      ? [
+          { isSeparator: true as const, key: 'separator' },
+          {
+            key: 'delete',
+            name: i18n.translate('xpack.alertingV2.externalSources.list.action.delete', {
+              defaultMessage: 'Delete',
+            }),
+            icon: <EuiIcon type="trash" size="m" color="danger" aria-hidden={true} />,
+            css: css`
+              color: ${euiTheme.colors.textDanger};
+            `,
+            onClick: () => {
+              closePopover();
+              onDelete();
+            },
+            'data-test-subj': `externalSourceDeleteAction-${sourceId}`,
+          },
+        ]
+      : [];
 
-    const deleteItem = {
-      key: 'delete',
-      name: i18n.translate('xpack.alertingV2.externalSources.list.action.delete', {
-        defaultMessage: 'Delete',
-      }),
-      icon: <EuiIcon type="trash" size="m" color="danger" aria-hidden={true} />,
-      css: css`
-        color: ${euiTheme.colors.textDanger};
-      `,
-      onClick: () => {
-        closePopover();
-        onDelete();
-      },
-      'data-test-subj': `externalSourceDeleteAction-${sourceId}`,
-    };
-
-    return [
-      { id: 0, items: [copyItem, { isSeparator: true as const, key: 'separator' }, deleteItem] },
-    ];
-  }, [sourceId, webhookUrl, onDelete, closePopover, toasts, euiTheme.colors.textDanger]);
+    return [{ id: 0, items: [...editItems, copyItem, ...deleteItems] }];
+  }, [sourceId, webhookUrl, onEdit, onDelete, closePopover, toasts, euiTheme.colors.textDanger]);
 
   return (
     <EuiPopover

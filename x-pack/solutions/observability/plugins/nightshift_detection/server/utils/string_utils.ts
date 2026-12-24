@@ -5,6 +5,17 @@
  * 2.0.
  */
 
-/** Cuts the text to `maxLength` UTF-16 code units. */
-export const cutText = (text: string, maxLength: number): { text: string; cut: boolean } =>
-  text.length <= maxLength ? { text, cut: false } : { text: text.slice(0, maxLength), cut: true };
+/** Cuts the text to `maxLength` UTF-16 code units, including the optional truncation suffix. */
+export const cutText = (
+  text: string,
+  maxLength: number,
+  suffix = ''
+): { text: string; cut: boolean } => {
+  if (text.length <= maxLength) return { text, cut: false };
+  const marker = suffix.slice(0, maxLength);
+  let end = maxLength - marker.length;
+  const last = text.charCodeAt(end - 1);
+  // A high surrogate kept without its pair is not a character.
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return { text: text.slice(0, end) + marker, cut: true };
+};

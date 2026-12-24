@@ -35,6 +35,7 @@ let capturedOnSubmit:
   | ((params: { stepInputs: Record<string, unknown> }) => Promise<void>)
   | undefined;
 let capturedContextOverride: ContextOverrideData | undefined;
+let capturedForm: unknown;
 
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
@@ -45,14 +46,17 @@ jest.mock('@kbn/workflows-ui', () => ({
     onClose,
     resumeMessage,
     initialcontextOverride,
+    form,
   }: {
     onSubmit?: (params: { stepInputs: Record<string, unknown> }) => Promise<void>;
     onClose: () => void;
     resumeMessage?: string;
     initialcontextOverride?: ContextOverrideData;
+    form?: unknown;
   }) => {
     capturedOnSubmit = onSubmit;
     capturedContextOverride = initialcontextOverride;
+    capturedForm = form;
     return (
       <div data-test-subj="resume-execution-modal">
         <span data-test-subj="modal-resume-message">{resumeMessage ?? ''}</span>
@@ -81,6 +85,7 @@ describe('ResumeExecutionButton', () => {
     jest.clearAllMocks();
     capturedOnSubmit = undefined;
     capturedContextOverride = undefined;
+    capturedForm = undefined;
     // Default: schema conversion succeeds and returns a minimal Zod-like object.
     convertJsonSchemaToZod.mockReturnValue({ safeParse: jest.fn(() => ({ success: true })) });
     mockHttpPost.mockResolvedValue({});
@@ -165,6 +170,32 @@ describe('ResumeExecutionButton', () => {
       expect(screen.getByTestId('modal-resume-message')).toHaveTextContent(
         'Please approve this action'
       );
+    });
+
+    describe('whether the questions are answered in a form', () => {
+      const open = (resumeSchema?: Record<string, unknown>) => {
+        renderComponent({ resumeSchema });
+        fireEvent.click(screen.getByTestId('provideActionButton'));
+      };
+
+      it('offers a form for a schema that lists questions', () => {
+        open({ type: 'object', properties: { note: { type: 'string' } } });
+
+        expect(capturedForm).toBeDefined();
+      });
+
+      it('keeps a root map schema in the JSON editor, since the form draws no field for it', () => {
+        open({ type: 'object', additionalProperties: { type: 'string' }, required: ['hostname'] });
+
+        expect(capturedForm).toBeUndefined();
+        expect(capturedContextOverride).toBeDefined();
+      });
+
+      it('has no form when the step defines no schema', () => {
+        open(undefined);
+
+        expect(capturedForm).toBeUndefined();
+      });
     });
 
     it('renders without crashing and passes no contextOverride when schema conversion throws', () => {

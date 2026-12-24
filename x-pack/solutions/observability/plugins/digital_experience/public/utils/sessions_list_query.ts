@@ -13,6 +13,11 @@ import { inRangeFromStringRt, nonEmptyStringRt, toBooleanRt, toNumberRt } from '
 import { EXPERIENCE_RATINGS, type ExperienceRating } from '../../common/experience_rating';
 import { sessionFacetsParamIssue } from '../../common/session_facets';
 import {
+  MOBILE_SESSION_SORT_FIELDS,
+  type MobileSessionSortField,
+} from '../../common/mobile/sessions';
+import {
+  decodeSessionIds,
   SESSION_SORT_FIELDS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
@@ -92,9 +97,23 @@ const sortFieldRt = t.keyof(
   >
 );
 
+const mobileSortFieldRt = t.keyof(
+  Object.fromEntries(MOBILE_SESSION_SORT_FIELDS.map((field) => [field, null])) as Record<
+    MobileSessionSortField,
+    null
+  >
+);
+
 export interface MaxLengthBrand {
   readonly MaxLength: unique symbol;
 }
+
+/** Session ids as `encodeSessionIds` writes them, e.g. the sessions of a step of a journey. */
+const sessionIdsRt = t.refinement(
+  t.string,
+  (value) => decodeSessionIds(value) !== undefined,
+  'SessionIds'
+);
 
 /** A non-empty string the list API accepts, at most `maxLength` long. */
 export const filterValueRt = (maxLength: number) =>
@@ -168,6 +187,7 @@ export const sessionsListQueryRt = t.partial({
   search: filterValueRt(SESSIONS_LIST_MAX_SEARCH_LENGTH),
   browser: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  device: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
   country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   appVersion: appVersionFilterRt,
   entryPage: entryPageFilterRt,
@@ -177,13 +197,20 @@ export const sessionsListQueryRt = t.partial({
   withFrustration: booleanParamRt,
   withReplay: booleanParamRt,
   withoutUser: booleanParamRt,
+  withCrashes: booleanParamRt,
+  withFreezes: booleanParamRt,
+  withErrors: booleanParamRt,
+  includeBackground: booleanParamRt,
   frustrationTarget: frustrationFilterRt,
   frustrationPage: frustrationFilterRt,
   // A page the sessions viewed, as Top pages names it
   visitedPage: entryPageFilterRt,
+  // Only these sessions, e.g. those of a step of a journey
+  sessionIds: sessionIdsRt,
   duration: durationBucketRt,
   experience: experienceRt,
   sortField: sortFieldRt,
+  mobileSortField: mobileSortFieldRt,
   sortDirection: t.keyof({ asc: null, desc: null }),
   page: inRangeFromStringRt(0, SESSIONS_LIST_MAX_PAGE).pipe(t.Int),
   perPage: toNumberRt.pipe(pageSizeRt),

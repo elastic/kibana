@@ -1944,7 +1944,8 @@
           "ActiveCertificateAuthority",
           "TrustedCertificateAuthorities",
           "CertificateAuthorityId",
-          "SigningStatus"
+          "SigningStatus",
+          "PreviousPlatformVersion"
         ],
         "type": "string"
       },
@@ -1997,7 +1998,8 @@
           "ControlPlaneEgressUpdate",
           "VersionRollback",
           "ControlPlaneComponentConfigUpdate",
-          "CertificateAuthorityUpdate"
+          "CertificateAuthorityUpdate",
+          "PlatformVersionUpdate"
         ],
         "type": "string"
       },

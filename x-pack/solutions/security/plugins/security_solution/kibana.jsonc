@@ -84,6 +84,7 @@
       "automaticImport",
       "serverless",
       "agentBuilder",
+      "workflowsManagement",
       "llmTasks",
       "mitreAttack",
       "cps",

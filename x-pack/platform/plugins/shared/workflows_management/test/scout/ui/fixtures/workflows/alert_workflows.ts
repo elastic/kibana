@@ -10,13 +10,13 @@
  * Used as both the single-alert and multiple-alert target workflow
  * in the alert trigger integration test.
  */
-export const getPrintAlertsWorkflowYaml = (name: string) => `
+export const getPrintAlertsWorkflowYaml = (name: string, maxRuns?: number) => `
 name: ${name}
 enabled: true
 description: Prints all received alerts
 triggers:
  - type: manual
- - type: alert
+ - type: alert${maxRuns ? `\n   quota: { max: ${maxRuns}, window: 1d }` : ''}
 steps:
  - name: log
    type: console
