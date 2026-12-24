@@ -65,6 +65,11 @@
     "apiType": "generic",
     "reason": "Generic connector: the endpoint and schema are whatever the user configures, so there is no vendor spec to pin"
   },
+  ".idira_pam_saas": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Idira (formerly CyberArk) publishes no OpenAPI, Swagger or Discovery document for the PAM SaaS (formerly Privilege Cloud) REST API this connector calls (/PasswordVault/API/Accounts, /Accounts/{id}/Change|Reconcile|Verify|SetNextPassword|Activities, /Safes/{safe}/Members, /LiveSessions, /LiveSessions/{id}/Terminate|Suspend|Resume, /Recordings, /Users, /Users/{id}/disable|enable). It is documented only in prose on docs.cyberark.com (Privilege Cloud > Developer > REST APIs). api-docs.cyberark.com hosts specs for other Idira services but none for PAM SaaS, and APIs.guru has no entry, so no public spec URL exists to snapshot. The routes and bodies follow the vendor docs and the vendor's own SDK (github.com/cyberark/ark-sdk-python, services/pcloud)."
+  },
   ".inboundWebhook": {
     "category": "permanent",
     "apiType": "not_an_api_client",

@@ -493,6 +493,13 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.idira_pam_saas',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconIdiraPamSaas" */ './specs/idira_pam_saas/icon')
+    ),
+  ],
+  [
     '.microsoft_defender_xdr',
     lazy(
       () =>
