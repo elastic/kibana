@@ -15,7 +15,22 @@ import {
   type ActionResult,
   type Step,
 } from './state_action_machine';
-import { take, virtualClock } from './state_action_machine.test_helpers';
+import { virtualClock } from './virtual_clock';
+
+/** The first `count` values of an async iterable. Breaking out closes the iterable. */
+const take = async <T>(values: AsyncIterable<T>, count: number): Promise<T[]> => {
+  const taken: T[] = [];
+  if (count === 0) {
+    return taken;
+  }
+  for await (const value of values) {
+    taken.push(value);
+    if (taken.length === count) {
+      break;
+    }
+  }
+  return taken;
+};
 
 describe('realClock', () => {
   it('resolves a sleep early, rather than rejecting, once the signal aborts', async () => {
