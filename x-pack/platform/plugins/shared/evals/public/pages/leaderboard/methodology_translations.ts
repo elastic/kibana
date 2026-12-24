@@ -125,7 +125,7 @@ export const CERTAINTY_ENOUGH = i18n.translate(
   'xpack.evals.leaderboard.methodology.certaintyEnough',
   {
     defaultMessage:
-      'Enough runs is when more runs stop narrowing the interval: when most of what is left comes from the examples. A "More runs would help" badge marks models where run noise is still the larger part. Failed runs, such as infrastructure errors, never widen or skew the interval: they are left out of quality and shown in the Completed column.',
+      'Enough runs is when more runs stop narrowing the interval: when most of what is left comes from the examples. A "More runs would help" badge marks models where run noise is still the larger part. Failed runs, such as infrastructure errors, do not distort the quality scores: they are left out of them and count once, through the Completed column.',
   }
 );
 
@@ -172,6 +172,6 @@ export const EVALUATORS_BODY = i18n.translate(
   'xpack.evals.leaderboard.methodology.evaluatorsBody',
   {
     defaultMessage:
-      'Quality evaluators scored from 0 to 1 count towards the ranking. Measurements such as tokens, latency or tool call counts, and evaluators where neither higher nor lower is better, are left out. Data details on the Rankings tab lists every evaluator and why it does or does not count.',
+      'Quality evaluators scored from 0 to 1 count towards the ranking. Measurements such as tokens, latency, estimated cost or tool call counts, and evaluators where neither higher nor lower is better, are left out. Data details on the Rankings tab lists every evaluator and why it does or does not count.',
   }
 );
