@@ -16,7 +16,7 @@ import {
   serviceAccountUserId,
   type CurrentUser,
 } from '@kbn/agent-builder-common';
-import { errors } from '@elastic/elasticsearch';
+import { getApiKeyOwnerProfileUid } from '@kbn/agent-builder-server';
 import { APPLICATION_PREFIX } from '@kbn/security-plugin/common/constants';
 import { apiPrivileges } from '../../common/features';
 
@@ -75,44 +75,6 @@ export const toStableUserId = async ({
 };
 
 /**
- * Resolves the API key creator's profile uid via Elasticsearch, when available.
- *
- * `getCurrentUser` for API-key auth often omits `profile_uid`. Looking up the key with
- * `with_profile_uid` recovers the creator's profile so ownership can match interactive
- * sessions for the same user. Older keys or creators without an activated profile return
- * undefined and callers fall back to username matching.
- */
-const resolveApiKeyOwnerProfileUid = async ({
-  request,
-  esClient,
-}: {
-  request: KibanaRequest;
-  esClient: ElasticsearchClient;
-}): Promise<string | undefined> => {
-  const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
-  if (!id) {
-    return undefined;
-  }
-
-  try {
-    const response = await esClient.security.getApiKey({
-      with_profile_uid: true,
-      id,
-    });
-
-    return response.api_keys?.[0]?.profile_uid;
-  } catch (error) {
-    if (
-      error instanceof errors.ResponseError &&
-      (error.statusCode === 403 || error.statusCode === 404)
-    ) {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
-/**
  * Resolves the current user from a request.
  *
  * For real HTTP requests, `security.authc.getCurrentUser` returns the authenticated user
@@ -154,7 +116,10 @@ export const getUserFromRequest = async ({
     };
   }
 
-  const resolveApiKeyProfileUid = () => resolveApiKeyOwnerProfileUid({ request, esClient });
+  const resolveApiKeyProfileUid = async () => {
+    const apiKeyId = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
+    return apiKeyId ? getApiKeyOwnerProfileUid({ apiKeyId, esClient }) : undefined;
+  };
 
   if (authUser?.username) {
     const id = await toStableUserId({ authUser, request, resolveApiKeyProfileUid });

@@ -38,6 +38,7 @@ export type {
 export { createAttachmentStateManager } from './attachment_state_manager';
 export type { FileUploader, FileUploaderCandidate } from './is_file_uploader';
 export { isFileUploader } from './is_file_uploader';
+export { getFileUploaderCandidate } from './get_file_uploader_candidate';
 export type { AttachmentChangesToEventsOptions } from './attachment_change_events';
 export { attachmentChangesToEvents } from './attachment_change_events';
 export type {

@@ -7,6 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import { CONVERSATION_ID_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { getFileUploaderCandidate } from '@kbn/agent-builder-server/attachments';
 import type { RouteDependencies } from '../types';
 import { getHandlerWrapper } from '../wrap_handler';
 import { apiPrivileges } from '../../../common/features';
@@ -41,12 +42,19 @@ export function registerChatFileRoutes({
       const [coreStart, { files }] = await coreSetup.getStartServices();
       const { conversations } = getInternalServices();
 
+      // Resolved before the file is read, so a failed lookup looks the same for every file id.
+      const user = await getFileUploaderCandidate({
+        request,
+        security: coreStart.security,
+        esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
+      });
+
       const file = await getReadableChatFile({
         fileId: request.params.file_id,
         conversationId: request.query.conversation_id,
         fileService: files.fileServiceFactory.asScoped(request),
         getConversationClient: () => conversations.getScopedClient({ request }),
-        user: coreStart.security.authc.getCurrentUser(request),
+        user,
       });
 
       // The same answer for "missing" and "not allowed", so a denied user can't tell it exists.

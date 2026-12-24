@@ -12,10 +12,12 @@ import {
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
   imageAttachmentDataSchema,
 } from '@kbn/agent-builder-common/attachments';
-import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { isFileUploader } from '@kbn/agent-builder-server/attachments';
+import {
+  isFileUploader,
+  type AttachmentTypeDefinition,
+  type FileUploaderCandidate,
+} from '@kbn/agent-builder-server/attachments';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import type { AuthenticatedUser } from '@kbn/core/server';
 import {
   FileNotFoundError,
   type FileServiceStart,
@@ -43,10 +45,10 @@ const getImageFile = async (fileService: FileServiceStart, fileId: string) => {
 
 export const createImageAttachmentType = ({
   getFilesPlugin,
-  getCurrentUser,
+  getUploaderCandidate,
 }: {
   getFilesPlugin: () => Promise<FilesStart>;
-  getCurrentUser: (request: KibanaRequest) => Promise<AuthenticatedUser | null>;
+  getUploaderCandidate: (request: KibanaRequest) => Promise<FileUploaderCandidate | null>;
 }): AttachmentTypeDefinition<AttachmentType.image, ImageAttachmentData> => {
   return {
     id: AttachmentType.image,
@@ -57,8 +59,12 @@ export const createImageAttachmentType = ({
 
       if (!context) return { valid: false, error: 'missing request context' };
 
+      const { inputAlreadyAuthorized, request } = context;
+      // Resolved before the file is read, so a failed lookup looks the same for every file id.
+      const user = inputAlreadyAuthorized ? null : await getUploaderCandidate(request);
+
       const filesPlugin = await getFilesPlugin();
-      const fileService = filesPlugin.fileServiceFactory.asScoped(context.request);
+      const fileService = filesPlugin.fileServiceFactory.asScoped(request);
       let file: Awaited<ReturnType<typeof getImageFile>>;
       try {
         file = await getImageFile(fileService, parse.data.file_id);
@@ -70,11 +76,8 @@ export const createImageAttachmentType = ({
       }
 
       // Only the uploader may attach a file. The same error as "not found" hides that it exists.
-      if (!context.inputAlreadyAuthorized) {
-        const user = await getCurrentUser(context.request);
-        if (!isFileUploader({ uploader: file.data.user, user })) {
-          return { valid: false, error: 'image file not found' };
-        }
+      if (!inputAlreadyAuthorized && !isFileUploader({ uploader: file.data.user, user })) {
+        return { valid: false, error: 'image file not found' };
       }
 
       return { valid: true, data: parse.data };
