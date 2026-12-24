@@ -26,9 +26,9 @@ export const mockCtx = (opts?: {
     client: { request, getUri: () => SERVER_URL },
     config: { url: SERVER_URL, ...opts?.config },
     secrets: {
-      authType: 'tenable_sc_api_keys',
-      accessKey: 'test-access',
-      secretKey: 'test-secret',
+      authType: 'api_key_header_with_tls',
+      apiKey: 'accesskey=test-access; secretkey=test-secret;',
+      headerField: 'x-apikey',
     },
     log: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
   } as unknown as TestContext;

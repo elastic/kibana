@@ -2711,7 +2711,6 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elast
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_password* @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/src/auth_types/tenable_sc_api_keys* @elastic/sec-data-signals
 
 ## EARS
 x-pack/platform/plugins/shared/actions/server/lib/ears @elastic/workchat-eng

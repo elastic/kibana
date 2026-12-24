@@ -39,22 +39,20 @@ export const TenableSc: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'tenable_sc_api_keys',
+        type: 'api_key_header_with_tls',
         isRecommended: true,
-        defaults: {},
+        defaults: { headerField: 'x-apikey' },
         overrides: {
           meta: {
-            accessKey: {
-              helpText: i18n.translate('connectorSpecs.tenableSc.auth.accessKey.helpText', {
-                defaultMessage:
-                  'Access key of an API key pair generated for a Security Center user. API keys must be allowed in the Security Center system configuration. The actions see and change only what this user can.',
+            apiKey: {
+              label: i18n.translate('connectorSpecs.tenableSc.auth.apiKey.label', {
+                defaultMessage: 'API keys',
               }),
-            },
-            secretKey: {
-              helpText: i18n.translate('connectorSpecs.tenableSc.auth.secretKey.helpText', {
+              helpText: i18n.translate('connectorSpecs.tenableSc.auth.apiKey.helpText', {
                 defaultMessage:
-                  'Secret key of the same API key pair. Security Center shows it only once, when the keys are generated.',
+                  'Enter the access key and secret key of an API key pair generated for a Security Center user, in the format: accesskey=YOUR_ACCESS_KEY; secretkey=YOUR_SECRET_KEY; API keys must be allowed in the Security Center system configuration. The actions see and change only what this user can. Security Center shows the secret key only once, when the keys are generated.',
               }),
+              placeholder: 'accesskey={{YOUR_ACCESS_KEY}}; secretkey={{YOUR_SECRET_KEY}};',
             },
             caCert: {
               helpText: i18n.translate('connectorSpecs.tenableSc.auth.caCert.helpText', {

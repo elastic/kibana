@@ -112,7 +112,11 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         connectorTypeId: '.tenable_sc',
         config: { url: 'https://scout.example.com' },
         // Creating a connector does not call out, so the server is never reached.
-        secrets: { authType: 'tenable_sc_api_keys', accessKey: 'scout', secretKey: 'scout' },
+        secrets: {
+          authType: 'api_key_header_with_tls',
+          apiKey: 'accesskey=scout; secretkey=scout;',
+          headerField: 'x-apikey',
+        },
       },
       {
         placeholder: '__PALO_ALTO_NGFW_CONNECTOR_ID__',

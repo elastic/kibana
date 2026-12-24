@@ -37,7 +37,7 @@ The connector signs in with an API key pair of the Security Center user from [Pr
 
 1. Sign in to Security Center as an administrator and turn on API keys: select **System** → **Configuration**, select the **Security** tile, turn on **Allow API Keys** under **Authentication Settings**, and select **Submit**. For details, refer to [Enable API key authentication](https://docs.tenable.com/security-center/Content/EnableAPIKeys.htm).
 2. Select **Users** → **Users**, select the user the connector acts as, and select **API Keys** → **Generate API Key**, then **Generate**.
-3. Copy the access key into the **Access key** field and the secret key into the **Secret key** field of the connector. Security Center shows the secret key only once.
+3. Enter both keys in the **API keys** field of the connector, in the format `accesskey=YOUR_ACCESS_KEY; secretkey=YOUR_SECRET_KEY;`. Security Center shows the secret key only once.
 
 For details, refer to [Generate API keys](https://docs.tenable.com/security-center/Content/GenerateAPIKey.htm) in the Tenable documentation.
 
@@ -50,11 +50,8 @@ Tenable Security Center connectors have the following configuration properties:
 Security Center URL
 :   The address of your Security Center server, including `https://`, for example `https://securitycenter.example.com`. The connector adds the `/rest` path.
 
-Access key
-:   The access key from [Get API credentials](#tenable-sc-api-credentials).
-
-Secret key
-:   The secret key of the same key pair.
+API keys
+:   The access key and secret key from [Get API credentials](#tenable-sc-api-credentials), in the format `accesskey=YOUR_ACCESS_KEY; secretkey=YOUR_SECRET_KEY;`. The connector sends this value in the `x-apikey` header.
 
 CA certificate (PEM)
 :   Optional. The PEM-encoded certificate of the authority that issued the Security Center server certificate. Security Center creates a certificate from its own private authority at installation. If your server still uses it, or another certificate a public authority did not issue, upload that authority's certificate here.

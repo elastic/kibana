@@ -38,7 +38,9 @@ describe('Tenable Security Center connector', () => {
         'agentBuilder',
         'workflows',
       ]);
-      expect(TenableSc.auth?.types).toMatchObject([{ type: 'tenable_sc_api_keys' }]);
+      expect(TenableSc.auth?.types).toMatchObject([
+        { type: 'api_key_header_with_tls', defaults: { headerField: 'x-apikey' } },
+      ]);
     });
 
     it('offers fifteen actions and keeps every state-changing one away from agents', () => {
