@@ -42,6 +42,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
   const { search } = useLocation();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const [saveTarget, setSaveTarget] = useState<SaveTarget>();
+  const getProfileLinkProps = (name: string) => reactRouterNavigate(history, getProfilePath(name));
 
   return (
     <>
@@ -49,7 +50,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
       <ProjectDefaults
         canEdit={canEdit}
         onEdit={(type) => setSaveTarget({ kind: 'projectDefault', type })}
-        getProfileLinkProps={(name) => reactRouterNavigate(history, getProfilePath(name))}
+        getProfileLinkProps={getProfileLinkProps}
         {...getProjectDefaults(profiles, rules)}
       />
       <EuiSpacer size="l" />
@@ -68,6 +69,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           rules={rules}
           canEdit={canEdit}
           getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}
+          getProfileLinkProps={getProfileLinkProps}
           initialProfileName={new URLSearchParams(search).get(PROFILE_PARAM) ?? undefined}
           onCreate={() => setSaveTarget({ kind: 'rule' })}
           onEdit={(rule) => setSaveTarget(getRuleEditTarget(rule))}
@@ -79,7 +81,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           profiles={profiles}
           rules={rules}
           canEdit={canEdit}
-          getProfileLinkProps={(name) => reactRouterNavigate(history, getProfilePath(name))}
+          getProfileLinkProps={getProfileLinkProps}
           getProfileRulesLinkProps={(name) =>
             reactRouterNavigate(history, getRulesListLocation(name))
           }

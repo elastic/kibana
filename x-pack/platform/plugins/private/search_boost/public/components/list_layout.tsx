@@ -27,7 +27,7 @@ export const ListLayout = ({
   'data-test-subj': dataTestSubj,
   children,
 }: ListLayoutProps) => (
-  <EuiFlexGroup direction="column" gutterSize="m">
+  <EuiFlexGroup direction="column" gutterSize="s">
     <EuiFlexItem grow={false}>
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
         <EuiFlexItem>{toolbar}</EuiFlexItem>
