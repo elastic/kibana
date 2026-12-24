@@ -13,7 +13,11 @@ import type {
   OptionsListESQLControlState,
 } from '@kbn/controls-schemas';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
-import { EsqlControlType } from '@kbn/esql-types';
+import { EsqlControlType, ESQLVariableType } from '@kbn/esql-types';
+
+// "Any" removes a filter on a value; for a field, function or interval there is nothing it can stand for
+const isValuesVariable = (variableType?: string): boolean =>
+  variableType === ESQLVariableType.VALUES || variableType === ESQLVariableType.MULTI_VALUES;
 
 /** Converts a stored ES|QL control config, including the pre 9.4 camelCase shape, to the as-code shape. */
 export const toAsCodeEsqlControl = <
@@ -49,6 +53,7 @@ export const toAsCodeEsqlControl = <
     variable_name: variable_name ?? '',
     variable_type: variable_type as OptionsListESQLControlState['variable_type'],
     ...(title && { title }),
+    ...(state.allow_any && isValuesVariable(variable_type) && { allow_any: true }),
   };
   return control_type === EsqlControlType.STATIC_VALUES
     ? {

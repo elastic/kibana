@@ -1326,6 +1326,22 @@
       "prUrl": "https://github.com/elastic/kibana/pull/298196"
     },
     {
+      "path": "/api/discover_sessions",
+      "method": "post",
+      "reason": "oasdiff misreports this as removed anyOf subschemas because the ES|QL control config inside tabs gained an optional `allow_any` property. No property was removed or made required, so every previously valid request is still valid.",
+      "approvedBy": "@elastic/kibana-discover",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309368"
+    },
+    {
+      "path": "/api/discover_sessions/{id}",
+      "method": "put",
+      "reason": "oasdiff misreports this as removed anyOf subschemas because the ES|QL control config inside tabs gained an optional `allow_any` property. No property was removed or made required, so every previously valid request is still valid.",
+      "approvedBy": "@elastic/kibana-discover",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309368"
+    },
+    {
       "path": "/api/detection_engine/rules/_bulk_action",
       "method": "post",
       "reason": "False positive: to keep precise validation errors after the zod 4.6.7 upgrade, the bulk edit payload became a discriminated union on `type`, so the nested BulkActionEditPayloadAlertSuppression anyOf was inlined into BulkActionEditPayload. Its three alert suppression subschemas are still accepted unchanged, so every request that was valid before is still valid.",

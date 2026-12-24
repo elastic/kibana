@@ -11,6 +11,7 @@ export {
   ESQLVariableType,
   EsqlControlType,
   VariableNamePrefix,
+  ESQL_ANY_VALUE,
   type ESQLControlVariable,
   type PublishesESQLVariable,
   type PublishesESQLVariables,

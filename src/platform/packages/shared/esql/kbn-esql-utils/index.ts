@@ -60,6 +60,7 @@ export {
   getValuesFromQueryField,
   getESQLQueryVariables,
   getESQLControlVariablesFromState,
+  getESQLControlSelection,
   castESQLValue,
   fixESQLQueryWithVariables,
   replaceESQLQueryIndexPattern,

@@ -589,6 +589,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       queryESQL: `${ELASTIC_DOCS}reference/query-languages/esql`,
       queryESQLExamples: `${ELASTIC_DOCS}reference/query-languages/esql`,
       queryESQLApproximateResults: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#approximation-fast-mode`,
+      queryESQLAnyControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#esql-any-controls`,
       queryESQLMultiValueControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#esql-multi-values-controls`,
       queryESQLVariableControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#add-variable-control`,
       queryESQLMvIntersects: `${ELASTIC_DOCS}reference/query-languages/esql/functions-operators/mv-functions/mv_intersects`,

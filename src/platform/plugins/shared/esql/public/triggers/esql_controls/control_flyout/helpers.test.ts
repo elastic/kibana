@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { monaco } from '@kbn/code-editor';
+import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { ESQLVariableType } from '@kbn/esql-types';
 import {
@@ -16,9 +17,39 @@ import {
   getRecurrentVariableName,
   validateVariableName,
   checkVariableExistence,
+  getSelectedOptions,
 } from './helpers';
 
 describe('helpers', () => {
+  describe('getSelectedOptions', () => {
+    const savedControl: OptionsListESQLControlState = {
+      selected_options: ['b', 'gone'],
+      variable_name: 'v',
+      variable_type: 'values',
+      single_select: true,
+      control_type: 'STATIC_VALUES',
+      available_options: ['a', 'b', 'gone'],
+    };
+
+    it('selects the first option when "Any" is not allowed', () => {
+      expect(getSelectedOptions(['a', 'b'], false, false)).toEqual(['a']);
+      expect(getSelectedOptions(['a', 'b'], false, false, savedControl)).toEqual(['a']);
+    });
+
+    it('starts a new control that allows "Any" with no selection', () => {
+      expect(getSelectedOptions(['a', 'b'], true, false)).toEqual([]);
+    });
+
+    it('keeps the selection of an edited control that allows "Any", without the options that are gone', () => {
+      expect(getSelectedOptions(['a', 'b'], true, false, savedControl)).toEqual(['b']);
+      expect(getSelectedOptions(['a', 'b', 'gone'], true, false, savedControl)).toEqual([
+        'b',
+        'gone',
+      ]);
+      expect(getSelectedOptions(['a', 'b', 'gone'], true, true, savedControl)).toEqual(['b']);
+    });
+  });
+
   describe('updateQueryStringWithVariable', () => {
     it('should update the query string with the variable for an one line query string', () => {
       const queryString = 'FROM my_index | STATS BY ';

@@ -59,6 +59,22 @@ describe('getVariablesHoverContent', () => {
     expect(getVariablesHoverContent(node)).toEqual([]);
   });
 
+  test('should show a variable on "Any" as Any and not as the value sent to Elasticsearch', () => {
+    const node = {
+      value: 'host',
+      location: { min: 96, max: 100 },
+      text: '?host',
+      incomplete: false,
+      name: '',
+      type: 'literal',
+      literalType: 'param',
+      paramType: 'named',
+    } as WalkerAstNode;
+    const variables = [{ key: 'host', value: '__ANY__', type: ESQLVariableType.VALUES }];
+
+    expect(getVariablesHoverContent(node, variables)).toEqual([{ value: '**host**: Any' }]);
+  });
+
   test('should return the variable content if user is hovering over a variable', () => {
     const node = {
       value: 'field',
