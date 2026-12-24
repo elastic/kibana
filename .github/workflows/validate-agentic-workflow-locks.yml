@@ -10,7 +10,7 @@ on:
       - '.github/workflows/validate-agentic-workflow-locks.yml'
       # the update-connector-fixer's firewall allowlist is generated from these
       - '.github/scripts/connector_spec_hosts*.js'
-      - 'src/platform/packages/shared/kbn-connector-specs/src/specs/*/vendor_api/manifest.json'
+      - 'src/platform/packages/shared/kbn-connector-specs/src/specs/**/vendor_api/manifest.json'
 
 permissions:
   contents: read

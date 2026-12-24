@@ -111,7 +111,8 @@ steps:
       OASDIFF_SHA256: 75775f65b0adebd26a8e013af51a799342dfdc6262d89efa9e3b7bdf89657d90
     run: |
       set -euo pipefail
-      dir="$RUNNER_TEMP/oasdiff"
+      # under $RUNNER_TEMP/gh-aw, the one directory of the runner's temp dir the agent sandbox mounts
+      dir="$RUNNER_TEMP/gh-aw/oasdiff"
       mkdir -p "$dir"
       archive="$dir/oasdiff.tar.gz"
       curl -fsSL -o "$archive" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
@@ -133,7 +134,7 @@ steps:
           core.setFailed(`#${issueNumber} is not an open connector-validation issue`);
           return;
         }
-        const match = /<!-- connector-validation:(\.[a-z0-9_]+) -->/.exec(issue.body || '');
+        const match = /<!-- connector-validation:(\.[a-z0-9_-]+) -->/.exec(issue.body || '');
         if (!match) {
           core.setFailed(`#${issueNumber} has no <!-- connector-validation:<id> --> marker`);
           return;

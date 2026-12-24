@@ -50,12 +50,17 @@ const hostOf = (url) => {
   }
 };
 
+// Every `vendor_api/manifest.json` under the specs, however deep the connector is nested (`atlassian/jira-cloud`).
+const findManifests = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const entryPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) return findManifests(entryPath);
+    return entry.name === 'manifest.json' && path.basename(dir) === 'vendor_api' ? [entryPath] : [];
+  });
+
 const collectHosts = (specsDir = SPECS_DIR) => {
   const hosts = new Set();
-  for (const entry of fs.readdirSync(specsDir, { withFileTypes: true })) {
-    const manifestPath = path.join(specsDir, entry.name, 'vendor_api', 'manifest.json');
-    if (!entry.isDirectory() || !fs.existsSync(manifestPath)) continue;
-
+  for (const manifestPath of findManifests(specsDir)) {
     const { sources = {} } = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     for (const { url, latest } of Object.values(sources)) {
       for (const candidate of [url, latest && latest.url]) {

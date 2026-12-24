@@ -19,7 +19,7 @@ const path = require('path');
 const { collectHosts, replaceBlock } = require('./connector_spec_hosts');
 
 const writeManifest = (dir, connector, sources) => {
-  const apiDir = path.join(dir, connector, 'vendor_api');
+  const apiDir = path.join(dir, ...connector.split('/'), 'vendor_api');
   fs.mkdirSync(apiDir, { recursive: true });
   fs.writeFileSync(path.join(apiDir, 'manifest.json'), JSON.stringify({ operations: {}, sources }));
 };
@@ -41,6 +41,13 @@ test('collects the hosts of spec and latest URLs, sorted and deduplicated', () =
     'docs.example.com',
     'raw.githubusercontent.com',
   ]);
+});
+
+test('collects manifests of connectors nested in a vendor directory', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'specs-'));
+  writeManifest(dir, 'atlassian/jira-cloud', { v1: { url: 'https://jira.example.com/spec.json' } });
+
+  assert.deepEqual(collectHosts(dir), ['jira.example.com']);
 });
 
 test('leaves out reader proxies, plain http and unparsable URLs', () => {
