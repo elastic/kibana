@@ -15,3 +15,20 @@ export type {
   PubSubStartDeps,
 } from './src/internal_contracts';
 export { EVENTS_CONCRETE_INDEX, EVENTS_INDEX } from './src/durable/events_index';
+export { DEFAULT_READ_PAGE_SIZE, MAX_READ_PAGE_SIZE, readEvents } from './src/durable/event_reader';
+export type {
+  EventsPage,
+  NewerDocument,
+  ReadDocument,
+  ReadEventsRequest,
+  StoredEvent,
+  UnreadableDocument,
+} from './src/durable/event_reader';
+export { createIO } from './src/durable/io';
+export type {
+  EventsIO,
+  ReadCheckpointResult,
+  ReadEventsResult,
+  RetryableFailure,
+  WaitForChangeResult,
+} from './src/durable/io';
