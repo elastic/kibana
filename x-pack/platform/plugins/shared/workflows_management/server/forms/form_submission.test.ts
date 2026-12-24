@@ -309,6 +309,55 @@ describe('toFormDefinition', () => {
     expect(definition.inputs?.required).toEqual([]);
   });
 
+  it('never sends a nested or referenced default of a field that a branch makes a password', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        definitions: { Key: { type: 'string', default: 'ref-secret' } },
+        properties: {
+          kind: { type: 'string' },
+          config: {
+            type: 'object',
+            properties: { token: { type: 'string', default: 'nested-secret' } },
+          },
+          key: { $ref: '#/definitions/Key' },
+        },
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: {
+          properties: {
+            config: { properties: { token: { format: 'password' } } },
+            key: { format: 'password' },
+          },
+        },
+      },
+    } as unknown as FormTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('nested-secret');
+    expect(json).not.toContain('ref-secret');
+  });
+
+  it('makes a required password optional when a branch gives its default', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: { kind: { type: 'string' }, pin: { type: 'string', format: 'password' } },
+        required: ['pin'],
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: { properties: { pin: { format: 'password', default: 'branch-secret' } } },
+      },
+    } as unknown as FormTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('branch-secret');
+    expect(definition.inputs?.required).toEqual([]);
+  });
+
   it('leaves out the optional keys the trigger does not set', () => {
     expect(toFormDefinition({ type: 'form', id: 'default', title: 'Only a title' })).toEqual({
       title: 'Only a title',

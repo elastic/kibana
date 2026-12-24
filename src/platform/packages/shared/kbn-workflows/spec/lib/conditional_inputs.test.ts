@@ -357,6 +357,17 @@ describe('JsonModelSchema with rules', () => {
     ).toBe(true);
   });
 
+  it('accepts a root `required` key of a map when a branch declares fields', () => {
+    expect(
+      JsonModelSchema.safeParse({
+        additionalProperties: { type: 'string' },
+        required: ['token'],
+        if: { required: ['token'] },
+        then: { properties: { note: { type: 'string' } } },
+      }).success
+    ).toBe(true);
+  });
+
   it('rejects a branch that requires an undeclared field', () => {
     const result = JsonModelSchema.safeParse({
       properties: { a: { type: 'string' } },

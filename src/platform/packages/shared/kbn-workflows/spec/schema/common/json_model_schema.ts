@@ -68,9 +68,11 @@ export const JsonModelSchema = JsonModelRootShapeSchema.refine(
     (data) => {
       const blocks = getFieldsBlocks(data);
       const declared = new Set(blocks.flatMap(({ properties }) => Object.keys(properties ?? {})));
-      return (
-        declared.size === 0 ||
-        blocks.every(({ required }) => (required ?? []).every((field) => declared.has(field)))
+      return blocks.every(
+        ({ properties, required }) =>
+          // A root map or `$ref` without `properties` supplies its own keys.
+          (!data.properties && !properties) ||
+          (required ?? []).every((field) => declared.has(field))
       );
     },
     { message: 'required fields must exist in properties' }

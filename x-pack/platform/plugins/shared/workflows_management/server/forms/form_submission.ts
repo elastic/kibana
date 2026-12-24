@@ -251,36 +251,71 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   return result;
 };
 
+/** True when the schema or a schema inside it, through refs too, has a `default`. */
+const hasDefault = (schema: unknown, root: RootSchema, seen = new Set<string>()): boolean => {
+  if (!isRecord(schema)) {
+    return false;
+  }
+  const { $ref: ref } = schema;
+  const target = typeof ref === 'string' && !seen.has(ref) ? resolveRef(ref, root) : undefined;
+  return (
+    schema.default !== undefined ||
+    (target !== undefined && hasDefault(target, root, new Set([...seen, ref as string]))) ||
+    childSchemas(schema).some((child) => hasDefault(child, root, seen))
+  );
+};
+
+/** Removes every `default` in the schema and the schemas inside it, through refs too. */
+const omitAllDefaults = (schema: unknown, root: RootSchema, seen = new Set<string>()): void => {
+  if (!isRecord(schema)) {
+    return;
+  }
+  delete schema.default;
+  const { $ref: ref } = schema;
+  if (typeof ref === 'string' && !seen.has(ref)) {
+    omitAllDefaults(resolveRef(ref, root), root, new Set([...seen, ref]));
+  }
+  childSchemas(schema).forEach((child) => omitAllDefaults(child, root, seen));
+};
+
+/** The root and every `then`/`else` branch that declares fields. */
+const fieldBlocks = (schema: Record<string, unknown>): Array<Record<string, unknown>> =>
+  [schema, ...getConditionalRules(schema).flatMap((rule) => [rule.then, rule.else])]
+    .filter(isRecord)
+    .filter((block) => isRecord(block.properties));
+
 /**
  * A branch can make a root field a password, or give a default to a password field of the root.
- * Removes the defaults of every field that is a password in the root or in any branch.
+ * A field that is a password, or holds one, in the root or in any branch loses every default
+ * inside it, in every block. A field that had one leaves `required`: the run still fills it.
  */
-const omitBranchPasswordDefaults = (inputs: Record<string, unknown>, root: RootSchema): void => {
-  const schemas = [inputs, ...getConditionalRules(inputs).flatMap((rule) => [rule.then, rule.else])]
-    .filter(isRecord)
-    .filter((schema) => isRecord(schema.properties));
+const omitBranchPasswordDefaults = (
+  inputs: Record<string, unknown>,
+  result: Record<string, unknown>
+): void => {
+  const root = inputs as RootSchema;
+  const blocks = fieldBlocks(inputs);
+  const fieldsOf = (block: Record<string, unknown>) =>
+    Object.entries(block.properties as Record<string, unknown>);
   const passwords = new Set(
-    schemas
-      .flatMap((schema) => Object.entries(schema.properties as Record<string, unknown>))
+    blocks
+      .flatMap(fieldsOf)
       .filter(([, field]) => hasPassword(field, root))
       .map(([name]) => name)
   );
-  const omitted = new Set<string>();
-  for (const schema of schemas) {
-    const properties = schema.properties as Record<string, unknown>;
+  // Read from the inputs: the first pass already removed some of these defaults.
+  const hadDefault = new Set(
+    blocks
+      .flatMap(fieldsOf)
+      .filter(([name, field]) => passwords.has(name) && hasDefault(field, root))
+      .map(([name]) => name)
+  );
+  for (const block of fieldBlocks(result)) {
     for (const name of passwords) {
-      const field = properties[name];
-      if (isRecord(field) && field.default !== undefined) {
-        properties[name] = Object.fromEntries(
-          Object.entries(field).filter(([key]) => key !== 'default')
-        );
-        omitted.add(name);
-      }
+      omitAllDefaults((block.properties as Record<string, unknown>)[name], result as RootSchema);
     }
-  }
-  for (const schema of schemas) {
-    if (Array.isArray(schema.required)) {
-      schema.required = schema.required.filter((name) => !omitted.has(name));
+    if (Array.isArray(block.required)) {
+      block.required = block.required.filter((name) => !hadDefault.has(name));
     }
   }
 };
@@ -288,7 +323,9 @@ const omitBranchPasswordDefaults = (inputs: Record<string, unknown>, root: RootS
 /** The form inputs without any `default` that can hold a password value. */
 export const toFormInputs = (inputs: FormInputs): FormInputs => {
   const result = omitPasswordDefaults(inputs, inputs as RootSchema) as Record<string, unknown>;
-  omitBranchPasswordDefaults(result, inputs as RootSchema);
+  if (getConditionalRules(inputs).length > 0) {
+    omitBranchPasswordDefaults(inputs as Record<string, unknown>, result);
+  }
   return result as FormInputs;
 };
 
