@@ -106,6 +106,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__PALO_ALTO_NGFW_CONNECTOR_ID__',
+        name: 'scout-rebuild-palo-alto-ngfw',
+        connectorTypeId: '.palo_alto_ngfw',
+        config: { url: 'https://scout.example.com', connectionMode: 'firewall' },
+        // Creating a connector does not call out, so the firewall is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
     ],
     knownGaps: [],
   },

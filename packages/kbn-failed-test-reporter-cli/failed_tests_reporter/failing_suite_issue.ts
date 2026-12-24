@@ -105,6 +105,8 @@ export interface FailingSuite {
   failingBuilds: BuildRun[];
   /** The last build the tests passed in before those, when it is on record. */
   lastPassingBuild?: BuildRun;
+  /** The Scout target the test that broke first ran on. */
+  leadTarget?: FailingTarget;
   /** The failing builds of every broken test, per Scout target, the targets in order of mode. */
   failures: TargetFailures[];
   /** The errors of those failures, the one with the most failed runs first. */
@@ -124,6 +126,8 @@ export interface FailingSuiteIssueContext {
   previousIssues?: PreviousIssues;
   /** When the issue is filed, recorded as the break's first post for its `postedAtKey`. */
   postedAt?: Date;
+  /** When the break was last posted on the issue a comment is for. */
+  previousPostAt?: Date;
 }
 
 /**
@@ -223,77 +227,19 @@ export const breakSuiteMetadata = (
   };
 };
 
-const buildLink = ({ build, buildUrl }: BuildRun): string =>
-  buildUrl ? `[#${build}](${buildUrl})` : `#${build}`;
-
-/** `` `a` ``, `` `a` and `b` `` or `` `a`, `b` and `c` ``. */
-const listOf = (items: readonly string[]): string =>
-  items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
-
-/** What the attempts of a failing build did, in the order the comment names them. */
-const FAILING_VERDICTS: ReadonlyArray<[BuildVerdict, string]> = [
-  ['failed', 'failed every attempt'],
-  ['recovered', 'passed on retry'],
-  ['pending', 'failed with the retry pending'],
-];
-
-/** What the attempts of a failing build did, as the issue's failures table says it before the build. */
+/** What the attempts of a failing build did, as the failures table says it before the build. */
 const FAILURE_CELLS: Partial<Record<BuildVerdict, string>> = {
   failed: '🟥 Failed in',
   recovered: '🟨 Passed on retry in',
   pending: '⏳ Retry pending in',
 };
 
-/** Failing builds the comment names one by one; more are counted. */
-const MAX_NAMED_BUILDS = 5;
-
-/**
- * `[#123](…) failed every attempt, [#124](…) passed on retry`, or, for more builds,
- * `7 builds from [#121](…) to [#130](…) (5 failed every attempt, 2 passed on retry)`.
- */
-const describeBuilds = (builds: readonly BuildRun[]): string => {
-  const groups = FAILING_VERDICTS.map(([verdict, text]) => ({
-    text,
-    links: builds.filter((run) => verdictOf(run) === verdict).map(buildLink),
-  })).filter(({ links }) => links.length > 0);
-  if (builds.length > MAX_NAMED_BUILDS) {
-    const counts = groups.map(({ text, links }) => `${links.length} ${text}`).join(', ');
-    const last = builds[builds.length - 1];
-    return `${builds.length} builds from ${buildLink(builds[0])} to ${buildLink(last)} (${counts})`;
-  }
-  return groups.map(({ text, links }) => `${listOf(links)} ${text}`).join(', ');
-};
+/** What the failures table says before the last build the tests passed in. */
+const PASSED_CELL = '🟩 Passed in';
 
 /** The commits from one build's to another's, when both are known. */
 const compareUrl = (from: BuildRun, to: BuildRun): string | undefined =>
   from.commit && to.commit ? `${KIBANA_COMPARE_URL}/${from.commit}...${to.commit}` : undefined;
-
-/** `[abc1234...def5678](…/compare/abc1234…...def5678…)`, when both commits are known. */
-const compareLink = (from: BuildRun, to: BuildRun): string | undefined =>
-  from.commit && to.commit
-    ? `[${inlineCode(`${from.commit.slice(0, 7)}...${to.commit.slice(0, 7)}`)}]` +
-      `(${compareUrl(from, to)})`
-    : undefined;
-
-/**
- * Where the tests are failing (`` on `main` in `kibana-on-merge` ``), the last build they passed
- * in, what the failing builds' attempts did and the commits in between.
- * A run scope with its own environment is named: `… with Elasticsearch 9.7`.
- */
-const breakDetails = (suite: FailingSuite, ctx: FailingSuiteIssueContext) => {
-  const { failingBuilds, lastPassingBuild } = suite;
-  const environment = scopeEnvironment(ctx.runScope);
-  return {
-    where:
-      `on ${inlineCode(ctx.branch)} in ${inlineCode(ctx.pipeline)}` +
-      (environment ? ` with ${environment}` : ''),
-    builds: describeBuilds(failingBuilds),
-    before: lastPassingBuild
-      ? `after passing in ${buildLink(lastPassingBuild)}`
-      : 'with no earlier passing run on record',
-    compare: lastPassingBuild ? compareLink(lastPassingBuild, failingBuilds[0]) : undefined,
-  };
-};
 
 /**
  * `` on `main` ``, with what sets the builds apart when no target says it: `` on `main` with
@@ -382,11 +328,17 @@ const failureCell = (run: BuildRun | undefined): string => {
 };
 
 /**
- * When and where the tests failed: a row per failing build with its date, oldest first, and a
- * column per Scout target (`Stateful · ECH`), whose cells say what the build's runs did there. A
- * framework that records no target has one column, named after the pipeline.
+ * When and where the tests failed: a row per failing build with its date, newest first and marked
+ * `(latest)`, and a column per Scout target (`Stateful · ECH`), whose cells say what the build's
+ * runs did there. A framework that records no target has one column, named after the pipeline.
+ * `lastPass` adds the last build the tests passed in as the last row, on the target they broke
+ * first on.
  */
-const failuresTable = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string | undefined => {
+const failuresTable = (
+  suite: FailingSuite,
+  ctx: FailingSuiteIssueContext,
+  { lastPass = false }: { lastPass?: boolean } = {}
+): string | undefined => {
   if (suite.failures.length === 0) {
     return undefined;
   }
@@ -395,17 +347,33 @@ const failuresTable = (suite: FailingSuite, ctx: FailingSuiteIssueContext): stri
     header: target
       ? noWrap(`${targetKind(target.mode)} · ${targetEnvironment(target)}`)
       : inlineCode(ctx.pipeline),
+    mode: target?.mode,
     runs: new Map(runs.map((run) => [run.build, run])),
   }));
-  const rows = builds.map((build) => [
-    noWrap(formatDay(build.lastAt)),
-    ...columns.map(({ runs }) => failureCell(runs.get(build.build))),
-  ]);
+  const rows = [...builds]
+    .reverse()
+    .map((build, index) => [
+      noWrap(`${formatDay(build.lastAt)}${index === 0 ? ' (latest)' : ''}`),
+      ...columns.map(({ runs }) => failureCell(runs.get(build.build))),
+    ]);
   if (firstOnly) {
-    rows.splice(1, 0, [
+    rows.splice(rows.length - 1, 0, [
       '…',
-      noWrap(`${plural(leftOut, 'more build')} in between`),
+      noWrap(`${plural(leftOut, 'more failing build')} in between`),
       ...columns.slice(1).map(() => ''),
+    ]);
+  }
+  const { lastPassingBuild, leadTarget } = suite;
+  if (lastPass && lastPassingBuild) {
+    const passedOn = Math.max(
+      columns.findIndex(({ mode }) => mode === leadTarget?.mode),
+      0
+    );
+    rows.push([
+      noWrap(formatDay(lastPassingBuild.lastAt)),
+      ...columns.map((_, index) =>
+        index === passedOn ? `${noWrap(`${PASSED_CELL} `)}${jobLink(lastPassingBuild)}` : '-'
+      ),
     ]);
   }
   return table(['', ...columns.map(({ header }) => header)], rows);
@@ -490,25 +458,52 @@ const nextSteps = (suite: FailingSuite): string => {
 const relatedIssues = ({ relatedIssues: numbers }: FailingSuiteIssueContext): string | undefined =>
   numbers && numbers.length > 0 ? `Possibly related: ${issueList(numbers)}.` : undefined;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The UTC day of a date, as `formatDay` shows it, to count the days between two. */
+const utcDay = (date: Date): number => Math.floor(date.getTime() / DAY_MS);
+
+/**
+ * `` 🔴 **2 tests still failing on `main`** for 3 days (4 builds) since 20 Dec ``: how many tests,
+ * where and for how long, counting the builds of the failures table. `still` once the break was
+ * posted on the issue before; `in 2 builds since 20 Dec` for a break within a day.
+ */
+const commentOpening = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string => {
+  const { builds, leftOut } = failingBuildRows(suite);
+  const failing = builds.length > 0 ? builds : suite.failingBuilds;
+  const first = failing[0];
+  const days = utcDay(failing[failing.length - 1].lastAt) - utcDay(first.lastAt);
+  const count = plural(failing.length + leftOut, 'build');
+  const still = ctx.previousPostAt !== undefined && ctx.previousPostAt >= first.lastAt;
+  return (
+    `🔴 **${plural(suite.tests.length, 'test')} ${still ? 'still ' : ''}failing ` +
+    `${whereItFails(suite, ctx)}** ` +
+    `${days > 0 ? `for ${plural(days, 'day')} (${count})` : `in ${count}`} ` +
+    `since ${formatDay(first.lastAt)}`
+  );
+};
+
+/** `` **Test:** `shows results` ``, or `**Tests:**` and a list of them. */
+const failingTests = (suite: FailingSuite): string => {
+  const titles = suite.tests.map((test) => inlineCode(titleInSuite(suite, test)));
+  return titles.length === 1
+    ? `**Test:** ${titles[0]}`
+    : `**Tests:**\n\n${titles.map((title) => `- ${title}`).join('\n')}`;
+};
+
 /**
  * The comment on an issue that already tracks the suite, when the check finds its tests broken:
- * which tests, on which pipeline and branch, since when, what the failing builds' attempts did,
- * and the commits between the last pass and the first failure. The red circle tells it apart
- * from the daily report's flaky comments at a glance.
+ * how many tests are failing, where and for how long, the failures table of the issue body down
+ * to the last build they passed in, then the tests. The red circle tells it apart from the daily
+ * report's flaky comments at a glance.
  */
 export const renderFailingSuiteComment = (
   suite: FailingSuite,
   ctx: FailingSuiteIssueContext
-): string => {
-  const { where, before, builds, compare } = breakDetails(suite, ctx);
-  const tests = suite.tests.map((test) => inlineCode(test.title));
-  const lead =
-    tests.length === 1
-      ? `${tests[0]} is failing ${where}, ${before}: ${builds}.`
-      : `${plural(tests.length, 'test')} are failing ${where}, ${before}: ${builds}. ` +
-        `Failing tests: ${listOf(tests)}.`;
-  return `🔴 ${lead}${compare ? ` Changes in between: ${compare}.` : ''}`;
-};
+): string =>
+  [commentOpening(suite, ctx), failuresTable(suite, ctx, { lastPass: true }), failingTests(suite)]
+    .filter((section) => section !== undefined)
+    .join('\n\n');
 
 /**
  * Full issue body for a new failing suite issue, including the hidden metadata: what is failing

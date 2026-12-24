@@ -717,6 +717,21 @@ describe('WaitForInputStepSchema', () => {
     }
   });
 
+  it('should accept a ui mapping and reject a widget that pages do not offer', () => {
+    const parse = (widget: string) =>
+      WaitForInputStepSchema.safeParse({
+        name: 'approve',
+        type: 'waitForInput',
+        with: {
+          schema: { properties: { reason: { type: 'string' } } },
+          ui: { reason: { 'ui:widget': widget } },
+        },
+      });
+
+    expect(parse('textarea').success).toBe(true);
+    expect(parse('custom').success).toBe(false);
+  });
+
   it('should accept a step with no with block', () => {
     const result = WaitForInputStepSchema.safeParse({
       name: 'approve',

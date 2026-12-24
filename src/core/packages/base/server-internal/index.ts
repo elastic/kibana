@@ -12,3 +12,17 @@ export type { CoreService, ServiceConfigDescriptor } from './src/services';
 export { CriticalError } from './src/errors';
 export { uuidRegexp } from './src/regexp';
 export { coreConfigPaths } from './src/config';
+export {
+  attempt,
+  realClock,
+  run,
+  type Action,
+  type ActionResult,
+  type AugmentedState,
+  type Clock,
+  type InitialEvent,
+  type Sleep,
+  type StateActionMachine,
+  type Step,
+} from './src/state_action_machine';
+export { virtualClock, type VirtualClock } from './src/virtual_clock';

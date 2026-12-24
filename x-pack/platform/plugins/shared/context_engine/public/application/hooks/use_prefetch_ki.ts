@@ -18,16 +18,8 @@ export const usePrefetchKi = (aiIndexId: string) => {
   } = useKibana();
 
   return useCallback(
-    (ki: Pick<KiListItem, 'id' | 'index'>) => {
-      if (ki.index.length === 0) {
-        return;
-      }
-
-      const queryOptions = createKiQueryOptions(http, {
-        aiIndexId,
-        kiId: ki.id,
-        index: ki.index,
-      });
+    (ki: Pick<KiListItem, 'id'>) => {
+      const queryOptions = createKiQueryOptions(http, { aiIndexId, kiId: ki.id });
       const queryState = queryClient.getQueryState(queryOptions.queryKey);
 
       if (queryState?.data !== undefined || queryState?.fetchStatus === 'fetching') {
