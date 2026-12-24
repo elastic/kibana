@@ -383,6 +383,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
         graphBuildError: computedWithSecret.graphBuildError,
         context: {
           registry: emptyRegistry,
+          workflowZodSchema,
           isManaged: false,
           connectorTypes: { status: 'ready', value: {} },
           connectorsManagementUrl: 'http://test/connectors',
