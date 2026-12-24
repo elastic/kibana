@@ -144,6 +144,11 @@ function reverseBuildVisualizationState(
     } satisfies HeatmapConfigESQL;
   }
 
+  const { xAccessor, yAccessor } = visualization;
+  const x = xAccessor && operationFromColumn(xAccessor, layer);
+  const xIndex = xAccessor ? layer.columnOrder.indexOf(xAccessor) : -1;
+  const aggregateXFirst = yAccessor && xIndex >= 0 && xIndex < layer.columnOrder.indexOf(yAccessor);
+
   const dataSource = buildDataSourceStateNoESQL(
     layer,
     layerId,
@@ -159,9 +164,9 @@ function reverseBuildVisualizationState(
       ...operationFromColumn(valueAccessor, layer),
       ...paletteProps,
     } as LensApiAllMetricOperations,
-    x: operationFromColumn(visualization.xAccessor!, layer),
-    ...(visualization.yAccessor && {
-      y: operationFromColumn(visualization.yAccessor, layer),
+    x: x && aggregateXFirst ? { ...x, aggregate_first: true } : x,
+    ...(yAccessor && {
+      y: operationFromColumn(yAccessor, layer),
     }),
   } as HeatmapConfigNoESQL;
 }
