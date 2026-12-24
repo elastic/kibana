@@ -88,9 +88,10 @@ const planEvent = ({
     }
   }
   const { members: _members, symptom_hypothesis: hypothesis, ...eventFields } = event;
-  // A member whose query is planned under another id is a repeat, not an unread one.
+  // A repeat shown above is not unread; one past the repeat limit is listed by its title.
+  const keptMembers = new Set(kept.map(({ member }) => member));
   const unreadTitles = others
-    .filter((member) => !plannedQueries.has(member.evidence_esql))
+    .filter((member) => !keptMembers.has(member))
     .slice(0, UNREAD_MEMBER_TITLES_PER_EVENT)
     .map(({ title }) => cutFreeText(title));
   return {
