@@ -9,7 +9,12 @@ import type { Logger, KibanaRequest, ElasticsearchClient } from '@kbn/core/serve
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
 import type { ScopedModel, ToolEventEmitter } from '@kbn/agent-builder-server';
-import { generateEsql, GenerateEsqlNoDataError } from '@kbn/agent-builder-genai-utils';
+import {
+  generateEsql,
+  GenerateEsqlNoDataError,
+  indexExplorer,
+  listSearchSources,
+} from '@kbn/agent-builder-genai-utils';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import type { RejectionCode, RuleCreationState } from '../../../state';
 
@@ -22,6 +27,47 @@ interface GenerateEsqlQueryParams {
   request: KibanaRequest;
   events?: ToolEventEmitter;
 }
+
+const exists = async (pattern: string, esClient: ElasticsearchClient): Promise<boolean> => {
+  const sources = await listSearchSources({ pattern, esClient });
+  return [sources.indices, sources.aliases, sources.data_streams].some((list) => list.length > 0);
+};
+
+/**
+ * Picks the index the rule reads, as `generateEsql` would, but only one that exists: a model can
+ * name an index it was not offered, and a rule on it can never fire.
+ */
+const pickIndex = async ({
+  nlQuery,
+  context,
+  esClient,
+  model,
+  logger,
+}: {
+  nlQuery: string;
+  context?: string;
+  esClient: ElasticsearchClient;
+  model: ScopedModel;
+  logger: Logger;
+}): Promise<string | undefined> => {
+  const {
+    resources: [pick],
+  } = await indexExplorer({
+    nlQuery: context?.trim() ? `${nlQuery.trim()}\n\n${context.trim()}` : nlQuery.trim(),
+    esClient,
+    limit: 1,
+    model,
+    logger,
+  });
+  if (!pick) {
+    return undefined;
+  }
+  if (await exists(pick.name, esClient)) {
+    return pick.name;
+  }
+  logger.debug(`Rule creation dropped index "${pick.name}": it matches no existing index`);
+  return undefined;
+};
 
 export const generateEsqlQueryNode = async ({
   esClient,
@@ -68,14 +114,33 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         sendUiEvent: () => {},
       };
 
+      const scopedModel = {
+        chatModel: model as ScopedModel['chatModel'],
+        inferenceClient,
+        connector,
+      };
+      const index = await pickIndex({
+        nlQuery: state.userQuery,
+        context: state.context,
+        esClient,
+        model: scopedModel,
+        logger,
+      });
+      if (!index) {
+        throw new GenerateEsqlNoDataError(
+          'Could not discover a suitable index for the query. Please specify an index explicitly.'
+        );
+      }
+
       // Generate ES|QL query using agent_builder tool
       const esqlResponse = await generateEsql({
         nlQuery: state.userQuery,
+        index,
         additionalContext: state.context,
         additionalInstructions,
         execute: 'none',
         maxRetries: 3,
-        model: { chatModel: model as ScopedModel['chatModel'], inferenceClient, connector },
+        model: scopedModel,
         esClient,
         logger,
         events: toolEvents,
@@ -100,12 +165,25 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
       // A detection rule must read from an index. When no index fits, the model can still
       // return a syntactically valid query with no source, e.g. `ROW status = "No suitable
       // index was found"`, which would otherwise become a rule that never matches anything.
-      if (!getIndexPatternFromESQLQuery(esqlResponse.query)) {
+      const pattern = getIndexPatternFromESQLQuery(esqlResponse.query);
+      if (!pattern) {
         events?.reportProgress('Generated ES|QL query does not read from any index');
         return {
           rejectionReason: {
             code: 'NO_DATA' as RejectionCode,
             message: 'The generated ES|QL query does not read from any index',
+            details: esqlResponse.query,
+          },
+        };
+      }
+
+      // The query may read another index than the one picked, including one that does not exist.
+      if (!(await exists(pattern, esClient))) {
+        events?.reportProgress(`Generated ES|QL query reads "${pattern}", which matches no index`);
+        return {
+          rejectionReason: {
+            code: 'NO_DATA' as RejectionCode,
+            message: 'The generated ES|QL query reads from no existing index',
             details: esqlResponse.query,
           },
         };
