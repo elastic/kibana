@@ -14,6 +14,7 @@ import { i18n } from '@kbn/i18n';
 import {
   createDataGridColumnHelper,
   DataGrid,
+  type DataGridCellContext,
   type DataGridControlColumn,
 } from '@kbn/discover-data-grid';
 import {
@@ -65,7 +66,7 @@ const createGetRowId = (sourceRows: DataTableRecord[]) => {
 
 interface DiscoverDataGridProps extends Pick<
   UnifiedDataTableProps,
-  'cellActionsTriggerId' | 'cellActionsMetadata' | 'cellActionsHandling'
+  'cellActionsTriggerId' | 'cellActionsMetadata' | 'cellActionsHandling' | 'visibleCellActions'
 > {
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
@@ -92,6 +93,7 @@ export const DiscoverDataGrid = ({
   cellActionsTriggerId,
   cellActionsMetadata,
   cellActionsHandling,
+  visibleCellActions,
   getCellValue,
   isInteractive,
   showSelection,
@@ -142,6 +144,21 @@ export const DiscoverDataGrid = ({
         const columnSettings = settings?.columns?.[columnId];
         const getText = (index: number) =>
           valueToStringConverter(offset + index, columnId).formattedString;
+        const renderValue = (
+          { row, value, displayIndex }: DataGridCellContext<DataTableRecord, unknown>,
+          maxDisplayLength?: number
+        ) =>
+          columnId === SOURCE_COLUMN
+            ? getText(displayIndex)
+            : formatFieldValueReact({
+                value,
+                hit: row.raw,
+                fieldFormats,
+                dataView,
+                field,
+                options: { isInteractive },
+                maxDisplayLength,
+              });
         return columnHelper.accessor({
           // A field can have the same name as a control column.
           id: `field:${columnId}`,
@@ -169,19 +186,12 @@ export const DiscoverDataGrid = ({
                 return extra ? [...defaults, ...extra] : defaults;
               }
             : undefined,
-          renderCell: ({ row, value, displayIndex }) => (
-            <span className={CELL_CLASS} ref={registered?.getCellRef(row)}>
-              {columnId === SOURCE_COLUMN
-                ? getText(displayIndex)
-                : formatFieldValueReact({
-                    value,
-                    hit: row.raw,
-                    fieldFormats,
-                    dataView,
-                    field,
-                    options: { isInteractive },
-                    maxDisplayLength: MAX_RENDERED_FIELD_VALUE_LENGTH,
-                  })}
+          visibleActions: visibleCellActions,
+          // The grid only limits inline actions when the rest are available in cell details.
+          renderDetails: allowActions && visibleCellActions !== undefined ? renderValue : undefined,
+          renderCell: (context) => (
+            <span className={CELL_CLASS} ref={registered?.getCellRef(context.row)}>
+              {renderValue(context, MAX_RENDERED_FIELD_VALUE_LENGTH)}
             </span>
           ),
         });
@@ -192,6 +202,7 @@ export const DiscoverDataGrid = ({
       fields,
       allowActions,
       cellActionsHandling,
+      visibleCellActions,
       getCellValue,
       getDefaultActions,
       triggerActions,

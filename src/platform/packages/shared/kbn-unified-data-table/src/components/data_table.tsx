@@ -1713,6 +1713,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                 cellActionsTriggerId={cellActionsTriggerId}
                 cellActionsMetadata={allCellActionsMetadata}
                 cellActionsHandling={cellActionsHandling}
+                visibleCellActions={visibleCellActions}
                 getCellValue={getCellValue}
                 isInteractive={isInteractive}
                 showSelection={isInteractive && controlColumnIds.includes(SELECT_ROW)}

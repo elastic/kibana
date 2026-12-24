@@ -378,6 +378,29 @@ describe('UnifiedDataTable', () => {
       });
     });
 
+    it('limits inline actions and keeps all actions available in cell details', async () => {
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          visibleCellActions={1}
+          copyValueConverters={{ name: ({ row }) => `City ${row.id}` }}
+        />
+      );
+
+      const cell = await enterCell('Tromsø');
+      expect(cell.getByRole('button', { name: 'Filter for this name' })).toBeVisible();
+      expect(cell.queryByRole('button', { name: 'Filter out this name' })).not.toBeInTheDocument();
+      expect(cell.queryByRole('button', { name: 'Copy value of name' })).not.toBeInTheDocument();
+
+      const details = within(await screen.findByRole('dialog', { name: 'Cell details' }));
+      expect(details.getByText('Tromsø')).toBeVisible();
+      expect(details.getByRole('button', { name: 'Filter for this name' })).toBeVisible();
+      expect(details.getByRole('button', { name: 'Filter out this name' })).toBeVisible();
+      await userEvent.click(details.getByRole('button', { name: 'Copy value of name' }));
+      expect(copyToClipboard).toHaveBeenCalledWith('City tromso');
+    });
+
     it('keeps copy available for ignored values while hiding both filters', async () => {
       render(
         <DataTableWithI18n
@@ -455,9 +478,13 @@ describe('UnifiedDataTable', () => {
       expect(copyToClipboard).toHaveBeenCalledWith('City bergen');
     });
 
-    it.each(['append', 'replace'] as const)(
-      'uses %s for compatible trigger actions on the selected cell',
-      async (handling) => {
+    it.each([
+      { handling: 'append', visibleCellActions: undefined },
+      { handling: 'replace', visibleCellActions: undefined },
+      { handling: 'append', visibleCellActions: 3 },
+    ] as const)(
+      'uses $handling for compatible trigger actions with visibleCellActions=$visibleCellActions',
+      async ({ handling, visibleCellActions }) => {
         const props = getRendererProps();
         const execute = jest.fn().mockResolvedValue(undefined);
         const getTriggerCompatibleActions = jest.fn().mockResolvedValue([
@@ -478,11 +505,19 @@ describe('UnifiedDataTable', () => {
             services={{ ...props.services, uiActions }}
             cellActionsTriggerId="myTrigger"
             cellActionsHandling={handling}
+            visibleCellActions={visibleCellActions}
             cellActionsMetadata={{ queryId: 'query-1' }}
           />
         );
         const cell = await enterCell('Tromsø');
-        const action = await cell.findByRole('button', { name: 'Inspect value' });
+        const actions =
+          visibleCellActions === undefined
+            ? cell
+            : within(await screen.findByRole('dialog', { name: 'Cell details' }));
+        const action = await actions.findByRole('button', { name: 'Inspect value' });
+        expect(cell.queryByRole('button', { name: 'Inspect value' })).toBe(
+          visibleCellActions === undefined ? action : null
+        );
         const metadata = { dataViewId: props.dataView.id, queryId: 'query-1' };
         expect(getTriggerCompatibleActions).toHaveBeenCalledWith('myTrigger', {
           trigger: { id: 'myTrigger' },
@@ -497,7 +532,7 @@ describe('UnifiedDataTable', () => {
           trigger: { id: 'myTrigger' },
           metadata,
           data: [{ field: expect.objectContaining({ name: 'name' }), value: 'Tromso' }],
-          nodeRef: { current: screen.getByText('Tromsø') },
+          nodeRef: { current: cell.getByText('Tromsø') },
         });
       }
     );
@@ -550,6 +585,7 @@ describe('UnifiedDataTable', () => {
           <DataTableWithI18n
             {...props}
             useDiscoverDataGrid
+            visibleCellActions={3}
             renderMode={renderMode}
             services={{
               ...props.services,
