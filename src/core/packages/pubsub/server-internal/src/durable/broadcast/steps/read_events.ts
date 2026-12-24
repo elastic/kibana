@@ -8,7 +8,7 @@
  */
 
 import { retryAs } from '../../../delivery/retry';
-import { assertNever, type StepDefinition } from '../../../delivery/step';
+import { assertNever } from '../../../delivery/step';
 import type { BaseState } from '../../../delivery/transitions';
 import type { ConsumerIO, ReadEventsResult } from '../../io';
 import { transitionTo, type Transition } from '../state';
@@ -24,30 +24,32 @@ export interface State extends BaseState {
   readonly upTo: number;
 }
 
-export const step = (
-  state: State,
+export const action = (
+  { topic, position, upTo }: State,
   io: ConsumerIO
-): StepDefinition<Transition<SuccessorsOf<typeof Name>>, ReadEventsResult> => ({
-  action: () => io.readEvents({ topic: state.topic, after: state.position, upTo: state.upTo }),
-  transition: (result) => {
-    switch (result.type) {
-      case 'events': {
-        const { events, nextAfter } = result;
-        if (events.length > 0) {
-          return transitionTo(state, 'HANDLE_EVENT', { upTo: state.upTo, events, nextAfter });
-        }
-        // Only a partial page is empty, so it reached `upTo`.
-        return transitionTo(state, 'WAIT_FOR_CHANGE', { position: nextAfter });
+): Promise<ReadEventsResult> => io.readEvents({ topic, after: position, upTo });
+
+export const transition = (
+  state: State,
+  result: ReadEventsResult
+): Transition<SuccessorsOf<typeof Name>> => {
+  switch (result.type) {
+    case 'events': {
+      const { events, nextAfter } = result;
+      if (events.length > 0) {
+        return transitionTo(state, 'HANDLE_EVENT', { upTo: state.upTo, events, nextAfter });
       }
-      case 'retryable_failure':
-        // `upTo` may never become readable (a restored or recreated index): read it again.
-        return retryAs(
-          state,
-          transitionTo(state, 'READ_CHECKPOINT', { position: state.position }),
-          `Failed to read events after ${state.position} up to ${state.upTo}: ${result.message}.`
-        );
-      default:
-        return assertNever(result);
+      // Only a partial page is empty, so it reached `upTo`.
+      return transitionTo(state, 'WAIT_FOR_CHANGE', { position: nextAfter });
     }
-  },
-});
+    case 'retryable_failure':
+      // `upTo` may never become readable (a restored or recreated index): read it again.
+      return retryAs(
+        state,
+        transitionTo(state, 'READ_CHECKPOINT', { position: state.position }),
+        `Failed to read events after ${state.position} up to ${state.upTo}: ${result.message}.`
+      );
+    default:
+      return assertNever(result);
+  }
+};

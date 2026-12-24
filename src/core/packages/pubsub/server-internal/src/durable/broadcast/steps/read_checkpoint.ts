@@ -9,7 +9,7 @@
 
 import { logEvent } from '../../../delivery/events';
 import { keepRetryCount, retryAs } from '../../../delivery/retry';
-import { assertNever, type StepDefinition } from '../../../delivery/step';
+import { assertNever } from '../../../delivery/step';
 import type { BaseState } from '../../../delivery/transitions';
 import type { ConsumerIO, ReadCheckpointResult } from '../../io';
 import { transitionTo, type Transition } from '../state';
@@ -25,34 +25,34 @@ export interface State extends BaseState {
   readonly position: number | null;
 }
 
-export const step = (
+export const action = (state: State, io: ConsumerIO): Promise<ReadCheckpointResult> =>
+  state.position === null ? io.readStartCheckpoint() : io.readCheckpoint();
+
+export const transition = (
   state: State,
-  io: ConsumerIO
-): StepDefinition<Transition<SuccessorsOf<typeof Name>>, ReadCheckpointResult> => ({
-  action: () => (state.position === null ? io.readStartCheckpoint() : io.readCheckpoint()),
-  transition: (result) => {
-    switch (result.type) {
-      case 'checkpoint': {
-        const { checkpoint } = result;
-        if (state.position === null) {
-          return transitionTo(
-            state,
-            'WAIT_FOR_CHANGE',
-            { position: checkpoint },
-            { event: logEvent('debug', `Started at global checkpoint ${checkpoint}.`) }
-          );
-        }
-        // The failures that led here were not the checkpoint's: keep backing off if they repeat.
-        return keepRetryCount(state, followCheckpoint(state, state.position, checkpoint));
-      }
-      case 'retryable_failure':
-        return retryAs(
+  result: ReadCheckpointResult
+): Transition<SuccessorsOf<typeof Name>> => {
+  switch (result.type) {
+    case 'checkpoint': {
+      const { checkpoint } = result;
+      if (state.position === null) {
+        return transitionTo(
           state,
-          transitionTo(state, Name, { position: state.position }),
-          `Failed to read the global checkpoint: ${result.message}.`
+          'WAIT_FOR_CHANGE',
+          { position: checkpoint },
+          { event: logEvent('debug', `Started at global checkpoint ${checkpoint}.`) }
         );
-      default:
-        return assertNever(result);
+      }
+      // The failures that led here were not the checkpoint's: keep backing off if they repeat.
+      return keepRetryCount(state, followCheckpoint(state, state.position, checkpoint));
     }
-  },
-});
+    case 'retryable_failure':
+      return retryAs(
+        state,
+        transitionTo(state, Name, { position: state.position }),
+        `Failed to read the global checkpoint: ${result.message}.`
+      );
+    default:
+      return assertNever(result);
+  }
+};

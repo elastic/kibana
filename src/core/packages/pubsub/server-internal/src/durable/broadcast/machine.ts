@@ -11,9 +11,15 @@ import type { StateActionMachine } from '@kbn/core-base-server-internal';
 import type { DeliveryEvent } from '../../delivery/events';
 import type { DeliveryPolicy } from '../../delivery/policy';
 import { retryAs } from '../../delivery/retry';
-import { assertNever, bindTransition, type BoundTransition } from '../../delivery/step';
+import { assertNever } from '../../delivery/step';
 import type { BaseState } from '../../delivery/transitions';
-import type { ConsumerIO } from '../io';
+import type { DeliverDocumentResult } from '../deliver_document';
+import type {
+  ConsumerIO,
+  ReadCheckpointResult,
+  ReadEventsResult,
+  WaitForChangeResult,
+} from '../io';
 import { createInitialState, transitionTo, type State, type Transition } from './state';
 import * as HandleEvent from './steps/handle_event';
 import * as ReadCheckpoint from './steps/read_checkpoint';
@@ -21,11 +27,17 @@ import * as ReadEvents from './steps/read_events';
 import * as WaitForChange from './steps/wait_for_change';
 import { RECOVERY_TARGET } from './successors';
 
-export type BroadcastMachine = StateActionMachine<
-  State,
-  BoundTransition<Transition>,
-  DeliveryEvent
->;
+/**
+ * What a state's action returned, tagged with that state, so a step can be replayed from its
+ * state and outcome alone.
+ */
+export type Outcome =
+  | { readonly controlState: typeof ReadCheckpoint.Name; readonly result: ReadCheckpointResult }
+  | { readonly controlState: typeof WaitForChange.Name; readonly result: WaitForChangeResult }
+  | { readonly controlState: typeof ReadEvents.Name; readonly result: ReadEventsResult }
+  | { readonly controlState: typeof HandleEvent.Name; readonly result: DeliverDocumentResult };
+
+export type BroadcastMachine = StateActionMachine<State, Outcome, DeliveryEvent>;
 
 /** About a minute of retries (1 + 2 + 4 + 8 + 16 + 32 seconds) before a failing event is skipped. */
 export const BROADCAST_POLICY: DeliveryPolicy = { maxHandlerRetries: 6 };
@@ -43,27 +55,54 @@ export const createBroadcastMachine = ({
   policy = BROADCAST_POLICY,
 }: BroadcastMachineParams): BroadcastMachine => ({
   initialState: createInitialState({ topic, consumer }),
-  next: (state) => () => act(state, io, policy),
-  model: (state, result) => (result.ok ? result.value() : recover(state, result.error)),
+  next: (state) => () => act(state, io),
+  model: (state, result) =>
+    result.ok ? transition(state, result.value, policy) : recover(state, result.error),
 });
 
-const act = (
-  state: State,
-  io: ConsumerIO,
-  policy: DeliveryPolicy
-): Promise<BoundTransition<Transition>> => {
+const act = async (state: State, io: ConsumerIO): Promise<Outcome> => {
   switch (state.controlState) {
     case ReadCheckpoint.Name:
-      return bindTransition(ReadCheckpoint.step(state, io));
+      return { controlState: state.controlState, result: await ReadCheckpoint.action(state, io) };
     case WaitForChange.Name:
-      return bindTransition(WaitForChange.step(state, io));
+      return { controlState: state.controlState, result: await WaitForChange.action(state, io) };
     case ReadEvents.Name:
-      return bindTransition(ReadEvents.step(state, io));
+      return { controlState: state.controlState, result: await ReadEvents.action(state, io) };
     case HandleEvent.Name:
-      return bindTransition(HandleEvent.step(state, io, policy));
+      return { controlState: state.controlState, result: await HandleEvent.action(state, io) };
     default:
       return assertNever(state);
   }
+};
+
+/** The step `outcome` leads to from `state`. An outcome of another state is a bug, and throws. */
+export const transition = (state: State, outcome: Outcome, policy: DeliveryPolicy): Transition => {
+  switch (state.controlState) {
+    case ReadCheckpoint.Name:
+      return outcome.controlState === ReadCheckpoint.Name
+        ? ReadCheckpoint.transition(state, outcome.result)
+        : mismatch(state, outcome);
+    case WaitForChange.Name:
+      return outcome.controlState === WaitForChange.Name
+        ? WaitForChange.transition(state, outcome.result)
+        : mismatch(state, outcome);
+    case ReadEvents.Name:
+      return outcome.controlState === ReadEvents.Name
+        ? ReadEvents.transition(state, outcome.result)
+        : mismatch(state, outcome);
+    case HandleEvent.Name:
+      return outcome.controlState === HandleEvent.Name
+        ? HandleEvent.transition(state, outcome.result, policy)
+        : mismatch(state, outcome);
+    default:
+      return assertNever(state);
+  }
+};
+
+const mismatch = (state: State, outcome: Outcome): never => {
+  throw new Error(
+    `An outcome of ${outcome.controlState} cannot move the consumer on from ${state.controlState}.`
+  );
 };
 
 /**

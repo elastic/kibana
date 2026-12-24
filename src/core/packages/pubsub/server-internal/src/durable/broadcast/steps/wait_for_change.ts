@@ -8,7 +8,7 @@
  */
 
 import { retryAs } from '../../../delivery/retry';
-import { assertNever, type StepDefinition } from '../../../delivery/step';
+import { assertNever } from '../../../delivery/step';
 import type { BaseState } from '../../../delivery/transitions';
 import type { ConsumerIO, WaitForChangeResult } from '../../io';
 import { transitionTo, type Transition } from '../state';
@@ -29,26 +29,26 @@ export interface State extends BaseState {
   readonly position: number;
 }
 
-export const step = (
+export const action = (state: State, io: ConsumerIO): Promise<WaitForChangeResult> =>
+  io.waitForCheckpointChange(state.position);
+
+export const transition = (
   state: State,
-  io: ConsumerIO
-): StepDefinition<Transition<SuccessorsOf<typeof Name>>, WaitForChangeResult> => ({
-  action: () => io.waitForCheckpointChange(state.position),
-  transition: (result) => {
-    switch (result.type) {
-      case 'changed':
-        return followCheckpoint(state, state.position, result.checkpoint);
-      case 'unchanged':
-        return transitionTo(state, Name, { position: state.position }, { wait: UNCHANGED_WAIT_MS });
-      case 'retryable_failure':
-        // Resync before polling again, instead of polling on a checkpoint that may be stale.
-        return retryAs(
-          state,
-          transitionTo(state, 'READ_CHECKPOINT', { position: state.position }),
-          `Failed to wait for the global checkpoint: ${result.message}.`
-        );
-      default:
-        return assertNever(result);
-    }
-  },
-});
+  result: WaitForChangeResult
+): Transition<SuccessorsOf<typeof Name>> => {
+  switch (result.type) {
+    case 'changed':
+      return followCheckpoint(state, state.position, result.checkpoint);
+    case 'unchanged':
+      return transitionTo(state, Name, { position: state.position }, { wait: UNCHANGED_WAIT_MS });
+    case 'retryable_failure':
+      // Resync before polling again, instead of polling on a checkpoint that may be stale.
+      return retryAs(
+        state,
+        transitionTo(state, 'READ_CHECKPOINT', { position: state.position }),
+        `Failed to wait for the global checkpoint: ${result.message}.`
+      );
+    default:
+      return assertNever(result);
+  }
+};

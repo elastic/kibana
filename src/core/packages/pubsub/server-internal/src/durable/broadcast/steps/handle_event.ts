@@ -10,7 +10,7 @@
 import { skippedEvent, type DeliveryEvent } from '../../../delivery/events';
 import type { DeliveryPolicy } from '../../../delivery/policy';
 import { retryAs } from '../../../delivery/retry';
-import { assertNever, type StepDefinition } from '../../../delivery/step';
+import { assertNever } from '../../../delivery/step';
 import type { BaseState } from '../../../delivery/transitions';
 import type { DeliverDocumentResult } from '../../deliver_document';
 import type { ReadDocument } from '../../event_reader';
@@ -31,42 +31,42 @@ export interface State extends BaseState {
   readonly nextAfter: number;
 }
 
-export const step = (
+export const action = ({ events }: State, io: ConsumerIO): Promise<DeliverDocumentResult> =>
+  io.deliver(events[0]);
+
+export const transition = (
   state: State,
-  io: ConsumerIO,
+  result: DeliverDocumentResult,
   { maxHandlerRetries }: DeliveryPolicy
-): StepDefinition<Transition<SuccessorsOf<typeof Name>>, DeliverDocumentResult> => ({
-  action: () => io.deliver(state.events[0]),
-  transition: (result) => {
-    const subject = describe(state.events[0]);
-    switch (result.type) {
-      case 'handled':
-        return nextEvent(state);
-      case 'invalid_event':
-        // Reading it again will not help.
-        return nextEvent(
-          state,
-          skippedEvent('invalid_event', `Skipping ${subject}: ${result.message}.`)
-        );
-      case 'newer_version':
-        // Skipping it would lose it on every node that is not upgraded yet.
-        return retryAs(
-          state,
-          transitionTo(state, Name, pageOf(state)),
-          `Waiting for this node to be upgraded: ${subject} has schema version ${result.schemaVersion}, above ${EVENT_SCHEMA_VERSION}.`
-        );
-      case 'handler_failed': {
-        const message = `Handler failed on ${subject}: ${result.message}.`;
-        if (state.retryCount < maxHandlerRetries) {
-          return retryAs(state, transitionTo(state, Name, pageOf(state)), message);
-        }
-        return nextEvent(state, skippedEvent('handler_failed', `${message} Skipping it.`));
+): Transition<SuccessorsOf<typeof Name>> => {
+  const subject = describe(state.events[0]);
+  switch (result.type) {
+    case 'handled':
+      return nextEvent(state);
+    case 'invalid_event':
+      // Reading it again will not help.
+      return nextEvent(
+        state,
+        skippedEvent('invalid_event', `Skipping ${subject}: ${result.message}.`)
+      );
+    case 'newer_version':
+      // Skipping it would lose it on every node that is not upgraded yet.
+      return retryAs(
+        state,
+        transitionTo(state, Name, pageOf(state)),
+        `Waiting for this node to be upgraded: ${subject} has schema version ${result.schemaVersion}, above ${EVENT_SCHEMA_VERSION}.`
+      );
+    case 'handler_failed': {
+      const message = `Handler failed on ${subject}: ${result.message}.`;
+      if (state.retryCount < maxHandlerRetries) {
+        return retryAs(state, transitionTo(state, Name, pageOf(state)), message);
       }
-      default:
-        return assertNever(result);
+      return nextEvent(state, skippedEvent('handler_failed', `${message} Skipping it.`));
     }
-  },
-});
+    default:
+      return assertNever(result);
+  }
+};
 
 const describe = (document: ReadDocument): string =>
   document.type === 'event'
