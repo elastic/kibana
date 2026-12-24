@@ -11,19 +11,17 @@ import { useMemo } from 'react';
 import { SERVICE_NAME, SPAN_DESTINATION_SERVICE_RESOURCE } from '../../../../common/es_fields/apm';
 import { isMessagingExitSpan } from '../../../../common/service_map/get_service_map_nodes';
 import { getEdgeMetrics } from '../../../../common/agent_builder/attachments/service_map_transform';
-import type { ServiceMapEdge } from '../../../../common/service_map';
+import type { ServiceMapEdge as ServiceMapEdgeType } from '../../../../common/service_map';
 import type {
   RequestFlyoutConnection,
   RequestFlyoutNoMetricsConnection,
 } from '../../shared/request_flyout/types';
 
-type ServiceMapFlyoutEdge = Pick<ServiceMapEdge, 'source' | 'target' | 'data'>;
-
 /** A closed-group edge that lists its member connections. */
-export function isServiceGroupFlyoutEdge(edge: ServiceMapEdge | null): edge is ServiceMapEdge {
+export function isServiceGroupFlyoutEdge(edge: ServiceMapEdgeType | null): boolean {
   return Boolean(
     edge?.data?.serviceGroupConnections?.length ||
-    edge?.data?.reverse?.serviceGroupConnections?.length
+      edge?.data?.reverse?.serviceGroupConnections?.length
   );
 }
 
@@ -40,7 +38,7 @@ export interface ServiceMapEdgeFlyoutProps {
 export function useServiceMapEdgeFlyoutProps({
   selectedEdgeForFlyout,
 }: {
-  selectedEdgeForFlyout: ServiceMapFlyoutEdge | null;
+  selectedEdgeForFlyout: ServiceMapEdgeType | null;
 }): ServiceMapEdgeFlyoutProps {
   return useMemo(() => {
     const connection = getEdgeConnection(selectedEdgeForFlyout);
@@ -55,7 +53,7 @@ export function useServiceMapEdgeFlyoutProps({
  * The connection of one edge: null when the edge cannot open a flyout, a connection without
  * metrics when the source is a messaging queue or a group of resources.
  */
-function getEdgeConnection(edge: ServiceMapFlyoutEdge | null): EdgeFlyoutConnection | null {
+function getEdgeConnection(edge: ServiceMapEdgeType | null): EdgeFlyoutConnection | null {
   if (!edge) {
     return null;
   }
@@ -130,7 +128,7 @@ function getEdgeConnection(edge: ServiceMapFlyoutEdge | null): EdgeFlyoutConnect
 
 /** The other direction, reusing the forward connection for a grouped edge. */
 function getReverseEdgeConnection(
-  edge: ServiceMapFlyoutEdge | null,
+  edge: ServiceMapEdgeType | null,
   connection: EdgeFlyoutConnection | null
 ): EdgeFlyoutConnection | null {
   if (!edge) {

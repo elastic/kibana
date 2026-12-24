@@ -928,8 +928,6 @@ function GraphInner({
   });
   // Its own message, added only to a map that has groups, so the one above keeps its translations.
   const hasGroups = nodes.some((node) => isServiceGroupNode(node) || isServiceGroupBoxNode(node));
-  // Captured before the group-edge check: that check narrows a plain edge out of this binding.
-  const selectedEdgeId = selectedEdgeForFlyout?.id;
   const groupScreenReaderInstructions = i18n.translate(
     'xpack.apm.serviceMap.screenReaderInstructions.groups',
     {
@@ -1204,7 +1202,7 @@ function GraphInner({
                 onClose={handlePopoverClose}
               />
             )}
-            {isServiceGroupFlyoutEdge(selectedEdgeForFlyout) ? (
+            {selectedEdgeForFlyout && isServiceGroupFlyoutEdge(selectedEdgeForFlyout) ? (
               <ServiceGroupEdgeFlyout
                 key={selectedEdgeForFlyout.id}
                 edge={selectedEdgeForFlyout}
@@ -1217,7 +1215,7 @@ function GraphInner({
             ) : (
               edgeFlyoutConnection && (
                 <RequestFlyout
-                  key={selectedEdgeId}
+                  key={selectedEdgeForFlyout?.id}
                   deps={requestFlyoutDeps}
                   connection={edgeFlyoutConnection}
                   reverseConnection={edgeFlyoutReverseConnection}

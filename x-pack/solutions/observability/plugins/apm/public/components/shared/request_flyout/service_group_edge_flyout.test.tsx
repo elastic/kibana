@@ -13,6 +13,40 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { ServiceMapEdge } from '../../../../common/service_map';
 import { ServiceGroupEdgeFlyout } from './service_group_edge_flyout';
 
+jest.mock('@elastic/eui', () => {
+  const actual = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');
+  const react = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...actual,
+    // The test-env flyout stub drops `flyoutMenuProps`, so render the direction switch here.
+    EuiFlyout: react.forwardRef(
+      (
+        props: {
+          children?: React.ReactNode;
+          flyoutMenuProps?: {
+            trailingActions?: Array<{ onClick?: () => void; 'data-test-subj'?: string }>;
+          };
+        } & Record<string, unknown>,
+        ref: React.ForwardedRef<HTMLDivElement>
+      ) => {
+        const { children, ...rest } = props;
+        const directionSwitch = props.flyoutMenuProps?.trailingActions?.[0];
+        return react.createElement(
+          actual.EuiFlyout,
+          { ...rest, ref },
+          directionSwitch
+            ? react.createElement('button', {
+                type: 'button',
+                'data-test-subj': directionSwitch['data-test-subj'],
+                onClick: directionSwitch.onClick,
+              })
+            : null,
+          children
+        );
+      }
+    ),
+  };
+});
 jest.mock('../../../hooks/use_time_range', () => ({
   useTimeRange: () => ({ start: '2024-01-01T00:00:00.000Z', end: '2024-01-01T01:00:00.000Z' }),
 }));
@@ -167,6 +201,25 @@ describe('ServiceGroupEdgeFlyout', () => {
     expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('cart → ledger');
     expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent('cart');
     expect(screen.getByTestId('serviceGroupEdgeFlyout')).toBeInTheDocument();
+  });
+
+  it('opens on the reverse direction when only that direction lists connections', () => {
+    renderFlyout({
+      ...bidirectionalEdge,
+      data: {
+        ...bidirectionalEdge.data,
+        serviceGroupConnections: undefined,
+        reverse: {
+          sourceLabel: 'finance',
+          targetLabel: 'shop',
+          serviceGroupConnections: bidirectionalEdge.data?.serviceGroupConnections,
+        },
+      },
+    } as ServiceMapEdge);
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutHeader')).toHaveTextContent('finance → shop');
+    expect(screen.getByRole('button', { name: 'cart → ledger' })).toBeInTheDocument();
+    expect(screen.queryByTestId('requestFlyoutNoMetricsMessage')).not.toBeInTheDocument();
   });
 
   it('switches a bidirectional edge to the no-metrics direction and back', () => {
