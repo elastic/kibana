@@ -591,14 +591,10 @@ const buildReport = async (
     startedAt = performance.now();
     branchCounts = await fetchBranchCounts(es, scope, candidates, countThresholds);
     if (recentRule) {
-      // Only a branch below the thresholds over the window needs its newest builds
+      // Also for a branch above the thresholds: its breakages and infra failures may take it below
       const needRecentBuilds = candidates.filter(({ testId }) =>
-        (branchCounts.get(testId) ?? []).some(
-          (counts) =>
-            mayQualify(counts, {
-              ...thresholds,
-              minFailedBuilds: recentRule.minRecentFailedBuilds,
-            }) && !clearsWindowThresholds(counts, thresholds)
+        (branchCounts.get(testId) ?? []).some((counts) =>
+          mayQualify(counts, { ...thresholds, minFailedBuilds: recentRule.minRecentFailedBuilds })
         )
       );
       recentBuilds = await fetchRecentBuilds(es, scope, needRecentBuilds, recentRule);

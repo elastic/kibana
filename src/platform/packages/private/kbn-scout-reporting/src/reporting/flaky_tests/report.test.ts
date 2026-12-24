@@ -614,6 +614,70 @@ describe('checkFlakyTest with the recent builds rule', () => {
       recentBuilds: newest(185, 193, 197),
     });
   });
+
+  it('keeps a test above the rate only with a breakage that is over, on its newest builds', () => {
+    // 15 of 400 failed (3.75%): 12 in a row, then 3 that passed on a retry, 3 of 388 without them
+    const setups = [
+      setupBuilds(`${'.'.repeat(200)}${'x'.repeat(12)}${'.'.repeat(176)}r...r...r...`),
+    ];
+    const counts = [branchCounts('main', 400, 15)];
+
+    expect(
+      checkFlakyTest(setups, counts, fast, after(400), new Set(), newest(389, 393, 397))
+    ).toEqual({
+      outcome: 'kept',
+      breakageBuilds: 12,
+      infraFailures: [],
+      flakiestBranch: {
+        branch: 'main',
+        builds: 388,
+        failedBuilds: 3,
+        buildFailRate: 3 / 388,
+        recentBuilds: 15,
+        recentFailedBuilds: 3,
+      },
+      recentBuilds: newest(389, 393, 397),
+    });
+    // without its newest builds it is below the thresholds, so the report reads them for it too
+    expect(checkFlakyTest(setups, counts, fast, after(400))).toMatchObject({
+      outcome: 'dropped',
+      cause: 'breakages',
+    });
+  });
+
+  it('keeps a test above the rate only with its infra failures, on its newest builds', () => {
+    // 7 of 200 failed (3.5%): 4 on infrastructure, then 3 at builds 189, 193 and 197
+    const setups = [
+      setupBuilds(
+        `${'.'.repeat(19)}x${`${'.'.repeat(39)}x`.repeat(3)}${'.'.repeat(48)}x...x...x...`
+      ),
+    ];
+    const infraBuildIds = new Set(['build-20', 'build-60', 'build-100', 'build-140']);
+
+    expect(
+      checkFlakyTest(
+        setups,
+        [branchCounts('main', 200, 7)],
+        fast,
+        after(200),
+        infraBuildIds,
+        newest(189, 193, 197)
+      )
+    ).toEqual({
+      outcome: 'kept',
+      breakageBuilds: 0,
+      infraFailures: [20, 60, 100, 140].map((buildNumber) => ({ branch: 'main', buildNumber })),
+      flakiestBranch: {
+        branch: 'main',
+        builds: 200,
+        failedBuilds: 3,
+        buildFailRate: 3 / 200,
+        recentBuilds: 15,
+        recentFailedBuilds: 3,
+      },
+      recentBuilds: newest(189, 193, 197),
+    });
+  });
 });
 
 describe('branchStatsWithoutInfraFailures', () => {
@@ -1502,8 +1566,8 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       log
     );
 
-    // `steady` clears the rate, so its newest builds are not read
-    expect(fetchRecentBuilds).toHaveBeenCalledWith(es, expect.anything(), rows.slice(0, 2), {
+    // `steady` clears the rate, but maybe only with its breakages: its newest builds are read too
+    expect(fetchRecentBuilds).toHaveBeenCalledWith(es, expect.anything(), rows, {
       recentBuilds: 15,
       minRecentFailedBuilds: 3,
     });
@@ -1522,6 +1586,100 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       expect.stringMatching(
         /^Checked 3 tests branch by branch in .+: 2 qualify \(main: 2\), 1 of them only on its newest builds \(3 failed of the newest 15 on a branch\), 1 clear the thresholds on no single branch$/
       )
+    );
+  });
+
+  it('reads the newest builds of a branch above the rate too, for a test above it only with a breakage', async () => {
+    const fast = {
+      ...thresholds,
+      minFailRate: 0.03,
+      recentBuilds: 15,
+      minRecentFailedBuilds: 3,
+      maxTests: 5,
+    };
+    // 15 of 400 failed (3.75%): 12 in a row, then 3 that passed on a retry, 3 of 388 without them
+    const withBreakage = { builds: 400, failedBuilds: 15 };
+    // 2 of 50 failed (4%): too few to have 3 failed newest builds
+    const twoFailures = { builds: 50, failedBuilds: 2 };
+    const rows = [
+      statsRow({ testId: 'after-breakage', ...withBreakage }),
+      statsRow({ testId: 'two-failures', ...twoFailures }),
+    ];
+    jest
+      .spyOn(queries, 'fetchFailingFiles')
+      .mockResolvedValue([{ framework: 'jest', filePath: 'a.test.ts' }]);
+    jest.spyOn(queries, 'fetchTestStats').mockResolvedValue(rows);
+    jest.spyOn(queries, 'fetchBranchCounts').mockResolvedValue(
+      new Map([
+        ['after-breakage', [mainCounts(withBreakage)]],
+        ['two-failures', [mainCounts(twoFailures)]],
+      ])
+    );
+    const fetchRecentBuilds = jest.spyOn(queries, 'fetchRecentBuilds').mockResolvedValue(
+      new Map([
+        [
+          'after-breakage',
+          [
+            {
+              branch: 'main',
+              builds: 15,
+              failedBuildIds: ['build-389', 'build-393', 'build-397'],
+            },
+          ],
+        ],
+      ])
+    );
+    jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({
+      byTest: new Map([
+        [
+          'after-breakage',
+          [setupBuilds(`${'.'.repeat(200)}${'x'.repeat(12)}${'.'.repeat(176)}r...r...r...`)],
+        ],
+      ]),
+      truncated: [],
+    });
+    jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(
+      new Map([
+        ['after-breakage', [activeBranch({ ...withBreakage, buildFailRate: 15 / 400 })]],
+        ['two-failures', [activeBranch({ ...twoFailures, buildFailRate: 2 / 50 })]],
+      ])
+    );
+    jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
+    const info = jest.spyOn(log, 'info');
+
+    const { data: report } = await ScoutFlakyTests.fromElasticsearch(
+      es,
+      { ...options, thresholds: fast },
+      log
+    );
+
+    // `after-breakage` clears the rate and is read all the same; `two-failures` has too few failures
+    expect(fetchRecentBuilds).toHaveBeenCalledWith(es, expect.anything(), [rows[0]], {
+      recentBuilds: 15,
+      minRecentFailedBuilds: 3,
+    });
+    expect(report.flaky.map((entry) => entry.testId)).toEqual(['after-breakage', 'two-failures']);
+    const recent = { recentBuilds: 15, recentFailedBuilds: 3 };
+    expect(report.flaky[0]).toMatchObject({
+      builds: 388,
+      failedBuilds: 3,
+      flakiestBranch: {
+        branch: 'main',
+        builds: 388,
+        failedBuilds: 3,
+        buildFailRate: 3 / 388,
+        ...recent,
+      },
+    });
+    expect(report.flaky[0].byBranch).toEqual([expect.objectContaining(recent)]);
+    expect(report.flaky[1].byBranch[0]).not.toHaveProperty('recentBuilds');
+    expect(info).toHaveBeenCalledWith(
+      'Kept after-breakage › (unknown), flaky even without its breakages and infra failures; ' +
+        'took the 12 builds of its breakages off its counts'
     );
   });
 
