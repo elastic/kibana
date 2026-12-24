@@ -79,7 +79,7 @@
     },
     "stack": {
       "apiVersion": "",
-      "fetchedAt": "2026-12-14T11:18:04.685Z",
+      "fetchedAt": "2026-12-21T11:22:28.154Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/elastic/elasticsearch-specification/main/output/openapi/elasticsearch-openapi.json"
     }
