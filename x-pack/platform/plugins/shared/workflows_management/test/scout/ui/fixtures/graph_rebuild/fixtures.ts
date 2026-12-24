@@ -114,6 +114,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so the firewall is never reached.
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
+      {
+        placeholder: '__PALO_ALTO_SCM_CONNECTOR_ID__',
+        name: 'scout-rebuild-palo-alto-scm',
+        connectorTypeId: '.palo_alto_scm',
+        config: {},
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          clientId: 'scout',
+          clientSecret: 'scout',
+          scope: 'tsg_id:1234567890',
+        },
+      },
     ],
     knownGaps: [],
   },
