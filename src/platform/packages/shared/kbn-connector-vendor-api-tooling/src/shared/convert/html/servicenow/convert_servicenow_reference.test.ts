@@ -128,7 +128,8 @@ ${endpoint({
 })}
 </article>`;
 
-const convert = (html = page) => convertServiceNowReference({ format: 'servicenow-html', html });
+const convert = (html = page) =>
+  convertServiceNowReference({ format: 'servicenow-markdown', html });
 
 type Schema = Record<string, unknown>;
 type Content = Record<string, { schema: Schema }>;
@@ -140,7 +141,6 @@ interface Parameter {
   schema: Schema;
 }
 interface Operation {
-  operationId?: string;
   parameters: Parameter[];
   requestBody?: { required: boolean; content: Content };
   responses: Record<string, { description: string; content?: Content }>;
@@ -153,7 +153,7 @@ const operation = (method: string, path: string): Operation => pathsOf(convert()
 
 describe('convertServiceNowReference', () => {
   it('knows its format', () => {
-    expect(isServiceNowReferenceFormat('servicenow-html')).toBe(true);
+    expect(isServiceNowReferenceFormat('servicenow-markdown')).toBe(true);
     expect(isServiceNowReferenceFormat('duo-html')).toBe(false);
   });
 
@@ -168,7 +168,7 @@ describe('convertServiceNowReference', () => {
     ]);
     expect(
       convertServiceNowReference({
-        format: 'servicenow-html',
+        format: 'servicenow-markdown',
         html: page.replace('Brazil', ''),
         version: '7',
       }).info
@@ -191,7 +191,6 @@ describe('convertServiceNowReference', () => {
       'POST /api/now/attachment/upload',
     ]);
     expect(operation('get', '/api/now/table/{tableName}')).toMatchObject({
-      operationId: 'table-GET',
       summary: 'Table - GET /now/table/{tableName}',
       description: 'Does table-GET.',
     });

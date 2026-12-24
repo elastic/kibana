@@ -21,7 +21,6 @@ describe('convertHtmlReference', () => {
       'threatq-html',
       'duo-html',
       'otx-html',
-      'servicenow-html',
       'servicenow-markdown',
       'abuseipdb-html',
     ]);
@@ -33,7 +32,6 @@ describe('convertHtmlReference', () => {
     ['threatq-html', /Aglio API reference/],
     ['duo-html', /Duo API reference/],
     ['otx-html', /raml2html API reference/],
-    ['servicenow-html', /ServiceNow API reference/],
     ['servicenow-markdown', /ServiceNow API reference/],
     ['abuseipdb-html', /Slate API reference/],
   ] as const)('converts %s with its generator', (format, error) => {

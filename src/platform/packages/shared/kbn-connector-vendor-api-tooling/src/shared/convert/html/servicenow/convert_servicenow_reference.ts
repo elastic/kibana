@@ -16,8 +16,6 @@ import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../i
 
 interface ServiceNowFormat {
   readonly title: string;
-  /** What the source is: the topic's HTML, or its page in ServiceNow's Markdown docs repository. */
-  readonly markup: 'html' | 'markdown';
   readonly servers: readonly {
     readonly url: string;
     readonly variables?: Readonly<Record<string, { readonly default: string }>>;
@@ -25,13 +23,9 @@ interface ServiceNowFormat {
 }
 
 // ServiceNow publishes its REST API reference (https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html)
-// as a Fluid Topics portal. The page is rendered in the browser, but every topic, such as the
-// Table API, is also served as plain HTML at
-// `/docs/api/khub/maps/<map>/topics/<topic>/content`, in one layout: an `article` per endpoint.
-//
-// ServiceNow also publishes the same pages as Markdown, one branch per release, in
-// https://github.com/ServiceNow/ServiceNowDocs, whose default branch is the latest release. The
-// pages keep the layout, with the parameter tables as raw HTML, so they convert the same way.
+// as a Fluid Topics portal, rendered in the browser. The same pages are published as Markdown, one
+// branch per release, in https://github.com/ServiceNow/ServiceNowDocs, whose default branch is the
+// latest release. The pages keep the portal's layout, with the parameter tables as raw HTML.
 // Every instance has its own host, https://<instance>.service-now.com.
 const SERVERS = [
   {
@@ -40,8 +34,7 @@ const SERVERS = [
   },
 ];
 const FORMATS = {
-  'servicenow-html': { title: 'ServiceNow REST API', markup: 'html', servers: SERVERS },
-  'servicenow-markdown': { title: 'ServiceNow REST API', markup: 'markdown', servers: SERVERS },
+  'servicenow-markdown': { title: 'ServiceNow REST API', servers: SERVERS },
 } satisfies Readonly<Record<string, ServiceNowFormat>>;
 
 export type ServiceNowReferenceFormat = keyof typeof FORMATS;
@@ -53,7 +46,7 @@ export const isServiceNowReferenceFormat = (format: string): format is ServiceNo
 
 export interface ServiceNowReferenceOptions {
   readonly format: ServiceNowReferenceFormat;
-  /** The topic, as the vendor serves it: HTML, or Markdown for `servicenow-markdown`. */
+  /** The topic's page, as Markdown. */
   readonly html: string;
   /** `info.version`, for a topic that names no release. */
   readonly version?: string;
@@ -329,7 +322,6 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
   );
 
   return {
-    ...(article.attr('id') ? { operationId: article.attr('id') } : {}),
     ...(heading ? { summary: heading } : {}),
     ...(shortDescription ? { description: shortDescription } : {}),
     parameters,
@@ -346,7 +338,7 @@ const renderMarkdown = (text: string): string =>
   markdown.render(text.replace(/<\/table>(?=\S)/g, '</table>\n\n'));
 
 // The Markdown has no article per endpoint: an `h2` such as "Table - GET /now/table/{tableName}"
-// and what follows it up to the next one. Wraps each, so both sources read the same way.
+// and what follows it up to the next one. Wraps each in an `article`.
 const groupEndpoints = ($: CheerioAPI): void => {
   $('h2').each((_, element) => {
     const heading = $(element);
@@ -362,7 +354,7 @@ const groupEndpoints = ($: CheerioAPI): void => {
 
 /**
  * Converts a topic of ServiceNow's REST API reference, such as the Table API, to an OpenAPI 3.0
- * document, from its HTML or its Markdown. Each endpoint is an `article` whose heading gives its method and route and whose
+ * document, from its Markdown page. Each endpoint is an `article` whose heading gives its method and route and whose
  * "Default URL" gives its path below `/api`. Its path, query and body tables give the fields, with
  * whether they are required, their types, defaults and valid values, its status codes table the
  * statuses it returns, and its cURL example the shape of a successful response. A topic with no
@@ -373,15 +365,12 @@ export const convertServiceNowReference = ({
   html,
   version,
 }: ServiceNowReferenceOptions): OpenApiDocument => {
-  const { title, servers, markup } = FORMATS[format];
-  const release = markup === 'markdown' ? /^release:\s*(\S+)/m.exec(html)?.[1] : undefined;
-  const $ = load(markup === 'markdown' ? renderMarkdown(html) : html);
-  if (markup === 'markdown') {
-    groupEndpoints($);
-  }
+  const { title, servers } = FORMATS[format];
+  const release = /^release:\s*(\S+)/m.exec(html)?.[1];
+  const $ = load(renderMarkdown(html));
+  groupEndpoints($);
 
   const paths: Record<string, Record<string, unknown>> = {};
-  const operationIds = new Set<string>();
   $('article.rest_api_endpoint').each((_, element) => {
     const article = $(element);
     const match = HEADING.exec(textOf(article.children('h2').first()));
@@ -404,12 +393,7 @@ export const convertServiceNowReference = ({
     if (method in item) {
       return;
     }
-    const { operationId, ...operation } = toOperation($, article, method, path);
-    const unique = operationId !== undefined && !operationIds.has(operationId);
-    if (unique) {
-      operationIds.add(operationId);
-    }
-    paths[path] = { ...item, [method]: unique ? { operationId, ...operation } : operation };
+    paths[path] = { ...item, [method]: toOperation($, article, method, path) };
   });
 
   // A page served with a 200 that isn't the topic, or a layout change that breaks the selectors
