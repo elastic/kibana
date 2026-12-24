@@ -24,6 +24,11 @@ export interface MobileSessionDocument {
   /** Of the session's events; a crash's is when it happened, not when the next launch sent it. */
   start_time: string;
   end_time: string;
+  /**
+   * When the summary was last written, which SLOs sync on. Mapped without a
+   * `MOBILE_SESSIONS_VERSION` bump, as `SessionDocument.updated_at` is.
+   */
+  updated_at?: string;
   duration_ms: number;
   event_count: number;
   /** Whether the session has at least one `elastic.replay.start` record. */
@@ -89,6 +94,7 @@ export const mobileSessionsIndexMappings = {
     service: { properties: { name: keyword } },
     start_time: { type: 'date' },
     end_time: { type: 'date' },
+    updated_at: { type: 'date' },
     duration_ms: count,
     event_count: count,
     has_replay: { type: 'boolean' },

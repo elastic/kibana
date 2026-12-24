@@ -276,10 +276,14 @@ describe('summarizeSessions', () => {
   it('streams a batch across the weeks its sessions started in, each keyed by its session', async () => {
     const esClient = setUp();
     const controller = new AbortController();
+    const startedAt = Date.now();
 
     await run(esClient, { signal: controller.signal });
 
     expect(esClient.transport.request).toHaveBeenCalledTimes(1);
+    const [, written] = bulksOf(esClient)[0] as Array<{ updated_at: string }>;
+    expect(Date.parse(written.updated_at)).toBeGreaterThanOrEqual(startedAt);
+    expect(Date.parse(written.updated_at)).toBeLessThanOrEqual(Date.now());
     const [[params, options]] = esClient.transport.request.mock.calls;
     expect(params).toMatchObject({
       method: 'POST',
@@ -299,7 +303,7 @@ describe('summarizeSessions', () => {
             _id: sessionDocumentId(document.service.name, document.session.id),
           },
         },
-        JSON.parse(JSON.stringify(document)),
+        { ...JSON.parse(JSON.stringify(document)), updated_at: written.updated_at },
       ]),
     ]);
   });
