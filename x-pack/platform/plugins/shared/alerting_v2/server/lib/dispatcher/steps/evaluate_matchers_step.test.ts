@@ -303,6 +303,73 @@ describe('EvaluateMatchersStep', () => {
   });
 
   describe('tag-based matching', () => {
+    it('matches event routing tags ahead of the rule', async () => {
+      const alert = createAlert({ rule_id: 'r1', routing: { tags: ['payments'] } });
+      const rule = createRule({ id: 'r1', routingTags: ['sre'] });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['payments'] },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(1);
+    });
+
+    it('does not fall back to the rule when the event routing tags miss the policy', async () => {
+      const alert = createAlert({ rule_id: 'r1', routing: { tags: ['payments'] } });
+      const rule = createRule({ id: 'r1', routingTags: ['sre'] });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['sre'] },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(0);
+    });
+
+    it('falls back to the rule when the event has no routing tags', async () => {
+      const alert = createAlert({ rule_id: 'r1' });
+      const rule = createRule({ id: 'r1', routingTags: ['sre'] });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['sre'] },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(1);
+    });
+
+    it('matches a rule-less alert from its event routing tags', async () => {
+      const alert = createAlert({
+        source: 'datadog',
+        rule_id: null,
+        routing: { tags: ['payments'] },
+      });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['payments'] },
+      });
+
+      const matched = await runStep([alert], new Map(), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(1);
+    });
+
+    it('does not match a rule-less alert that has no routing tags', async () => {
+      const alert = createAlert({ source: 'datadog', rule_id: null });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['payments'] },
+      });
+
+      const matched = await runStep([alert], new Map(), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(0);
+    });
+
     it('matches when the rule has a routing tag in matcher.tags', async () => {
       const alert = createAlert({ rule_id: 'r1' });
       const rule = createRule({ id: 'r1', routingTags: ['production', 'critical'] });

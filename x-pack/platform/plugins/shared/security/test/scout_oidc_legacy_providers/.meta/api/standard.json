@@ -1,0 +1,437 @@
+{
+  "sha1": "4128bc84c998f2976592c7dca8a7fc9db1449dad",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "5ad279cc09fff25-45928f6d4595e15",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): audit log should log a single `user_login` and `user_logout` event per session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_audit_log.spec.ts",
+        "line": 22,
+        "column": 9
+      }
+    },
+    {
+      "id": "5ad279cc09fff25-9f4a11c3c994f68",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): audit log should log authentication failure correctly",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_audit_log.spec.ts",
+        "line": 39,
+        "column": 59
+      }
+    },
+    {
+      "id": "e17cd80ef839629-6d3afa3045bcdca",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): coexistence with basic should reject API requests if client is not authenticated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_basic_coexistence.spec.ts",
+        "line": 16,
+        "column": 9
+      }
+    },
+    {
+      "id": "e17cd80ef839629-d7646add3ac9ead",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): coexistence with basic does not prevent basic login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_basic_coexistence.spec.ts",
+        "line": 27,
+        "column": 18
+      }
+    },
+    {
+      "id": "3e794bde4af2fe7-ad1d5ac03ba6840",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): finishing handshake should fail if OpenID Connect response is not complemented with handshake cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_completion.spec.ts",
+        "line": 24,
+        "column": 18
+      }
+    },
+    {
+      "id": "3e794bde4af2fe7-2ce30309a70796d",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): finishing handshake should fail if state is not matching",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_completion.spec.ts",
+        "line": 32,
+        "column": 15
+      }
+    },
+    {
+      "id": "3e794bde4af2fe7-439440a0b7895ab",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): finishing handshake should succeed if both the OpenID Connect response and the cookie are provided",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_completion.spec.ts",
+        "line": 44,
+        "column": 73
+      }
+    },
+    {
+      "id": "3e794bde4af2fe7-0228ad99af92fa5",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): finishing handshake should redirect user to the URL with an empty hash fragment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_completion.spec.ts",
+        "line": 61,
+        "column": 24
+      }
+    },
+    {
+      "id": "3e794bde4af2fe7-b8811337847cb17",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): finishing handshake should ignore URL hash fragment that does not start with \"#\" (\"some-fragment\")",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_completion.spec.ts",
+        "line": 73,
+        "column": 11
+      }
+    },
+    {
+      "id": "3e794bde4af2fe7-438cd9d37c19fb3",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): finishing handshake should ignore URL hash fragment that does not start with \"#\" (\"/some-path\")",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_completion.spec.ts",
+        "line": 73,
+        "column": 11
+      }
+    },
+    {
+      "id": "a2a56e4765eb852-eace60a33a296b7",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): initiating handshake should redirect user to a page that would capture URL fragment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_initiation.spec.ts",
+        "line": 23,
+        "column": 9
+      }
+    },
+    {
+      "id": "a2a56e4765eb852-6feddfba8508934",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): initiating handshake should properly set cookie, return all parameters and redirect user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_initiation.spec.ts",
+        "line": 30,
+        "column": 16
+      }
+    },
+    {
+      "id": "a2a56e4765eb852-a962320c9bab4db",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): initiating handshake should not allow access to the API with the handshake cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_initiation.spec.ts",
+        "line": 39,
+        "column": 27
+      }
+    },
+    {
+      "id": "a2a56e4765eb852-2ae34b0e88cd7c4",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): initiating handshake AJAX requests should not initiate handshake",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_handshake_initiation.spec.ts",
+        "line": 42,
+        "column": 9
+      }
+    },
+    {
+      "id": "deeaf7e2dc225be-0555413bf5eb46f",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): logging out should redirect to home page if session cookie is not provided",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_logout.spec.ts",
+        "line": 21,
+        "column": 44
+      }
+    },
+    {
+      "id": "deeaf7e2dc225be-a7705858bca86e1",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): logging out should redirect to the OPs endsession endpoint to complete logout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_logout.spec.ts",
+        "line": 27,
+        "column": 16
+      }
+    },
+    {
+      "id": "deeaf7e2dc225be-b0f0d98b256c917",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): logging out should reject AJAX requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_logout.spec.ts",
+        "line": 47,
+        "column": 16
+      }
+    },
+    {
+      "id": "f90f1f72933e4d4-88e97774bff4fe7",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): minimal authentication should support minimal authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_minimal_authentication.spec.ts",
+        "line": 29,
+        "column": 9
+      }
+    },
+    {
+      "id": "f90f1f72933e4d4-027164fb98b3512",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): minimal authentication should support minimal authentication even when access token is expired",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_minimal_authentication.spec.ts",
+        "line": 47,
+        "column": 15
+      }
+    },
+    {
+      "id": "f90f1f72933e4d4-f364d0063a219aa",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): minimal authentication should support minimal authentication with `kbn-auth-full` header forcing full authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_minimal_authentication.spec.ts",
+        "line": 61,
+        "column": 9
+      }
+    },
+    {
+      "id": "e7f801d84fa314e-75f15f9a636f4b1",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): API access with active session should extend cookie on every successful non-system API call",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_session_access.spec.ts",
+        "line": 21,
+        "column": 44
+      }
+    },
+    {
+      "id": "e7f801d84fa314e-8e3b4c045ac9e1d",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): API access with active session should not extend cookie for system API calls",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_session_access.spec.ts",
+        "line": 35,
+        "column": 27
+      }
+    },
+    {
+      "id": "e7f801d84fa314e-e41421a28f69bea",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): API access with active session should fail and preserve session cookie if unsupported authentication schema is used",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_session_access.spec.ts",
+        "line": 48,
+        "column": 14
+      }
+    },
+    {
+      "id": "2bbedc541a0ba63-7fb96736c43ceeb",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): third party initiated should properly set cookie, return all parameters and redirect user for Third Party initiated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_third_party_initiated.spec.ts",
+        "line": 24,
+        "column": 9
+      }
+    },
+    {
+      "id": "2bbedc541a0ba63-8ff00621bf96697",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): third party initiated should authenticate a user when a third party initiates the authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_third_party_initiated.spec.ts",
+        "line": 33,
+        "column": 9
+      }
+    },
+    {
+      "id": "62cfb4aa72a9f83-e1363fdc4f3995a",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): API access with missing access token document should properly set cookie and start new OIDC handshake",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_document_missing.spec.ts",
+        "line": 26,
+        "column": 9
+      }
+    },
+    {
+      "id": "2d27c90d561531d-1de3b2d6c4714c7",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): token refresh in the post-authentication stage (custom client) expired access token should be automatically refreshed by the custom client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh_custom.spec.ts",
+        "line": 26,
+        "column": 44
+      }
+    },
+    {
+      "id": "2d27c90d561531d-1f6b521e0a22b03",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): token refresh in the post-authentication stage (custom client) expired access token should be automatically refreshed by the custom client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh_custom.spec.ts",
+        "line": 33,
+        "column": 9
+      }
+    },
+    {
+      "id": "03b7aacb28d85ed-4792a6499eb137a",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): token refresh in the post-authentication stage (request-context client) expired access token should be automatically refreshed by the request-context client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh_request_context.spec.ts",
+        "line": 26,
+        "column": 44
+      }
+    },
+    {
+      "id": "03b7aacb28d85ed-45790cb6cb5f58f",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): token refresh in the post-authentication stage (request-context client) expired access token should be automatically refreshed by the request-context client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh_request_context.spec.ts",
+        "line": 33,
+        "column": 9
+      }
+    },
+    {
+      "id": "462b5bfdf693873-ff129b5a32c8f5d",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): token refresh in the post-authentication stage (start-contract client) expired access token should be automatically refreshed by the start-contract client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh_start_contract.spec.ts",
+        "line": 26,
+        "column": 44
+      }
+    },
+    {
+      "id": "462b5bfdf693873-3d1eee92639aed6",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): token refresh in the post-authentication stage (start-contract client) expired access token should be automatically refreshed by the start-contract client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh_start_contract.spec.ts",
+        "line": 33,
+        "column": 9
+      }
+    },
+    {
+      "id": "d5c9d5e2f0ec598-aad00704994ef71",
+      "title": "OpenID Connect authentication (HTTP, legacy providers format): API access with expired access token expired access token should be automatically refreshed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_oidc/api/tests/oidc_code_token_refresh.spec.ts",
+        "line": 24,
+        "column": 44
+      }
+    }
+  ]
+}

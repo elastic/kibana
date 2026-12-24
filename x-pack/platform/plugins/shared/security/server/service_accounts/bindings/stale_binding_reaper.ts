@@ -25,6 +25,7 @@ import type { ServiceAccountAuditReason } from '../../audit';
 import { ServiceAccountAuditAction, serviceAccountAuditEvent } from '../../audit';
 import { getDetailedErrorMessage } from '../../errors';
 import { isBoundBeforeCredential } from '../credentials';
+import { toRegisteredWorkload, toWorkloadAttributes } from '../metrics';
 import type { ServiceAccountLookup, ServiceAccountsBackend } from '../types';
 
 /** Scope of the meter that records what the stale binding cleanup does. */
@@ -495,12 +496,17 @@ export class StaleBindingReaper {
     const { pluginId, workloadType, workloadId, spaceId, serviceAccountId } = binding;
     const coordinates = { pluginId, workloadType, workloadId, spaceId };
     const label = `[${pluginId}/${workloadType}/${workloadId}] in space [${spaceId}]`;
+    // The coordinates come from an unverified search hit, so only a pair this node registered is
+    // recorded as it is.
+    const workloadAttributes = toWorkloadAttributes(
+      toRegisteredWorkload(this.workloadTypes, binding)
+    );
 
     let verification: WorkloadBindingVerification;
     try {
       verification = await this.work.run(
         signal,
-        () => this.store.verifyUnchanged(coordinates, binding),
+        () => this.store.verifyUnchanged(coordinates, binding, 'reaper'),
         this.limits.callTimeoutMs
       );
     } catch (e) {
@@ -517,6 +523,7 @@ export class StaleBindingReaper {
     }
     if (typeof verification === 'string') {
       this.metrics.retained.add(1, {
+        ...workloadAttributes,
         'kibana.service_account.binding_cleanup.reason': reason,
         'kibana.service_account.binding_cleanup.retained_cause': verification,
       });
@@ -527,6 +534,7 @@ export class StaleBindingReaper {
     if (signal.aborted) throw REAPER_INTERRUPTED;
     if (this.dryRun) {
       this.metrics.reaped.add(1, {
+        ...workloadAttributes,
         'kibana.service_account.binding_cleanup.reason': reason,
         'kibana.service_account.binding_cleanup.dry_run': true,
       });
@@ -557,6 +565,7 @@ export class StaleBindingReaper {
       } catch (e) {
         if (SavedObjectsErrorHelpers.isConflictError(e)) {
           this.metrics.retained.add(1, {
+            ...workloadAttributes,
             'kibana.service_account.binding_cleanup.reason': reason,
             'kibana.service_account.binding_cleanup.retained_cause': 'changed',
           });
@@ -578,6 +587,7 @@ export class StaleBindingReaper {
 
       auditUnbind();
       this.metrics.reaped.add(1, {
+        ...workloadAttributes,
         'kibana.service_account.binding_cleanup.reason': reason,
         'kibana.service_account.binding_cleanup.dry_run': false,
       });

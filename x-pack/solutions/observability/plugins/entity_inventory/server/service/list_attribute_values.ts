@@ -161,7 +161,7 @@ export const listAttributeValues = async (
   dependencies: AttributeValuesDependencies,
   request: ListAttributeValuesRequest
 ): Promise<AttributeValuesResponse> => {
-  const { selected, limit, search, signal } = request;
+  const { selected, limit, search, filter, signal } = request;
   const startedAtMs = performance.now();
   const { typePlans, definitionMs } = await planAttributeValues(dependencies, {
     ...request,
@@ -177,7 +177,7 @@ export const listAttributeValues = async (
     if (existing) {
       return existing;
     }
-    const started = executeEsql(dependencies.esClient, query, { signal });
+    const started = executeEsql(dependencies.esClient, query, { signal, filter });
     runs.set(key, started);
     return started;
   };

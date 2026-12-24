@@ -29,6 +29,7 @@ import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import { UserProfileDisplay } from '../user_profile_display';
 import { CopyableShortId } from '../copyable_short_id';
 import { AlertEpisodeContextSection } from './context_section';
+import { AlertEpisodeDetailsExtensionsSection } from './episode_details_extensions_section';
 import { AlertEpisodeTrendChartSection } from './trend_chart_section';
 import { AlertEpisodeTimelineHeatmapsSection } from './timeline_heatmaps_section';
 import { AlertEpisodeRuleOverviewPanelSection } from './rule_overview_panel_section';
@@ -75,8 +76,8 @@ const metadataBodyStyles = css`
   [data-test-subj='euiFlyoutBodyOverflow']:has(.${METADATA_SCOPE_CLASS}) {
     overflow: hidden;
 
-    /* The content wrapper. Padding off so the table reaches the edges, and a real
-       height so it can fill. The controls get their padding back below. */
+    /* The content wrapper. Padding off here, since the table wrapper applies its own,
+       and a real height so it can fill. */
     > *:has(.${METADATA_SCOPE_CLASS}) {
       padding: 0;
       block-size: 100%;
@@ -487,6 +488,13 @@ export const AlertEpisodeDetailsFlyoutContent = ({
             >
               <EuiFlexGroup direction="column" gutterSize="m" responsive={false}>
                 <AlertEpisodeContextSection episodeId={episodeId} services={services} compressed />
+                {episode && loadedRule && (
+                  <AlertEpisodeDetailsExtensionsSection
+                    episode={episode}
+                    rule={loadedRule}
+                    compressed
+                  />
+                )}
                 <AlertEpisodeTrendChartSection
                   episodeId={episodeId}
                   services={services}
@@ -584,7 +592,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
                   services={services}
                   decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
                   calloutMarginSize="m"
-                  controlsPaddingSize="m"
+                  paddingSize="m"
                 />
               </div>
             </>

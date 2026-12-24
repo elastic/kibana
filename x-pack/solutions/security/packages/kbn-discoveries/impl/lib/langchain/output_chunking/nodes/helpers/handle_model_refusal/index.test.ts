@@ -10,7 +10,7 @@ import { ModelRefusalError } from '@kbn/langchain/server';
 import { loggerMock } from '@kbn/logging-mocks';
 
 import type { AttackDiscoveryGraphState } from '../../../../../types';
-import { getModelRefusalErrorMessage, handleModelRefusal } from '.';
+import { getModelRefusalErrorMessage, handleModelRefusal, logModelRefusal } from '.';
 
 const refusalError = new ModelRefusalError({
   connectorId: '.anthropic-claude-5.5-opus-chat_completion',
@@ -67,6 +67,46 @@ describe('handleModelRefusal', () => {
       expect.stringContaining(
         'refine node received a model refusal on attempt 2 (connector: .anthropic-claude-5.5-opus-chat_completion)'
       )
+    );
+  });
+});
+
+describe('logModelRefusal', () => {
+  const logger = loggerMock.create();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('warns with the node, attempt, connector and message, and returns the warning', () => {
+    const warning = logModelRefusal({
+      error: refusalError,
+      generationAttempts: 3,
+      logger,
+      message: 'using the unrefined results',
+      nodeName: 'refine',
+    });
+
+    expect(warning).toBe(
+      'refine node received a model refusal on attempt 3 (connector: .anthropic-claude-5.5-opus-chat_completion); using the unrefined results'
+    );
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(warning);
+  });
+
+  it('keeps the provider refusal text out of the warning and logs it at debug level', () => {
+    logModelRefusal({
+      error: refusalError,
+      generationAttempts: 1,
+      logger,
+      message: 'details',
+      nodeName: 'generate',
+    });
+
+    expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('content_filter'));
+    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect((logger.debug as jest.Mock).mock.calls[0][0]()).toBe(
+      `generate node refusal text: ${refusalError.refusal}`
     );
   });
 });

@@ -46,6 +46,15 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
   }
 );
 
+// A term with no field searches the session's ID, user, install ID and device, so the one bar
+// serves both the lookup of a session from a ticket and the filtering by any field.
+const MOBILE_SESSIONS_KUERY_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.mobile.sessions.kuery.placeholder',
+  {
+    defaultMessage: 'Session ID, user, device or KQL',
+  }
+);
+
 const MOBILE_NETWORK_KUERY_PLACEHOLDER = i18n.translate(
   'xpack.digitalExperience.mobile.network.kuery.placeholder',
   {
@@ -65,6 +74,11 @@ export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource
     indexPattern: ({ mobileSessions }) => mobileSessions,
     timeFieldName: 'start_time',
     placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
+  sessions: {
+    indexPattern: ({ mobileSessions }) => mobileSessions,
+    timeFieldName: 'start_time',
+    placeholder: MOBILE_SESSIONS_KUERY_PLACEHOLDER,
   },
   crashes: {
     indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
@@ -97,6 +111,9 @@ const FILTER_LABELS: Readonly<Record<MobileFilterName, string>> = {
   country: i18n.translate('xpack.digitalExperience.mobile.filter.country', {
     defaultMessage: 'Country',
   }),
+  screen: i18n.translate('xpack.digitalExperience.mobile.filter.screen', {
+    defaultMessage: 'Screen',
+  }),
 };
 
 /** What a filter leaves out, shown where its values are picked; a filter that narrows all has none. */
@@ -104,6 +121,10 @@ const FILTER_NOTES: Partial<Record<MobileFilterName, string>> = {
   network: i18n.translate('xpack.digitalExperience.mobile.filter.networkNote', {
     defaultMessage:
       'Keeps the sessions last on these connections: a session that changed connection counts on its last one, and so do its crashes.',
+  }),
+  screen: i18n.translate('xpack.digitalExperience.mobile.filter.screenNote', {
+    defaultMessage:
+      'Keeps the sessions that showed these screens, the crashes that happened on them, and the events on them in the Views and rendering panels.',
   }),
 };
 
@@ -114,13 +135,17 @@ const FILTER_EBT_ELEMENTS: Readonly<Record<MobileFilterName, string>> = {
   device: MOBILE_APPLICATION_EBT_ELEMENTS.DEVICE_FILTER,
   network: MOBILE_APPLICATION_EBT_ELEMENTS.NETWORK_FILTER,
   country: MOBILE_APPLICATION_EBT_ELEMENTS.COUNTRY_FILTER,
+  screen: MOBILE_APPLICATION_EBT_ELEMENTS.SCREEN_FILTER,
 };
+
+/** The filters shown in the bar; the others are under "All filters". */
+const PINNED_FILTER_NAMES = MOBILE_FILTER_NAMES.filter((name) => name !== 'screen');
 
 const MOBILE_FACETS: FacetConfig<MobileFilterName> = {
   prefix: 'digitalExperienceMobileToolbar',
   buttonPrefix: 'digitalExperienceMobileFilter',
   names: MOBILE_FILTER_NAMES,
-  pinned: MOBILE_FILTER_NAMES,
+  pinned: PINNED_FILTER_NAMES,
   labels: FILTER_LABELS,
   elements: FILTER_EBT_ELEMENTS,
   notes: FILTER_NOTES,
@@ -183,6 +208,7 @@ export const useMobileFilterState = (
 /** Each tab's saved views and filter panel; the Network tab has no saved views yet. */
 const TOOLBAR_TABS = {
   overview: 'mobileOverview',
+  sessions: 'mobileSessions',
   crashes: 'mobileCrashes',
   network: 'mobileNetwork',
 } as const satisfies Record<MobileToolbarTab, MobileViewTab | UnsavedViewTab>;

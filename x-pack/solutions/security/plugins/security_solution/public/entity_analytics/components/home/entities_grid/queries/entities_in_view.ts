@@ -7,7 +7,8 @@
 
 import { ENTITY_ID_FIELD, RESOLVED_TO_FIELD } from '../common';
 import type { QueryArgs } from '../common';
-import { ENTITY_TYPE_FILTER, buildRowRiskScoreSteps, getEntityAlias, toList } from './esql';
+import { buildRowRiskScoreSteps } from './esql';
+import { ENTITY_TYPE_FILTER, getEntityAlias, toList } from './esql_fragments';
 import type { EntityAggregation } from './esql';
 
 export const buildEntityFilterConditions = ({
