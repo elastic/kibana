@@ -10,12 +10,12 @@ import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSource } from '../../common';
-import { ConfirmDeleteModal } from '../confirm_delete_modal';
 import { DatasetsTable, type DataSetListRow } from './datasets_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import { mainTranslations } from '../main_i18n';
 import type { DataFederationKibanaServices } from '../types';
 import { UI_COUNTER_EVENTS } from '../ui_counters';
+import { useConfirmDelete } from '../use_confirm_delete';
 
 export interface DatasetsTabContentProps {
   dataSources: DataSource[];
@@ -29,15 +29,10 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
   loadDataSets,
 }) => {
   const {
-    services: { datasetsClient, toasts, reportUiCounter },
+    services: { datasetsClient, toasts },
   } = useKibana<DataFederationKibanaServices>();
 
   const [selectedDataSets, setSelectedDataSets] = useState<DataSetListRow[]>([]);
-  const [pendingDeleteDataSets, setPendingDeleteDataSets] = useState<
-    readonly DataSetListRow[] | null
-  >(null);
-  const [isDeletingDataSets, setIsDeletingDataSets] = useState(false);
-  const [deleteDataSetsError, setDeleteDataSetsError] = useState<string | null>(null);
 
   const dataSetItems: DataSetListRow[] = useMemo(() => {
     const sourceByName = new Map(dataSources.map((ds) => [ds.name, ds] as const));
@@ -60,48 +55,23 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
     }
   }, [loadDataSets, toasts]);
 
-  const handleDeleteDataSets = useCallback((nextItems: readonly DataSetListRow[]) => {
-    setPendingDeleteDataSets(nextItems);
-    setDeleteDataSetsError(null);
-  }, []);
+  const onDeleted = useCallback(() => {
+    setSelectedDataSets([]);
+    void refreshDataSets();
+  }, [refreshDataSets]);
 
-  const handleDeleteDataSet = useCallback(
-    (item: DataSetListRow) => handleDeleteDataSets([item]),
-    [handleDeleteDataSets]
+  const deleteDataSets = useCallback(
+    (names: readonly string[]) => datasetsClient.delete(names),
+    [datasetsClient]
   );
 
-  const cancelDeleteDataSets = useCallback(() => {
-    if (isDeletingDataSets) {
-      return;
-    }
-    setPendingDeleteDataSets(null);
-    setDeleteDataSetsError(null);
-  }, [isDeletingDataSets]);
-
-  const confirmDeleteDataSets = useCallback(async () => {
-    if (!pendingDeleteDataSets || pendingDeleteDataSets.length === 0) {
-      return;
-    }
-
-    setIsDeletingDataSets(true);
-    setDeleteDataSetsError(null);
-    try {
-      await datasetsClient.delete(pendingDeleteDataSets.map((item) => item.name));
-      reportUiCounter?.(UI_COUNTER_EVENTS.datasetDelete, pendingDeleteDataSets.length);
-      setSelectedDataSets([]);
-      setPendingDeleteDataSets(null);
-      void refreshDataSets();
-    } catch (e) {
-      const message = getFlyoutSaveErrorMessage(e);
-      setDeleteDataSetsError(message);
-      toasts.addDanger({
-        title: mainTranslations.confirmDeleteDataSets.errorTitle,
-        text: message,
-      });
-    } finally {
-      setIsDeletingDataSets(false);
-    }
-  }, [datasetsClient, pendingDeleteDataSets, refreshDataSets, reportUiCounter, toasts]);
+  const { requestDeleteItem, requestDeleteItems, confirmDeleteModal } =
+    useConfirmDelete<DataSetListRow>({
+      deleteItems: deleteDataSets,
+      uiCounterEvent: UI_COUNTER_EVENTS.datasetDelete,
+      translations: mainTranslations.confirmDeleteDataSets,
+      onDeleted,
+    });
 
   return (
     <>
@@ -110,19 +80,10 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
         selectedItems={selectedDataSets}
         dataSourceNames={dataSourceNames}
         onSelectionChange={setSelectedDataSets}
-        onDelete={handleDeleteDataSet}
-        onDeleteSelected={handleDeleteDataSets}
+        onDelete={requestDeleteItem}
+        onDeleteSelected={requestDeleteItems}
       />
-      {pendingDeleteDataSets ? (
-        <ConfirmDeleteModal
-          names={pendingDeleteDataSets.map((ds) => ds.name)}
-          translations={mainTranslations.confirmDeleteDataSets}
-          isDeleting={isDeletingDataSets}
-          error={deleteDataSetsError}
-          onConfirm={() => void confirmDeleteDataSets()}
-          onCancel={cancelDeleteDataSets}
-        />
-      ) : null}
+      {confirmDeleteModal}
     </>
   );
 };

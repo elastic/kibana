@@ -12,12 +12,12 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../../common';
 import { CreateDataSourceFlyout } from '../create_data_source_flyout';
 import { dataSourceFromListItem } from '../create_data_source_flyout/data_source_flyout_initial_values';
-import { ConfirmDeleteModal } from '../confirm_delete_modal';
 import { DataSourcesTable } from './data_sources_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import { mainTranslations } from '../main_i18n';
 import type { DataFederationKibanaServices } from '../types';
 import { getDatasourceCreateEvents, UI_COUNTER_EVENTS } from '../ui_counters';
+import { useConfirmDelete } from '../use_confirm_delete';
 
 type DataSourceFlyoutState =
   | { mode: 'closed' }
@@ -36,11 +36,6 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
   loadDataSources,
 }) => {
   const [flyout, setFlyout] = useState<DataSourceFlyoutState>({ mode: 'closed' });
-  const [pendingDeleteDataSources, setPendingDeleteDataSources] = useState<
-    readonly DataSource[] | null
-  >(null);
-  const [isDeletingDataSources, setIsDeletingDataSources] = useState(false);
-  const [deleteDataSourcesError, setDeleteDataSourcesError] = useState<string | null>(null);
   const {
     services: { dataSourcesClient, toasts, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
@@ -87,64 +82,32 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     [refreshDataSources]
   );
 
-  const handleDeleteDataSources = useCallback((nextItems: readonly DataSource[]) => {
-    setPendingDeleteDataSources(nextItems);
-    setDeleteDataSourcesError(null);
-  }, []);
+  const onDeleted = useCallback(() => {
+    setSelectedDataSources([]);
+    void refreshDataSources();
+  }, [refreshDataSources]);
 
-  const handleDeleteDataSource = useCallback(
-    (item: DataSource) => handleDeleteDataSources([item]),
-    [handleDeleteDataSources]
+  const deleteDataSources = useCallback(
+    (names: readonly string[]) => dataSourcesClient.delete(names),
+    [dataSourcesClient]
   );
 
-  const cancelDeleteDataSources = useCallback(() => {
-    if (isDeletingDataSources) {
-      return;
-    }
-    setPendingDeleteDataSources(null);
-    setDeleteDataSourcesError(null);
-  }, [isDeletingDataSources]);
+  const getBlockingError = useCallback(
+    (items: readonly DataSource[]) =>
+      items.some((ds) => (dataSetsCountByDataSource.get(ds.name) ?? 0) > 0)
+        ? mainTranslations.confirmDeleteDataSources.hasRelatedDataSetsError
+        : undefined,
+    [dataSetsCountByDataSource]
+  );
 
-  const confirmDeleteDataSources = useCallback(async () => {
-    if (!pendingDeleteDataSources || pendingDeleteDataSources.length === 0) {
-      return;
-    }
-
-    const hasRelatedDataSets = pendingDeleteDataSources.some(
-      (ds) => (dataSetsCountByDataSource.get(ds.name) ?? 0) > 0
-    );
-    if (hasRelatedDataSets) {
-      setDeleteDataSourcesError(mainTranslations.confirmDeleteDataSources.hasRelatedDataSetsError);
-      return;
-    }
-
-    setIsDeletingDataSources(true);
-    setDeleteDataSourcesError(null);
-    try {
-      await dataSourcesClient.delete(pendingDeleteDataSources.map((ds) => ds.name));
-      reportUiCounter?.(UI_COUNTER_EVENTS.datasourceDelete, pendingDeleteDataSources.length);
-      setSelectedDataSources([]);
-      setPendingDeleteDataSources(null);
-      void refreshDataSources();
-    } catch (e) {
-      const message = getFlyoutSaveErrorMessage(e);
-      setDeleteDataSourcesError(message);
-      toasts.addDanger({
-        title: mainTranslations.confirmDeleteDataSources.errorTitle,
-        text: message,
-      });
-    } finally {
-      setIsDeletingDataSources(false);
-    }
-  }, [
-    dataSetsCountByDataSource,
-    dataSourcesClient,
-    refreshDataSources,
-    reportUiCounter,
-    setSelectedDataSources,
-    pendingDeleteDataSources,
-    toasts,
-  ]);
+  const { requestDeleteItem, requestDeleteItems, confirmDeleteModal } =
+    useConfirmDelete<DataSource>({
+      deleteItems: deleteDataSources,
+      uiCounterEvent: UI_COUNTER_EVENTS.datasourceDelete,
+      translations: mainTranslations.confirmDeleteDataSources,
+      onDeleted,
+      getBlockingError,
+    });
 
   const onSave = useCallback(
     async (dataSource: DataSourceWithSecrets): Promise<string | null> => {
@@ -180,8 +143,8 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
             dataSource: dataSourceFromListItem(item),
           })
         }
-        onDelete={handleDeleteDataSource}
-        onDeleteSelected={handleDeleteDataSources}
+        onDelete={requestDeleteItem}
+        onDeleteSelected={requestDeleteItems}
       />
       {flyout.mode !== 'closed' ? (
         <CreateDataSourceFlyout
@@ -191,16 +154,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
           onSave={onSave}
         />
       ) : null}
-      {pendingDeleteDataSources ? (
-        <ConfirmDeleteModal
-          names={pendingDeleteDataSources.map((ds) => ds.name)}
-          translations={mainTranslations.confirmDeleteDataSources}
-          isDeleting={isDeletingDataSources}
-          error={deleteDataSourcesError}
-          onConfirm={() => void confirmDeleteDataSources()}
-          onCancel={cancelDeleteDataSources}
-        />
-      ) : null}
+      {confirmDeleteModal}
     </>
   );
 };
