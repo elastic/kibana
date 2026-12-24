@@ -1,92 +1,114 @@
 {
   "10.4.0": [
     {
-      "TODO": "Please create one or more sample objects with properties that reflect real '[object Object]' objects",
-      "NOTE": "That each modelVersion has a corresponding fixture file, which defines the previous and current versions.",
-      "NOTE2": "These fixtures define the before and after state, and are used for both upgrade and rollback testing.",
-      "HINT": "You can use the template below and create sample objects for 10.4.0 and 10.5.0 versions.",
-      "HINT2": "Alternatively, you can copy the contents from older fixture files (if they exist) and adapt them accordingly.",
-      "IMPORTANT": "The current version fixtures (below) are defining how objects from the previous version fixtures (this array) would look like AFTER upgrading.",
-      "IMPORTANT2": "They are NOT defining random sample objects with properties that are valid for the current model version."
+      "name": "Homepage",
+      "type": "http",
+      "enabled": true,
+      "schedule": { "number": "10", "unit": "s" },
+      "schedule_interval_seconds": 10,
+      "urls": "https://www.elastic.co",
+      "locations": [
+        {
+          "id": "us_central",
+          "label": "North America - US Central",
+          "isServiceManaged": true
+        }
+      ],
+      "tags": [],
+      "namespace": "default",
+      "revision": 1
+    },
+    {
+      "name": "Login flow",
+      "type": "browser",
+      "enabled": true,
+      "schedule": { "number": "10", "unit": "m" },
+      "schedule_interval_seconds": 600,
+      "urls": "https://www.elastic.co/login",
+      "locations": [
+        {
+          "id": "us_central",
+          "label": "North America - US Central",
+          "isServiceManaged": true
+        }
+      ],
+      "tags": ["login"],
+      "namespace": "default",
+      "revision": 1
+    },
+    {
+      "name": "PostgreSQL",
+      "type": "tcp",
+      "enabled": true,
+      "schedule": { "number": "3" },
+      "schedule_interval_seconds": 180,
+      "hosts": "postgres.internal",
+      "locations": [
+        {
+          "id": "us_central",
+          "label": "North America - US Central",
+          "isServiceManaged": true
+        }
+      ],
+      "tags": [],
+      "namespace": "default",
+      "revision": 1
     }
   ],
   "10.5.0": [
     {
-      "alert": "any?",
-      "service.name": "any?",
-      "custom_heartbeat_id": "any?",
-      "config_id": "any?",
-      "hash": "any?",
-      "enabled": "any?",
-      "form_monitor_type": "any?",
-      "hosts": "any?",
-      "ignore_https_errors": "any?",
-      "certificate_error_spki_allowlist": "any?",
-      "origin": "any?",
-      "filter_journeys.match": "any?",
-      "filter_journeys.tags": "any?",
-      "journey_id": "any?",
-      "kerberos": "any?",
-      "ntlm": "any?",
-      "max_redirects": "any?",
-      "__ui": "any?",
-      "labels": "any?",
-      "mode": "any?",
-      "type": "any?",
-      "name": "any?",
-      "namespace": "any?",
-      "locations": "any?",
-      "params": "any?",
-      "password": "any?",
-      "playwright_options": "any?",
-      "original_space": "any?",
-      "url.port": "any?",
-      "proxy_url": "any?",
-      "proxy_headers": "any?",
-      "proxy_use_local_resolver": "any?",
-      "check.response.body.negative": "any?",
-      "check.response.body.positive": "any?",
-      "check.response.json": "any?",
-      "response.include_body": "any?",
-      "check.response.headers": "any?",
-      "response.include_headers": "any?",
-      "response.include_body_max_bytes": "any?",
-      "check.receive": "any?",
-      "check.response.status": "any?",
-      "check.request.body": "any?",
-      "check.request.headers": "any?",
-      "check.request.method": "any?",
-      "check.send": "any?",
-      "revision": "any?",
-      "schedule": "any?",
-      "screenshots": "any?",
-      "source.project.content": "any?",
-      "source.inline.script": "any?",
-      "ipv4": "any?",
-      "ipv6": "any?",
-      "project_id": "any?",
-      "synthetics_args": "any?",
-      "playwright_text_assertion": "any?",
-      "ssl.certificate_authorities": "any?",
-      "ssl.certificate": "any?",
-      "ssl.key": "any?",
-      "ssl.key_passphrase": "any?",
-      "ssl.verification_mode": "any?",
-      "ssl.supported_protocols": "any?",
-      "tags": "any?",
-      "timeout": "any?",
-      "throttling": "any?",
-      "urls": "any?",
-      "username": "any?",
-      "wait": "any?",
-      "id": "any?",
-      "max_attempts": "any?",
-      "maintenance_windows": "any?",
-      "spaces": "any?",
-      "secrets": "any?",
-      "retest_on_failure": "any?",
-      "processors": "any?",
-      "schedule_interval_seconds": "number?"
+      "name": "Homepage",
+      "type": "http",
+      "enabled": true,
+      "schedule": { "number": "10", "unit": "s" },
+      "schedule_interval_seconds": 10,
+      "urls": "https://www.elastic.co",
+      "locations": [
+        {
+          "id": "us_central",
+          "label": "North America - US Central",
+          "isServiceManaged": true
+        }
+      ],
+      "tags": [],
+      "namespace": "default",
+      "revision": 1
+    },
+    {
+      "name": "Login flow",
+      "type": "browser",
+      "enabled": true,
+      "schedule": { "number": "10", "unit": "m" },
+      "schedule_interval_seconds": 600,
+      "urls": "https://www.elastic.co/login",
+      "locations": [
+        {
+          "id": "us_central",
+          "label": "North America - US Central",
+          "isServiceManaged": true
+        }
+      ],
+      "tags": ["login"],
+      "namespace": "default",
+      "revision": 1
+    },
+    {
+      "name": "PostgreSQL",
+      "type": "tcp",
+      "enabled": true,
+      "schedule": { "number": "3" },
+      "schedule_interval_seconds": 180,
+      "hosts": "postgres.internal",
+      "locations": [
+        {
+          "id": "us_central",
+          "label": "North America - US Central",
+          "isServiceManaged": true
+        }
+      ],
+      "tags": [],
+      "namespace": "default",
+      "revision": 1
     }
   ]
 }
