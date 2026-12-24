@@ -68,12 +68,12 @@ describe('Annotate', () => {
       );
     });
 
-    it('should tag a test that passed on a retry', () => {
+    it('should tag a flaky test', () => {
       mockFailure.flaky = true;
       const annotation = getAnnotation([mockFailure], mockArtifacts);
 
       expect(annotation).toEqual(
-        '**Test Failures**<br />\n[[job]](https://buildkite.com/elastic/kibana-pull-request/builds/53#job-id) [[logs]](https://buildkite.com/organizations/elastic/pipelines/kibana-pull-request/builds/53/jobs/job-id/artifacts/artifact-id) [passed on retry] OSS CI Group #1 / test should fail'
+        '**Test Failures**<br />\n[[job]](https://buildkite.com/elastic/kibana-pull-request/builds/53#job-id) [[logs]](https://buildkite.com/organizations/elastic/pipelines/kibana-pull-request/builds/53/jobs/job-id/artifacts/artifact-id) [flaky] OSS CI Group #1 / test should fail'
       );
     });
   });

@@ -42,7 +42,7 @@ export interface TestFailure {
 const getInfraTag = ({ infraReason }: TestFailure) =>
   infraReason ? ` [infra: ${infraReason.category}]` : '';
 
-const getFlakyTag = ({ flaky }: TestFailure) => (flaky ? ' [passed on retry]' : '');
+const getFlakyTag = ({ flaky }: TestFailure) => (flaky ? ' [flaky]' : '');
 
 const recursiveReadDir = (dirPath: string, allFiles: string[] = []) => {
   const files = readdirSync(dirPath);
