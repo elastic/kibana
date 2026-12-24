@@ -889,7 +889,7 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
   },
 });
 
-const VIDEO_CACHE_CONTROL = 'private, max-age=3600';
+const VIDEO_CACHE_CONTROL = 'private, no-store';
 
 const replayVideoRoute = createDigitalExperienceServerRoute({
   endpoint: SESSION_REPLAY_VIDEO_ENDPOINT,

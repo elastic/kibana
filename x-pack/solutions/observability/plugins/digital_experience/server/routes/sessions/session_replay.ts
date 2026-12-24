@@ -88,7 +88,12 @@ export const buildSessionReplayVideoUrl = ({
     `${normalizedBase}/internal/digital_experience/applications/` +
     `${encodeURIComponent(serviceName)}/sessions/${encodeURIComponent(sessionId)}` +
     `/replay/video/${encodeURIComponent(segmentId)}/${sequence}`;
-  return cluster ? `${path}?cluster=${encodeURIComponent(cluster)}` : path;
+  // Native <video> requests cannot send x-elastic-internal-origin; Kibana's router accepts and strips this query param.
+  const query = new URLSearchParams({ elasticInternalOrigin: 'true' });
+  if (cluster) {
+    query.set('cluster', cluster);
+  }
+  return `${path}?${query.toString()}`;
 };
 
 export type ParsedByteRange =

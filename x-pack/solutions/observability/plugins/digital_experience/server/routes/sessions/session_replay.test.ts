@@ -553,7 +553,7 @@ describe('getSessionReplayEvents', () => {
             startTimestamp: 1_700_000_000_000,
             endTimestamp: 1_700_000_015_000,
             frameCount: 15,
-            url: '/kbn/s/obs/internal/digital_experience/applications/trailmap-android/sessions/android-session-1/replay/video/segment-1/0?cluster=eu-west',
+            url: '/kbn/s/obs/internal/digital_experience/applications/trailmap-android/sessions/android-session-1/replay/video/segment-1/0?elasticInternalOrigin=true&cluster=eu-west',
           },
         },
       },
@@ -605,7 +605,7 @@ describe('getSessionReplayEvents', () => {
             startTimestamp: 1_700_000_000_000,
             endTimestamp: 1_700_000_015_000,
             frameCount: 15,
-            url: `/internal/digital_experience/applications/ride-ios/sessions/${sessionId}/replay/video/segment-1/0`,
+            url: `/internal/digital_experience/applications/ride-ios/sessions/${sessionId}/replay/video/segment-1/0?elasticInternalOrigin=true`,
           },
         },
       },
@@ -720,7 +720,7 @@ describe('getSessionReplayVideo', () => {
 });
 
 describe('buildSessionReplayVideoUrl', () => {
-  it('encodes path parameters, normalizes trailing slashes, and appends cluster when present', () => {
+  it('encodes path parameters, includes elasticInternalOrigin, normalizes trailing slashes, and appends cluster when present', () => {
     expect(
       buildSessionReplayVideoUrl({
         basePath: '/kbn/s/obs/',
@@ -731,7 +731,18 @@ describe('buildSessionReplayVideoUrl', () => {
         cluster: 'eu-west',
       })
     ).toBe(
-      '/kbn/s/obs/internal/digital_experience/applications/shop%2Fapp/sessions/sess%201/replay/video/seg%2Fa/3?cluster=eu-west'
+      '/kbn/s/obs/internal/digital_experience/applications/shop%2Fapp/sessions/sess%201/replay/video/seg%2Fa/3?elasticInternalOrigin=true&cluster=eu-west'
+    );
+    expect(
+      buildSessionReplayVideoUrl({
+        basePath: '',
+        serviceName: 'trailmap-android',
+        sessionId: 'sess-1',
+        segmentId: 'seg-1',
+        sequence: 0,
+      })
+    ).toBe(
+      '/internal/digital_experience/applications/trailmap-android/sessions/sess-1/replay/video/seg-1/0?elasticInternalOrigin=true'
     );
   });
 });

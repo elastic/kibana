@@ -1585,7 +1585,7 @@ describe('sessions routes', () => {
           'content-type': 'video/mp4',
           'content-length': String(SAMPLE_VIDEO.byteLength),
           'accept-ranges': 'bytes',
-          'cache-control': 'private, max-age=3600',
+          'cache-control': 'private, no-store',
           'x-content-type-options': 'nosniff',
         },
       });
@@ -1605,7 +1605,7 @@ describe('sessions routes', () => {
           'content-range': 'bytes 0-3/16',
           'content-length': '4',
           'accept-ranges': 'bytes',
-          'cache-control': 'private, max-age=3600',
+          'cache-control': 'private, no-store',
           'x-content-type-options': 'nosniff',
         },
       });
