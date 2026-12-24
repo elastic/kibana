@@ -5,10 +5,18 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
-import { EndpointAppContextService } from './endpoint_app_context_services';
+import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
+import {
+  EndpointAppContextService,
+  METADATA_TRANSFORMS_CHECK_DELAY_MS,
+  METADATA_TRANSFORMS_CHECK_MAX_RETRIES,
+} from './endpoint_app_context_services';
 import {
   EndpointAppContentServicesNotSetUpError,
   EndpointAppContentServicesNotStartedError,
@@ -17,6 +25,7 @@ import {
   createMockEndpointAppContextServiceSetupContract,
   createMockEndpointAppContextServiceStartContract,
 } from './mocks';
+import { CHECK_METADATA_TRANSFORMS_TASK_ID } from './lib/metadata/check_metadata_transforms_task';
 import type { ResponseActionsClient } from './services';
 import { SavedObjectsClientFactory } from './services/saved_objects';
 
@@ -38,16 +47,31 @@ describe('test endpoint app context services', () => {
   describe('isCcsEnabled', () => {
     let service: EndpointAppContextService;
     let startContract: ReturnType<typeof createMockEndpointAppContextServiceStartContract>;
+    let isUsingRemoteOutputMock: jest.Mock;
+    let loggerFactory = loggingSystemMock.create();
 
     const remoteInfoMock = () => startContract.esClient.cluster.remoteInfo as unknown as jest.Mock;
+    const checkFailureLogs = (level: 'warn' | 'debug') =>
+      loggingSystemMock
+        .collect(loggerFactory)
+        [level].filter(([message]) => String(message).startsWith('Failed to check remote'));
 
     const startService = (defendRemoteOutputCcs: boolean) => {
       const base = createMockEndpointAppContextServiceStartContract();
+      isUsingRemoteOutputMock = jest.fn().mockResolvedValue(true);
       startContract = {
         ...base,
+        fleetStartServices: {
+          ...base.fleetStartServices,
+          agentPolicyService: {
+            ...base.fleetStartServices.agentPolicyService,
+            isPackageUsingRemoteElasticsearchOutput: isUsingRemoteOutputMock,
+          },
+        },
         experimentalFeatures: { ...base.experimentalFeatures, defendRemoteOutputCcs },
       };
-      service.setup(createMockEndpointAppContextServiceSetupContract());
+      loggerFactory = loggingSystemMock.create();
+      service.setup({ ...createMockEndpointAppContextServiceSetupContract(), loggerFactory });
       service.start(startContract);
     };
 
@@ -59,35 +83,142 @@ describe('test endpoint app context services', () => {
       service.stop();
     });
 
-    it('returns false without calling remoteInfo when the feature flag is disabled', async () => {
+    it('returns false without calling Fleet or remoteInfo when the feature flag is disabled', async () => {
       startService(false);
 
       expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).not.toHaveBeenCalled();
       expect(remoteInfoMock()).not.toHaveBeenCalled();
     });
 
-    it('returns true when the flag is on and a remote cluster is connected', async () => {
+    it('returns false when no Defend policy uses a remote Elasticsearch output', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockResolvedValue(false);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledWith(FLEET_ENDPOINT_PACKAGE);
+    });
+
+    it('returns true when a Defend policy uses a remote output and a remote cluster is connected', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       expect(await service.isCcsEnabled()).toBe(true);
     });
 
-    it('returns false when the flag is on but no remote cluster is connected', async () => {
+    it('returns false without calling Fleet when no remote cluster is connected', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: false } });
 
       expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).not.toHaveBeenCalled();
     });
 
-    it('caches the remote-cluster check within the TTL', async () => {
+    it('caches the combined result within the TTL', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       await service.isCcsEnabled();
       await service.isCcsEnabled();
 
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
       expect(remoteInfoMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('caches a negative remote output result within the TTL', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockResolvedValue(false);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('shares one check between callers that miss the cache at the same time', async () => {
+      startService(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await Promise.all([service.isCcsEnabled(), service.isCcsEnabled()])).toEqual([
+        true,
+        true,
+      ]);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
+      expect(remoteInfoMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('shares a failed check, and retries on the next call', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockRejectedValueOnce(new Error('transient')).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await Promise.all([service.isCcsEnabled(), service.isCcsEnabled()])).toEqual([
+        false,
+        false,
+      ]);
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not share nor cache a check started before resetCcsCache()', async () => {
+      startService(true);
+      const staleCheck = Promise.withResolvers<boolean>();
+      isUsingRemoteOutputMock.mockReturnValueOnce(staleCheck.promise).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      const staleResult = service.isCcsEnabled();
+      service.resetCcsCache();
+      expect(await service.isCcsEnabled()).toBe(true);
+
+      // the stale check settles last, and must not overwrite the fresh cached result
+      staleCheck.resolve(false);
+      expect(await staleResult).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('recomputes the result after resetCcsCache()', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockResolvedValueOnce(false).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      service.resetCcsCache();
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a remote output check failure and retries on the next call', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockRejectedValueOnce(new Error('transient')).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('warns on the first failure of a streak only, and again after a successful check', async () => {
+      startService(true);
+      isUsingRemoteOutputMock
+        .mockRejectedValueOnce(new Error('saved objects unavailable'))
+        .mockRejectedValueOnce(new Error('saved objects unavailable'))
+        .mockResolvedValueOnce(true)
+        .mockRejectedValueOnce(new Error('saved objects unavailable'));
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(checkFailureLogs('warn')).toEqual([
+        [expect.stringContaining('saved objects unavailable')],
+      ]);
+      expect(checkFailureLogs('debug')).toHaveLength(1);
+
+      expect(await service.isCcsEnabled()).toBe(true);
+      service.resetCcsCache();
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(checkFailureLogs('warn')).toHaveLength(2);
     });
 
     it('does not cache a transient remoteInfo failure and retries on the next call', async () => {
@@ -98,9 +229,260 @@ describe('test endpoint app context services', () => {
 
       // first call hits the transient failure -> false, and must NOT be cached
       expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).not.toHaveBeenCalled();
       // next call retries instead of serving the stale false, and sees the recovered remote
       expect(await service.isCcsEnabled()).toBe(true);
       expect(remoteInfoMock()).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('requestMetadataTransformsCheck', () => {
+    let service: EndpointAppContextService;
+
+    const startService = (taskManager?: ReturnType<typeof taskManagerMock.createStart>) => {
+      service.setup(createMockEndpointAppContextServiceSetupContract());
+      service.start({ ...createMockEndpointAppContextServiceStartContract(), taskManager });
+    };
+
+    // by default the task is stored with task state v2, which never holds a request back
+    const createTaskManager = (task: Partial<ConcreteTaskInstance> = { stateVersion: 2 }) => {
+      const taskManager = taskManagerMock.createStart();
+      taskManager.get.mockResolvedValue(
+        taskManagerMock.createTask({ id: CHECK_METADATA_TRANSFORMS_TASK_ID, ...task })
+      );
+      return taskManager;
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      service = new EndpointAppContextService();
+    });
+
+    afterEach(() => {
+      service.stop();
+      jest.useRealTimers();
+    });
+
+    it('merges requests within the delay window into a single task run', async () => {
+      const taskManager = createTaskManager();
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      service.requestMetadataTransformsCheck();
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
+
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      expect(taskManager.runSoon).toHaveBeenCalledWith(CHECK_METADATA_TRANSFORMS_TASK_ID);
+    });
+
+    it('runs the full delay after the last request', async () => {
+      const taskManager = createTaskManager();
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
+      // e.g. the post-update callback of the next policy in a bulk update
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
+
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries one window later when the task is already running', async () => {
+      const taskManager = createTaskManager();
+      taskManager.runSoon
+        .mockRejectedValueOnce(new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID))
+        .mockResolvedValue({ id: CHECK_METADATA_TRANSFORMS_TASK_ID, forced: false });
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops retrying after the maximum number of retries', async () => {
+      const taskManager = createTaskManager();
+      taskManager.runSoon.mockRejectedValue(
+        new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID)
+      );
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(
+        METADATA_TRANSFORMS_CHECK_DELAY_MS * (METADATA_TRANSFORMS_CHECK_MAX_RETRIES + 5)
+      );
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(METADATA_TRANSFORMS_CHECK_MAX_RETRIES + 1);
+    });
+
+    it('does not retry on other runSoon errors', async () => {
+      const taskManager = createTaskManager();
+      taskManager.runSoon.mockRejectedValue(new Error('task not found'));
+      startService(taskManager);
+
+      expect(() => service.requestMetadataTransformsCheck()).not.toThrow();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a no-op when task manager is not available', async () => {
+      startService();
+
+      expect(() => service.requestMetadataTransformsCheck()).not.toThrow();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+    });
+
+    it('cancels a pending request on stop', async () => {
+      const taskManager = createTaskManager();
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      service.stop();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a task already running rejection that arrives after stop', async () => {
+      const taskManager = createTaskManager();
+      const { promise, reject } = Promise.withResolvers<{ id: string; forced: boolean }>();
+      taskManager.runSoon.mockReturnValue(promise);
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+      service.stop();
+      reject(new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID));
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      {
+        name: 'not run a task stored before v2 that backs off a failed reinstall',
+        task: { stateVersion: 1, reinstallAttempts: 2, restartAttempts: {}, inMinutes: 25 },
+        runs: false,
+      },
+      {
+        name: 'run a task stored before v2 whose reinstall backoff has passed',
+        task: { stateVersion: 1, reinstallAttempts: 2, restartAttempts: {}, inMinutes: -1 },
+        runs: true,
+      },
+      {
+        name: 'run a task stored before v2 whose reinstall attempts are exhausted',
+        task: { stateVersion: 1, reinstallAttempts: 6, restartAttempts: {}, inMinutes: 120 },
+        runs: true,
+      },
+      {
+        // the requested run is what repairs a united transform source that fails the transform
+        name: 'run a task stored before v2 that backs off transform restarts',
+        task: {
+          stateVersion: 1,
+          reinstallAttempts: 0,
+          restartAttempts: { 'endpoint.metadata_united-default-1.0.0': 3 },
+          inMinutes: 125,
+        },
+        runs: true,
+      },
+      {
+        // v2 keeps the backoff in the state, so the requested run skips the reinstall itself
+        name: 'run a v2 task that backs off a failed reinstall',
+        task: { stateVersion: 2, reinstallAttempts: 2, restartAttempts: {}, inMinutes: 25 },
+        runs: true,
+      },
+    ])('should $name', async ({ task, runs }) => {
+      const { stateVersion, reinstallAttempts, restartAttempts, inMinutes } = task;
+      const taskManager = createTaskManager({
+        stateVersion,
+        state: { reinstallAttempts, restartAttempts },
+        runAt: new Date(Date.now() + inMinutes * 60000),
+      });
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(runs ? 1 : 0);
+    });
+
+    it('should run the task when it cannot be read', async () => {
+      const taskManager = createTaskManager();
+      taskManager.get.mockRejectedValue(new Error('saved objects unavailable'));
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    describe('pending checks of package policy updates', () => {
+      it('requests the check only once the recorded update is saved', async () => {
+        const taskManager = createTaskManager();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 2);
+        expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      });
+
+      it('requests nothing for a saved update without a recorded change', async () => {
+        const taskManager = createTaskManager();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        service.requestPendingMetadataTransformsCheck('policy-2', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+        expect(taskManager.runSoon).not.toHaveBeenCalled();
+      });
+
+      it('keeps the record when another update of the policy is saved first', async () => {
+        const taskManager = createTaskManager();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        // an unrelated update of the same policy, saved with the current destination
+        service.requestPendingMetadataTransformsCheck('policy-1', 'local');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      });
+
+      it('requests a recorded check for one saved update only', async () => {
+        const taskManager = createTaskManager();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+        expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

@@ -492,14 +492,12 @@ export class EndpointMetadataService {
     logger.debug(() => `Retrieving host metadata list using: ${stringify(queryOptions)}`);
 
     const cpsRead = scoped?.isCpsRead() ?? false;
-    const ccsEnabled = await this.endpointContext.isCcsEnabled();
     const endpointPolicies = await this.getAllEndpointPackagePolicies();
     const endpointPolicyIds = uniq(endpointPolicies.flatMap((policy) => policy.policy_ids));
     const unitedIndexQuery = await buildUnitedIndexQuery(
       this.soClient,
       queryOptions,
       endpointPolicyIds,
-      ccsEnabled,
       cpsRead ? this.spaceId : undefined
     );
 

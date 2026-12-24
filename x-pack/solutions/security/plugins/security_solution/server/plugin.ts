@@ -1110,6 +1110,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       spacesService: plugins.spaces?.spacesService,
       agentBuilder: plugins.agentBuilder,
       getExceptionListClient: this.lists?.getExceptionListClient,
+      taskManager: plugins.taskManager,
       encryptedSavedObjects: plugins.encryptedSavedObjects,
       canEncryptSavedObjects: this.canEncryptSavedObjects,
     });
