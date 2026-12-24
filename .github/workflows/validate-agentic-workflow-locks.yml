@@ -69,7 +69,8 @@ jobs:
           # Only a PR that changes what the list is generated from has to regenerate it. Otherwise
           # a list gone stale on main, from a manifest change by another team, would fail every
           # later agentic workflow PR until someone regenerates it; the weekly drift refresh does.
-          changed="$(gh pr diff "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --name-only)"
+          # the files endpoint, since `gh pr diff` fails with HTTP 406 on a diff over GitHub's size limit, as in the weekly refresh PR
+          changed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')"
           if grep -qE '^(\.github/scripts/connector_spec_hosts[^/]*\.js|\.github/workflows/update-connector-fixer\.md|src/platform/packages/shared/kbn-connector-specs/src/specs/.*/vendor_api/manifest\.json)$' <<< "$changed"; then
             node .github/scripts/connector_spec_hosts.js --check .github/workflows/update-connector-fixer.md
           else
