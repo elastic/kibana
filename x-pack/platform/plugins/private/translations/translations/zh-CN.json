@@ -11728,7 +11728,6 @@
     "sharedUXPackages.dateRangePicker.settingsPanel.relativeTimeRangeHeading": "相对时间范围",
     "sharedUXPackages.dateRangePicker.settingsPanel.roundRelativeTimeLabel": "取整相对时间范围",
     "sharedUXPackages.dateRangePicker.settingsPanel.timeFormatDescription": "时区由管理员设置为 {timeZoneLabel}。适用于此空间内的所有用户。",
-    "sharedUXPackages.dateRangePicker.settingsPanel.timeFormatHeading": "时间格式和时区",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionLabel": "时间精度",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionMilliseconds": "毫秒",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionNone": "分钟",
