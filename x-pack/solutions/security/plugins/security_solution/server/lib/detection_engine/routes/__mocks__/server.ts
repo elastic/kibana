@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
+import { text } from 'stream/consumers';
 import type { RequestHandler, RouteConfig, KibanaRequest } from '@kbn/core-http-server';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { requestContextMock } from './request_context';
@@ -86,7 +88,11 @@ class MockServer {
     }
 
     await this.getRoute().handler(context, validatedRequest, this.responseMock);
-    return responseAdapter(this.responseMock);
+    const response = responseAdapter(this.responseMock);
+    if (response.body instanceof Readable) {
+      return { ...response, body: JSON.parse(await text(response.body)) };
+    }
+    return response;
   }
 
   private getRoute(): Route {
