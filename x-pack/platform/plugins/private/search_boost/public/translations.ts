@@ -8,11 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import type { BoostProfileType } from '../common/types';
 import type { LabeledProfileName } from '../common/profiles';
-import {
-  LABELED_PROFILE_NAME,
-  LEGACY_LABELED_PROFILE_NAME,
-  isLabeledProfileName,
-} from '../common/profiles';
+import { isLabeledProfileName } from '../common/profiles';
 
 export const SEARCH_BOOST_PAGE_DESCRIPTION = i18n.translate('xpack.searchBoost.page.description', {
   defaultMessage:
@@ -128,16 +124,14 @@ interface LabeledProfileMessage {
   description: string;
 }
 
-const CURRENT_LABELED_PROFILE_MESSAGES: Readonly<
-  Record<(typeof LABELED_PROFILE_NAME)[keyof typeof LABELED_PROFILE_NAME], LabeledProfileMessage>
-> = {
+const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
   _indices_boost_1: {
     label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
       defaultMessage: 'Default',
     }),
     description: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.description', {
       defaultMessage:
-        'Consistently low average latency, scaling to high query throughput as load grows.',
+        'Consistently low latency for steady query loads, at a predictable cost. Resources stay fixed when load spikes.',
     }),
   },
   _data_streams_boost_1_1d: {
@@ -175,20 +169,6 @@ const CURRENT_LABELED_PROFILE_MESSAGES: Readonly<
   },
 };
 
-// TODO: remove together with LEGACY_LABELED_PROFILE_NAME.
-// https://github.com/elastic/kibana/issues/312022
-const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
-  ...CURRENT_LABELED_PROFILE_MESSAGES,
-  [LEGACY_LABELED_PROFILE_NAME.defaultIndices]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultIndices],
-  [LEGACY_LABELED_PROFILE_NAME.dataStreams1d]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams1d],
-  [LEGACY_LABELED_PROFILE_NAME.dataStreams3d]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams3d],
-  [LEGACY_LABELED_PROFILE_NAME.defaultDataStreams7d]:
-    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultDataStreams7d],
-};
-
 /** Label and description of a labeled Elastic-managed profile, or `undefined` for any other name. */
 export const getLabeledProfileMessage = (profileName: string): LabeledProfileMessage | undefined =>
   isLabeledProfileName(profileName) ? LABELED_PROFILE_MESSAGES[profileName] : undefined;
@@ -204,6 +184,13 @@ export const CUSTOM_PROFILE_DESCRIPTION = i18n.translate(
   'xpack.searchBoost.projectDefaults.customProfile',
   {
     defaultMessage: 'Using a selected custom boost profile.',
+  }
+);
+
+export const CONVERTED_PROFILE_DESCRIPTION = i18n.translate(
+  'xpack.searchBoost.projectDefaults.convertedProfile',
+  {
+    defaultMessage: 'This custom profile was converted from its previous Search Power settings.',
   }
 );
 
@@ -888,6 +875,13 @@ export const SAVED_TOAST_TEXT = i18n.translate('xpack.searchBoost.save.successTo
   defaultMessage:
     'Changes take effect as resources are provisioned, which can take a while for larger projects.',
 });
+
+export const SAVED_AS_NEW_TOAST_TEXT = i18n.translate(
+  'xpack.searchBoost.saveAsNew.successToastText',
+  {
+    defaultMessage: 'No boost rules use it yet.',
+  }
+);
 
 export const getProfileSavedToast = (name: string): string =>
   i18n.translate('xpack.searchBoost.saveProfile.successToast', {

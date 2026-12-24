@@ -140,6 +140,9 @@ apiTest.describe(
             (data as { conversation_id: string }).conversation_id === threadId
         );
         expect(threadCreated).toBeDefined();
+        expect(events?.[0].data).toStrictEqual({
+          cut_event_id: (threadCreated?.data as { cut_event_id?: string }).cut_event_id,
+        });
       }
     );
 

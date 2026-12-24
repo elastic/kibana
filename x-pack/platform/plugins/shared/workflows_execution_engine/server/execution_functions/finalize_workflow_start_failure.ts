@@ -10,23 +10,27 @@ import type { StepExecutionRepository } from '../repositories/step_execution_rep
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 
-/**
- * Finalizes a failure that stops a task run before its steps, such as an identity or secrets failure,
- * without overwriting a concurrent cancellation or terminal result.
- */
-export const finalizeWorkflowStartFailure = async ({
-  workflowRunId,
-  spaceId,
-  error,
-  workflowExecutionRepository,
-  stepExecutionRepository,
-}: {
+interface FinalizeParams {
   workflowRunId: string;
   spaceId: string;
-  error: { type: string; message: string };
   workflowExecutionRepository: WorkflowExecutionRepository;
   stepExecutionRepository: StepExecutionRepository;
-}): Promise<EsWorkflowExecution | null> => {
+}
+
+export const finalizeWorkflowStartFailure = ({
+  error,
+  ...params
+}: FinalizeParams & { error: { type: string; message: string } }) =>
+  finalizeWithoutRunner(params, error);
+
+export const finalizeOrphanedCancellation = (params: FinalizeParams) =>
+  finalizeWithoutRunner(params);
+
+/** Finish without loading a checkpoint. Only a start failure may write FAILED. */
+async function finalizeWithoutRunner(
+  { workflowRunId, spaceId, workflowExecutionRepository, stepExecutionRepository }: FinalizeParams,
+  error?: { type: string; message: string }
+): Promise<EsWorkflowExecution | null> {
   const cancelSteps = async (execution: EsWorkflowExecution): Promise<void> => {
     const steps = await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
       execution.id,
@@ -39,7 +43,7 @@ export const finalizeWorkflowStartFailure = async ({
           (step) =>
             !isTerminalStatus(step.status) ||
             // A stale start-failure write may have landed after cancellation won.
-            (step.status === ExecutionStatus.FAILED && step.error?.type === error.type)
+            (error && step.status === ExecutionStatus.FAILED && step.error?.type === error.type)
         )
         .map((step) => ({
           id: step.id,
@@ -61,24 +65,28 @@ export const finalizeWorkflowStartFailure = async ({
     );
     if (!current) return null;
     const { execution, seqNo, primaryTerm } = current;
+    if (!error && (execution.status !== ExecutionStatus.RUNNING || !execution.cancelRequested)) {
+      return null;
+    }
     if (isTerminalStatus(execution.status)) {
       if (execution.status === ExecutionStatus.CANCELLED) await cancelSteps(execution);
       return null;
     }
-    if (execution.cancelRequested) await cancelSteps(execution);
+    const failure = execution.cancelRequested ? null : error;
+    if (!failure) await cancelSteps(execution);
     if (attempt === 3) break;
     const terminalExecution: EsWorkflowExecution = {
       ...execution,
-      status: execution.cancelRequested ? ExecutionStatus.CANCELLED : ExecutionStatus.FAILED,
+      status: failure ? ExecutionStatus.FAILED : ExecutionStatus.CANCELLED,
       finishedAt: new Date().toISOString(),
-      error: execution.cancelRequested ? execution.error : error,
+      error: failure ?? execution.error,
       context: { ...execution.context, serviceAccountFailureCleanupPending: true },
     };
     // Complete step cleanup before publishing the status that stops UI polling.
-    if (!execution.cancelRequested) {
+    if (failure) {
       await stepExecutionRepository.markNonTerminalStepsFailed(
         execution.id,
-        error,
+        failure,
         execution.stepExecutionIds
       );
     }
@@ -97,7 +105,5 @@ export const finalizeWorkflowStartFailure = async ({
       return terminalExecution;
     }
   }
-  throw new Error(
-    `Workflow execution ${workflowRunId} kept changing during start-failure cleanup.`
-  );
-};
+  throw new Error(`Workflow execution ${workflowRunId} kept changing during finalization.`);
+}
