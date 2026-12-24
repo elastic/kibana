@@ -68536,7 +68536,6 @@
     "xpack.streams.streamsDetailRouting.editConditionLabel": "Routing-Bedingung bearbeiten",
     "xpack.streams.streamsLayout.deleteMenuItemLabel": "Löschen",
     "xpack.streams.streamsLayout.destinationsTab": "Ziele",
-    "xpack.streams.streamsLayout.pageHeaderDescription": "Routen, verarbeiten und verwalten Sie Ihre Datenstreams von der Quelle bis zum Ziel.",
     "xpack.streams.streamsLayout.pageHeaderTitle": "Streams",
     "xpack.streams.streamsLayout.rowActionsAriaLabel": "Öffnen Sie die Aktionen für {entityName}",
     "xpack.streams.streamsLayout.sourcesTab": "Quellen",

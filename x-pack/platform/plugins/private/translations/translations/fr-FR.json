@@ -68298,7 +68298,6 @@
     "xpack.streams.streamsDetailRouting.editConditionLabel": "Modifier la condition de routage",
     "xpack.streams.streamsLayout.deleteMenuItemLabel": "Supprimer",
     "xpack.streams.streamsLayout.destinationsTab": "Destinations",
-    "xpack.streams.streamsLayout.pageHeaderDescription": "Acheminez, traitez, et gérez vos flux de données de la source à la destination.",
     "xpack.streams.streamsLayout.pageHeaderTitle": "Flux",
     "xpack.streams.streamsLayout.rowActionsAriaLabel": "Ouvrir les actions pour {entityName}",
     "xpack.streams.streamsLayout.sourcesTab": "Sources",
