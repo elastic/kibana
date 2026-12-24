@@ -347,6 +347,41 @@ describe('external resume service', () => {
     );
   });
 
+  it('keeps the query params of an active branch field on GET resume', async () => {
+    workflowsService.getStepExecution.mockResolvedValue(
+      createStepExecution({
+        input: {
+          [HITL_TOKEN_HASH_INPUT_FIELD]: TOKEN_HASH,
+          [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: FUTURE_DATE,
+          schema: {
+            type: 'object',
+            properties: { kind: { type: 'string' } },
+            required: ['kind'],
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+          },
+        },
+      })
+    );
+
+    await resumeWorkflowExecutionExternallyViaGet(workflowsService, {
+      executionId: 'exec-1',
+      stepId: 'step-exec-1',
+      spaceId: 'default',
+      token: TOKEN,
+      query: { token: TOKEN, kind: 'bug', steps: 'open it' },
+    });
+
+    const engine = await workflowsService.getWorkflowsExecutionEngine();
+    expect(engine.resumeWorkflowExecution).toHaveBeenCalledWith(
+      'exec-1',
+      'default',
+      { kind: 'bug', steps: 'open it' },
+      undefined,
+      { resumedBy: 'external_resume:step-exec-1' }
+    );
+  });
+
   it('ignores non-schema query params on waitForInput GET resume', async () => {
     await resumeWorkflowExecutionExternallyViaGet(workflowsService, {
       executionId: 'exec-1',

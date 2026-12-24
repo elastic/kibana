@@ -63,17 +63,16 @@ export const JsonModelSchema = JsonModelRootShapeSchema.refine(
   { message: 'properties must contain valid JSON Schema definitions' }
 )
   .refine(
-    // A required field must be declared by the root, or by the branch that requires it.
-    (data) =>
-      getFieldsBlocks(data).every(
-        ({ properties, required }) =>
-          !required ||
-          (!data.properties && !properties) ||
-          required.every(
-            (field) =>
-              Object.hasOwn(data.properties ?? {}, field) || Object.hasOwn(properties ?? {}, field)
-          )
-      ),
+    // A required field must be declared by the root or by a branch: one rule can require a field
+    // that another rule adds.
+    (data) => {
+      const blocks = getFieldsBlocks(data);
+      const declared = new Set(blocks.flatMap(({ properties }) => Object.keys(properties ?? {})));
+      return (
+        declared.size === 0 ||
+        blocks.every(({ required }) => (required ?? []).every((field) => declared.has(field)))
+      );
+    },
     { message: 'required fields must exist in properties' }
   )
   .refine((data) => !(data.then || data.else) || data.if !== undefined, {

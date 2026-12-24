@@ -273,6 +273,42 @@ describe('toFormDefinition', () => {
     expect(definition.inputs?.required).toEqual(['pin']);
   });
 
+  it('never sends a password default that an `if`/`then`/`else` rule holds or sets', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string' },
+          token: { type: 'string', default: 'root-secret' },
+          key: { type: 'string', format: 'password' },
+          name: { type: 'string', default: 'Ada' },
+        },
+        required: ['token'],
+        allOf: [
+          {
+            if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+            then: {
+              properties: { pin: { type: 'string', format: 'password', default: 'branch-secret' } },
+            },
+            else: {
+              properties: { token: { format: 'password' }, key: { default: 'else-secret' } },
+            },
+          },
+        ],
+      },
+    } as unknown as FormTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('branch-secret');
+    expect(json).not.toContain('root-secret');
+    expect(json).not.toContain('else-secret');
+    expect(definition.inputs?.properties?.name).toEqual({ type: 'string', default: 'Ada' });
+    expect(definition.inputs?.required).toEqual([]);
+  });
+
   it('leaves out the optional keys the trigger does not set', () => {
     expect(toFormDefinition({ type: 'form', id: 'default', title: 'Only a title' })).toEqual({
       title: 'Only a title',

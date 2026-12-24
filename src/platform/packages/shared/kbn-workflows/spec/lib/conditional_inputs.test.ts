@@ -339,6 +339,24 @@ describe('JsonModelSchema with rules', () => {
     ).toBe(true);
   });
 
+  it('accepts a rule that requires a field another rule adds', () => {
+    expect(
+      JsonModelSchema.safeParse({
+        properties: { kind: { type: 'string' }, urgent: { type: 'boolean' } },
+        allOf: [
+          {
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { email: { type: 'string' } } },
+          },
+          {
+            if: { properties: { urgent: { const: true } }, required: ['urgent'] },
+            then: { required: ['email'] },
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
   it('rejects a branch that requires an undeclared field', () => {
     const result = JsonModelSchema.safeParse({
       properties: { a: { type: 'string' } },

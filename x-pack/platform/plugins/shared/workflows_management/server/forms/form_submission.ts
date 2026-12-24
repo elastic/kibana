@@ -15,6 +15,7 @@ import {
 } from '@kbn/workflows';
 import type { FormTrigger } from '@kbn/workflows';
 import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
+import { getConditionalRules } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
@@ -159,7 +160,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions'] as const;
-const SCHEMA_KEYS = ['items', 'additionalProperties', 'not'] as const;
+const SCHEMA_KEYS = ['items', 'additionalProperties', 'not', 'if', 'then', 'else'] as const;
 const SCHEMA_LIST_KEYS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'] as const;
 
 type RootSchema = Parameters<typeof resolveRef>[1];
@@ -250,9 +251,46 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   return result;
 };
 
+/**
+ * A branch can make a root field a password, or give a default to a password field of the root.
+ * Removes the defaults of every field that is a password in the root or in any branch.
+ */
+const omitBranchPasswordDefaults = (inputs: Record<string, unknown>, root: RootSchema): void => {
+  const schemas = [inputs, ...getConditionalRules(inputs).flatMap((rule) => [rule.then, rule.else])]
+    .filter(isRecord)
+    .filter((schema) => isRecord(schema.properties));
+  const passwords = new Set(
+    schemas
+      .flatMap((schema) => Object.entries(schema.properties as Record<string, unknown>))
+      .filter(([, field]) => hasPassword(field, root))
+      .map(([name]) => name)
+  );
+  const omitted = new Set<string>();
+  for (const schema of schemas) {
+    const properties = schema.properties as Record<string, unknown>;
+    for (const name of passwords) {
+      const field = properties[name];
+      if (isRecord(field) && field.default !== undefined) {
+        properties[name] = Object.fromEntries(
+          Object.entries(field).filter(([key]) => key !== 'default')
+        );
+        omitted.add(name);
+      }
+    }
+  }
+  for (const schema of schemas) {
+    if (Array.isArray(schema.required)) {
+      schema.required = schema.required.filter((name) => !omitted.has(name));
+    }
+  }
+};
+
 /** The form inputs without any `default` that can hold a password value. */
-export const toFormInputs = (inputs: FormInputs): FormInputs =>
-  omitPasswordDefaults(inputs, inputs as RootSchema) as FormInputs;
+export const toFormInputs = (inputs: FormInputs): FormInputs => {
+  const result = omitPasswordDefaults(inputs, inputs as RootSchema) as Record<string, unknown>;
+  omitBranchPasswordDefaults(result, inputs as RootSchema);
+  return result as FormInputs;
+};
 
 /**
  * Only what the visitor needs to fill the form. Never the steps, the YAML, other triggers, or a
