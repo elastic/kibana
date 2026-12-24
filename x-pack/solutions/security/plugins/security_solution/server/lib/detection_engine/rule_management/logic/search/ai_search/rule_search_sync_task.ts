@@ -19,6 +19,11 @@ import { TaskAlreadyRunningError, TaskStatus } from '@kbn/task-manager-plugin/se
 import type { Writable } from '@kbn/utility-types';
 import type { StartPlugins } from '../../../../../../plugin_contract';
 import { enrichFilterWithRuleTypeMapping } from '../enrich_filter_with_rule_type_mappings';
+import { createPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
+import {
+  syncPrebuiltRuleSearch,
+  type SyncPrebuiltRuleSearchResult,
+} from './prebuilt_rule_search_sync';
 import { RULE_SEARCH_FORMAT_VERSION } from './rule_search_document';
 import { deleteRuleSearchDocumentsNotIn, ensureRuleSearchIndex } from './rule_search_index';
 import type { FailedRule, SyncWalkResult, WalkPosition } from './rule_search_sync';
@@ -50,6 +55,40 @@ const positionSchema = schema.object({
  * WARNING: Do not modify the existing versioned schema(s) below, instead define a new version (ex: 2, 3, 4).
  * This is required to support zero-downtime upgrades and rollbacks. See https://github.com/elastic/kibana/issues/155764.
  */
+const stateSchemaV1 = schema.object({
+  since: schema.maybe(schema.string()),
+  resume: schema.maybe(positionSchema),
+  full: schema.maybe(
+    schema.object({
+      startedAt: schema.string(),
+      position: schema.maybe(positionSchema),
+      rulesRead: schema.number(),
+    })
+  ),
+  lastFullWalkStartedAt: schema.maybe(schema.string()),
+  /** Set by "sync now". A full walk starts when it is later than the start of the last one. */
+  fullWalkRequestedAt: schema.maybe(schema.string()),
+  formatVersion: schema.maybe(schema.number()),
+  firstSyncComplete: schema.boolean(),
+  failed: schema.arrayOf(
+    schema.object({ id: schema.string(), error: schema.string(), attempts: schema.number() })
+  ),
+  errors: schema.number(),
+  lastRun: schema.maybe(
+    schema.object({
+      startedAt: schema.string(),
+      durationMs: schema.number(),
+      read: schema.number(),
+      skipped: schema.number(),
+      timeUpdated: schema.number(),
+      written: schema.number(),
+      modelCalls: schema.number(),
+      deleted: schema.number(),
+      error: schema.maybe(schema.string()),
+    })
+  ),
+});
+
 export const stateSchemaByVersion = {
   1: {
     up: (state: Record<string, unknown>) => ({
@@ -58,43 +97,18 @@ export const stateSchemaByVersion = {
       firstSyncComplete: false,
       ...state,
     }),
-    schema: schema.object({
-      since: schema.maybe(schema.string()),
-      resume: schema.maybe(positionSchema),
-      full: schema.maybe(
-        schema.object({
-          startedAt: schema.string(),
-          position: schema.maybe(positionSchema),
-          rulesRead: schema.number(),
-        })
-      ),
-      lastFullWalkStartedAt: schema.maybe(schema.string()),
-      /** Set by "sync now". A full walk starts when it is later than the start of the last one. */
-      fullWalkRequestedAt: schema.maybe(schema.string()),
-      formatVersion: schema.maybe(schema.number()),
-      firstSyncComplete: schema.boolean(),
-      failed: schema.arrayOf(
-        schema.object({ id: schema.string(), error: schema.string(), attempts: schema.number() })
-      ),
-      errors: schema.number(),
-      lastRun: schema.maybe(
-        schema.object({
-          startedAt: schema.string(),
-          durationMs: schema.number(),
-          read: schema.number(),
-          skipped: schema.number(),
-          timeUpdated: schema.number(),
-          written: schema.number(),
-          modelCalls: schema.number(),
-          deleted: schema.number(),
-          error: schema.maybe(schema.string()),
-        })
-      ),
+    schema: stateSchemaV1,
+  },
+  2: {
+    up: (state: Record<string, unknown>) => ({ catalogSyncComplete: false, ...state }),
+    schema: stateSchemaV1.extends({
+      catalogSyncComplete: schema.boolean(),
+      catalogHash: schema.maybe(schema.string()),
     }),
   },
 };
 
-export type RuleSearchSyncState = TypeOf<(typeof stateSchemaByVersion)[1]['schema']>;
+export type RuleSearchSyncState = TypeOf<(typeof stateSchemaByVersion)[2]['schema']>;
 type GetStartServices = CoreSetup<StartPlugins>['getStartServices'];
 
 const iso = (time: number): string => new Date(time).toISOString();
@@ -141,12 +155,14 @@ const resumeOfRun = ({ resume, since }: RuleSearchSyncState): WalkPosition | und
 
 const nextRunAt = (
   { resume, full, errors }: RuleSearchSyncState,
-  changedDuringRun: number
+  changedDuringRun: number,
+  catalogPending: boolean
 ): Date | undefined => {
   if (errors > 0) {
     return new Date(Date.now() + Math.min(30_000 * 2 ** (errors - 1), MAX_BACKOFF_MS));
   }
-  const workLeft = resume !== undefined || full !== undefined || changedDuringRun > 0;
+  const workLeft =
+    resume !== undefined || full !== undefined || changedDuringRun > 0 || catalogPending;
   return workLeft ? new Date() : undefined;
 };
 
@@ -171,6 +187,7 @@ const runRuleSearchSync = async (
   const failedNow: FailedRule[] = [];
   let deleted = 0;
   let changedDuringRun = 0;
+  let catalog: SyncPrebuiltRuleSearchResult | undefined;
   let runError: Error | undefined;
 
   const addResult = ({ counts: walkCounts, failed, error }: SyncWalkResult) => {
@@ -189,6 +206,7 @@ const runRuleSearchSync = async (
     }
 
     const indexCreated = await ensureRuleSearchIndex(esClient);
+    next.catalogSyncComplete = !indexCreated && state.catalogSyncComplete;
     const rulesClient = await alerting.getRulesClientWithRequest(fakeRequest);
     const readRules = createRulesReader(rulesClient);
     const full = fullWalkOfRun(state, startedAt, indexCreated);
@@ -239,6 +257,20 @@ const runRuleSearchSync = async (
       }
     }
 
+    // A partial copy or a failed write must be compared again, even if Fleet rolls back.
+    next.catalogHash = undefined;
+    catalog = await syncPrebuiltRuleSearch({
+      esClient,
+      ruleAssetsClient: createPrebuiltRuleAssetsClient(
+        core.savedObjects.getScopedClient(fakeRequest)
+      ),
+      previousHash: full ? undefined : state.catalogHash,
+      deadline,
+      signal,
+    });
+    next.catalogHash = catalog.catalogHash;
+    next.catalogSyncComplete ||= catalog.catalogHash !== undefined;
+
     const { total } = await rulesClient.find({
       options: {
         filter: enrichFilterWithRuleTypeMapping(`alert.attributes.updatedAt > "${iso(startedAt)}"`),
@@ -271,6 +303,7 @@ const runRuleSearchSync = async (
   logger.debug(
     `${logPrefix}: ${JSON.stringify({
       ...next.lastRun,
+      catalog,
       failed: failures.size,
       changedDuringRun,
       resume: next.resume,
@@ -283,7 +316,10 @@ const runRuleSearchSync = async (
   } else if (failures.size > 0) {
     logger.warn(`${logPrefix}: ${failures.size} rules failed, first: ${failedNow[0].error}`);
   }
-  return { state: next, runAt: nextRunAt(next, changedDuringRun) };
+  return {
+    state: next,
+    runAt: nextRunAt(next, changedDuringRun, catalog?.catalogHash === undefined),
+  };
 };
 
 export const registerRuleSearchSyncTask = ({
@@ -321,7 +357,7 @@ export const scheduleRuleSearchSyncTask = async (
       taskType: RULE_SEARCH_SYNC_TASK_TYPE,
       schedule: { interval: '5m' },
       params: {},
-      state: stateSchemaByVersion[1].up({}),
+      state: stateSchemaByVersion[2].up(stateSchemaByVersion[1].up({})),
       scope: ['securitySolution'],
     },
     { request }

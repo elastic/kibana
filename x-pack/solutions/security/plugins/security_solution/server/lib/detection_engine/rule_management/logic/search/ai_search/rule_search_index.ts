@@ -25,8 +25,19 @@ export interface RuleSearchRuleDocument {
   text_hash: string;
 }
 
+export interface RuleSearchPrebuiltAssetDocument {
+  type: 'prebuilt_asset';
+  rule_id: string;
+  version: number;
+  format_version: number;
+  text: string;
+  text_hash: string;
+}
+
 export const ruleSearchDocumentId = (spaceId: string, ruleUuid: string): string =>
   `rule:${spaceId}:${ruleUuid}`;
+
+export const prebuiltAssetSearchDocumentId = (ruleId: string): string => `prebuilt_asset:${ruleId}`;
 
 export const ensureRuleSearchIndex = async (esClient: ElasticsearchClient): Promise<boolean> => {
   if (await esClient.indices.exists({ index: RULE_SEARCH_INDEX })) {
@@ -83,5 +94,27 @@ export const deleteRuleSearchDocumentsNotIn = async (
     refresh: true,
     conflicts: 'proceed',
   });
+  return result.deleted ?? 0;
+};
+
+export const deletePrebuiltAssetDocumentsNotIn = async (
+  esClient: ElasticsearchClient,
+  ruleIds: readonly string[],
+  signal: AbortSignal
+): Promise<number> => {
+  const result = await esClient.deleteByQuery(
+    {
+      index: RULE_SEARCH_INDEX,
+      query: {
+        bool: {
+          filter: [{ term: { type: 'prebuilt_asset' } }],
+          must_not: [{ terms: { rule_id: [...ruleIds] } }],
+        },
+      },
+      refresh: true,
+      conflicts: 'proceed',
+    },
+    { signal }
+  );
   return result.deleted ?? 0;
 };
