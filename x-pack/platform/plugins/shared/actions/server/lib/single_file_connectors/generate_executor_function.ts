@@ -32,6 +32,8 @@ import type {
   ActionTypeExecutorRawResult as ConnectorTypeExecutorRawResult,
 } from '../../types';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
+import type { ActionsConfigurationUtilities } from '../../actions_config';
+import { createAgentAxiosInstance, type AgentConnectorRunner } from '../agent_connector_runner';
 import type { LeasePool } from '../lease_pool';
 import { buildClientLeaseKey } from './build_client_lease_key';
 import { AllowlistDeniedError } from './connector_network_errors';
@@ -160,6 +162,8 @@ export const generateExecutorFunction = ({
   getCredential,
   getClientLeasePool,
   getRelayClient,
+  getAgentConnectorRunner,
+  configurationUtilities,
   networkSettings,
   platform,
   clientTypes = defaultClientTypes,
@@ -175,6 +179,8 @@ export const generateExecutorFunction = ({
   getCredential: GetCredentialFn;
   getClientLeasePool: () => LeasePool<unknown>;
   getRelayClient?: () => RelayClientContract | undefined;
+  getAgentConnectorRunner?: () => AgentConnectorRunner | undefined;
+  configurationUtilities?: ActionsConfigurationUtilities;
   networkSettings: ConnectorNetworkSettings;
   platform: PlatformServices;
   clientTypes?: Readonly<Record<string, ClientTypeSpec<unknown>>>;
@@ -209,22 +215,40 @@ export const generateExecutorFunction = ({
     // would then fall back to `shared`.
     const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
 
-    const axiosInstance = await getAxiosInstanceWithAuth({
-      connectorId,
-      connectorTypeId,
-      connectorTokenClient,
-      additionalHeaders: globalAuthHeaders,
-      secrets,
-      signal,
-      authMode,
-      profileUid,
-      ...(fetchOptions?.max_content_length
-        ? { maxContentLength: fetchOptions.max_content_length }
-        : {}),
-      ...(declaredTokenUrls[authTypeId]
-        ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
-        : {}),
-    });
+    const agentPolicyId = typeof config.agentPolicyId === 'string' ? config.agentPolicyId : '';
+    const agentRunner = agentPolicyId ? getAgentConnectorRunner?.() : undefined;
+    if (agentPolicyId && (!agentRunner || !configurationUtilities || !connectorTypeId)) {
+      throw new Error(
+        `[Action][ExternalService] Connector ${connectorId} runs on Elastic Agent, but no agent connector runner is available.`
+      );
+    }
+
+    const axiosInstance = agentRunner
+      ? createAgentAxiosInstance({
+          runner: agentRunner,
+          connectorId,
+          connectorTypeId: connectorTypeId!,
+          agentPolicyId,
+          configurationUtilities: configurationUtilities!,
+          kibanaRequest: execOptions.request,
+          signal,
+        })
+      : await getAxiosInstanceWithAuth({
+          connectorId,
+          connectorTypeId,
+          connectorTokenClient,
+          additionalHeaders: globalAuthHeaders,
+          secrets,
+          signal,
+          authMode,
+          profileUid,
+          ...(fetchOptions?.max_content_length
+            ? { maxContentLength: fetchOptions.max_content_length }
+            : {}),
+          ...(declaredTokenUrls[authTypeId]
+            ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
+            : {}),
+        });
 
     if (!actions[subAction]) {
       const errorMessage = `[Action][ExternalService] Unsupported subAction type ${subAction}.`;
@@ -264,6 +288,14 @@ export const generateExecutorFunction = ({
 
     const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
     const getClient = async (id: string): Promise<unknown> => {
+      if (agentRunner) {
+        throw createTaskRunError(
+          new Error(
+            `[Action][ExternalService] Client type ${id} is not supported for connectors that run on Elastic Agent.`
+          ),
+          TaskErrorSource.USER
+        );
+      }
       const clientType = clientTypes[id];
       if (!clientType) {
         throw new Error(`[Action][ExternalService] Unknown client type ${id}.`);
@@ -336,13 +368,15 @@ export const generateExecutorFunction = ({
         ? createSessionCache({ connectorId, connectorTokenClient, logger })
         : undefined;
 
-    const relayClient = authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined;
+    const relayClient =
+      !agentRunner && authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined;
     const runContext = isAgentBuilderExecutionSource(source) ? source.source.runContext : undefined;
 
     const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
-      secrets,
+      // Agent-based connectors are authenticated by the agent only.
+      secrets: agentRunner ? { authType: authTypeId } : secrets,
       config,
       getClient: getClient as ActionContext['getClient'],
       relay: runContext ? relayClient?.withRunContext(runContext) : relayClient,

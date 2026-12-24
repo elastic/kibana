@@ -27,6 +27,7 @@ import type { ActionsClientContext } from '../../../../actions_client';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';
 import { connectorTokenClientMock } from '../../../../lib/connector_token_client.mock';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { securityServiceMock } from '@kbn/core/server/mocks';
 import { encodeApiKey } from '../../../../inbound/event_identity/encode_api_key';
 import { CONNECTOR_INGRESS_CREDENTIAL_SAVED_OBJECT_TYPE } from '../../../../constants/saved_objects';
@@ -1310,6 +1311,73 @@ describe('update()', () => {
           wasSuccessful: true,
         })
       );
+    });
+  });
+
+  describe('failed updates', () => {
+    const connectorType = getConnectorType({
+      id: 'my-connector-type',
+      validate: {
+        config: { schema: z.any() },
+        secrets: { schema: z.any() },
+        params: { schema: z.any() },
+      },
+      preSaveHook,
+      postSaveHook,
+    });
+    const save = () =>
+      update({
+        context: mockContext,
+        id: 'connector-id',
+        action: { name: 'new name', config: { newField: 'new' }, secrets: {} },
+      });
+
+    beforeEach(() => {
+      preSaveHook.mockReset();
+      postSaveHook.mockReset();
+      (actionTypeRegistry.get as jest.Mock).mockReturnValue(connectorType);
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRawAction);
+    });
+
+    test('lets the post save hook read the connector that is stored now', async () => {
+      unsecuredSavedObjectsClient.create.mockRejectedValueOnce(new Error('conflict'));
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+        ...existingRawAction,
+        attributes: { ...existingRawAction.attributes, config: { savedBy: 'another update' } },
+      });
+
+      await expect(save()).rejects.toThrow('conflict');
+
+      const params = postSaveHook.mock.calls[0][0];
+      expect(params).toMatchObject({ wasSuccessful: false, isUpdate: true });
+      await expect(params.getSavedConnector()).resolves.toEqual({
+        config: { savedBy: 'another update' },
+        secrets: { oldSecret: 'old' },
+        isMissingSecrets: false,
+      });
+    });
+
+    test('reports a connector that was deleted in the meantime as undefined', async () => {
+      unsecuredSavedObjectsClient.create.mockRejectedValueOnce(new Error('conflict'));
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('action', 'connector-id')
+      );
+
+      await expect(save()).rejects.toThrow('conflict');
+      await expect(postSaveHook.mock.calls[0][0].getSavedConnector()).resolves.toBeUndefined();
+    });
+
+    test('calls the post save hook when the update fails before the save', async () => {
+      (connectorTypeHasInboundEvents as unknown as jest.Mock).mockReturnValueOnce(true);
+      (connectorTypeHasInboundEvents as unknown as jest.Mock).mockReturnValueOnce(true);
+      (connectorTypeHasInboundEvents as unknown as jest.Mock).mockReturnValueOnce(true);
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+        new Error('cannot decrypt')
+      );
+
+      await expect(save()).rejects.toThrow('cannot decrypt');
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      expect(postSaveHook).toHaveBeenCalledWith(expect.objectContaining({ wasSuccessful: false }));
     });
   });
 

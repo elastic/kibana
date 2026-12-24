@@ -10,6 +10,7 @@ export {
   resolveConnectorEventScheduleRequest,
 } from './build_event_fake_request';
 export {
+  getDecryptedAction,
   invalidateInboundConnectorEventIdentity,
   invalidateStoredConnectorEventIdentity,
   loadPreviousConnectorEventIdentity,

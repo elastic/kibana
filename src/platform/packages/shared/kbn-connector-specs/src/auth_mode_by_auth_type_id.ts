@@ -16,6 +16,7 @@ function isAuthTypeSpecEntry(value: unknown): value is {
   authMode?: AuthMode;
   usesRelayTransport?: boolean;
   isKibanaManaged?: boolean;
+  runsOnAgent?: boolean;
 } {
   return isString((value as { id?: unknown })?.id);
 }
@@ -56,4 +57,14 @@ export const IS_KIBANA_MANAGED_BY_AUTH_TYPE_ID: Record<string, boolean> = Object
 
 export function isKibanaManagedAuthTypeId(authTypeId: string): boolean {
   return IS_KIBANA_MANAGED_BY_AUTH_TYPE_ID[authTypeId] ?? false;
+}
+
+export const RUNS_ON_AGENT_BY_AUTH_TYPE_ID: Record<string, boolean> = Object.fromEntries(
+  Object.values(allAuthTypes)
+    .filter(isAuthTypeSpecEntry)
+    .map((spec) => [spec.id, spec.runsOnAgent ?? false])
+) as Record<string, boolean>;
+
+export function authTypeRunsOnAgent(authTypeId: string): boolean {
+  return RUNS_ON_AGENT_BY_AUTH_TYPE_ID[authTypeId] ?? false;
 }

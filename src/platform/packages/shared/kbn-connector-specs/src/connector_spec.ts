@@ -185,6 +185,11 @@ export interface AuthTypeDefinition {
   normalizeSchema?: (defaults?: Record<string, unknown>) => z.ZodObject<Record<string, z.ZodType>>;
   authMode?: AuthMode;
   /**
+   * Elastic Agent can apply these credentials itself, so connectors using this auth type can run
+   * through an agent in a Fleet agent policy (`config.agentPolicyId`). Defaults to false.
+   */
+  runsOnAgent?: boolean;
+  /**
    * The OAuth 2 token requests the auth type sends, given the connector's auth defaults, so a
    * stand-in for the vendor (the connector emulator) can answer them.
    */

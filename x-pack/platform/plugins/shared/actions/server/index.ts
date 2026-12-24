@@ -42,6 +42,12 @@ export type {
 } from './application/connector/types';
 
 export type { PluginSetupContract, PluginStartContract } from './plugin';
+export type {
+  AgentConnectorRunner,
+  AgentConnectorRequest,
+  AgentConnectorResponse,
+  AgentConnectorSyncParams,
+} from './lib/agent_connector_runner';
 export { RelayRequestError } from './lib/relay';
 export type {
   RelayBinding,

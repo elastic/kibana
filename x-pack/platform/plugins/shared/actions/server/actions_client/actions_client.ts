@@ -576,6 +576,31 @@ export class ActionsClient {
       );
     }
 
+    const hookServices: HookServices = {
+      scopedClusterClient: this.context.scopedClusterClient,
+    };
+
+    if (actionType?.preDeleteHook) {
+      try {
+        await actionType.preDeleteHook({
+          connectorId: id,
+          config,
+          logger: this.context.logger,
+          request: this.context.request,
+          services: hookServices,
+        });
+      } catch (error) {
+        this.context.auditLogger?.log(
+          connectorAuditEvent({
+            action: ConnectorAuditAction.DELETE,
+            savedObject: { type: 'action', id },
+            error,
+          })
+        );
+        throw error;
+      }
+    }
+
     // Must run before deleting credentials or the saved object because client termination may
     // need the connector's current credentials.
     await this.context.evictClientPool?.(id);
@@ -602,10 +627,6 @@ export class ActionsClient {
         connectorId: id,
       });
     }
-
-    const hookServices: HookServices = {
-      scopedClusterClient: this.context.scopedClusterClient,
-    };
 
     if (actionType && actionType.postDeleteHook) {
       try {

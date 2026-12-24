@@ -1,0 +1,15 @@
+{
+  "type": "plugin",
+  "id": "@kbn/agent-connectors-plugin",
+  "owner": ["@elastic/workflows-eng"],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Runs requests of agent-based connectors on Elastic Agents through Fleet, and keeps each connector's integration policy in sync.",
+  "plugin": {
+    "id": "agentConnectors",
+    "browser": false,
+    "server": true,
+    "requiredPlugins": ["actions", "fleet"],
+    "optionalPlugins": ["spaces"]
+  }
+}
