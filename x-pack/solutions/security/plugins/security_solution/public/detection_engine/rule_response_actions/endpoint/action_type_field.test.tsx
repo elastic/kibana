@@ -48,9 +48,10 @@ describe('ActionTypeField', () => {
               <ActionTypeField
                 key={index}
                 basePath={`responseActions[${index}].params`}
-                disabled={false}
                 readDefaultValueOnForm={true}
-              />
+              >
+                {({ select }) => select}
+              </ActionTypeField>
             ) : (
               <UseField
                 key={index}

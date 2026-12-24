@@ -13,7 +13,7 @@ import {
   formatStepParityReport,
   type RewrittenStep,
 } from './workflow_step_parity.test_helpers';
-import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW } from '../alertzero/floor_alert_analysis';
+import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW } from '../alertzero/alert_triage/floor_alert_analysis';
 
 interface AlertAnalysisCopy {
   /** Shown in the test name. */
@@ -65,6 +65,7 @@ const ALERT_ANALYSIS_COPIES: AlertAnalysisCopy[] = [
     ],
     approvedRewritten: [
       { name: 'set_runtime_config_variables', changedFields: ['with'] },
+      { name: 'set_caller_overrides', changedFields: ['with'] },
       { name: 'require_caller_alerts_nonempty', changedFields: ['condition'] },
       { name: 'fail_empty_caller_alerts', changedFields: ['with'] },
       { name: 'fail_duplicate_caller_alert_ids', changedFields: ['with'] },

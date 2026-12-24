@@ -479,6 +479,162 @@ if (doc['task.runAt'].size()!=0) {
       const sorted = claimSort(definitions, [olderStandard, userInteractive]);
       expect(sorted).toEqual([userInteractive, olderStandard]);
     });
+
+    const minute = 60_000;
+
+    test('claims a maintenance task from the aged band once it is 30 minutes overdue', () => {
+      const now = Date.now();
+      const userInteractive = buildTaskInstance({
+        taskType: 'userInteractivePriorityTask',
+        runAt: new Date(now - 2 * 60 * minute),
+      });
+      const recentStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - minute),
+      });
+      const agedMaintenance = buildTaskInstance({
+        taskType: 'maintenancePriorityTask',
+        runAt: new Date(now - 30 * minute),
+      });
+
+      const sorted = claimSort(definitions, [recentStandard, agedMaintenance, userInteractive]);
+      expect(sorted).toEqual([userInteractive, agedMaintenance, recentStandard]);
+    });
+
+    test('keeps a maintenance task behind standard work until it is 30 minutes overdue', () => {
+      const now = Date.now();
+      const recentStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - minute),
+      });
+      const almostAgedMaintenance = buildTaskInstance({
+        taskType: 'maintenancePriorityTask',
+        runAt: new Date(now - 30 * minute + 1),
+      });
+
+      const sorted = claimSort(definitions, [almostAgedMaintenance, recentStandard]);
+      expect(sorted).toEqual([recentStandard, almostAgedMaintenance]);
+    });
+
+    test('claims a deferrable task from the aged band once it is 10 minutes overdue', () => {
+      const now = Date.now();
+      const recentStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - minute),
+      });
+      const agedDeferrable = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - 10 * minute),
+        priority: TaskPriority.Deferrable,
+      });
+
+      const sorted = claimSort(definitions, [recentStandard, agedDeferrable]);
+      expect(sorted).toEqual([agedDeferrable, recentStandard]);
+    });
+
+    test('keeps a deferrable task behind standard work until it is 10 minutes overdue', () => {
+      const now = Date.now();
+      const recentStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - minute),
+      });
+      const almostAgedDeferrable = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - 10 * minute + 1),
+        priority: TaskPriority.Deferrable,
+      });
+
+      const sorted = claimSort(definitions, [almostAgedDeferrable, recentStandard]);
+      expect(sorted).toEqual([recentStandard, almostAgedDeferrable]);
+    });
+
+    test('orders the aged band by due time, oldest first', () => {
+      const now = Date.now();
+      const olderStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - 40 * minute),
+      });
+      const youngerMaintenance = buildTaskInstance({
+        taskType: 'maintenancePriorityTask',
+        runAt: new Date(now - 30 * minute),
+      });
+
+      const sorted = claimSort(definitions, [youngerMaintenance, olderStandard]);
+      expect(sorted).toEqual([olderStandard, youngerMaintenance]);
+    });
+
+    test('lets an older aged maintenance task run ahead of a younger aged standard task', () => {
+      const now = Date.now();
+      const agedStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - 3 * minute),
+      });
+      const olderMaintenance = buildTaskInstance({
+        taskType: 'maintenancePriorityTask',
+        runAt: new Date(now - 45 * minute),
+      });
+
+      const sorted = claimSort(definitions, [agedStandard, olderMaintenance]);
+      expect(sorted).toEqual([olderMaintenance, agedStandard]);
+    });
+
+    test('ages a task from retryAt when it is set', () => {
+      const now = Date.now();
+      const recentStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - minute),
+      });
+      const maintenanceAgedByRetryAt = buildTaskInstance({
+        taskType: 'maintenancePriorityTask',
+        runAt: new Date(now - minute),
+        retryAt: new Date(now - 30 * minute),
+      });
+      const maintenanceNotAgedByRetryAt = buildTaskInstance({
+        taskType: 'maintenancePriorityTask',
+        runAt: new Date(now - 2 * 60 * minute),
+        retryAt: new Date(now - minute),
+      });
+
+      expect(claimSort(definitions, [recentStandard, maintenanceAgedByRetryAt])).toEqual([
+        maintenanceAgedByRetryAt,
+        recentStandard,
+      ]);
+      expect(claimSort(definitions, [recentStandard, maintenanceNotAgedByRetryAt])).toEqual([
+        recentStandard,
+        maintenanceNotAgedByRetryAt,
+      ]);
+    });
+
+    test('ages an instance priority override using that priority, not the task definition', () => {
+      const now = Date.now();
+      const recentStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - minute),
+      });
+      const overriddenToMaintenance = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - 30 * minute),
+        priority: TaskPriority.Maintenance,
+      });
+
+      const sorted = claimSort(definitions, [recentStandard, overriddenToMaintenance]);
+      expect(sorted).toEqual([overriddenToMaintenance, recentStandard]);
+    });
+
+    test('never ages a user interactive task into the band below it', () => {
+      const now = Date.now();
+      const olderAgedStandard = buildTaskInstance({
+        taskType: 'standardPriorityTask',
+        runAt: new Date(now - 3 * 60 * minute),
+      });
+      const userInteractive = buildTaskInstance({
+        taskType: 'userInteractivePriorityTask',
+        runAt: new Date(now - 60 * minute),
+      });
+
+      const sorted = claimSort(definitions, [olderAgedStandard, userInteractive]);
+      expect(sorted).toEqual([userInteractive, olderAgedStandard]);
+    });
   });
 });
 

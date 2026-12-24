@@ -30,11 +30,13 @@ import {
 } from '@kbn/workflows/common/errors';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { workflowsExecutionEngineMock } from '@kbn/workflows-execution-engine/server/mocks';
+import { InvalidYamlSchemaError } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import {
   resumeWorkflowExecutionExternallyViaGet,
   resumeWorkflowExecutionExternallyWithInput,
 } from './external_resume/external_resume_service';
+import { getRunAsModeUnavailableMessage } from './lib/workflow_prepare';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
 import { ManagedWorkflowUpdateForbiddenError } from './managed_workflow_errors';
 import { ManagedWorkflowReadForbiddenError } from './managed_workflow_read_error';
@@ -778,8 +780,9 @@ describe('WorkflowsManagementApi', () => {
       expect(result.id).toBe('workflow-clone-456');
     });
 
-    it('should not carry the template origin over to the clone', async () => {
+    it('does not copy the source creator or template origin to the clone', async () => {
       const originalWorkflow = createMockWorkflow({
+        run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
         templateSlug: 'triage-alerts',
         templateVersion: '1.2.0',
         templateOrigin: 'catalog',
@@ -792,6 +795,7 @@ describe('WorkflowsManagementApi', () => {
       await api.cloneWorkflow(originalWorkflow, 'default', mockRequest);
 
       const [command, , , options] = mockWorkflowsService.createWorkflow.mock.calls[0];
+      expect(command).not.toHaveProperty('run_as_owner');
       expect(command).not.toHaveProperty('template');
       expect(options).toEqual({ nameFallback: 'Original Workflow Copy' });
       expect(options).not.toHaveProperty('templateOrigin');
@@ -1519,6 +1523,26 @@ steps:
           { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
         );
       });
+
+      it.each(['owner', 'initiator'] as const)(
+        'refuses settings.run_as: %s before validating, debug auth checks, or executing',
+        async (mode) => {
+          const runAsYaml = `name: Run as test\nsettings:\n  run_as: ${mode}\ntriggers:\n  - type: manual\nsteps:\n  - name: s\n    type: console\n    with:\n      message: hi`;
+
+          await expect(
+            api.testWorkflow({
+              workflowYaml: runAsYaml,
+              inputs,
+              debug: { enabled: true },
+              spaceId,
+              request: mockRequest,
+            })
+          ).rejects.toThrow(new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode)));
+
+          expect(mockWorkflowsService.validateWorkflow).not.toHaveBeenCalled();
+          expect(mockWorkflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+        }
+      );
     });
   });
 
@@ -1664,6 +1688,20 @@ steps:
         { includeVariableRules: false, includeEsqlRules: false, isManaged }
       );
     });
+
+    it.each(['owner', 'initiator'] as const)(
+      'refuses settings.run_as: %s before validating or executing a step',
+      async (mode) => {
+        const runAsYaml = `name: Run as step\nsettings:\n  run_as: ${mode}\ntriggers:\n  - type: manual\nsteps:\n  - name: step1\n    type: console`;
+
+        await expect(
+          api.testStep(runAsYaml, 'step1', undefined, undefined, {}, 'default', mockRequest)
+        ).rejects.toThrow(new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode)));
+
+        expect(mockWorkflowsService.validateWorkflow).not.toHaveBeenCalled();
+        expect(mockWorkflowsExecutionEngine.executeWorkflowStep).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('loadAlertDocuments', () => {
@@ -1990,6 +2028,26 @@ steps:
       return promise;
     };
 
+    it.each(['owner', 'initiator'] as const)(
+      'refuses inline YAML with settings.run_as: %s before validating or executing',
+      async (mode) => {
+        const runAsYaml = `name: Inline run as\nsettings:\n  run_as: ${mode}\ntriggers:\n  - type: manual\nsteps: []`;
+
+        await expect(
+          api.executeWorkflow({
+            yaml: runAsYaml,
+            inputs: {},
+            spaceId: 'default',
+            request: mockRequest,
+            waitForCompletion: false,
+          })
+        ).rejects.toThrow(new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode)));
+
+        expect(mockWorkflowsService.validateWorkflow).not.toHaveBeenCalled();
+        expect(mockWorkflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+      }
+    );
+
     it('executes a saved workflow by id and returns the execution document', async () => {
       mockWorkflowsService.getWorkflow.mockResolvedValue({
         id: 'workflow-123',
@@ -2212,7 +2270,14 @@ steps:
       );
     });
 
-    it('polls until the execution reaches a final status when waiting for completion', async () => {
+    it.each([
+      ExecutionStatus.COMPLETED,
+      ExecutionStatus.FAILED,
+      ExecutionStatus.CANCELLED,
+      ExecutionStatus.SKIPPED,
+      ExecutionStatus.TIMED_OUT,
+      ExecutionStatus.WAITING_FOR_INPUT,
+    ])('polls until the execution reaches %s when waiting for completion', async (status) => {
       mockWorkflowsService.getWorkflow.mockResolvedValue({
         id: 'workflow-123',
         name: 'Test Workflow',
@@ -2221,12 +2286,13 @@ steps:
         yaml: 'name: Test Workflow',
         definition: workflowDefinition,
       } as any);
+      const execution = { ...workflowExecution, spaceId: 'default', status };
       mockWorkflowsService.getWorkflowExecution
         .mockResolvedValueOnce({
-          ...workflowExecution,
-          status: 'running',
-        } as any)
-        .mockResolvedValueOnce(workflowExecution as any);
+          ...execution,
+          status: ExecutionStatus.RUNNING,
+        })
+        .mockResolvedValueOnce(execution);
 
       const result = await runWithTimers(
         api.executeWorkflow({
@@ -2241,7 +2307,7 @@ steps:
       expect(mockWorkflowsService.getWorkflowExecution).toHaveBeenCalledTimes(2);
       expect(result).toEqual({
         workflowExecutionId: 'test-exec-id',
-        execution: workflowExecution,
+        execution,
       });
     });
 

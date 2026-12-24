@@ -20,7 +20,7 @@ import {
   PROFILE_NAME_LABEL,
   getRulesLinkLabel,
 } from '../../translations';
-import { DELETE_ACTION_PROPS, DUPLICATE_ACTION_PROPS } from '../item_actions';
+import { DELETE_ACTION_PROPS, DUPLICATE_ACTION_PROPS, EDIT_ACTION_PROPS } from '../item_actions';
 import { useProfileItem } from './profiles_list_provider';
 
 const { Column, Action } = ContentListTable;
@@ -106,7 +106,11 @@ export const ProfilesTable = ({
       />
       {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
       <Column.Actions maxWidth={undefined}>
-        <Action.Edit />
+        <Action
+          {...EDIT_ACTION_PROPS}
+          available={isCustomProfile}
+          data-test-subj="searchBoostEditProfile"
+        />
         <Action {...DUPLICATE_ACTION_PROPS} data-test-subj="searchBoostDuplicateProfile" />
         <Action
           {...DELETE_ACTION_PROPS}

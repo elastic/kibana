@@ -41,14 +41,19 @@ export function RequestFlyoutContextProvider({
   value,
   children,
 }: {
-  value: RequestFlyoutContextValue;
+  value: RequestFlyoutContextValue | null;
   children: React.ReactNode;
 }) {
   return <RequestFlyoutContext.Provider value={value}>{children}</RequestFlyoutContext.Provider>;
 }
 
+/** Present for an edge with metrics. Null for a direction that has none, so the flyout can stay mounted. */
+export function useOptionalRequestFlyoutContext(): RequestFlyoutContextValue | null {
+  return useContext(RequestFlyoutContext);
+}
+
 export function useRequestFlyoutContext(): RequestFlyoutContextValue {
-  const ctx = useContext(RequestFlyoutContext);
+  const ctx = useOptionalRequestFlyoutContext();
   if (!ctx) {
     throw new Error('useRequestFlyoutContext must be used within a RequestFlyoutContextProvider');
   }

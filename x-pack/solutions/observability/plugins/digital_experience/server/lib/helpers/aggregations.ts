@@ -20,6 +20,17 @@ export interface PercentilesAggregation {
   values: Array<{ key: number; value: number | null }>;
 }
 
+/** A `sum` aggregation: `null` when no document had a value. */
+export interface SumAggregation {
+  value: number | null;
+}
+
+/** The value of a `sum` aggregation, 0 without one. */
+export const sumValueOf = (sum?: SumAggregation): number => sum?.value ?? 0;
+
+/** The value of a `sum` aggregation of extrapolated counts, rounded to whole ones. */
+export const roundedSumValueOf = (sum?: SumAggregation): number => Math.round(sumValueOf(sum));
+
 /** A terms aggregation whose bucket counts are read, not only its keys. */
 export interface CountedTermsAggregation {
   buckets: Array<{ key: string | number; doc_count: number }>;

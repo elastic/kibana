@@ -16,19 +16,18 @@ import { useKibana } from '../../../hooks/use_kibana';
 interface UseKiViewerActionsArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
 }
 
 /** Edit / Delete / Restore for the viewer. Delete and Restore run at once (no confirm) and show a toast. */
-export const useKiViewerActions = ({ aiIndexId, kiId, index }: UseKiViewerActionsArgs) => {
+export const useKiViewerActions = ({ aiIndexId, kiId }: UseKiViewerActionsArgs) => {
   const {
     services: { notifications, history, http, overlays, application },
   } = useKibana();
   const [isEditing, { on: startEditing, off: stopEditing }] = useBoolean(false);
 
-  const updateKiMutation = useUpdateKi({ aiIndexId, kiId, index });
-  const deleteKiMutation = useDeleteKi({ aiIndexId, kiId, index });
-  const restoreKiMutation = useRestoreKi({ aiIndexId, kiId, index });
+  const updateKiMutation = useUpdateKi({ aiIndexId, kiId });
+  const deleteKiMutation = useDeleteKi({ aiIndexId, kiId });
+  const restoreKiMutation = useRestoreKi({ aiIndexId, kiId });
 
   // Blocks other documents, filter changes (they change `?doc=`) and leaving the page.
   useUnsavedChangesPrompt({
