@@ -115,11 +115,14 @@ export const partitionLeftoverPoliciesByAgentPolicy = async (
   }
 
   const deferredIds = new Set<string>();
-  const legacyPrefixes = missingExpectedPolicyIds.map((id) => `${id}-`);
-  if (legacyPrefixes.length > 0) {
+  if (missingExpectedPolicyIds.length > 0) {
+    const missingExpectedSet = new Set(missingExpectedPolicyIds);
     for (const id of leftoverIds) {
-      if (legacyPrefixes.some((prefix) => id.startsWith(prefix))) {
-        deferredIds.add(id);
+      for (let dashIdx = id.indexOf('-'); dashIdx !== -1; dashIdx = id.indexOf('-', dashIdx + 1)) {
+        if (missingExpectedSet.has(id.slice(0, dashIdx))) {
+          deferredIds.add(id);
+          break;
+        }
       }
     }
   }
