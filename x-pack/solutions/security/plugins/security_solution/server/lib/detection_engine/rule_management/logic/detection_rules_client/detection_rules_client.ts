@@ -73,6 +73,8 @@ interface DetectionRulesClientParams {
   license: ILicense;
   analytics?: AnalyticsServiceSetup;
   logger?: Logger;
+  /** Runs also after a failure, because a failed bulk change can change some rules. */
+  onRulesChanged?: () => void;
 }
 
 export const createDetectionRulesClient = ({
@@ -85,6 +87,7 @@ export const createDetectionRulesClient = ({
   license,
   analytics,
   logger,
+  onRulesChanged,
 }: DetectionRulesClientParams): IDetectionRulesClient => {
   const prebuiltRuleAssetClient = createPrebuiltRuleAssetsClient(savedObjectsClient);
 
@@ -123,7 +126,7 @@ export const createDetectionRulesClient = ({
           mlAuthz,
           changeTracking: args.changeTracking,
         });
-      });
+      }).finally(onRulesChanged);
     },
 
     async createPrebuiltRule(args: CreatePrebuiltRuleArgs): Promise<RuleResponse> {
@@ -147,7 +150,7 @@ export const createDetectionRulesClient = ({
         }
 
         return rule;
-      });
+      }).finally(onRulesChanged);
     },
 
     async bulkCreatePrebuiltRules(args: BulkCreatePrebuiltRulesArgs) {
@@ -163,7 +166,7 @@ export const createDetectionRulesClient = ({
         }
 
         return result;
-      });
+      }).finally(onRulesChanged);
     },
 
     async updateRule({ ruleUpdate, changeTracking }: UpdateRuleArgs): Promise<RuleResponse> {
@@ -177,7 +180,7 @@ export const createDetectionRulesClient = ({
           ruleUpdate,
           changeTracking,
         });
-      });
+      }).finally(onRulesChanged);
     },
 
     async patchRule({ rulePatch, changeTracking }: PatchRuleArgs): Promise<RuleResponse> {
@@ -191,7 +194,7 @@ export const createDetectionRulesClient = ({
           rulePatch,
           changeTracking,
         });
-      });
+      }).finally(onRulesChanged);
     },
 
     async deleteRule({ ruleId }: DeleteRuleArgs): Promise<void> {
@@ -222,7 +225,7 @@ export const createDetectionRulesClient = ({
           prebuiltRuleAssetClient,
           changeTracking,
         });
-      });
+      }).finally(onRulesChanged);
     },
 
     async revertPrebuiltRule({
@@ -246,7 +249,7 @@ export const createDetectionRulesClient = ({
         }
 
         return rule;
-      });
+      }).finally(onRulesChanged);
     },
 
     async importRules(args: ImportRulesArgs): Promise<ImportRulesResult> {
@@ -277,7 +280,7 @@ export const createDetectionRulesClient = ({
         }
 
         return result;
-      });
+      }).finally(onRulesChanged);
     },
 
     async getHistoryForRule(args: GetHistoryForRuleArgs) {
@@ -327,7 +330,7 @@ export const createDetectionRulesClient = ({
 
           throw err;
         }
-      });
+      }).finally(onRulesChanged);
     },
   };
 };
