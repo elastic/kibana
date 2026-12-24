@@ -41,3 +41,9 @@ steps:
     with:
       name: soar-blocklist
       partition: Common
+  - name: get_address_object
+    type: palo_alto_ngfw.getAddress
+    connector-id: __PALO_ALTO_NGFW_CONNECTOR_ID__
+    with:
+      name: blk-192.0.2.10
+      shared: true

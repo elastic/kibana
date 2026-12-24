@@ -121,6 +121,7 @@ export * from './specs/pingone/pingone';
 export * from './specs/forescout_dex/forescout_dex';
 export * from './specs/fortigate/fortigate';
 export * from './specs/onelogin/onelogin';
+export * from './specs/palo_alto_ngfw/palo_alto_ngfw';
 export * from './specs/abnormal_security/abnormal_security';
 export * from './specs/cisco_fmc/cisco_fmc';
 export * from './specs/f5_big_ip/f5_big_ip';
