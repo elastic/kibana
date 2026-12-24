@@ -11,6 +11,7 @@ import type {
   KibanaRequest,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { ApiKeyType } from '../config';
 import type { ConcreteTaskInstance, TaskInstance, TaskUserScope } from '../task';
 import { INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
@@ -101,30 +102,58 @@ export const recordTaskRunCredentialUsage = (taskInstance: ConcreteTaskInstance)
   };
 };
 
+// Tasks of one type share a key, so removing or updating several of them yields the same target
+// once per task. A target recorded for a running task names that task, so it is never a duplicate
+// of another task's.
+const getUniqueInvalidationTargets = (targets: InvalidationTarget[]): InvalidationTarget[] => [
+  ...new Map(
+    targets.map((target) => [
+      JSON.stringify([target.apiKeyId, target.uiamApiKey, target.taskId, target.taskStartedAt]),
+      target,
+    ])
+  ).values(),
+];
+
+// A key is queued once, so nothing else would revoke it when its queue write is rejected.
+const MAX_QUEUE_WRITE_RETRIES = 2;
+
+/** Queues each distinct target once for the invalidation task. */
 export const markApiKeysForInvalidation = async (
-  targets: InvalidationTarget[],
+  allTargets: InvalidationTarget[],
   logger: Logger,
   savedObjectsClient: SavedObjectsClientContract
 ): Promise<void> => {
-  if (targets.length === 0) {
+  let pending = getUniqueInvalidationTargets(allTargets).map((target) => ({
+    attributes: {
+      apiKeyId: target.apiKeyId,
+      createdAt: new Date().toISOString(),
+      ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
+      ...(target.taskId && target.taskStartedAt
+        ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
+        : {}),
+    },
+    type: INVALIDATE_API_KEY_SO_NAME,
+  }));
+  let rejection: string | undefined;
+
+  try {
+    for (let attempt = 0; pending.length > 0 && attempt <= MAX_QUEUE_WRITE_RETRIES; attempt++) {
+      // `bulkCreate` resolves when single writes are rejected, and reports them in request order.
+      const { saved_objects: results } = await savedObjectsClient.bulkCreate(pending);
+      rejection = results.find(isSavedObjectErrorResult)?.error.message;
+      pending = pending.filter((_, index) => isSavedObjectErrorResult(results[index]));
+    }
+  } catch (e) {
+    logger.error(`Failed to bulk mark ${pending.length} API keys for invalidation: ${e.message}`);
     return;
   }
 
-  try {
-    await savedObjectsClient.bulkCreate(
-      targets.map((target) => ({
-        attributes: {
-          apiKeyId: target.apiKeyId,
-          createdAt: new Date().toISOString(),
-          ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
-          ...(target.taskId && target.taskStartedAt
-            ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
-            : {}),
-        },
-        type: INVALIDATE_API_KEY_SO_NAME,
-      }))
+  if (pending.length > 0) {
+    const apiKeyIds = pending.map(({ attributes }) => `"${attributes.apiKeyId}"`).join(', ');
+    logger.error(
+      `Failed to mark API keys [${apiKeyIds}] for invalidation after ${
+        MAX_QUEUE_WRITE_RETRIES + 1
+      } attempts: ${rejection}`
     );
-  } catch (e) {
-    logger.error(`Failed to bulk mark ${targets.length} API keys for invalidation: ${e.message}`);
   }
 };

@@ -95,6 +95,17 @@ beforeEach(() => {
   mockExecutionContextStart.withContext.mockImplementation((ctx: unknown, fn: () => unknown) =>
     fn()
   );
+
+  invalidationSoClientMock.bulkCreate.mockImplementation(
+    async (objects: Array<SavedObjectsBulkCreateObject<unknown>>) => ({
+      saved_objects: objects.map(({ id = '', type, attributes }) => ({
+        id,
+        type,
+        attributes,
+        references: [],
+      })),
+    })
+  );
 });
 
 const mockedDate = new Date('2019-02-12T21:01:22.479Z');
@@ -4229,6 +4240,72 @@ describe('TaskStore', () => {
           type: 'api_key_to_invalidate',
         },
       ]);
+    });
+
+    test('marks an API key for invalidation once when the removed tasks share it', async () => {
+      const taskSharingApiKey = { ...mockTask1, id: 'task3' };
+      savedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [mockTask1, taskSharingApiKey],
+      });
+      esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+        close: jest.fn(),
+        find: function* asyncGenerator() {
+          yield { saved_objects: [mockTask1, taskSharingApiKey] };
+        },
+      });
+
+      await store.bulkRemove([mockTask1.id, taskSharingApiKey.id]);
+
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenCalledWith([
+        {
+          attributes: { apiKeyId: 'apiKeyId1', createdAt: expect.any(String) },
+          type: 'api_key_to_invalidate',
+        },
+      ]);
+    });
+
+    test('retries a rejected queue write for a shared API key before removing the tasks', async () => {
+      const taskSharingApiKey = { ...mockTask1, id: 'task3' };
+      savedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [mockTask1, taskSharingApiKey],
+      });
+      esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+        close: jest.fn(),
+        find: function* asyncGenerator() {
+          yield { saved_objects: [mockTask1, taskSharingApiKey] };
+        },
+      });
+      invalidationSoClientMock.bulkCreate.mockImplementationOnce(
+        async (objects: Array<SavedObjectsBulkCreateObject<unknown>>) => ({
+          saved_objects: objects.map(({ type, attributes }) => ({
+            id: '',
+            type,
+            attributes,
+            references: [],
+            error: {
+              error: 'Internal Server Error',
+              message: 'Unexpected bulk response [429] es_rejected_execution_exception: rejected',
+              statusCode: 500,
+            },
+          })),
+        })
+      );
+
+      await store.bulkRemove([mockTask1.id, taskSharingApiKey.id]);
+
+      const queueWrite = [
+        {
+          attributes: { apiKeyId: 'apiKeyId1', createdAt: expect.any(String) },
+          type: 'api_key_to_invalidate',
+        },
+      ];
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenCalledTimes(2);
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenNthCalledWith(1, queueWrite);
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenNthCalledWith(2, queueWrite);
+      expect(invalidationSoClientMock.bulkCreate.mock.invocationCallOrder[1]).toBeLessThan(
+        savedObjectsClient.bulkDelete.mock.invocationCallOrder[0]
+      );
+      expect(logger.error).not.toHaveBeenCalled();
     });
 
     test('does not mark anything for invalidation when only service account tasks are removed', async () => {

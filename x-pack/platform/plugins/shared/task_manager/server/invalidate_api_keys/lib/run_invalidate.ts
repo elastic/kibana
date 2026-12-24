@@ -155,6 +155,9 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
 
   const deadline = Math.max(startedAt + RUN_TIME_BUDGET_MS, Date.now() + MIN_INVALIDATION_TIME_MS);
 
+  // More pending objects than fit in a page can hold the same key, so this outlives a page.
+  const revokedUiamApiKeyIds = new Set<string>();
+
   const countPendingInvalidationsFrom = (pageIndex: number) =>
     pagesOfPendingInvalidationIds
       .slice(pageIndex)
@@ -200,6 +203,7 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
           invalidateUiamApiKeyFn,
           logger,
           missingApiKeyRetries,
+          revokedUiamApiKeyIds,
           savedObjectsClient,
           savedObjectType,
         });
