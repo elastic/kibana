@@ -15,6 +15,7 @@ import {
 } from '@kbn/workflows';
 import type { FormTrigger } from '@kbn/workflows';
 import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
+import { getConditionalRules } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
@@ -159,7 +160,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions'] as const;
-const SCHEMA_KEYS = ['items', 'additionalProperties', 'not'] as const;
+const SCHEMA_KEYS = ['items', 'additionalProperties', 'not', 'if', 'then', 'else'] as const;
 const SCHEMA_LIST_KEYS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'] as const;
 
 type RootSchema = Parameters<typeof resolveRef>[1];
@@ -185,19 +186,21 @@ const childSchemas = (schema: Record<string, unknown>): unknown[] => [
  * True when the schema is a password field or holds one, through refs too. A ref that does not
  * resolve counts as a password: the form cannot prove its default is safe to send.
  */
-const hasPassword = (schema: unknown, root: RootSchema, seen = new Set<string>()): boolean => {
-  if (!isRecord(schema)) {
+const hasPassword = (schema: unknown, root: RootSchema, visited = new Set<unknown>()): boolean => {
+  // Each schema is checked once, so refs that share definitions stay linear.
+  if (!isRecord(schema) || visited.has(schema)) {
     return false;
   }
+  visited.add(schema);
   const { $ref: ref, format } = schema;
-  if (typeof ref === 'string' && !seen.has(ref)) {
+  if (typeof ref === 'string') {
     const target = resolveRef(ref, root);
-    if (!target || hasPassword(target, root, new Set([...seen, ref]))) {
+    if (!target || hasPassword(target, root, visited)) {
       return true;
     }
   }
   return (
-    format === 'password' || childSchemas(schema).some((child) => hasPassword(child, root, seen))
+    format === 'password' || childSchemas(schema).some((child) => hasPassword(child, root, visited))
   );
 };
 
@@ -250,9 +253,102 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   return result;
 };
 
+/**
+ * True when the schema or a schema inside it, through refs too, has a `default`. Visits each schema
+ * once, so refs that share definitions stay linear.
+ */
+const hasDefault = (schema: unknown, root: RootSchema, visited = new Set<unknown>()): boolean => {
+  if (!isRecord(schema) || visited.has(schema)) {
+    return false;
+  }
+  visited.add(schema);
+  const { $ref: ref } = schema;
+  return (
+    schema.default !== undefined ||
+    (typeof ref === 'string' && hasDefault(resolveRef(ref, root), root, visited)) ||
+    childSchemas(schema).some((child) => hasDefault(child, root, visited))
+  );
+};
+
+/**
+ * Removes every `default` in the schema and the schemas inside it, through refs too. A field that
+ * had one leaves its `required` list: the run still fills it. Visits each schema once.
+ */
+const omitAllDefaults = (schema: unknown, root: RootSchema, visited = new Set<unknown>()): void => {
+  if (!isRecord(schema) || visited.has(schema)) {
+    return;
+  }
+  visited.add(schema);
+  const { properties, required } = schema;
+  if (isRecord(properties) && Array.isArray(required)) {
+    schema.required = required.filter((name) => {
+      const field = resolveField(properties[name], root);
+      return !(isRecord(field) && field.default !== undefined);
+    });
+  }
+  delete schema.default;
+  const { $ref: ref } = schema;
+  if (typeof ref === 'string') {
+    omitAllDefaults(resolveRef(ref, root), root, visited);
+  }
+  childSchemas(schema).forEach((child) => omitAllDefaults(child, root, visited));
+};
+
+/** The root and every `then`/`else` branch that declares fields. */
+const fieldBlocks = (schema: Record<string, unknown>): Array<Record<string, unknown>> =>
+  [schema, ...getConditionalRules(schema).flatMap((rule) => [rule.then, rule.else])]
+    .filter(isRecord)
+    .filter((block) => isRecord(block.properties));
+
+/**
+ * A branch can make a root field a password, or give a default to a password field of the root.
+ * A field that is a password, or holds one, in the root or in any branch loses every default
+ * inside it, in every block. A field that had one leaves `required`: the run still fills it.
+ */
+const omitBranchPasswordDefaults = (
+  inputs: Record<string, unknown>,
+  result: Record<string, unknown>
+): void => {
+  const root = inputs as RootSchema;
+  const blocks = fieldBlocks(inputs);
+  const fieldsOf = (block: Record<string, unknown>) =>
+    Object.entries(block.properties as Record<string, unknown>);
+  const passwords = new Set(
+    blocks
+      .flatMap(fieldsOf)
+      .filter(([, field]) => hasPassword(field, root))
+      .map(([name]) => name)
+  );
+  // Read from the inputs: the first pass already removed some of these defaults.
+  const hadDefault = new Set(
+    blocks
+      .flatMap(fieldsOf)
+      .filter(([name, field]) => passwords.has(name) && hasDefault(field, root))
+      .map(([name]) => name)
+  );
+  const visited = new Set<unknown>();
+  for (const block of fieldBlocks(result)) {
+    for (const name of passwords) {
+      omitAllDefaults(
+        (block.properties as Record<string, unknown>)[name],
+        result as RootSchema,
+        visited
+      );
+    }
+    if (Array.isArray(block.required)) {
+      block.required = block.required.filter((name) => !hadDefault.has(name));
+    }
+  }
+};
+
 /** The form inputs without any `default` that can hold a password value. */
-export const toFormInputs = (inputs: FormInputs): FormInputs =>
-  omitPasswordDefaults(inputs, inputs as RootSchema) as FormInputs;
+export const toFormInputs = (inputs: FormInputs): FormInputs => {
+  const result = omitPasswordDefaults(inputs, inputs as RootSchema) as Record<string, unknown>;
+  if (getConditionalRules(inputs).length > 0) {
+    omitBranchPasswordDefaults(inputs as Record<string, unknown>, result);
+  }
+  return result as FormInputs;
+};
 
 /**
  * Only what the visitor needs to fill the form. Never the steps, the YAML, other triggers, or a

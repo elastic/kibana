@@ -14,7 +14,7 @@ import Form from '@rjsf/core/lib/components/Form.js';
 import type { ErrorSchema } from '@rjsf/utils';
 import React, { useMemo } from 'react';
 import type { FormInputs, FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
-import { toFormSchema, toFormUiSchema } from './form_schema';
+import { toActiveInputs, toFormSchema, toFormUiSchema } from './form_schema';
 import type { FormContext } from './form_templates';
 import { formTemplates } from './form_templates';
 import type { WorkflowFormData } from './form_validator';
@@ -59,17 +59,24 @@ export const WorkflowFormContent = ({
   formId,
   hideSubmit = false,
 }: WorkflowFormProps) => {
-  const formSchema = useMemo(() => toFormSchema(schema), [schema]);
+  // The `if`/`then`/`else` rules pick the fields to show. The text key keeps the schema the same
+  // object while the picked fields do not change, so RJSF does not rebuild the form on each key.
+  const activeSchemaKey = JSON.stringify(toActiveInputs(schema, formData) ?? null);
+  const activeSchema = useMemo(
+    () => JSON.parse(activeSchemaKey) ?? undefined,
+    [activeSchemaKey]
+  ) as typeof schema;
+  const formSchema = useMemo(() => toFormSchema(activeSchema), [activeSchema]);
   const validator = useMemo(() => new FormValidator(schema), [schema]);
   const uiSchema = useMemo(() => {
-    const resolved = toFormUiSchema(schema, ui);
+    const resolved = toFormUiSchema(activeSchema, ui);
     return hideSubmit
       ? {
           ...resolved,
           'ui:submitButtonOptions': { ...resolved['ui:submitButtonOptions'], norender: true },
         }
       : resolved;
-  }, [schema, ui, hideSubmit]);
+  }, [activeSchema, ui, hideSubmit]);
   // RJSF compares any two functions as equal, so a hint that only swaps a widget component (radio
   // for dropdown) would not redraw the form. A form of another layout is a new form.
   const layoutKey = useMemo(() => JSON.stringify(ui ?? null), [ui]);
