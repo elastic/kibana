@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import type { Meta, StoryObj } from '@storybook/react';
 import type { ChatEvent, ConversationEvent, TimelineEvent } from '@kbn/agent-builder-common';
+import { EventActorType } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { AgentBuilderStorybookProvider } from '../../../__storybook__/agent_builder_storybook_provider';
 import {
@@ -123,6 +124,41 @@ export const Default: Story = {
         }),
       }),
       createStreamingTurnItem({ key: 'execution-2' }),
+    ],
+  },
+};
+
+const teammateMessage = createUserMessageEvent({
+  id: 'user-2',
+  actor: { type: EventActorType.user, id: 'teammate', username: 'teammate' },
+  data: { message: 'And what about the last 24 hours?' },
+});
+
+export const MultiUser: Story = {
+  decorators: [
+    (Story) => (
+      <AgentBuilderStorybookProvider
+        conversationId="story-conversation-1"
+        services={{
+          conversationsService: {
+            get: () =>
+              Promise.resolve({
+                id: 'story-conversation-1',
+                events: [createUserMessageEvent(), teammateMessage],
+              }),
+          } as never,
+        }}
+      >
+        <Story />
+      </AgentBuilderStorybookProvider>
+    ),
+  ],
+  args: {
+    items: [
+      createUserMessageItem(),
+      createCompletedTurnItem(),
+      createUserMessageItem({ key: 'user-2', event: teammateMessage }),
+      createCompletedTurnItem({ key: 'execution-2' }),
     ],
   },
 };

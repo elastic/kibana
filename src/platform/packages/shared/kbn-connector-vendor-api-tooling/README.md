@@ -625,7 +625,7 @@ After every entry, each open issue of a connector that no longer has a `vendor_a
 - `auth_methods` and `auth_summary`: its auth types.
 - `emulatable`, `emulation_blocker` and `oauth_emulation`: whether the emulator can serve it, and what stops it. An auth type that sends a static credential, signs its requests with a secret the emulator doesn't check (AWS Signature V4, Azure shared keys, Duo and Cortex XDR keys), or declares the token requests it sends (`tokenRequests`), is served; others, such as `ears`, are reported as `unchecked_auth`.
 - `response_source` and `realistic_responses`: where its emulator responses come from.
-- `drift_checkable` and `drift_protection`: whether it has a vendor spec to check for drift.
+- `drift_checkable` and `drift_protection`: `drift_checkable` is whether it has a committed vendor spec; `drift_protection` is `full` when the weekly check fetches at least one of its sources, `captured_only` when every source is captured (never fetched, so it can't detect a vendor change) and `none` when it is exempt or not recorded.
 - `availability`, `available_in_workflows` and `available_in_agent_builder`: where it is available.
 - For an exempt connector, its exemption as `exemption_reason`, `exemption_category` (`permanent` or `temporary`) and, for a temporary one, `exemption_blocked_by` (the issue number).
 

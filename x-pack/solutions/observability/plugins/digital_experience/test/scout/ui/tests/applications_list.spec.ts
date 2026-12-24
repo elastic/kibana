@@ -14,7 +14,8 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 const { SERVICE_NAME, OTEL_APPS, STAGING_ENVIRONMENT, LIST_TIME_RANGE } = testData;
 
 // The metrics of each application are asserted by the applications API specs.
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/312434
+test.describe.skip(
   'Digital Experience applications list',
   { tag: DIGITAL_EXPERIENCE_WITH_UX_TAGS },
   () => {

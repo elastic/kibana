@@ -25,6 +25,7 @@ import {
   useWorkflows,
   useWorkflowsCapabilities,
 } from '@kbn/workflows-ui';
+import { sortFilterOptionsByLabel } from './sort_filter_options_by_label';
 import {
   parseBooleanFilterValue,
   parseWorkflowsUrlSearchParams,
@@ -115,6 +116,10 @@ export function WorkflowsPage() {
   const { data: filtersData } = useWorkflowFiltersOptions(
     ['enabled', 'createdBy', 'tags'],
     showManagedWorkflowsFilter ? 'all' : undefined
+  );
+  const sortedTags = useMemo(
+    () => sortFilterOptionsByLabel(filtersData?.tags ?? []),
+    [filtersData?.tags]
   );
 
   const setSearch = useCallback(
@@ -271,6 +276,7 @@ export function WorkflowsPage() {
                     title={i18n.translate('workflows.management.createdByFilter.title', {
                       defaultMessage: 'Created By',
                     })}
+                    searchable
                     values={filtersData?.createdBy || []}
                     selectedValues={search.createdBy || []}
                     onSelectedValuesChanged={(newValues) => {
@@ -286,7 +292,8 @@ export function WorkflowsPage() {
                     title={i18n.translate('workflows.management.tagsFilter.title', {
                       defaultMessage: 'Tags',
                     })}
-                    values={filtersData?.tags || []}
+                    searchable
+                    values={sortedTags}
                     selectedValues={search.tags || []}
                     onSelectedValuesChanged={(newValues) => {
                       setSearch({ ...search, page: 1, tags: newValues.map(String) });

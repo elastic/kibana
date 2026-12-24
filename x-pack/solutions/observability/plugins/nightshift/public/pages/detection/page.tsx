@@ -17,9 +17,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
-import { i18n } from '@kbn/i18n';
 import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { KbnDangerCallout } from '@kbn/ui-callout';
@@ -87,13 +85,11 @@ const TopologyTab = lazy(() =>
 
 export type DetectionPageHeaderProps = Pick<
   NightshiftAppHeaderProps,
-  | 'onSourcesClick'
-  | 'sourcesHref'
-  | 'onKnowledgeClick'
-  | 'knowledgeHref'
-  | 'onSettingsClick'
-  | 'settingsHref'
->;
+  'onSourcesClick' | 'sourcesHref' | 'onSettingsClick' | 'settingsHref'
+> & {
+  onKnowledgeClick?: () => void;
+  knowledgeHref?: string;
+};
 
 export const DetectionPage = ({
   headerProps,
@@ -102,6 +98,7 @@ export const DetectionPage = ({
   headerProps: DetectionPageHeaderProps;
   tab: DetectionTabId;
 }): React.ReactElement => {
+  const { knowledgeHref, onKnowledgeClick, ...appHeaderProps } = headerProps;
   const { application } = useKibana().services;
   const history = useHistory();
   const location = useLocation();
@@ -189,15 +186,9 @@ export const DetectionPage = ({
       data-test-subj="nightshiftDetectionPage"
     >
       <NightshiftAppHeader
-        {...headerProps}
+        {...appHeaderProps}
         hideMenu={view.type !== 'workspace'}
         page="detection"
-        back={{
-          href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
-          label: i18n.translate('xpack.nightshift.detectionPage.backToNightshiftLabel', {
-            defaultMessage: 'nightshift',
-          }),
-        }}
       />
       <EuiPageTemplate.Section
         component="div"
@@ -316,8 +307,8 @@ export const DetectionPage = ({
                     <EntitiesPanel
                       timeRange={timeRange}
                       selection={selection}
-                      knowledgeHref={headerProps.knowledgeHref}
-                      onKnowledgeClick={headerProps.onKnowledgeClick}
+                      knowledgeHref={knowledgeHref}
+                      onKnowledgeClick={onKnowledgeClick}
                     />
                   </EuiFlexItem>
                   <EuiFlexItem

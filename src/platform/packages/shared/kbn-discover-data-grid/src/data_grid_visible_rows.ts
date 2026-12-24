@@ -11,9 +11,13 @@ import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
 
 export type RowVirtualizer = Virtualizer<HTMLDivElement, Element>;
 
-/** Pixels from the top of the scroll viewport to the top of the visible rows. */
+/**
+ * Pixels from the top of the scroll viewport to the top of the visible rows. The sticky header covers
+ * as much of the view as it offsets the rows (`scrollMargin`). The top scroll padding is larger, since
+ * it also leaves room for a cell's actions tab.
+ */
 export const getVisibleRowsTop = ({ scrollOffset, options }: RowVirtualizer): number =>
-  (scrollOffset ?? 0) + options.scrollPaddingStart;
+  (scrollOffset ?? 0) + options.scrollMargin;
 
 /** Whether a row ends above the visible rows, so that a change of its height moves the content. */
 export const endsAboveVisibleRows = (

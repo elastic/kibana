@@ -27,7 +27,7 @@ export const mapMissingDataSource: PanelMessageMapper = (error, context) => {
   const { savedObjectId } = error;
   const names = savedObjectId ? savedObjectId.split(ID_SEPARATOR) : [];
   return {
-    severity: 'warning',
+    severity: 'error',
     title: i18n.translate('presentationPanelMessage.dataViewNotFound.title', {
       defaultMessage: 'Data view not found',
     }),
@@ -36,7 +36,7 @@ export const mapMissingDataSource: PanelMessageMapper = (error, context) => {
     body: (
       <FormattedMessage
         id="presentationPanelMessage.dataViewNotFound.body"
-        defaultMessage="{count, plural, one {This panel expects data from the {names} data view. Check that this data view looks correct, then try again.} other {This panel expects data from the {names} data views. Check that these data views look correct, then try again.}}"
+        defaultMessage="{count, plural, one {This panel expects data from the {names} data view. Make sure this data view is available, or edit the panel to use another one.} other {This panel expects data from the {names} data views. Make sure these data views are available, or edit the panel to use other ones.}}"
         values={{ count: names.length, names: <DataSourceNames names={names} /> }}
       />
     ),

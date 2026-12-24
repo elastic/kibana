@@ -200,12 +200,15 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
 
     const isEditMode = mode === 'edit';
 
-    // The change handler reads the latest policy from a ref so that its identity stays stable
-    // across policy updates, which lets the memoized rows skip re-rendering.
+    // The change handler reads the latest policy and `onChange` from refs so that its identity
+    // stays stable across policy updates, which lets the memoized rows skip re-rendering. Callers
+    // such as the Fleet integration editor pass a new `onChange` on every edit.
     const policyRef = useRef(policy);
+    const onChangeRef = useRef(onChange);
     useLayoutEffect(() => {
       policyRef.current = policy;
-    }, [policy]);
+      onChangeRef.current = onChange;
+    }, [policy, onChange]);
 
     const visibleSettings = useMemo<VisibleAdvancedSetting[]>(
       () =>
@@ -253,9 +256,9 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
           event.target.name.split('.')
         );
 
-        onChange({ isValid: true, updatedPolicy });
+        onChangeRef.current({ isValid: true, updatedPolicy });
       },
-      [onChange]
+      []
     );
 
     return (
