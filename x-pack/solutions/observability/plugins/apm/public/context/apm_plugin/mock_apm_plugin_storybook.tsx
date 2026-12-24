@@ -152,6 +152,15 @@ export const mockCore = {
       security: { apiKeyServiceSettings: '' },
     },
   },
+  // Every flag resolves to its fallback, as in a deployment with no overrides.
+  featureFlags: {
+    getBooleanValue: (_key: string, fallback: boolean) => fallback,
+    useBooleanValue: (_key: string, fallback: boolean) => fallback,
+    getStringValue: (_key: string, fallback: string) => fallback,
+    useStringValue: (_key: string, fallback: string) => fallback,
+    getNumberValue: (_key: string, fallback: number) => fallback,
+    useNumberValue: (_key: string, fallback: number) => fallback,
+  },
   http: storybookMockHttp,
   i18n: {
     Context: ({ children }: { children: ReactNode }) => children,

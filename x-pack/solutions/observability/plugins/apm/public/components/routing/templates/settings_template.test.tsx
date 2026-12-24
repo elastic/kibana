@@ -19,9 +19,16 @@ jest.mock('../../../hooks/use_apm_router', () => ({
   useApmRouter: () => ({ link: mockLink }),
 }));
 
+// Value returned for the `apm.managedTailSamplingEnabled` feature flag.
+let mockManagedTailSamplingEnabled = false;
+
 // Configurable mock so individual tests can toggle feature flags and ML capability.
 const mockPluginContext = {
   core: {
+    featureFlags: {
+      useBooleanValue: (key: string, fallback: boolean) =>
+        key === 'apm.managedTailSamplingEnabled' ? mockManagedTailSamplingEnabled : fallback,
+    },
     application: {
       capabilities: {
         ml: { canGetJobs: true },
@@ -72,6 +79,7 @@ function renderTemplate(selectedTab: React.ComponentProps<typeof SettingsTemplat
 
 describe('SettingsTemplate', () => {
   beforeEach(() => {
+    mockManagedTailSamplingEnabled = false;
     mockLink.mockImplementation((path: string) => `/link${path}`);
     mockPluginContext.core.application.capabilities.ml = { canGetJobs: true };
     mockPluginContext.config.featureFlags = {
@@ -176,6 +184,22 @@ describe('SettingsTemplate', () => {
       renderTemplate('general-settings');
 
       expect(screen.getByTestId('apmSettingsTab_schema')).toBeInTheDocument();
+    });
+  });
+
+  describe('tail-based sampling tab', () => {
+    it('hides Tail-based sampling when apm.managedTailSamplingEnabled is off', () => {
+      mockManagedTailSamplingEnabled = false;
+      renderTemplate('general-settings');
+
+      expect(screen.queryByTestId('apmSettingsTab_tail-based-sampling')).not.toBeInTheDocument();
+    });
+
+    it('shows Tail-based sampling when apm.managedTailSamplingEnabled is on', () => {
+      mockManagedTailSamplingEnabled = true;
+      renderTemplate('general-settings');
+
+      expect(screen.getByTestId('apmSettingsTab_tail-based-sampling')).toBeInTheDocument();
     });
   });
 
