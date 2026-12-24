@@ -261,12 +261,9 @@ export class OverviewStatusService {
     const { up, down, upConfigs, downConfigs, pendingConfigs, staleConfigs, disabledConfigs } =
       processed;
 
-    // Any status filter paginates from one bucket, so a pending-before-window
-    // monitor is dropped from the page before the client can promote it.
-    // Classify first so the counts and unpaginated ids stay in sync while
-    // Up/Down/Disabled is selected, not only after a Stale or Pending click.
-    const statusFilter = params.statusFilter;
-    if (this.shouldApplyFreshnessGuard() && statusFilter) {
+    // Classify before pagination so counts and filter IDs include stale monitors
+    // even when the client only sees one unfiltered page.
+    if ((isPaginated || params.statusFilter) && this.shouldApplyFreshnessGuard()) {
       await this.promotePendingFromPriorWindow(pendingConfigs, staleConfigs);
       pending = Object.values(pendingConfigs).length;
       stale = Object.values(staleConfigs).length;
