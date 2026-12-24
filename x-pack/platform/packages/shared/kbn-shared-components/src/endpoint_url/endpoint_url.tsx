@@ -19,7 +19,12 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { flexItemStyle, typeSelectorStyle, urlStyle } from './endpoint_url_styles';
+import {
+  controlSizePanelStyle,
+  flexItemStyle,
+  typeSelectorStyle,
+  urlStyle,
+} from './endpoint_url_styles';
 
 export interface EndpointUrlProps {
   url: string | null;
@@ -32,6 +37,8 @@ export interface EndpointUrlProps {
   typeSelector?: ReactNode;
   /** Helper text below the panel. Omit it for the compact form. */
   description?: ReactNode;
+  /** `m` matches the height and corner radius of a default-size button. Defaults to `s`. */
+  size?: 's' | 'm';
 }
 
 export const EndpointUrl = ({
@@ -42,14 +49,21 @@ export const EndpointUrl = ({
   copyTestSubj,
   typeSelector,
   description,
+  size = 's',
 }: EndpointUrlProps) => {
   if (isLoading) {
     return <EuiLoadingSpinner size="m" data-test-subj="endpointUrlLoading" />;
   }
 
+  const isControlSize = size === 'm';
+
   return (
     <EuiFlexGroup direction="column" gutterSize="s">
-      <EuiPanel paddingSize="xs" hasBorder>
+      <EuiPanel
+        paddingSize={isControlSize ? 's' : 'xs'}
+        hasBorder
+        css={isControlSize ? controlSizePanelStyle : undefined}
+      >
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
           {typeSelector && (
             <EuiFlexItem

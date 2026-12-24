@@ -6,58 +6,83 @@
  */
 
 import React, { useState } from 'react';
-import {
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
-  EuiCopy,
-  EuiIcon,
-  EuiPopover,
-  EuiSplitButton,
-} from '@elastic/eui';
+import { EuiContextMenuItem, EuiContextMenuPanel, EuiCopy, EuiSplitButton } from '@elastic/eui';
 import type { EuiSplitButtonProps } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
-import { useHomeServices, useTelemetryId } from '../context';
+import { useHomeServices } from '../context';
 
 interface ApiKeySplitButtonProps {
   apiKey?: string | null;
   isLoading?: boolean;
-  fill?: boolean;
   size?: EuiSplitButtonProps['size'];
+  telemetryPrefix: string;
 }
 
 export const ApiKeySplitButton = ({
   apiKey,
   isLoading = false,
-  fill = true,
   size = 'm',
+  telemetryPrefix,
 }: ApiKeySplitButtonProps) => {
-  const { application } = useHomeServices();
-  const getTelemetryId = useTelemetryId();
+  const { application, chrome } = useHomeServices();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+
+  const canManageApiKeys = chrome.navLinks.has('management:api_keys');
 
   const openConnectionDetails = (tabId: 'apiKeys' | 'endpoints') => {
     setIsPopoverOpen(false);
     openWiredConnectionDetails({ props: { options: { defaultTabId: tabId } } });
   };
 
-  const button = (
+  const optionsMenu = (
+    <EuiContextMenuPanel
+      items={[
+        ...(canManageApiKeys
+          ? [
+              <EuiContextMenuItem
+                key="manageApiKeys"
+                icon="key"
+                onClick={() => {
+                  setIsPopoverOpen(false);
+                  application.navigateToApp('management', { path: 'security/api_keys' });
+                }}
+                data-test-subj="elasticsearchHomeManageApiKeys"
+                data-telemetry-id={`${telemetryPrefix}-manageApiKeys-popoverItem`}
+              >
+                {i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.manageApiKeys', {
+                  defaultMessage: 'Manage API keys',
+                })}
+              </EuiContextMenuItem>,
+            ]
+          : []),
+        <EuiContextMenuItem
+          key="connectionDetails"
+          icon="plugs"
+          onClick={() => openConnectionDetails('endpoints')}
+          data-test-subj="elasticsearchHomeApiKeyConnectionDetails"
+          data-telemetry-id={`${telemetryPrefix}-connectionDetails-popoverItem`}
+        >
+          {i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.connectionDetails', {
+            defaultMessage: 'Connection details',
+          })}
+        </EuiContextMenuItem>,
+      ]}
+    />
+  );
+
+  return (
     <EuiCopy textToCopy={apiKey ?? ''}>
       {(copy) => (
-        <EuiSplitButton
-          fill={fill}
-          size={size}
-          color={fill ? 'primary' : 'text'}
-          isLoading={isLoading}
-        >
+        <EuiSplitButton size={size} color="text" isLoading={isLoading}>
           <EuiSplitButton.ActionPrimary
+            iconType="key"
             onClick={apiKey ? copy : () => openConnectionDetails('apiKeys')}
             data-test-subj={
               apiKey ? 'elasticsearchHomeCopyApiKey' : 'elasticsearchHomeGenerateApiKey'
             }
-            data-telemetry-id={getTelemetryId(apiKey ? 'copyApiKey' : 'generateApiKey')}
+            data-telemetry-id={`${telemetryPrefix}-${apiKey ? 'copyApiKey' : 'generateApiKey'}`}
           >
-            <EuiIcon type="key" css={{ marginRight: 8 }} aria-hidden />
             {apiKey
               ? i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.copyApiKey', {
                   defaultMessage: 'Copy your API key',
@@ -69,57 +94,25 @@ export const ApiKeySplitButton = ({
           <EuiSplitButton.ActionSecondary
             iconType="chevronSingleDown"
             aria-label={i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.moreOptions', {
-              defaultMessage: 'More options',
+              defaultMessage: 'More API key options',
             })}
             onClick={() => setIsPopoverOpen((open) => !open)}
             data-test-subj="elasticsearchHomeApiKeyDropdown"
-            data-telemetry-id={getTelemetryId('apiKeys-openPopover')}
+            data-telemetry-id={`${telemetryPrefix}-apiKeys-openPopover`}
+            popoverProps={{
+              isOpen: isPopoverOpen,
+              closePopover: () => setIsPopoverOpen(false),
+              anchorPosition: 'downRight',
+              panelPaddingSize: 'none',
+              'aria-label': i18n.translate(
+                'xpack.elasticsearchHome.apiKeySplitButton.optionsMenu',
+                { defaultMessage: 'API key options menu' }
+              ),
+              children: optionsMenu,
+            }}
           />
         </EuiSplitButton>
       )}
     </EuiCopy>
-  );
-
-  return (
-    <EuiPopover
-      button={button}
-      isOpen={isPopoverOpen}
-      closePopover={() => setIsPopoverOpen(false)}
-      panelPaddingSize="none"
-      anchorPosition="downRight"
-      aria-label={i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.optionsMenu', {
-        defaultMessage: 'API key options menu',
-      })}
-    >
-      <EuiContextMenuPanel
-        items={[
-          <EuiContextMenuItem
-            key="manageApiKeys"
-            icon="key"
-            onClick={() => {
-              setIsPopoverOpen(false);
-              application.navigateToApp('management', { path: 'security/api_keys' });
-            }}
-            data-test-subj="elasticsearchHomeManageApiKeys"
-            data-telemetry-id={getTelemetryId('manageApiKeys-popoverItem')}
-          >
-            {i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.manageApiKeys', {
-              defaultMessage: 'Manage API keys',
-            })}
-          </EuiContextMenuItem>,
-          <EuiContextMenuItem
-            key="connectionDetails"
-            icon="plugs"
-            onClick={() => openConnectionDetails('endpoints')}
-            data-test-subj="elasticsearchHomeApiKeyConnectionDetails"
-            data-telemetry-id={getTelemetryId('connectionDetails-popoverItem')}
-          >
-            {i18n.translate('xpack.elasticsearchHome.apiKeySplitButton.connectionDetails', {
-              defaultMessage: 'Connection details',
-            })}
-          </EuiContextMenuItem>,
-        ]}
-      />
-    </EuiPopover>
   );
 };
