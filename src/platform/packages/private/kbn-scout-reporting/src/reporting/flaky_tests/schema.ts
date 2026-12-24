@@ -146,6 +146,12 @@ export const FlakyTestBranchStatsSchema = lazySchema(() =>
      * tests that were not checked for breakages.
      */
     unrecoveredDaysAgo: z.optional(z.array(z.int())),
+    /**
+     * The branch's newest builds, at most `thresholds.recentBuilds`, and those the test failed in
+     * without its breakages and infra failures. Absent when the test was not checked on them.
+     */
+    recentBuilds: z.optional(z.int()),
+    recentFailedBuilds: z.optional(z.int()),
   })
 );
 export type FlakyTestBranchStats = z.infer<typeof FlakyTestBranchStatsSchema>;
@@ -183,7 +189,7 @@ export type FlakyTestTargetStats = z.infer<typeof FlakyTestTargetStatsSchema>;
 
 /**
  * The branch that qualified a test: the one with the highest build failure rate among the
- * branches that clear every threshold on their own, so that a clean branch cannot dilute a
+ * branches that clear the thresholds on their own, so that a clean branch cannot dilute a
  * flaky one.
  */
 export const FlakyTestFlakiestBranchSchema = lazySchema(() =>
@@ -195,6 +201,9 @@ export const FlakyTestFlakiestBranchSchema = lazySchema(() =>
     failedBuilds: z.int(),
     /** `failedBuilds / builds` on this branch. */
     buildFailRate: z.number(),
+    /** As in `FlakyTestBranchStats`: what a branch below `minFailRate` qualified on. */
+    recentBuilds: z.optional(z.int()),
+    recentFailedBuilds: z.optional(z.int()),
   })
 );
 export type FlakyTestFlakiestBranch = z.infer<typeof FlakyTestFlakiestBranchSchema>;
@@ -317,21 +326,30 @@ export type FlakyTestFileStats = z.infer<typeof FlakyTestFileStatsSchema>;
 /**
  * A test qualifies when a single branch clears all three build thresholds on its own: a test
  * flaky on `9.5` but clean on `main` is judged on its `9.5` numbers, not on the diluted total.
+ * A branch with `minBuilds` also qualifies it on its newest builds alone (`recentBuilds`).
  */
-export const FlakyTestReportThresholdsSchema = z.object({
-  /** Branches on which the test was seen in fewer builds than this cannot qualify it. */
-  minBuilds: z.int().min(1),
-  /** Branches on which the test failed in fewer builds than this cannot qualify it. */
-  minFailedBuilds: z.int().min(1),
-  /**
-   * Branches on which `failedBuilds / builds` is below this fraction cannot qualify the test
-   * (`0.03` for 3%); `0` keeps every test that clears the build counts. The schema default is
-   * `0` only so that reports written before the field existed, without a rate gate, still parse.
-   */
-  minFailRate: z.number().min(0).max(1).default(0),
-  /** Maximum number of tests kept per list. */
-  maxTests: z.int().min(1),
-});
+export const FlakyTestReportThresholdsSchema = lazySchema(() =>
+  z.object({
+    /** Branches on which the test was seen in fewer builds than this cannot qualify it. */
+    minBuilds: z.int().min(1),
+    /** Branches on which the test failed in fewer builds than this cannot qualify it. */
+    minFailedBuilds: z.int().min(1),
+    /**
+     * Branches on which `failedBuilds / builds` is below this fraction cannot qualify the test
+     * (`0.03` for 3%); `0` keeps every test that clears the build counts. The schema default is
+     * `0` only so that reports written before the field existed, without a rate gate, still parse.
+     */
+    minFailRate: z.number().min(0).max(1).default(0),
+    /**
+     * A branch also qualifies the test when it failed in at least `minRecentFailedBuilds` of its
+     * newest `recentBuilds` builds, whatever its rate. Off when either is `0` or absent.
+     */
+    recentBuilds: z.optional(z.int().min(0)),
+    minRecentFailedBuilds: z.optional(z.int().min(0)),
+    /** Maximum number of tests kept per list. */
+    maxTests: z.int().min(1),
+  })
+);
 export type FlakyTestReportThresholds = z.infer<typeof FlakyTestReportThresholdsSchema>;
 
 export interface FlakyTestReportOptions {
@@ -364,6 +382,8 @@ export const DEFAULT_FLAKY_TEST_REPORT_OPTIONS: Omit<FlakyTestReportOptions, 'no
     minBuilds: 10,
     minFailedBuilds: 2,
     minFailRate: 0.03,
+    recentBuilds: 15,
+    minRecentFailedBuilds: 3,
     maxTests: 200,
   },
   samplesPerTest: 3,
