@@ -15,8 +15,7 @@ import {
   type CreateDatasetFormValues,
   type DatasetFormatFormValue,
 } from '../create_dataset_form_state';
-import { AdvancedSettings } from './advanced_settings';
-import { CommonSettings } from './common_settings';
+import { FieldGroup } from './field_group';
 import { FormatSelect } from '../define_step/fields/format_select';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +86,7 @@ export function CreateDatasetAdditionalSettings({
   const showCommonSettings = format ? hasCommonSettingsForFormat : true;
   const showAdvancedAsPlainContent = Boolean(format) && !hasCommonSettingsForFormat;
 
-  const advancedSettingsContent = <AdvancedSettings control={control} />;
+  const advancedSettingsContent = <FieldGroup control={control} fieldSet="advanced" />;
 
   return (
     <>
@@ -106,7 +105,7 @@ export function CreateDatasetAdditionalSettings({
             onToggle={(nextIsOpen) => commonAccordionField.onChange(nextIsOpen)}
             paddingSize="m"
           >
-            <CommonSettings control={control} />
+            <FieldGroup control={control} fieldSet="common" />
           </EuiAccordion>
           <EuiSpacer size="m" />
         </>

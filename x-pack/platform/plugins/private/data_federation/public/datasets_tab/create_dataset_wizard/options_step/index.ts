@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-export * from './advanced_settings';
-export * from './common_settings';
+export * from './field_group';
 export * from './create_dataset_settings';
 export * from './step_additional';
 export * from './fields';
