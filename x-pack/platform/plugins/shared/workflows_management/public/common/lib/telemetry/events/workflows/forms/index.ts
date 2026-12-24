@@ -11,6 +11,7 @@ import type {
   ReportWorkflowFormPreviewViewedParams,
   ReportWorkflowFormPublishedParams,
   ReportWorkflowFormSharingViewedParams,
+  ReportWorkflowFormUnpublishedParams,
 } from './types';
 import { WorkflowFormEventTypes } from './types';
 
@@ -18,6 +19,8 @@ export const workflowFormEventNames = {
   [WorkflowFormEventTypes.WorkflowFormPublished]: 'Workflow form published',
   [WorkflowFormEventTypes.WorkflowFormSharingViewed]: 'Workflow form sharing viewed',
   [WorkflowFormEventTypes.WorkflowFormLinkCopied]: 'Workflow form link copied',
+  [WorkflowFormEventTypes.WorkflowFormUnpublished]: 'Workflow form unpublished',
+  [WorkflowFormEventTypes.WorkflowFormLinkRotated]: 'Workflow form link rotated',
   [WorkflowFormEventTypes.WorkflowFormPreviewViewed]: 'Workflow form preview viewed',
 };
 
@@ -82,6 +85,18 @@ const workflowFormSharingViewedSchema: RootSchema<ReportWorkflowFormSharingViewe
   },
 };
 
+const workflowFormUnpublishedSchema: RootSchema<ReportWorkflowFormUnpublishedParams> = {
+  ...baseSchema,
+  reason: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'How the author took the form offline. disabled: the form stops accepting submissions. access_removed: the form is unpublished.',
+      optional: false,
+    },
+  },
+};
+
 const workflowFormPreviewViewedSchema: RootSchema<ReportWorkflowFormPreviewViewedParams> = {
   ...baseSchema,
   workflowId: {
@@ -97,5 +112,7 @@ export const workflowFormEventSchemas = {
   [WorkflowFormEventTypes.WorkflowFormPublished]: workflowFormPublishedSchema,
   [WorkflowFormEventTypes.WorkflowFormSharingViewed]: workflowFormSharingViewedSchema,
   [WorkflowFormEventTypes.WorkflowFormLinkCopied]: baseSchema,
+  [WorkflowFormEventTypes.WorkflowFormUnpublished]: workflowFormUnpublishedSchema,
+  [WorkflowFormEventTypes.WorkflowFormLinkRotated]: baseSchema,
   [WorkflowFormEventTypes.WorkflowFormPreviewViewed]: workflowFormPreviewViewedSchema,
 };

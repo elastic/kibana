@@ -203,11 +203,22 @@ export const WorkflowFormShareModal = ({
       setActionError(undefined);
       try {
         await request();
+        if (action === 'unpublish' || action === 'disable') {
+          telemetry.reportWorkflowFormUnpublished({
+            workflowId,
+            location: 'share_modal',
+            reason: action === 'disable' ? 'disabled' : 'access_removed',
+          });
+        }
+        if (action === 'rotate') {
+          telemetry.reportWorkflowFormLinkRotated({ workflowId, location: 'share_modal' });
+        }
         // Wait for the new link, so Copy and Open never hand out the revoked one.
         await queryClient.invalidateQueries({ queryKey });
         // The PUT response has no offline reasons, so report the form as loaded again.
         const reloaded =
-          action === 'publish' && queryClient.getQueryData<WorkflowFormResponse>(queryKey);
+          (action === 'publish' || action === 'enable') &&
+          queryClient.getQueryData<WorkflowFormResponse>(queryKey);
         if (reloaded) {
           telemetry.reportWorkflowFormPublished({
             workflowId,

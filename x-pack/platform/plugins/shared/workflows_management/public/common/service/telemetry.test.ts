@@ -1845,6 +1845,37 @@ describe('WorkflowsBaseTelemetry', () => {
       );
     });
 
+    it.each(['disabled', 'access_removed'] as const)('reports an unpublish as %s', (reason) => {
+      telemetry.reportWorkflowFormUnpublished({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+        reason,
+      });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowFormEventTypes.WorkflowFormUnpublished,
+        {
+          eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormUnpublished],
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          reason,
+        }
+      );
+    });
+
+    it('reports a rotation of the link', () => {
+      telemetry.reportWorkflowFormLinkRotated({ workflowId: 'wf-1', location: 'share_modal' });
+
+      expect(mockClient.reportEvent).toHaveBeenCalledWith(
+        WorkflowFormEventTypes.WorkflowFormLinkRotated,
+        {
+          eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormLinkRotated],
+          workflowId: 'wf-1',
+          location: 'share_modal',
+        }
+      );
+    });
+
     it('reports a preview view, without a workflow ID for an unsaved workflow', () => {
       telemetry.reportWorkflowFormPreviewViewed({ location: 'trigger_panel' });
 

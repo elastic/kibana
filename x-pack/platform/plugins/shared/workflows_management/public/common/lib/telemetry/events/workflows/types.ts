@@ -24,9 +24,11 @@ import type {
 } from './execution/types';
 import type {
   ReportWorkflowFormLinkCopiedParams,
+  ReportWorkflowFormLinkRotatedParams,
   ReportWorkflowFormPreviewViewedParams,
   ReportWorkflowFormPublishedParams,
   ReportWorkflowFormSharingViewedParams,
+  ReportWorkflowFormUnpublishedParams,
   WorkflowFormEventTypes,
 } from './forms/types';
 import type {
@@ -146,6 +148,8 @@ export interface WorkflowsTelemetryEventsMap {
   [WorkflowFormEventTypes.WorkflowFormPublished]: ReportWorkflowFormPublishedParams;
   [WorkflowFormEventTypes.WorkflowFormSharingViewed]: ReportWorkflowFormSharingViewedParams;
   [WorkflowFormEventTypes.WorkflowFormLinkCopied]: ReportWorkflowFormLinkCopiedParams;
+  [WorkflowFormEventTypes.WorkflowFormUnpublished]: ReportWorkflowFormUnpublishedParams;
+  [WorkflowFormEventTypes.WorkflowFormLinkRotated]: ReportWorkflowFormLinkRotatedParams;
   [WorkflowFormEventTypes.WorkflowFormPreviewViewed]: ReportWorkflowFormPreviewViewedParams;
 }
 

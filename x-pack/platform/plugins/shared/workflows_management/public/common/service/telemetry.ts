@@ -28,7 +28,10 @@ import type {
   WorkflowAiChatEntryPoint,
   WorkflowAiSessionType,
 } from '../lib/telemetry/events/workflows/ai_chat/types';
-import type { WorkflowFormLocation } from '../lib/telemetry/events/workflows/forms/types';
+import type {
+  WorkflowFormLocation,
+  WorkflowFormUnpublishReason,
+} from '../lib/telemetry/events/workflows/forms/types';
 import type { WorkflowExportReferenceResolution } from '../lib/telemetry/events/workflows/import_export/types';
 import type {
   WorkflowEditorType,
@@ -856,6 +859,30 @@ export class WorkflowsBaseTelemetry {
   }) => {
     this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormLinkCopied, {
       eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormLinkCopied],
+      workflowId: params.workflowId,
+      location: params.location,
+    });
+  };
+
+  reportWorkflowFormUnpublished = (params: {
+    workflowId: string;
+    location: WorkflowFormLocation;
+    reason: WorkflowFormUnpublishReason;
+  }) => {
+    this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormUnpublished, {
+      eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormUnpublished],
+      workflowId: params.workflowId,
+      location: params.location,
+      reason: params.reason,
+    });
+  };
+
+  reportWorkflowFormLinkRotated = (params: {
+    workflowId: string;
+    location: WorkflowFormLocation;
+  }) => {
+    this.telemetryService.reportEvent(WorkflowFormEventTypes.WorkflowFormLinkRotated, {
+      eventName: workflowEventNames[WorkflowFormEventTypes.WorkflowFormLinkRotated],
       workflowId: params.workflowId,
       location: params.location,
     });

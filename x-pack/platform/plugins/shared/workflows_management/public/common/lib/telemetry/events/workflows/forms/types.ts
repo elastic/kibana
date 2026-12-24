@@ -15,6 +15,10 @@ export enum WorkflowFormEventTypes {
   WorkflowFormSharingViewed = 'workflows_form_sharing_viewed',
   /** The author copied the form link. */
   WorkflowFormLinkCopied = 'workflows_form_link_copied',
+  /** The author took a form offline. */
+  WorkflowFormUnpublished = 'workflows_form_unpublished',
+  /** The author rotated the form link. */
+  WorkflowFormLinkRotated = 'workflows_form_link_rotated',
   /** The author opened the form preview. */
   WorkflowFormPreviewViewed = 'workflows_form_preview_viewed',
 }
@@ -42,6 +46,15 @@ export interface ReportWorkflowFormSharingViewedParams extends BaseWorkflowFormP
 }
 
 export type ReportWorkflowFormLinkCopiedParams = BaseWorkflowFormParams;
+
+/** `disabled`: the form stops accepting submissions. `access_removed`: the form is unpublished. */
+export type WorkflowFormUnpublishReason = 'disabled' | 'access_removed';
+
+export interface ReportWorkflowFormUnpublishedParams extends BaseWorkflowFormParams {
+  reason: WorkflowFormUnpublishReason;
+}
+
+export type ReportWorkflowFormLinkRotatedParams = BaseWorkflowFormParams;
 
 export interface ReportWorkflowFormPreviewViewedParams extends Omit<
   BaseWorkflowFormParams,
