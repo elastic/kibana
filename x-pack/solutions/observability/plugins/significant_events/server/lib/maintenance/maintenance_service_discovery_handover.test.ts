@@ -5,13 +5,20 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED } from '@kbn/management-settings-ids';
 import {
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
+import type { SignificantEventsServer } from '../../types';
 import { DiscoveryNotRetiredError } from './discovery_handover_errors';
+import {
+  SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
+  SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
+} from './saved_object';
+import { createMaintenanceStateStore } from './state_store';
 import {
   REQUEST,
   makeManagementApi,
@@ -23,6 +30,24 @@ const SPACE_ID = asSpaceId('default');
 const SCHEDULED_DETECTION = `${SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID}-default`;
 const SCHEDULED_REVIEW = `${SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID}-default`;
 const RULE_ERROR = { id: 'rule-2', error: { code: 'UNKNOWN', message: 'disable failed' } };
+
+const HANDOVER = { workflowIds: [], ruleIds: [], failures: [], updatedAt: '2026-12-24T00:00:00Z' };
+
+/** Writes a handover straight into the space's document, as another node would. */
+const storeHandover = async (
+  soClient: ReturnType<typeof makeService>['soClient'],
+  handover: Record<string, unknown>
+) => {
+  const stored = { ...HANDOVER, ...handover };
+  await soClient
+    .forSpace('default')
+    .update(
+      SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
+      SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
+      { handover: stored },
+      { upsert: { state: 'enabled', disabledWorkflows: [], disabledRules: [], handover: stored } }
+    );
+};
 
 const disabledWorkflowIds = (updateWorkflow: jest.Mock): string[] =>
   updateWorkflow.mock.calls
@@ -173,6 +198,40 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
       });
     });
 
+    it('purges a space with no rule left without alerting v2', async () => {
+      const { service } = makeService({
+        management: makeManagementApi().api,
+        v2RulesClient: null,
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+
+      await expect(
+        service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID })
+      ).resolves.toMatchObject({ state: 'purged', failures: [] });
+    });
+
+    it('stays retired with the workflows when uninstalling them fails, and removes them on the next purge', async () => {
+      const { service, uninstallScheduledDiscovery } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds: ['rule-1'],
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+      uninstallScheduledDiscovery.mockRejectedValueOnce(new Error('uninstall failed'));
+
+      await expect(
+        service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID })
+      ).resolves.toEqual({
+        state: 'retired',
+        workflowIds: [SCHEDULED_DETECTION, SCHEDULED_REVIEW],
+        ruleIds: [],
+        failures: [{ target: 'workflows', error: 'uninstall failed' }],
+      });
+      await expect(
+        service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID })
+      ).resolves.toMatchObject({ state: 'purged' });
+      expect(uninstallScheduledDiscovery).toHaveBeenCalledTimes(2);
+    });
+
     it('stays purged through a second purge and a workflow install', async () => {
       const { service, uninstallScheduledDiscovery, soClient } = makeService({
         management: makeManagementApi().api,
@@ -258,6 +317,58 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
       });
     });
 
+    it('records only the rules of the queries that still exist', async () => {
+      const ruleBackedRuleIds = ['rule-1', 'rule-2'];
+      const { service, soClient } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds,
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+      // The query behind rule-2 was deleted, and its rule with it.
+      ruleBackedRuleIds.pop();
+
+      await service.reassertPause();
+
+      expect(soClient.readDocument('default')).toMatchObject({
+        handover: { state: 'retired', ruleIds: ['rule-1'] },
+      });
+    });
+
+    it('keeps a space purged when another node purges it during the sweep', async () => {
+      const { service, internalRuleBackedRules, soClient } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds: ['rule-1'],
+      });
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+      internalRuleBackedRules.bulkDisableRules.mockImplementationOnce(async ({ ids }) => {
+        await storeHandover(soClient, { state: 'purged' });
+        return { affected_count: ids.length, errors: [] };
+      });
+
+      await service.reassertPause();
+
+      expect(soClient.readDocument('default')).toMatchObject({ handover: { state: 'purged' } });
+    });
+
+    it('keeps Discovery off without overwriting a handover state written by a newer node', async () => {
+      const { service, internalRuleBackedRules, soClient } = makeService({
+        management: makeManagementApi().api,
+        ruleBackedRuleIds: ['rule-1'],
+      });
+      await storeHandover(soClient, { state: 'handed-back' });
+
+      await service.reassertPause();
+      await service.retireDiscovery({ spaceId: SPACE_ID });
+
+      expect(internalRuleBackedRules.bulkDisableRules).toHaveBeenCalledWith({ ids: ['rule-1'] });
+      expect(soClient.readDocument('default')).toMatchObject({
+        handover: { state: 'handed-back' },
+      });
+      await expect(
+        service.purgeDiscovery({ request: REQUEST, spaceId: SPACE_ID })
+      ).rejects.toBeInstanceOf(DiscoveryNotRetiredError);
+    });
+
     it('leaves a space alone when Discovery was never retired there', async () => {
       const { api, updateWorkflow } = makeManagementApi();
       const { service, internalRuleBackedRules } = makeService({
@@ -269,6 +380,28 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
 
       expect(updateWorkflow).not.toHaveBeenCalled();
       expect(internalRuleBackedRules.bulkDisableRules).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('maintenance state writes', () => {
+    it('refuse to replace a document created by another node since the read', async () => {
+      const { savedObjects, soClient } = makeService();
+      const store = createMaintenanceStateStore({
+        core: { savedObjects },
+      } as unknown as SignificantEventsServer);
+      await storeHandover(soClient, { state: 'retired' });
+      // The read happened before another node wrote its handover.
+      soClient.get.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
+          SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID
+        )
+      );
+
+      await expect(
+        store.writeState(SPACE_ID, { state: 'paused', disabledWorkflows: [], disabledRules: [] })
+      ).rejects.toThrow(/conflict/i);
+      expect(soClient.readDocument('default')).toMatchObject({ handover: { state: 'retired' } });
     });
   });
 });

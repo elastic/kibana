@@ -195,7 +195,7 @@ export const createSignificantEventsMaintenanceService = ({
   } = createMaintenanceStateStore(server);
   const discoveryHandover = createDiscoveryHandover({
     log: logger.get('discovery-handover'),
-    store: { readState, writeHandover },
+    store: { readState, readVersionedState, writeHandover },
     getManagementApi: () => server.workflowsManagement?.management,
     featureSettings,
     internalRuleBackedRules,
@@ -882,7 +882,7 @@ export const createSignificantEventsMaintenanceService = ({
               }
             } finally {
               // A failed pause reassert must not leave a retired space's Discovery running.
-              await discoveryHandover.reassert(spaceId, existing?.handover);
+              await discoveryHandover.reassert(spaceId);
             }
           },
         });

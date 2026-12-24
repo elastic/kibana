@@ -20,7 +20,7 @@ import { isHandoverState, type DiscoveryHandover } from './discovery_handover_ty
 import { SCHEDULED_DISCOVERY_WORKFLOW_IDS } from './managed_workflow_targets';
 import { deleteV2Rules, runRulesInBatches } from './rules';
 import type { StoredDiscoveryHandover } from './saved_object';
-import type { IMaintenanceStateStore } from './state_store';
+import { isConflict, type IMaintenanceStateStore } from './state_store';
 import { createMaintenanceSystemRequest } from './system_request';
 import { toMessage } from './to_message';
 import { disableAndCancelWorkflows, type ManagementApi } from './workflows';
@@ -34,6 +34,9 @@ export type { DiscoveryHandover, DiscoveryHandoverState } from './discovery_hand
 export const DISCOVERY_HANDOVER_METRIC = 'kibana.nightshift.discovery_handover.transitions';
 
 const ACTIVE: DiscoveryHandover = { state: 'active', workflowIds: [], ruleIds: [], failures: [] };
+
+/** How many times a handover write reads again after another write got in first. */
+const MAX_WRITE_ATTEMPTS = 3;
 
 /**
  * Reads a stored handover. A state this node doesn't know, written by a newer one, reads as
@@ -59,10 +62,27 @@ const toStoredFailures = (
   failures: SignificantEventsMaintenanceFailure[]
 ): DiscoveryHandover['failures'] => failures.map(({ target, error }) => ({ target, error }));
 
+/** The handover a sweep leaves a space in: retired, or still retiring when something failed. */
+const afterSweep = (
+  fresh: DiscoveryHandover,
+  {
+    workflowIds,
+    ruleIds,
+    failures,
+  }: Omit<DiscoveryHandover, 'state' | 'ruleIds'> & {
+    ruleIds?: string[];
+  }
+): DiscoveryHandover => ({
+  state: failures.length === 0 ? 'retired' : 'retiring',
+  workflowIds,
+  ruleIds: ruleIds ?? fresh.ruleIds,
+  failures,
+});
+
 /** What retire, purge and reassert act through; injected so tests can fake each piece. */
 export interface DiscoveryHandoverDeps {
   log: Logger;
-  store: Pick<IMaintenanceStateStore, 'readState' | 'writeHandover'>;
+  store: Pick<IMaintenanceStateStore, 'readState' | 'readVersionedState' | 'writeHandover'>;
   getManagementApi: () => ManagementApi | undefined;
   featureSettings: Pick<FeatureSettingsController, 'turnScheduledDiscoveryOff'>;
   internalRuleBackedRules: InternalRuleBackedRules;
@@ -80,7 +100,7 @@ export interface DiscoveryHandoverDeps {
 export interface DiscoveryHandoverRunner {
   retire: (spaceId: SpaceId) => Promise<DiscoveryHandover>;
   purge: (params: { request: KibanaRequest; spaceId: SpaceId }) => Promise<DiscoveryHandover>;
-  reassert: (spaceId: SpaceId, stored: StoredDiscoveryHandover | undefined) => Promise<void>;
+  reassert: (spaceId: SpaceId) => Promise<void>;
 }
 
 /**
@@ -100,8 +120,37 @@ export const createDiscoveryHandover = ({
       'Discovery handover steps, by the state each one left its space in. A retired or purged space is watched by the detection engine; an active or retiring one by Discovery.',
   }),
 }: DiscoveryHandoverDeps): DiscoveryHandoverRunner => {
-  const write = async (spaceId: SpaceId, handover: DiscoveryHandover): Promise<void> => {
-    await store.writeHandover(spaceId, { ...handover, updatedAt: new Date().toISOString() });
+  /**
+   * Writes the handover `build` makes from a fresh read, only if nothing was written since, so a
+   * step on another node is never overwritten: after a conflict it reads and builds again. A state
+   * this node doesn't know, from a newer node, is kept; so is the stored one when `build` returns
+   * `undefined`. Returns the handover the space is left with.
+   */
+  const commit = async (
+    spaceId: SpaceId,
+    build: (fresh: DiscoveryHandover) => DiscoveryHandover | undefined,
+    attemptsLeft: number = MAX_WRITE_ATTEMPTS
+  ): Promise<DiscoveryHandover> => {
+    const current = await store.readVersionedState(spaceId);
+    const stored = current?.attributes.handover;
+    const fresh = normalizeHandover(stored);
+    const next = stored && !isHandoverState(stored.state) ? undefined : build(fresh);
+    if (!next) {
+      return fresh;
+    }
+    try {
+      await store.writeHandover(
+        spaceId,
+        { ...next, updatedAt: new Date().toISOString() },
+        current?.version
+      );
+      return next;
+    } catch (error) {
+      if (attemptsLeft <= 1 || !isConflict(error)) {
+        throw error;
+      }
+      return commit(spaceId, build, attemptsLeft - 1);
+    }
   };
 
   const record = (spaceId: SpaceId, handover: DiscoveryHandover, message: string): void => {
@@ -112,12 +161,12 @@ export const createDiscoveryHandover = ({
   /**
    * Turns off the space's scheduled detection and review workflows, its scheduled discovery
    * toggle and the rules behind its knowledge indicator queries. KI generation, onboarding,
-   * reconciliation and sync are left alone: the engine reads what they write.
+   * reconciliation and sync are left alone: the engine reads what they write. `ruleIds` are the
+   * rules behind the queries of now, or `undefined` when they couldn't be listed.
    */
   const sweep = async (
-    spaceId: SpaceId,
-    previous: DiscoveryHandover
-  ): Promise<Omit<DiscoveryHandover, 'state'>> => {
+    spaceId: SpaceId
+  ): Promise<Omit<DiscoveryHandover, 'state' | 'ruleIds'> & { ruleIds?: string[] }> => {
     const failures: SignificantEventsMaintenanceFailure[] = [];
     const workflows = SCHEDULED_DISCOVERY_WORKFLOW_IDS.map((id) => ({
       id: `${id}-${spaceId}`,
@@ -136,10 +185,10 @@ export const createDiscoveryHandover = ({
     }
     await featureSettings.turnScheduledDiscoveryOff({ spaceId, failures });
 
-    let ruleIds = previous.ruleIds;
+    let ruleIds: string[] | undefined;
     try {
       const found = uniq(await internalRuleBackedRules.listRuleIds(spaceId));
-      ruleIds = uniq([...previous.ruleIds, ...found]);
+      ruleIds = found;
       const result = await runRulesInBatches(found, (chunk) =>
         internalRuleBackedRules.bulkDisableRules({ ids: chunk })
       );
@@ -166,14 +215,14 @@ export const createDiscoveryHandover = ({
       return current;
     }
     if (current.state === 'active') {
-      await write(spaceId, { ...current, state: 'retiring' });
+      await commit(spaceId, (fresh) =>
+        fresh.state === 'active' ? { ...fresh, state: 'retiring' } : undefined
+      );
     }
-    const swept = await sweep(spaceId, current);
-    const next: DiscoveryHandover = {
-      state: swept.failures.length === 0 ? 'retired' : 'retiring',
-      ...swept,
-    };
-    await write(spaceId, next);
+    const swept = await sweep(spaceId);
+    const next = await commit(spaceId, (fresh) =>
+      fresh.state === 'purged' ? undefined : afterSweep(fresh, swept)
+    );
     record(
       spaceId,
       next,
@@ -217,23 +266,26 @@ export const createDiscoveryHandover = ({
     let ruleIds = current.ruleIds;
     try {
       ruleIds = uniq([...ruleIds, ...(await internalRuleBackedRules.listRuleIds(spaceId))]);
-      const rulesClient = await getRulesClient(request, spaceId);
-      if (rulesClient) {
-        const deleted = await deleteV2Rules(rulesClient, ruleIds);
-        ruleIds = deleted.failedIds;
-        failures.push(...deleted.failures);
-      } else {
-        failures.push({ target: 'rules', error: 'Alerting v2 rules client is not available' });
+      // With no rule left to delete, alerting v2 isn't needed to finish.
+      if (ruleIds.length > 0) {
+        const rulesClient = await getRulesClient(request, spaceId);
+        if (rulesClient) {
+          const deleted = await deleteV2Rules(rulesClient, ruleIds);
+          ruleIds = deleted.failedIds;
+          failures.push(...deleted.failures);
+        } else {
+          failures.push({ target: 'rules', error: 'Alerting v2 rules client is not available' });
+        }
       }
     } catch (error) {
       failures.push({ target: 'rules', error: toMessage(error) });
     }
 
-    const next: DiscoveryHandover =
+    const purged: DiscoveryHandover =
       failures.length === 0
         ? { state: 'purged', workflowIds: [], ruleIds: [], failures: [] }
         : { state: 'retired', workflowIds, ruleIds, failures: toStoredFailures(failures) };
-    await write(spaceId, next);
+    const next = await commit(spaceId, (fresh) => (fresh.state === 'purged' ? undefined : purged));
     record(
       spaceId,
       next,
@@ -249,20 +301,20 @@ export const createDiscoveryHandover = ({
    * an install, a node on an older build, or a user can turn something back on. Finishes a
    * retire that failed partway.
    */
-  const reassert = async (
-    spaceId: SpaceId,
-    stored: StoredDiscoveryHandover | undefined
-  ): Promise<void> => {
-    const current = normalizeHandover(stored);
+  const reassert = async (spaceId: SpaceId): Promise<void> => {
+    const current = normalizeHandover((await store.readState(spaceId))?.handover);
     if (current.state === 'active') {
       return;
     }
-    const swept = await sweep(spaceId, current);
-    const next: DiscoveryHandover =
-      current.state === 'purged'
-        ? { ...current, failures: swept.failures }
-        : { state: swept.failures.length === 0 ? 'retired' : 'retiring', ...swept };
-    await write(spaceId, next);
+    const swept = await sweep(spaceId);
+    const next = await commit(spaceId, (fresh) => {
+      if (fresh.state === 'active') {
+        return undefined;
+      }
+      return fresh.state === 'purged'
+        ? { ...fresh, failures: swept.failures }
+        : afterSweep(fresh, swept);
+    });
     if (next.state !== current.state || next.failures.length > 0) {
       record(spaceId, next, `reasserted ${next.state} after a workflow install`);
     }

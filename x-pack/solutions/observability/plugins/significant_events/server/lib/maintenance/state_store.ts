@@ -176,7 +176,7 @@ const toStoredAttributes = (
 const isNotFound = (error: unknown): boolean =>
   error instanceof Error && SavedObjectsErrorHelpers.isNotFoundError(error);
 
-const isConflict = (error: unknown): boolean =>
+export const isConflict = (error: unknown): boolean =>
   error instanceof Error && SavedObjectsErrorHelpers.isConflictError(error);
 
 /**
@@ -229,7 +229,15 @@ export interface IMaintenanceStateStore {
   /** Overwrites a space's document, keeping its stored `handover`. */
   writeState(spaceId: SpaceId, attributes: MaintenanceStateToWrite): Promise<void>;
   /** Replaces only the `handover` field, creating an enabled document when the space has none. */
-  writeHandover(spaceId: SpaceId, handover: StoredDiscoveryHandover): Promise<void>;
+  /**
+   * Writes the handover only if the document is unchanged since the read that returned `version`;
+   * with no `version`, only if there is no document yet. Throws a conflict error otherwise.
+   */
+  writeHandover(
+    spaceId: SpaceId,
+    handover: StoredDiscoveryHandover,
+    version: string | undefined
+  ): Promise<void>;
   /** Removes a space's document, which reads as enabled afterwards. A missing document is fine. */
   deleteState(spaceId: SpaceId): Promise<void>;
 }
@@ -332,32 +340,40 @@ export const createMaintenanceStateStore = (
     // conditional on that read: a handover written by another node in between makes this write
     // fail with a conflict instead of losing it. A node still on model version 4 can't see the
     // handover and drops it when it overwrites during a rolling upgrade; the space then reads
-    // active until the engine calls retire again.
+    // active until the engine calls retire again. With no document, the write only creates one.
     const current = await readVersionedState(spaceId);
     const handover = current?.attributes.handover;
     await getSoClient(spaceId).create<SignificantEventsMaintenanceStateAttributes>(
       SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
       { ...toStoredAttributes(attributes), ...(handover ? { handover } : {}) },
-      { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: true, version: current?.version }
+      current
+        ? {
+            id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
+            overwrite: true,
+            version: current.version,
+          }
+        : { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: false }
     );
   };
 
   const writeHandover = async (
     spaceId: SpaceId,
-    handover: StoredDiscoveryHandover
+    handover: StoredDiscoveryHandover,
+    version: string | undefined
   ): Promise<void> => {
-    await getSoClient(spaceId).update<SignificantEventsMaintenanceStateAttributes>(
+    if (version) {
+      await getSoClient(spaceId).update<SignificantEventsMaintenanceStateAttributes>(
+        SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
+        SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
+        { handover },
+        { version }
+      );
+      return;
+    }
+    await getSoClient(spaceId).create<SignificantEventsMaintenanceStateAttributes>(
       SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
-      SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
-      { handover },
-      {
-        upsert: {
-          state: DEFAULT_MAINTENANCE_STATE,
-          disabledWorkflows: [],
-          disabledRules: [],
-          handover,
-        },
-      }
+      { state: DEFAULT_MAINTENANCE_STATE, disabledWorkflows: [], disabledRules: [], handover },
+      { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: false }
     );
   };
 
