@@ -1020,35 +1020,27 @@ describe('ProfileFlyout', () => {
   });
 
   describe('in another flyout', () => {
-    it('goes back from the back button', async () => {
-      const onBack = jest.fn();
+    it('labels the title with the id of the flyout it is in', () => {
       const props: ProfileFlyoutContentProps = {
         ...defaultProps,
         title: 'Create boost profile for new rule',
         titleId: 'ruleFlyoutTitle',
-        onBack,
       };
       render(<ProfileFlyoutContent {...props} />);
 
       expect(
         screen.getByRole('heading', { name: 'Create boost profile for new rule' })
       ).toHaveAttribute('id', 'ruleFlyoutTitle');
-
-      await userEvent.click(getField('searchBoostProfileFlyoutBack'));
-
-      expect(onBack).toHaveBeenCalled();
     });
 
-    it('keeps the user from going back or cancelling while saving', () => {
+    it('keeps the user from cancelling while saving', () => {
       const props: ProfileFlyoutContentProps = {
         ...defaultProps,
         titleId: 'ruleFlyoutTitle',
         isSaving: true,
-        onBack: jest.fn(),
       };
       render(<ProfileFlyoutContent {...props} />);
 
-      expect(getField('searchBoostProfileFlyoutBack')).toBeDisabled();
       expect(getField('searchBoostProfileFlyoutCancel')).toBeDisabled();
     });
   });

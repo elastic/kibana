@@ -28,7 +28,7 @@ import { css } from '@emotion/react';
 
 import type { BoostProfileType } from '../../../common/types';
 import { getOutrankedTooltip } from '../../translations';
-import type { MatchedTarget } from './target_matches';
+import type { MatchedTarget, TargetMatchType } from './target_matches';
 import {
   LIST_OPTIONS_LABEL,
   MATCH_LABELS,
@@ -54,6 +54,17 @@ export interface TargetListProps {
 }
 
 const MATCH_ICONS = { exact: 'check', partial: 'partial' } as const;
+
+const getMatchIconColor = (
+  { colors }: EuiThemeComputed,
+  matchType: TargetMatchType,
+  outrankedByRuleName?: string
+) => {
+  if (outrankedByRuleName) {
+    return colors.textDisabled;
+  }
+  return matchType === 'exact' ? colors.textPrimary : undefined;
+};
 
 const getListStyles = ({ base }: EuiThemeComputed) => css`
   max-height: ${base * 20}px;
@@ -249,7 +260,7 @@ export const TargetList = ({
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <EuiPanel hasBorder hasShadow={false} paddingSize="s" data-test-subj="searchBoostRuleTargets">
+    <EuiPanel hasBorder hasShadow={false} paddingSize="m" data-test-subj="searchBoostRuleTargets">
       <EuiFlexGroup
         gutterSize="s"
         alignItems="center"
@@ -314,7 +325,7 @@ export const TargetList = ({
                       <EuiIcon
                         type={MATCH_ICONS[matchType]}
                         aria-label={MATCH_LABELS[matchType]}
-                        color={outrankedByRuleName ? euiTheme.colors.textDisabled : undefined}
+                        color={getMatchIconColor(euiTheme, matchType, outrankedByRuleName)}
                       />
                     ) : (
                       <EuiIcon type="empty" aria-hidden={true} />

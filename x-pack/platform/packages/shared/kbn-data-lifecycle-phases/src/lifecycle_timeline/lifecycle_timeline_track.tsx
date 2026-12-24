@@ -10,7 +10,11 @@ import { useEuiTheme } from '@elastic/eui';
 import { getPeriodFadeInCss, useGridColumnsTransitionCss } from './animations';
 import { LifecycleTimelinePeriodBar } from './lifecycle_timeline_period';
 import { getTrackStyles } from './styles';
-import type { LifecycleTimelineGrid, LifecycleTimelineTrackItem } from './types';
+import type {
+  LifecycleTimelineGrid,
+  LifecycleTimelineTrackItem,
+  LifecycleTimelineTrackVariant,
+} from './types';
 
 export interface LifecycleTimelineTrackProps {
   items: LifecycleTimelineTrackItem[];
@@ -20,6 +24,8 @@ export interface LifecycleTimelineTrackProps {
   testSubjPrefix?: string;
   /** Set it to false for changes that should snap instead of animating the widths. */
   animateGridChanges?: boolean;
+  /** `contrast` sets the track apart from a subdued background, such as a flyout footer. */
+  variant?: LifecycleTimelineTrackVariant;
 }
 
 export const LifecycleTimelineTrack = ({
@@ -28,9 +34,10 @@ export const LifecycleTimelineTrack = ({
   'aria-label': ariaLabel,
   testSubjPrefix = 'lifecycleTimeline',
   animateGridChanges = true,
+  variant = 'subdued',
 }: LifecycleTimelineTrackProps) => {
   const { euiTheme } = useEuiTheme();
-  const styles = getTrackStyles(euiTheme, grid);
+  const styles = getTrackStyles(euiTheme, grid, variant);
   const gridTransitionCss = useGridColumnsTransitionCss(
     euiTheme,
     grid.gridTemplateColumns,
@@ -50,7 +57,11 @@ export const LifecycleTimelineTrack = ({
             fadeInCss,
           ]}
         >
-          <LifecycleTimelinePeriodBar item={item} testSubjPrefix={testSubjPrefix} />
+          <LifecycleTimelinePeriodBar
+            item={item}
+            testSubjPrefix={testSubjPrefix}
+            variant={variant}
+          />
         </li>
       ))}
     </ul>

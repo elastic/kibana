@@ -19,7 +19,6 @@ import {
   EuiFlyoutHeader,
   EuiFormFieldset,
   EuiFormRow,
-  EuiHorizontalRule,
   EuiSpacer,
   EuiSuperSelect,
   EuiText,
@@ -47,6 +46,8 @@ import {
 } from '../../translations';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
+import { CardLabel, FLYOUT_PADDING_SIZE, FullWidthRule } from '../profile_flyout/form_layout';
+import { CreateProfileButton } from '../create_profile_button';
 import { useCreateProfileButton } from '../use_create_profile_button';
 import {
   BOOST_PROFILE_LABEL,
@@ -264,29 +265,28 @@ export const ProjectDefaultFlyoutContent = ({
                 value="custom"
                 checked={isCustomChecked}
                 onChange={() => setSelection((current) => ({ ...current, option: 'custom' }))}
-                label={<strong>{CUSTOM_PROFILE_OPTION_LABEL}</strong>}
+                label={
+                  <CardLabel
+                    title={CUSTOM_PROFILE_OPTION_LABEL}
+                    description={CUSTOM_PROFILE_OPTION_DESCRIPTION}
+                  />
+                }
                 data-test-subj="searchBoostProjectDefaultOption-custom"
               >
-                <EuiText size="xs">
-                  <p>{CUSTOM_PROFILE_OPTION_DESCRIPTION}</p>
-                </EuiText>
-                <EuiSpacer size="s" />
                 <EuiFormRow
                   fullWidth
                   display="rowCompressed"
                   label={BOOST_PROFILE_LABEL}
                   isDisabled={!isCustomChecked}
                   labelAppend={
-                    <EuiButtonEmpty
-                      size="xs"
-                      flush="right"
+                    <CreateProfileButton
                       buttonRef={createProfileButtonRef}
                       isDisabled={isSaving}
                       onClick={createProfile}
                       data-test-subj="searchBoostProjectDefaultCreateProfile"
                     >
                       {CREATE_PROFILE_LINK}
-                    </EuiButtonEmpty>
+                    </CreateProfileButton>
                   }
                 >
                   {hasCustomProfiles ? (
@@ -320,12 +320,13 @@ export const ProjectDefaultFlyoutContent = ({
               periodSizes={periodSizes}
               status={simulationStatus}
             />
-            <EuiHorizontalRule margin="m" />
+            <FullWidthRule margin="m" />
           </>
         ) : null}
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
+              size="s"
               flush="left"
               onClick={onClose}
               data-test-subj="searchBoostProjectDefaultCancel"
@@ -335,6 +336,7 @@ export const ProjectDefaultFlyoutContent = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButton
+              size="s"
               fill
               isLoading={isSaving}
               isDisabled={!isSelectionOffered}
@@ -357,6 +359,7 @@ export const ProjectDefaultFlyout = (props: ProjectDefaultFlyoutProps) => {
   return (
     <EuiFlyout
       size="m"
+      paddingSize={FLYOUT_PADDING_SIZE}
       aria-labelledby={titleId}
       onClose={props.onClose}
       data-test-subj={`searchBoostProjectDefaultFlyout-${props.type}`}
