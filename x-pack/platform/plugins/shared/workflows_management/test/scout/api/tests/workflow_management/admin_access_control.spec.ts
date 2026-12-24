@@ -16,8 +16,7 @@ const recoveryTags = [
   ...tags.serverless.search,
 ];
 
-// Failing: See https://github.com/elastic/kibana/issues/311027
-apiTest.describe.skip('Workflow administrator recovery', { tag: recoveryTags }, () => {
+apiTest.describe('Workflow administrator recovery', { tag: recoveryTags }, () => {
   const spaceId = `workflow-admin-${randomUUID()}`;
   const adminUsername = `workflow-administrator-${randomUUID()}`;
   const adminPassword = randomUUID();
@@ -70,6 +69,8 @@ apiTest.describe.skip('Workflow administrator recovery', { tag: recoveryTags }, 
     const created = await apiClient.post(`s/${spaceId}/api/workflows/workflow`, {
       headers: ownerHeaders,
       body: {
+        // A hard delete frees the name-derived ID before background SML cleanup finishes.
+        id: `admin-recovery-${randomUUID()}`,
         yaml: `name: Admin recovery
 enabled: false
 triggers:
@@ -86,12 +87,11 @@ steps:
     workflowId = created.body.id;
     accessPath = `s/${spaceId}/internal/workflows/${workflowId}/access_control`;
     workflowPath = `s/${spaceId}/api/workflows/workflow/${workflowId}`;
-    expect(
-      await apiClient.put(accessPath, {
-        headers: ownerHeaders,
-        body: { access_mode: 'private', entries: [] },
-      })
-    ).toHaveStatusCode(200);
+    const accessUpdate = await apiClient.put(accessPath, {
+      headers: ownerHeaders,
+      body: { access_mode: 'private', entries: [] },
+    });
+    expect(accessUpdate, accessUpdate.body?.message).toHaveStatusCode(200);
     await esClient.security.disableUserProfile({ uid: ownerProfileId });
   });
 
