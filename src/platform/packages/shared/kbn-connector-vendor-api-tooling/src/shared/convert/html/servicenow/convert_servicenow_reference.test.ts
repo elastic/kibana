@@ -357,6 +357,25 @@ Default: false
 |201|Created.|
 |400|Bad request.|
 
+## Table - PUT /now/table/{tableName}/{sys_id}
+
+Updates a record.
+
+### URL format
+
+Default URL: \`/api/now/table/{tableName}/{sys_id}\`
+
+### Supported request parameters
+
+|Name|Description|
+|----|-----------|
+|name-value pairs|Field name and the new value.|
+
+### Status codes
+|Status code|Description|
+|-----------|-----------|
+|200|Success.|
+
 ## Attachment - GET /now/attachment
 
 Lists attachments.
@@ -384,7 +403,11 @@ describe('convertServiceNowReference of a Markdown page', () => {
   });
 
   it('reads each endpoint section, with its method and default URL', () => {
-    expect(Object.keys(paths).sort()).toEqual(['/api/now/attachment', '/api/now/attachment/file']);
+    expect(Object.keys(paths).sort()).toEqual([
+      '/api/now/attachment',
+      '/api/now/attachment/file',
+      '/api/now/table/{tableName}/{sys_id}',
+    ]);
   });
 
   it('reads parameters whose valid values end the description, and unescapes their names', () => {
@@ -403,6 +426,12 @@ describe('convertServiceNowReference of a Markdown page', () => {
     expect(Object.keys(paths['/api/now/attachment/file'].post.requestBody?.content ?? {})).toEqual([
       '*/*',
     ]);
+  });
+
+  it('reads a body of name-value pairs from the table that has no class', () => {
+    expect(
+      Object.keys(paths['/api/now/table/{tableName}/{sys_id}'].put.requestBody?.content ?? {})
+    ).toEqual(['application/json']);
   });
 
   it('reads the status codes of a heading that ran into the table before it', () => {

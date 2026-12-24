@@ -202,8 +202,8 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
 
   const pathTable = readFields($, article.find('table.rest_api_path_parameters').first());
   const queryTable = readFields($, article.find('table.rest_api_query_parameters').first());
-  // The Markdown writes a body of one file as a table of its own, with no class, after the
-  // parameter tables.
+  // The Markdown writes a body as a table of its own, with no class, after the parameter tables:
+  // `<String>` for one file, `name-value pairs` for any field.
   const bodyTable = readFields(
     $,
     (article.find('table.rest_api_request_body').length > 0
@@ -213,7 +213,9 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
           .filter((_, element) => /^supported request parameters/i.test(textOf($(element))))
           .nextUntil('h3')
           .filter('table:not([class])')
-          .filter((_, table) => /<string>/i.test(textOf($(table).find('td').first())))
+          .filter((_, table) =>
+            /<string>|name-value pairs/i.test(textOf($(table).find('td').first()))
+          )
     ).first()
   );
   const headers = rowsOf($, article.find('table.rest_api_request_headers').first());
