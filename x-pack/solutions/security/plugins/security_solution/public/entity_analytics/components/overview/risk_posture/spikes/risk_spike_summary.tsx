@@ -8,9 +8,11 @@
 import React from 'react';
 import { EuiLink, EuiSkeletonText, EuiText, useEuiTheme } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { AiButton } from '@kbn/shared-ux-ai-components';
 import type { RiskSpikeDetails, RiskSpikeMover } from '../queries/risk_spike_movers_query';
 import {
   SPIKE_ENTITIES_FAILED,
+  SPIKE_INVESTIGATE_BUTTON,
   SPIKE_ENTITIES_LOADING,
   SPIKE_NOT_SETTLED,
   SPIKE_WHAT_HAPPENED,
@@ -19,19 +21,22 @@ import {
 import type { RiskSpike } from './detect_risk_spikes';
 import type { RiskSpikeDetailsState } from './use_risk_spike_details';
 
+const NAMED_ENTITIES = 2;
+
 interface RiskSpikeSummaryProps {
   spike: RiskSpike;
   startTimeLabel: string;
   endTimeLabel: string;
   state: RiskSpikeDetailsState;
   onOpenEntity: (mover: RiskSpikeMover) => void;
+  onInvestigate?: () => void;
 }
 
 const renderEntities = (
   { movedIn, movers }: RiskSpikeDetails,
   onOpenEntity: (mover: RiskSpikeMover) => void
 ) => {
-  const named = movers;
+  const named = movers.slice(0, NAMED_ENTITIES);
   const rest = movedIn - named.length;
   const link = (mover: RiskSpikeMover) => (
     <EuiLink
@@ -68,6 +73,7 @@ export const RiskSpikeSummary: React.FC<RiskSpikeSummaryProps> = ({
   endTimeLabel,
   state,
   onOpenEntity,
+  onInvestigate,
 }) => {
   const { euiTheme } = useEuiTheme();
 
@@ -85,6 +91,18 @@ export const RiskSpikeSummary: React.FC<RiskSpikeSummaryProps> = ({
       </EuiText>
       {state.status === 'loading' && (
         <EuiSkeletonText lines={2} size="s" isLoading contentAriaLabel={SPIKE_ENTITIES_LOADING} />
+      )}
+      {onInvestigate && (
+        <AiButton
+          variant="empty"
+          size="xs"
+          iconType="sparkles"
+          flush="left"
+          onClick={onInvestigate}
+          css={{ marginTop: euiTheme.size.s }}
+        >
+          {SPIKE_INVESTIGATE_BUTTON}
+        </AiButton>
       )}
     </div>
   );

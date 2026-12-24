@@ -40,6 +40,11 @@ const mockOpenEntityFlyout = jest.fn();
 jest.mock('../../../../flyout_v2/use_flyout_api', () => ({
   useFlyoutApi: () => ({ openEntityFlyout: mockOpenEntityFlyout }),
 }));
+let mockIsAgentBuilderEnabled = true;
+jest.mock('../../../../agent_builder/hooks/use_agent_builder_availability', () => ({
+  useAgentBuilderAvailability: () => ({ isAgentBuilderEnabled: mockIsAgentBuilderEnabled }),
+}));
+const mockOpenChat = jest.fn();
 jest.mock('@kbn/charts-theme', () => ({ useElasticChartsTheme: () => ({}) }));
 // Elastic Charts draws the marker of an annotation inside a button, and reports its clicks to the
 // chart's settings.
@@ -169,6 +174,7 @@ const setup = ({
   mockUseKibana.mockReturnValue({
     services: {
       data: { search: { search: jest.fn(() => storeResponse()), esql } },
+      agentBuilder: { openChat: mockOpenChat },
       docLinks: {
         links: { securitySolution: { entityAnalytics: { riskScorePrerequisites: '' } } },
       },
@@ -186,6 +192,7 @@ describe('RiskPostureSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockNavigatedTo = undefined;
+    mockIsAgentBuilderEnabled = true;
     mockUsePrivileges.mockReturnValue({ isLoading: false, hasAllRequiredPrivileges: true });
   });
 
@@ -320,6 +327,33 @@ describe('RiskPostureSection', () => {
 
     expect(await screen.findByText(/Couldn't load which entities moved/)).toBeInTheDocument();
     expect(screen.getByText(/rose from 15 to 33 between/)).toBeInTheDocument();
+  });
+
+  it('opens a new Agent Builder conversation about a spike, ready to send, with its facts', async () => {
+    setup({ spikeAt: 4 });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Spike: / }));
+    await screen.findByRole('button', { name: 'host-a' });
+    fireEvent.click(screen.getByRole('button', { name: 'Investigate with AI' }));
+
+    expect(mockOpenChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        newConversation: true,
+        autoSendInitialMessage: false,
+        sessionTag: 'security',
+        initialMessage: expect.stringMatching(/from 15 to 33[\s\S]*host-a[\s\S]*and 1 more/),
+      })
+    );
+  });
+
+  it('offers no AI investigation to a user who cannot use Agent Builder', async () => {
+    mockIsAgentBuilderEnabled = false;
+    setup({ spikeAt: 4 });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Spike: / }));
+    await screen.findByRole('button', { name: 'host-a' });
+
+    expect(screen.queryByRole('button', { name: 'Investigate with AI' })).not.toBeInTheDocument();
   });
 
   it('shows no flag when the counts only change a little', async () => {

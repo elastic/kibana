@@ -192,3 +192,8 @@ export const SPIKE_ENTITIES_LOADING = i18n.translate(
   'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.entitiesLoading',
   { defaultMessage: 'Loading the entities that moved' }
 );
+
+export const SPIKE_INVESTIGATE_BUTTON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.spike.investigate',
+  { defaultMessage: 'Investigate with AI' }
+);

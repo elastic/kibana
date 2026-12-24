@@ -15,6 +15,7 @@ import type { RiskSpikeMover } from '../queries/risk_spike_movers_query';
 import { SPIKE_BADGE, SPIKE_POPOVER_TITLE } from '../translations';
 import type { RiskSpike } from './detect_risk_spikes';
 import { RiskSpikeSummary } from './risk_spike_summary';
+import { useInvestigateRiskSpike } from './use_investigate_risk_spike';
 import { useRiskSpikeDetails } from './use_risk_spike_details';
 
 const HOVER_OPEN_DELAY_MS = 150;
@@ -49,6 +50,12 @@ export const RiskSpikeFlag: React.FC<RiskSpikeFlagProps> = ({
   const panelElement = useRef<HTMLElement | null>(null);
 
   const summaryState = useRiskSpikeDetails(spike, endsOnNewestPoint, isShown);
+  const { isAvailable: canInvestigate, investigate } = useInvestigateRiskSpike({
+    spike,
+    startTimeLabel,
+    endTimeLabel,
+    state: summaryState,
+  });
 
   const schedule = useCallback((delay: number, action: () => void) => {
     clearTimeout(timer.current);
@@ -131,6 +138,14 @@ export const RiskSpikeFlag: React.FC<RiskSpikeFlagProps> = ({
           endTimeLabel={endTimeLabel}
           state={summaryState}
           onOpenEntity={onOpenEntity}
+          onInvestigate={
+            canInvestigate
+              ? () => {
+                  investigate();
+                  unpin();
+                }
+              : undefined
+          }
         />
       </div>
     </EuiPopover>

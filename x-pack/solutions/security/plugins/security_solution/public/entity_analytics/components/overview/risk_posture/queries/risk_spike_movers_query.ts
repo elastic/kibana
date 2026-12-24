@@ -17,7 +17,7 @@ import { ENTITY_TYPE_FIELD } from '../../../home/entities_grid/common';
 
 /*
  * The entities behind a spike: how many moved into High or Critical between two moments of the
- * chart, and the first few of them by name. The moments are the two points of the spike.
+ * chart, and the first of them by score rise. The moments are the two points of the spike.
  *
  * It reads the risk score history the way the series query does: the level of an entity at a moment
  * is its last snapshot in the two hours before it, the group's level wins over the entity's own,
@@ -25,7 +25,7 @@ import { ENTITY_TYPE_FIELD } from '../../../home/entities_grid/common';
  * (a group counts once, through its main entity).
  */
 
-const SPIKE_NAMED_ENTITIES = 2;
+const SPIKE_MOVERS_LIMIT = 10;
 const HIGH_LEVEL_NUMBER = 3;
 const RESOLVED_TO_FIELD = 'entity.relationships.resolution.resolved_to';
 const RESOLUTION_LEVEL_FIELD = 'entity.relationships.resolution.risk.calculated_level';
@@ -80,7 +80,7 @@ const buildCurrentLevelAndScoreBranch = (entitiesIndexName: string): string[] =>
 
 /**
  * Returns the query of the entities that moved into High or Critical: every row carries the total
- * (`moved_in`), and only the first `SPIKE_NAMED_ENTITIES` rows are returned, the biggest score
+ * (`moved_in`), and only the first `SPIKE_MOVERS_LIMIT` rows are returned, the biggest score
  * rise first.
  */
 export const buildRiskSpikeDetailsQuery = (
@@ -114,7 +114,7 @@ export const buildRiskSpikeDetailsQuery = (
     // An entity with no score at the start counts as having had 0, so its change is its whole score.
     `| EVAL score_change = score_after - COALESCE(score_before, 0)`,
     `| SORT score_change DESC, entity.name ASC`,
-    `| LIMIT ${SPIKE_NAMED_ENTITIES}`,
+    `| LIMIT ${SPIKE_MOVERS_LIMIT}`,
     `| KEEP \`entity.id\`, entity.name, ${ENTITY_TYPE_FIELD}, score_change, moved_in`,
   ].join('\n');
 };
