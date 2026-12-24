@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { collectHosts, replaceBlock } = require('./connector_spec_hosts');
+const { allowedHosts, collectHosts, replaceBlock } = require('./connector_spec_hosts');
 
 const writeManifest = (dir, connector, sources) => {
   const apiDir = path.join(dir, ...connector.split('/'), 'vendor_api');
@@ -43,6 +43,16 @@ test('collects the hosts of spec and latest URLs, sorted and deduplicated', () =
   ]);
 });
 
+test('leaves out captured sources, which the drift check never fetches', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'specs-'));
+  writeManifest(dir, 'a', {
+    live: { url: 'https://live.example.com/spec.json' },
+    recorded: { url: 'https://mcp.example.com/mcp', captured: true },
+  });
+
+  assert.deepEqual(collectHosts(dir), ['live.example.com']);
+});
+
 test('collects manifests of connectors nested in a vendor directory', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'specs-'));
   writeManifest(dir, 'atlassian/jira-cloud', { v1: { url: 'https://jira.example.com/spec.json' } });
@@ -61,6 +71,15 @@ test('leaves out reader proxies, plain http and unparsable URLs', () => {
   });
 
   assert.deepEqual(collectHosts(dir), ['ok.example.com']);
+});
+
+test('adds the hosts the manifests redirect to', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'specs-'));
+  writeManifest(dir, 'a', { v1: { url: 'https://ok.example.com/spec.json' } });
+
+  const hosts = allowedHosts(dir);
+  assert.ok(hosts.includes('ok.example.com'));
+  assert.ok(hosts.includes('docs.ansible.com'));
 });
 
 test('rewrites only the marked block, keeping its indentation', () => {
@@ -99,5 +118,5 @@ test('the update-connector-fixer workflow lists the current hosts', () => {
   const file = path.join(__dirname, '..', 'workflows', 'update-connector-fixer.md');
   const source = fs.readFileSync(file, 'utf8');
 
-  assert.equal(replaceBlock(source, collectHosts()), source);
+  assert.equal(replaceBlock(source, allowedHosts()), source);
 });

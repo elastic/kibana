@@ -139,12 +139,25 @@ steps:
           core.setFailed(`#${issueNumber} has no <!-- connector-validation:<id> --> marker`);
           return;
         }
-        const {
-          data: { items: existing },
-        } = await github.rest.search.issuesAndPullRequests({
-          q: `repo:${context.repo.owner}/${context.repo.repo} is:pr is:open head:update-connector/issue-${issueNumber}-`,
-          per_page: 5,
-        });
+        // A failed search must not block the run: treat it as "no existing PR".
+        const repo = `repo:${context.repo.owner}/${context.repo.repo} is:pr is:open`;
+        const findPrs = async (query) => {
+          try {
+            const {
+              data: { items },
+            } = await github.rest.search.issuesAndPullRequests({ q: `${repo} ${query}`, per_page: 5 });
+            return items;
+          } catch (error) {
+            core.warning(`Duplicate PR search failed for "${query}": ${error.message}`);
+            return [];
+          }
+        };
+        // The fixer's own branches, and any open PR that closes the issue, such as one opened by hand.
+        const found = [
+          ...(await findPrs(`head:update-connector/issue-${issueNumber}-`)),
+          ...(await findPrs(`"Closes #${issueNumber}" in:body`)),
+        ];
+        const existing = [...new Map(found.map((pr) => [pr.number, pr])).values()];
         fs.mkdirSync('/tmp/gh-aw/agent', { recursive: true });
         fs.writeFileSync('/tmp/gh-aw/agent/issue.md', `# ${issue.title}\n\n${issue.body || ''}\n`);
         fs.writeFileSync(
@@ -206,14 +219,11 @@ network:
     - ansible.readthedocs.io
     - api-dashboard.search.brave.com
     - api.catonetworks.com
-    - api.eu.newrelic.com
     - api.github.com
     - api.greynoise.io
     - api.monday.com
     - api.platform.censys.io
     - api.swaggerhub.com
-    - assets.falcon.us-2.crowdstrike.com
-    - automate.zscaler.com
     - automation.trendmicro.com
     - bigquery.googleapis.com
     - calendar-json.googleapis.com
@@ -221,6 +231,7 @@ network:
     - container.googleapis.com
     - dac-static.atlassian.com
     - developer.atlassian.com
+    - developer.services.mimecast.com
     - developer.shodan.io
     - developer.sophos.com
     - developer.tenable.com
@@ -230,6 +241,7 @@ network:
     - developers.notion.com
     - developers.zoom.us
     - docs.abuseipdb.com
+    - docs.ansible.com
     - docs.apivoid.com
     - docs.databricks.com
     - docs.googleapis.com
@@ -242,18 +254,11 @@ network:
     - helpcenter.threatq.com
     - i.1password.com
     - iam.googleapis.com
-    - mcp.box.com
-    - mcp.buildkite.com
-    - mcp.dropbox.com
-    - mcp.monday.com
-    - mcp.pagerduty.com
-    - mcp.supabase.com
-    - mcp.tavily.com
     - monitoring.googleapis.com
-    - mydomainname.my.salesforce.com
     - openapi.gitbook.com
     - otx.alienvault.com
     - raw.githubusercontent.com
+    - release-assets.githubusercontent.com
     - rootly-heroku.s3.amazonaws.com
     - run.googleapis.com
     - secretmanager.googleapis.com
@@ -263,7 +268,6 @@ network:
     - www.bitdefender.com
     - www.googleapis.com
     - www.zabbix.com
-    - your-console.sentinelone.net
     # END connector-spec-hosts
 sandbox:
   agent: awf
@@ -376,14 +380,16 @@ Kibana is bootstrapped and `oasdiff` is installed (`$OASDIFF_BIN`). Kibana's pin
 export PATH="$KBN_NODE_BIN:$PATH"
 ```
 
-Don't use `nvm`. You can only reach the hosts the firewall allows: the vendors' spec hosts from the connectors' manifests, and GitHub. A vendor page that is blocked is not a reason to guess; say so in the outcome.
+Don't use `nvm`. You can only reach the hosts the firewall allows: the vendors' spec hosts from the connectors' manifests, and GitHub. A vendor page that is blocked is not a reason to guess; say so in the outcome. A source that is `unreachable` with a firewall or proxy denial is the sandbox, not the vendor: report it, and don't move the source to a new URL.
+
+Don't try to verify actions against the real services: the sandbox has no credentials for them, and the attempts only use up turns.
 
 A pre-step wrote two files:
 
 - `/tmp/gh-aw/agent/issue.md`: the issue's title and body. Don't fetch the issue again.
 - `/tmp/gh-aw/agent/context.json`: `{ connector, issue, teamLabels, existingPrs }`. `connector` is the connector ID, such as `.azure_functions`.
 
-If `existingPrs` isn't empty, post the "Existing PR" outcome naming it and stop.
+If `existingPrs` isn't empty (it includes open PRs that close the issue, whoever opened them), post the "Existing PR" outcome linking it and stop.
 
 ## Steps
 
@@ -392,6 +398,7 @@ Read `src/platform/packages/shared/kbn-connector-specs/.claude/skills/update-con
 - **Step 1:** the issue text is already in `/tmp/gh-aw/agent/issue.md`, so don't use `gh`. When the outcome is `none` or `refresh` (and the issue isn't about a newer version), open no PR; leave the outcome comment saying so and stop.
 - **Step 2:** where the skill says to stop and say so on the issue, stop and leave that as the outcome comment.
 - **Step 4:** if a check still fails, open no PR; leave an outcome comment saying what failed. Lint and format what you changed with `node scripts/lint --fix <files>` and `node scripts/oxfmt <files>`. A type check of the connector package is fine; don't run an unscoped one.
+- **Step 5 validation:** you can't exercise anything against the real services, so instead of the per-action table, put one line under `## Validated`: `⚠️ No action was tested against the real service; needs manual verification.`
 - **Step 5:** commit your fix on a branch named `update-connector/issue-${{ env.ISSUE_NUMBER }}-<connector id without the dot>`, then open the draft PR with the `create_pull_request` safe output, with the title and description the skill asks for (it must contain `Closes #${{ env.ISSUE_NUMBER }}`). Pass `release_note:fix` or `release_note:skip` as the label as the skill says. The ownership labels are copied from the issue afterwards. Don't use `gh` or open a PR any other way.
 - **Outcome comment:** use `add_comment` once, with a short result. When you opened a PR, include `%%FIX_PR_URL%%` where its link goes and call `link_fix_pr` afterwards. When you didn't, say why. Then call `remove_labels` for `ai:update-connector`.
 

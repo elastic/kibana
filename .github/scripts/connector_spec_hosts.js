@@ -15,7 +15,7 @@
  * gh-aw compiles the firewall's allowlist into the lock file, so it can't follow the
  * connector of the run. The list is the union of every `sources.<name>.url` and
  * `sources.<name>.latest.url` in `vendor_api/manifest.json`, kept in the workflow between
- * the BEGIN and END markers.
+ * the BEGIN and END markers. Captured sources are left out: the drift check never fetches them.
  *
  *   node .github/scripts/connector_spec_hosts.js                 print the hosts
  *   node .github/scripts/connector_spec_hosts.js --write <file>  rewrite the marked block
@@ -41,6 +41,14 @@ const EXCLUDED_HOSTS = new Set([
   's.jina.ai',
 ]);
 
+// Hosts the manifests' URLs redirect to, which the agent has to reach to follow them.
+const REDIRECT_TARGET_HOSTS = [
+  // ansible.readthedocs.io
+  'docs.ansible.com',
+  // the GitHub release asset behind opensearch_aws_opensearch_service's spec URL
+  'release-assets.githubusercontent.com',
+];
+
 const hostOf = (url) => {
   try {
     const { protocol, hostname } = new URL(url);
@@ -62,7 +70,8 @@ const collectHosts = (specsDir = SPECS_DIR) => {
   const hosts = new Set();
   for (const manifestPath of findManifests(specsDir)) {
     const { sources = {} } = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    for (const { url, latest } of Object.values(sources)) {
+    for (const { url, latest, captured } of Object.values(sources)) {
+      if (captured) continue;
       for (const candidate of [url, latest && latest.url]) {
         const host = candidate && hostOf(candidate);
         if (host && !EXCLUDED_HOSTS.has(host)) hosts.add(host);
@@ -71,6 +80,10 @@ const collectHosts = (specsDir = SPECS_DIR) => {
   }
   return [...hosts].sort();
 };
+
+// The manifests' hosts plus the redirect targets, which no manifest names.
+const allowedHosts = (specsDir = SPECS_DIR) =>
+  [...new Set([...collectHosts(specsDir), ...REDIRECT_TARGET_HOSTS])].sort();
 
 const renderBlock = (hosts, indent) =>
   [BEGIN, ...hosts.map((host) => `- ${host}`), END].map((line) => `${indent}${line}`).join('\n');
@@ -85,7 +98,7 @@ const replaceBlock = (source, hosts) => {
 
 const main = () => {
   const [mode, file] = process.argv.slice(2);
-  const hosts = collectHosts();
+  const hosts = allowedHosts();
 
   if (!mode) {
     console.log(hosts.join('\n'));
@@ -103,7 +116,7 @@ const main = () => {
     console.log(`Wrote ${hosts.length} hosts to ${file}`);
   } else if (next !== current) {
     console.error(
-      `::error file=${file}::The connector spec hosts are out of date. Run: node .github/scripts/connector_spec_hosts.js --write ${file}, then recompile the workflow.`
+      `::error file=${file}::The connector spec hosts are out of date. Run \`node .github/scripts/connector_spec_hosts.js --write ${file}\`, then recompile the lock file with the pinned gh-aw: \`node scripts/ensure_gh_aw_version.js && gh aw compile update-connector-fixer --no-check-update\`.`
     );
     process.exit(1);
   }
@@ -111,4 +124,4 @@ const main = () => {
 
 if (require.main === module) main();
 
-module.exports = { collectHosts, replaceBlock };
+module.exports = { allowedHosts, collectHosts, replaceBlock };

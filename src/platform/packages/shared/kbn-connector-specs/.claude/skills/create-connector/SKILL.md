@@ -313,6 +313,11 @@ the contract test fails otherwise. The folder records the vendor operations each
 snapshot of the vendor's spec, so the connector is checked offline against it on every CI run. See
 "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md) for the file formats.
 
+A new or moved spec URL in `manifest.json` changes the firewall allowlist of the `update-connector-fixer`
+workflow. When the `Validate agentic workflow locks` check fails on it, run
+`node .github/scripts/connector_spec_hosts.js --write .github/workflows/update-connector-fixer.md`, then
+`node scripts/ensure_gh_aw_version.js && gh aw compile update-connector-fixer --no-check-update`, and commit both files and the lock file.
+
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
    ```bash

@@ -10,7 +10,7 @@
 import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../../drift_types';
 import type { DriftProblem } from '../../../shared/common/problems';
 import { drifted, healthy } from '../../__fixtures__/drift_fixtures';
-import { renderDriftIssue, renderNewerVersionIssue } from '.';
+import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from '.';
 
 const moved: ConnectorDrift = {
   connector: '.sentry',
@@ -1143,6 +1143,23 @@ describe('renderDriftIssue', () => {
     expect(body).toContain(
       'node scripts/connector_vendor_api --connector acme --source main=<URL of the newer version>'
     );
+  });
+});
+
+describe('findingsOf', () => {
+  it("ignores the lines on how to run the update-connector skill, which aren't findings", () => {
+    const { body } = renderDriftIssue(drifted, { owners: ['team'] });
+    const withoutHowTo = body
+      .split('\n')
+      .filter(
+        (line) =>
+          !line.startsWith('The `update-connector` skill (') &&
+          !line.startsWith('To have an agent try it on CI instead')
+      )
+      .join('\n');
+
+    expect(withoutHowTo).not.toBe(body);
+    expect(findingsOf(withoutHowTo)).toBe(findingsOf(body));
   });
 });
 

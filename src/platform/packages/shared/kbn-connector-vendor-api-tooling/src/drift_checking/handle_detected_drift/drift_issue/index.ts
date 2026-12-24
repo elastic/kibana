@@ -37,14 +37,26 @@ const CC_LINE = 'cc @';
 const ccLineOf = (owners: readonly string[]): string[] =>
   owners.length > 0 ? ['', `${CC_LINE}${owners.join(' @')}`] : [];
 
+// The lines on how to run the `update-connector` skill, which change with the tooling, not the vendor.
+const UPDATE_CONNECTOR_LINE_STARTS = [
+  `The \`update-connector\` skill (`,
+  `To have an agent try it on CI instead`,
+];
+
 /**
- * An issue body without when it was last checked, which changes on every run, and without who
- * it mentions, which changes with CODEOWNERS rather than with the vendor, to compare findings.
+ * An issue body without when it was last checked, which changes on every run, without who
+ * it mentions, which changes with CODEOWNERS rather than with the vendor, and without the lines
+ * on how to run the `update-connector` skill, to compare findings.
  */
 export const findingsOf = (body: string): string =>
   body
     .split('\n')
-    .filter((line) => !line.startsWith(LAST_CHECKED_ROW) && !line.startsWith(CC_LINE))
+    .filter(
+      (line) =>
+        !line.startsWith(LAST_CHECKED_ROW) &&
+        !line.startsWith(CC_LINE) &&
+        !UPDATE_CONNECTOR_LINE_STARTS.some((start) => line.startsWith(start))
+    )
     .join('\n')
     .trim();
 
