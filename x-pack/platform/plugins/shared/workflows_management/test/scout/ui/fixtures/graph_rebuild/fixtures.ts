@@ -106,6 +106,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__F5_BIG_IP_CONNECTOR_ID__',
+        name: 'scout-rebuild-f5-big-ip',
+        connectorTypeId: '.f5_big_ip',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the device is never reached.
+        secrets: { authType: 'basic_with_tls', username: 'scout', password: 'scout' },
+      },
     ],
     knownGaps: [],
   },
