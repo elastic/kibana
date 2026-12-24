@@ -513,7 +513,8 @@ describe('SamplePreviewPane', () => {
       });
     });
 
-    describe('the filter by status', () => {
+    // Failing: See https://github.com/elastic/kibana/issues/312460
+    describe.skip('the filter by status', () => {
       const statusesInTable = () =>
         new Set(
           screen

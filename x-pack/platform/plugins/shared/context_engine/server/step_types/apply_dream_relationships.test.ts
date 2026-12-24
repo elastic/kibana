@@ -8,7 +8,7 @@
 import { ExecutionError } from '@kbn/workflows/server';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
-import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { relationshipId } from '../dreaming/ids';
 import {
   getApplyDreamRelationshipsStepDefinition,
   labelsOfCitedMemories,
@@ -45,7 +45,7 @@ const memory = {
 };
 
 const livesIn = { from: customer.id, relation: 'lives_in', to: montreal.id };
-const livesInId = relationshipId(relationshipKey(customer.id, 'lives_in', montreal.id));
+const livesInId = relationshipId(customer.id, 'lives_in', montreal.id);
 
 const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   search: jest.fn(async ({ query }: { query: { term?: { id?: string } } }) => {
@@ -171,18 +171,15 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
     expect(stored[livesInId]).toEqual(
       expect.objectContaining({
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Customer 825464 lives in Montreal',
         description: 'The customer moved to Montreal.',
         attributes: {
+          'relationship.from': customer.id,
           'relationship.relation': 'lives_in',
-          'memory.key': `${customer.id}|lives_in|${montreal.id}`,
+          'relationship.to': montreal.id,
         },
-        references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
-          { uri: 'ki://mem-1', relation: 'derived_from' },
-        ],
+        references: [{ uri: 'ki://mem-1', relation: 'derived_from' }],
       })
     );
   });
@@ -266,8 +263,6 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       expect.objectContaining({
         permissions: team,
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
           {
             uri: 'session://round-1',
             relation: 'derived_from',
@@ -311,13 +306,16 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     const { output } = await definition(aiIndexService()).handler(context);
 
     expect(output).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
-    expect(stored[relationshipId(relationshipKey(olderFact.id, 'about', customer.id))]).toEqual(
+    expect(stored[relationshipId(olderFact.id, 'about', customer.id)]).toEqual(
       expect.objectContaining({
-        type: 'memory.relationship',
+        type: 'relationship',
         permissions: team,
+        attributes: {
+          'relationship.from': olderFact.id,
+          'relationship.relation': 'about',
+          'relationship.to': customer.id,
+        },
         references: [
-          { uri: `ki://${olderFact.id}`, relation: 'relates_to' },
-          { uri: `ki://${customer.id}`, relation: 'relates_to' },
           { uri: 'ki://mem-2', relation: 'derived_from' },
           { uri: 'ki://mem-1', relation: 'derived_from' },
         ],
@@ -362,7 +360,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
           {
             id: livesInId,
             change: 'created',
-            type: 'memory.relationship',
+            type: 'relationship',
             title: 'Customer 825464 lives in Montreal',
           },
         ],

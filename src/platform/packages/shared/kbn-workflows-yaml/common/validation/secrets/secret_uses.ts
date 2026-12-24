@@ -46,6 +46,8 @@ export interface SecretUse {
   readonly path: WorkflowValuePath;
   /** Where the text is in the YAML source. */
   readonly range: { readonly start: number; readonly end: number };
+  /** The text as YAML reads it, without the quotes, escapes and indentation of the source. */
+  readonly text: string;
   /** The names written as `secrets.<name>`. A computed name is not one. */
   readonly names: readonly string[];
   readonly place: SecretUsePlace;
@@ -108,6 +110,20 @@ const getStepsByPath = (document: Document): StepsByPath => {
   return new Map(Object.values(steps).map((step) => [toKey(step.path), step]));
 };
 
+/** Whether a value of a workflow is in the `with` of a step that can use secrets. */
+export const isInSecretsInput = ({
+  document,
+  path,
+}: {
+  document: Document;
+  path: WorkflowValuePath;
+}): boolean => {
+  const step = findStepHolding(path, getStepsByPath(document));
+  return (
+    step !== undefined && path[step.path.length] === 'with' && canStepUseSecrets(step.stepType)
+  );
+};
+
 /**
  * Finds every text of a workflow that uses secrets, and why it may not: a secret may only be used
  * in the `with` of a step that can use secrets, out of YAML anchors, and only as it is. The
@@ -120,8 +136,11 @@ export const findSecretUses = (document: Document): SecretUse[] => {
     Scalar(key, node, ancestors) {
       // Keys are not rendered, but an alias of a key's own anchor is a value.
       const isRendered = key !== 'key' || node.anchor !== undefined;
-      const secrets =
-        isRendered && typeof node.value === 'string' ? analyzeSecretsInText(node.value) : undefined;
+      const { value: text } = node;
+      if (!isRendered || typeof text !== 'string') {
+        return;
+      }
+      const secrets = analyzeSecretsInText(text);
       if (!secrets) {
         return;
       }
@@ -133,6 +152,7 @@ export const findSecretUses = (document: Document): SecretUse[] => {
       uses.push({
         path,
         range: { start, end },
+        text,
         names: secrets.names,
         ...placeText({
           path,
