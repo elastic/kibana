@@ -9,7 +9,6 @@ import type { FunctionComponent } from 'react';
 import React, { useMemo } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
-  EuiButton,
   EuiButtonIcon,
   EuiInMemoryTable,
   EuiLink,
@@ -20,6 +19,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import { ALL_DATA_SOURCE_TYPES, type DataSource } from '../../common';
 import { getDataSourceTypeVerbose } from '../get_data_source_type_label';
+import { CreateButton, DeleteSelectedButton, LIST_TABLE_PAGINATION } from '../list_table_tools';
 import { mainTranslations } from '../main_i18n';
 import type { DataFederationKibanaServices } from '../types';
 
@@ -179,28 +179,21 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
           },
           toolsLeft:
             selectedDataSources.length > 0 ? (
-              <EuiButton
-                color="danger"
+              <DeleteSelectedButton
+                selectedItems={selectedDataSources}
+                onDeleteSelected={onDeleteSelected}
                 data-test-subj="dataSetsDeleteButton"
                 data-telemetry-id="dataFederation-dataSources-bulkDeleteButton"
-                iconType="trash"
-                onClick={() => {
-                  onDeleteSelected(selectedDataSources);
-                }}
-              >
-                {mainTranslations.actions.deleteButtonLabel}
-              </EuiButton>
+              />
             ) : undefined,
           toolsRight: (
-            <EuiButton
-              fill
-              color="primary"
+            <CreateButton
               data-test-subj="dataSetsCreateButton"
               data-telemetry-id="dataFederation-dataSources-createButton"
               onClick={onCreate}
             >
               {mainTranslations.actions.addButtonLabel}
-            </EuiButton>
+            </CreateButton>
           ),
         }}
         rowHeader="name"
@@ -214,10 +207,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
               : mainTranslations.columns.dataSources.deleteActionHasDataSetsDescription,
         }}
         sorting
-        pagination={{
-          pageSizeOptions: [5, 10, 20],
-          initialPageSize: 10,
-        }}
+        pagination={LIST_TABLE_PAGINATION}
         data-test-subj="dataSetsTable"
         tableCaption={mainTranslations.columns.dataSources.caption}
         noItemsMessage={emptyMessage}

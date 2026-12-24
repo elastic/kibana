@@ -8,7 +8,7 @@
 import type { FunctionComponent } from 'react';
 import React, { useMemo } from 'react';
 import type { DefaultItemAction, EuiBasicTableColumn } from '@elastic/eui';
-import { EuiButton, EuiInMemoryTable, EuiTextBlockTruncate } from '@elastic/eui';
+import { EuiInMemoryTable, EuiTextBlockTruncate } from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
@@ -17,6 +17,7 @@ import { CREATE_DATASET_PATH, getCloneDatasetPath, getEditDatasetPath } from '..
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from '../get_data_source_type_label';
 import { getDatasetEsqlQuery } from './get_dataset_esql_query';
+import { CreateButton, DeleteSelectedButton, LIST_TABLE_PAGINATION } from '../list_table_tools';
 import { mainTranslations } from '../main_i18n';
 import type { DataFederationKibanaServices } from '../types';
 
@@ -164,27 +165,20 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         ],
         toolsLeft:
           selectedItems.length > 0 ? (
-            <EuiButton
-              color="danger"
+            <DeleteSelectedButton
+              selectedItems={selectedItems}
+              onDeleteSelected={onDeleteSelected}
               data-test-subj="dataSetsSetsDeleteButton"
-              iconType="trash"
-              onClick={() => {
-                onDeleteSelected(selectedItems);
-              }}
-            >
-              {mainTranslations.actions.deleteButtonLabel}
-            </EuiButton>
+            />
           ) : undefined,
         toolsRight: (
-          <EuiButton
-            fill
-            color="primary"
+          <CreateButton
             data-test-subj="dataSetsSetsCreateButton"
             data-telemetry-id="dataFederation-datasets-createButton"
             {...createDatasetNav}
           >
             {mainTranslations.columns.dataSets.addButtonLabel}
-          </EuiButton>
+          </CreateButton>
         ),
       }}
       rowHeader="name"
@@ -193,10 +187,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         onSelectionChange,
       }}
       sorting
-      pagination={{
-        pageSizeOptions: [5, 10, 20],
-        initialPageSize: 10,
-      }}
+      pagination={LIST_TABLE_PAGINATION}
       data-test-subj="dataSetsSetsTable"
       tableCaption={mainTranslations.columns.dataSets.caption}
       noItemsMessage={mainTranslations.columns.dataSets.noItems}
