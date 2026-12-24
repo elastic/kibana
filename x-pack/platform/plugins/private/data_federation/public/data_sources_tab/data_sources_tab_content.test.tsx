@@ -76,15 +76,15 @@ jest.mock('../create_data_source_flyout', () => ({
   ),
 }));
 
-jest.mock('./confirm_delete_data_sources_modal', () => ({
-  ConfirmDeleteDataSourcesModal: (props: {
-    dataSourceNames: string[];
+jest.mock('../confirm_delete_modal', () => ({
+  ConfirmDeleteModal: (props: {
+    names: string[];
     error?: string | null;
     onConfirm: () => void;
     onCancel: () => void;
   }) => (
     <div data-test-subj="mockConfirmDeleteDataSourcesModal">
-      <div data-test-subj="mockDeleteNames">{props.dataSourceNames.join(',')}</div>
+      <div data-test-subj="mockDeleteNames">{props.names.join(',')}</div>
       {props.error ? <div data-test-subj="mockDeleteManyError">{props.error}</div> : null}
       <button data-test-subj="mockConfirmDeleteMany" onClick={props.onConfirm} />
       <button data-test-subj="mockCancelDeleteMany" onClick={props.onCancel} />

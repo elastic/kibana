@@ -48,15 +48,15 @@ jest.mock('./datasets_table', () => ({
   },
 }));
 
-jest.mock('./confirm_delete_data_sets_modal', () => ({
-  ConfirmDeleteDataSetsModal: (props: {
-    dataSetNames: string[];
+jest.mock('../confirm_delete_modal', () => ({
+  ConfirmDeleteModal: (props: {
+    names: string[];
     error?: string | null;
     onConfirm: () => void;
     onCancel: () => void;
   }) => (
     <div data-test-subj="mockConfirmDeleteDataSetsModal">
-      <div data-test-subj="mockDeleteNames">{props.dataSetNames.join(',')}</div>
+      <div data-test-subj="mockDeleteNames">{props.names.join(',')}</div>
       {props.error ? <div data-test-subj="mockDeleteManyError">{props.error}</div> : null}
       <button data-test-subj="mockConfirmDeleteMany" onClick={props.onConfirm} />
       <button data-test-subj="mockCancelDeleteMany" onClick={props.onCancel} />

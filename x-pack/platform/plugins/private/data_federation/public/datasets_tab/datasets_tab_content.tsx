@@ -10,7 +10,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSource } from '../../common';
-import { ConfirmDeleteDataSetsModal } from './confirm_delete_data_sets_modal';
+import { ConfirmDeleteModal } from '../confirm_delete_modal';
 import { DatasetsTable, type DataSetListRow } from './datasets_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import { mainTranslations } from '../main_i18n';
@@ -114,8 +114,9 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
         onDeleteSelected={handleDeleteDataSets}
       />
       {pendingDeleteDataSets ? (
-        <ConfirmDeleteDataSetsModal
-          dataSetNames={pendingDeleteDataSets.map((ds) => ds.name)}
+        <ConfirmDeleteModal
+          names={pendingDeleteDataSets.map((ds) => ds.name)}
+          translations={mainTranslations.confirmDeleteDataSets}
           isDeleting={isDeletingDataSets}
           error={deleteDataSetsError}
           onConfirm={() => void confirmDeleteDataSets()}

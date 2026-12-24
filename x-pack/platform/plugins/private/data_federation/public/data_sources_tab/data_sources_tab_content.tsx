@@ -12,7 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../../common';
 import { CreateDataSourceFlyout } from '../create_data_source_flyout';
 import { dataSourceFromListItem } from '../create_data_source_flyout/data_source_flyout_initial_values';
-import { ConfirmDeleteDataSourcesModal } from './confirm_delete_data_sources_modal';
+import { ConfirmDeleteModal } from '../confirm_delete_modal';
 import { DataSourcesTable } from './data_sources_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import { mainTranslations } from '../main_i18n';
@@ -192,8 +192,9 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         />
       ) : null}
       {pendingDeleteDataSources ? (
-        <ConfirmDeleteDataSourcesModal
-          dataSourceNames={pendingDeleteDataSources.map((ds) => ds.name)}
+        <ConfirmDeleteModal
+          names={pendingDeleteDataSources.map((ds) => ds.name)}
+          translations={mainTranslations.confirmDeleteDataSources}
           isDeleting={isDeletingDataSources}
           error={deleteDataSourcesError}
           onConfirm={() => void confirmDeleteDataSources()}
