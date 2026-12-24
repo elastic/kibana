@@ -11,6 +11,7 @@ import { clientTypes } from '@kbn/connector-specs/server';
 import {
   createRetryableError,
   createTaskRunError,
+  isRetryableError,
   TaskErrorSource,
 } from '@kbn/task-manager-plugin/server/task_running';
 
@@ -88,9 +89,14 @@ export class McpCircuitBreaker {
       this.recordSuccess(ctx);
       return result;
     } catch (err) {
-      if (isConnectionFailure(err)) {
-        if (!this.countedErrors.has(err as object)) {
-          this.countedErrors.add(err as object);
+      // The retry limit wraps each caller's error. Count the original pooled build only once.
+      const failure =
+        err instanceof Error && !connectFailures.has(err) && isRetryableError(err) === false
+          ? err.cause
+          : err;
+      if (isConnectionFailure(failure)) {
+        if (!this.countedErrors.has(failure as object)) {
+          this.countedErrors.add(failure as object);
           this.recordFailure(ctx);
         }
       } else if (!this.isOpen(ctx)) {
