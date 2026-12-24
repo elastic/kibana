@@ -318,6 +318,12 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconWorkday" */ './specs/workday/icon')),
   ],
   [
+    '.juniper_srx',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconJuniperSrx" */ './specs/juniper_srx/icon')
+    ),
+  ],
+  [
     '.kubernetes',
     lazy(() => import(/* webpackChunkName: "connectorIconKubernetes" */ './specs/kubernetes/icon')),
   ],

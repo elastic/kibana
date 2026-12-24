@@ -121,6 +121,11 @@
     "apiType": "not_an_api_client",
     "reason": "Signs Security Event Tokens (OpenID Shared Signals Framework) locally with a key Kibana manages, through ctx.signJwt. It sends no requests to a vendor API, so there is no spec to pin; the caller delivers the token to the receiver it configures."
   },
+  ".juniper_srx": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Juniper publishes no OpenAPI, Swagger, Smithy or Discovery description of the SRX REST API, only HTML and PDF guides (https://www.juniper.net/documentation/us/en/software/junos/rest-api/). Its machine-readable RPC models are YANG modules (https://github.com/Juniper/yang, junos-es/rpc), which the vendor API tooling cannot convert or record. The connector contract was verified against a live Juniper vSRX running Junos 23.2R2.21 instead."
+  },
   ".netskope": {
     "category": "permanent",
     "apiType": "no_public_spec",
