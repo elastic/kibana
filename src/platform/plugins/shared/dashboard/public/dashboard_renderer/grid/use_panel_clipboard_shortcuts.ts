@@ -18,6 +18,7 @@ import {
   getPanelsJsonEntries,
   type ExportJSONActionApi,
 } from '../../dashboard_actions/export_json_action';
+import { topNavStrings } from '../../dashboard_app/_dashboard_app_strings';
 import { panelJsonStrings } from '../../panel_json/_panel_json_strings';
 import { addImportedPanels, sanitizeImportedPanels } from '../../panel_json/import_panels';
 import { normalizeImportedPanels } from '../../panel_json/normalize_imported_panels';
@@ -210,6 +211,14 @@ export const usePanelClipboardShortcuts = ({ enabled }: { enabled: boolean }): v
       const raw = parsePanelJson(event.clipboardData?.getData('text/plain') ?? '');
       if (raw === undefined) return;
       event.preventDefault();
+      // The grid is hidden while required filters are pending, so pasted panels would not show up
+      if (dashboardApi.awaitingRequiredFilters$.value) {
+        coreServices.notifications.toasts.addWarning({
+          title: panelJsonStrings.getImportPanelsErrorTitle(),
+          text: topNavStrings.add.awaitingRequiredFiltersTooltip,
+        });
+        return;
+      }
       void pastePanels(dashboardApi, raw);
     };
 

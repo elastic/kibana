@@ -48,6 +48,7 @@ let mockDashboardApi: {
   layout$: BehaviorSubject<DashboardLayout>;
   selectedPanelIds$: BehaviorSubject<string[]>;
   hasOverlays$: BehaviorSubject<boolean>;
+  awaitingRequiredFilters$: BehaviorSubject<boolean>;
   addIncomingEmbeddables: jest.Mock;
 };
 jest.mock('../../dashboard_api/use_dashboard_api', () => ({
@@ -117,6 +118,7 @@ describe('usePanelClipboardShortcuts', () => {
       }),
       selectedPanelIds$: new BehaviorSubject<string[]>([]),
       hasOverlays$: new BehaviorSubject(false),
+      awaitingRequiredFilters$: new BehaviorSubject(false),
       addIncomingEmbeddables: jest.fn(),
     };
     mockSanitizePanels.mockImplementation(async (panels: unknown[]) => ({
@@ -235,6 +237,17 @@ describe('usePanelClipboardShortcuts', () => {
       expect(mockToasts.addSuccess).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Panel "Pasted" imported successfully.' })
       );
+    });
+
+    it('does not add panels while the dashboard awaits required filters', () => {
+      mockDashboardApi.awaitingRequiredFilters$.next(true);
+      renderHook(() => usePanelClipboardShortcuts({ enabled: true }));
+
+      paste(panelJson);
+
+      expect(mockToasts.addWarning).toHaveBeenCalled();
+      expect(mockSanitizeImportedPanels).not.toHaveBeenCalled();
+      expect(mockDashboardApi.addIncomingEmbeddables).not.toHaveBeenCalled();
     });
 
     it('ignores text that is not panel JSON', () => {
