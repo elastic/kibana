@@ -216,6 +216,31 @@ const providersConfigSchema = schema.object(
 
 export const DEFAULT_COOKIE_NAME = 'sid';
 
+const uiamSslSchema = ({ clientCertificateRequired }: { clientCertificateRequired: boolean }) =>
+  schema.object(
+    {
+      verificationMode: schema.oneOf(
+        [schema.literal('none'), schema.literal('certificate'), schema.literal('full')],
+        { defaultValue: 'full' }
+      ),
+      certificateAuthorities: schema.maybe(
+        schema.oneOf([schema.string(), schema.arrayOf(schema.string(), { minSize: 1 })])
+      ),
+      certificate: clientCertificateRequired ? schema.string() : schema.maybe(schema.string()),
+      key: clientCertificateRequired ? schema.string() : schema.maybe(schema.string()),
+    },
+    {
+      validate: (rawConfig) => {
+        if (rawConfig.certificate && !rawConfig.key) {
+          return 'must specify [ssl.key] when [ssl.certificate] is specified';
+        }
+        if (rawConfig.key && !rawConfig.certificate) {
+          return 'must specify [ssl.certificate] when [ssl.key] is specified';
+        }
+      },
+    }
+  );
+
 // UIAM rejects an assertion that is valid for more than five minutes.
 const UIAM_ASSERTION_EXPIRATION_MAX_SECONDS = 5 * 60;
 const uiamAssertionExpirationSchema = (defaultValue: string) =>
@@ -402,28 +427,13 @@ export const ConfigSchema = schema.object({
         // to prevent potential misconfiguration.
         schema.maybe(schema.uri({ scheme: ['https', 'http'] }))
       ),
-      ssl: schema.object(
-        {
-          verificationMode: schema.oneOf(
-            [schema.literal('none'), schema.literal('certificate'), schema.literal('full')],
-            { defaultValue: 'full' }
-          ),
-          certificateAuthorities: schema.maybe(
-            schema.oneOf([schema.string(), schema.arrayOf(schema.string(), { minSize: 1 })])
-          ),
-          certificate: schema.maybe(schema.string()),
-          key: schema.maybe(schema.string()),
-        },
-        {
-          validate: (rawConfig) => {
-            if (rawConfig.certificate && !rawConfig.key) {
-              return 'must specify [ssl.key] when [ssl.certificate] is specified';
-            }
-            if (rawConfig.key && !rawConfig.certificate) {
-              return 'must specify [ssl.certificate] when [ssl.key] is specified';
-            }
-          },
-        }
+      // Kibana authenticates to UIAM and signs assertions with the client certificate, so the
+      // certificate and its key are required when UIAM is enabled.
+      ssl: schema.conditional(
+        schema.siblingRef('enabled'),
+        true,
+        uiamSslSchema({ clientCertificateRequired: true }),
+        uiamSslSchema({ clientCertificateRequired: false })
       ),
       sharedSecret: schema.conditional(
         schema.siblingRef('enabled'),
