@@ -34,6 +34,9 @@ import type { GetWorkflowAggsOptions, GetWorkflowsParams } from '../api/workflow
 import type { WorkflowProperties } from '../storage/workflow_storage';
 import { workflowIndexName } from '../storage/workflow_storage';
 
+const DEFAULT_AGG_SIZE = 100;
+const TAGS_AGG_SIZE = 1000;
+
 const ES_SORT_FIELDS: Record<WorkflowSortField, string> = {
   name: 'name.keyword',
   enabled: 'enabled',
@@ -421,7 +424,7 @@ export class WorkflowSearchService {
       aggs[field] = {
         terms: {
           field: field === 'name' ? 'name.keyword' : field,
-          size: 100,
+          size: field === 'tags' ? TAGS_AGG_SIZE : DEFAULT_AGG_SIZE,
         },
         ...(field === CREATED_BY_FIELD ? { aggs: CREATOR_SUB_AGGS } : {}),
       };

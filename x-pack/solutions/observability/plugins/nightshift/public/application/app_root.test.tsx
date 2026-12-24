@@ -8,7 +8,7 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { createMemoryHistory } from 'history';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
@@ -47,6 +47,7 @@ const renderAppRoot = (spaceId?: string, { multiSpaceEnabled = false } = {}) => 
         pluginsStart={pluginsStart}
         isServerless={false}
         focusedSignificantEventService={{} as never}
+        hidesSectionLinks$={new BehaviorSubject(false)}
       />
     </I18nProvider>
   );
