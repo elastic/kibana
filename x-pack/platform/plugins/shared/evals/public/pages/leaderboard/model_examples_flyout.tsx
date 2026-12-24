@@ -32,7 +32,7 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useHistory } from 'react-router-dom';
 import { useLeaderboardExamples, type LeaderboardExamplesFilters } from '../../hooks/use_evals_api';
 import { getErrorMessage } from '../../utils/get_error_message';
-import { formatValue, getEvaluatorFormat } from './leaderboard_helpers';
+import { formatValue, getEvaluatorFormat, isQualityEvaluator } from './leaderboard_helpers';
 import * as i18n from './translations';
 
 /** What was clicked: a model, and optionally the suite, evaluator and dataset of a cell. */
@@ -122,7 +122,7 @@ const suiteEvaluators = (evaluators: LeaderboardEvaluator[], suiteId: string) =>
         evaluator.suiteId === suiteId &&
         evaluator.evaluatorName !== LEADERBOARD_COMPLETION_EVALUATOR
     )
-    .sort((a, b) => Number(b.ranked) - Number(a.ranked));
+    .sort((a, b) => Number(isQualityEvaluator(b)) - Number(isQualityEvaluator(a)));
 
 const getScore = ({ scores }: LeaderboardExample, evaluatorName: string | undefined) =>
   scores.find((score) => score.evaluatorName === evaluatorName)?.mean ?? null;

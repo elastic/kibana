@@ -121,9 +121,43 @@ describe('GET /internal/evals/leaderboard/examples', () => {
     expect(leaderboardFilter.bool?.filter).toContainEqual({
       terms: { 'metadata.suite_id': ['suite-a'] },
     });
-    expect(scope).toEqual([
-      { term: { 'task.model.id': 'model-a' } },
-      { terms: { 'example.dataset.id': ['golden'] } },
+    expect(leaderboardFilter.bool?.filter).toContainEqual({
+      terms: { 'example.dataset.id': ['golden'] },
+    });
+    expect(scope).toEqual([{ term: { 'task.model.id': 'model-a' } }]);
+    for (const [request] of evaluationScoreService.search.mock.calls) {
+      expect(request).toMatchObject({ allow_partial_search_results: false });
+    }
+  });
+
+  it('uses only the latest runs when the leaderboard does', async () => {
+    const older = observationBucket('ex-1', 'goal_pass', 0.1);
+    const newer = observationBucket('ex-1', 'goal_pass', 0.9);
+    const { handler, context } = setup(({ aggs }) => ({
+      aggregations: aggs.observations
+        ? {
+            observations: {
+              buckets: [
+                older,
+                {
+                  ...newer,
+                  key: { ...newer.key, execution_id: 'run-2' },
+                  latest: { value: 2_000 },
+                },
+              ],
+            },
+          }
+        : {},
+    }));
+
+    const response = await handler(
+      context,
+      makeRequest({ latest_runs_per_example: 1 }),
+      kibanaResponseFactory
+    );
+
+    expect(response.payload.examples).toEqual([
+      expect.objectContaining({ runs: 1, scores: [{ evaluatorName: 'goal_pass', mean: 0.9 }] }),
     ]);
   });
 

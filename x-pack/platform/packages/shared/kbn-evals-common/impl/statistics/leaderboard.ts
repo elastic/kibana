@@ -20,6 +20,7 @@ import { resolveDirection } from './pairing';
 import {
   LEADERBOARD_COMPLETION_EVALUATOR,
   prepareObservations,
+  selectLatestRuns,
   type LeaderboardObservation,
   type PreparedObservations,
   type ScoredObservation,
@@ -150,13 +151,30 @@ const interval = (values: number[]): [number, number] | undefined => {
 };
 
 /**
+ * Slices whose evaluator measures something rather than scoring from 0 to 1. Every run counts
+ * here, so limiting the ranking to the latest runs never turns a measurement into a score.
+ */
+const findUnboundedSlices = (observations: readonly LeaderboardObservation[]): Set<string> => {
+  const unbounded = new Set<string>();
+  for (const { suiteId, datasetId, evaluatorName, meanScore } of observations) {
+    if (
+      evaluatorName === LEADERBOARD_COST_EVALUATOR ||
+      (meanScore !== null && (meanScore < 0 || meanScore > 1))
+    ) {
+      unbounded.add(buildLeaderboardSliceId(suiteId, datasetId, evaluatorName));
+    }
+  }
+  return unbounded;
+};
+
+/**
  * Collapses runs into one score per (slice, example, model): the mean of the model's runs
- * of that example (only the latest `latestRunsPerExample` when set), each run weighted
- * equally whatever its repetition count. How often an example ran never changes its weight.
+ * of that example, each run weighted equally whatever its repetition count. How often an
+ * example ran never changes its weight.
  */
 const reducePerExample = (
   observations: ScoredObservation[],
-  latestRunsPerExample: number | undefined
+  unboundedSlices: ReadonlySet<string>
 ): Slice[] => {
   const runsByCell = new Map<string, ScoredObservation[]>();
   for (const observation of observations) {
@@ -178,20 +196,16 @@ const reducePerExample = (
       values: new Map(),
       runCounts: new Map(),
       runVariance: null,
-      bounded: evaluatorName !== LEADERBOARD_COST_EVALUATOR,
+      bounded: !unboundedSlices.has(sliceId),
     }));
-    const latest = [...runs]
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, latestRunsPerExample)
-      .map(({ meanScore }) => meanScore);
-    const cellMean = mean(latest);
-    slice.bounded &&= runs.every(({ meanScore }) => meanScore >= 0 && meanScore <= 1);
+    const scores = runs.map(({ meanScore }) => meanScore);
+    const cellMean = mean(scores);
     getOrCreate(slice.values, exampleId, () => new Map()).set(modelId, cellMean);
-    getOrCreate(slice.runCounts, exampleId, () => new Map()).set(modelId, latest.length);
-    if (latest.length > 1) {
+    getOrCreate(slice.runCounts, exampleId, () => new Map()).set(modelId, scores.length);
+    if (scores.length > 1) {
       const sliceSpread = getOrCreate(spread, sliceId, () => ({ squares: 0, degrees: 0 }));
-      sliceSpread.squares += latest.reduce((total, value) => total + (value - cellMean) ** 2, 0);
-      sliceSpread.degrees += latest.length - 1;
+      sliceSpread.squares += scores.reduce((total, value) => total + (value - cellMean) ** 2, 0);
+      sliceSpread.degrees += scores.length - 1;
     }
   }
   for (const [sliceId, { squares, degrees }] of spread) {
@@ -673,18 +687,45 @@ interface EvaluatorGroup {
 }
 
 /**
- * Groups slices with shared examples by (suite, evaluator name), so an evaluator spans its
- * datasets. Unranked measurements such as tokens or latency are kept so they can be shown.
+ * Slices without shared examples that are still worth showing: those of suites where nothing can
+ * be ranked, for example because every model is provisional. Models report their own examples
+ * there, for display only.
  */
-const groupEvaluators = (slices: LeaderboardSlice[]): EvaluatorGroup[] => {
+const findDisplayOnlySlices = (slices: LeaderboardSlice[]): Set<string> => {
+  const rankedSuites = new Set(slices.filter(({ ranked }) => ranked).map(({ suiteId }) => suiteId));
+  return new Set(
+    slices
+      .filter(({ suiteId, sharedExamples }) => sharedExamples === 0 && !rankedSuites.has(suiteId))
+      .map(({ sliceId }) => sliceId)
+  );
+};
+
+/**
+ * Groups slices with shared examples, and display-only ones, by (suite, evaluator name), so an
+ * evaluator spans its datasets. Unranked measurements such as tokens or latency are kept so
+ * they can be shown.
+ */
+const groupEvaluators = (
+  slices: LeaderboardSlice[],
+  displayOnlySlices: ReadonlySet<string>
+): EvaluatorGroup[] => {
   const groups = new Map<string, EvaluatorGroup>();
-  slices.forEach(({ suiteId, evaluatorName, direction, ranked, sharedExamples }, index) => {
-    if (sharedExamples === 0) {
+  slices.forEach((slice, index) => {
+    const { sliceId, suiteId, evaluatorName, direction, ranked, unrankedReason } = slice;
+    if (slice.sharedExamples === 0 && !displayOnlySlices.has(sliceId)) {
       return;
     }
-    const key = [suiteId, evaluatorName, ranked].join('|');
+    const isQuality = ranked || unrankedReason === 'no_shared_examples';
+    const key = [suiteId, evaluatorName, isQuality].join('|');
     const group = getOrCreate(groups, key, () => ({
-      evaluator: { suiteId, evaluatorName, direction, datasets: 0, ranked },
+      evaluator: {
+        suiteId,
+        evaluatorName,
+        direction,
+        datasets: 0,
+        ranked,
+        ...(unrankedReason && { unrankedReason }),
+      },
       sliceIndexes: [],
     }));
     group.evaluator.datasets += 1;
@@ -743,7 +784,9 @@ export const buildLeaderboard = (
   metadata: Map<string, LeaderboardSliceMetadata>,
   options: LeaderboardOptions
 ): LeaderboardResult => {
-  const completion = prepareObservations(rawObservations);
+  const completion = prepareObservations(
+    selectLatestRuns(rawObservations, options.latestRunsPerExample)
+  );
   const { observations } = completion;
   const datasetNames = new Map<string, string>();
   for (const [sliceId, { datasetName }] of metadata) {
@@ -753,7 +796,7 @@ export const buildLeaderboard = (
     }
   }
 
-  const slices = reducePerExample(observations, options.latestRunsPerExample);
+  const slices = reducePerExample(observations, findUnboundedSlices(rawObservations));
   const sliceInfos = slices.map(({ sliceId, suiteId, datasetId, evaluatorName, bounded }) => {
     const sliceMetadata = metadata.get(sliceId);
     const direction = resolveDirection(sliceMetadata?.direction, undefined, evaluatorName);
@@ -833,7 +876,8 @@ export const buildLeaderboard = (
   const tiers = overall && resampled ? assignTiers(overall, resampled.scores) : undefined;
   const runSummaries = summarizeRuns(rawObservations);
   const suiteIds = [...new Set(slices.map(({ suiteId }) => suiteId))].sort();
-  const evaluatorGroups = groupEvaluators(slicesOut);
+  const displayOnlySlices = findDisplayOnlySlices(slicesOut);
+  const evaluatorGroups = groupEvaluators(slicesOut, displayOnlySlices);
 
   const models = modelIds.map((modelId): LeaderboardModel => {
     const model = rankedModelIds.indexOf(modelId);
@@ -848,7 +892,7 @@ export const buildLeaderboard = (
     const modelSliceMeans: LeaderboardSliceMean[] = slices.map(({ sliceId, values }, index) => ({
       sliceId,
       ...sliceMean(
-        isRanked
+        isRanked && !displayOnlySlices.has(sliceId)
           ? shared[index].rows.map((row) => row[model]).filter(Number.isFinite)
           : [...values.values()].flatMap((byModel) => {
               const value = byModel.get(modelId);

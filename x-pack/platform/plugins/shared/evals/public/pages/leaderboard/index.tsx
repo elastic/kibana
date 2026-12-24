@@ -85,11 +85,11 @@ export const LeaderboardPage: React.FC = () => {
     ...(filters.pipelines.length > 0 && { pipelines: filters.pipelines }),
     ...(filters.datasets.length > 0 && { dataset_ids: filters.datasets }),
     include_local_runs: filters.includeLocalRuns,
+    ...(filters.latestRuns !== undefined && { latest_runs_per_example: filters.latestRuns }),
   };
   const { data, isFetching, error } = useModelLeaderboard({
     ...sharedFilters,
     suite_ids: selectedSuites,
-    ...(filters.latestRuns !== undefined && { latest_runs_per_example: filters.latestRuns }),
     min_coverage: filters.minCoverage,
   });
 
@@ -104,7 +104,8 @@ export const LeaderboardPage: React.FC = () => {
     [evaluators, selectedSuites]
   );
   const unrankedSuites = selectedSuites.filter((suiteId) => !rankedSuites.includes(suiteId));
-  const breakdown = resolveBreakdown(rankedSuites, breakdownChoice);
+  // Suites that cannot be ranked still have scores to browse, so every selected suite is offered.
+  const breakdown = resolveBreakdown(selectedSuites, breakdownChoice);
   const stats = (
     <LeaderboardStats
       models={models}
@@ -179,7 +180,7 @@ export const LeaderboardPage: React.FC = () => {
           models={models}
           evaluators={evaluators}
           slices={data?.slices ?? []}
-          suites={rankedSuites}
+          suites={selectedSuites}
           breakdown={breakdown}
           onBreakdownChange={setBreakdownChoice}
           isLoading={isFetching}
@@ -190,7 +191,7 @@ export const LeaderboardPage: React.FC = () => {
         {examplesTarget && (
           <ModelExamplesFlyout
             target={examplesTarget}
-            suites={rankedSuites}
+            suites={selectedSuites}
             evaluators={evaluators}
             datasets={data?.availableDatasets ?? []}
             filters={sharedFilters}

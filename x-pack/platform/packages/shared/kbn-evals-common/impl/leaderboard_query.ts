@@ -25,6 +25,8 @@ const MAX_JUDGE_MODELS_PER_SLICE = 10;
 
 export interface LeaderboardFilterOptions {
   suiteIds?: string[];
+  /** Datasets to keep; every dataset when empty. */
+  datasetIds?: string[];
   from: string;
   to: string;
   branch?: string;
@@ -84,6 +86,7 @@ interface SliceBucketAggs {
  */
 export const buildLeaderboardFilterQuery = ({
   suiteIds,
+  datasetIds = [],
   from,
   to,
   branch,
@@ -99,6 +102,9 @@ export const buildLeaderboardFilterQuery = ({
   ];
   if (suiteIds && suiteIds.length > 0) {
     filter.push({ terms: { 'metadata.suite_id': suiteIds } });
+  }
+  if (datasetIds.length > 0) {
+    filter.push({ terms: { 'example.dataset.id': datasetIds } });
   }
   if (branch) {
     filter.push({ term: { 'metadata.git.branch': branch } });

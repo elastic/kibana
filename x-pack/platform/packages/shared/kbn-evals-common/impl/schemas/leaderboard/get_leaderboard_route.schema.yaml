@@ -112,8 +112,8 @@ paths:
             minimum: 1
             maximum: 20
           description: >-
-            Only average a model's most recent runs of an example, ignoring
-            older ones. Every run in the time window counts when omitted.
+            Only use a model's most recent runs of an example, failed ones
+            included. Every run in the time window counts when omitted.
         - name: min_coverage
           in: query
           required: false
@@ -144,8 +144,9 @@ paths:
                   evaluators:
                     type: array
                     description: >-
-                      Evaluators with values for the ranked models, one per suite and
-                      evaluator name; `ranked` tells which count towards the score.
+                      Evaluators with values to show, one per suite and evaluator name;
+                      `ranked` tells which count towards the score. Suites in which nothing
+                      can be ranked still list theirs, with each model's own examples.
                     items:
                       $ref: '#/components/schemas/LeaderboardEvaluator'
                   headToHead:
@@ -221,8 +222,8 @@ components:
           nullable: true
           description: >-
             Mean of the per-example scores. For ranked models, over the
-            examples every ranked model ran; for provisional models, over
-            their own examples.
+            examples every ranked model ran; for provisional models, and in
+            suites where nothing can be ranked, over their own examples.
         examples:
           type: integer
       required:
@@ -282,6 +283,8 @@ components:
           description: >-
             Whether the evaluator counts towards the ranking. Measurements such
             as tokens or latency, and neutral evaluators, are reported but not ranked.
+        unrankedReason:
+          $ref: '#/components/schemas/LeaderboardUnrankedReason'
       required:
         - suiteId
         - evaluatorName
@@ -302,7 +305,8 @@ components:
           description: >-
             Mean of the evaluator's per-dataset means, so every dataset weighs
             the same. Over the shared examples for ranked models, over their
-            own examples for provisional ones.
+            own examples for provisional ones and in suites where nothing can
+            be ranked.
         examples:
           type: integer
       required:

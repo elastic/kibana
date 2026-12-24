@@ -21,14 +21,6 @@ interface SearchRequest {
   aggs: Record<string, { composite?: { after?: Record<string, unknown> } }>;
 }
 
-const datasetBucket = (datasetId: string, modelId: string, score: number) => ({
-  ...observationBucket(modelId, `${datasetId}-ex`, `run-${modelId}`, score),
-  key: {
-    ...observationBucket(modelId, `${datasetId}-ex`, `run-${modelId}`, score).key,
-    dataset_id: datasetId,
-  },
-});
-
 const observationBucket = (
   modelId: string,
   exampleId: string,
@@ -169,27 +161,30 @@ describe('GET /internal/evals/leaderboard', () => {
     });
   });
 
-  it('ranks only the selected datasets but lists every dataset for the picker', async () => {
-    const { handler, context } = setup(({ aggs }) => {
+  it('reads only the selected datasets but lists every dataset for the picker', async () => {
+    const sliceBucket = (datasetId: string) => ({
+      key: { suite_id: 'suite-a', dataset_id: datasetId, evaluator_name: 'correctness' },
+      dataset_name: { buckets: [{ key: `Name of ${datasetId}` }] },
+    });
+    const { handler, context, evaluationScoreService } = setup(({ aggs }) => {
       if (aggs.observations) {
-        const after = aggs.observations.composite?.after;
         return {
           aggregations: {
-            observations: after
-              ? { buckets: [] }
-              : {
-                  buckets: [
-                    datasetBucket('ds-1', 'a', 0.9),
-                    datasetBucket('ds-1', 'b', 0.1),
-                    datasetBucket('ds-2', 'a', 0.1),
-                    datasetBucket('ds-2', 'b', 0.9),
-                  ],
-                  after_key: { page: 1 },
-                },
+            observations: {
+              buckets: [
+                observationBucket('a', 'ex-1', 'run-a', 0.9),
+                observationBucket('b', 'ex-1', 'run-b', 0.1),
+              ],
+            },
           },
         };
       }
-      return { aggregations: { slices: { buckets: [] }, suites: { buckets: [] } } };
+      return {
+        aggregations: {
+          slices: { buckets: [sliceBucket('ds-1'), sliceBucket('ds-2')] },
+          suites: { buckets: [] },
+        },
+      };
     });
 
     const response = await handler(
@@ -199,13 +194,29 @@ describe('GET /internal/evals/leaderboard', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(
-      response.payload.slices.map(({ datasetId }: { datasetId: string }) => datasetId)
-    ).toEqual(['ds-1']);
-    expect(response.payload.models[0].modelId).toBe('a');
-    expect(
-      response.payload.availableDatasets.map(({ datasetId }: { datasetId: string }) => datasetId)
-    ).toEqual(['ds-1', 'ds-2']);
+    const filtersOf = (aggregation: string) =>
+      evaluationScoreService.search.mock.calls
+        .filter(([request]) => request.aggs[aggregation])
+        .map(([request]) => request.query.bool.filter);
+    const datasetFilter = { terms: { 'example.dataset.id': ['ds-1'] } };
+    // Filtered in the search, so other datasets cannot use up the bucket limit.
+    expect(filtersOf('observations')).toEqual([expect.arrayContaining([datasetFilter])]);
+    expect(filtersOf('slices')).toEqual([expect.not.arrayContaining([datasetFilter])]);
+    expect(response.payload.availableDatasets).toEqual([
+      { suiteId: 'suite-a', datasetId: 'ds-1', datasetName: 'Name of ds-1' },
+      { suiteId: 'suite-a', datasetId: 'ds-2', datasetName: 'Name of ds-2' },
+    ]);
+  });
+
+  it('asks Elasticsearch to fail rather than return partial results', async () => {
+    const { handler, context, evaluationScoreService } = setup(() => ({ aggregations: {} }));
+
+    await handler(context, makeRequest(), kibanaResponseFactory);
+
+    expect(evaluationScoreService.search).toHaveBeenCalledTimes(3);
+    for (const [request] of evaluationScoreService.search.mock.calls) {
+      expect(request).toMatchObject({ allow_partial_search_results: false });
+    }
   });
 
   it('returns 500 when the search fails', async () => {

@@ -75,6 +75,18 @@ export const GetLeaderboardExamplesRequestQuery = lazySchema(() =>
     dataset_ids: ArrayFromString(z.string().min(1).max(1024)).optional(),
     include_local_runs: BooleanFromString.optional().default(false),
     judge_model_id: z.string().min(1).max(256).optional(),
+    /**
+     * Only use the model's most recent runs of an example, failed ones included, as in the leaderboard. Every run counts when omitted.
+     */
+    latest_runs_per_example: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        "Only use the model's most recent runs of an example, failed ones included, as in the leaderboard. Every run counts when omitted."
+      ),
   })
 );
 export type GetLeaderboardExamplesRequestQuery = z.infer<typeof GetLeaderboardExamplesRequestQuery>;

@@ -40,13 +40,13 @@ export const LeaderboardSliceMean = lazySchema(() =>
   z.object({
     sliceId: z.string(),
     /**
-     * Mean of the per-example scores. For ranked models, over the examples every ranked model ran; for provisional models, over their own examples.
+     * Mean of the per-example scores. For ranked models, over the examples every ranked model ran; for provisional models, and in suites where nothing can be ranked, over their own examples.
      */
     mean: z
       .number()
       .nullable()
       .describe(
-        'Mean of the per-example scores. For ranked models, over the examples every ranked model ran; for provisional models, over their own examples.'
+        'Mean of the per-example scores. For ranked models, over the examples every ranked model ran; for provisional models, and in suites where nothing can be ranked, over their own examples.'
       ),
     examples: z.number().int(),
   })
@@ -72,6 +72,16 @@ export const LeaderboardDataset = lazySchema(() =>
 );
 export type LeaderboardDataset = z.infer<typeof LeaderboardDataset>;
 
+/**
+ * Why a slice does not count towards the score: the evaluator has no better direction (`neutral`), it scores outside [0, 1], such as token counts or latency (`unbounded`), or no example was run by every ranked model (`no_shared_examples`).
+ */
+export const LeaderboardUnrankedReason = lazySchema(() =>
+  z.enum(['neutral', 'unbounded', 'no_shared_examples'])
+);
+export type LeaderboardUnrankedReason = z.infer<typeof LeaderboardUnrankedReason>;
+export type LeaderboardUnrankedReasonEnum = typeof LeaderboardUnrankedReason.enum;
+export const LeaderboardUnrankedReasonEnum = LeaderboardUnrankedReason.enum;
+
 export const LeaderboardEvaluator = lazySchema(() =>
   z.object({
     suiteId: z.string(),
@@ -89,6 +99,7 @@ export const LeaderboardEvaluator = lazySchema(() =>
       .describe(
         'Whether the evaluator counts towards the ranking. Measurements such as tokens or latency, and neutral evaluators, are reported but not ranked.'
       ),
+    unrankedReason: LeaderboardUnrankedReason.optional(),
   })
 );
 export type LeaderboardEvaluator = z.infer<typeof LeaderboardEvaluator>;
@@ -98,13 +109,13 @@ export const LeaderboardEvaluatorScore = lazySchema(() =>
     suiteId: z.string(),
     evaluatorName: z.string(),
     /**
-     * Mean of the evaluator's per-dataset means, so every dataset weighs the same. Over the shared examples for ranked models, over their own examples for provisional ones.
+     * Mean of the evaluator's per-dataset means, so every dataset weighs the same. Over the shared examples for ranked models, over their own examples for provisional ones and in suites where nothing can be ranked.
      */
     mean: z
       .number()
       .nullable()
       .describe(
-        "Mean of the evaluator's per-dataset means, so every dataset weighs the same. Over the shared examples for ranked models, over their own examples for provisional ones."
+        "Mean of the evaluator's per-dataset means, so every dataset weighs the same. Over the shared examples for ranked models, over their own examples for provisional ones and in suites where nothing can be ranked."
       ),
     examples: z.number().int(),
   })
@@ -226,16 +237,6 @@ export const LeaderboardModel = lazySchema(() =>
 );
 export type LeaderboardModel = z.infer<typeof LeaderboardModel>;
 
-/**
- * Why a slice does not count towards the score: the evaluator has no better direction (`neutral`), it scores outside [0, 1], such as token counts or latency (`unbounded`), or no example was run by every ranked model (`no_shared_examples`).
- */
-export const LeaderboardUnrankedReason = lazySchema(() =>
-  z.enum(['neutral', 'unbounded', 'no_shared_examples'])
-);
-export type LeaderboardUnrankedReason = z.infer<typeof LeaderboardUnrankedReason>;
-export type LeaderboardUnrankedReasonEnum = typeof LeaderboardUnrankedReason.enum;
-export const LeaderboardUnrankedReasonEnum = LeaderboardUnrankedReason.enum;
-
 export const LeaderboardSlice = lazySchema(() =>
   z.object({
     sliceId: z.string(),
@@ -346,7 +347,7 @@ export const GetModelLeaderboardRequestQuery = lazySchema(() =>
       .optional()
       .describe('Only count scores graded by this judge model. Code evaluators are always kept.'),
     /**
-     * Only average a model's most recent runs of an example, ignoring older ones. Every run in the time window counts when omitted.
+     * Only use a model's most recent runs of an example, failed ones included. Every run in the time window counts when omitted.
      */
     latest_runs_per_example: z.coerce
       .number()
@@ -355,7 +356,7 @@ export const GetModelLeaderboardRequestQuery = lazySchema(() =>
       .max(20)
       .optional()
       .describe(
-        "Only average a model's most recent runs of an example, ignoring older ones. Every run in the time window counts when omitted."
+        "Only use a model's most recent runs of an example, failed ones included. Every run in the time window counts when omitted."
       ),
     /**
      * Share of the ranked examples a model must have run to be ranked. Models below it are listed as provisional.
@@ -379,12 +380,12 @@ export const GetModelLeaderboardResponse = lazySchema(() =>
     models: z.array(LeaderboardModel),
     slices: z.array(LeaderboardSlice),
     /**
-     * Evaluators with values for the ranked models, one per suite and evaluator name; `ranked` tells which count towards the score.
+     * Evaluators with values to show, one per suite and evaluator name; `ranked` tells which count towards the score. Suites in which nothing can be ranked still list theirs, with each model's own examples.
      */
     evaluators: z
       .array(LeaderboardEvaluator)
       .describe(
-        'Evaluators with values for the ranked models, one per suite and evaluator name; `ranked` tells which count towards the score.'
+        "Evaluators with values to show, one per suite and evaluator name; `ranked` tells which count towards the score. Suites in which nothing can be ranked still list theirs, with each model's own examples."
       ),
     headToHead: z.array(LeaderboardHeadToHead),
     /**

@@ -21,7 +21,7 @@ import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { EVALS_API_PRIVILEGES } from '../../../common';
 import type { RouteDependencies } from '../register_routes';
-import { fetchObservations } from './get_leaderboard';
+import { COMPLETE_RESULTS_ONLY, fetchObservations } from './get_leaderboard';
 
 const MAX_EXAMPLE_DATASETS = 100;
 
@@ -60,6 +60,7 @@ export const registerGetLeaderboardExamplesRoute = ({
             dataset_ids: datasetIds = [],
             include_local_runs: includeLocalRuns,
             judge_model_id: judgeModelId,
+            latest_runs_per_example: latestRunsPerExample,
           } = request.query;
 
           if (pipelines.length > MAX_LEADERBOARD_PIPELINES) {
@@ -80,6 +81,7 @@ export const registerGetLeaderboardExamplesRoute = ({
               filter: [
                 buildLeaderboardFilterQuery({
                   suiteIds: [suiteId],
+                  datasetIds,
                   from,
                   to,
                   branch,
@@ -89,7 +91,6 @@ export const registerGetLeaderboardExamplesRoute = ({
                   spaceId,
                 }),
                 { term: { 'task.model.id': modelId } },
-                ...(datasetIds.length > 0 ? [{ terms: { 'example.dataset.id': datasetIds } }] : []),
               ],
             },
           };
@@ -97,6 +98,7 @@ export const registerGetLeaderboardExamplesRoute = ({
           const [{ observations, truncated }, linksResponse] = await Promise.all([
             fetchObservations(evaluationScoreService, query),
             evaluationScoreService.search({
+              ...COMPLETE_RESULTS_ONLY,
               query,
               size: 0,
               aggs: buildLeaderboardExampleLinksAggregation(),
@@ -104,10 +106,10 @@ export const registerGetLeaderboardExamplesRoute = ({
           ]);
 
           const body: GetLeaderboardExamplesResponse = {
-            examples: buildLeaderboardExamples(
-              observations,
-              parseLeaderboardExampleLinks(linksResponse.aggregations)
-            ),
+            examples: buildLeaderboardExamples(observations, {
+              ...parseLeaderboardExampleLinks(linksResponse.aggregations),
+              latestRunsPerExample,
+            }),
             truncated,
           };
           return response.ok({ body });

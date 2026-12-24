@@ -92,6 +92,16 @@ paths:
             type: string
             minLength: 1
             maxLength: 256
+        - name: latest_runs_per_example
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+          description: >-
+            Only use the model's most recent runs of an example, failed ones
+            included, as in the leaderboard. Every run counts when omitted.
       responses:
         '200':
           description: Successful response

@@ -143,6 +143,57 @@ describe('buildLeaderboard', () => {
     expect(byId(models, 'a').rank).toBe(1);
   });
 
+  it('counts a failed latest run instead of falling back to an older one that succeeded', () => {
+    const ids = examples(4);
+    const run = (modelId: string, startedAt: number, succeeded: boolean, score: number) => [
+      ...observe({
+        modelId,
+        evaluatorName: 'execution_success',
+        exampleIds: ids,
+        score: succeeded ? 1 : 0,
+        startedAt,
+      }),
+      ...observe({ modelId, exampleIds: ids, score, startedAt }),
+    ];
+    const observations = [
+      ...run('a', 0, true, 0.9),
+      ...run('a', 100_000, false, 0),
+      ...run('b', 0, true, 0.2),
+      ...run('b', 100_000, true, 0.5),
+    ];
+
+    const { models } = buildLeaderboard(observations, new Map(), {
+      ...OPTIONS,
+      latestRunsPerExample: 1,
+    });
+    const correctness = (modelId: string) =>
+      byId(models, modelId).evaluatorScores.find(
+        ({ evaluatorName }) => evaluatorName === 'correctness'
+      )?.mean;
+
+    expect(byId(models, 'a').completion).toEqual({ completed: 0, total: 4 });
+    expect(correctness('a')).toBeNull();
+    expect(byId(models, 'b').completion).toEqual({ completed: 4, total: 4 });
+    expect(correctness('b')).toBe(0.5);
+    expect(models[0].modelId).toBe('b');
+  });
+
+  it('keeps a measurement unranked when only older runs show it is not a 0-1 score', () => {
+    const ids = examples(3);
+    const toolCalls = { evaluatorName: 'tool_calls', exampleIds: ids };
+    const { slices } = buildLeaderboard(
+      [
+        ...observe({ ...toolCalls, modelId: 'a', score: 7 }),
+        ...observe({ ...toolCalls, modelId: 'a', score: 1, startedAt: 100_000 }),
+        ...observe({ ...toolCalls, modelId: 'b', score: 1 }),
+      ],
+      new Map(),
+      { ...OPTIONS, latestRunsPerExample: 1 }
+    );
+
+    expect(slices[0]).toMatchObject({ ranked: false, unrankedReason: 'unbounded' });
+  });
+
   it('averages every run in the window when no latest-run limit is set', () => {
     const ids = examples(10);
     const observations = [
@@ -286,6 +337,51 @@ describe('buildLeaderboard', () => {
     expect(byId(models, 'c').coverage).toBeCloseTo(0.3);
     expect(byId(models, 'c').sliceMeans[0]).toMatchObject({ mean: 1, examples: 3 });
     expect(models.map(({ modelId }) => modelId)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('still reports every evaluator, on own examples, when all models are provisional', () => {
+    const ids = examples(10);
+    const { models, evaluators, slices } = buildLeaderboard(
+      [
+        ...observe({ modelId: 'a', exampleIds: ids.slice(0, 5), score: 0.9 }),
+        ...observe({ modelId: 'b', exampleIds: ids.slice(5), score: 0.4 }),
+      ],
+      new Map(),
+      OPTIONS
+    );
+
+    expect(models.map(({ status, score }) => [status, score])).toEqual([
+      ['provisional', null],
+      ['provisional', null],
+    ]);
+    expect(slices[0]).toMatchObject({ ranked: false, sharedExamples: 0 });
+    expect(evaluators).toEqual([
+      expect.objectContaining({
+        evaluatorName: 'correctness',
+        ranked: false,
+        unrankedReason: 'no_shared_examples',
+      }),
+    ]);
+    expect(byId(models, 'a').evaluatorScores[0]).toMatchObject({ examples: 5 });
+    expect(byId(models, 'a').evaluatorScores[0].mean).toBeCloseTo(0.9);
+    expect(byId(models, 'b').evaluatorScores[0].mean).toBeCloseTo(0.4);
+  });
+
+  it('shows own examples for ranked models that share none', () => {
+    const ids = examples(10);
+    const { models, evaluators, headToHead } = buildLeaderboard(
+      [
+        ...observe({ modelId: 'a', exampleIds: ids.slice(0, 5), score: 0.9 }),
+        ...observe({ modelId: 'b', exampleIds: ids.slice(5), score: 0.4 }),
+      ],
+      new Map(),
+      { ...OPTIONS, minCoverage: 0.5 }
+    );
+
+    expect(byId(models, 'a')).toMatchObject({ status: 'ranked', score: null });
+    expect(evaluators).toHaveLength(1);
+    expect(byId(models, 'a').evaluatorScores[0]).toMatchObject({ examples: 5 });
+    expect(headToHead).toEqual([]);
   });
 
   it('respects minimize evaluators and leaves neutral and unbounded ones out of the score', () => {

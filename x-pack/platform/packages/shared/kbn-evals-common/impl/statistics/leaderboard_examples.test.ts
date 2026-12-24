@@ -56,6 +56,27 @@ describe('buildLeaderboardExamples', () => {
     ]);
   });
 
+  it('uses only the latest runs when limited, as the leaderboard does', () => {
+    const observations = [
+      observation({ exampleId: 'ex-1', meanScore: 0.1 }),
+      observation({ exampleId: 'ex-1', executionId: 'run-2', timestamp: 2, meanScore: 0.9 }),
+      observation({ exampleId: 'ex-2', meanScore: 0.8 }),
+      observation({ exampleId: 'ex-2', executionId: 'run-2', timestamp: 2, meanScore: null }),
+    ];
+
+    const examples = buildLeaderboardExamples(observations, { ...links, latestRunsPerExample: 1 });
+
+    expect(examples).toEqual([
+      expect.objectContaining({ exampleId: 'ex-2', runs: 1, failedRuns: 1, scores: [] }),
+      expect.objectContaining({
+        exampleId: 'ex-1',
+        runs: 1,
+        failedRuns: 0,
+        scores: [{ evaluatorName: 'goal_pass', mean: 0.9 }],
+      }),
+    ]);
+  });
+
   it('counts failed runs, leaves them out of the scores and lists those examples first', () => {
     const examples = buildLeaderboardExamples(
       [

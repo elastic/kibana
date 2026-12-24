@@ -21,6 +21,7 @@ import {
   EuiIconTip,
   EuiButtonEmpty,
   EuiPanel,
+  EuiScreenReaderOnly,
   EuiSelect,
   EuiSpacer,
   EuiSwitch,
@@ -269,7 +270,11 @@ const ScoreCell: React.FC<{
         flush="both"
         color="text"
         onClick={onShowExamples}
-        aria-label={i18n.getShowExamplesLabel(model.modelId)}
+        aria-label={i18n.getShowScoreExamplesLabel({
+          score: formatted,
+          column: column.label,
+          modelId: model.modelId,
+        })}
       >
         {label}
       </EuiButtonEmpty>
@@ -320,7 +325,9 @@ const ScoreCell: React.FC<{
 
 /**
  * Two tables sharing rows: the model columns stay put while the score columns scroll, since
- * EuiBasicTable has no sticky columns. Every cell has a fixed height so the rows line up.
+ * EuiBasicTable has no sticky data columns. Every cell has a fixed height so the rows line up.
+ * The score columns repeat the model as a visually hidden row header, so screen readers can name
+ * the row of every score.
  */
 const ScoreTable: React.FC<{
   models: LeaderboardModel[];
@@ -348,7 +355,7 @@ const ScoreTable: React.FC<{
         : rankedModels,
     [efficiencyScores, rankedModels]
   );
-  const showCompletion = models.some((model) => getCompletion(model, section.datasetId) !== null);
+  const showCompletion = models.some((model) => getCompletion(model, section) !== null);
   const fixedColumns = useMemo(
     (): Array<EuiBasicTableColumn<LeaderboardModel>> => [
       {
@@ -412,7 +419,7 @@ const ScoreTable: React.FC<{
               align: 'right' as const,
               render: (model: LeaderboardModel) => (
                 <FixedHeight height={ROW_HEIGHT} alignEnd>
-                  <CompletionCell completion={getCompletion(model, section.datasetId)} />
+                  <CompletionCell completion={getCompletion(model, section)} />
                 </FixedHeight>
               ),
             },
@@ -440,12 +447,26 @@ const ScoreTable: React.FC<{
         ),
       },
     ],
-    [showCompletion, section.datasetId, isEfficiency, efficiencyScores, suiteId, onShowExamples]
+    [showCompletion, section, isEfficiency, efficiencyScores, suiteId, onShowExamples]
   );
 
   const scoreColumns = useMemo(
-    (): Array<EuiBasicTableColumn<LeaderboardModel>> =>
-      section.columns.map((column) => ({
+    (): Array<EuiBasicTableColumn<LeaderboardModel>> => [
+      {
+        field: 'modelId',
+        width: '1px',
+        name: (
+          <EuiScreenReaderOnly>
+            <span>{i18n.COLUMN_MODEL}</span>
+          </EuiScreenReaderOnly>
+        ),
+        render: (modelId: string) => (
+          <EuiScreenReaderOnly>
+            <span>{modelId}</span>
+          </EuiScreenReaderOnly>
+        ),
+      },
+      ...section.columns.map((column): EuiBasicTableColumn<LeaderboardModel> => ({
         name: (
           <FixedHeight height={HEADER_HEIGHT} alignEnd>
             <HeaderWithTip label={column.label} tip={getColumnTooltip(column)} />
@@ -470,6 +491,7 @@ const ScoreTable: React.FC<{
           </FixedHeight>
         ),
       })),
+    ],
     [section, models, onShowExamples]
   );
 
@@ -480,6 +502,7 @@ const ScoreTable: React.FC<{
           tableCaption={i18n.SCORECARD_MODELS_CAPTION}
           items={models}
           itemId="modelId"
+          rowHeader="modelId"
           columns={fixedColumns}
           loading={isLoading}
           tableLayout="auto"
@@ -491,6 +514,7 @@ const ScoreTable: React.FC<{
           tableCaption={section.title ?? i18n.SCORECARD_CAPTION}
           items={models}
           itemId="modelId"
+          rowHeader="modelId"
           columns={scoreColumns}
           loading={isLoading}
           tableLayout="auto"
@@ -663,6 +687,11 @@ export const LeaderboardScorecard: React.FC<{
     {}
   );
   const isSuiteBreakdown = breakdown !== BY_SUITE;
+  // Clicking a model in the combined view opens on a suite that counts towards its score.
+  const defaultSuite =
+    suites.find((suiteId) => slices.some((slice) => slice.suiteId === suiteId && slice.ranked)) ??
+    suites[0] ??
+    breakdown;
   const isGrouped = isSuiteBreakdown && groupByDataset;
   const datasetOrder = useMemo(() => pinnedBySuite[breakdown] ?? [], [pinnedBySuite, breakdown]);
   const datasetOptions = useMemo(() => {
@@ -757,7 +786,11 @@ export const LeaderboardScorecard: React.FC<{
       <EuiSpacer size="m" />
       {sections.length === 0 && (
         <EuiText size="s" color="subdued" data-test-subj="evalsLeaderboardNoColumns">
-          <p>{i18n.NO_EFFICIENCY_COLUMNS}</p>
+          <p>
+            {isSuiteBreakdown && view === 'efficiency'
+              ? i18n.NO_EFFICIENCY_COLUMNS
+              : i18n.NO_QUALITY_COLUMNS}
+          </p>
         </EuiText>
       )}
       {sections.map((section, index) => (
@@ -789,7 +822,7 @@ export const LeaderboardScorecard: React.FC<{
               section={section}
               view={isSuiteBreakdown ? view : 'quality'}
               isLoading={isLoading}
-              suiteId={isSuiteBreakdown ? breakdown : (suites[0] ?? breakdown)}
+              suiteId={isSuiteBreakdown ? breakdown : defaultSuite}
               onShowExamples={onShowExamples}
             />
           </EuiPanel>
