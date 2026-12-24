@@ -687,6 +687,32 @@ describe('resolveExhaustedWorkflowRunTask', () => {
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Internal Server Error'));
   });
 
+  it('logs a warning, not an error, when execution storage stopped on the last attempt', async () => {
+    jest.mocked(logger.error).mockClear();
+    jest.mocked(logger.warn).mockClear();
+    workflowExecutionsDataClient.getByIds.mockRejectedValueOnce(
+      new WorkflowExecutionStorageStoppedError()
+    );
+
+    await resolveExhaustedWorkflowRunTask({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+      taskAttempts: 3,
+      maxAttempts: 3,
+      error: new WorkflowExecutionStorageStoppedError(),
+      logger,
+    });
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Could not mark workflow execution run-1 as FAILED: execution storage stopped during shutdown'
+      )
+    );
+  });
+
   it('logs error when marking FAILED throws on last attempt', async () => {
     mockExecutionLookup(workflowExecutionsDataClient, {
       id: 'run-1',

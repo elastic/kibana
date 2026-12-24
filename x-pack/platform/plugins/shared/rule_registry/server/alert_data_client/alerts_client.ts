@@ -132,6 +132,29 @@ const getAlertAuthField = (
   return fromSource == null ? undefined : String(fromSource);
 };
 
+/**
+ * Reads the spaces of an alert hit from the `fields` API, falling back to `_source` for `mget` responses.
+ */
+const getAlertSpaceIds = (hit: {
+  fields?: Record<string, unknown[]>;
+  _source?: { [SPACE_IDS]?: string[] | string | null } | null;
+}): string[] => {
+  const spaceIds = hit.fields?.[SPACE_IDS] ?? hit._source?.[SPACE_IDS];
+  if (spaceIds == null) {
+    return [];
+  }
+
+  return (Array.isArray(spaceIds) ? spaceIds : [spaceIds]).map(String);
+};
+
+/**
+ * Mirrors `getSpacesFilter`: an alert belongs to the space when it lists the space or `*`.
+ * Without a space (spaces disabled) every alert belongs.
+ */
+const isAlertInSpace = (spaceIds: string[], spaceId: string | undefined): boolean =>
+  spaceId == null ||
+  spaceIds.some((alertSpaceId) => alertSpaceId === spaceId || alertSpaceId === '*');
+
 export interface ConstructorOptions {
   logger: Logger;
   authorization: PublicMethodsOf<AlertingAuthorization>;
@@ -345,7 +368,7 @@ export class AlertsClient {
 
   /**
    * Accepts an array of ES documents and executes ensureAuthorized for the given operation.
-   * Present documents missing ruleTypeId or consumer are rejected; not-found and errored lookups are skipped, and errored lookups are logged.
+   * Present documents outside the current space or missing ruleTypeId or consumer are rejected; not-found and errored lookups are skipped, and errored lookups are logged.
    */
   private async ensureAllAuthorized(
     items: Array<{
@@ -357,6 +380,7 @@ export class AlertsClient {
       _source?: {
         [ALERT_RULE_TYPE_ID]?: string | null;
         [ALERT_RULE_CONSUMER]?: string | null;
+        [SPACE_IDS]?: string[] | string | null;
       } | null;
     }>,
     operation: ReadOperations.Find | ReadOperations.Get | WriteOperations.Update
@@ -366,6 +390,7 @@ export class AlertsClient {
     // pair, so we only need to call `ensureAuthorized` once per unique pair.
     const ownersAndRuleTypeIds = new Map<string, { ruleTypeId: string; consumer: string }>();
     const invalidAlertIds: string[] = [];
+    const outOfSpaceAlertIds: string[] = [];
     const erroredAlertIds: string[] = [];
 
     items.forEach((hit) => {
@@ -376,6 +401,12 @@ export class AlertsClient {
         return;
       }
       hitIds.push(hit._id);
+
+      // Lookups by id run as the internal user, so the space is checked here.
+      if (!isAlertInSpace(getAlertSpaceIds(hit), this.spaceId)) {
+        outOfSpaceAlertIds.push(hit._id);
+        return;
+      }
 
       const ruleTypeId = getAlertAuthField(hit, ALERT_RULE_TYPE_ID);
       const consumer = getAlertAuthField(hit, ALERT_RULE_CONSUMER);
@@ -396,6 +427,14 @@ export class AlertsClient {
     }
 
     try {
+      if (outOfSpaceAlertIds.length > 0) {
+        const errorMessage = `Unable to find alerts with id of "${outOfSpaceAlertIds.join(
+          ', '
+        )}" in the current space and operation ${operation}`;
+        this.logger.error(errorMessage);
+        throw Boom.notFound(errorMessage);
+      }
+
       if (invalidAlertIds.length > 0) {
         const errorMessage = `Invalid alert found with id of "${invalidAlertIds.join(
           ', '
@@ -1087,9 +1126,17 @@ export class AlertsClient {
       index,
     });
 
+    // The authorization filter keeps documents the aggregation could not check, such as
+    // ones without a rule type or consumer, out of the update.
+    const authzFilter = (await getAuthzFilter(this.authorization, WriteOperations.Update)) as
+      | estypes.QueryDslQueryContainer
+      | undefined;
     const spacesFilter = getSpacesFilter(this.spaceId);
     const idsQuery: estypes.QueryDslQueryContainer = { ids: { values: alertIds } };
-    const updateQuery = spacesFilter ? { bool: { filter: [idsQuery, spacesFilter] } } : idsQuery;
+    const filters = [idsQuery, authzFilter, spacesFilter].filter(
+      (filter): filter is estypes.QueryDslQueryContainer => filter != null
+    );
+    const updateQuery = { bool: { filter: filters } };
 
     const bulkUpdateResponse = await this.esClient.updateByQuery({
       query: updateQuery,

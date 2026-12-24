@@ -9,6 +9,7 @@ export const METRICS_EXEMPLARS_PLUGIN_ID = 'metricsExemplars';
 export {
   EXEMPLARS_FEATURE_FLAG,
   EXEMPLARS_OVERLAY_PROVIDER_ID,
+  EXEMPLARS_SOLUTION_IDS,
 } from '@kbn/metrics-exemplars-common';
 
 export const TIMESTAMP_COLUMN = '@timestamp';
@@ -29,6 +30,6 @@ export const TRACE_OVERVIEW_TAB_ID = 'metrics_exemplars_trace_overview';
 export const TABLE_TAB_ID = 'doc_view_table';
 
 /** Raise it to draw more exemplars, closer together on horizontal axis. */
-export const SLICE_COUNT = 8;
+export const SLICE_COUNT = 48;
 /** Raise it to draw fewer exemplars, less apart on vertical axis. */
-export const SIGMA_MULTIPLIER = 2;
+export const SIGMA_MULTIPLIER = 1;

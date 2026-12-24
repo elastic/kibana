@@ -21,6 +21,8 @@ export type {
   AgenticInvestigationsPublicPluginStart,
   AlertFlyoutProps,
   AlertFlyoutRegistration,
+  ViaFlyoutProps,
+  ViaFlyoutRegistration,
 } from './types';
 
 export {
