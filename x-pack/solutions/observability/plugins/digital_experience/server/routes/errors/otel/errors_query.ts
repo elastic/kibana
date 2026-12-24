@@ -8,7 +8,7 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { cleanedValue } from '../../../../common/esql_values';
+import { APP_VERSION_ESQL, cleanedValue } from '../../../../common/esql_values';
 import {
   JS_ERROR_FIELDS,
   JS_ERROR_STACK_COLUMNS,
@@ -28,10 +28,13 @@ import {
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
 } from '../../../../common/otel_data';
+import { SOURCE_SESSION_ID_FIELD } from '../../../../common/otel_source_fields';
 import {
-  SOURCE_APP_VERSION_FIELDS,
-  SOURCE_SESSION_ID_FIELD,
-} from '../../../../common/otel_source_fields';
+  SESSION_RATE_COLUMN,
+  SESSION_WEIGHT_COLUMN,
+  sessionRateEval,
+  sessionWeightEval,
+} from '../../../../common/session_sampling';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
@@ -119,9 +122,9 @@ export const errorsGroupsFilter = ({
   },
 });
 
-const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
+export const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
-const errorDocuments = (
+export const errorDocuments = (
   filters: OverviewFilters,
   logsIndex: string,
   eventCondition: string
@@ -151,7 +154,11 @@ const VERSION_ROWS = 5 + 1;
 
 const histogramIndexes = Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) => index);
 const bucketCounts = histogramIndexes.map(
-  (index) => `${histogramColumn(index)} = COUNT(*) WHERE ${COLUMNS.bucket} == ${index}`
+  (index) =>
+    `${histogramColumn(index)} = SUM(${SESSION_WEIGHT_COLUMN}) WHERE ${COLUMNS.bucket} == ${index}`
+);
+const bucketSums = histogramIndexes.map(
+  (index) => `${histogramColumn(index)} = SUM(${histogramColumn(index)})`
 );
 const [type, message, stacktrace] = [
   JS_ERROR_FIELDS.type,
@@ -159,7 +166,7 @@ const [type, message, stacktrace] = [
   JS_ERROR_FIELDS.stacktrace,
 ].map((field) => `\`${field}\``);
 
-const errorInputs = (query: ComposerQuery) => {
+export const errorInputs = (query: ComposerQuery) => {
   const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
   const inputs = jsErrorGroupingInputs();
   return query.pipe`EVAL ${esql.col(storedFingerprint)} = ${inputs.storedFingerprint}`
@@ -198,12 +205,10 @@ export const jsErrorGroupsQuery = (
   const body = esql.col(stackBody);
   const outline = esql.col(stackOutline);
   const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));
-  const bucketSums = histogramIndexes.map(
-    (index) => `${histogramColumn(index)} = SUM(${histogramColumn(index)})`
-  );
   const query = errorInputs(errorDocuments(filters, indices.logs, isException));
-  return query.pipe`EVAL ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
-    `STATS events = COUNT(*), last_seen = MAX(@timestamp),
+  return query.pipe(`EVAL ${sessionWeightEval()}`)
+    .pipe`EVAL ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
+    `STATS events = SUM(${SESSION_WEIGHT_COLUMN}), last_seen = MAX(@timestamp),
           ${message} = LAST(${message}, @timestamp), ${stacktrace} = LAST(${stacktrace}, @timestamp),
           ${bucketCounts.join(', ')}
           BY ${type}, ${storedFingerprint}, ${stackBody}, ${noFramesMessage}`
@@ -221,7 +226,8 @@ export const jsErrorGroupsQuery = (
   ).pipe`SORT events DESC, last_seen DESC, fingerprint`.pipe`LIMIT ${ERROR_GROUPS_LIMIT}`;
 };
 
-const withFingerprint = (query: ComposerQuery): ComposerQuery => {
+/** The errors' `fingerprint` column, from the grouping inputs `errorInputs` adds. */
+export const withFingerprint = (query: ComposerQuery): ComposerQuery => {
   const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
     JS_ERROR_STACK_COLUMNS;
   const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));
@@ -252,14 +258,22 @@ export const jsErrorImpactQuery = (
   const sort = 'SORT events DESC, last_seen DESC, fingerprint';
 
   const groups = `${withFingerprint(exceptionInputs()).toRequest().query}
-    | STATS events = COUNT(*) WHERE is_current, previous_count = COUNT(*) WHERE NOT is_current,
+    | STATS events = SUM(CASE(is_current, ${SESSION_WEIGHT_COLUMN}, 0.0)),
+        previous_count = SUM(CASE(NOT is_current, ${SESSION_WEIGHT_COLUMN}, 0.0)),
         sessions = COUNT_DISTINCT(session_id) WHERE is_current,
         first_seen = MIN(@timestamp) WHERE is_current,
         last_seen = MAX(@timestamp) WHERE is_current,
         type = LAST(${type}, @timestamp) WHERE is_current,
         message = LAST(${message}, @timestamp) WHERE is_current,
         stacktrace = LAST(${stacktrace}, @timestamp) WHERE is_current,
-        ${bucketCounts.join(', ')} BY fingerprint
+        ${bucketCounts.join(', ')} BY fingerprint, ${SESSION_RATE_COLUMN}
+    | STATS events = SUM(events), previous_count = SUM(previous_count),
+        sessions = SUM(sessions / ${SESSION_RATE_COLUMN}),
+        first_seen = MIN(first_seen), last_seen = MAX(last_seen),
+        type = LAST(type, last_seen) WHERE last_seen IS NOT NULL,
+        message = LAST(message, last_seen) WHERE last_seen IS NOT NULL,
+        stacktrace = LAST(stacktrace, last_seen) WHERE last_seen IS NOT NULL,
+        ${bucketSums.join(', ')} BY fingerprint
     | WHERE events > 0 | ${sort} | LIMIT ${ERROR_GROUPS_LIMIT}`;
   // Only the group totals can discard session IDs and collapse repeated stacks before normalization.
   const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
@@ -269,21 +283,30 @@ export const jsErrorImpactQuery = (
   const groupCounts = `${withFingerprint(distinctStacks).toRequest().query}
     | STATS BY fingerprint, is_current
     | STATS groups = COUNT(*) BY is_current`;
-  const totals = `STATS total = COUNT(*) WHERE ${isException},
+  const totals = `STATS total = SUM(CASE(${isException}, ${SESSION_WEIGHT_COLUMN}, 0.0)),
     sessions = COUNT_DISTINCT(session_id) WHERE ${isException},
     total_sessions = COUNT_DISTINCT(session_id),
-    nav_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${navigation},
-    load_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${load},
-    ${bucketCounts.join(', ')} BY is_current`;
+    nav_views = SUM(CASE(${OTEL_EVENT_NAME} == ${navigation}, ${SESSION_WEIGHT_COLUMN}, 0.0)),
+    load_views = SUM(CASE(${OTEL_EVENT_NAME} == ${load}, ${SESSION_WEIGHT_COLUMN}, 0.0)),
+    ${bucketCounts.join(', ')} BY is_current, ${SESSION_RATE_COLUMN}
+    | STATS total = SUM(total),
+        sessions = SUM(sessions / ${SESSION_RATE_COLUMN}),
+        total_sessions = SUM(total_sessions / ${SESSION_RATE_COLUMN}),
+        nav_views = SUM(nav_views),
+        load_views = SUM(load_views),
+        ${bucketSums.join(', ')} BY is_current`;
 
-  const versions = `EVAL app_version = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})
+  const versions = `EVAL app_version = ${APP_VERSION_ESQL}
     | WHERE app_version IS NOT NULL
     | STATS first_seen = MIN(@timestamp) BY app_version
     | EVAL is_current = TO_DATETIME(first_seen) >= TO_DATETIME(${start})
     | SORT first_seen DESC, app_version | LIMIT ${VERSION_ROWS}`;
 
   // FORK does not preserve order; keep the version rows and two summary rows per period.
-  return errorDocuments(filters, indices.logs, events).pipe(sessionId)
+  return errorDocuments(filters, indices.logs, events)
+    .pipe(sessionId)
+    .pipe(`EVAL ${sessionRateEval()}`)
+    .pipe(`EVAL ${SESSION_WEIGHT_COLUMN} = 1.0 / ${SESSION_RATE_COLUMN}`)
     .pipe`EVAL is_current = TO_DATETIME(@timestamp) >= TO_DATETIME(${start})`
     .pipe`EVAL bucket = CASE(is_current AND ${esql.col(OTEL_EVENT_NAME)} == ${EVENT_EXCEPTION}, ${histogramBucket(start, end)}, NULL)`
     .pipe(`FORK (${groups}) (${groupCounts}) (${totals}) (${versions})`)

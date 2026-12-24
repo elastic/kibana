@@ -31,6 +31,13 @@ import {
 import type { User } from '../../../common/lib/authentication/types';
 import type { FtrProviderContext } from '../../../common/ftr_provider_context';
 import { getSpaceUrlPrefix } from '../../../common/lib/authentication/spaces';
+import {
+  FOO_BAR_ALERT_IDS,
+  RULE_NAME_ALERTS_INDEX,
+  createRuleNameAlerts,
+  deleteRuleNameAlerts,
+  findRuleNameAlertIds,
+} from '../../../common/lib/helpers/rule_name_alerts';
 
 interface TestCase {
   /** The space where the alert exists */
@@ -49,6 +56,7 @@ interface TestCase {
 export default ({ getService }: FtrProviderContext) => {
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const esArchiver = getService('esArchiver');
+  const esClient = getService('es');
 
   const TEST_URL = '/internal/rac/alerts';
   const ALERTS_INDEX_URL = `${TEST_URL}/index`;
@@ -255,6 +263,63 @@ export default ({ getService }: FtrProviderContext) => {
         index: APM_ALERT_INDEX,
         authorizedUsers: [...authorizedInAllSpaces, ...authorizedOnlyInSpace2],
         unauthorizedUsers: [...authorizedOnlyInSpace1, ...unauthorized],
+      });
+    });
+
+    describe('ids of alerts in another space', () => {
+      const SPACE1_ALERT_ID = 'space1alert';
+
+      const getAlertSource = async () => {
+        const { _source: source } = await esClient.get({
+          index: APM_ALERT_INDEX,
+          id: SPACE1_ALERT_ID,
+        });
+        return source;
+      };
+
+      it('should not update an alert that belongs to another space', async () => {
+        const sourceBefore = await getAlertSource();
+
+        await supertestWithoutAuth
+          .post(`${getSpaceUrlPrefix(SPACE2)}${TEST_URL}/bulk_update`)
+          .auth(obsOnlySpacesAll.username, obsOnlySpacesAll.password)
+          .set('kbn-xsrf', 'true')
+          .send({
+            ids: [SPACE1_ALERT_ID],
+            status: 'closed',
+            index: APM_ALERT_INDEX,
+          })
+          .expect(404);
+
+        expect(await getAlertSource()).to.eql(sourceBefore);
+      });
+    });
+
+    describe('KQL query with a wildcard value that contains spaces', () => {
+      before(async () => {
+        await createRuleNameAlerts(esClient);
+      });
+
+      after(async () => {
+        await deleteRuleNameAlerts(esClient);
+      });
+
+      it('should only update the alerts that the whole value matches', async () => {
+        const response = await supertestWithoutAuth
+          .post(`${TEST_URL}/bulk_update`)
+          .auth(superUser.username, superUser.password)
+          .set('kbn-xsrf', 'true')
+          .send({
+            status: 'closed',
+            query: 'kibana.alert.rule.name: foo bar*',
+            index: RULE_NAME_ALERTS_INDEX,
+          })
+          .expect(200);
+
+        expect(response.body.updated).to.eql(FOO_BAR_ALERT_IDS.length);
+        expect(await findRuleNameAlertIds(esClient, ALERT_WORKFLOW_STATUS, 'closed')).to.eql(
+          FOO_BAR_ALERT_IDS
+        );
       });
     });
   });

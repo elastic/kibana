@@ -13,7 +13,7 @@ import type {
 } from '../../common/step_types/gather_maintenance';
 import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
-import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { relationshipId } from '../dreaming/ids';
 import { toMaintenanceItem } from './gather';
 import {
   resolveMaintenanceChanges,
@@ -45,20 +45,17 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
   ...overrides,
 });
 
-const link = (from: string, relation: string, to: string): DreamedKi => {
-  const key = relationshipKey(from, relation, to);
-  return {
-    id: relationshipId(key),
-    type: 'memory.relationship',
-    title: `${from} ${relation} ${to}`,
-    attributes: { 'memory.key': key, 'relationship.relation': relation },
-    references: [
-      { uri: `ki://${from}`, relation: 'relates_to', description: 'from' },
-      { uri: `ki://${to}`, relation: 'relates_to', description: 'to' },
-      ...derivedFrom('m-link'),
-    ],
-  };
-};
+const link = (from: string, relation: string, to: string): DreamedKi => ({
+  id: relationshipId(from, relation, to),
+  type: 'relationship',
+  title: `${from} ${relation} ${to}`,
+  attributes: {
+    'relationship.from': from,
+    'relationship.relation': relation,
+    'relationship.to': to,
+  },
+  references: derivedFrom('m-link'),
+});
 
 const changeSet = (changes: Partial<MaintenanceChangeSet>): MaintenanceChangeSet => ({
   merges: [],
@@ -75,7 +72,7 @@ const resolve = (
   {
     neighbors = [],
     items = kis
-      .filter(({ id, type }) => type !== 'memory.relationship' && !neighbors.includes(id))
+      .filter(({ id, type }) => type !== 'relationship' && !neighbors.includes(id))
       .map(({ id }) => id),
     extra = {},
     links = {},
@@ -117,10 +114,12 @@ const resolve = (
 };
 
 const listedOf = (...links: DreamedKi[]): MaintenanceBatch['relationships'] =>
-  links.map(({ id, attributes }) => {
-    const [from, relation, to] = String(attributes?.['memory.key']).split('|');
-    return { id, from, relation, to };
-  });
+  links.map(({ id, attributes }) => ({
+    id,
+    from: String(attributes?.['relationship.from']),
+    relation: String(attributes?.['relationship.relation']),
+    to: String(attributes?.['relationship.to']),
+  }));
 
 const build = (resolved: ResolvedMaintenance, kis: DreamedKi[], group = 0, write = 0) => {
   const { id, build: buildDocument } = resolved.groups[group].writes[write];
@@ -177,30 +176,70 @@ describe('resolveMaintenanceChanges', () => {
       );
     });
 
+    it('leaves for review a merge that would absorb more than three items', () => {
+      const kis = ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'].map((id) => fact(id));
+
+      const resolved = resolve(kis, {
+        merges: [{ survivor: 'f-1', absorbed: ['f-2', 'f-3', 'f-4', 'f-5'], reason: 'Same plan' }],
+      });
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.needsReview).toEqual(
+        ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'].map((id) => ({
+          id,
+          change: 'needs_review',
+          reason:
+            'They look like duplicates, but one merge may absorb 3 items at most, and this one would absorb 4: Same plan',
+        }))
+      );
+      expect(resolved.reviewItems).toEqual([
+        {
+          kind: 'merge',
+          ids: ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'],
+          trigger: 'merge_limit',
+          reason:
+            'They look like duplicates, but one merge may absorb 3 items at most, and this one would absorb 4: Same plan',
+          proposed: { winner_id: 'f-1', loser_ids: ['f-2', 'f-3', 'f-4', 'f-5'] },
+        },
+      ]);
+    });
+
     it('moves the relationships of the absorbed items, skipping links to itself', () => {
       const kis = [entity('e-1'), entity('e-2'), entity('e-3')];
       const knows = link('e-2', 'knows', 'e-3');
+      const manages = link('e-3', 'manages', 'e-2');
       const self = link('e-2', 'knows', 'e-1');
 
       const resolved = resolve(
         kis,
         { merges: [{ survivor: 'e-1', absorbed: ['e-2'], reason: 'Same' }] },
-        { items: ['e-1', 'e-2'], links: { 'e-2': [knows, self] } }
+        { items: ['e-1', 'e-2'], links: { 'e-2': [knows, manages, self] } }
       );
 
-      const key = relationshipKey('e-1', 'knows', 'e-3');
       expect(resolved.groups[0].moves).toEqual([
         {
-          id: relationshipId(key),
+          id: relationshipId('e-1', 'knows', 'e-3'),
           document: expect.objectContaining({
-            type: 'memory.relationship',
+            type: 'relationship',
             title: 'Entity e-1 knows Entity e-3',
-            attributes: { 'memory.key': key, 'relationship.relation': 'knows' },
-            references: [
-              { uri: 'ki://e-1', relation: 'relates_to', description: 'from' },
-              { uri: 'ki://e-3', relation: 'relates_to', description: 'to' },
-              ...derivedFrom('m-link'),
-            ],
+            attributes: {
+              'relationship.from': 'e-1',
+              'relationship.relation': 'knows',
+              'relationship.to': 'e-3',
+            },
+            references: derivedFrom('m-link'),
+          }),
+        },
+        {
+          id: relationshipId('e-3', 'manages', 'e-1'),
+          document: expect.objectContaining({
+            title: 'Entity e-3 manages Entity e-1',
+            attributes: {
+              'relationship.from': 'e-3',
+              'relationship.relation': 'manages',
+              'relationship.to': 'e-1',
+            },
+            references: derivedFrom('m-link'),
           }),
         },
       ]);
@@ -242,11 +281,41 @@ describe('resolveMaintenanceChanges', () => {
         }
       );
 
-      const moved = relationshipId(relationshipKey('e-1', 'knows', 'e-3'));
+      const moved = relationshipId('e-1', 'knows', 'e-3');
       expect(resolved.groups[0].moves).toEqual([
         { id: moved, document: expect.objectContaining({ title: 'Bob knows Alex' }) },
       ]);
       expect(resolved.groups[1].moves.map(({ id }) => id)).toEqual([moved]);
+    });
+
+    it('titles a moved relationship with the new title of an end that is rewritten', () => {
+      const kis = [
+        entity('e-1'),
+        entity('e-2'),
+        entity('e-3', { references: derivedFrom('m-1', 'm-2') }),
+      ];
+
+      const resolved = resolve(
+        kis,
+        {
+          merges: [{ survivor: 'e-1', absorbed: ['e-2'], reason: 'Same' }],
+          rewrites: [{ id: 'e-3', title: 'Carol', content: 'Carol.', reason: 'm-1 deleted' }],
+        },
+        {
+          items: ['e-1', 'e-2', 'e-3'],
+          links: { 'e-2': [link('e-2', 'knows', 'e-3')] },
+          extra: { 'e-3': { lost_source_ids: ['m-1'] } },
+        }
+      );
+
+      expect(resolved.groups[0].moves).toEqual([
+        expect.objectContaining({
+          document: expect.objectContaining({
+            title: 'Entity e-1 knows Carol',
+            references: derivedFrom('m-link'),
+          }),
+        }),
+      ]);
     });
 
     it('does not move a relationship whose permissions would widen', () => {
@@ -1074,10 +1143,7 @@ describe('resolveMaintenanceChanges', () => {
     const inverse = link('e-2', 'knows', 'e-1');
     const lonely = link('e-1', 'manages', 'e-3');
     const kis = [entity('e-1'), entity('e-2'), knows, inverse, lonely];
-    const listed = [knows, inverse, lonely].map(({ id, attributes }) => {
-      const [from, relation, to] = String(attributes?.['memory.key']).split('|');
-      return { id, from, relation, to };
-    });
+    const listed = listedOf(knows, inverse, lonely);
 
     const resolved = resolve(
       kis,
@@ -1104,10 +1170,7 @@ describe('resolveMaintenanceChanges', () => {
       ...link('e-2', 'knows', 'e-1'),
       governance: { lifecycle: { status: 'deleted' as const } },
     };
-    const listed = [knows, inverse].map(({ id, attributes }) => {
-      const [from, relation, to] = String(attributes?.['memory.key']).split('|');
-      return { id, from, relation, to };
-    });
+    const listed = listedOf(knows, inverse);
 
     const resolved = resolve(
       [entity('e-1'), entity('e-2'), knows, inverse],

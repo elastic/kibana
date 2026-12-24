@@ -11,14 +11,16 @@ import {
   EDITED_AT_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
-  RELATIONSHIP_KEY_ATTRIBUTE,
+  RELATIONSHIP_FROM_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_TO_ATTRIBUTE,
   type MaintenanceConfidence,
   type ResolvedMaintenanceConflictSettings,
 } from '../../common/dreaming';
 import { kiUri } from '../../common/ki_uri';
 import type { MaintenanceChangeSet } from '../../common/step_types/apply_maintenance_changes';
 import {
+  MAX_MAINTENANCE_MERGE_ABSORBED,
   MAX_MAINTENANCE_REVIEW_REASON_LENGTH,
   type MaintenanceBatch,
   type MaintenanceChange,
@@ -46,7 +48,7 @@ import {
   type DreamedKi,
   type DreamedKiReference,
 } from '../dreaming/dreamed_ki';
-import { memoryUri, relationshipId, relationshipKey } from '../dreaming/ids';
+import { memoryUri, relationshipId } from '../dreaming/ids';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
 import { audienceOf, isUserScoped, parseRelationship, toMaintenanceItem } from './gather';
 
@@ -336,8 +338,7 @@ export const resolveMaintenanceChanges = (
       const toId = absorbedInto.get(parsed.to) ?? parsed.to;
       const from = keptKiOf(fromId);
       const to = keptKiOf(toId);
-      const key = relationshipKey(fromId, parsed.relation, toId);
-      const id = relationshipId(key);
+      const id = relationshipId(fromId, parsed.relation, toId);
       if (
         fromId === toId ||
         !from ||
@@ -362,14 +363,12 @@ export const resolveMaintenanceChanges = (
         title,
         ...(link.description !== undefined && { description: link.description }),
         content: relationshipContent(title, link.description),
-        attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
-        references: addReferences(
-          [
-            { uri: kiUri(fromId), relation: 'relates_to', description: 'from' },
-            { uri: kiUri(toId), relation: 'relates_to', description: 'to' },
-          ],
-          (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
-        ),
+        attributes: {
+          ...link.attributes,
+          [RELATIONSHIP_FROM_ATTRIBUTE]: fromId,
+          [RELATIONSHIP_TO_ATTRIBUTE]: toId,
+        },
+        references: (link.references ?? []).filter(({ relation }) => relation === 'derived_from'),
         ...(permissions && { permissions }),
       });
     }
@@ -452,6 +451,16 @@ export const resolveMaintenanceChanges = (
       winner_id: survivorId,
       loser_ids: [...absorbedIds],
     });
+    if (absorbedIds.length > MAX_MAINTENANCE_MERGE_ABSORBED) {
+      leaveForReview({
+        kind: 'merge',
+        ids,
+        trigger: 'merge_limit',
+        reason: `They look like duplicates, but one merge may absorb ${MAX_MAINTENANCE_MERGE_ABSORBED} items at most, and this one would absorb ${absorbedIds.length}: ${reason}`,
+        proposed: proposedMerge(),
+      });
+      continue;
+    }
     if (group.some((ki) => isPersonEdited(ki))) {
       leaveForReview({
         kind: 'merge',
@@ -617,6 +626,9 @@ export const resolveMaintenanceChanges = (
       continue;
     }
     claimed.add(id);
+    if (title !== undefined) {
+      retitled.set(id, title);
+    }
     groups.push({
       item,
       writes: [{ id, build: rewrite({ title, content }, lostIds ?? []) }],

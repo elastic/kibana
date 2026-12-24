@@ -7,7 +7,7 @@
 
 import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
-import { gatherMaintenance, type GatherOptions } from './gather';
+import { gatherMaintenance, parseRelationship, type GatherOptions } from './gather';
 import type { ChangeCursor, ChangedPage, MaintenanceReader } from './reader';
 
 const WRITER = 'workflow://system-context-engine-maintenance-a';
@@ -52,13 +52,13 @@ const entity = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 
 const relationship = (from: string, relation: string, to: string, overrides = {}): DreamedKi => ({
   id: `rel-${from}-${relation}-${to}`,
-  type: 'memory.relationship',
+  type: 'relationship',
   title: `${from} ${relation} ${to}`,
-  attributes: { 'memory.key': `${from}|${relation}|${to}` },
-  references: [
-    { uri: `ki://${from}`, relation: 'relates_to', description: 'from' },
-    { uri: `ki://${to}`, relation: 'relates_to', description: 'to' },
-  ],
+  attributes: {
+    'relationship.from': from,
+    'relationship.relation': relation,
+    'relationship.to': to,
+  },
   ...overrides,
 });
 
@@ -98,11 +98,18 @@ const fakeReader = (
       ...(resume && { resume }),
     }),
     latestByIds: byIds,
-    citing: async (uris, kind) =>
+    citing: async (uris) =>
       stored.filter(
         (ki) =>
-          (kind === 'items' ? kindOf(ki) !== undefined : ki.type === 'memory.relationship') &&
-          (ki.references ?? []).some(({ uri }) => uris.includes(uri))
+          kindOf(ki) !== undefined && (ki.references ?? []).some(({ uri }) => uris.includes(uri))
+      ),
+    linking: async (kiIds) =>
+      stored.filter(
+        ({ type, attributes }) =>
+          type === 'relationship' &&
+          [attributes?.['relationship.from'], attributes?.['relationship.to']].some((endId) =>
+            kiIds.includes(String(endId))
+          )
       ),
     sweep: async (afterId, size) =>
       stored
@@ -117,6 +124,8 @@ const fakeReader = (
       ...(forgottenResume && { resume: forgottenResume }),
     }),
     sessionMemories: byIds,
+    countLiveItems: async () =>
+      stored.filter((ki) => kindOf(ki) !== undefined && ki.governance !== deleted).length,
   };
 };
 
@@ -125,8 +134,35 @@ const options: GatherOptions = {
   writerUri: WRITER,
   neighbors: 5,
   sweepSize: 0,
+  maxStaleRemovalsPercent: 50,
+  maxModelRemovalsPercent: 30,
   since: '2026-11-01T00:00:00.000Z',
 };
+
+describe('parseRelationship', () => {
+  it('reads the ends and type of a relationship, whatever its ids contain', () => {
+    const ki = relationship('entity|a', 'knows', 'entity|b', { description: 'They met.' });
+
+    expect(parseRelationship(ki)).toEqual({
+      ki,
+      id: ki.id,
+      from: 'entity|a',
+      relation: 'knows',
+      to: 'entity|b',
+      description: 'They met.',
+    });
+  });
+
+  it.each(['relationship.from', 'relationship.relation', 'relationship.to'])(
+    'ignores a relationship without %s',
+    (attribute) => {
+      const ki = relationship('entity-a', 'knows', 'entity-b');
+      const { [attribute]: _missing, ...attributes } = ki.attributes ?? {};
+
+      expect(parseRelationship({ ...ki, attributes })).toBeUndefined();
+    }
+  );
+});
 
 describe('gatherMaintenance', () => {
   it('reviews changed items with their similar items, skipping its own writes', async () => {
@@ -285,7 +321,96 @@ describe('gatherMaintenance', () => {
       lost_sources: 1,
       about_facts_changed: 0,
       sweep: 0,
+      retry: 0,
     });
+    expect(output.held_back).toEqual([]);
+  });
+
+  it('removes no more items for losing their memories than one run may, holding back the rest', async () => {
+    const stale = Array.from({ length: 13 }, (_, index) =>
+      fact(`fact-${String(index).padStart(2, '0')}`)
+    );
+    const stored = [
+      memory('m-1', { governance: deleted }),
+      ...stale,
+      ...Array.from({ length: 7 }, (_, index) =>
+        fact(`fact-live-${index}`, { references: derivedFrom('m-2') })
+      ),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[0]] }), options);
+
+    expect(output.fixes.map(({ id }) => id)).toEqual(stale.slice(0, 10).map(({ id }) => id));
+    expect(output.held_back).toEqual([
+      {
+        reason:
+          '13 items lost all their memories, more than the 10 one run may remove (50% of 20 facts and entities). The others wait for the next runs.',
+        count: 3,
+        changes: stale
+          .slice(10)
+          .map(({ id }) => expect.objectContaining({ id, change: 'tombstoned' })),
+      },
+    ]);
+  });
+
+  it('removes all the items that lost their memories when few enough did', async () => {
+    const stored = [
+      memory('m-1', { governance: deleted }),
+      ...Array.from({ length: 11 }, (_, index) => fact(`fact-${index}`)),
+      ...Array.from({ length: 12 }, (_, index) =>
+        fact(`fact-live-${index}`, { references: derivedFrom('m-2') })
+      ),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[0]] }), options);
+
+    expect(output.fixes).toHaveLength(11);
+    expect(output.held_back).toEqual([]);
+  });
+
+  it('reviews again the items the last run held back', async () => {
+    const stored = [memory('m-1'), fact('fact-a'), fact('fact-b', { user_id: 'u-1' })];
+
+    const output = await gatherMaintenance(fakeReader(stored), {
+      ...options,
+      retryIds: ['fact-a', 'fact-b', 'fact-missing'],
+    });
+
+    expect(output.batches.flatMap(({ items }) => items)).toEqual([
+      expect.objectContaining({ id: 'fact-a', reasons: ['retry'] }),
+    ]);
+    expect(output.counts.retry).toBe(1);
+    expect(output.retried).toEqual(['fact-a', 'fact-b', 'fact-missing']);
+    expect(output.retry_next).toEqual([]);
+  });
+
+  it('hands on to the next run the held-back items that do not fit in this one', async () => {
+    const changed = Array.from({ length: 100 }, (_, index) =>
+      fact(`fact-${index}`, { permissions: restrictedTo(`audience-${index}`) })
+    );
+    const stored = [memory('m-1'), ...changed, fact('fact-retry')];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed }), {
+      ...options,
+      retryIds: ['fact-retry'],
+    });
+
+    expect(output.batches).toHaveLength(100);
+    expect(output.counts.retry).toBe(0);
+    expect(output.retried).toEqual([]);
+    expect(output.retry_next).toEqual(['fact-retry']);
+  });
+
+  it('lets the model remove a share of the reviewed items, and always a few', async () => {
+    const stored = [
+      memory('m-1'),
+      ...Array.from({ length: 20 }, (_, index) => fact(`fact-${index}`)),
+    ];
+    const reviewing = (count: number) =>
+      gatherMaintenance(fakeReader(stored, { changed: stored.slice(1, count + 1) }), options);
+
+    expect((await reviewing(20)).max_model_removals).toBe(6);
+    expect((await reviewing(2)).max_model_removals).toBe(3);
   });
 
   it('tombstones items whose session memories were all forgotten, and rewrites those that lost some', async () => {

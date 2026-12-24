@@ -129,7 +129,15 @@ export function useEsDocSearch({
     }
   }, [id, requestData, esqlHit, skip]);
 
-  return [status, hit, requestData];
+  const refresh = useCallback(() => {
+    // requestData is a no-op without an index, so don't enter a Loading state that never ends
+    if (index) {
+      setStatus(ElasticRequestState.Loading);
+    }
+    return requestData();
+  }, [index, requestData]);
+
+  return [status, hit, refresh];
 }
 
 /**

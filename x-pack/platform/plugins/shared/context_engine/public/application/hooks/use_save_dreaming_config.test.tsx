@@ -57,4 +57,34 @@ describe('useSaveDreamingConfig', () => {
       queryKey: contextEngineQueryKeys.aiIndex.list(),
     });
   });
+
+  it('refetches the run settings, so the automations it installed show', async () => {
+    const core = coreMock.createStart();
+    core.http.put.mockResolvedValue({ dreaming, workflow_ids: ['wf-1'] });
+    const queryClient = new QueryClient();
+    // What a budget-only write cached just before: no automations yet.
+    queryClient.setQueryData(contextEngineQueryKeys.aiIndex.runSettings('support'), {
+      workflows: [],
+    });
+    jest.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useSaveDreamingConfig(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>
+          <KibanaContextProvider services={core}>{children}</KibanaContextProvider>
+        </QueryClientProvider>
+      ),
+    });
+
+    await act(async () => {
+      await result.current.saveConfig({ aiIndexId: 'support', config: dreaming });
+    });
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: contextEngineQueryKeys.aiIndex.runSettings('support'),
+    });
+    expect(
+      queryClient.getQueryState(contextEngineQueryKeys.aiIndex.runSettings('support'))
+        ?.isInvalidated
+    ).toBe(true);
+  });
 });

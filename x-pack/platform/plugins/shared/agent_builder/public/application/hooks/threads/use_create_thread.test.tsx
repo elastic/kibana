@@ -75,8 +75,12 @@ describe('useCreateThread', () => {
       isResponseLoading: false,
       isResuming: false,
       pendingMessage: undefined,
+      unsentInput: undefined,
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
+      inFlightAttachments: [],
       isStreaming: false,
     });
     jest.mocked(useNavigation).mockReturnValue({
@@ -95,14 +99,15 @@ describe('useCreateThread', () => {
     expect(mockCreateThread).toHaveBeenCalledWith({ parentConversationId: 'parent-1' });
   });
 
-  it('passes the cut event id when given', async () => {
+  it('passes the cut event id and the entry point when given', async () => {
     const { result } = renderHook(() => useCreateThread(), { wrapper });
 
-    await act(() => result.current.mutateAsync({ cutEventId: 'event-7' }));
+    await act(() => result.current.mutateAsync({ cutEventId: 'event-7', entryPoint: 'message' }));
 
     expect(mockCreateThread).toHaveBeenCalledWith({
       parentConversationId: 'parent-1',
       cutEventId: 'event-7',
+      entryPoint: 'message',
     });
   });
 
@@ -138,7 +143,7 @@ describe('useCreateThread', () => {
     await act(() => result.current.mutateAsync({ message: 'dig into this' }));
 
     expect(queryClient.getQueryData(queryKeys.conversations.byId('thread-1'))).toEqual(thread);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.byId('parent-1'),
     });
@@ -226,8 +231,12 @@ describe('useCreateThread', () => {
       isResponseLoading: false,
       isResuming: false,
       pendingMessage: undefined,
+      unsentInput: undefined,
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
+      inFlightAttachments: [],
       isStreaming: false,
     });
     rerender();

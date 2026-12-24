@@ -5,17 +5,22 @@
  * 2.0.
  */
 
+import type { KiViewMode } from './components/ki/ki_view_mode_toggle';
+
 export const CONTEXT_ENGINE_PATHS = {
   landing: '/',
   detail: '/ai_index/:id',
   detailSources: '/ai_index/:id/sources',
   detailKnowledgeDocuments: '/ai_index/:id/knowledge_documents',
-  /** A selected Knowledge document: backing index in the path, document id in `?doc=`. */
-  detailKnowledgeDocument: '/ai_index/:id/knowledge_documents/:index',
   detailSettings: '/ai_index/:id/settings',
+  /** The page that used to set up dreaming; it redirects to the AI index Overview. */
+  dreamingTemplate: '/ai_index/:id/dreaming_template',
 } as const;
 
-/** Query param that holds the id of the Knowledge document selected on the tab. */
+/**
+ * Query param that holds the id of the Knowledge document selected on the tab. Document ids are
+ * free text, so they go in the query (the same pattern as Discover's single document page).
+ */
 export const KI_DOC_QUERY_PARAM = 'doc';
 
 /** Query param that switches the Knowledge documents tab to the graph (`?mode=graph`). */
@@ -37,21 +42,16 @@ export const AUTOMATIONS_HASH = '#automations';
 export const getAiIndexAutomationsPath = (id: string): string =>
   `${getAiIndexSettingsPath(id)}${AUTOMATIONS_HASH}`;
 
-/**
- * Path of the Knowledge documents tab with a backing index selected. Index names can't contain
- * `/`, `?`, `#` or spaces, so the index is safe in the path. Document ids are free text, so they
- * go in the `doc` query param (the same pattern as Discover's single document page).
- */
-export const getKnowledgeDocumentPath = (aiIndexId: string, index: string): string =>
-  `${getAiIndexKnowledgeDocumentsPath(aiIndexId)}/${encodeURIComponent(index)}`;
+/** The list is the default view, so it has no param. */
+export const getKiViewModeParams = (viewMode: KiViewMode): Record<string, string> =>
+  viewMode === 'graph' ? { [KI_VIEW_MODE_QUERY_PARAM]: KI_GRAPH_VIEW_MODE } : {};
 
+/** The Knowledge documents tab with the document `kiId` selected. */
 export const getKnowledgeDocumentLocation = (
   aiIndexId: string,
-  { id, index }: { id: string; index: string }
+  kiId: string,
+  viewMode: KiViewMode = 'list'
 ): { path: string; params: Record<string, string> } => ({
-  path:
-    index.length > 0
-      ? getKnowledgeDocumentPath(aiIndexId, index)
-      : getAiIndexKnowledgeDocumentsPath(aiIndexId),
-  params: { [KI_DOC_QUERY_PARAM]: id },
+  path: getAiIndexKnowledgeDocumentsPath(aiIndexId),
+  params: { [KI_DOC_QUERY_PARAM]: kiId, ...getKiViewModeParams(viewMode) },
 });

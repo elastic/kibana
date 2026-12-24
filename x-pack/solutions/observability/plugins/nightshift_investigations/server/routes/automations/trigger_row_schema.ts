@@ -46,12 +46,17 @@ export const triggerRowSchema = lazySchema(() =>
         users: z.array(z.string().max(500)).max(100).optional(),
         bots: z.array(z.string().max(500)).max(100).optional(),
         messageFilter: z.string().max(1000).optional(),
+        messageFilterMatchMode: z.enum(['substring', 'regex']).optional(),
       })
       .refine(
-        ({ channels, users, bots, messageFilter }) =>
-          [...(channels ?? []), ...(users ?? []), ...(bots ?? []), messageFilter ?? ''].some(
-            (value) => value.trim() !== ''
-          ),
+        ({ channels, users, bots, messageFilter, messageFilterMatchMode }) =>
+          [
+            ...(channels ?? []),
+            ...(users ?? []),
+            ...(bots ?? []),
+            // A regex filter is checked after the run starts, so it cannot narrow the trigger.
+            ...(messageFilterMatchMode === 'regex' ? [] : [messageFilter ?? '']),
+          ].some((value) => value.trim() !== ''),
         { message: 'A Slack trigger needs at least one of channels, users, bots or messageFilter' }
       ),
   ])

@@ -10,8 +10,12 @@ import {
   DREAMING_MEMORY_KI_TYPES,
   LAST_SEEN_AT_ATTRIBUTE,
   MAX_DREAMING_ACCESS_PATTERNS,
-  RELATIONSHIP_KEY_ATTRIBUTE,
+  MIN_MAINTENANCE_BATCH_REMOVALS,
+  MIN_MAINTENANCE_STALE_REMOVALS,
+  RELATIONSHIP_FROM_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_RELATION_ATTRIBUTE,
+  RELATIONSHIP_TO_ATTRIBUTE,
 } from '../../common/dreaming';
 import {
   MAINTENANCE_BATCH_SIZE,
@@ -24,6 +28,7 @@ import {
   type GatherMaintenanceOutput,
   type MaintenanceBatch,
   type MaintenanceChange,
+  type MaintenanceHeldBack,
   type MaintenanceItem,
   type MaintenancePendingReview,
   type MaintenanceRelationship,
@@ -31,7 +36,6 @@ import {
   type MaintenanceReviewReason,
 } from '../../common/step_types/gather_maintenance';
 import { accessPatternsSchema } from '../../common/step_types/apply_dream_changes';
-import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
 import { accessPatternsOf, withoutPatternsSection } from '../dreaming/access_patterns';
@@ -43,6 +47,7 @@ import {
   isVisibleInSpace,
   samePermissions,
 } from '../dreaming/permissions';
+import { removalLimitOf, withListedReasons } from './limits';
 import type { ChangeCursor, MaintenanceReader } from './reader';
 import { citedReadableMemoryIds, sourceVerdictOf } from './sources';
 
@@ -54,9 +59,12 @@ export interface GatherOptions {
   writerUri: string;
   neighbors: number;
   sweepSize: number;
+  maxStaleRemovalsPercent: number;
+  maxModelRemovalsPercent: number;
   since: string;
   afterId?: string;
   sweepAfterId?: string;
+  retryIds?: readonly string[];
 }
 
 interface ParsedRelationship extends MaintenanceRelationship {
@@ -64,12 +72,17 @@ interface ParsedRelationship extends MaintenanceRelationship {
 }
 
 export const parseRelationship = (ki: DreamedKi): ParsedRelationship | undefined => {
-  const key = ki.attributes?.[RELATIONSHIP_KEY_ATTRIBUTE];
-  const parts = typeof key === 'string' ? key.split('|') : [];
-  if (ki.type !== RELATIONSHIP_KI_TYPE || parts.length !== 3) {
+  const from = ki.attributes?.[RELATIONSHIP_FROM_ATTRIBUTE];
+  const relation = ki.attributes?.[RELATIONSHIP_RELATION_ATTRIBUTE];
+  const to = ki.attributes?.[RELATIONSHIP_TO_ATTRIBUTE];
+  if (
+    ki.type !== RELATIONSHIP_KI_TYPE ||
+    typeof from !== 'string' ||
+    typeof relation !== 'string' ||
+    typeof to !== 'string'
+  ) {
     return undefined;
   }
-  const [from, relation, to] = parts;
   return {
     ki,
     id: ki.id,
@@ -128,7 +141,18 @@ const earliestOf = (...cursors: Array<ChangeCursor | undefined>): ChangeCursor |
 /** Collects what memory maintenance reviews in one run, as batches for the model and fixes. */
 export const gatherMaintenance = async (
   reader: MaintenanceReader,
-  { spaceId, writerUri, neighbors, sweepSize, since, afterId, sweepAfterId }: GatherOptions
+  {
+    spaceId,
+    writerUri,
+    neighbors,
+    sweepSize,
+    maxStaleRemovalsPercent,
+    maxModelRemovalsPercent,
+    since,
+    afterId,
+    sweepAfterId,
+    retryIds = [],
+  }: GatherOptions
 ): Promise<GatherMaintenanceOutput> => {
   const isLiveItem = (ki: DreamedKi | undefined): ki is DreamedKi =>
     ki !== undefined &&
@@ -167,7 +191,7 @@ export const gatherMaintenance = async (
     ...forgotten.memoryIds,
   ];
   const citingDeleted = deletedMemoryIds.length
-    ? await reader.citing(deletedMemoryIds.map(memoryUri), 'items')
+    ? await reader.citing(deletedMemoryIds.map(memoryUri))
     : [];
   for (const ki of citingDeleted.filter(isReviewable)) {
     const cited = new Set(citedReadableMemoryIds(ki));
@@ -182,9 +206,7 @@ export const gatherMaintenance = async (
       .filter((ki) => kindOf(ki) === 'fact')
       .map((ki) => [ki.id, ki])
   );
-  const factLinks = changedFacts.size
-    ? await reader.citing([...changedFacts.keys()].map(kiUri), 'relationships')
-    : [];
+  const factLinks = changedFacts.size ? await reader.linking([...changedFacts.keys()]) : [];
   const aboutLinks = (kis: readonly DreamedKi[]) =>
     kis
       .map(parseRelationship)
@@ -225,6 +247,11 @@ export const gatherMaintenance = async (
 
   const swept = await reader.sweep(sweepAfterId, sweepSize);
   swept.filter(isReviewable).forEach((ki) => add(ki, 'sweep'));
+
+  const retried = retryIds.length
+    ? await reader.latestByIds(retryIds)
+    : new Map<string, DreamedKi>();
+  [...retried.values()].filter(isReviewable).forEach((ki) => add(ki, 'retry'));
 
   const fixes: MaintenanceChange[] = [];
   const needsReview: MaintenanceChange[] = [];
@@ -304,6 +331,26 @@ export const gatherMaintenance = async (
     review.delete(ki.id);
   }
 
+  const staleIds = new Set(fixes.map(({ id }) => id));
+  const heldBack: MaintenanceHeldBack[] = [];
+  if (fixes.length > MIN_MAINTENANCE_STALE_REMOVALS) {
+    const liveItems = await reader.countLiveItems();
+    const limit = removalLimitOf(
+      liveItems,
+      maxStaleRemovalsPercent,
+      MIN_MAINTENANCE_STALE_REMOVALS
+    );
+    if (fixes.length > limit) {
+      const stale = fixes.length;
+      const held = fixes.splice(limit);
+      heldBack.push({
+        reason: `${stale} items lost all their memories, more than the ${limit} one run may remove (${maxStaleRemovalsPercent}% of ${liveItems} facts and entities). The others wait for the next runs.`,
+        count: held.length,
+        changes: withListedReasons(held.slice(0, MAX_MAINTENANCE_LISTED_CHANGES)),
+      });
+    }
+  }
+
   const chunksOf = new Map<string, DreamedKi[][]>();
   const dropped = new Set<string>();
   let batchCount = 0;
@@ -321,7 +368,6 @@ export const gatherMaintenance = async (
     }
   }
   const reviewed = [...chunksOf.values()].flat(2);
-  const fixedIds = new Set(fixes.map(({ id }) => id));
   const comparable = reviewed.filter(({ id }) => !rewrites.has(id));
   const similar = comparable.length
     ? await reader.similar(comparable, neighbors)
@@ -333,7 +379,7 @@ export const gatherMaintenance = async (
         .filter(
           (neighbor) =>
             neighbor.id !== ki.id &&
-            !fixedIds.has(neighbor.id) &&
+            !staleIds.has(neighbor.id) &&
             !rewrites.has(neighbor.id) &&
             isReviewable(neighbor) &&
             kindOf(neighbor) === kindOf(ki) &&
@@ -347,7 +393,7 @@ export const gatherMaintenance = async (
     known.set(ki.id, ki);
   }
   const links = known.size
-    ? (await reader.citing([...known.keys()].map(kiUri), 'relationships'))
+    ? (await reader.linking([...known.keys()]))
         .filter(
           (ki) => !isKiDeleted(ki) && !isUserScoped(ki) && isVisibleInSpace(ki.permissions, spaceId)
         )
@@ -394,7 +440,7 @@ export const gatherMaintenance = async (
   );
 
   const reviewedIds = new Set(reviewed.map(({ id }) => id));
-  const unsettledIds = new Set([...fixes.map(({ id }) => id), ...rewrites.keys()]);
+  const unsettledIds = new Set([...staleIds, ...fixes.map(({ id }) => id), ...rewrites.keys()]);
   const aboutFactIdsOf = new Map<string, string[]>();
   for (const link of liveLinks) {
     if (link.relation === ABOUT_RELATIONSHIP_TYPE && reviewedIds.has(link.to)) {
@@ -537,14 +583,23 @@ export const gatherMaintenance = async (
   return {
     reviewed: batched.length,
     batches,
-    fixes: fixes.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
-    needs_review: needsReview.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
+    fixes: withListedReasons(fixes.slice(0, MAX_MAINTENANCE_LISTED_CHANGES)),
+    needs_review: withListedReasons(needsReview.slice(0, MAX_MAINTENANCE_LISTED_CHANGES)),
     review_items: reviewItems.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
+    held_back: heldBack,
+    retried: retryIds.filter((id) => !dropped.has(id)),
+    retry_next: retryIds.filter((id) => dropped.has(id)),
+    max_model_removals: removalLimitOf(
+      batched.length,
+      maxModelRemovalsPercent,
+      MIN_MAINTENANCE_BATCH_REMOVALS
+    ),
     counts: {
       changed: countOf('changed'),
       lost_sources: countOf('lost_sources'),
       about_facts_changed: countOf('about_facts_changed'),
       sweep: countOf('sweep'),
+      retry: countOf('retry'),
     },
     resume_from: resume?.from ?? '',
     resume_after_id: resume?.afterId ?? '',

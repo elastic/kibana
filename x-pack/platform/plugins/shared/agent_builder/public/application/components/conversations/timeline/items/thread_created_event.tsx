@@ -26,6 +26,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import type {
   Thread,
   ThreadCreatedEvent as ThreadCreatedEventData,
@@ -37,8 +38,10 @@ import {
   type ConversationLink,
   useConversationLink,
 } from '../../../../hooks/use_conversation_link';
+import { useReportUiClick } from '../../../../hooks/use_report_ui_click';
 import { useUserMessageAuthor } from '../../../../hooks/use_user_message_author';
 import { AuthorHeader } from '../author_header';
+import { useHoverOrFocus } from '../use_hover_or_focus';
 import { THREAD_ICON } from '../../threads/constants';
 import { eventActorToRoundAuthor } from '../round_author';
 import { UserMessageAvatar } from '../user_message/user_message_avatar';
@@ -179,6 +182,8 @@ interface ThreadTitleLinkProps {
 }
 
 const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
+  const reportUiClick = useReportUiClick();
+
   if (!link) {
     return <strong css={titleFallbackStyles}>{text}</strong>;
   }
@@ -186,7 +191,14 @@ const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
   return (
     <a
       href={link.href}
-      onClick={link.onClick}
+      onClick={(event) => {
+        reportUiClick({
+          ebt_element: AGENT_BUILDER_UI_EBT.element.pageContent,
+          ebt_action: AGENT_BUILDER_UI_EBT.action.threads.THREAD_GO_TO_THREAD,
+          element_kind: 'link',
+        });
+        link.onClick?.(event);
+      }}
       aria-label={ariaLabel}
       css={titleLinkStyles}
       data-test-subj="agentBuilderThreadCreatedLink"
@@ -349,6 +361,7 @@ const ThreadCreatedEventComponent = ({
     origin: actor.origin,
     isPendingCurrentRound: false,
   });
+  const { isActive, handlers } = useHoverOrFocus();
   const agentId = useAgentId();
   const isSharedConversation = useIsSharedConversation();
   const link = useConversationLink({ agentId, conversationId: threadId });
@@ -363,6 +376,7 @@ const ThreadCreatedEventComponent = ({
       alignItems="flexStart"
       responsive={false}
       data-test-subj="agentBuilderThreadCreatedEvent"
+      {...handlers}
     >
       <EuiFlexItem grow={false}>
         <UserMessageAvatar profile={profile} name={name} />
@@ -370,7 +384,12 @@ const ThreadCreatedEventComponent = ({
       <EuiFlexItem grow={true} css={flexMinInlineSizeStyles}>
         <EuiFlexGroup direction="column" gutterSize="xs">
           <EuiFlexItem grow={false}>
-            <AuthorHeader name={name} origin={actor.origin} startedAt={event.created_at} />
+            <AuthorHeader
+              name={name}
+              origin={actor.origin}
+              startedAt={event.created_at}
+              isActive={isActive}
+            />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiPanel

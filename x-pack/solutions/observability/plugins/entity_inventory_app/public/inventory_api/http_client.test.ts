@@ -114,6 +114,7 @@ describe('createHttpEntityInventoryApiClient', () => {
       invalidSelections: [],
       truncated: false,
       errors: [],
+      timings: LIST_RESPONSE.timings,
     };
     http.fetch.mockResolvedValue(response);
     const { signal } = new AbortController();

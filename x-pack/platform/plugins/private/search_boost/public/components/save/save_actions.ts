@@ -10,17 +10,21 @@ import type { QueryClient } from '@kbn/react-query';
 import type {
   BoostProfile,
   BoostProfileInput,
+  BoostProfileType,
   BoostRuleInput,
   SaveErrorAttributes,
   SaveErrorCode,
 } from '../../../common/types';
 import type { BoostLists } from '../../api';
-import { BOOST_QUERY_KEYS, saveProfile, saveRule } from '../../api';
+import { BOOST_QUERY_KEYS, saveDefaultRuleProfile, saveProfile, saveRule } from '../../api';
 import type { SearchBoostServices } from '../../types';
 import {
   CREATE_PROFILE_ERROR_TOAST,
   CREATE_RULE_ERROR_TOAST,
+  PROJECT_DEFAULT_SAVED_TOASTS,
   SAVED_TOAST_TEXT,
+  SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS,
+  SAVE_PROJECT_DEFAULT_ERROR_TOAST,
   SAVE_PROFILE_ERROR_TOAST,
   SAVE_RULE_ERROR_TOAST,
   getCreateProfileErrorDescription,
@@ -50,8 +54,11 @@ interface SaveOptions {
   /** Shows the change in the lists right away, without waiting for them to load again. */
   updateLists?: (lists: BoostLists) => BoostLists;
   successToast: string;
+  successText?: string;
   errorToast: { title: string; description: string };
 }
+
+export type SaveProfileOptions = Pick<SaveOptions, 'successText'> & { isNew: boolean };
 
 const SAVE_ERROR_CODES: readonly SaveErrorCode[] = ['name_in_use', 'priority_tie'];
 
@@ -83,7 +90,7 @@ const toError = (error: unknown): Error =>
  */
 const runSave = async (
   { services, queryClient }: SaveContext,
-  { run, updateLists, successToast, errorToast }: SaveOptions
+  { run, updateLists, successToast, successText = SAVED_TOAST_TEXT, errorToast }: SaveOptions
 ): Promise<SaveOutcome> => {
   try {
     await run();
@@ -109,7 +116,7 @@ const runSave = async (
       (lists) => lists && updateLists(lists)
     );
   }
-  services.notifications.toasts.addSuccess({ title: successToast, text: SAVED_TOAST_TEXT });
+  services.notifications.toasts.addSuccess({ title: successToast, text: successText });
   queryClient.invalidateQueries({ queryKey: BOOST_QUERY_KEYS.all });
   return { status: 'saved' };
 };
@@ -125,7 +132,7 @@ const withProfile = (lists: BoostLists, profile: BoostProfile): BoostLists => ({
 export const saveProfileWithToasts = (
   context: SaveContext,
   profile: BoostProfileInput,
-  isNew: boolean
+  { isNew, successText }: SaveProfileOptions
 ): Promise<SaveOutcome> => {
   const { name } = profile;
   return runSave(context, {
@@ -133,6 +140,7 @@ export const saveProfileWithToasts = (
     // The rule flyout selects a profile it creates right away, so the profile has to be listed.
     updateLists: (lists) => withProfile(lists, { ...profile, is_builtin: false }),
     successToast: getProfileSavedToast(name),
+    successText,
     errorToast: isNew
       ? { title: CREATE_PROFILE_ERROR_TOAST, description: getCreateProfileErrorDescription(name) }
       : { title: SAVE_PROFILE_ERROR_TOAST, description: getSaveProfileErrorDescription(name) },
@@ -155,3 +163,31 @@ export const saveRuleWithToasts = (
       : { title: SAVE_RULE_ERROR_TOAST, description: getSaveRuleErrorDescription(name) },
   });
 };
+
+export interface ProjectDefaultChange {
+  type: BoostProfileType;
+  /** The default rule of `type`. */
+  ruleName: string;
+  profileName: string;
+}
+
+/** Changes the profile of a project default, reporting the result in a toast. */
+export const saveProjectDefaultWithToasts = (
+  context: SaveContext,
+  { type, ruleName, profileName }: ProjectDefaultChange
+): Promise<SaveOutcome> =>
+  runSave(context, {
+    run: () => saveDefaultRuleProfile(context.services.http, ruleName, profileName),
+    // The card and the rules table show the new profile while the lists load again.
+    updateLists: (lists) => ({
+      ...lists,
+      rules: lists.rules.map((rule) =>
+        rule.name === ruleName ? { ...rule, boost_profile: profileName } : rule
+      ),
+    }),
+    successToast: PROJECT_DEFAULT_SAVED_TOASTS[type],
+    errorToast: {
+      title: SAVE_PROJECT_DEFAULT_ERROR_TOAST,
+      description: SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS[type],
+    },
+  });

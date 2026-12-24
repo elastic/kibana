@@ -115,7 +115,11 @@ function transformToWorkflowExecutionDetailDto(
   stepExecutions: EsWorkflowStepExecution[],
   logger: Logger
 ): WorkflowExecutionDto {
-  const { billable: _billable, ...workflowExecutionDtoFields } = workflowExecution;
+  const {
+    billable: _billable,
+    admittedProfileUid: _admittedProfileUid,
+    ...workflowExecutionDtoFields
+  } = workflowExecution;
   let yaml = workflowExecution.yaml;
   // backward compatibility for workflow executions created before yaml was added to the workflow execution object
   try {

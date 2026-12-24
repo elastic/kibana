@@ -302,14 +302,21 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
 
   it('reads the relationships of the batch items', () => {
     const read = findStep(batchSteps(), 'read_relationships').with;
-    const [type, uris] = (read?.query?.bool?.filter ?? []) as Array<{
-      terms?: Record<string, unknown>;
+    const [type, ends] = (read?.query?.bool?.filter ?? []) as Array<{
+      bool?: { should: Array<{ terms: Record<string, unknown> }>; minimum_should_match: number };
     }>;
+    const ids = [bob.id, lyon.id];
 
-    expect(type).toEqual({ term: { type: 'memory.relationship' } });
-    expect(evaluate(uris.terms?.['references.uri'], { variables: { items: [bob, lyon] } })).toEqual(
-      ['ki://entity-customer--bob', 'ki://entity-city--lyon']
-    );
+    expect(type).toEqual({ term: { type: 'relationship' } });
+    expect(ends.bool?.minimum_should_match).toBe(1);
+    expect(
+      ends.bool?.should.map(({ terms }) =>
+        Object.entries(terms).map(([field, value]) => [
+          field,
+          evaluate(value, { variables: { items: [bob, lyon] } }),
+        ])
+      )
+    ).toEqual([[['attributes.relationship.from', ids]], [['attributes.relationship.to', ids]]]);
     expect(read?.collapse).toEqual({ field: 'id' });
   });
 
@@ -336,6 +343,33 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     );
     expect(rendered).toContain(
       `EXISTING ENTITIES (one per line, none when empty):\n${pick(lyon)}\n${pick(paris)}\n`
+    );
+  });
+
+  it('lists the entity types each end of a relationship type takes, and the rule they set', () => {
+    const typed = parse(
+      CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW.yamlTemplate({
+        ...values,
+        relationshipTypes: [
+          { type: 'lives_in', description: 'A customer lives in a city.', to: ['city'] },
+          { type: 'knows', from: ['customer'], to: ['customer', 'city'] },
+        ],
+      })
+    );
+    const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+      String(findStep(typed.steps, 'relate').with?.prompt),
+      {
+        consts: typed.consts,
+        variables: { items: [bob] },
+        steps: { read_entities: hits([]), read_facts: hits([]), read_relationships: hits([]) },
+      }
+    );
+
+    expect(rendered).toContain(
+      '- lives_in (from any entity to entity.city): A customer lives in a city.\n- knows (from entity.customer to entity.customer or entity.city)\n'
+    );
+    expect(rendered).toContain(
+      '- A type that names entity types for from or to links only entities of those types at that end.'
     );
   });
 
@@ -463,8 +497,9 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
       id: 'relationship-1',
       description: 'Bob moved to Lyon in 2024.',
       attributes: {
+        'relationship.from': bob.id,
         'relationship.relation': 'lives_in',
-        'memory.key': `${bob.id}|lives_in|${lyon.id}`,
+        'relationship.to': lyon.id,
       },
       permissions: audience,
     };

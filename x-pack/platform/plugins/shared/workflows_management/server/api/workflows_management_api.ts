@@ -50,6 +50,7 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
 import type {
   ChildWorkflowExecutionItem,
   WorkflowPartialDetailDto,
@@ -69,12 +70,15 @@ import {
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import {
-  type ExternalResumeFormPageParams,
+  type ExternalResumeFormParams,
+  type ExternalResumeFormSubmitParams,
+  type ExternalResumeFormSubmitResult,
   type ExternalResumeViaGetParams,
   type ExternalResumeWorkflowExecutionWithInputParams,
-  getExternalResumeFormPage,
+  getExternalResumeFormDefinition,
   resumeWorkflowExecutionExternallyViaGet,
   resumeWorkflowExecutionExternallyWithInput,
+  submitExternalResumeForm,
 } from './external_resume/external_resume_service';
 import { withHitlClaim } from './hitl_claim_release';
 import type { GetExecutionStepExecutionsResult } from './lib/get_execution_step_executions';
@@ -85,8 +89,10 @@ import type { WorkflowDependentsLookup } from './lib/workflow_dependents_impact'
 import {
   analyzeWorkflowDependentsImpact,
   analyzeWorkflowRemovalImpact,
+  isCallableFromUnmanaged,
   parseDraftDefinition,
 } from './lib/workflow_dependents_impact';
+import { assertRunAsModeAvailable } from './lib/workflow_prepare';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
 import { ManagedWorkflowUpdateForbiddenError } from './managed_workflow_errors';
 import { ManagedWorkflowReadForbiddenError } from './managed_workflow_read_error';
@@ -727,6 +733,7 @@ export class WorkflowsManagementApi {
       draftDefinition: draft ? draft.definition : savedDefinition,
       isDraftValid: draft?.isValid ?? true,
       managed: workflow.managed === true,
+      callableFromUnmanaged: isCallableFromUnmanaged(workflow),
       lookup: await this.getDependentsLookup(spaceId, request, allowManagedWorkflowRead),
     });
   }
@@ -812,7 +819,7 @@ export class WorkflowsManagementApi {
         const workflows = await this.workflowsService.getWorkflowsSourceByIds(
           ids,
           spaceId,
-          ['name', 'enabled', 'definition', 'managed'],
+          ['name', 'enabled', 'definition', 'managed', 'originManagedWorkflowId'],
           { accessControlFilter, managedFilter, allowPartialResults: false }
         );
         return workflows.map((workflow) => ({
@@ -821,6 +828,7 @@ export class WorkflowsManagementApi {
           enabled: workflow.enabled === true,
           definition: withEnabledState(workflow),
           managed: workflow.managed === true,
+          callableFromUnmanaged: isCallableFromUnmanaged(workflow),
         }));
       },
     };
@@ -1089,6 +1097,8 @@ export class WorkflowsManagementApi {
   private async createEphemeralWorkflowExecutionModel(
     params: ExecuteInlineWorkflowParams
   ): Promise<WorkflowExecutionEngineModel> {
+    assertRunAsModeAvailable(params.yaml);
+
     const validation = await this.workflowsService.validateWorkflow(
       params.yaml,
       params.spaceId,
@@ -1297,6 +1307,8 @@ export class WorkflowsManagementApi {
       throw new Error('Either workflowId or workflowYaml must be provided');
     }
 
+    assertRunAsModeAvailable(resolvedYaml);
+
     const validation = await this.workflowsService.validateWorkflow(
       resolvedYaml,
       spaceId,
@@ -1376,6 +1388,7 @@ export class WorkflowsManagementApi {
       workflowUid = existingWorkflow?.workflowUid;
       isManaged = isStoredManagedYaml(existingWorkflow, workflowYaml);
     }
+    assertRunAsModeAvailable(workflowYaml);
     const validation = await this.workflowsService.validateWorkflow(
       workflowYaml,
       spaceId,
@@ -1907,8 +1920,35 @@ export class WorkflowsManagementApi {
     }
   }
 
-  public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
-    return getExternalResumeFormPage(this.workflowsService, params);
+  public async getExternalResumeFormDefinition(
+    params: ExternalResumeFormParams
+  ): Promise<WorkflowFormDefinition> {
+    return getExternalResumeFormDefinition(this.workflowsService, params);
+  }
+
+  public async submitExternalResumeForm(
+    params: ExternalResumeFormSubmitParams & { request: KibanaRequest }
+  ): Promise<ExternalResumeFormSubmitResult> {
+    const { request, ...submitParams } = params;
+    try {
+      const result = await submitExternalResumeForm(this.workflowsService, submitParams);
+      // An invalid form resumes nothing, so only a resume is audited.
+      if (result.status === 'submitted') {
+        this.audit?.logExecutionResumed(request, {
+          executionId: submitParams.executionId,
+          resumedBy: result.resumed.resumedBy,
+          channel: 'external',
+        });
+      }
+      return result;
+    } catch (error) {
+      this.audit?.logExecutionResumed(request, {
+        executionId: submitParams.executionId,
+        channel: 'external',
+        error,
+      });
+      throw error;
+    }
   }
 
   public async getWorkflowStats(
@@ -1952,7 +1992,7 @@ export class WorkflowsManagementApi {
     return this.workflowsService.getRegisteredCustomTriggerDefinitions();
   }
 
-  /** Trigger schema options from `workflowsManagement.pages.enabled`. */
+  /** Trigger schema options from `workflowsManagement.forms.enabled`. */
   public getTriggerSchemaOptions(): TriggerSchemaOptions {
     return this.workflowsService.getTriggerSchemaOptions();
   }

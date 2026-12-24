@@ -117,6 +117,7 @@ export class EventsQuery extends BaseResolverQuery {
     return {
       body: this.query(filters),
       index: this.indexPatterns,
+      ignore_unavailable: true,
       allow_partial_search_results: true,
     };
   }
