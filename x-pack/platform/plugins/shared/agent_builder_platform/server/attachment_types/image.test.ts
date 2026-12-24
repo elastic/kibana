@@ -37,7 +37,7 @@ const buildAttachment = (
 
 const alice = { username: 'alice', profile_uid: 'u_alice' } as AuthenticatedUser;
 const bob = { username: 'bob', profile_uid: 'u_bob' } as AuthenticatedUser;
-const getCurrentUser = async () => alice;
+const getUploaderCandidate = async () => alice;
 
 const createFilesPluginStub = (
   bytes: Buffer,
@@ -68,7 +68,7 @@ describe('image attachment type', () => {
     it('rejects a payload without file_id', async () => {
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => ({}) as FilesStart,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const result = await definition.validate(
         { name: 'x.png', mime_type: 'image/png' },
@@ -81,7 +81,7 @@ describe('image attachment type', () => {
       const { plugin } = createValidateFilesPluginStub();
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const result = await definition.validate(validImage, validateContext);
       expect(result.valid).toBe(true);
@@ -95,7 +95,7 @@ describe('image attachment type', () => {
       const plugin = { fileServiceFactory: { asScoped } } as unknown as FilesStart;
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const result = await definition.validate(validImage, validateContext);
       expect(result.valid).toBe(false);
@@ -106,11 +106,25 @@ describe('image attachment type', () => {
       const { plugin } = createValidateFilesPluginStub();
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser: async () => bob,
+        getUploaderCandidate: async () => bob,
       });
       const result = await definition.validate(validImage, validateContext);
       expect(result.valid).toBe(false);
       if (!result.valid) expect(result.error).toBe('image file not found');
+    });
+
+    it('does not read the file when the user lookup fails', async () => {
+      const { plugin, getById } = createValidateFilesPluginStub();
+      const definition = createImageAttachmentType({
+        getFilesPlugin: async () => plugin,
+        getUploaderCandidate: async () => {
+          throw new Error('ES unavailable');
+        },
+      });
+      await expect(definition.validate(validImage, validateContext)).rejects.toThrow(
+        'ES unavailable'
+      );
+      expect(getById).not.toHaveBeenCalled();
     });
 
     it('skips the uploader check for input that was already authorized', async () => {
@@ -118,7 +132,7 @@ describe('image attachment type', () => {
       const getOtherUser = jest.fn(async () => bob);
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser: getOtherUser,
+        getUploaderCandidate: getOtherUser,
       });
       const result = await definition.validate(validImage, {
         ...validateContext,
@@ -132,7 +146,7 @@ describe('image attachment type', () => {
       const { plugin } = createValidateFilesPluginStub('cases');
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const result = await definition.validate(validImage, validateContext);
       expect(result.valid).toBe(false);
@@ -147,7 +161,7 @@ describe('image attachment type', () => {
       const plugin = { fileServiceFactory: { asScoped } } as unknown as FilesStart;
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       await expect(definition.validate(validImage, validateContext)).rejects.toThrow(
         'ES cluster unavailable'
@@ -160,7 +174,7 @@ describe('image attachment type', () => {
       const { plugin } = createFilesPluginStub(Buffer.from('hello'));
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const formatted = await definition.format(buildAttachment(validImage), formatContext);
       const repr = await formatted.getRepresentation?.();
@@ -176,7 +190,7 @@ describe('image attachment type', () => {
       );
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const formatted = await definition.format(buildAttachment(validImage), formatContext);
       const repr = await formatted.getRepresentation?.();
@@ -195,7 +209,7 @@ describe('image attachment type', () => {
       const { plugin } = createFilesPluginStub(Buffer.from('hello'), 'cases');
       const definition = createImageAttachmentType({
         getFilesPlugin: async () => plugin,
-        getCurrentUser,
+        getUploaderCandidate,
       });
       const formatted = await definition.format(buildAttachment(validImage), formatContext);
       const repr = await formatted.getRepresentation?.();

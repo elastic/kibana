@@ -84,7 +84,7 @@ describe('binary attachment type', () => {
   const createDefinition = (plugin: FilesStart) =>
     createBinaryAttachmentType({
       getFilesPlugin: async () => plugin,
-      getCurrentUser: async () => currentUser,
+      getUploaderCandidate: async () => currentUser,
       binaryConverters,
       reportDocumentRead,
     });
@@ -179,6 +179,22 @@ describe('binary attachment type', () => {
       const { plugin } = createFilesPluginStub();
       const result = await createDefinition(plugin).validate(validData, validateContext);
       expect(result).toEqual({ valid: false, error: 'File not found.' });
+    });
+
+    it('does not read the file when the user lookup fails', async () => {
+      const { plugin, getById } = createFilesPluginStub();
+      const definition = createBinaryAttachmentType({
+        getFilesPlugin: async () => plugin,
+        getUploaderCandidate: async () => {
+          throw new Error('ES unavailable');
+        },
+        binaryConverters,
+        reportDocumentRead,
+      });
+      await expect(definition.validate(validData, validateContext)).rejects.toThrow(
+        'ES unavailable'
+      );
+      expect(getById).not.toHaveBeenCalled();
     });
 
     it('skips the uploader check for input that was already authorized', async () => {

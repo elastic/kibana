@@ -26,7 +26,10 @@ describe('Chat files route', () => {
   let routeHandler: (ctx: unknown, req: unknown, res: unknown) => Promise<any>;
   const fileService = { getById: jest.fn() };
   const conversationClient = { get: jest.fn() };
-  const currentUser = { username: 'bob', profile_uid: 'u_bob' };
+  const sessionUser = { username: 'bob', profile_uid: 'u_bob' };
+  const getApiKey = jest.fn();
+  let currentUser: { username: string; profile_uid?: string } = sessionUser;
+  let principal: { type: string; apiKeyId?: string; variant?: string } | null = null;
 
   const createContext = () => ({
     licensing: Promise.resolve({
@@ -44,6 +47,8 @@ describe('Chat files route', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    currentUser = sessionUser;
+    principal = null;
 
     const handlers: Record<string, any> = {};
     const router = {
@@ -54,7 +59,12 @@ describe('Chat files route', () => {
 
     const coreSetup = {
       getStartServices: async () => [
-        { security: { authc: { getCurrentUser: () => currentUser } } },
+        {
+          security: { authc: { getCurrentUser: () => currentUser, getPrincipal: () => principal } },
+          elasticsearch: {
+            client: { asScoped: () => ({ asCurrentUser: { security: { getApiKey } } }) },
+          },
+        },
         { files: { fileServiceFactory: { asScoped: () => fileService } } },
       ],
     };
@@ -94,7 +104,7 @@ describe('Chat files route', () => {
       conversationId: 'c1',
       fileService,
       getConversationClient: expect.any(Function),
-      user: currentUser,
+      user: sessionUser,
     });
     const [{ getConversationClient }] = mockGetReadableChatFile.mock.calls[0];
     await expect(getConversationClient()).resolves.toBe(conversationClient);
@@ -107,5 +117,16 @@ describe('Chat files route', () => {
 
     expect(response.status).toBe(404);
     expect(response.payload).toEqual({ message: 'File not found' });
+  });
+
+  it('does not read the file when the user lookup fails', async () => {
+    currentUser = { username: 'bob' };
+    principal = { type: 'api_key', apiKeyId: 'key-1', variant: 'stack' };
+    getApiKey.mockRejectedValue(new Error('ES unavailable'));
+
+    const response = await routeHandler(createContext(), createRequest(), kibanaResponseFactory);
+
+    expect(response.status).toBe(500);
+    expect(mockGetReadableChatFile).not.toHaveBeenCalled();
   });
 });

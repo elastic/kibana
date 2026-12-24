@@ -20,10 +20,12 @@ import {
   binaryAttachmentDataSchema,
   isSupportedBinaryMimeType,
 } from '@kbn/agent-builder-common/attachments';
-import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { isFileUploader } from '@kbn/agent-builder-server/attachments';
+import {
+  isFileUploader,
+  type AttachmentTypeDefinition,
+  type FileUploaderCandidate,
+} from '@kbn/agent-builder-server/attachments';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import type { AuthenticatedUser } from '@kbn/core/server';
 import {
   FileNotFoundError,
   type FileServiceStart,
@@ -86,12 +88,12 @@ const getRequestAbortedSignal = (request: KibanaRequest) => {
 
 export const createBinaryAttachmentType = ({
   getFilesPlugin,
-  getCurrentUser,
+  getUploaderCandidate,
   binaryConverters,
   reportDocumentRead,
 }: {
   getFilesPlugin: () => Promise<FilesStart>;
-  getCurrentUser: (request: KibanaRequest) => Promise<AuthenticatedUser | null>;
+  getUploaderCandidate: (request: KibanaRequest) => Promise<FileUploaderCandidate | null>;
   binaryConverters: BinaryConverters;
   /** Called once per conversion that reached the reader or found it not available, for success and for read errors. */
   reportDocumentRead: (params: ReportDocumentReadParams) => void;
@@ -106,13 +108,11 @@ export const createBinaryAttachmentType = ({
     fileId: string;
     inputAlreadyAuthorized?: boolean;
   }) => {
+    // Resolved before the file is read, so a failed lookup looks the same for every file id.
+    const user = inputAlreadyAuthorized ? null : await getUploaderCandidate(request);
     const filesPlugin = await getFilesPlugin();
     const file = await getBinaryFile(filesPlugin.fileServiceFactory.asScoped(request), fileId);
-    if (inputAlreadyAuthorized) {
-      return file;
-    }
-    const user = await getCurrentUser(request);
-    if (!isFileUploader({ uploader: file.data.user, user })) {
+    if (!inputAlreadyAuthorized && !isFileUploader({ uploader: file.data.user, user })) {
       throw binaryErrors.fileNotFound();
     }
     return file;
