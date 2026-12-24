@@ -987,7 +987,7 @@ paths:
         '302':
           description: Redirects to the identity provider to begin OAuth authorization.
         '400':
-          description: Invalid request, such as a disallowed returnUrl.
+          description: Invalid request, such as a disallowed returnUrl or an OAuth authorization attempt without an interactive Kibana session.
         '401':
           description: User is not authenticated.
         '404':
