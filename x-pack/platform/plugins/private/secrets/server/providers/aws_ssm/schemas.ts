@@ -68,7 +68,7 @@ export const parseAwsSsmConfig = (config: unknown): AwsSsmProviderConfig =>
   parseWithSchema({ schema: configSchema, value: config, what: 'AWS SSM provider config' });
 
 /** Checks the credentials with the rules of the auth type, and returns them with it. */
-export const parseAwsSsmCredentials = ({
+export const parseAwsSsmAuth = ({
   authType,
   credentials,
 }: {

@@ -29,9 +29,10 @@ export interface CreateSecretProviderRequest extends Pick<SecretProvider, 'name'
 
 /**
  * What a caller supplies to update the secret provider with this id. An id, a type and an auth
- * type cannot be changed. An omitted name, description, `config` or `credentials` keeps the current one, and an
- * empty description clears it. `config` and `credentials` are each replaced as a whole, and are
- * not trusted to be those of the type of the provider: the client checks them.
+ * type cannot be changed. An omitted name, description, `config` or `credentials` keeps the
+ * current one, and an empty description clears it. `config` and `credentials` are each replaced
+ * as a whole, and are not trusted to be those of the type of the provider: the client checks
+ * them.
  */
 export interface UpdateSecretProviderRequest
   extends Pick<SecretProvider, 'id'>, Partial<Pick<SecretProvider, 'name' | 'description'>> {

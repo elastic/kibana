@@ -63,7 +63,7 @@ describe('awsSsmProviderDefinition', () => {
   });
 
   describe('parseConfigAndCredentials', () => {
-    it('returns the config and the credentials with their type', () => {
+    it('returns the auth type, the config and the credentials with their type', () => {
       expect(
         parseConfigAndCredentials({
           authType: 'aws_credentials',

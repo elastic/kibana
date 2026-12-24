@@ -12,6 +12,17 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import type { SecretProviderNetworkSettings } from './network_settings';
 
+/**
+ * Thrown when a request to a secret manager stops because the caller it was sent for
+ * disconnected. It is not a `SecretProviderRequestError`: the secret manager did not fail.
+ */
+export class SecretProviderRequestCanceledError extends Error {
+  constructor() {
+    super('The request to the secret provider was canceled because the caller disconnected');
+    this.name = 'SecretProviderRequestCanceledError';
+  }
+}
+
 /** Creates the client a secret provider sends its requests with, which follows the network settings of secret providers. */
 export const createSecretProviderHttpClient = ({
   networkSettings: { proxySettings, sslSettings, timeoutInMs, maxResponseContentLengthInBytes },
@@ -50,6 +61,12 @@ export const createSecretProviderHttpClient = ({
     request.httpsAgent = httpsAgent;
 
     return request;
+  });
+
+  // A provider reports a request that got no response as a secret manager that cannot be reached,
+  // which a request stopped by the caller is not.
+  http.interceptors.response.use(undefined, (error: unknown) => {
+    throw axios.isCancel(error) ? new SecretProviderRequestCanceledError() : error;
   });
 
   return http;

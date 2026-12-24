@@ -247,13 +247,13 @@ describe('createAuditedSecretProvidersClient', () => {
   });
 
   it('records an operation on an id that cannot be one without a provider', async () => {
-    const { client, events } = setup({ delete: failing(new SecretValidationError('no')) });
+    const { client, events } = setup({ update: failing(new SecretValidationError('no')) });
 
-    await expect(client.delete({ id: 'Not An Id' })).rejects.toThrow('no');
+    await expect(client.update({ id: 'Not An Id', name: 'New name' })).rejects.toThrow('no');
 
     expect(events()).toEqual([
       expect.objectContaining({
-        message: 'Failed attempt to delete a secret provider',
+        message: 'Failed attempt to update a secret provider [fields=name]',
         kibana: { saved_object: undefined },
       }),
     ]);

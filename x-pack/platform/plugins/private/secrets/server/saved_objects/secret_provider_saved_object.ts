@@ -72,9 +72,10 @@ export interface SecretProviderAttributes extends Omit<
 const ATTRIBUTES_TO_ENCRYPT = ['credentials'] as const;
 // What the credentials are for: they decrypt only on the provider, of the type and with the auth
 // type and the config they were stored with, so they cannot be pointed at another endpoint, or
-// read as the credentials of another auth type, by editing the saved object. A provider is always written whole, never partially updated, and any future
-// migration that reshapes `config` must use `encryptedSavedObjects.createModelVersion` so the
-// credentials are re-encrypted with the new AAD.
+// read as the credentials of another auth type, by editing the saved object. A provider is always
+// written whole, never partially updated, and any future migration that reshapes `authType` or
+// `config` must use `encryptedSavedObjects.createModelVersion` so the credentials are
+// re-encrypted with the new AAD.
 const ATTRIBUTES_INCLUDED_IN_AAD = ['id', 'type', 'authType', 'config'] as const;
 
 /** Fixed namespace, so one provider id in one space always gets the same saved object id. */

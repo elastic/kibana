@@ -51,15 +51,13 @@ const secretProviderAuditEvent = ({
   error,
 }: SecretProviderAuditEventParams): AuditEvent => {
   const { type, present, past } = SECRET_PROVIDER_AUDIT_ACTIONS[action];
-  const target = savedObject
-    ? [
-        `secret provider [id=${savedObject.id}]`,
-        savedObject.name && `[name=${savedObject.name}]`,
-        fields && `[fields=${fields.join(',')}]`,
-      ]
-        .filter(Boolean)
-        .join(' ')
-    : unnamedTargetOf(action);
+  const target = [
+    savedObject ? `secret provider [id=${savedObject.id}]` : unnamedTargetOf(action),
+    savedObject?.name && `[name=${savedObject.name}]`,
+    fields && `[fields=${fields.join(',')}]`,
+  ]
+    .filter(Boolean)
+    .join(' ');
   return {
     message: error ? `Failed attempt to ${present} ${target}` : `User has ${past} ${target}`,
     event: {

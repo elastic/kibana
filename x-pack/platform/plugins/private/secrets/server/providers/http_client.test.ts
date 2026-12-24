@@ -11,7 +11,7 @@ import { NEVER, Subject } from 'rxjs';
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { config } from '../config';
-import { createSecretProviderHttpClient } from './http_client';
+import { createSecretProviderHttpClient, SecretProviderRequestCanceledError } from './http_client';
 import { getSecretProviderNetworkSettings } from './network_settings';
 
 const clientOf = (
@@ -146,7 +146,7 @@ describe('createSecretProviderHttpClient', () => {
     const answer = http.get(`${targetUrl}/slow`);
     aborted$.next();
 
-    await expect(answer).rejects.toThrow('canceled');
+    await expect(answer).rejects.toBeInstanceOf(SecretProviderRequestCanceledError);
   });
 
   it('gives up after the response timeout', async () => {
