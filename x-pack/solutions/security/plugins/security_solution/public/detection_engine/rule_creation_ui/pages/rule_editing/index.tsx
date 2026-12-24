@@ -250,6 +250,7 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
                   key="defineStep"
                   indexPattern={indexPattern}
                   isIndexPatternLoading={isIndexPatternLoading}
+                  isIndexPatternSettled={isIndexPatternSettled}
                   isQueryBarValid={isQueryBarValid}
                   setIsQueryBarValid={setIsQueryBarValid}
                   index={memoizedIndex}
@@ -372,6 +373,7 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
       defineStepForm,
       indexPattern,
       isIndexPatternLoading,
+      isIndexPatternSettled,
       isQueryBarValid,
       memoizedIndex,
       defineStepData,

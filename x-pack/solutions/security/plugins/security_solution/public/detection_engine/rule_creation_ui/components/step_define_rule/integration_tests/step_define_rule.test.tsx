@@ -1029,6 +1029,7 @@ function TestForm({
         indicesConfig={[]}
         indexPattern={indexPattern}
         isIndexPatternLoading={false}
+        isIndexPatternSettled
         isQueryBarValid={true}
         setIsQueryBarValid={jest.fn()}
         index={stepDefineDefaultValue.index}
