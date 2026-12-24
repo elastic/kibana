@@ -298,7 +298,9 @@ describe('GlobalSettingsForm', () => {
       await clickSave();
 
       const callout = await screen.findByTestId('sloSliRoundingSavedCallout');
-      expect(callout).toHaveTextContent('applies from the next UTC day');
+      expect(callout).toHaveTextContent(
+        'applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight)'
+      );
 
       await userEvent.click(screen.getByTestId('sloSliRoundingRefreshButton'));
       expect(mockRefresh).toHaveBeenCalledTimes(1);
