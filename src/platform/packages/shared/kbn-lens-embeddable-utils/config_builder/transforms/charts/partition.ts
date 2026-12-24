@@ -49,6 +49,7 @@ import {
   getReversibleMappings,
   getSharedChartAPIToLensState,
   getSharedChartLensStateToAPI,
+  processMetricColumnsWithReferences,
   stripUndefined,
 } from './utils';
 import { legendSizeCompat } from './legend_sizes';
@@ -138,33 +139,30 @@ function buildFormBasedPartitionLayer(layer: unknown) {
   const newLayer = datasource[DEFAULT_LAYER_ID];
 
   const dslMetricsArray = isAPIMosaicChartLayer(layer) ? [layer.metric] : layer.metrics;
-  const metricColumns = dslMetricsArray.flatMap((col) => fromMetricAPItoLensState(col));
-  const metricColumnsWithIds = metricColumns.map((col, index) => ({
-    column: col,
-    id: getAccessorName('metric', index),
-  }));
+  const { metricColumns, referencesColumns } = processMetricColumnsWithReferences(
+    dslMetricsArray.map((metric) => fromMetricAPItoLensState(metric)),
+    (index) => getAccessorName('metric', index),
+    (index) => `${getAccessorName('metric', index)}_ref`
+  );
   const bucketColumns =
     layer.group_by
-      ?.map((column) =>
-        column ? fromBucketLensApiToLensState(column, metricColumnsWithIds) : undefined
-      )
+      ?.map((column) => (column ? fromBucketLensApiToLensState(column, metricColumns) : undefined))
       .filter(nonNullable) ?? [];
   for (const [index, col] of Object.entries(bucketColumns)) {
     addLayerColumn(newLayer, getAccessorName('group_by', Number(index)), col);
   }
   if (isAPIMosaicChartLayer(layer) && layer.group_breakdown_by) {
-    const secondaryBucketingColumns =
-      layer.group_breakdown_by?.map((column) =>
-        fromBucketLensApiToLensState(column, metricColumnsWithIds)
-      ) ?? [];
+    const secondaryBucketingColumns = layer.group_breakdown_by.map((column) =>
+      fromBucketLensApiToLensState(column, metricColumns)
+    );
     if (secondaryBucketingColumns.length > 0) {
       for (const [index, col] of Object.entries(secondaryBucketingColumns)) {
         addLayerColumn(newLayer, getAccessorName('group_breakdown_by', Number(index)), col);
       }
     }
   }
-  for (const [index, col] of Object.entries(metricColumns)) {
-    addLayerColumn(newLayer, getAccessorName('metric', Number(index)), col);
+  for (const { id, column } of [...metricColumns, ...referencesColumns]) {
+    addLayerColumn(newLayer, id, column);
   }
 
   return newLayer;
@@ -184,6 +182,11 @@ export function getValueColumns(layer: unknown) {
     layer.group_by?.map((bucket, index) =>
       getValueColumn(getAccessorName('group_by', index), bucket)
     ) ?? [];
+  if (isAPIMosaicChartLayer(layer) && layer.group_breakdown_by) {
+    layer.group_breakdown_by.forEach((bucket, index) => {
+      esqlBucketColumns.push(getValueColumn(getAccessorName('group_breakdown_by', index), bucket));
+    });
+  }
   return esqlMetricColumns.concat(esqlBucketColumns);
 }
 
