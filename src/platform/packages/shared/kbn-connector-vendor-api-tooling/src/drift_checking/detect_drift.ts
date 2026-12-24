@@ -37,6 +37,7 @@ import {
 } from './sources/check_sources';
 import { describeAction, describeStaleCorrection } from './actions/describe_action';
 import { verifyEnumValues } from './actions/verify_enum_values';
+import { withSourceCredentials } from '../shared/spec/source_credentials';
 /** What every comparison of one connector shares. */
 interface DriftContext extends Pick<DetectDriftOptions, 'connector' | 'folder' | 'now' | 'log'> {
   readonly manifest: VendorApiManifest;
@@ -199,8 +200,9 @@ const checkNewer = async (
 export const detectDrift = async ({
   connector,
   directory,
-  fetchText,
-  fetchLatestPage = fetchText,
+  fetchText: plainFetchText,
+  fetchWithHeaders,
+  fetchLatestPage = plainFetchText,
   now,
   log,
   diff = createOasdiff(),
@@ -210,6 +212,18 @@ export const detectDrift = async ({
   if (manifest === undefined) {
     throw new Error(`${connector.metadata.id} has no ${MANIFEST}`);
   }
+  const hasCredentials = Object.values(manifest.sources).some(
+    ({ authenticated }) => authenticated !== undefined
+  );
+  if (hasCredentials && fetchWithHeaders === undefined) {
+    throw new Error(
+      `${connector.metadata.id} has an authenticated source, so it needs fetchWithHeaders`
+    );
+  }
+  const fetchText =
+    hasCredentials && fetchWithHeaders
+      ? withSourceCredentials(manifest, fetchWithHeaders)
+      : plainFetchText;
   const checkedAt = now().toISOString();
   const snapshot = await checkSnapshot(connector, directory, now);
   const sourceLoading = createSourceLoading(fetchText);

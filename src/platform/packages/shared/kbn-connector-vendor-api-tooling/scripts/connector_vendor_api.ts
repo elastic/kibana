@@ -262,6 +262,7 @@ run(
             connector,
             directory,
             fetchText,
+            fetchWithHeaders: fetchWith,
             fetchLatestPage,
             now,
             log,

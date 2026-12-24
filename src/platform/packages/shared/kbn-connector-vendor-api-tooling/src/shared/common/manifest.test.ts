@@ -242,6 +242,23 @@ describe('MCP sources', () => {
     );
   });
 
+  it('accepts an authenticated source, which is fetched, so it cannot also be captured', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
+    const authenticated = { secret: 'box', scheme: 'Token' };
+
+    expect(parseManifest(withSource({ ...openapi, authenticated })).sources.mcp).toMatchObject({
+      authenticated,
+    });
+    expect(() =>
+      parseManifest(withSource({ ...openapi, authenticated: { secret: 'Box Key' } }))
+    ).toThrow(/lowercase snake_case/);
+    expect(() =>
+      parseManifest(
+        withSource({ ...openapi, authenticated, captured: true, note: 'Captured by hand.' })
+      )
+    ).toThrow(/captured or authenticated, not both/);
+  });
+
   it('accepts a pinned source, which needs a note saying why it cannot follow the vendor', () => {
     const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
     const note = 'The vendor publishes a file per release and no URL for the latest.';

@@ -123,6 +123,27 @@ const sourceSchema = lazySchema(() =>
        */
       captured: z.literal(true).optional(),
       /**
+       * Set when the vendor only serves this spec to a request carrying credentials that Elastic
+       * holds for the purpose (a free-tier account, used for nothing else). Unlike a `captured`
+       * source it is fetched like any other, so `--drift` follows it. `secret` names the Vault
+       * secret, which the pipeline hands to the run as the environment variable
+       * `CONNECTOR_VENDOR_API_SECRET_<SECRET>`; the credential is only ever sent to the source's own
+       * origin, as the `header` (`authorization` by default) with the `scheme` in front of it
+       * (`Bearer` by default; `none` sends the secret as it is). A 401 or 403 means the credential
+       * lapsed, which the drift report names as such rather than as a change of the vendor's API.
+       */
+      authenticated: z
+        .object({
+          secret: z.string().regex(/^[a-z][a-z0-9_]*$/, 'lowercase snake_case, such as box'),
+          header: z
+            .string()
+            .regex(/^[a-z][a-z0-9-]*$/, 'a lowercase header name')
+            .optional(),
+          scheme: z.string().min(1).optional(),
+        })
+        .strict()
+        .optional(),
+      /**
        * Set when the vendor publishes no way to follow its spec: the URL names a version, a commit
        * or a dated file, and a newer one lives at another URL. The source is fetched as any other,
        * so a vendor that removes it still raises an issue. Drift copies the mark into its report, as
@@ -207,6 +228,13 @@ const sourceSchema = lazySchema(() =>
       {
         message: '"latest" needs a pattern with a capture group that finds a version in "url"',
         path: ['latest'],
+      }
+    )
+    .refine(
+      ({ authenticated, captured }) => authenticated === undefined || captured === undefined,
+      {
+        message: 'A source is captured or authenticated, not both: a captured one is never fetched',
+        path: ['authenticated'],
       }
     )
     .refine(({ pinned, captured }) => pinned === undefined || captured === undefined, {

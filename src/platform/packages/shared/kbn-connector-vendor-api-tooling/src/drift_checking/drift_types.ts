@@ -257,6 +257,11 @@ export interface DetectDriftOptions {
   readonly directory: string;
   readonly fetchText: (url: string) => Promise<string>;
   /**
+   * Fetches with the headers given. It is what sends an `authenticated` source's credential, to the
+   * origin of that source only, so a connector that has one needs it.
+   */
+  readonly fetchWithHeaders?: (url: string, headers: Record<string, string>) => Promise<string>;
+  /**
    * Reads the pages sources name in `latest`; defaults to `fetchText`. Specs choose the URLs
    * `fetchText` reads, through their `$ref`s, so only this one may send credentials.
    */

@@ -18,6 +18,7 @@ import type { OasdiffEntry } from './spec_diff/run_oasdiff';
 import { renderDriftIssue } from './handle_detected_drift/drift_issue';
 import { updateVendorApi } from '../record_connectors/record/update_vendor_api';
 import { oasdiffEntry } from './__fixtures__/drift_fixtures';
+import { HttpStatusError } from '../shared/spec/http_status_error';
 
 const BASE = 'https://api.example.com';
 const SPEC_URL = 'https://specs.example.com/openapi.yaml';
@@ -1047,5 +1048,59 @@ actions:
     await detect();
 
     expect(await read()).toEqual(before);
+  });
+  describe('an authenticated source', () => {
+    const authenticate = async () => {
+      const file = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(file, 'utf8'));
+      manifest.sources.main.authenticated = { secret: 'example' };
+      await fs.writeFile(file, JSON.stringify(manifest));
+    };
+    const withCredential = (respond: (headers: Record<string, string>) => string) =>
+      detect({
+        fetchWithHeaders: async (url, headers) => {
+          if (url !== SPEC_URL) throw new Error('404 Not Found');
+          return respond(headers);
+        },
+      });
+
+    beforeEach(async () => {
+      await authenticate();
+      process.env.CONNECTOR_VENDOR_API_SECRET_EXAMPLE = 'token';
+    });
+
+    afterEach(() => {
+      delete process.env.CONNECTOR_VENDOR_API_SECRET_EXAMPLE;
+    });
+
+    it('is fetched with its credential, so drift follows it', async () => {
+      const sent: Record<string, string>[] = [];
+
+      const { sources } = await withCredential((headers) => {
+        sent.push(headers);
+        return specYaml();
+      });
+
+      expect(sources.main).toMatchObject({ status: 'unchanged' });
+      expect(sent[0]).toEqual({ authorization: 'Bearer token' });
+    });
+
+    it('reports a refused credential as expired, not as a change of the API', async () => {
+      const { sources, outcome } = await detect({
+        fetchWithHeaders: async () => {
+          throw new HttpStatusError(401, 'Unauthorized');
+        },
+      });
+
+      expect(sources.main).toMatchObject({
+        status: 'unreachable',
+        error: expect.stringMatching(/^credential expired:/),
+      });
+      expect(outcome).toBe('issue');
+    });
+
+    it('needs fetchWithHeaders to send the credential', async () => {
+      await expect(detect()).rejects.toThrow('needs fetchWithHeaders');
+    });
   });
 });
