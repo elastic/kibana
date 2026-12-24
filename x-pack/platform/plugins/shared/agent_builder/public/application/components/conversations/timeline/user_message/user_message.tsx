@@ -238,16 +238,18 @@ export const UserMessage = ({
       )}
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
+        {/* A steer's status sits at the bubble's edge, so the hidden copy action leaves no gap. */}
+        {steerStatus && (
+          <EuiText size="xs" color="subdued" data-test-subj="agentBuilderUserMessageSteerStatus">
+            {steerStatus}
+          </EuiText>
+        )}
         {hasText && (
           <span css={hoverStyles}>
             <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
           </span>
         )}
-        {steerStatus ? (
-          <EuiText size="xs" color="subdued" data-test-subj="agentBuilderUserMessageSteerStatus">
-            {steerStatus}
-          </EuiText>
-        ) : (
+        {!steerStatus && (
           <span css={hoverStyles}>
             <MessageTime startedAt={startedAt} />
           </span>

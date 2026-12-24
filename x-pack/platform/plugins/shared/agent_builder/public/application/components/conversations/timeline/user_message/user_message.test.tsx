@@ -258,6 +258,22 @@ describe('UserMessage', () => {
       expect(footer.querySelector('time')).not.toBeInTheDocument();
     });
 
+    it('puts the status at the edge of the bubble, before the copy action', () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+      expect(footer.firstElementChild).toBe(
+        screen.getByTestId('agentBuilderUserMessageSteerStatus')
+      );
+    });
+
     it('keeps the status in view when the message is not hovered', () => {
       render(
         <UserMessage
