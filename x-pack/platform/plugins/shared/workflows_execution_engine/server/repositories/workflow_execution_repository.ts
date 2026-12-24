@@ -422,11 +422,13 @@ export class WorkflowExecutionRepository {
    * This is more efficient than individual updates, especially when cancelling multiple executions.
    *
    * @param updates - Array of partial workflow execution objects. Each must include the `id` property.
+   * @param options.refresh - Defaults to `true`, so the updates are searchable when this resolves.
    * @throws {Error} If any execution ID is missing or if the bulk operation has errors.
    * @returns A promise that resolves when all updates are complete.
    */
   public async bulkUpdateWorkflowExecutions(
-    updates: Array<Partial<EsWorkflowExecution>>
+    updates: Array<Partial<EsWorkflowExecution>>,
+    { refresh = true }: { refresh?: boolean } = {}
   ): Promise<void> {
     if (updates.length === 0) {
       return;
@@ -444,7 +446,7 @@ export class WorkflowExecutionRepository {
         document: update as Partial<EsWorkflowExecution> & { id: string },
         retryOnConflict: UPDATE_RETRY_ON_CONFLICT,
       })),
-      refresh: true,
+      refresh,
     });
     if (response.errors) {
       const errorCount = response.items.filter((item) => item.error).length;
@@ -695,9 +697,10 @@ export class WorkflowExecutionRepository {
   public async tryCasPromoteQueuedWorkflowExecutionToPending(params: {
     workflowExecutionId: string;
     spaceId: string;
+    refresh?: true | 'wait_for';
   }): Promise<boolean> {
     const { items } = await this.workflowExecutionsDataClient.bulk({
-      refresh: 'wait_for',
+      refresh: params.refresh ?? 'wait_for',
       items: [
         {
           operation: 'update',
