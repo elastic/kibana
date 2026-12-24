@@ -64,7 +64,7 @@ const RecentKnowledgeDocumentRow = ({
   hasDivider,
 }: RecentKnowledgeDocumentRowProps) => {
   const { createContextEngineUrl, navigateToContextEngine } = useNavigation();
-  const { path, params } = getKnowledgeDocumentLocation(aiIndexId, ki);
+  const { path, params } = getKnowledgeDocumentLocation(aiIndexId, ki.id);
   const { href, onClick } = getRouterLinkProps({
     href: createContextEngineUrl(path, params),
     onClick: () => navigateToContextEngine(path, params),

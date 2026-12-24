@@ -104,6 +104,36 @@ describe('resumeWaitingWorkflowExecution', () => {
       expect(deps.workflowExecutionRepository.tryRevertResumeContext).not.toHaveBeenCalled();
     });
 
+    it('hands a service account run off with the approver request', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ effectiveIdentity: { type: 'service_account', id: 'kibana/runner' } })
+      );
+
+      await resume();
+
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        request,
+        { isUserInteractive: true }
+      );
+    });
+
+    it('refuses a run that acts as a user before writing the response', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({
+          effectiveIdentity: { type: 'user', mode: 'owner', username: 'alice', realm: 'native' },
+        })
+      );
+
+      const error = await resumeError();
+
+      expect(error).toBeInstanceOf(WorkflowResumeNotAppliedError);
+      expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+      expect(deps.internalResumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
     it('marks an opted-in managed execution for a fast resume and requests an immediate claim', async () => {
       deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
         waitingExecution({ managed: true })

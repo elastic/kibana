@@ -2,9 +2,9 @@
 set -euo pipefail
 
 VALIDATION_PACKAGE_DIR="src/platform/packages/shared/esql/kbn-esql-language"
-EDITOR_PACKAGE_DIR="src/platform/packages/private/kbn-language-documentation"
+DOCS_DIR="src/platform/packages/private/kbn-esql-editor/src/documentation"
 SCRIPTS_PACKAGE_DIR="src/platform/packages/private/kbn-esql-scripts"
-GIT_SCOPE="$VALIDATION_PACKAGE_DIR/**/* $EDITOR_PACKAGE_DIR/**/*"
+GIT_SCOPE="$VALIDATION_PACKAGE_DIR/**/* $DOCS_DIR/**/*"
 VERSION_BUMPED=false
 
 report_main_step () {

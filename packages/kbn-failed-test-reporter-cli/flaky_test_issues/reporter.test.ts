@@ -97,6 +97,7 @@ const run = (
     githubRepo: TARGET_REPO,
     closedSince: CLOSED_SINCE,
     maxNewIssues: 10,
+    recentFailureHours: 24,
     omitSkippedTests: true,
     updateIssues: true,
     commentCooldownDays: 3,
@@ -146,6 +147,13 @@ const fileMention = (number: number) =>
 /** The report entry the per-test issues are about. */
 const trackedTest = (overrides: Parameters<typeof flakyTest>[0] = {}) =>
   flakyTest({ testId: 'pw-1', ...overrides });
+
+/** A flaky test whose newest failure on its branch is at `lastFailedAt`. */
+const lastFailed = (lastFailedAt: string, overrides: Parameters<typeof flakyTest>[0] = {}) =>
+  flakyTest({
+    ...overrides,
+    byBranch: [{ ...flakyTest().byBranch[0], lastFailedAt: new Date(lastFailedAt) }],
+  });
 
 /** The issues a suite issue's body lists as previously tracking it. */
 const previousIssuesOf = (body: string): number[] | undefined =>
@@ -285,6 +293,90 @@ describe('reportFlakySuiteIssues', () => {
         ['skipped', 'low.spec.ts'],
       ]);
       expect(summary.actions[2]).toMatchObject({ reason: 'max-new-issues' });
+    });
+
+    it('warns that the suites --max-new-issues left out only get an issue once they fail again', async () => {
+      const warning = jest.spyOn(log, 'warning');
+      const report = flakyReport([
+        flakyTest({ testId: 'a', filePath: 'a.spec.ts', failedBuilds: 40 }),
+        flakyTest({ testId: 'b', filePath: 'b.spec.ts', failedBuilds: 10 }),
+      ]);
+
+      await run(createGithubApi(), { report, maxNewIssues: 1 });
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('1 suites got no issue'));
+
+      warning.mockClear();
+      await run(createGithubApi(), { report, maxNewIssues: 1, recentFailureHours: 0 });
+      expect(warning).not.toHaveBeenCalled();
+      warning.mockRestore();
+    });
+
+    describe('that last failed a while ago', () => {
+      // The report window ends at 09:04:41 on 2026-09-09
+      const STALE = '2026-09-08T09:00:00.000Z';
+      const JUST_RECENT = '2026-09-08T09:04:41.000Z';
+
+      it('files no issue for a suite that last failed more than --recent-failure-hours before the report, without spending a slot on it', async () => {
+        const github = createGithubApi();
+        const report = flakyReport([
+          lastFailed(STALE, { testId: 'stale', filePath: 'stale.spec.ts', failedBuilds: 40 }),
+          flakyTest({ testId: 'recent', filePath: 'recent.spec.ts', failedBuilds: 10 }),
+        ]);
+
+        const summary = await run(github, { report, maxNewIssues: 1 });
+
+        expect(github.createIssue).toHaveBeenCalledTimes(1);
+        expect(summary.actions).toEqual([
+          {
+            action: 'skipped',
+            filePath: 'stale.spec.ts',
+            suiteTitle: 'Default status alert',
+            reason: 'no-recent-failure',
+            lastFailedAt: new Date(STALE),
+          },
+          expect.objectContaining({ action: 'created', filePath: 'recent.spec.ts' }),
+        ]);
+      });
+
+      it('files it when the failure is --recent-failure-hours old to the second', async () => {
+        const github = createGithubApi();
+
+        const summary = await run(github, { report: flakyReport([lastFailed(JUST_RECENT)]) });
+
+        expect(summary.counts).toMatchObject({ created: 1, skipped: 0 });
+      });
+
+      it('goes by the newest failure of its tests', async () => {
+        const github = createGithubApi();
+        const report = flakyReport([
+          lastFailed(STALE, { testId: 'stale' }),
+          flakyTest({ testId: 'recent', title: 'another test' }),
+        ]);
+
+        const summary = await run(github, { report });
+
+        expect(summary.counts).toMatchObject({ created: 1, skipped: 0 });
+      });
+
+      it('files it whenever it last failed with --recent-failure-hours 0', async () => {
+        const github = createGithubApi();
+
+        const summary = await run(github, {
+          report: flakyReport([lastFailed(STALE)]),
+          recentFailureHours: 0,
+        });
+
+        expect(summary.counts).toMatchObject({ created: 1, skipped: 0 });
+      });
+
+      it('still refreshes the issue the suite already has', async () => {
+        const github = createGithubApi([suiteIssue(42)]);
+
+        const summary = await run(github, { report: flakyReport([lastFailed(STALE)]) });
+
+        expect(github.createIssue).not.toHaveBeenCalled();
+        expect(summary.actions[0]).toMatchObject({ action: 'updated', issue: { number: 42 } });
+      });
     });
 
     it('records a failed creation and carries on with the next suite', async () => {

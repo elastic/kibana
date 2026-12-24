@@ -5,10 +5,14 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { getKiId } from '../helpers';
 import type { KiNode } from '../types';
+import { useSelectedKiId } from './use_selected_ki_id';
 
 interface UseSelectedKiNodeResult {
+  /** Also set when the graph does not draw the selected KI. */
+  selectedKiId: string | undefined;
   selectedKi: KiNode | undefined;
   selectKi: (kiNodeId: string) => void;
   deselectKi: () => void;
@@ -18,19 +22,33 @@ export const useSelectedKiNode = (
   kiNodes: readonly KiNode[],
   isPending: boolean
 ): UseSelectedKiNodeResult => {
-  const [selectedKiNodeId, setSelectedKiNodeId] = useState<string | undefined>();
-  const selectedKi = kiNodes.find(({ id }) => id === selectedKiNodeId);
+  const { selectedKiId, setSelectedKiId } = useSelectedKiId();
+  const selectedKi = kiNodes.find(({ ki }) => ki.id === selectedKiId);
+  const isShown = selectedKi !== undefined;
 
-  // Keep the id while the list loads; drop it once loading ends and the node is gone.
-  const isSelectionStale = selectedKiNodeId !== undefined && selectedKi === undefined && !isPending;
+  const shownKiIdRef = useRef<string>();
 
   useEffect(() => {
-    if (isSelectionStale) {
-      setSelectedKiNodeId(undefined);
+    if (isShown) {
+      shownKiIdRef.current = selectedKiId;
+      return;
     }
-  }, [isSelectionStale]);
+    if (shownKiIdRef.current !== selectedKiId) {
+      shownKiIdRef.current = undefined;
+      return;
+    }
+    // It was shown and is gone once loading ends: the user left its type.
+    if (selectedKiId !== undefined && !isPending) {
+      setSelectedKiId(undefined);
+    }
+  }, [isShown, selectedKiId, isPending, setSelectedKiId]);
 
-  const deselectKi = useCallback(() => setSelectedKiNodeId(undefined), []);
+  const selectKi = useCallback(
+    (kiNodeId: string) => setSelectedKiId(getKiId(kiNodeId)),
+    [setSelectedKiId]
+  );
 
-  return { selectedKi, selectKi: setSelectedKiNodeId, deselectKi };
+  const deselectKi = useCallback(() => setSelectedKiId(undefined), [setSelectedKiId]);
+
+  return { selectedKiId, selectedKi, selectKi, deselectKi };
 };
