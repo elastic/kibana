@@ -15,7 +15,11 @@ import {
   isTerminalStatus,
 } from '@kbn/workflows';
 
-import { getConcurrencyGroupLock, withConcurrencyGroupLock } from './concurrency_group_lock';
+import {
+  getConcurrencyGroupLock,
+  getConcurrencyGroupWriteRefresh,
+  withConcurrencyGroupLock,
+} from './concurrency_group_lock';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -135,6 +139,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
         spaceId,
+        refresh: getConcurrencyGroupWriteRefresh(spaceId, concurrencyGroupKey),
       });
 
     if (promoted) {

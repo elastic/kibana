@@ -14,7 +14,9 @@ import type { AbstractDataView } from '@kbn/data-views-plugin/common';
 import type { IEsError } from './types';
 import { EsError } from './es_error';
 import { CircuitBreakerError } from './circuit_breaker_error';
+import { UnknownColumnError } from './unknown_column_error';
 import { UnknownIndexError } from './unknown_index_error';
+import { getEsqlUnknownColumnNames } from './get_esql_unknown_column_names';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
 import { getNotFoundIndexNames } from './get_not_found_index_names';
 import { PainlessError } from './painless_error';
@@ -77,6 +79,12 @@ export function createEsError(
   const unknownIndexNames = [...getEsqlUnknownIndexNames(err), ...getNotFoundIndexNames(err)];
   if (unknownIndexNames.length) {
     return new UnknownIndexError(err, message, openInInspector, unknownIndexNames);
+  }
+
+  // Checked after the data sources, because a missing data source can be why a column is missing.
+  const unknownColumnNames = getEsqlUnknownColumnNames(err);
+  if (unknownColumnNames.length) {
+    return new UnknownColumnError(err, message, openInInspector, unknownColumnNames);
   }
 
   return new EsError(err, message, openInInspector);

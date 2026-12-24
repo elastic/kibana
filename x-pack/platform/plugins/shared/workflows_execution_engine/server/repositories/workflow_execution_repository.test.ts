@@ -1116,6 +1116,20 @@ describe('WorkflowExecutionRepository', () => {
   });
 
   describe('bulkUpdateWorkflowExecutions', () => {
+    it('skips the refresh when the caller does not need one', async () => {
+      workflowExecutionsDataClient.bulk.mockResolvedValue(
+        asBulkResponse({ errors: false, items: [{ id: 'exec-1' }] })
+      );
+
+      await repository.bulkUpdateWorkflowExecutions([{ id: 'exec-1', cancelRequested: true }], {
+        refresh: false,
+      });
+
+      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: false })
+      );
+    });
+
     it('should successfully bulk update multiple workflow executions', async () => {
       workflowExecutionsDataClient.bulk.mockResolvedValue(
         asBulkResponse({
@@ -1585,6 +1599,25 @@ describe('WorkflowExecutionRepository', () => {
       expect(
         bulkItem.updater({ status: ExecutionStatus.RUNNING, spaceId: 'default' } as never)
       ).toBe('noop');
+    });
+
+    it('uses the refresh the caller asks for', async () => {
+      workflowExecutionsDataClient.bulk.mockResolvedValue(
+        asBulkResponse({
+          errors: false,
+          items: [{ id: 'exec-1', index: '.workflows-executions', result: 'updated' }],
+        })
+      );
+
+      await repository.tryCasPromoteQueuedWorkflowExecutionToPending({
+        workflowExecutionId: 'exec-1',
+        spaceId: 'default',
+        refresh: true,
+      });
+
+      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
+      );
     });
 
     it('returns false when the execution is no longer queued (noop)', async () => {

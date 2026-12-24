@@ -153,6 +153,7 @@ toc:
           - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-entra-id-action-type.md
+          - file: connectors-kibana/microsoft-exchange-online-action-type.md
           - file: connectors-kibana/microsoft-graph-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
           - file: connectors-kibana/microsoft-teams-action-type.md
@@ -193,6 +194,7 @@ toc:
           - file: connectors-kibana/sublime-security-action-type.md
           - file: connectors-kibana/supabase-action-type.md
           - file: connectors-kibana/tavily-action-type.md
+          - file: connectors-kibana/tenable-sc-action-type.md
           - file: connectors-kibana/tenable-vm-action-type.md
           - file: connectors-kibana/threatq-action-type.md
           - file: connectors-kibana/trello-action-type.md
