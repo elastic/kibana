@@ -67936,7 +67936,6 @@
     "xpack.streams.sources.logsEndpointLabel": "日志终端",
     "xpack.streams.sources.metricsEndpointLabel": "指标终端",
     "xpack.streams.sources.missingApiKeyClusterPrivilegeErrorMessage": "您的账户无法创建 API 密钥。",
-    "xpack.streams.sources.missingApiKeyClusterPrivilegeHint": "您的账户无法创建 API 密钥。",
     "xpack.streams.sources.noApiKeysDescription": "尚未为此数据源生成 API 密钥。",
     "xpack.streams.sources.noDestinationsDescription": "在 Canvas 中连接此数据源以路由数据。",
     "xpack.streams.sources.noDestinationsTitle": "没有已连接的目标",

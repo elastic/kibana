@@ -37,33 +37,9 @@ import { FlyoutPanel } from '../destinations/flyout_panel';
 import { SourceRequestsSection } from './source_requests_section';
 import type { SourcesController } from './sources_context';
 import { DeleteSourcesConfirmation } from './delete_sources_confirmation';
-import type { SourceApiKeyPrivilegeFailure } from './source_api_keys';
 
 const SOURCE_DETAILS_FLYOUT_WIDTH = 640;
 const SOURCE_DETAILS_FLYOUT_MIN_WIDTH = 384;
-
-const getSourceApiKeyPrivilegeHint = (
-  failure: SourceApiKeyPrivilegeFailure,
-  sourceId: string
-): string => {
-  if (failure === 'cluster') {
-    return i18n.translate('xpack.streams.sources.missingApiKeyClusterPrivilegeHint', {
-      defaultMessage:
-        "Your account can't create API keys. Ask an admin for the manage_own_api_key privilege.",
-    });
-  }
-  if (failure === 'index') {
-    return i18n.translate('xpack.streams.sources.missingSourceIndexPrivilegeHint', {
-      defaultMessage:
-        "Your account can't create keys for this source. Ask an admin for the write and auto_configure index privileges on all indices.",
-    });
-  }
-  return i18n.translate('xpack.streams.sources.missingSourceWritePrivilegeHint', {
-    defaultMessage:
-      "Your account can't create keys for this source. Ask an admin for the write privilege of the streams application on source:{sourceId}, or on source:* for every source.",
-    values: { sourceId },
-  });
-};
 
 interface SourceDetailsFlyoutProps {
   sources: Pick<
@@ -301,7 +277,10 @@ export const SourceDetailsFlyout = ({
                       color="subdued"
                       data-test-subj="streamsSourceApiKeyPrivilegeHint"
                     >
-                      {getSourceApiKeyPrivilegeHint(apiKeyPrivileges.failure, source.id)}
+                      {i18n.translate('xpack.streams.sources.missingApiKeyPrivilegesHint', {
+                        defaultMessage:
+                          "You don't have permission to create API keys. Contact your administrator.",
+                      })}
                     </EuiText>
                   </>
                 )}

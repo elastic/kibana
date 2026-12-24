@@ -18,6 +18,8 @@ const DESTINATION_ID = 'es-out';
 const DESTINATION_NAME = 'Elasticsearch';
 const EDGE_ID = `unit-connection-${SOURCE_ID}->${DESTINATION_ID}`;
 const READ_ONLY_CALLOUT = 'streamsUnitReadOnlyCallout';
+const API_KEY_PRIVILEGE_HINT =
+  "You don't have permission to create API keys. Contact your administrator.";
 
 const kibanaRole = (feature: Record<string, string[]>, cluster: string[] = []): KibanaRole => ({
   elasticsearch: { cluster },
@@ -264,7 +266,7 @@ test.describe('Streams V2 privileges', { tag: tags.serverless.observability.comp
     ).toBeVisible();
   });
 
-  test('V2 all without manage_own_api_key: key generation is disabled and says why', async ({
+  test('V2 all without manage_own_api_key: key generation is disabled and points to the administrator', async ({
     browserAuth,
     page,
     pageObjects: { streams },
@@ -276,12 +278,12 @@ test.describe('Streams V2 privileges', { tag: tags.serverless.observability.comp
     const sourceFlyout = page.testSubj.locator('streamsSourceDetailsFlyout');
     await expect(sourceFlyout.getByTestId('streamsSourceDeleteButton')).toBeVisible();
     await expect(sourceFlyout.getByTestId('streamsSourceGenerateApiKeyButton')).toBeDisabled();
-    await expect(sourceFlyout.getByTestId('streamsSourceApiKeyPrivilegeHint')).toContainText(
-      'manage_own_api_key'
+    await expect(sourceFlyout.getByTestId('streamsSourceApiKeyPrivilegeHint')).toHaveText(
+      API_KEY_PRIVILEGE_HINT
     );
   });
 
-  test('V2 all without the streams application privilege: key generation is disabled and says why', async ({
+  test('V2 all without the streams application privilege: key generation is disabled and points to the administrator', async ({
     browserAuth,
     page,
     pageObjects: { streams },
@@ -292,9 +294,9 @@ test.describe('Streams V2 privileges', { tag: tags.serverless.observability.comp
 
     const sourceFlyout = page.testSubj.locator('streamsSourceDetailsFlyout');
     await expect(sourceFlyout.getByTestId('streamsSourceGenerateApiKeyButton')).toBeDisabled();
-    const hint = sourceFlyout.getByTestId('streamsSourceApiKeyPrivilegeHint');
-    await expect(hint).toContainText('streams application');
-    await expect(hint).toContainText(`source:${SOURCE_ID}`);
+    await expect(sourceFlyout.getByTestId('streamsSourceApiKeyPrivilegeHint')).toHaveText(
+      API_KEY_PRIVILEGE_HINT
+    );
   });
 
   test('V2 manager: the map is editable and key generation shows no privilege hint', async ({

@@ -67531,7 +67531,6 @@
     "xpack.streams.sources.logsEndpointLabel": "Point de terminaison des logs",
     "xpack.streams.sources.metricsEndpointLabel": "Point de terminaison des métriques",
     "xpack.streams.sources.missingApiKeyClusterPrivilegeErrorMessage": "Votre compte ne peut pas créer de clés d’API.",
-    "xpack.streams.sources.missingApiKeyClusterPrivilegeHint": "Votre compte ne peut pas créer de clés API.",
     "xpack.streams.sources.noApiKeysDescription": "Aucune clé API n’a été générée pour cette source.",
     "xpack.streams.sources.noDestinationsDescription": "Connectez cette source depuis Canvas pour acheminer les données.",
     "xpack.streams.sources.noDestinationsTitle": "Aucune destination connectée",
