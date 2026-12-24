@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { TaskManagerSetupContract } from '@kbn/task-manager-plugin/server/plugin';
+import type {
+  TaskManagerSetupContract,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server/plugin';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type {
@@ -13,6 +16,7 @@ import type {
   IntervalSchedule,
   RruleSchedule,
 } from '@kbn/task-manager-plugin/server';
+import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import moment from 'moment';
 import { MAINTENANCE_WINDOW_SAVED_OBJECT_TYPE } from '@kbn/maintenance-windows-plugin/common';
 import pRetry from 'p-retry';
@@ -578,26 +582,84 @@ export const disableSyncPrivateLocationTask = async ({
   logger.debug(`Synthetics sync private location monitors disableAutoSync set successfully`);
 };
 
+/** Fetches idle per-location sync tasks so callers can skip queuing duplicates. */
+export const fetchIdlePerLocationSyncTasks = async (
+  taskManager: TaskManagerStartContract
+): Promise<ConcreteTaskInstance[]> => {
+  const { docs } = await taskManager.fetch({
+    size: 1000,
+    query: {
+      bool: {
+        filter: [
+          { term: { 'task.taskType': TASK_TYPE } },
+          { term: { 'task.status': TaskStatus.Idle } },
+        ],
+      },
+    },
+  });
+  return docs;
+};
+
+const hasMatchingIdleTask = (
+  idleTasks: ConcreteTaskInstance[],
+  privateLocationId: string,
+  previousAgentPolicyId?: string
+): boolean =>
+  idleTasks.some((task) => {
+    const state = task.state as Partial<SyncTaskState> | undefined;
+    if (state?.privateLocationId !== privateLocationId) {
+      return false;
+    }
+    // Any pending sync for the location covers a plain sync request, but an
+    // agent-policy move needs its previousAgentPolicyId carried so the old policy
+    // still gets bumped.
+    return !previousAgentPolicyId || state.previousAgentPolicyId === previousAgentPolicyId;
+  });
+
 export const runTaskPerPrivateLocation = async ({
   server,
   privateLocationId,
   previousAgentPolicyId,
+  idleTasks,
 }: {
   server: SyntheticsServerSetup;
   privateLocationId: string;
   previousAgentPolicyId?: string;
+  /** Pre-fetched idle sync tasks so batch callers avoid querying once per location. */
+  idleTasks?: ConcreteTaskInstance[];
 }) => {
   const {
+    logger,
     pluginsStart: { taskManager },
   } = server;
 
+  let existingIdleTasks = idleTasks;
+  if (!existingIdleTasks) {
+    try {
+      existingIdleTasks = await fetchIdlePerLocationSyncTasks(taskManager);
+    } catch (error) {
+      logger.warn(
+        `Failed to check for existing idle sync tasks for private location [${privateLocationId}]; proceeding to schedule`,
+        { error }
+      );
+    }
+  }
+
+  if (
+    existingIdleTasks &&
+    hasMatchingIdleTask(existingIdleTasks, privateLocationId, previousAgentPolicyId)
+  ) {
+    logger.debug(
+      `Skipping scheduling sync task for private location [${privateLocationId}]: an idle sync task is already queued`
+    );
+    return;
+  }
+
   // `schedule`, not `ensureScheduled`: this is one-shot work, and a fixed id made
-  // it unreliable. `ensureScheduled` only updates the schedule of an existing task
-  // (and only for interval schedules), so a still-pending or in-flight instance
-  // left by an earlier cleanup silently swallowed this request — the policies
-  // cleanup had just deleted were then never recreated. A fresh instance per
-  // request always runs; the sync itself is idempotent, and the daily clean up
-  // queues at most one per affected location per day.
+  // it unreliable (`ensureScheduled` only updates interval schedules, so an in-flight
+  // task swallowed new requests). Checking only `idle` tasks above still lets a
+  // follow-up run queue behind an in-flight task while preventing unbounded duplicate
+  // backlogs if sync is paused or excluded.
   await taskManager.schedule({
     params: {},
     taskType: TASK_TYPE,

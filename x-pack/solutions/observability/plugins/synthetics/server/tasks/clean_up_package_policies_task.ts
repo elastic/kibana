@@ -19,7 +19,10 @@ import {
   deletePackagePolicies,
   findLeftoverPackagePolicies,
 } from './clean_up_duplicate_policies';
-import { runTaskPerPrivateLocation } from './sync_private_locations_monitors_task';
+import {
+  fetchIdlePerLocationSyncTasks,
+  runTaskPerPrivateLocation,
+} from './sync_private_locations_monitors_task';
 
 export const SYNTHETICS_SERVICE_CLEAN_UP_TASK_TYPE = 'Synthetics:Clean-Up-Package-Policies';
 export const SYNTHETICS_SERVICE_CLEAN_UP_TASK_ID =
@@ -193,10 +196,20 @@ const getExistingLocationIds = async (
 };
 
 const recreateAtLocations = async (server: SyntheticsServerSetup, locationIds: string[]) => {
+  // Fetch idle sync tasks once across all missing locations instead of once per location.
+  let idleTasks: ConcreteTaskInstance[] = [];
+  try {
+    idleTasks = await fetchIdlePerLocationSyncTasks(server.pluginsStart.taskManager);
+  } catch (error) {
+    server.logger.warn(
+      '[PrivateLocationCleanUpTask] Failed to check for existing idle sync tasks; proceeding to schedule per location',
+      { error }
+    );
+  }
   // A per-location sync rewrites and redeploys every policy on its location, so
   // only touch locations that actually have something missing.
   for (const privateLocationId of locationIds) {
-    await runTaskPerPrivateLocation({ server, privateLocationId });
+    await runTaskPerPrivateLocation({ server, privateLocationId, idleTasks });
   }
 };
 
