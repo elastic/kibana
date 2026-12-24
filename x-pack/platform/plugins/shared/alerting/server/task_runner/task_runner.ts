@@ -9,7 +9,7 @@ import apm from 'elastic-apm-node';
 import { cloneDeep } from 'lodash';
 import { isExternalUiamCredential } from '@kbn/core-security-server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
-import type { ISavedObjectsRepository, Logger } from '@kbn/core/server';
+import type { ISavedObjectsRepository, KibanaRequest, Logger } from '@kbn/core/server';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { addSpanLabels } from '@kbn/apm-utils';
 import { nanosToMillis } from '@kbn/event-log-plugin/server';
@@ -63,6 +63,7 @@ import type { InMemoryMetrics } from '../monitoring';
 import { IN_MEMORY_METRICS } from '../monitoring';
 import { RuleRunMetricsStore } from '../lib/rule_run_metrics_store';
 import { AlertingEventLogger } from '../lib/alerting_event_logger/alerting_event_logger';
+import { getUncoveredGapRange } from '../lib/rule_gaps/get_uncovered_gap_range';
 import { getDecryptedRule, validateRuleAndCreateFakeRequest } from './rule_loader';
 import { updateRuleMissingUiamKeyTag } from './update_rule_missing_uiam_key_tag';
 import { TaskRunnerTimer, TaskRunnerTimerSpan } from './task_runner_timer';
@@ -166,6 +167,7 @@ export class TaskRunner<
   private cancelled: boolean;
   private stackTraceLog: RuleRunnerErrorStackTraceLog | null;
   private persistedAlertsState: RuleTaskState | null = null;
+  private fakeRequest: KibanaRequest | null = null;
   private ruleMonitoring: RuleMonitoringService;
   private ruleRunning: RuleRunningHandler;
   private ruleResult: RuleResultService;
@@ -899,7 +901,7 @@ export class TaskRunner<
   }) {
     const result = await this.timer.runWithTimer(TaskRunnerTimerSpan.ProcessRuleRun, async () => {
       const {
-        params: { alertId: ruleId },
+        params: { alertId: ruleId, spaceId },
         startedAt,
         runAt,
         schedule: taskSchedule,
@@ -959,11 +961,20 @@ export class TaskRunner<
       const { gap_range: gapRange, gap_reason: gapReasonValue } =
         (this.ruleMonitoring.getMonitoring()?.run?.last_run
           ?.metrics as RuleMonitoringLastRunMetrics) ?? {};
-      if (gapRange) {
-        this.alertingEventLogger.reportGap({
-          gap: gapRange,
-          reason: (gapReasonValue as GapReason) ?? undefined,
+      if (gapRange && this.fakeRequest) {
+        const uncoveredGapRange = await getUncoveredGapRange({
+          eventLogClient: this.context.getEventLogClient(this.fakeRequest),
+          logger: this.logger,
+          ruleId,
+          spaceId,
+          range: gapRange,
         });
+        if (uncoveredGapRange) {
+          this.alertingEventLogger.reportGap({
+            gap: uncoveredGapRange,
+            reason: (gapReasonValue as GapReason) ?? undefined,
+          });
+        }
       }
 
       const expiredSnoozedInstances = isOk(runRuleResult)
@@ -1054,6 +1065,7 @@ export class TaskRunner<
     let shouldDisableTask = false;
     try {
       const validatedRuleData = await this.prepareToRun();
+      this.fakeRequest = validatedRuleData.fakeRequest;
 
       runRuleResult = asOk(
         await withAlertingSpan('alerting:run', () => this.runRule(validatedRuleData))
