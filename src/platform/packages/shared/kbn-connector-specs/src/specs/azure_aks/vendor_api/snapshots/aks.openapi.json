@@ -1,10 +1,78 @@
 {
   "components": {
     "schemas": {
+      "AdvancedNetworkPolicies": {
+        "enum": [
+          "L7",
+          "FQDN",
+          "None"
+        ],
+        "type": "string"
+      },
+      "AdvancedNetworking": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "observability": {
+            "$ref": "#/components/schemas/AdvancedNetworkingObservability"
+          },
+          "performance": {
+            "$ref": "#/components/schemas/AdvancedNetworkingPerformance"
+          },
+          "security": {
+            "$ref": "#/components/schemas/AdvancedNetworkingSecurity"
+          }
+        },
+        "type": "object"
+      },
+      "AdvancedNetworkingObservability": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AdvancedNetworkingPerformance": {
+        "properties": {
+          "accelerationMode": {
+            "default": "None",
+            "enum": [
+              "BpfVeth",
+              "None"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AdvancedNetworkingSecurity": {
+        "properties": {
+          "advancedNetworkPolicies": {
+            "$ref": "#/components/schemas/AdvancedNetworkPolicies"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "transitEncryption": {
+            "$ref": "#/components/schemas/AdvancedNetworkingSecurityTransitEncryption"
+          }
+        },
+        "type": "object"
+      },
+      "AdvancedNetworkingSecurityTransitEncryption": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/TransitEncryptionType"
+          }
+        },
+        "type": "object"
+      },
       "AgentPool": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/SubResource"
+            "$ref": "#/components/schemas/ProxyResource"
           }
         ],
         "properties": {
@@ -14,10 +82,30 @@
         },
         "type": "object"
       },
+      "AgentPoolArtifactStreamingProfile": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AgentPoolGatewayProfile": {
+        "properties": {
+          "publicIPPrefixSize": {
+            "default": 31,
+            "format": "int32",
+            "maximum": 31,
+            "minimum": 28,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AgentPoolListResult": {
         "properties": {
           "nextLink": {
-            "readOnly": true,
+            "format": "uri",
             "type": "string"
           },
           "value": {
@@ -27,14 +115,17 @@
             "type": "array"
           }
         },
+        "required": [
+          "value"
+        ],
         "type": "object"
       },
       "AgentPoolMode": {
         "enum": [
           "System",
-          "User"
+          "User",
+          "Gateway"
         ],
-        "title": "The mode of an agent pool.",
         "type": "string"
       },
       "AgentPoolNetworkProfile": {
@@ -52,8 +143,45 @@
             },
             "type": "array"
           },
+          "dranet": {
+            "$ref": "#/components/schemas/DRANETProfile"
+          },
           "nodePublicIPTags": {
-            "$ref": "#/components/schemas/NodePublicIPTags"
+            "items": {
+              "$ref": "#/components/schemas/IPTag"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AgentPoolSSHAccess": {
+        "enum": [
+          "LocalUser",
+          "Disabled",
+          "EntraId"
+        ],
+        "type": "string"
+      },
+      "AgentPoolSecurityProfile": {
+        "properties": {
+          "enableSecureBoot": {
+            "type": "boolean"
+          },
+          "enableVTPM": {
+            "type": "boolean"
+          },
+          "sshAccess": {
+            "$ref": "#/components/schemas/AgentPoolSSHAccess"
+          }
+        },
+        "type": "object"
+      },
+      "AgentPoolStatus": {
+        "properties": {
+          "provisioningError": {
+            "$ref": "#/components/schemas/ErrorDetail",
+            "readOnly": true
           }
         },
         "type": "object"
@@ -61,7 +189,8 @@
       "AgentPoolType": {
         "enum": [
           "VirtualMachineScaleSets",
-          "AvailabilitySet"
+          "AvailabilitySet",
+          "VirtualMachines"
         ],
         "type": "string"
       },
@@ -71,19 +200,22 @@
             "format": "int32",
             "maximum": 1440,
             "minimum": 1,
-            "title": "The drain timeout for a node",
             "type": "integer"
           },
           "maxSurge": {
-            "title": "The maximum number or percentage of nodes that are surged during upgrade.",
+            "type": "string"
+          },
+          "maxUnavailable": {
             "type": "string"
           },
           "nodeSoakDurationInMinutes": {
             "format": "int32",
             "maximum": 30,
             "minimum": 0,
-            "title": "The soak duration for a node",
             "type": "integer"
+          },
+          "undrainableNodeBehavior": {
+            "$ref": "#/components/schemas/UndrainableNodeBehavior"
           }
         },
         "type": "object"
@@ -91,8 +223,23 @@
       "AgentPoolWindowsProfile": {
         "properties": {
           "disableOutboundNat": {
-            "title": "Whether to disable OutboundNAT in windows nodes",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AutoScaleProfile": {
+        "properties": {
+          "maxCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "minCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -111,44 +258,10 @@
               "Public",
               "Private"
             ],
-            "title": "Network access of the key vault",
             "type": "string"
           },
           "keyVaultResourceId": {
             "format": "arm-id",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "CapacityReservationGroupID": {
-        "format": "arm-id",
-        "title": "The fully qualified resource ID of the Capacity Reservation Group to provide virtual machines from a reserved group of Virtual Machines.",
-        "type": "string"
-      },
-      "CloudError": {
-        "properties": {
-          "error": {
-            "$ref": "#/components/schemas/CloudErrorBody"
-          }
-        },
-        "type": "object"
-      },
-      "CloudErrorBody": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "details": {
-            "items": {
-              "$ref": "#/components/schemas/CloudErrorBody"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "target": {
             "type": "string"
           }
         },
@@ -161,6 +274,13 @@
           }
         },
         "type": "object"
+      },
+      "Code": {
+        "enum": [
+          "Running",
+          "Stopped"
+        ],
+        "type": "string"
       },
       "CommandResultProperties": {
         "properties": {
@@ -194,6 +314,13 @@
         },
         "type": "object"
       },
+      "ContainerNetworkLogs": {
+        "enum": [
+          "Disabled",
+          "Enabled"
+        ],
+        "type": "string"
+      },
       "ContainerServiceLinuxProfile": {
         "properties": {
           "adminUsername": {
@@ -212,6 +339,9 @@
       },
       "ContainerServiceNetworkProfile": {
         "properties": {
+          "advancedNetworking": {
+            "$ref": "#/components/schemas/AdvancedNetworking"
+          },
           "dnsServiceIP": {
             "default": "10.0.0.10",
             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$",
@@ -219,66 +349,33 @@
           },
           "ipFamilies": {
             "items": {
-              "enum": [
-                "IPv4",
-                "IPv6"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/IPFamily"
             },
-            "title": "The IP families used to specify IP versions available to the cluster.",
             "type": "array"
           },
           "loadBalancerProfile": {
             "$ref": "#/components/schemas/ManagedClusterLoadBalancerProfile"
           },
           "loadBalancerSku": {
-            "enum": [
-              "standard",
-              "basic"
-            ],
-            "title": "The load balancer sku for the managed cluster.",
-            "type": "string"
+            "$ref": "#/components/schemas/LoadBalancerSku"
           },
           "natGatewayProfile": {
             "$ref": "#/components/schemas/ManagedClusterNATGatewayProfile"
           },
           "networkDataplane": {
-            "enum": [
-              "azure",
-              "cilium"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/NetworkDataplane"
           },
           "networkMode": {
-            "enum": [
-              "transparent",
-              "bridge"
-            ],
-            "title": "The network mode Azure CNI is configured with.",
-            "type": "string"
+            "$ref": "#/components/schemas/NetworkMode"
           },
           "networkPlugin": {
-            "default": "kubenet",
-            "enum": [
-              "azure",
-              "kubenet",
-              "none"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/NetworkPlugin"
           },
           "networkPluginMode": {
-            "enum": [
-              "overlay"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/NetworkPluginMode"
           },
           "networkPolicy": {
-            "enum": [
-              "calico",
-              "azure",
-              "cilium"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/NetworkPolicy"
           },
           "outboundType": {
             "default": "loadBalancer",
@@ -286,9 +383,9 @@
               "loadBalancer",
               "userDefinedRouting",
               "managedNATGateway",
-              "userAssignedNATGateway"
+              "userAssignedNATGateway",
+              "none"
             ],
-            "title": "The outbound (egress) routing method.",
             "type": "string"
           },
           "podCidr": {
@@ -300,7 +397,6 @@
             "items": {
               "type": "string"
             },
-            "title": "The CIDR notation IP ranges from which to assign pod IPs.",
             "type": "array"
           },
           "serviceCidr": {
@@ -312,17 +408,13 @@
             "items": {
               "type": "string"
             },
-            "title": "The CIDR notation IP ranges from which to assign service cluster IPs.",
             "type": "array"
+          },
+          "staticEgressGatewayProfile": {
+            "$ref": "#/components/schemas/ManagedClusterStaticEgressGatewayProfile"
           }
         },
         "type": "object"
-      },
-      "ContainerServiceOSDisk": {
-        "format": "int32",
-        "maximum": 2048,
-        "minimum": 0,
-        "type": "integer"
       },
       "ContainerServiceSshConfiguration": {
         "properties": {
@@ -349,6 +441,15 @@
         ],
         "type": "object"
       },
+      "ControlPlaneScalingSize": {
+        "enum": [
+          "H2",
+          "H4",
+          "H8",
+          "Disabled"
+        ],
+        "type": "string"
+      },
       "CreationData": {
         "properties": {
           "sourceResourceId": {
@@ -365,7 +466,7 @@
             "type": "string"
           },
           "value": {
-            "format": "byte",
+            "format": "password",
             "readOnly": true,
             "type": "string"
           }
@@ -380,6 +481,21 @@
             },
             "readOnly": true,
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DRANETMode": {
+        "enum": [
+          "Unmanaged",
+          "Managed"
+        ],
+        "type": "string"
+      },
+      "DRANETProfile": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/DRANETMode"
           }
         },
         "type": "object"
@@ -402,11 +518,67 @@
         },
         "type": "object"
       },
-      "DelegatedResources": {
-        "additionalProperties": {
-          "$ref": "#/components/schemas/DelegatedResource"
+      "ErrorAdditionalInfo": {
+        "properties": {
+          "info": {
+            "readOnly": true,
+            "type": "object"
+          },
+          "type": {
+            "readOnly": true,
+            "type": "string"
+          }
         },
         "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "additionalInfo": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorAdditionalInfo"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "code": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "message": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "target": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "title": "Error response",
+        "type": "object"
+      },
+      "Expander": {
+        "enum": [
+          "least-waste",
+          "most-pods",
+          "priority",
+          "random"
+        ],
+        "type": "string"
       },
       "ExtendedLocation": {
         "properties": {
@@ -414,14 +586,21 @@
             "type": "string"
           },
           "type": {
-            "$ref": "#/components/schemas/ExtendedLocationType"
+            "$ref": "#/components/schemas/ExtendedLocationTypes"
           }
         },
         "type": "object"
       },
-      "ExtendedLocationType": {
+      "ExtendedLocationTypes": {
         "enum": [
           "EdgeZone"
+        ],
+        "type": "string"
+      },
+      "GPUDriver": {
+        "enum": [
+          "Install",
+          "None"
         ],
         "type": "string"
       },
@@ -435,6 +614,31 @@
         ],
         "type": "string"
       },
+      "GPUProfile": {
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/GPUDriver"
+          },
+          "nvidia": {
+            "$ref": "#/components/schemas/NvidiaGPUProfile"
+          }
+        },
+        "type": "object"
+      },
+      "GatewayAPIIstioEnabled": {
+        "enum": [
+          "Enabled",
+          "Disabled"
+        ],
+        "type": "string"
+      },
+      "IPFamily": {
+        "enum": [
+          "IPv4",
+          "IPv6"
+        ],
+        "type": "string"
+      },
       "IPTag": {
         "properties": {
           "ipTagType": {
@@ -445,6 +649,12 @@
           }
         },
         "type": "object"
+      },
+      "InfrastructureEncryption": {
+        "enum": [
+          "Enabled"
+        ],
+        "type": "string"
       },
       "IstioCertificateAuthority": {
         "properties": {
@@ -467,6 +677,9 @@
               "$ref": "#/components/schemas/IstioIngressGateway"
             },
             "type": "array"
+          },
+          "proxyRedirectionMechanism": {
+            "$ref": "#/components/schemas/ProxyRedirectionMechanism"
           }
         },
         "type": "object"
@@ -475,10 +688,21 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "gatewayConfigurationName": {
+            "type": "string"
+          },
+          "name": {
+            "pattern": "[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*",
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "name"
         ],
         "type": "object"
       },
@@ -488,11 +712,7 @@
             "type": "boolean"
           },
           "mode": {
-            "enum": [
-              "External",
-              "Internal"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/IstioIngressGatewayMode"
           }
         },
         "required": [
@@ -500,6 +720,13 @@
           "enabled"
         ],
         "type": "object"
+      },
+      "IstioIngressGatewayMode": {
+        "enum": [
+          "External",
+          "Internal"
+        ],
+        "type": "string"
       },
       "IstioPluginCertificateAuthority": {
         "properties": {
@@ -559,15 +786,12 @@
             "type": "integer"
           },
           "cpuCfsQuota": {
-            "title": "If CPU CFS quota enforcement is enabled for containers that specify CPU limits.",
             "type": "boolean"
           },
           "cpuCfsQuotaPeriod": {
-            "title": "The CPU CFS quota period value.",
             "type": "string"
           },
           "cpuManagerPolicy": {
-            "title": "The CPU Manager policy to use.",
             "type": "string"
           },
           "failSwapOn": {
@@ -575,12 +799,10 @@
           },
           "imageGcHighThreshold": {
             "format": "int32",
-            "title": "The percent of disk usage after which image garbage collection is always run.",
             "type": "integer"
           },
           "imageGcLowThreshold": {
             "format": "int32",
-            "title": "The percent of disk usage before which image garbage collection is never run.",
             "type": "integer"
           },
           "podMaxPids": {
@@ -588,11 +810,9 @@
             "type": "integer"
           },
           "topologyManagerPolicy": {
-            "title": "The Topology Manager policy to use.",
             "type": "string"
           }
         },
-        "title": "Kubelet configurations of agent nodes.",
         "type": "object"
       },
       "KubeletDiskType": {
@@ -602,10 +822,25 @@
         ],
         "type": "string"
       },
+      "KubernetesResourceObjectEncryptionProfile": {
+        "properties": {
+          "infrastructureEncryption": {
+            "$ref": "#/components/schemas/InfrastructureEncryption"
+          }
+        },
+        "type": "object"
+      },
       "KubernetesSupportPlan": {
         "enum": [
           "KubernetesOfficial",
           "AKSLongTermSupport"
+        ],
+        "type": "string"
+      },
+      "LicenseType": {
+        "enum": [
+          "None",
+          "Windows_Server"
         ],
         "type": "string"
       },
@@ -619,16 +854,119 @@
             "$ref": "#/components/schemas/SysctlConfig"
           },
           "transparentHugePageDefrag": {
-            "title": "Whether the kernel should make aggressive use of memory compaction to make more hugepages available.",
             "type": "string"
           },
           "transparentHugePageEnabled": {
-            "title": "Whether transparent hugepages are enabled.",
             "type": "string"
           }
         },
-        "title": "OS configurations of Linux agent nodes.",
         "type": "object"
+      },
+      "LoadBalancerSku": {
+        "enum": [
+          "standard",
+          "basic"
+        ],
+        "type": "string"
+      },
+      "LocalDNSOverride": {
+        "properties": {
+          "cacheDurationInSeconds": {
+            "default": 3600,
+            "format": "int32",
+            "type": "integer"
+          },
+          "forwardDestination": {
+            "default": "ClusterCoreDNS",
+            "enum": [
+              "ClusterCoreDNS",
+              "VnetDNS"
+            ],
+            "type": "string"
+          },
+          "forwardPolicy": {
+            "default": "Sequential",
+            "enum": [
+              "Sequential",
+              "RoundRobin",
+              "Random"
+            ],
+            "type": "string"
+          },
+          "maxConcurrent": {
+            "default": 1000,
+            "format": "int32",
+            "type": "integer"
+          },
+          "protocol": {
+            "default": "PreferUDP",
+            "enum": [
+              "PreferUDP",
+              "ForceTCP"
+            ],
+            "type": "string"
+          },
+          "queryLogging": {
+            "default": "Error",
+            "enum": [
+              "Error",
+              "Log"
+            ],
+            "type": "string"
+          },
+          "serveStale": {
+            "default": "Immediate",
+            "enum": [
+              "Verify",
+              "Immediate",
+              "Disable"
+            ],
+            "type": "string"
+          },
+          "serveStaleDurationInSeconds": {
+            "default": 3600,
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LocalDNSProfile": {
+        "properties": {
+          "kubeDNSOverrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LocalDNSOverride"
+            },
+            "type": "object"
+          },
+          "mode": {
+            "default": "Preferred",
+            "enum": [
+              "Preferred",
+              "Required",
+              "Disabled"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LocalDNSState",
+            "readOnly": true
+          },
+          "vnetDNSOverrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LocalDNSOverride"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "LocalDNSState": {
+        "enum": [
+          "Enabled",
+          "Disabled"
+        ],
+        "type": "string"
       },
       "ManagedCluster": {
         "allOf": [
@@ -637,11 +975,18 @@
           }
         ],
         "properties": {
+          "eTag": {
+            "readOnly": true,
+            "type": "string"
+          },
           "extendedLocation": {
             "$ref": "#/components/schemas/ExtendedLocation"
           },
           "identity": {
             "$ref": "#/components/schemas/ManagedClusterIdentity"
+          },
+          "kind": {
+            "type": "string"
           },
           "properties": {
             "$ref": "#/components/schemas/ManagedClusterProperties"
@@ -673,13 +1018,21 @@
             "type": "string"
           },
           "serverAppSecret": {
+            "format": "password",
             "type": "string"
           },
           "tenantID": {
             "type": "string"
           }
         },
-        "title": "AADProfile specifies attributes for Azure Active Directory integration.",
+        "type": "object"
+      },
+      "ManagedClusterAIToolchainOperatorProfile": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ManagedClusterAPIServerAccessProfile": {
@@ -688,21 +1041,25 @@
             "items": {
               "type": "string"
             },
-            "title": "The IP ranges authorized to access the Kubernetes API server.",
             "type": "array"
           },
           "disableRunCommand": {
             "type": "boolean"
           },
           "enablePrivateCluster": {
-            "title": "Whether to create the cluster as a private cluster or not.",
             "type": "boolean"
           },
           "enablePrivateClusterPublicFQDN": {
             "type": "boolean"
           },
+          "enableVnetIntegration": {
+            "type": "boolean"
+          },
           "privateDNSZone": {
-            "title": "The private DNS zone mode for the cluster.",
+            "type": "string"
+          },
+          "subnetId": {
+            "format": "arm-id",
             "type": "string"
           }
         },
@@ -720,16 +1077,20 @@
             "type": "boolean"
           },
           "identity": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/UserAssignedIdentity"
-              }
-            ],
+            "$ref": "#/components/schemas/ManagedClusterAddonProfileIdentity",
             "readOnly": true
           }
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "ManagedClusterAddonProfileIdentity": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserAssignedIdentity"
+          }
         ],
         "type": "object"
       },
@@ -742,7 +1103,6 @@
         "properties": {
           "name": {
             "pattern": "^[a-z][a-z0-9]{0,11}$",
-            "title": "Unique name of the agent pool profile in the context of the subscription and resource group.",
             "type": "string"
           }
         },
@@ -753,6 +1113,9 @@
       },
       "ManagedClusterAgentPoolProfileProperties": {
         "properties": {
+          "artifactStreamingProfile": {
+            "$ref": "#/components/schemas/AgentPoolArtifactStreamingProfile"
+          },
           "availabilityZones": {
             "items": {
               "type": "string"
@@ -760,7 +1123,8 @@
             "type": "array"
           },
           "capacityReservationGroupID": {
-            "$ref": "#/components/schemas/CapacityReservationGroupID"
+            "format": "arm-id",
+            "type": "string"
           },
           "count": {
             "format": "int32",
@@ -771,33 +1135,38 @@
           },
           "currentOrchestratorVersion": {
             "readOnly": true,
-            "title": "The version of Kubernetes the Agent Pool is running.",
+            "type": "string"
+          },
+          "eTag": {
+            "readOnly": true,
             "type": "string"
           },
           "enableAutoScaling": {
             "type": "boolean"
           },
           "enableEncryptionAtHost": {
-            "title": "Whether to enable host based OS and data drive encryption.",
             "type": "boolean"
           },
           "enableFIPS": {
-            "title": "Whether to use a FIPS-enabled OS.",
             "type": "boolean"
           },
           "enableNodePublicIP": {
-            "title": "Whether each node is allocated its own public IP.",
             "type": "boolean"
           },
           "enableUltraSSD": {
             "type": "boolean"
           },
+          "gatewayProfile": {
+            "$ref": "#/components/schemas/AgentPoolGatewayProfile"
+          },
           "gpuInstanceProfile": {
             "$ref": "#/components/schemas/GPUInstanceProfile"
           },
+          "gpuProfile": {
+            "$ref": "#/components/schemas/GPUProfile"
+          },
           "hostGroupID": {
             "format": "arm-id",
-            "title": "The fully qualified resource ID of the Dedicated Host Group to provision virtual machines from, used only in creation scenario and not allowed to changed once set.",
             "type": "string"
           },
           "kubeletConfig": {
@@ -809,6 +1178,9 @@
           "linuxOSConfig": {
             "$ref": "#/components/schemas/LinuxOSConfig"
           },
+          "localDNSProfile": {
+            "$ref": "#/components/schemas/LocalDNSProfile"
+          },
           "maxCount": {
             "format": "int32",
             "type": "integer"
@@ -816,6 +1188,9 @@
           "maxPods": {
             "format": "int32",
             "type": "integer"
+          },
+          "messageOfTheDay": {
+            "type": "string"
           },
           "minCount": {
             "format": "int32",
@@ -828,7 +1203,6 @@
             "$ref": "#/components/schemas/AgentPoolNetworkProfile"
           },
           "nodeImageVersion": {
-            "readOnly": true,
             "type": "string"
           },
           "nodeLabels": {
@@ -839,7 +1213,6 @@
           },
           "nodePublicIPPrefixID": {
             "format": "arm-id",
-            "title": "The public IP prefix ID which VM nodes should use IPs from.",
             "type": "string"
           },
           "nodeTaints": {
@@ -849,11 +1222,13 @@
             "type": "array"
           },
           "orchestratorVersion": {
-            "title": "The version of Kubernetes specified by the user.",
             "type": "string"
           },
           "osDiskSizeGB": {
-            "$ref": "#/components/schemas/ContainerServiceOSDisk"
+            "format": "int32",
+            "maximum": 2048,
+            "minimum": 0,
+            "type": "integer"
           },
           "osDiskType": {
             "$ref": "#/components/schemas/OSDiskType"
@@ -862,38 +1237,60 @@
             "$ref": "#/components/schemas/OSSKU"
           },
           "osType": {
-            "$ref": "#/components/schemas/OSType"
+            "default": "Linux",
+            "enum": [
+              "Linux",
+              "Windows"
+            ],
+            "type": "string"
+          },
+          "podIPAllocationMode": {
+            "$ref": "#/components/schemas/PodIPAllocationMode"
           },
           "podSubnetID": {
             "format": "arm-id",
-            "title": "The ID of the subnet which pods will join when launched.",
             "type": "string"
           },
           "powerState": {
-            "$ref": "#/components/schemas/PowerState",
-            "title": "Whether the Agent Pool is running or stopped."
+            "$ref": "#/components/schemas/PowerState"
           },
           "provisioningState": {
             "readOnly": true,
             "type": "string"
           },
           "proximityPlacementGroupID": {
-            "$ref": "#/components/schemas/ProximityPlacementGroupID"
+            "format": "arm-id",
+            "type": "string"
           },
           "scaleDownMode": {
-            "$ref": "#/components/schemas/ScaleDownMode",
-            "title": "The scale down mode to use when scaling the Agent Pool."
+            "$ref": "#/components/schemas/ScaleDownMode"
           },
           "scaleSetEvictionPolicy": {
-            "$ref": "#/components/schemas/ScaleSetEvictionPolicy",
-            "title": "The Virtual Machine Scale Set eviction policy to use."
+            "default": "Delete",
+            "enum": [
+              "Delete",
+              "Deallocate"
+            ],
+            "type": "string"
           },
           "scaleSetPriority": {
-            "$ref": "#/components/schemas/ScaleSetPriority"
+            "default": "Regular",
+            "enum": [
+              "Spot",
+              "Regular"
+            ],
+            "type": "string"
+          },
+          "securityProfile": {
+            "$ref": "#/components/schemas/AgentPoolSecurityProfile"
           },
           "spotMaxPrice": {
-            "$ref": "#/components/schemas/SpotMaxPrice",
-            "title": "The max price (in US Dollars) you are willing to pay for spot instances. Possible values are any decimal value greater than zero or -1 which indicates default price to be up-to on-demand."
+            "default": -1,
+            "format": "float",
+            "type": "number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentPoolStatus"
           },
           "tags": {
             "additionalProperties": {
@@ -907,13 +1304,20 @@
           "upgradeSettings": {
             "$ref": "#/components/schemas/AgentPoolUpgradeSettings"
           },
+          "virtualMachineNodesStatus": {
+            "items": {
+              "$ref": "#/components/schemas/VirtualMachineNodes"
+            },
+            "type": "array"
+          },
+          "virtualMachinesProfile": {
+            "$ref": "#/components/schemas/VirtualMachinesProfile"
+          },
           "vmSize": {
-            "title": "The size of the agent pool VMs.",
             "type": "string"
           },
           "vnetSubnetID": {
             "format": "arm-id",
-            "title": "The ID of the subnet which agent pool nodes and optionally pods will join on startup.",
             "type": "string"
           },
           "windowsProfile": {
@@ -925,35 +1329,111 @@
         },
         "type": "object"
       },
+      "ManagedClusterAppRoutingIstio": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/GatewayAPIIstioEnabled"
+          }
+        },
+        "type": "object"
+      },
       "ManagedClusterAutoUpgradeProfile": {
         "properties": {
           "nodeOSUpgradeChannel": {
-            "enum": [
-              "Unmanaged",
-              "None",
-              "NodeImage"
-            ],
-            "title": "Node OS Upgrade Channel",
-            "type": "string"
+            "$ref": "#/components/schemas/NodeOSUpgradeChannel"
           },
           "upgradeChannel": {
-            "enum": [
-              "rapid",
-              "stable",
-              "patch",
-              "node-image",
-              "none"
-            ],
-            "title": "The upgrade channel for auto upgrade. The default is 'none'.",
-            "type": "string"
+            "$ref": "#/components/schemas/UpgradeChannel"
           }
         },
         "type": "object"
       },
       "ManagedClusterAzureMonitorProfile": {
         "properties": {
+          "appMonitoring": {
+            "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileAppMonitoring"
+          },
+          "containerInsights": {
+            "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileContainerInsights"
+          },
           "metrics": {
             "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileMetrics"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterAzureMonitorProfileAppMonitoring": {
+        "properties": {
+          "autoInstrumentation": {
+            "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileAppMonitoringAutoInstrumentation"
+          },
+          "openTelemetryLogsAndTraces": {
+            "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileAppMonitoringOpenTelemetryLogsAndTraces"
+          },
+          "openTelemetryMetrics": {
+            "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileAppMonitoringOpenTelemetryMetrics"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterAzureMonitorProfileAppMonitoringAutoInstrumentation": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterAzureMonitorProfileAppMonitoringOpenTelemetryLogsAndTraces": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "grpcPort": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "httpPort": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterAzureMonitorProfileAppMonitoringOpenTelemetryMetrics": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "grpcPort": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "httpPort": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterAzureMonitorProfileContainerInsights": {
+        "properties": {
+          "containerNetworkLogs": {
+            "$ref": "#/components/schemas/ContainerNetworkLogs"
+          },
+          "disablePrometheusMetricsScraping": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "logAnalyticsWorkspaceResourceId": {
+            "format": "arm-id",
+            "type": "string"
+          },
+          "syslogPort": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -971,6 +1451,9 @@
       },
       "ManagedClusterAzureMonitorProfileMetrics": {
         "properties": {
+          "controlPlane": {
+            "$ref": "#/components/schemas/ManagedClusterAzureMonitorProfileMetricsControlPlane"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -983,10 +1466,45 @@
         ],
         "type": "object"
       },
+      "ManagedClusterAzureMonitorProfileMetricsControlPlane": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterBootstrapProfile": {
+        "properties": {
+          "artifactSource": {
+            "default": "Direct",
+            "enum": [
+              "Cache",
+              "Direct"
+            ],
+            "type": "string"
+          },
+          "containerRegistryId": {
+            "format": "arm-id",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterControlPlaneScalingProfile": {
+        "properties": {
+          "scalingSize": {
+            "$ref": "#/components/schemas/ControlPlaneScalingSize"
+          }
+        },
+        "required": [
+          "scalingSize"
+        ],
+        "type": "object"
+      },
       "ManagedClusterCostAnalysis": {
         "properties": {
           "enabled": {
-            "title": "Whether to enable cost analysis",
             "type": "boolean"
           }
         },
@@ -994,6 +1512,9 @@
       },
       "ManagedClusterHTTPProxyConfig": {
         "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
           "httpProxy": {
             "type": "string"
           },
@@ -1012,10 +1533,29 @@
         },
         "type": "object"
       },
+      "ManagedClusterHostedSystemProfile": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "nodeSubnetID": {
+            "format": "arm-id",
+            "type": "string"
+          },
+          "systemNodeSubnetID": {
+            "format": "arm-id",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ManagedClusterIdentity": {
         "properties": {
           "delegatedResources": {
-            "$ref": "#/components/schemas/DelegatedResources"
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DelegatedResource"
+            },
+            "type": "object"
           },
           "principalId": {
             "readOnly": true,
@@ -1026,29 +1566,12 @@
             "type": "string"
           },
           "type": {
-            "enum": [
-              "SystemAssigned",
-              "UserAssigned",
-              "None"
-            ],
-            "title": "The type of identity used for the managed cluster.",
-            "type": "string"
+            "$ref": "#/components/schemas/ResourceIdentityType"
           },
           "userAssignedIdentities": {
             "additionalProperties": {
-              "properties": {
-                "clientId": {
-                  "readOnly": true,
-                  "type": "string"
-                },
-                "principalId": {
-                  "readOnly": true,
-                  "type": "string"
-                }
-              },
-              "type": "object"
+              "$ref": "#/components/schemas/ManagedServiceIdentityUserAssignedIdentitiesValue"
             },
-            "title": "The user identity associated with the managed cluster. This identity will be used in control plane. Only one user assigned identity is allowed.",
             "type": "object"
           }
         },
@@ -1056,8 +1579,27 @@
       },
       "ManagedClusterIngressProfile": {
         "properties": {
+          "gatewayAPI": {
+            "$ref": "#/components/schemas/ManagedClusterIngressProfileGatewayConfiguration"
+          },
           "webAppRouting": {
             "$ref": "#/components/schemas/ManagedClusterIngressProfileWebAppRouting"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterIngressProfileGatewayConfiguration": {
+        "properties": {
+          "installation": {
+            "$ref": "#/components/schemas/ManagedGatewayType"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterIngressProfileNginx": {
+        "properties": {
+          "defaultIngressControllerType": {
+            "$ref": "#/components/schemas/NginxIngressControllerType"
           }
         },
         "type": "object"
@@ -1075,10 +1617,15 @@
           "enabled": {
             "type": "boolean"
           },
+          "gatewayAPIImplementations": {
+            "$ref": "#/components/schemas/ManagedClusterWebAppRoutingGatewayAPIImplementations"
+          },
           "identity": {
             "$ref": "#/components/schemas/UserAssignedIdentity",
-            "readOnly": true,
-            "type": "object"
+            "readOnly": true
+          },
+          "nginx": {
+            "$ref": "#/components/schemas/ManagedClusterIngressProfileNginx"
           }
         },
         "type": "object"
@@ -1086,7 +1633,7 @@
       "ManagedClusterListResult": {
         "properties": {
           "nextLink": {
-            "readOnly": true,
+            "format": "uri",
             "type": "string"
           },
           "value": {
@@ -1096,6 +1643,9 @@
             "type": "array"
           }
         },
+        "required": [
+          "value"
+        ],
         "type": "object"
       },
       "ManagedClusterLoadBalancerProfile": {
@@ -1119,6 +1669,7 @@
             "items": {
               "$ref": "#/components/schemas/ResourceReference"
             },
+            "readOnly": true,
             "type": "array"
           },
           "enableMultipleStandardLoadBalancers": {
@@ -1132,45 +1683,54 @@
             "type": "integer"
           },
           "managedOutboundIPs": {
-            "properties": {
-              "count": {
-                "default": 1,
-                "format": "int32",
-                "maximum": 100,
-                "minimum": 1,
-                "type": "integer"
-              },
-              "countIPv6": {
-                "default": 0,
-                "format": "int32",
-                "maximum": 100,
-                "minimum": 0,
-                "type": "integer"
-              }
-            },
-            "type": "object"
+            "$ref": "#/components/schemas/ManagedClusterLoadBalancerProfileManagedOutboundIPs"
           },
           "outboundIPPrefixes": {
-            "properties": {
-              "publicIPPrefixes": {
-                "items": {
-                  "$ref": "#/components/schemas/ResourceReference"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object"
+            "$ref": "#/components/schemas/ManagedClusterLoadBalancerProfileOutboundIPPrefixes"
           },
           "outboundIPs": {
-            "properties": {
-              "publicIPs": {
-                "items": {
-                  "$ref": "#/components/schemas/ResourceReference"
-                },
-                "type": "array"
-              }
+            "$ref": "#/components/schemas/ManagedClusterLoadBalancerProfileOutboundIPs"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterLoadBalancerProfileManagedOutboundIPs": {
+        "properties": {
+          "count": {
+            "default": 1,
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "countIPv6": {
+            "default": 0,
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterLoadBalancerProfileOutboundIPPrefixes": {
+        "properties": {
+          "publicIPPrefixes": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceReference"
             },
-            "type": "object"
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterLoadBalancerProfileOutboundIPs": {
+        "properties": {
+          "publicIPs": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceReference"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -1183,6 +1743,12 @@
             "maximum": 16,
             "minimum": 1,
             "type": "integer"
+          },
+          "countIPv6": {
+            "format": "int32",
+            "maximum": 16,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -1190,8 +1756,7 @@
       "ManagedClusterMetricsProfile": {
         "properties": {
           "costAnalysis": {
-            "$ref": "#/components/schemas/ManagedClusterCostAnalysis",
-            "title": "The configuration for detailed per-Kubernetes resource cost analysis."
+            "$ref": "#/components/schemas/ManagedClusterCostAnalysis"
           }
         },
         "type": "object"
@@ -1202,6 +1767,7 @@
             "items": {
               "$ref": "#/components/schemas/ResourceReference"
             },
+            "readOnly": true,
             "type": "array"
           },
           "idleTimeoutInMinutes": {
@@ -1213,6 +1779,64 @@
           },
           "managedOutboundIPProfile": {
             "$ref": "#/components/schemas/ManagedClusterManagedOutboundIPProfile"
+          },
+          "outboundIPPrefixes": {
+            "properties": {
+              "publicIPPrefixes": {
+                "items": {
+                  "format": "arm-id",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "outboundIPs": {
+            "properties": {
+              "publicIPs": {
+                "items": {
+                  "format": "arm-id",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "sku": {
+            "$ref": "#/components/schemas/ManagedClusterNATGatewaySku"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterNATGatewaySku": {
+        "enum": [
+          "Standard",
+          "StandardV2"
+        ],
+        "type": "string"
+      },
+      "ManagedClusterNodeProvisioningProfile": {
+        "properties": {
+          "defaultNodePools": {
+            "default": "Auto",
+            "enum": [
+              "None",
+              "Auto"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/NodeProvisioningMode"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterNodeResourceGroupProfile": {
+        "properties": {
+          "restrictionLevel": {
+            "$ref": "#/components/schemas/RestrictionLevel"
           }
         },
         "type": "object"
@@ -1244,25 +1868,12 @@
             "type": "string"
           },
           "provisioningInfo": {
-            "properties": {
-              "error": {
-                "$ref": "#/components/schemas/ManagedClusterPodIdentityProvisioningError"
-              }
-            },
-            "readOnly": true,
-            "type": "object"
+            "$ref": "#/components/schemas/ManagedClusterPodIdentityProvisioningInfo",
+            "readOnly": true
           },
           "provisioningState": {
-            "enum": [
-              "Assigned",
-              "Canceled",
-              "Deleting",
-              "Failed",
-              "Succeeded",
-              "Updating"
-            ],
-            "readOnly": true,
-            "type": "string"
+            "$ref": "#/components/schemas/ManagedClusterPodIdentityProvisioningState",
+            "readOnly": true
           }
         },
         "required": [
@@ -1292,13 +1903,11 @@
           "namespace",
           "podLabels"
         ],
-        "title": "A pod identity exception, which allows pods with certain labels to access the Azure Instance Metadata Service (IMDS) endpoint without being intercepted by the node-managed identity (NMI) server.",
         "type": "object"
       },
       "ManagedClusterPodIdentityProfile": {
         "properties": {
           "allowNetworkPluginKubenet": {
-            "title": "Whether pod identity is allowed to run on clusters with Kubenet networking.",
             "type": "boolean"
           },
           "enabled": {
@@ -1317,7 +1926,6 @@
             "type": "array"
           }
         },
-        "title": "The pod identity profile of the Managed Cluster.",
         "type": "object"
       },
       "ManagedClusterPodIdentityProvisioningError": {
@@ -1348,6 +1956,26 @@
         },
         "type": "object"
       },
+      "ManagedClusterPodIdentityProvisioningInfo": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ManagedClusterPodIdentityProvisioningError"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterPodIdentityProvisioningState": {
+        "enum": [
+          "Assigned",
+          "Canceled",
+          "Deleting",
+          "Failed",
+          "Succeeded",
+          "Updating"
+        ],
+        "readOnly": true,
+        "type": "string"
+      },
       "ManagedClusterProperties": {
         "properties": {
           "aadProfile": {
@@ -1365,87 +1993,14 @@
             },
             "type": "array"
           },
+          "aiToolchainOperatorProfile": {
+            "$ref": "#/components/schemas/ManagedClusterAIToolchainOperatorProfile"
+          },
           "apiServerAccessProfile": {
             "$ref": "#/components/schemas/ManagedClusterAPIServerAccessProfile"
           },
           "autoScalerProfile": {
-            "properties": {
-              "balance-similar-node-groups": {
-                "title": "Detects similar node pools and balances the number of nodes between them.",
-                "type": "string"
-              },
-              "expander": {
-                "enum": [
-                  "least-waste",
-                  "most-pods",
-                  "priority",
-                  "random"
-                ],
-                "title": "The expander to use when scaling up",
-                "type": "string"
-              },
-              "max-empty-bulk-delete": {
-                "title": "The maximum number of empty nodes that can be deleted at the same time. This must be a positive integer.",
-                "type": "string"
-              },
-              "max-graceful-termination-sec": {
-                "title": "The maximum number of seconds the cluster autoscaler waits for pod termination when trying to scale down a node.",
-                "type": "string"
-              },
-              "max-node-provision-time": {
-                "title": "The maximum time the autoscaler waits for a node to be provisioned.",
-                "type": "string"
-              },
-              "max-total-unready-percentage": {
-                "title": "The maximum percentage of unready nodes in the cluster. After this percentage is exceeded, cluster autoscaler halts operations.",
-                "type": "string"
-              },
-              "new-pod-scale-up-delay": {
-                "title": "Ignore unscheduled pods before they're a certain age.",
-                "type": "string"
-              },
-              "ok-total-unready-count": {
-                "title": "The number of allowed unready nodes, irrespective of max-total-unready-percentage.",
-                "type": "string"
-              },
-              "scale-down-delay-after-add": {
-                "title": "How long after scale up that scale down evaluation resumes",
-                "type": "string"
-              },
-              "scale-down-delay-after-delete": {
-                "title": "How long after node deletion that scale down evaluation resumes.",
-                "type": "string"
-              },
-              "scale-down-delay-after-failure": {
-                "title": "How long after scale down failure that scale down evaluation resumes.",
-                "type": "string"
-              },
-              "scale-down-unneeded-time": {
-                "title": "How long a node should be unneeded before it is eligible for scale down.",
-                "type": "string"
-              },
-              "scale-down-unready-time": {
-                "title": "How long an unready node should be unneeded before it is eligible for scale down",
-                "type": "string"
-              },
-              "scale-down-utilization-threshold": {
-                "title": "Node utilization level, defined as sum of requested resources divided by capacity, below which a node can be considered for scale down.",
-                "type": "string"
-              },
-              "scan-interval": {
-                "title": "How often cluster is reevaluated for scale up or down.",
-                "type": "string"
-              },
-              "skip-nodes-with-local-storage": {
-                "title": "If cluster autoscaler will skip deleting nodes with pods with local storage, for example, EmptyDir or HostPath.",
-                "type": "string"
-              },
-              "skip-nodes-with-system-pods": {
-                "title": "If cluster autoscaler will skip deleting nodes with pods from kube-system (except for DaemonSet or mirror pods)",
-                "type": "string"
-              }
-            },
-            "type": "object"
+            "$ref": "#/components/schemas/ManagedClusterPropertiesAutoScalerProfile"
           },
           "autoUpgradeProfile": {
             "$ref": "#/components/schemas/ManagedClusterAutoUpgradeProfile"
@@ -1455,28 +2010,29 @@
           },
           "azurePortalFQDN": {
             "readOnly": true,
-            "title": "The special FQDN used by the Azure Portal to access the Managed Cluster. This FQDN is for use only by the Azure Portal and should not be used by other clients.",
             "type": "string"
+          },
+          "bootstrapProfile": {
+            "$ref": "#/components/schemas/ManagedClusterBootstrapProfile"
+          },
+          "controlPlaneScalingProfile": {
+            "$ref": "#/components/schemas/ManagedClusterControlPlaneScalingProfile"
           },
           "currentKubernetesVersion": {
             "readOnly": true,
-            "title": "The version of Kubernetes the Managed Cluster is running.",
             "type": "string"
           },
           "disableLocalAccounts": {
-            "title": "If local accounts should be disabled on the Managed Cluster.",
             "type": "boolean"
           },
           "diskEncryptionSetID": {
             "format": "arm-id",
-            "title": "The Resource ID of the disk encryption set to use for enabling encryption at rest.",
             "type": "string"
           },
           "dnsPrefix": {
-            "title": "The DNS prefix of the Managed Cluster.",
             "type": "string"
           },
-          "enablePodSecurityPolicy": {
+          "enableFIPS": {
             "type": "boolean"
           },
           "enableRBAC": {
@@ -1487,8 +2043,10 @@
             "type": "string"
           },
           "fqdnSubdomain": {
-            "title": "The FQDN subdomain of the private cluster with custom private dns zone.",
             "type": "string"
+          },
+          "hostedSystemProfile": {
+            "$ref": "#/components/schemas/ManagedClusterHostedSystemProfile"
           },
           "httpProxyConfig": {
             "$ref": "#/components/schemas/ManagedClusterHTTPProxyConfig"
@@ -1503,7 +2061,6 @@
             "$ref": "#/components/schemas/ManagedClusterIngressProfile"
           },
           "kubernetesVersion": {
-            "title": "The version of Kubernetes specified by the user.",
             "type": "string"
           },
           "linuxProfile": {
@@ -1520,15 +2077,20 @@
           "networkProfile": {
             "$ref": "#/components/schemas/ContainerServiceNetworkProfile"
           },
+          "nodeProvisioningProfile": {
+            "$ref": "#/components/schemas/ManagedClusterNodeProvisioningProfile"
+          },
           "nodeResourceGroup": {
             "type": "string"
+          },
+          "nodeResourceGroupProfile": {
+            "$ref": "#/components/schemas/ManagedClusterNodeResourceGroupProfile"
           },
           "oidcIssuerProfile": {
             "$ref": "#/components/schemas/ManagedClusterOIDCIssuerProfile"
           },
           "podIdentityProfile": {
-            "$ref": "#/components/schemas/ManagedClusterPodIdentityProfile",
-            "title": "The pod identity profile of the Managed Cluster."
+            "$ref": "#/components/schemas/ManagedClusterPodIdentityProfile"
           },
           "powerState": {
             "$ref": "#/components/schemas/PowerState",
@@ -1549,16 +2111,14 @@
             "type": "string"
           },
           "publicNetworkAccess": {
-            "enum": [
-              "Enabled",
-              "Disabled"
-            ],
-            "title": "PublicNetworkAccess of the managedCluster",
-            "type": "string"
+            "$ref": "#/components/schemas/PublicNetworkAccess"
           },
           "resourceUID": {
             "readOnly": true,
             "type": "string"
+          },
+          "schedulerProfile": {
+            "$ref": "#/components/schemas/SchedulerProfile"
           },
           "securityProfile": {
             "$ref": "#/components/schemas/ManagedClusterSecurityProfile"
@@ -1568,6 +2128,9 @@
           },
           "servicePrincipalProfile": {
             "$ref": "#/components/schemas/ManagedClusterServicePrincipalProfile"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManagedClusterStatus"
           },
           "storageProfile": {
             "$ref": "#/components/schemas/ManagedClusterStorageProfile"
@@ -1587,36 +2150,119 @@
         },
         "type": "object"
       },
-      "ManagedClusterSKU": {
+      "ManagedClusterPropertiesAutoScalerProfile": {
         "properties": {
-          "name": {
-            "enum": [
-              "Base"
-            ],
+          "balance-similar-node-groups": {
             "type": "string"
           },
-          "tier": {
-            "enum": [
-              "Standard",
-              "Free",
-              "Premium"
-            ],
-            "title": "The tier of a managed cluster SKU.",
+          "daemonset-eviction-for-empty-nodes": {
+            "type": "boolean"
+          },
+          "daemonset-eviction-for-occupied-nodes": {
+            "type": "boolean"
+          },
+          "expander": {
+            "$ref": "#/components/schemas/Expander"
+          },
+          "ignore-daemonsets-utilization": {
+            "type": "boolean"
+          },
+          "max-empty-bulk-delete": {
+            "type": "string"
+          },
+          "max-graceful-termination-sec": {
+            "type": "string"
+          },
+          "max-node-provision-time": {
+            "type": "string"
+          },
+          "max-total-unready-percentage": {
+            "type": "string"
+          },
+          "new-pod-scale-up-delay": {
+            "type": "string"
+          },
+          "ok-total-unready-count": {
+            "type": "string"
+          },
+          "scale-down-delay-after-add": {
+            "type": "string"
+          },
+          "scale-down-delay-after-delete": {
+            "type": "string"
+          },
+          "scale-down-delay-after-failure": {
+            "type": "string"
+          },
+          "scale-down-unneeded-time": {
+            "type": "string"
+          },
+          "scale-down-unready-time": {
+            "type": "string"
+          },
+          "scale-down-utilization-threshold": {
+            "type": "string"
+          },
+          "scan-interval": {
+            "type": "string"
+          },
+          "skip-nodes-with-local-storage": {
+            "type": "string"
+          },
+          "skip-nodes-with-system-pods": {
             "type": "string"
           }
         },
         "type": "object"
+      },
+      "ManagedClusterSKU": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/ManagedClusterSKUName"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ManagedClusterSKUTier"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterSKUName": {
+        "enum": [
+          "Base",
+          "Automatic"
+        ],
+        "type": "string"
+      },
+      "ManagedClusterSKUTier": {
+        "enum": [
+          "Premium",
+          "Standard",
+          "Free"
+        ],
+        "type": "string"
       },
       "ManagedClusterSecurityProfile": {
         "properties": {
           "azureKeyVaultKms": {
             "$ref": "#/components/schemas/AzureKeyVaultKms"
           },
+          "customCATrustCertificates": {
+            "items": {
+              "format": "byte",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 0,
+            "type": "array"
+          },
           "defender": {
             "$ref": "#/components/schemas/ManagedClusterSecurityProfileDefender"
           },
           "imageCleaner": {
             "$ref": "#/components/schemas/ManagedClusterSecurityProfileImageCleaner"
+          },
+          "kubernetesResourceObjectEncryptionProfile": {
+            "$ref": "#/components/schemas/KubernetesResourceObjectEncryptionProfile"
           },
           "workloadIdentity": {
             "$ref": "#/components/schemas/ManagedClusterSecurityProfileWorkloadIdentity"
@@ -1630,8 +2276,39 @@
             "format": "arm-id",
             "type": "string"
           },
+          "securityGating": {
+            "$ref": "#/components/schemas/ManagedClusterSecurityProfileDefenderSecurityGating"
+          },
           "securityMonitoring": {
             "$ref": "#/components/schemas/ManagedClusterSecurityProfileDefenderSecurityMonitoring"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterSecurityProfileDefenderSecurityGating": {
+        "properties": {
+          "allowSecretAccess": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/ManagedClusterSecurityProfileDefenderSecurityGatingIdentity"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterSecurityProfileDefenderSecurityGatingIdentity": {
+        "properties": {
+          "azureContainerRegistry": {
+            "type": "string"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/UserAssignedIdentity"
           }
         },
         "type": "object"
@@ -1670,12 +2347,30 @@
             "type": "string"
           },
           "secret": {
+            "format": "password",
             "type": "string"
           }
         },
         "required": [
           "clientId"
         ],
+        "type": "object"
+      },
+      "ManagedClusterStaticEgressGatewayProfile": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ManagedClusterStatus": {
+        "properties": {
+          "provisioningError": {
+            "$ref": "#/components/schemas/ErrorDetail",
+            "readOnly": true
+          }
+        },
         "type": "object"
       },
       "ManagedClusterStorageProfile": {
@@ -1727,27 +2422,31 @@
         },
         "type": "object"
       },
+      "ManagedClusterWebAppRoutingGatewayAPIImplementations": {
+        "properties": {
+          "appRoutingIstio": {
+            "$ref": "#/components/schemas/ManagedClusterAppRoutingIstio"
+          }
+        },
+        "type": "object"
+      },
       "ManagedClusterWindowsProfile": {
         "properties": {
           "adminPassword": {
+            "format": "password",
             "type": "string"
           },
           "adminUsername": {
             "type": "string"
           },
           "enableCSIProxy": {
-            "title": "Whether to enable CSI proxy.",
             "type": "boolean"
           },
           "gmsaProfile": {
             "$ref": "#/components/schemas/WindowsGmsaProfile"
           },
           "licenseType": {
-            "enum": [
-              "None",
-              "Windows_Server"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/LicenseType"
           }
         },
         "required": [
@@ -1789,35 +2488,142 @@
         ],
         "type": "object"
       },
-      "NodePublicIPTags": {
-        "items": {
-          "$ref": "#/components/schemas/IPTag"
+      "ManagedGatewayType": {
+        "enum": [
+          "Disabled",
+          "Standard"
+        ],
+        "type": "string"
+      },
+      "ManagedServiceIdentityUserAssignedIdentitiesValue": {
+        "properties": {
+          "clientId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "principalId": {
+            "readOnly": true,
+            "type": "string"
+          }
         },
-        "type": "array"
+        "type": "object"
+      },
+      "ManagementMode": {
+        "enum": [
+          "Unmanaged",
+          "Managed"
+        ],
+        "type": "string"
+      },
+      "ManualScaleProfile": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NetworkDataplane": {
+        "enum": [
+          "azure",
+          "cilium"
+        ],
+        "type": "string"
+      },
+      "NetworkMode": {
+        "enum": [
+          "transparent",
+          "bridge"
+        ],
+        "type": "string"
+      },
+      "NetworkPlugin": {
+        "enum": [
+          "azure",
+          "kubenet",
+          "none"
+        ],
+        "type": "string"
+      },
+      "NetworkPluginMode": {
+        "enum": [
+          "overlay"
+        ],
+        "type": "string"
+      },
+      "NetworkPolicy": {
+        "enum": [
+          "none",
+          "calico",
+          "azure",
+          "cilium"
+        ],
+        "type": "string"
+      },
+      "NginxIngressControllerType": {
+        "enum": [
+          "AnnotationControlled",
+          "External",
+          "Internal",
+          "None"
+        ],
+        "type": "string"
+      },
+      "NodeOSUpgradeChannel": {
+        "enum": [
+          "None",
+          "Unmanaged",
+          "NodeImage",
+          "SecurityPatch"
+        ],
+        "type": "string"
+      },
+      "NodeProvisioningMode": {
+        "enum": [
+          "Manual",
+          "Auto"
+        ],
+        "type": "string"
+      },
+      "NvidiaGPUProfile": {
+        "properties": {
+          "managementMode": {
+            "$ref": "#/components/schemas/ManagementMode"
+          }
+        },
+        "type": "object"
       },
       "OSDiskType": {
         "enum": [
           "Managed",
           "Ephemeral"
         ],
-        "title": "The OS disk type to be used for machines in the agent pool.",
         "type": "string"
       },
       "OSSKU": {
         "enum": [
           "Ubuntu",
-          "CBLMariner",
           "AzureLinux",
+          "AzureLinux3",
+          "CBLMariner",
           "Windows2019",
-          "Windows2022"
+          "Windows2022",
+          "Ubuntu2204",
+          "Windows2025",
+          "Ubuntu2404",
+          "AzureContainerLinux",
+          "Ubuntu2604"
         ],
         "type": "string"
       },
-      "OSType": {
-        "default": "Linux",
+      "PodIPAllocationMode": {
         "enum": [
-          "Linux",
-          "Windows"
+          "DynamicIndividual",
+          "StaticBlock"
         ],
         "type": "string"
       },
@@ -1836,11 +2642,7 @@
             "type": "integer"
           },
           "protocol": {
-            "enum": [
-              "TCP",
-              "UDP"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/Protocol"
           }
         },
         "type": "object"
@@ -1848,11 +2650,7 @@
       "PowerState": {
         "properties": {
           "code": {
-            "enum": [
-              "Running",
-              "Stopped"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/Code"
           }
         },
         "type": "object"
@@ -1885,8 +2683,34 @@
         },
         "type": "object"
       },
-      "ProximityPlacementGroupID": {
-        "format": "arm-id",
+      "Protocol": {
+        "enum": [
+          "TCP",
+          "UDP"
+        ],
+        "type": "string"
+      },
+      "ProxyRedirectionMechanism": {
+        "enum": [
+          "InitContainers",
+          "CNIChaining"
+        ],
+        "type": "string"
+      },
+      "ProxyResource": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Resource"
+          }
+        ],
+        "title": "Proxy Resource",
+        "type": "object"
+      },
+      "PublicNetworkAccess": {
+        "enum": [
+          "Enabled",
+          "Disabled"
+        ],
         "type": "string"
       },
       "Resource": {
@@ -1912,6 +2736,14 @@
         "title": "Resource",
         "type": "object"
       },
+      "ResourceIdentityType": {
+        "enum": [
+          "SystemAssigned",
+          "UserAssigned",
+          "None"
+        ],
+        "type": "string"
+      },
       "ResourceReference": {
         "properties": {
           "id": {
@@ -1921,9 +2753,17 @@
         },
         "type": "object"
       },
+      "RestrictionLevel": {
+        "enum": [
+          "Unrestricted",
+          "ReadOnly"
+        ],
+        "type": "string"
+      },
       "RunCommandRequest": {
         "properties": {
           "clusterToken": {
+            "format": "password",
             "type": "string"
           },
           "command": {
@@ -1957,20 +2797,50 @@
         ],
         "type": "string"
       },
-      "ScaleSetEvictionPolicy": {
-        "default": "Delete",
+      "ScaleProfile": {
+        "properties": {
+          "autoscale": {
+            "items": {
+              "$ref": "#/components/schemas/AutoScaleProfile"
+            },
+            "type": "array"
+          },
+          "manual": {
+            "items": {
+              "$ref": "#/components/schemas/ManualScaleProfile"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SchedulerConfigMode": {
         "enum": [
-          "Delete",
-          "Deallocate"
+          "Default",
+          "ManagedByCRD"
         ],
-        "title": "The Virtual Machine Scale Set eviction policy.",
         "type": "string"
       },
-      "ScaleSetPriority": {
-        "default": "Regular",
+      "SchedulerInstanceProfile": {
+        "properties": {
+          "schedulerConfigMode": {
+            "$ref": "#/components/schemas/SchedulerConfigMode"
+          }
+        },
+        "type": "object"
+      },
+      "SchedulerProfile": {
+        "properties": {
+          "upstream": {
+            "$ref": "#/components/schemas/SchedulerInstanceProfile"
+          }
+        },
+        "type": "object"
+      },
+      "ServiceMeshMode": {
         "enum": [
-          "Spot",
-          "Regular"
+          "Istio",
+          "Disabled"
         ],
         "type": "string"
       },
@@ -1980,38 +2850,12 @@
             "$ref": "#/components/schemas/IstioServiceMesh"
           },
           "mode": {
-            "enum": [
-              "Istio",
-              "Disabled"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/ServiceMeshMode"
           }
         },
         "required": [
           "mode"
         ],
-        "type": "object"
-      },
-      "SpotMaxPrice": {
-        "default": -1,
-        "title": "The max price (in US Dollars) you are willing to pay for spot instances. Possible values are any decimal value greater than zero or -1 which indicates default price to be up-to on-demand.",
-        "type": "number"
-      },
-      "SubResource": {
-        "properties": {
-          "id": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "name": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "type": {
-            "readOnly": true,
-            "type": "string"
-          }
-        },
         "type": "object"
       },
       "SysctlConfig": {
@@ -2158,6 +3002,30 @@
         "title": "Tracked Resource",
         "type": "object"
       },
+      "TransitEncryptionType": {
+        "enum": [
+          "WireGuard",
+          "None"
+        ],
+        "type": "string"
+      },
+      "UndrainableNodeBehavior": {
+        "enum": [
+          "Cordon",
+          "Schedule"
+        ],
+        "type": "string"
+      },
+      "UpgradeChannel": {
+        "enum": [
+          "rapid",
+          "stable",
+          "patch",
+          "node-image",
+          "none"
+        ],
+        "type": "string"
+      },
       "UpgradeOverrideSettings": {
         "properties": {
           "forceUpgrade": {
@@ -2185,13 +3053,32 @@
         },
         "type": "object"
       },
+      "VirtualMachineNodes": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VirtualMachinesProfile": {
+        "properties": {
+          "scale": {
+            "$ref": "#/components/schemas/ScaleProfile"
+          }
+        },
+        "type": "object"
+      },
       "WindowsGmsaProfile": {
         "properties": {
           "dnsServer": {
             "type": "string"
           },
           "enabled": {
-            "title": "Whether to enable Windows gMSA.",
             "type": "boolean"
           },
           "rootDomainName": {
@@ -2203,7 +3090,8 @@
       "WorkloadRuntime": {
         "enum": [
           "OCIContainer",
-          "WasmWasi"
+          "WasmWasi",
+          "KataVmIsolation"
         ],
         "type": "string"
       },
@@ -2312,7 +3200,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2381,7 +3269,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2447,7 +3335,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2527,7 +3415,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2586,6 +3474,22 @@
               "pattern": "^[a-z][a-z0-9]{0,11}$",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "if-none-match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -2615,13 +3519,26 @@
                   "$ref": "#/components/schemas/AgentPool"
                 }
               }
+            },
+            "headers": {
+              "Azure-AsyncOperation": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
             }
           },
           "default": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2686,8 +3603,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "exec",
-                "azure"
+                "azure",
+                "exec"
               ],
               "type": "string"
             }
@@ -2707,7 +3624,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2785,6 +3702,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
               }
             }
           },
@@ -2792,7 +3715,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2851,6 +3774,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
               }
             }
           },
@@ -2859,7 +3788,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2918,6 +3847,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
               }
             }
           },
@@ -2926,7 +3861,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloudError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
