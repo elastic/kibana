@@ -101,6 +101,38 @@ describe('Search service', () => {
     });
   });
 
+  it('forwards the Elasticsearch warning header when the response is streamed', async () => {
+    const warning =
+      '299 Elasticsearch-9.3.0 "METRICS_INFO and TS_INFO are limited to the most recent [1d]"';
+    const mockContext = {
+      search: {
+        search: jest.fn().mockReturnValue(
+          from(
+            Promise.resolve({
+              rawResponse: { pipe: jest.fn() },
+              warning,
+              isRestored: false,
+              requestParams: {},
+            })
+          )
+        ),
+      },
+    };
+    const mockResponse = httpServerMock.createResponseFactory();
+
+    await runMockSearch(
+      mockContext,
+      httpServerMock.createKibanaRequest({
+        body: { id: undefined, params: {} },
+        params: { strategy: 'esql_async' },
+      }),
+      mockResponse
+    );
+
+    const response = mockResponse.ok.mock.calls[0]?.[0];
+    expect(response?.headers?.warning).toBe(warning);
+  });
+
   it('handler passes pollLength as an Elasticsearch duration search option, not as part of the request', async () => {
     const mockContext = {
       search: {
