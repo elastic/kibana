@@ -15,6 +15,6 @@
     "@kbn/features-plugin",
     "@kbn/security-plugin",
     "@kbn/spaces-plugin",
-    "@kbn/config-schema",
+    "@kbn/zod",
   ]
 }
