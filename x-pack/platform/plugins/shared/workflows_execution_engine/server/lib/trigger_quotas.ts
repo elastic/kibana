@@ -266,7 +266,8 @@ export class TriggerQuotaAdmission {
   public async withExecutionAdmission<T>(
     repository: QuotaReader,
     execution: Execution,
-    write: () => Promise<T>
+    write: () => Promise<T>,
+    lockOptions?: { contended?: boolean }
   ): Promise<T> {
     const { spaceId, concurrencyGroupKey } = execution;
     const quota = matchingQuota(execution, this.logger);
@@ -285,7 +286,8 @@ export class TriggerQuotaAdmission {
           await this.admitAll(repository, [{ id: bucketId(bucket), bucket, runs: [execution] }]);
         }
         return this.persist([execution], write);
-      }
+      },
+      lockOptions
     );
   }
 

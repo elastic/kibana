@@ -19,6 +19,7 @@ import {
 import {
   concurrencyGroupLockId,
   getConcurrencyGroupLock,
+  getConcurrencyGroupWriteRefresh,
   withConcurrencyGroupLock,
   withoutHeldConcurrencyGroupLocks,
 } from './concurrency_group_lock';
@@ -231,6 +232,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
         spaceId,
+        refresh: getConcurrencyGroupWriteRefresh(spaceId, concurrencyGroupKey),
       });
 
     if (promoted) {

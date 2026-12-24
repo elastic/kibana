@@ -68713,7 +68713,6 @@
     "xpack.streams.streamsDetailRouting.editConditionLabel": "ルーティング条件を編集",
     "xpack.streams.streamsLayout.deleteMenuItemLabel": "削除",
     "xpack.streams.streamsLayout.destinationsTab": "宛先",
-    "xpack.streams.streamsLayout.pageHeaderDescription": "ソースから宛先まで、データストリームをルーティング、処理、管理してください。",
     "xpack.streams.streamsLayout.pageHeaderTitle": "Streams",
     "xpack.streams.streamsLayout.rowActionsAriaLabel": "{entityName}のアクションを開く",
     "xpack.streams.streamsLayout.sourcesTab": "ソース",

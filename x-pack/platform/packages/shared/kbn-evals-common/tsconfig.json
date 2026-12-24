@@ -16,6 +16,7 @@
   ],
   "kbn_references": [
     "@kbn/core-spaces-common",
+    "@kbn/eis-model-pricing",
     "@kbn/zod",
     "@kbn/zod-helpers"
   ]

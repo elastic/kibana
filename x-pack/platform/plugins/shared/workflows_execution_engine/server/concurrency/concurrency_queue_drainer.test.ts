@@ -114,6 +114,29 @@ describe('drainConcurrencyQueueSlots', () => {
     expect(countMock).toHaveBeenCalledTimes(2);
   });
 
+  it('forces a refresh for the promotion while others want the group', async () => {
+    const promoteMock = jest.fn().mockResolvedValue(true);
+    const workflowExecutionRepository = {
+      countExecutionsByConcurrencyGroupAndStatuses: jest
+        .fn()
+        .mockResolvedValueOnce(0)
+        .mockResolvedValue(1),
+      getOldestQueuedExecutionIdByConcurrencyGroup: jest.fn().mockResolvedValue('exec-queued-1'),
+      tryCasPromoteQueuedWorkflowExecutionToPending: promoteMock,
+      getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
+    } as unknown as WorkflowExecutionRepository;
+
+    await withConcurrencyGroupLock(
+      { withLock: (_lockId, callback) => callback() },
+      'default',
+      'g1',
+      () => drainConcurrencyQueueSlots({ ...baseParams, workflowExecutionRepository }),
+      { contended: true }
+    );
+
+    expect(promoteMock).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+  });
+
   it('promotes twice in one drain when max is 2 and slot count stays below max', async () => {
     const countMock = jest
       .fn()
