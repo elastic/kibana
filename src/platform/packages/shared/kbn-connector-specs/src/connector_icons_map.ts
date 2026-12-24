@@ -675,4 +675,8 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.polyswarm',
+    lazy(() => import(/* webpackChunkName: "connectorIconPolySwarm" */ './specs/polyswarm/icon')),
+  ],
 ]);

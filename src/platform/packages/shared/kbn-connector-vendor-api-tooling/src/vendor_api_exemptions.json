@@ -125,5 +125,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".polyswarm": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "PolySwarm documents its REST API v3 in HTML only (https://docs.polyswarm.io/customers/polyswarm-rest-api-v3/). No OpenAPI or Swagger file was found at the common paths of api.polyswarm.network and docs.polyswarm.io, or in the repositories of the polyswarm GitHub organisation."
   }
 }
