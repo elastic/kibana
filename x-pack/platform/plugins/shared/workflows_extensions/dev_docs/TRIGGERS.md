@@ -166,6 +166,43 @@ steps:
 
 Event payload is available in workflows as `context.event`.
 
+### Trigger quotas
+
+Add `quota` to a trigger to limit how many runs it can start in a time window. For example, these two triggers share a limit of 20 runs per day for active alerts. Other status changes can still start runs and do not count.
+
+```yaml
+triggers:
+  - type: alerting.v1.alertStatusChanged
+    quota:
+      key: alerts
+      max: 20
+      window: 1d
+      condition: 'event.alert.status: "active"'
+  - type: alerting.alertStatusChanged
+    quota:
+      key: alerts
+      max: 20
+      window: 1d
+      condition: 'event.alert.status: "active"'
+```
+
+- `max` (required): An integer from 1 to 10,000. At the limit, matching runs get the `skipped` status. Skipped runs, runs that fail input validation, and runs that never start because their task could not be scheduled do not count. Once a run starts, it counts even if a step fails or the run is cancelled.
+- `window` (required): All quota windows use UTC. `1d` resets at 00:00 UTC. `1w` resets on Monday at 00:00 UTC. Shorter windows start at 00:00 UTC, must last at least one minute and must divide a day evenly, for example `15m` or `6h`. You cannot use `30s`, `7h`, `24h`, or `3d`. A schedule's `rrule.tzid` does not change quota resets.
+- `key` (optional): A static string. The default is the trigger type. Triggers in the same workflow with the same key must have the same `max` and `window`.
+- `condition` (optional): A KQL query on `event.*`. After `on.condition` passes, only matching events use the quota. Omit `quota.condition` to count all admitted runs for that trigger. Only registered event triggers support it, the same as `on.condition`. The `manual`, `alert`, `scheduled` and `form` triggers reject it.
+
+Alert, registered event, form, and scheduled runs use the quota on the trigger that started them. Repeated triggers of the same type (and the same `connector-id`, if set) must have the same quota. Test runs and unsaved inline workflows do not use quotas.
+
+Alerting v2 action policies use the `alert` quota, the same as v1 rule actions. They never use the `manual` quota, even though they pass their payload through the `manual` trigger's inputs. Without a quota on an `alert` trigger, these runs are not limited.
+
+A scheduled trigger still records a `skipped` run for each tick after its quota is full. For example, `every: 1m` with `max: 1` and `window: 1d` records about 1,440 skipped runs per day. Use a longer interval if you do not want them.
+
+Manual runs from the UI, API, or plugins and child runs use the saved workflow's `manual` quota, if set. If a child run is skipped, `workflow.execute` fails with the skip reason. `workflow.executeAsync` returns `status: skipped`.
+
+Quotas are best effort and do not use a cluster lock. Each Kibana node remembers the runs that it admitted, so a single node does not exceed the limit as long as Elasticsearch refreshes the index within 10 seconds of each write. A Kibana node does not see the runs that other nodes admitted since the last index refresh, so runs that start on several nodes at the same time can exceed the limit. If the usage search fails, runs still start and Kibana logs a warning, so usage can exceed the limit. Bulk items without a concurrency key share one usage query per batch. An admitted run counts until the engine skips it or its inputs fail validation. If concurrency skips that run after it was saved (for example, when several nodes fill the group at the same time), its inputs are invalid, or its write fails with an error that can hide a saved run (for example a timeout), the node that admitted it can count it for up to 10 more seconds. Other runs that start in that time can be skipped even though usage ends below the limit. In `bulkScheduleWorkflow`, `scheduled` means the engine recorded an execution ID. Check the execution status to see if the engine skipped the run.
+
+To check usage, send `POST /internal/workflows/quotas` with `elastic-api-version: 1` and a body such as `{"ids":["workflow-a","workflow-b"]}` (1 to 100 workflow IDs). This internal API requires read access to workflows and their executions, including the corresponding managed privileges for managed workflows. The response maps each workflow ID to an array of quotas. Each entry contains `key`, `max`, `window`, `used`, and `resetsAt` (the next reset as an ISO timestamp). Shared keys appear once. A workflow without quotas has an empty array.
+
 ### Full example
 
 See `examples/workflows_extensions_example` for a complete trigger: common definition, server and public registration, route that emits via request context, and approval entry.

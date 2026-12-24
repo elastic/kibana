@@ -605,6 +605,13 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
   [
+    '.palo_alto_ngfw',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconPaloAltoNgfw" */ './specs/palo_alto_ngfw/icon')
+    ),
+  ],
+  [
     '.abnormal_security',
     lazy(
       () =>
@@ -641,6 +648,10 @@ export const ConnectorIconsMap: Map<
   [
     '.tenable_vm',
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
+  ],
+  [
+    '.cisa_kev',
+    lazy(() => import(/* webpackChunkName: "connectorIconCisaKev" */ './specs/cisa_kev/icon')),
   ],
   [
     '.netskope',

@@ -75,7 +75,7 @@ const HIGH_IMPACT_MARK = '🔴';
 const MAX_ERRORS = 4;
 /** GitHub rejects longer issue titles with a 422. */
 const MAX_TITLE_LENGTH = 256;
-/** Report snapshots kept in the metadata, about a month of daily reports. */
+/** Report snapshots kept in the metadata, one a day: about a month. */
 const MAX_REPORT_HISTORY = 30;
 
 export interface FlakySuiteIssueContext {
@@ -128,11 +128,11 @@ export interface FlakySuiteIssueMetadata {
    * the failed-test alerts of `triage/` read them in.
    */
   'suite.pipelines': string[];
-  /** Newest report that found the suite flaky. */
+  /** Newest report recorded on the issue. */
   'report.generatedAt': string;
-  /** Reports that found the suite flaky, including the one that filed the issue. */
+  /** Days a report found the suite flaky on, including the one the issue was filed on. */
   'report.count': number;
-  /** One snapshot per report that found the suite flaky, oldest first. */
+  /** One snapshot per day a report found the suite flaky on, oldest first. */
   'report.history': FlakySuiteReportSnapshot[];
   /**
    * Newest report whose numbers were posted as a comment; absent until the first comment, while
@@ -218,6 +218,16 @@ export const readFlakySuiteIssueMetadata = (
 export const lastPostedAt = (metadata: RecordedFlakySuiteIssueMetadata): string | undefined =>
   metadata['report.commentedAt'] ?? metadata['report.history'][0]?.generatedAt;
 
+const utcDay = (time: Date): number =>
+  Date.UTC(time.getUTCFullYear(), time.getUTCMonth(), time.getUTCDate());
+
+/** Whether the issue already records a report of this report's UTC day. */
+export const hasReportOfTheDay = (
+  { 'report.generatedAt': recordedAt }: RecordedFlakySuiteIssueMetadata,
+  report: FlakyTestReport
+): boolean =>
+  recordedAt !== undefined && utcDay(new Date(recordedAt)) === utcDay(report.generatedAt);
+
 const snapshot = (suite: FlakySuite, report: FlakyTestReport): FlakySuiteReportSnapshot => ({
   generatedAt: report.generatedAt.toISOString(),
   builds: suite.tests[0].builds,
@@ -264,7 +274,8 @@ const union = (current: readonly string[], previous: readonly string[] = []): st
 /**
  * Metadata of a freshly filed issue, or of a refreshed one when `previous` is given: the test ids
  * and branches it recorded are kept, so `/skip` still covers a branch the suite stopped failing on
- * this week, and pipelines it no longer fails on move first, keeping the latest failure last.
+ * this week, and pipelines it no longer fails on move first, keeping the latest failure last. The
+ * history and the count get one entry a day, however often the report runs.
  */
 export const flakySuiteIssueMetadata = (
   suite: FlakySuite,
@@ -273,7 +284,11 @@ export const flakySuiteIssueMetadata = (
   comment = false
 ): FlakySuiteIssueMetadata => {
   const pipelines = failedPipelines(suite, report);
-  const history = [...(previous?.['report.history'] ?? []), snapshot(suite, report)];
+  const recordedToday = previous !== undefined && hasReportOfTheDay(previous, report);
+  const history = [
+    ...(previous?.['report.history'] ?? []),
+    ...(recordedToday ? [] : [snapshot(suite, report)]),
+  ];
   const commentedAt = comment ? report.generatedAt.toISOString() : previous?.['report.commentedAt'];
   const testIds = suite.tests.map((test) => test.testId);
   // a new issue shows its tests in the body, a refresh's comment only those flaky where it says
@@ -299,7 +314,7 @@ export const flakySuiteIssueMetadata = (
     // Issues filed before the count was recorded had one report per snapshot, and consistently
     // failing issues have none
     'report.count': previous
-      ? (previous['report.count'] ?? previous['report.history'].length) + 1
+      ? (previous['report.count'] ?? previous['report.history'].length) + (recordedToday ? 0 : 1)
       : 1,
     'report.history': history.slice(-MAX_REPORT_HISTORY),
     ...(commentedAt ? { 'report.commentedAt': commentedAt } : {}),
@@ -1275,8 +1290,8 @@ const lastFailedLink = ({
 };
 
 /**
- * Whether no report has found the suite flaky yet: a consistently failing issue, which the daily
- * report now finds flaky for the first time.
+ * Whether no report has found the suite flaky yet: a consistently failing issue, which the flaky
+ * test report now finds flaky for the first time.
  */
 const neverFlaky = (previous: RecordedFlakySuiteIssueMetadata | undefined): boolean =>
   previous !== undefined && previous['report.history'].length === 0;

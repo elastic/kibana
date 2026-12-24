@@ -38,7 +38,8 @@ export const WORKFLOW_EXECUTIONS_DATA_STREAM_DEFINITION = {
   name: WORKFLOWS_EXECUTIONS_DATA_STREAM,
   // Version 2 rolled out `executedByUser`, version 3 `workflowUid`, version 4 `executionChain`.
   // Version 5 rolls out `effectiveIdentity` user fields (`mode`, `profileUid`, `activationId`).
-  version: 5,
+  // Version 6 adds `quotaKey` to existing write indices.
+  version: 6,
   hidden: true,
   settings: {
     auto_expand_replicas: '0-1',
