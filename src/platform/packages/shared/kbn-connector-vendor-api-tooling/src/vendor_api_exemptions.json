@@ -125,5 +125,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".cape_sandbox": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "CAPE (CAPEv2, open source, GPL-3.0) has no public OpenAPI, Swagger or other machine-readable description of its /apiv2/ REST API. The only references are the narrative docs page (https://capev2.readthedocs.io/en/latest/usage/api.html) and the Django routes and views in the vendor repository (https://github.com/kevoreilly/CAPEv2/blob/master/web/apiv2/urls.py and views.py), and each instance can be self-hosted at any address."
   }
 }

@@ -675,4 +675,10 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.cape_sandbox',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconCapeSandbox" */ './specs/cape_sandbox/icon')
+    ),
+  ],
 ]);

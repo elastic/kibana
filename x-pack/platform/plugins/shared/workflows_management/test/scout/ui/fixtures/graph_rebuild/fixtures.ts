@@ -106,6 +106,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__CAPE_SANDBOX_CONNECTOR_ID__',
+        name: 'scout-rebuild-cape-sandbox',
+        connectorTypeId: '.cape_sandbox',
+        config: { url: 'https://capesandbox.com' },
+        // Creating a connector does not call out, so the CAPE server is never reached.
+        secrets: { authType: 'api_key_header', Authorization: 'Token scout' },
+      },
     ],
     knownGaps: [],
   },

@@ -105,6 +105,7 @@ toc:
           - file: connectors-kibana/box-action-type.md
           - file: connectors-kibana/brave-search-action-type.md
           - file: connectors-kibana/buildkite-action-type.md
+          - file: connectors-kibana/cape-sandbox-action-type.md
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisa-kev-action-type.md

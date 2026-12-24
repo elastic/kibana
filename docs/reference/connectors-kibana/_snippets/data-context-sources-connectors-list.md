@@ -130,6 +130,7 @@
 
 - [AbuseIPDB](/reference/connectors-kibana/abuseipdb-action-type.md): Check IP reputation and report abusive IPs.
 - [AlienVault OTX](/reference/connectors-kibana/alienvault-otx-action-type.md): Retrieve community-driven threat intelligence.
+- [CAPE Sandbox](/reference/connectors-kibana/cape-sandbox-action-type.md): Detonate files and URLs in a CAPE sandbox and retrieve the analysis report, network capture, and dropped files.
 - [Censys](/reference/connectors-kibana/censys-action-type.md): Enrich hosts, web properties, and certificates, submit assets for rescanning, and run CensEye threat-hunting jobs.
 - [CISA KEV](/reference/connectors-kibana/cisa-kev-action-type.md): Check CVEs against the CISA Known Exploited Vulnerabilities catalog and list catalog entries by vendor, product, or date added.
 - [Google Threat Intelligence](/reference/connectors-kibana/google-threat-intelligence-action-type.md): Search threat collections and IOC streams, enrich IP, domain, URL, and file indicators, and scan URLs.
