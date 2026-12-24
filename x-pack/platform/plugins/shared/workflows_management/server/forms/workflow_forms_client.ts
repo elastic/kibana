@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
@@ -175,13 +176,16 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         try {
           await this.deps.assertCanPublish();
         } catch (error) {
-          if (access !== null) this.countPublishBlocked('no_privilege');
+          // Only a denial counts. A failed privilege check is not a missing privilege.
+          if (access !== null && Boom.isBoom(error) && error.output.statusCode === 403) {
+            this.countPublishBlocked('no_privilege');
+          }
           throw error;
         }
       }
     );
     if (access !== null) {
-      await this.countPublish(form, previous);
+      this.countPublish(form, previous);
     } else if (previous.access != null) {
       this.deps.usageCounter?.incrementCounter({ counterName: 'form', counterType: 'unpublished' });
     }
@@ -193,34 +197,31 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     const { form, previous } = await this.partialUpdate(ref, { enabled }, (error) =>
       this.deps.audit.logFormEnabledChanged(this.deps.request, { ...ref, enabled, error })
     );
-    if (enabled) await this.countPublish(form, previous);
+    if (enabled) this.countPublish(form, previous);
     return form;
   }
 
   /**
-   * Counts a publish call: `form` × `published` when the form goes online, or one
-   * `form_publish_blocked` per reason when it stays offline. A failed count never fails the call.
+   * Counts a publish call in the background: `form` × `published` when the form goes online, or
+   * one `form_publish_blocked` per reason when it stays offline. It never delays or fails the call.
    */
-  private async countPublish(
-    form: WorkflowFormDto,
-    previous: WorkflowFormAttributes
-  ): Promise<void> {
+  private countPublish(form: WorkflowFormDto, previous: WorkflowFormAttributes): void {
     const { usageCounter, getFormStatus, spaceId } = this.deps;
     if (!usageCounter) return;
-    let status: WorkflowFormStatus;
-    try {
-      status = await getFormStatus(form, spaceId);
-    } catch {
-      return;
-    }
-    if (!status.online) {
-      status.reasons.forEach((reason) => this.countPublishBlocked(reason));
-      return;
-    }
-    // Online now means every workflow check passes, so only the form switches could block before.
-    if (previous.access == null || !previous.enabled) {
-      usageCounter.incrementCounter({ counterName: 'form', counterType: 'published' });
-    }
+    getFormStatus(form, spaceId).then(
+      ({ online, reasons }) => {
+        if (!online) {
+          reasons.forEach((reason) => this.countPublishBlocked(reason));
+          return;
+        }
+        // Online now means every workflow check passes, so only the form switches blocked before.
+        if (previous.access == null || !previous.enabled) {
+          usageCounter.incrementCounter({ counterName: 'form', counterType: 'published' });
+        }
+      },
+      // A failed status read skips the count.
+      () => {}
+    );
   }
 
   private countPublishBlocked(reason: string): void {

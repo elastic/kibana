@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
@@ -30,6 +31,8 @@ import type { WorkflowFormStatus } from '../../common/forms';
 
 const ref = formRef;
 const key: WorkflowFormKey = { workflowId: ref.workflowId, formId: ref.formId };
+/** Lets the background publish count finish. */
+const flushCounts = () => new Promise((resolve) => setImmediate(resolve));
 
 const setup = async ({
   canEncrypt = true,
@@ -269,6 +272,7 @@ describe('WorkflowFormsClient', () => {
 
       await client.setAccess(key, null);
       await client.setAccess(key, { level: 'secret_link' });
+      await flushCounts();
       await client.rotateSecret(key);
       await client.setAccess(key, null);
 
@@ -280,8 +284,10 @@ describe('WorkflowFormsClient', () => {
     });
 
     describe('publish counters', () => {
-      const counted = (usageCounter: UsageCounter) =>
-        jest.mocked(usageCounter.incrementCounter).mock.calls.map(([counter]) => counter);
+      const counted = async (usageCounter: UsageCounter) => {
+        await flushCounts();
+        return jest.mocked(usageCounter.incrementCounter).mock.calls.map(([counter]) => counter);
+      };
 
       it('counts the first publish, and not a repeated publish of an online form', async () => {
         const { client, usageCounter } = await setup();
@@ -290,18 +296,23 @@ describe('WorkflowFormsClient', () => {
         await client.setAccess(key, { level: 'secret_link' });
         await client.setEnabled(key, true);
 
-        expect(counted(usageCounter)).toEqual([{ counterName: 'form', counterType: 'published' }]);
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form', counterType: 'published' },
+        ]);
       });
 
       it('counts a publish through the form switch', async () => {
         const { client, usageCounter } = await setup();
         await client.setAccess(key, { level: 'secret_link' });
         await client.setEnabled(key, false);
+        await flushCounts();
         jest.mocked(usageCounter.incrementCounter).mockClear();
 
         await client.setEnabled(key, true);
 
-        expect(counted(usageCounter)).toEqual([{ counterName: 'form', counterType: 'published' }]);
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form', counterType: 'published' },
+        ]);
       });
 
       it('counts each offline reason once per blocked publish call', async () => {
@@ -314,7 +325,7 @@ describe('WorkflowFormsClient', () => {
         await client.setAccess(key, { level: 'secret_link' });
         await client.setEnabled(key, true);
 
-        expect(counted(usageCounter)).toEqual([
+        expect(await counted(usageCounter)).toEqual([
           { counterName: 'form_publish_blocked', counterType: 'workflow_private' },
           { counterName: 'form_publish_blocked', counterType: 'service_account_missing' },
           { counterName: 'form_publish_blocked', counterType: 'workflow_private' },
@@ -324,12 +335,15 @@ describe('WorkflowFormsClient', () => {
 
       it('counts no_privilege when the caller cannot bind the service account', async () => {
         const { client, usageCounter, assertCanPublish } = await setup();
-        assertCanPublish.mockRejectedValue(new Error('requires manage_security'));
+        assertCanPublish.mockRejectedValue(Boom.forbidden('requires manage_security'));
 
         await expect(client.setAccess(key, { level: 'secret_link' })).rejects.toThrow();
         await expect(client.setAccess(key, null)).rejects.toThrow();
+        // A failed privilege check is not a denial.
+        assertCanPublish.mockRejectedValue(new Error('request timed out'));
+        await expect(client.setAccess(key, { level: 'secret_link' })).rejects.toThrow();
 
-        expect(counted(usageCounter)).toEqual([
+        expect(await counted(usageCounter)).toEqual([
           { counterName: 'form_publish_blocked', counterType: 'no_privilege' },
         ]);
       });
@@ -343,18 +357,19 @@ describe('WorkflowFormsClient', () => {
         );
         await client.setEnabled(key, false);
 
-        expect(counted(usageCounter)).toEqual([]);
+        expect(await counted(usageCounter)).toEqual([]);
       });
 
       it('does not count system actions', async () => {
         const { client, systemClient, usageCounter } = await setup();
         await client.setAccess(key, { level: 'secret_link' });
+        await flushCounts();
         jest.mocked(usageCounter.incrementCounter).mockClear();
 
         // An invalid save unpublishes the form through the system client.
         await systemClient.unpublishWorkflowForms(ref);
 
-        expect(counted(usageCounter)).toEqual([]);
+        expect(await counted(usageCounter)).toEqual([]);
       });
     });
 
