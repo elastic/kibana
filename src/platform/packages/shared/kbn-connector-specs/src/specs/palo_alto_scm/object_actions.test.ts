@@ -137,25 +137,25 @@ describe('address groups', () => {
       tag: ['soar'],
       static: ['a', 'c'],
     });
-    expect(result).toMatchObject({ static: ['a', 'c'], added: ['c'], removed: ['b'] });
-    expect(result.skipped).toEqual(['a', 'z']);
+    expect(result).toEqual({ ...group, static: ['a', 'c'] });
   });
 
-  it('sends no PUT when every member is already in the target state', async () => {
-    mockClient.request.mockResolvedValueOnce(ok(group));
-    const result = await run('updateAddressGroup', { id: GROUP_ID, addMembers: ['a'] });
-    expect(mockClient.request).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ added: [], removed: [], skipped: ['a'] });
+  it('still PUTs when no member changes', async () => {
+    mockClient.request.mockResolvedValueOnce(ok(group)).mockResolvedValueOnce(ok(group));
+    await run('updateAddressGroup', { id: GROUP_ID, addMembers: ['a'] });
+    expect(sent(1).data).toMatchObject({ static: ['a', 'b'] });
   });
 
-  it('refuses a dynamic group without writing', async () => {
-    mockClient.request.mockResolvedValueOnce(
-      ok({ id: GROUP_ID, name: 'dyn', dynamic: { filter: 'x' } })
-    );
+  it('surfaces the vendor error for a dynamic group', async () => {
+    mockClient.request
+      .mockResolvedValueOnce(ok({ id: GROUP_ID, name: 'dyn', dynamic: { filter: 'x' } }))
+      .mockRejectedValueOnce(
+        httpError(400, { _errors: [{ code: 'E003', message: 'Invalid Object' }] })
+      );
     await expect(run('updateAddressGroup', { id: GROUP_ID, addMembers: ['a'] })).rejects.toThrow(
-      'updateAddressGroup: address group dyn is dynamic; change its tag filter instead.'
+      'updateAddressGroup: 400 Invalid Object'
     );
-    expect(mockClient.request).toHaveBeenCalledTimes(1);
+    expect(sent(1).data).toEqual({ name: 'dyn', dynamic: { filter: 'x' }, static: ['a'] });
   });
 
   it('surfaces a 404 of the read and refuses invalid member lists', async () => {

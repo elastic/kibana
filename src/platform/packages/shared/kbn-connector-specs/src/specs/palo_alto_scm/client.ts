@@ -73,8 +73,11 @@ export const scmRequest = async <T = JsonObject>(
 };
 
 /** The vendor refuses repeated items in these lists (uniqueItems), so repeats are sent once. */
-export const unique = (values: string[] | undefined): string[] | undefined =>
-  values === undefined ? undefined : [...new Set(values)];
+export function unique(values: string[]): string[];
+export function unique(values: string[] | undefined): string[] | undefined;
+export function unique(values: string[] | undefined): string[] | undefined {
+  return values === undefined ? undefined : [...new Set(values)];
+}
 
 /** One URL path segment; ids are validated before they get here. */
 export const idSegment = (value: string): string => encodeURIComponent(value);

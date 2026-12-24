@@ -58,21 +58,27 @@ export const ListSecurityRulesInputSchema = lazySchema(() =>
 );
 export type ListSecurityRulesInput = z.infer<typeof ListSecurityRulesInputSchema>;
 
-const ANY = ' ["any"] when omitted.';
+/** A rule list the vendor requires; ["any"] matches all. */
+const ruleList = (description: string) =>
+  z
+    .array(z.string().trim().min(1).max(TEXT_MAX))
+    .min(1)
+    .max(LIST_MAX)
+    .describe(`${description}; ["any"] matches all.`);
 
 const ruleFields = () => ({
   folder: folderField(),
   name: nameField(TEXT_MAX, 'Rule name, unique in the folder.'),
   description: z.string().max(LONG_TEXT_MAX).optional().describe('Description.'),
   action: z.enum(RULE_ACTIONS).describe('What the rule does with matching traffic.'),
-  from: textList(`Source zones;${ANY}`),
-  to: textList(`Destination zones;${ANY}`),
-  source: textList(`Source addresses or groups;${ANY}`),
-  destination: textList(`Destination addresses or groups;${ANY}`),
-  sourceUser: textList(`Source users or groups;${ANY}`),
-  application: textList(`Applications;${ANY}`),
-  service: textList(`Services;${ANY}`),
-  category: textList(`URL categories;${ANY}`),
+  from: ruleList('Source zones'),
+  to: ruleList('Destination zones'),
+  source: ruleList('Source addresses or groups'),
+  destination: ruleList('Destination addresses or groups'),
+  sourceUser: ruleList('Source users or groups'),
+  application: ruleList('Applications'),
+  service: ruleList('Services'),
+  category: ruleList('URL categories'),
   negateSource: z.boolean().optional().describe('Match every source except the listed ones.'),
   negateDestination: z
     .boolean()

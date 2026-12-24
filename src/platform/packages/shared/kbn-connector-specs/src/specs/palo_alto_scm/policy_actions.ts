@@ -43,23 +43,21 @@ const RULES_PATH = `${SECURITY_PATH}/security-rules`;
 const URL_CATEGORIES_PATH = `${SECURITY_PATH}/url-categories`;
 const QUARANTINE_PATH = `${OBJECTS_PATH}/quarantined-devices`;
 
-const ANY = ['any'];
-
-/** A security rule object; the lists the vendor requires default to ["any"]. */
+/** A security rule object. */
 const ruleBody = (input: Omit<UpdateSecurityRuleInput, 'id'>) => ({
   policy_type: 'Security',
   folder: input.folder,
   name: input.name,
   description: input.description,
   action: input.action,
-  from: unique(input.from) ?? ANY,
-  to: unique(input.to) ?? ANY,
-  source: unique(input.source) ?? ANY,
-  destination: unique(input.destination) ?? ANY,
-  source_user: unique(input.sourceUser) ?? ANY,
-  application: unique(input.application) ?? ANY,
-  service: unique(input.service) ?? ANY,
-  category: unique(input.category) ?? ANY,
+  from: unique(input.from),
+  to: unique(input.to),
+  source: unique(input.source),
+  destination: unique(input.destination),
+  source_user: unique(input.sourceUser),
+  application: unique(input.application),
+  service: unique(input.service),
+  category: unique(input.category),
   negate_source: input.negateSource,
   negate_destination: input.negateDestination,
   profile_setting: input.profileGroup ? { group: [input.profileGroup] } : undefined,

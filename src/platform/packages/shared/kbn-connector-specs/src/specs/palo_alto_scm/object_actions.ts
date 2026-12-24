@@ -132,38 +132,21 @@ interface AddressGroup extends JsonObject {
 
 /**
  * Merges addMembers and removeMembers into the static list of a group. The vendor only takes the
- * whole group (PUT), so the group is read first; nothing is written when no member changes.
+ * whole group (PUT), so the group is read first.
  */
 const updateGroupMembers = async (ctx: ActionContext, input: UpdateAddressGroupInput) => {
   const action = 'updateAddressGroup';
-  const group = await scmRequest<AddressGroup>(ctx, {
+  const { id, ...group } = await scmRequest<AddressGroup>(ctx, {
     action,
     method: 'GET',
     path: path('address-groups', input.id),
   });
-  const current = group.static;
-  if (current === undefined) {
-    throw new Error(
-      `${action}: address group ${group.name} is dynamic; change its tag filter instead.`
-    );
-  }
-  const addMembers = [...new Set(input.addMembers ?? [])];
   const removeMembers = new Set(input.removeMembers ?? []);
-  const added = addMembers.filter((name) => !current.includes(name));
-  const removed = current.filter((name) => removeMembers.has(name));
-  const skipped = [
-    ...addMembers.filter((name) => current.includes(name)),
-    ...[...removeMembers].filter((name) => !current.includes(name)),
-  ];
-  if (added.length === 0 && removed.length === 0) {
-    return { ...group, added, removed, skipped };
-  }
-  const { id, ...body } = group;
-  const updated = await updateObject(ctx, action, 'address-groups', id, {
-    ...body,
-    static: [...current.filter((name) => !removeMembers.has(name)), ...added],
+  const kept = (group.static ?? []).filter((name) => !removeMembers.has(name));
+  return updateObject(ctx, action, 'address-groups', id, {
+    ...group,
+    static: [...new Set([...kept, ...(input.addMembers ?? [])])],
   });
-  return { ...updated, added, removed, skipped };
 };
 
 export const objectActions: ConnectorSpec['actions'] = {

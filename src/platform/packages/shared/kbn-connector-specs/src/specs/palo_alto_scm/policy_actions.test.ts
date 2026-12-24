@@ -14,12 +14,24 @@ import {
   httpError,
   mockClient,
   ok,
+  parse,
   refusal,
   run,
   sent,
 } from './test_helpers';
 
 const ANY = ['any'];
+/** Every list the vendor requires on a rule, matching all traffic. */
+const LISTS = {
+  from: ANY,
+  to: ANY,
+  source: ANY,
+  destination: ANY,
+  sourceUser: ANY,
+  application: ANY,
+  service: ANY,
+  category: ANY,
+};
 
 describe('security rules', () => {
   it('lists the pre rulebase by default', async () => {
@@ -32,13 +44,14 @@ describe('security rules', () => {
     });
   });
 
-  it('creates a rule with position in the query and ["any"] for omitted lists', async () => {
+  it('creates a rule with position in the query and repeats sent once', async () => {
     mockClient.request.mockResolvedValue(ok({ id: OBJECT_ID }));
     await run('createSecurityRule', {
       position: 'post',
       folder: 'Shared',
       name: 'soar-block',
       action: 'deny',
+      ...LISTS,
       destination: ['soar-block-group', 'soar-block-group'],
       disabled: true,
       logEnd: true,
@@ -73,6 +86,7 @@ describe('security rules', () => {
       folder: 'Shared',
       name: 'r',
       action: 'allow',
+      ...LISTS,
       source: ['a'],
       negateSource: true,
       negateDestination: false,
@@ -94,6 +108,7 @@ describe('security rules', () => {
       folder: 'Shared',
       name: 'r',
       action: 'allow',
+      ...LISTS,
       sourceHip: ['hip-a', 'hip-a'],
       destinationHip: ['hip-b'],
       tenantRestrictions: ['contoso'],
@@ -117,6 +132,7 @@ describe('security rules', () => {
         folder: 'Shared',
         name: 'r',
         action: 'allow',
+        ...LISTS,
         enabledDevices: ['-bad'],
       })
     ).toMatch(/Invalid string/);
@@ -129,6 +145,7 @@ describe('security rules', () => {
       folder: 'Shared',
       name: 'r',
       action: 'allow',
+      ...LISTS,
     });
     expect(sent()).toMatchObject({ method: 'PUT', url: `${SECURITY}/security-rules/${OBJECT_ID}` });
     expect(sent().params).toBeUndefined();
@@ -138,15 +155,28 @@ describe('security rules', () => {
         folder: 'Shared',
         name: 'r',
         action: 'allow',
+        ...LISTS,
         position: 'pre',
       })
     ).toMatch(/Unrecognized key/);
   });
 
+  it('refuses a rule without a required list or with an empty one', () => {
+    const withoutSource: Record<string, unknown> = { ...LISTS };
+    delete withoutSource.source;
+    const path = (name: string, input: Record<string, unknown>) =>
+      parse(name, input).error?.issues[0]?.path;
+    const rule = { folder: 'Shared', name: 'r', action: 'allow' };
+    expect(path('updateSecurityRule', { id: OBJECT_ID, ...rule, ...withoutSource })).toEqual([
+      'source',
+    ]);
+    expect(path('createSecurityRule', { ...rule, ...LISTS, service: [] })).toEqual(['service']);
+  });
+
   it('refuses an action outside the vendor list and deletes by id', async () => {
-    expect(refusal('createSecurityRule', { folder: 'Shared', name: 'r', action: 'block' })).toMatch(
-      /Invalid option/
-    );
+    expect(
+      refusal('createSecurityRule', { folder: 'Shared', name: 'r', action: 'block', ...LISTS })
+    ).toMatch(/Invalid option/);
     mockClient.request.mockResolvedValue(ok({}));
     await run('deleteSecurityRule', { id: OBJECT_ID });
     expect(sent()).toMatchObject({

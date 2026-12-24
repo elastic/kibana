@@ -41,3 +41,8 @@ steps:
     with:
       name: blk-192.0.2.10
       shared: true
+  - name: list_tags
+    type: palo_alto_scm.listTags
+    connector-id: __PALO_ALTO_SCM_CONNECTOR_ID__
+    with:
+      folder: Shared
