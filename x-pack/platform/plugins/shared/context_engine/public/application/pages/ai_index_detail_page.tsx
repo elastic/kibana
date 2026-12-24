@@ -114,13 +114,7 @@ export const AiIndexDetailPage = () => {
   const isSourcesTab =
     useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSources, exact: true }) !== null;
   const isKnowledgeIndicatorsTab =
-    useRouteMatch({
-      path: [
-        CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
-        CONTEXT_ENGINE_PATHS.detailKnowledgeDocument,
-      ],
-      exact: true,
-    }) !== null;
+    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments, exact: true }) !== null;
   const isSettingsTab =
     useRouteMatch({
       path: CONTEXT_ENGINE_PATHS.detailSettings,
@@ -498,13 +492,7 @@ export const AiIndexDetailPage = () => {
       <Route path={CONTEXT_ENGINE_PATHS.detailSources} exact>
         {sourcesPanel}
       </Route>
-      <Route
-        path={[
-          CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
-          CONTEXT_ENGINE_PATHS.detailKnowledgeDocument,
-        ]}
-        exact
-      >
+      <Route path={CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments} exact>
         {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>

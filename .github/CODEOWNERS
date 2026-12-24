@@ -2078,7 +2078,6 @@ x-pack/solutions/observability/plugins/significant_events/test/scout/api/tests/s
 /x-pack/platform/test/fleet_api_integration/apis/cloud_onboarding_deployment @elastic/streams-ui @elastic/siem-conduit
 /x-pack/platform/test/fleet_packages @elastic/streams-ui
 /x-pack/platform/test/fleet_tasks @elastic/streams-ui
-/src/platform/test/api_integration/apis/custom_integration/*.ts @elastic/streams-ui
 /x-pack/platform/test/fleet_cypress @elastic/streams-ui
 /x-pack/platform/test/fleet_functional @elastic/streams-ui
 /x-pack/platform/test/fleet_multi_cluster @elastic/streams-ui
@@ -2843,6 +2842,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/opensearch_aws_opense
 src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
