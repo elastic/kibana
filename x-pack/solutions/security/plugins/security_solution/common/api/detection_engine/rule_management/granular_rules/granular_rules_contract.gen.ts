@@ -17,11 +17,16 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 /**
-  * Search mode for free-text search combined with `filter`.
+  * Search mode for free-text search combined with `filter`. `legacy` is the keyword search.
+`ai` is AI search: it returns at most 20 rules, best first, and ignores `page`, `per_page`
+and `sort`. When it cannot run, the response is a 400 or 503 error with a `reason`.
+The default is `legacy`.
 
   */
-export const GranularRulesSearchMode = lazySchema(() => z.literal('legacy').default('legacy'));
+export const GranularRulesSearchMode = lazySchema(() => z.enum(['legacy', 'ai']));
 export type GranularRulesSearchMode = z.infer<typeof GranularRulesSearchMode>;
+export type GranularRulesSearchModeEnum = typeof GranularRulesSearchMode.enum;
+export const GranularRulesSearchModeEnum = GranularRulesSearchMode.enum;
 
 /**
   * Free-text search combined with `filter`. Interpreted according to search mode.

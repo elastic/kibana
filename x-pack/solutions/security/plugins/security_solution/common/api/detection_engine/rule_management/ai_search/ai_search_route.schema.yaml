@@ -39,6 +39,9 @@ paths:
                   state:
                     description: Set only when AI search is on.
                     $ref: '#/components/schemas/RuleAiSearchSyncState'
+                  catalog_sync_complete:
+                    type: boolean
+                    description: The first catalog sync of the space ended.
                   first_sync_complete:
                     type: boolean
                     description: The first full sync of the space ended.

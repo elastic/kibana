@@ -7,26 +7,32 @@
 
 import type { KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { AggregationsAggregationContainer } from '@elastic/elasticsearch/lib/api/types';
-import { transformError } from '@kbn/securitysolution-es-utils';
 import type { PrebuiltRuleAssetsFacetCategory } from '../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
+import type { RuleResponse } from '../../../../../../common/api/detection_engine';
 import type { RuleSummary } from '../../logic/rule_objects/prebuilt_rule_objects_client';
 import type {
   ReviewRuleInstallationRequestBody,
   ReviewRuleInstallationResponseBody,
 } from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
-import { buildSiemResponse } from '../../../routes/utils';
 import type { IPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';
 import { createPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';
 import type { MlAuthz } from '../../../../machine_learning/authz';
 import { buildPrebuiltRuleInstallationKql } from '../../logic/build_prebuilt_rule_installation_kql';
 import { expandRawAggregationResult } from '../../../rule_management/logic/search/granular_facet_aggregations';
+import { convertPrebuiltRuleAssetToRuleResponse } from '../../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
+import {
+  buildRuleAiSearchErrorResponse,
+  type RuleAiSearchService,
+} from '../../../rule_management/logic/search/ai_search';
 import { PREBUILT_RULE_ASSETS_SO_TYPE } from '../../logic/rule_assets/prebuilt_rule_assets_type';
 import {
   getInstallableRulesForReview,
   getInstallableRuleVersions,
 } from '../../logic/get_installable_rules_for_review';
+import type { GetInstallableRulesForReviewResult } from '../../logic/get_installable_rules_for_review';
 import { createPrebuiltRuleObjectsClient } from '../../logic/rule_objects/prebuilt_rule_objects_client';
+import { narrowRuleResponseFields } from '../narrow_rule_response_fields';
 
 const PREBUILT_RULE_INSTALLATION_FACET_AGG_SIZE = 200;
 
@@ -51,14 +57,72 @@ const buildPrebuiltRuleInstallationAggregations = (
   ) as Record<string, AggregationsAggregationContainer>;
 };
 
+const searchInstallableRulesWithAi = async ({
+  ruleAiSearch,
+  request,
+  spaceId,
+  term,
+  ruleAssetsClient,
+  logger,
+  mlAuthz,
+  installedRuleVersionsMap,
+  filter,
+  aggs,
+  fields,
+}: {
+  ruleAiSearch: RuleAiSearchService;
+  request: KibanaRequest;
+  spaceId: string;
+  term: string;
+  ruleAssetsClient: IPrebuiltRuleAssetsClient;
+  logger: Logger;
+  mlAuthz: MlAuthz;
+  installedRuleVersionsMap: Map<string, RuleSummary>;
+  filter: string | undefined;
+  aggs: Record<string, AggregationsAggregationContainer> | undefined;
+  fields: string[] | undefined;
+}): Promise<GetInstallableRulesForReviewResult> => {
+  const installableVersions = await getInstallableRuleVersions(
+    ruleAssetsClient,
+    logger,
+    mlAuthz,
+    installedRuleVersionsMap,
+    undefined,
+    filter
+  );
+  const versionsByRuleId = new Map(
+    installableVersions.map((version) => [version.rule_id, version])
+  );
+  const rankedRuleIds = await ruleAiSearch.searchPrebuiltRuleAssets({
+    request,
+    spaceId,
+    term,
+    ruleIds: [...versionsByRuleId.keys()],
+  });
+  // Without a sort, the assets come in the order of the versions.
+  const { assets, aggregations } = await ruleAssetsClient.fetchAssetsByVersion(
+    rankedRuleIds.flatMap((ruleId) => versionsByRuleId.get(ruleId) ?? []),
+    { aggs, fields }
+  );
+  const rules = assets.map(
+    (asset) =>
+      narrowRuleResponseFields(
+        convertPrebuiltRuleAssetToRuleResponse(asset),
+        fields
+      ) as RuleResponse
+  );
+  return { rules, total: rules.length, aggregations };
+};
+
 export const reviewRuleInstallationHandler = async (
   context: SecuritySolutionRequestHandlerContext,
   request: KibanaRequest<unknown, unknown, ReviewRuleInstallationRequestBody>,
   response: KibanaResponseFactory,
-  logger: Logger
+  logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
 ) => {
-  const siemResponse = buildSiemResponse(response);
   const { page, per_page: perPage, filter, search, aggregations, sort, fields } = request.body;
+  const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
 
   logger.debug(
     () =>
@@ -93,19 +157,35 @@ export const reviewRuleInstallationHandler = async (
         ? buildPrebuiltRuleInstallationAggregations(categoryCounts)
         : undefined;
 
+    const isAiSearch = Boolean(ruleAiSearch && aiSearchTerm);
     // Run sequentially rather than concurrently to avoid memory spikes on small clusters.
-    const rulesResult = await getInstallableRulesForReview({
-      ruleAssetsClient,
-      logger,
-      mlAuthz,
-      installedRuleVersionsMap,
-      filter: combinedKql,
-      sort,
-      page,
-      perPage,
-      aggs,
-      fields,
-    });
+    const rulesResult =
+      ruleAiSearch && aiSearchTerm
+        ? await searchInstallableRulesWithAi({
+            ruleAiSearch,
+            request,
+            spaceId: ctx.securitySolution.getSpaceId(),
+            term: aiSearchTerm,
+            ruleAssetsClient,
+            logger,
+            mlAuthz,
+            installedRuleVersionsMap,
+            filter: combinedKql,
+            aggs,
+            fields,
+          })
+        : await getInstallableRulesForReview({
+            ruleAssetsClient,
+            logger,
+            mlAuthz,
+            installedRuleVersionsMap,
+            filter: combinedKql,
+            sort,
+            page,
+            perPage,
+            aggs,
+            fields,
+          });
     const stats = await fetchStats({ ruleAssetsClient, logger, mlAuthz, installedRuleVersionsMap });
 
     const counts = rulesResult.aggregations
@@ -113,8 +193,8 @@ export const reviewRuleInstallationHandler = async (
       : undefined;
 
     const body: ReviewRuleInstallationResponseBody = {
-      page,
-      per_page: perPage,
+      page: isAiSearch ? 1 : page,
+      per_page: isAiSearch ? rulesResult.rules.length : perPage,
       rules: rulesResult.rules,
       total: rulesResult.total,
       stats: {
@@ -131,11 +211,7 @@ export const reviewRuleInstallationHandler = async (
     return response.ok({ body });
   } catch (err) {
     logger.error(`reviewRuleInstallationHandler: Caught error`, err);
-    const error = transformError(err);
-    return siemResponse.error({
-      body: error.message,
-      statusCode: error.statusCode,
-    });
+    return buildRuleAiSearchErrorResponse(response, err);
   }
 };
 
