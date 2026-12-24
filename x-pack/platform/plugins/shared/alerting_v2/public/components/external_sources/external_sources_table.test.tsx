@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { copyToClipboard } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -20,9 +21,14 @@ import { filterExternalSourcesByName, ExternalSourcesTable } from './external_so
 const WRITE_CAPABILITIES = { alerting_v2_alerts: { read: true, all: true } };
 const READ_ONLY_CAPABILITIES = { alerting_v2_alerts: { read: true, all: false } };
 
-const mockHttp = httpServiceMock.createStartContract();
+let mockHttp = httpServiceMock.createStartContract();
 const mockNotifications = notificationServiceMock.createStartContract();
 let mockCapabilities: Record<string, Record<string, boolean>> = WRITE_CAPABILITIES;
+
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  copyToClipboard: jest.fn(() => true),
+}));
 
 jest.mock('@kbn/core-di-browser', () => {
   const { UserCapabilities: ActualUserCapabilities } = jest.requireActual(
@@ -39,9 +45,37 @@ jest.mock('@kbn/core-di-browser', () => {
   };
 });
 
+jest.mock('../external_source_form/external_source_flyout', () => ({
+  ExternalSourceFlyout: ({
+    source,
+    onClose,
+  }: {
+    source?: { name: string };
+    onClose: () => void;
+  }) => (
+    <div data-test-subj="mockExternalSourceFlyout">
+      {source?.name}
+      <button type="button" data-test-subj="mockFlyoutClose" onClick={onClose}>
+        close
+      </button>
+    </div>
+  ),
+}));
+
+const listItem = (
+  overrides: Pick<ExternalSourceListItem, 'id' | 'name'> & Partial<ExternalSourceListItem>
+): ExternalSourceListItem => ({
+  type: 'datadog',
+  kind: 'alert',
+  tags: [],
+  routingTags: [],
+  connectorId: `connector-${overrides.id}`,
+  ...overrides,
+});
+
 const items: ExternalSourceListItem[] = [
-  { id: 'source-1', name: 'Production Datadog', type: 'datadog', connectorId: 'connector-1' },
-  { id: 'source-2', name: 'Staging', type: 'datadog', connectorId: 'connector-2' },
+  listItem({ id: 'source-1', name: 'Production Datadog', connectorId: 'connector-1' }),
+  listItem({ id: 'source-2', name: 'Staging', connectorId: 'connector-2' }),
 ];
 
 const renderTable = (tableItems: ExternalSourceListItem[] = items) =>
@@ -61,6 +95,7 @@ describe('ExternalSourcesTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCapabilities = WRITE_CAPABILITIES;
+    mockHttp = httpServiceMock.createStartContract();
     mockHttp.delete.mockResolvedValue(undefined);
   });
 
@@ -76,7 +111,7 @@ describe('ExternalSourcesTable', () => {
   });
 
   it.each(EXTERNAL_SOURCE_TYPES)('shows a label for the %s type', (type) => {
-    renderTable([{ id: 'source', name: 'Source', type, connectorId: 'connector' }]);
+    renderTable([listItem({ id: 'source', name: 'Source', type })]);
 
     expect(screen.getByTestId('externalSourceType-source').textContent?.trim()).toBeTruthy();
   });
@@ -89,11 +124,12 @@ describe('ExternalSourcesTable', () => {
     expect(screen.getByTestId('externalSourceActionsButton-source-2')).toBeInTheDocument();
   });
 
-  it('offers copying the webhook URL and deleting to a user who can write alerts', async () => {
+  it('offers editing, copying the webhook URL and deleting to a user who can write alerts', async () => {
     renderTable();
 
     await openActionsMenu('source-1');
 
+    expect(screen.getByTestId('externalSourceEditAction-source-1')).toHaveTextContent('Edit');
     expect(screen.getByTestId('externalSourceCopyWebhookUrlAction-source-1')).toHaveTextContent(
       'Copy webhook URL'
     );
@@ -107,7 +143,65 @@ describe('ExternalSourcesTable', () => {
     await openActionsMenu('source-1');
 
     expect(screen.getByTestId('externalSourceCopyWebhookUrlAction-source-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('externalSourceEditAction-source-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('externalSourceDeleteAction-source-1')).not.toBeInTheDocument();
+  });
+
+  it('opens the edit flyout for the chosen external source and closes it', async () => {
+    renderTable();
+
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
+
+    await openActionsMenu('source-2');
+    await userEvent.click(screen.getByTestId('externalSourceEditAction-source-2'));
+
+    expect(screen.getByTestId('mockExternalSourceFlyout')).toHaveTextContent('Staging');
+
+    await userEvent.click(screen.getByTestId('mockFlyoutClose'));
+
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
+  });
+
+  describe('copying the webhook URL', () => {
+    const copyWebhookUrl = async (sourceId: string) => {
+      await openActionsMenu(sourceId);
+      await userEvent.click(screen.getByTestId(`externalSourceCopyWebhookUrlAction-${sourceId}`));
+    };
+
+    it('copies the URL on the public base URL and confirms it', async () => {
+      mockHttp = httpServiceMock.createStartContract({
+        publicBaseUrl: 'https://kibana.example.com',
+      });
+      renderTable();
+
+      await copyWebhookUrl('source-2');
+
+      expect(copyToClipboard).toHaveBeenCalledWith(
+        'https://kibana.example.com/api/actions/events/.datadog/connector-2'
+      );
+      expect(mockNotifications.toasts.addSuccess).toHaveBeenCalledWith('Webhook URL copied');
+    });
+
+    it('copies a path relative to the Kibana host, with the server base path, without a public base URL', async () => {
+      mockHttp = httpServiceMock.createStartContract({ basePath: '/abc' });
+      renderTable();
+
+      await copyWebhookUrl('source-1');
+
+      expect(copyToClipboard).toHaveBeenCalledWith('/abc/api/actions/events/.datadog/connector-1');
+    });
+
+    it('reports a failed copy', async () => {
+      jest.mocked(copyToClipboard).mockReturnValueOnce(false);
+      renderTable();
+
+      await copyWebhookUrl('source-1');
+
+      expect(mockNotifications.toasts.addDanger).toHaveBeenCalledWith(
+        'Failed to copy the webhook URL'
+      );
+      expect(mockNotifications.toasts.addSuccess).not.toHaveBeenCalled();
+    });
   });
 
   it('deletes the external source after the user confirms', async () => {

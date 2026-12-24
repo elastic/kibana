@@ -7,8 +7,8 @@
 
 import { schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
-import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows-forms-plugin/common';
-import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_PATH } from '@kbn/workflows-forms-plugin/common';
+import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows/common/forms';
+import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_PATH } from '@kbn/workflows/common/forms';
 import { registerFormManagementRoutes } from './form_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
 import {

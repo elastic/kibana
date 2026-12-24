@@ -54,7 +54,7 @@ pageLoadAssetSize:
   dataViews: 1697
   dataVisualizer: 7461
   devTools: 4281
-  digitalExperience: 11645
+  digitalExperience: 12993
   discover: 21958
   discoverEnhanced: 5265
   discoveries: 31528
@@ -239,5 +239,5 @@ pageLoadAssetSize:
   watcher: 5497
   webCrawler: 3000
   workflowsExtensions: 46515
-  workflowsForms: 1541
-  workflowsManagement: 41800
+  workflowsForms: 1857
+  workflowsManagement: 46020

@@ -390,7 +390,7 @@ export function StreamsTreeTable({
   return (
     <EuiFlexGroup
       direction="column"
-      gutterSize="s"
+      gutterSize="m"
       className={css`
         flex: 1;
         min-height: 0;
