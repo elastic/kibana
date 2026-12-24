@@ -86,7 +86,8 @@ export class QueryRuleOrchestrator {
     private readonly isRuleCreationEnabled: boolean = true,
     /**
      * False once Discovery is retired in this space and the detection engine watches it, so the KI
-     * sync doesn't bring Discovery's rules back. Temporary, like the handover.
+     * sync doesn't bring Discovery's rules back, and while the space is paused, since the pause owns
+     * its rules. Temporary, like the handover.
      */
     private readonly isDiscoveryActive: () => Promise<boolean> = async () => true
   ) {}
@@ -629,7 +630,7 @@ export class QueryRuleOrchestrator {
     return this.isRuleCreationEnabled && (await this.isDiscoveryStillActive());
   }
 
-  /** Whether Discovery still watches this space. An unreadable handover state counts as retired. */
+  /** Whether Discovery may create rules in this space now. An unreadable state counts as no. */
   private async isDiscoveryStillActive(): Promise<boolean> {
     try {
       return await this.isDiscoveryActive();

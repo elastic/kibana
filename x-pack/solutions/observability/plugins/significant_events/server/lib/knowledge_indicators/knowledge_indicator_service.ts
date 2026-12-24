@@ -38,7 +38,7 @@ export class KnowledgeIndicatorService {
     private readonly logger: Logger,
     /** False when `xpack.significantEvents.discovery.enabled` is `false`; see `KnowledgeIndicatorClientDeps`. */
     private readonly isRuleCreationEnabled: boolean = true,
-    /** Whether Discovery still watches a space; see `KnowledgeIndicatorClientDeps`. Temporary. */
+    /** Whether Discovery may create rules in a space; see `KnowledgeIndicatorClientDeps`. Temporary. */
     private readonly isDiscoveryActive: (space: string) => Promise<boolean> = async () => true
   ) {}
 

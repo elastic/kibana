@@ -13,6 +13,7 @@ import {
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type { SignificantEventsServer } from '../../types';
+import { mayDiscoveryCreateRules } from './discovery_handover';
 import { DiscoveryNotRetiredError } from './discovery_handover_errors';
 import {
   SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
@@ -402,6 +403,23 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
         store.writeState(SPACE_ID, { state: 'paused', disabledWorkflows: [], disabledRules: [] })
       ).rejects.toThrow(/conflict/i);
       expect(soClient.readDocument('default')).toMatchObject({ handover: { state: 'retired' } });
+    });
+  });
+
+  describe('mayDiscoveryCreateRules', () => {
+    const NO_TARGETS = { disabledWorkflows: [], disabledRules: [] };
+
+    it.each([
+      ['a space with no maintenance document', undefined, true],
+      ['an enabled space', { state: 'enabled' as const, ...NO_TARGETS }, true],
+      ['a paused space', { state: 'paused' as const, ...NO_TARGETS }, false],
+      [
+        'a retired space',
+        { state: 'enabled' as const, ...NO_TARGETS, handover: { ...HANDOVER, state: 'retired' } },
+        false,
+      ],
+    ])('answers for %s', (_case, stored, expected) => {
+      expect(mayDiscoveryCreateRules(stored)).toBe(expected);
     });
   });
 });

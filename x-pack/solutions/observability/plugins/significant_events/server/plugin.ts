@@ -69,7 +69,7 @@ import {
 } from './lib/telemetry/detection_snapshot_contributor';
 import { createMaintenanceStateStore } from './lib/maintenance/state_store';
 import { createMaintenanceSystemRequest } from './lib/maintenance/system_request';
-import { normalizeHandover } from './lib/maintenance/discovery_handover';
+import { mayDiscoveryCreateRules } from './lib/maintenance/discovery_handover';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -284,8 +284,7 @@ export class SignificantEventsPlugin implements Plugin<
       this.logger,
       isDiscoveryEnabled,
       async (space) =>
-        normalizeHandover((await maintenanceStateStore.readState(asSpaceId(space)))?.handover)
-          .state === 'active'
+        mayDiscoveryCreateRules(await maintenanceStateStore.readState(asSpaceId(space)))
     );
     this.knowledgeIndicatorService = knowledgeIndicatorService;
     this.getScopedClients = async ({

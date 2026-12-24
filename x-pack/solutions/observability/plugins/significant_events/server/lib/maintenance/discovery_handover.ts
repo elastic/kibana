@@ -20,7 +20,12 @@ import { isHandoverState, type DiscoveryHandover } from './discovery_handover_ty
 import { SCHEDULED_DISCOVERY_WORKFLOW_IDS } from './managed_workflow_targets';
 import { deleteV2Rules, runRulesInBatches } from './rules';
 import type { StoredDiscoveryHandover } from './saved_object';
-import { isConflict, type IMaintenanceStateStore } from './state_store';
+import {
+  isConflict,
+  normalizeState,
+  type IMaintenanceStateStore,
+  type LoadedMaintenanceState,
+} from './state_store';
 import { createMaintenanceSystemRequest } from './system_request';
 import { toMessage } from './to_message';
 import { disableAndCancelWorkflows, type ManagementApi } from './workflows';
@@ -56,6 +61,14 @@ export const normalizeHandover = (
     failures,
   };
 };
+
+/**
+ * Whether Discovery may create the rules of knowledge indicator queries in a space: not once it is
+ * retired there, and not while the space is paused, since the pause owns its rules.
+ */
+export const mayDiscoveryCreateRules = (stored: LoadedMaintenanceState | undefined): boolean =>
+  normalizeHandover(stored?.handover).state === 'active' &&
+  normalizeState(stored?.state) !== 'paused';
 
 /** The stored failure schema allows only `target` and `error`. */
 const toStoredFailures = (
