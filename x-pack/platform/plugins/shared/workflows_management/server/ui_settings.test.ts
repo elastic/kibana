@@ -97,6 +97,9 @@ describe('Workflows Management UI Settings', () => {
 
     registerUISettings(coreSetupMock, {} as WorkflowsServerPluginSetupDeps, { formsEnabled: true });
     expect(registeredGlobalIds()).toContain(WORKFLOWS_FORMS_ENABLED_SETTING_ID);
+    expect(coreSetupMock.uiSettings.registerGlobal).toHaveBeenLastCalledWith({
+      [WORKFLOWS_FORMS_ENABLED_SETTING_ID]: expect.objectContaining({ technicalPreview: true }),
+    });
   });
 
   it('should include license text if serverless is false', () => {

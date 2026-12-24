@@ -78,6 +78,14 @@ describe('TriggerConfigPanel form trigger', () => {
       expect(screen.queryByTestId('workflowTriggerConfigPanelAlertInfo')).not.toBeInTheDocument();
     });
 
+    it('marks the panel as technical preview', () => {
+      renderPanel();
+
+      expect(screen.getByTestId('workflowFormsTechnicalPreviewBadge')).toHaveTextContent(
+        'Technical preview'
+      );
+    });
+
     it('writes the title and the description as they are typed, and drops an emptied description', () => {
       const { written } = renderPanel();
 
@@ -164,5 +172,6 @@ describe('TriggerConfigPanel form trigger', () => {
     renderPanel();
 
     expect(screen.queryByTestId('workflowTriggerConfigPanelPage')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workflowFormsTechnicalPreviewBadge')).not.toBeInTheDocument();
   });
 });

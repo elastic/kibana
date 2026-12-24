@@ -41,6 +41,7 @@ import { ScheduledTriggerFields } from './scheduled_trigger_fields';
 import { StepValidatedFormRow } from './step_validated_form_row';
 import { TriggerConnectorIdField } from './trigger_connector_id_field';
 import { getConnectorTypeIdForTriggerEventId } from '../../../../common/triggers/connector_event_triggers';
+import { FormsTechnicalPreviewBadge } from '../../../shared/ui/forms_technical_preview_badge';
 import {
   findStepsReferencingInput,
   findStepsReferencingPath,
@@ -484,6 +485,7 @@ export function TriggerConfigPanel({
                   {triggerLabel}
                 </h2>
               </EuiTitle>
+              {showFormSettings ? <FormsTechnicalPreviewBadge /> : null}
             </div>
           </div>
           <EuiToolTip content={closeLabel} disableScreenReaderOutput>

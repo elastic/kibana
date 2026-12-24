@@ -89,6 +89,24 @@ groups:
           :applies_to: stack: preview 9.6+
           {{esql}} Data Federation requires an Enterprise [subscription](https://www.elastic.co/subscriptions).
 
+  - group: Workflows
+    id: kibana-workflows-global-settings
+    settings:
+
+      - setting: "workflows:forms:enabled"
+        id: workflows-forms-enabled
+        description: |
+          Serves public workflow forms. Turn this setting off to take every form in the deployment offline at once. Forms keep their links and come back online when you turn the setting on again.
+        datatype: bool
+        default: true
+        applies_to:
+          stack: preview 9.7+
+          ech: ga
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: unavailable
+
   - group: Custom branding
     id: kibana-custom-branding-settings
     note: "Custom branding is a [subscription feature](https://www.elastic.co/subscriptions)."
