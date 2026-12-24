@@ -7,7 +7,6 @@
 
 import { last } from 'lodash';
 import { createLlmProxy, createToolCallMessage, type LlmProxy } from '@kbn/ftr-llm-proxy';
-import { tags } from '@kbn/scout';
 import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { spaceTest as test } from '../../fixtures';
@@ -147,7 +146,8 @@ const sendChatMessage = async (page: ScoutPage, message: string) => {
 
 test.describe(
   'Agent chat proposals reach the workflow editor',
-  { tag: [...tags.stateful.classic] },
+  // Local only: Kibana must reach the proxy, which runs next to the test runner.
+  { tag: ['@local-stateful-classic'] },
   () => {
     let proxy: LlmProxy;
     let connectorId: string | undefined;
@@ -168,6 +168,8 @@ test.describe(
         scoutSpace.id
       );
       connectorId = connector.id;
+      // A preconfigured connector would otherwise take priority over the proxy.
+      await scoutSpace.uiSettings.set({ 'genAiSettings:defaultAIConnector': connector.id });
     });
 
     test.beforeEach(async ({ browserAuth }) => {
@@ -177,6 +179,7 @@ test.describe(
 
     test.afterAll(async ({ scoutSpace, apiServices }) => {
       proxy?.close();
+      await scoutSpace.uiSettings.unset('genAiSettings:defaultAIConnector');
       if (connectorId) {
         await apiServices.alerting.connectors.delete(connectorId, scoutSpace.id);
       }
