@@ -181,7 +181,7 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
         });
 
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(false);
         await optionsList.ensurePopoverIsClosed();
 
         // only the dog without an animal is left
@@ -190,7 +190,7 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
 
         // include again, so that the next step starts from the default mode
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(true);
         await optionsList.ensurePopoverIsClosed();
       });
 
@@ -200,7 +200,7 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
 
         await optionsList.openPopover(animalId);
         await optionsList.selectOption('dog', { search: false });
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(false);
         await optionsList.ensurePopoverIsClosed();
 
         await expectAvailableOptions(nameId, NON_DOG_NAMES);
@@ -208,7 +208,7 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
 
         // include again, since clearing the selections does not reset the mode
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(true);
         await optionsList.ensurePopoverIsClosed();
       });
 
@@ -223,7 +223,7 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
         // Fluffy is a dog, so it no longer matches once the dogs are excluded
         await optionsList.openPopover(animalId);
         await optionsList.selectOption('dog', { search: false });
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(false);
         await optionsList.ensurePopoverIsClosed();
 
         await expect(invalidToken).toBeVisible();
@@ -236,7 +236,7 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
 
         // include again, so that the next step starts from the default mode
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(true);
         await optionsList.ensurePopoverIsClosed();
         await controls.clearSelections(nameId);
       });
