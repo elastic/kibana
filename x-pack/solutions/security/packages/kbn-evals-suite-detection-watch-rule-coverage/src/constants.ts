@@ -14,6 +14,12 @@ export { ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID as COVERAGE_REVIEW_WORKFLOW_ID } 
 /** Step id of the `ai.agent` step that returns the verdict (coverage_review.yaml). */
 export const COVERAGE_CHECK_STEP_ID = 'coverage_check';
 
+/** `ai.prompt` step that picks search terms before the check. */
+export const SEARCH_TERMS_STEP_ID = 'extract_search_terms';
+
+/** Agent Builder stores the check's conversation here. Each round records its model calls. */
+export const CONVERSATIONS_INDEX = '.chat-conversations';
+
 /** Public workflows API version (`elastic-api-version` header). */
 export const WORKFLOWS_API_VERSION = '2023-10-31';
 

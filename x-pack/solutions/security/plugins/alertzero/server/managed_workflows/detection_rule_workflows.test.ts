@@ -2812,17 +2812,13 @@ describe('detection rule workflows', () => {
         }
       });
 
-      // The coverage skill lives in the review; the sweep runs no agent.
-      it('keeps the coverage skill inside the review', () => {
+      // The review judges candidates the workflow found, so neither runs a skill.
+      it('loads no skill in the sweep or the review', () => {
         const skills = (id: string) =>
           projectSkillsFromDefinition(parse(getManagedYaml(id)) as WorkflowYaml, undefined);
 
         expect(skills(ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID)).toEqual([]);
-        expect(skills(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ id: 'detection-coverage', kind: 'skill' }),
-          ])
-        );
+        expect(skills(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID)).toEqual([]);
       });
 
       // Each failed read is reported separately. A failed lookup does not fail the run.

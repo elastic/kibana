@@ -6,6 +6,8 @@
  */
 
 import { evaluate as base } from '@kbn/evals';
+import { breadthDataset } from '../datasets/breadth';
+import { holdoutDataset } from '../datasets/holdout';
 import { prebuiltSuggestionDataset } from '../datasets/prebuilt_suggestion';
 import { CoverageReviewClient } from './coverage_review_client';
 import { prepareCoverageEnvironment } from './preflight';
@@ -26,9 +28,11 @@ export const evaluate = base.extend<
         esClient,
         log,
         connector,
-        expectedPrebuiltRuleIds: prebuiltSuggestionDataset.flatMap(({ output }) =>
-          output.primaryRule ? [output.primaryRule.ruleId] : []
-        ),
+        expectedPrebuiltRuleIds: [
+          ...prebuiltSuggestionDataset,
+          ...breadthDataset,
+          ...holdoutDataset,
+        ].flatMap(({ output }) => (output.primaryRule ? [output.primaryRule.ruleId] : [])),
       });
       await use({ inferenceId });
       await cleanup();

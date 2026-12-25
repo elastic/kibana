@@ -323,7 +323,7 @@ const createReportedTokenEvaluator = (
   direction: 'minimize',
   evaluate: async ({ output }) => ({
     score: output.usage?.[field] ?? null,
-    explanation: 'Token count reported by the coverage_check step',
+    explanation: 'Reported by the check model steps (extract_search_terms and coverage_check)',
   }),
 });
 
@@ -366,5 +366,6 @@ export const createCoverageEvaluators = ({
     createReportedTokenEvaluator('reported_input_tokens', 'inputTokens'),
     createReportedTokenEvaluator('reported_output_tokens', 'outputTokens'),
     createReportedTokenEvaluator('reported_cached_tokens', 'cachedTokens'),
+    createReportedTokenEvaluator('model_calls', 'modelCalls'),
   ];
 };

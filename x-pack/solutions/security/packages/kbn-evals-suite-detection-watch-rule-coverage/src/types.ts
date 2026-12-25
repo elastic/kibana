@@ -68,10 +68,13 @@ export interface CoverageCheckResult {
   runError?: string;
   /** Connector the check ran on, as the ai.agent step reports it. */
   connectorId?: string;
+  /** Summed over the check's model steps: `extract_search_terms` when it ran, and `coverage_check`. */
   usage?: {
     inputTokens?: number;
     outputTokens?: number;
     cachedTokens?: number;
+    /** Model calls, including the agent's tool rounds. Unknown when the conversation can't be read. */
+    modelCalls?: number;
   };
   checkError?: string;
   verdict?: string;
