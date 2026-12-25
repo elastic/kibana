@@ -19,6 +19,10 @@ import {
 } from '@kbn/cloud-security-posture-common';
 import type { CspFinding } from '@kbn/cloud-security-posture-common';
 import type { CspBenchmarkRulesStates } from '@kbn/cloud-security-posture-common/schema/rules/latest';
+import {
+  FINDINGS_CONSTANT_FIELDS,
+  normalizeFindingHit,
+} from '@kbn/cloud-security-posture-common/utils/normalize_finding_source';
 import type { BaseEsQuery } from '@kbn/cloud-security-posture';
 import { useGetCspBenchmarkRulesStatesApi } from '@kbn/cloud-security-posture/src/hooks/use_get_benchmark_rules_state_api';
 import { getMultiFieldsSort } from '../../../../common/utils/findings_sort';
@@ -52,6 +56,7 @@ export const getFindingsQuery = (
     sort: getMultiFieldsSort(sort),
     size: MAX_FINDINGS_TO_LOAD,
     aggs: getFindingsCountAggQuery(),
+    fields: FINDINGS_CONSTANT_FIELDS,
     ignore_unavailable: true,
     query: {
       ...query,
@@ -110,7 +115,7 @@ export const useLatestFindings = (options: UseFindingsOptions) => {
         throw new Error('expected buckets to be an array');
 
       return {
-        page: hits.hits.map((hit) => buildDataTableRecord(hit as EsHitRecord)),
+        page: hits.hits.map((hit) => buildDataTableRecord(normalizeFindingHit(hit) as EsHitRecord)),
         total: number.is(hits.total) ? hits.total : 0,
         count: getAggregationCount(aggregations.count.buckets),
       };

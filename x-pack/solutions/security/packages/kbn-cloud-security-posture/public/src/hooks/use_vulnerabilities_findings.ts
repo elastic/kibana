@@ -24,6 +24,7 @@ import {
   getVulnerabilitiesAggregationCount,
   getVulnerabilitiesQuery,
 } from '@kbn/cloud-security-posture-common/utils/findings_query_builders';
+import { normalizeFindingSource } from '@kbn/cloud-security-posture-common/utils/normalize_finding_source';
 import type { CspClientPluginStartDeps } from '../types';
 import { showErrorToast } from '../..';
 
@@ -89,16 +90,19 @@ export const useVulnerabilitiesFindings = (options: UseCspOptions) => {
 
       return {
         count: getVulnerabilitiesAggregationCount(aggregations?.count?.buckets),
-        rows: hits.hits.map((finding) => ({
-          vulnerability: finding._source?.vulnerability,
-          resource: finding._source?.resource,
-          score: finding._source?.vulnerability?.score,
-          [VULNERABILITY_FINDING.ID]: finding._source?.vulnerability?.id,
-          [VULNERABILITY_FINDING.SEVERITY]: finding._source?.vulnerability?.severity,
-          [VULNERABILITY_FINDING.PACKAGE_NAME]: finding._source?.package?.name,
-          event: finding._source?.event,
-          [VULNERABILITY_FINDING.PACKAGE_VERSION]: finding._source?.package?.version,
-        })) as VulnerabilitiesFindingDetailFields[],
+        rows: hits.hits.map((finding) => {
+          const source = finding._source && normalizeFindingSource(finding._source);
+          return {
+            vulnerability: source?.vulnerability,
+            resource: source?.resource,
+            score: source?.vulnerability?.score,
+            [VULNERABILITY_FINDING.ID]: source?.vulnerability?.id,
+            [VULNERABILITY_FINDING.SEVERITY]: source?.vulnerability?.severity,
+            [VULNERABILITY_FINDING.PACKAGE_NAME]: source?.package?.name,
+            event: source?.event,
+            [VULNERABILITY_FINDING.PACKAGE_VERSION]: source?.package?.version,
+          };
+        }) as VulnerabilitiesFindingDetailFields[],
       };
     },
     {

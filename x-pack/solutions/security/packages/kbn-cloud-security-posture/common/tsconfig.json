@@ -25,5 +25,7 @@
     "@kbn/core-http-common",
     "@kbn/ftr-common-functional-services",
     "@kbn/entity-store",
+    "@kbn/object-utils",
+    "@kbn/safer-lodash-set",
   ]
 }

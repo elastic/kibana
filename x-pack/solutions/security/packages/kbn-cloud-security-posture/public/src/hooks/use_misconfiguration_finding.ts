@@ -11,6 +11,10 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import type { UseCspOptions } from '@kbn/cloud-security-posture-common/types/findings';
 import { buildFindingsQueryWithFilters } from '@kbn/cloud-security-posture-common/utils/findings_query_builders';
+import {
+  FINDINGS_CONSTANT_FIELDS,
+  normalizeFindingHit,
+} from '@kbn/cloud-security-posture-common/utils/normalize_finding_source';
 import { showErrorToast } from '../..';
 import type {
   CspClientPluginStartDeps,
@@ -22,6 +26,7 @@ export const buildGetMisconfigurationsFindingsQuery = ({ query }: UseCspOptions)
   return {
     index: CDR_MISCONFIGURATIONS_INDEX_PATTERN,
     size: 1,
+    fields: FINDINGS_CONSTANT_FIELDS,
     ignore_unavailable: true,
     query: buildFindingsQueryWithFilters(query),
   };
@@ -51,7 +56,7 @@ export const useMisconfigurationFinding = (options: UseCspOptions) => {
       if (!aggregations && options.ignore_unavailable === false)
         throw new Error('expected aggregations to be defined');
       return {
-        result: hits,
+        result: { ...hits, hits: hits.hits.map(normalizeFindingHit) },
       };
     },
     {
