@@ -1,0 +1,157 @@
+{
+  "definitions": {
+    "defCpe": {
+      "additionalProperties": false,
+      "properties": {
+        "cpe": {
+          "additionalProperties": false,
+          "properties": {
+            "cpeName": {
+              "type": "string"
+            },
+            "cpeNameId": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "created": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "deprecated": {
+              "type": "boolean"
+            },
+            "deprecatedBy": {
+              "items": {
+                "properties": {
+                  "cpeName": {
+                    "type": "string"
+                  },
+                  "cpeNameId": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "deprecates": {
+              "items": {
+                "properties": {
+                  "cpeName": {
+                    "type": "string"
+                  },
+                  "cpeNameId": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "lastModified": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "refs": {
+              "items": {
+                "$ref": "#/definitions/defReference"
+              },
+              "type": "array"
+            },
+            "titles": {
+              "items": {
+                "$ref": "#/definitions/defTitle"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "cpeName",
+            "cpeNameId",
+            "deprecated",
+            "lastModified",
+            "created"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "cpe"
+      ],
+      "type": "object"
+    },
+    "defReference": {
+      "additionalProperties": false,
+      "javaType": "_gov.nist.nvd.json.cpe.v20.DefReference",
+      "properties": {
+        "ref": {
+          "pattern": "^([A-Za-z][A-Za-z0-9+.-]+):(\\/\\/([^@]+@)?([A-Za-z0-9.\\-_~]+)(:\\d+)?)?((?:[A-Za-z0-9-._|~]|%[A-Fa-f0-9]|[!$&'\\[\\]()*+,;=:@])+(?:\\/(?:[A-Za-z0-9-._|~]|%[A-Fa-f0-9]|[!$&'\\[\\]()*+,;=:@])*)*|(?:\\/(?:[A-Za-z0-9-._|~]|%[A-Fa-f0-9]|[!$&'()*+,;=:@])+)*)?(\\?(?:[A-Za-z0-9-._|~]|%[A-Fa-f0-9]|[!$&'\\[\\]()*+,;=:@]|[/?])*)?(\\#(?:[A-Za-z0-9-._|~]|%[A-Fa-f0-9]|[!$&'\\[\\]()*+,;=:@]|[/?])*)?$",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "Advisory",
+            "Change Log",
+            "Product",
+            "Project",
+            "Vendor",
+            "Version"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    },
+    "defTitle": {
+      "additionalProperties": false,
+      "javaType": "_gov.nist.nvd.json.cpe.v20.DefTitle",
+      "properties": {
+        "lang": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "lang"
+      ],
+      "type": "object"
+    }
+  },
+  "info": {},
+  "paths": {},
+  "properties": {
+    "format": {
+      "type": "string"
+    },
+    "products": {
+      "items": {
+        "$ref": "#/definitions/defCpe"
+      },
+      "type": "array"
+    },
+    "resultsPerPage": {
+      "type": "integer"
+    },
+    "startIndex": {
+      "type": "integer"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "totalResults": {
+      "type": "integer"
+    },
+    "version": {
+      "type": "string"
+    }
+  }
+}

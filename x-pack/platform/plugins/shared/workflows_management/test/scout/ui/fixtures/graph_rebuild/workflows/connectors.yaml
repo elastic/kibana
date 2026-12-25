@@ -57,3 +57,9 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: search_cves
+    type: nvd.searchCves
+    connector-id: __NVD_CONNECTOR_ID__
+    with:
+      keywordSearch: log4j
+      resultsPerPage: 3
