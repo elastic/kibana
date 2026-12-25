@@ -161,11 +161,12 @@ export const SelectSeverityUI: FC<
     // For multiple selections, show "Multiple" with horizontally overlapping health icons
     return (
       <Fragment>
-        <EuiFlexGroup gutterSize="none" alignItems="center" direction="row">
+        <EuiFlexGroup gutterSize="none" alignItems="center" responsive={false}>
           <EuiFlexGroup
-            direction="row"
+            responsive={false}
             gutterSize="none"
             css={{
+              flex: 'none',
               marginRight: euiTheme.size.s,
               position: 'relative',
             }}
@@ -173,6 +174,7 @@ export const SelectSeverityUI: FC<
             {selectedSeverities.map((selectedSeverity, index) => (
               <EuiFlexItem
                 key={index}
+                grow={false}
                 css={{
                   position: 'relative',
                   marginLeft: index > 0 ? '-6px' : '0',
@@ -226,7 +228,12 @@ export const SelectSeverityUI: FC<
   });
 
   return (
-    <div data-test-subj={'mlAnomalySeverityThresholdControls'} className={classNames}>
+    <div
+      data-test-subj={'mlAnomalySeverityThresholdControls'}
+      className={classNames}
+      // EUI caps the prepend label at half the field width, so keep the field at least twice the label's width
+      css={{ minInlineSize: euiTheme.base * 14 }}
+    >
       <MultiSuperSelect
         prepend={anomalyScoreLabel}
         aria-label={anomalyScoreLabel}
