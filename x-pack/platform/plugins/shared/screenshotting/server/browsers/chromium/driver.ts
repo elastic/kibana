@@ -10,6 +10,7 @@ import type { ScreenshotModePluginSetup } from '@kbn/screenshot-mode-plugin/serv
 import { KBN_SCREENSHOT_MODE_HEADER } from '@kbn/screenshot-mode-plugin/server';
 import type { ConfigType } from '@kbn/screenshotting-server';
 import type { CDPSession } from 'puppeteer';
+import { lookup } from 'dns/promises';
 import { truncate } from 'lodash';
 import type { ElementHandle, EvaluateFunc, HTTPResponse, Page } from 'puppeteer';
 import { Subject } from 'rxjs';
@@ -17,7 +18,7 @@ import { parse as parseUrl } from 'url';
 import { getDisallowedOutgoingUrlError } from '.';
 import type { Layout } from '../../layouts';
 import { getPrintLayoutSelectors } from '../../layouts/print_layout';
-import { allowRequest } from '../network_policy';
+import { allowRequest, allowResolvedAddress } from '../network_policy';
 import { stripUnsafeHeaders } from './strip_unsafe_headers';
 import { getFooterTemplate, getHeaderTemplate } from './templates';
 
@@ -32,6 +33,8 @@ declare module 'puppeteer' {
 }
 
 const allowedProtocols = new Set(['data:', 'http:', 'https:']);
+
+type ResolvedHostVerdict = 'allowed' | 'denied' | 'unresolved';
 
 export type Context = Record<string, unknown>;
 
@@ -99,6 +102,8 @@ export class HeadlessChromiumDriver {
   private browserExitSubject = new Subject<Error>();
   /** Emits once, when the browser closes or the page crashes while the page is in use. */
   readonly browserExit$ = this.browserExitSubject.asObservable();
+  /** One lookup per hostname for the life of the page. */
+  private readonly resolvedHostVerdicts = new Map<string, Promise<ResolvedHostVerdict>>();
 
   constructor(
     private screenshotMode: ScreenshotModePluginSetup,
@@ -109,6 +114,39 @@ export class HeadlessChromiumDriver {
 
   private allowRequest(url: string) {
     return !this.config.networkPolicy.enabled || allowRequest(url, this.config.networkPolicy.rules);
+  }
+
+  /**
+   * Applies the host rules to the addresses a hostname resolves to. The browser resolves the hostname only after the
+   * request is continued, so a rule for an address would otherwise not apply to a hostname that points at it.
+   */
+  private checkResolvedAddresses(pageUrl: string, target: URL): Promise<ResolvedHostVerdict> {
+    const { networkPolicy, browser } = this.config;
+    const hasHostRules = networkPolicy.rules.some(({ host }) => host !== undefined);
+    // The page being captured is trusted, and a configured proxy resolves hostnames in the browser's place.
+    if (
+      !networkPolicy.enabled ||
+      !hasHostRules ||
+      browser.chromium.proxy.enabled ||
+      target.protocol === 'data:' ||
+      target.host === new URL(pageUrl).host
+    ) {
+      return Promise.resolve('allowed');
+    }
+
+    const hostname = target.hostname.replace(/^\[|\]$/g, '');
+    const known = this.resolvedHostVerdicts.get(hostname);
+    if (known) return known;
+
+    const verdict = lookup(hostname, { all: true, verbatim: true }).then(
+      (addresses): ResolvedHostVerdict =>
+        addresses.every(({ address }) => allowResolvedAddress(address, networkPolicy.rules))
+          ? 'allowed'
+          : 'denied',
+      (): ResolvedHostVerdict => 'unresolved'
+    );
+    this.resolvedHostVerdicts.set(hostname, verdict);
+    return verdict;
   }
 
   private truncateUrl(url: string) {
@@ -413,8 +451,13 @@ export class HeadlessChromiumDriver {
       const allowed = allowedProtocols.has(interceptedUrlParsed.protocol);
       const isData = interceptedUrl.startsWith('data:');
 
+      const allowedByName = allowed && this.allowRequest(interceptedUrl);
+      const resolved = allowedByName
+        ? await this.checkResolvedAddresses(url, interceptedUrlParsed)
+        : 'denied';
+
       // We should never ever let file protocol requests go through
-      if (!allowed || !this.allowRequest(interceptedUrl)) {
+      if (resolved === 'denied') {
         await client.send('Fetch.failRequest', {
           errorReason: 'Aborted',
           requestId,
@@ -422,6 +465,16 @@ export class HeadlessChromiumDriver {
         const error = getDisallowedOutgoingUrlError(interceptedUrl);
         this.screenshottingErrorSubject.next(error);
         logger.error(error);
+        return;
+      }
+
+      // The browser could not have resolved the hostname either, so the request fails as it would have.
+      if (resolved === 'unresolved') {
+        await client.send('Fetch.failRequest', {
+          errorReason: 'NameNotResolved',
+          requestId,
+        });
+        logger.warn(`Failed to resolve the hostname of ${interceptedUrl}`);
         return;
       }
 
