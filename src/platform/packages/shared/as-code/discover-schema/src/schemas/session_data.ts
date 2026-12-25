@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 import {
   asCodeEsqlApproximationSchema,
   asCodeIdSchema,
@@ -16,6 +16,7 @@ import {
 import { refreshIntervalSchema } from '@kbn/data-service-server';
 import { timeRangeSchema } from '@kbn/es-query-server';
 import {
+  MAX_DISCOVER_SESSION_COLUMNS,
   MAX_DISCOVER_SESSION_TABS,
   MAX_SESSION_TITLE_LENGTH,
   MAX_SESSION_DESCRIPTION_LENGTH,
@@ -158,3 +159,35 @@ export const discoverSessionApiDataSchema = z
     title: 'Discover session data',
     description: 'Configuration data for a Discover session.',
   });
+
+const columnOrder = discoverSessionApiClassicTabSchema.shape.column_order;
+export const sessionColumns = {
+  column_order: lazySchema(() =>
+    z
+      .array(columnOrder.unwrap().element)
+      .max(MAX_DISCOVER_SESSION_COLUMNS)
+      .optional()
+      .meta({ ...columnOrder.meta() })
+  ),
+};
+
+export const discoverSessionGetDataSchema = lazySchema(() => {
+  const discoverSessionGetTabSchema = z
+    .union([
+      discoverSessionApiClassicTabSchema.extend(sessionColumns),
+      discoverSessionApiEsqlTabSchema.extend(sessionColumns),
+      discoverSessionApiMetricsTabSchema
+        .extend(sessionColumns)
+        .meta({ ...discoverSessionApiMetricsTabSchema.meta() }),
+    ])
+    .meta({ ...discoverSessionApiTabSchema.meta() });
+
+  const { tabs } = discoverSessionApiDataSchema.shape;
+  return discoverSessionApiDataSchema
+    .extend({
+      tabs: tabs
+        .clone({ ...tabs.def, element: discoverSessionGetTabSchema })
+        .meta({ ...tabs.meta() }),
+    })
+    .meta({ ...discoverSessionApiDataSchema.meta(), id: 'kbn-discover-session-get-data' });
+});
