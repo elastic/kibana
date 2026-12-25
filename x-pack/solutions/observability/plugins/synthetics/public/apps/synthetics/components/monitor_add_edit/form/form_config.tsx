@@ -23,6 +23,7 @@ const DEFAULT_DATA_OPTIONS = (readOnly: boolean) => ({
     FIELD(readOnly)[ConfigKey.LABELS],
     FIELD(readOnly)[ConfigKey.APM_SERVICE_NAME],
     FIELD(readOnly)[ConfigKey.NAMESPACE],
+    FIELD(readOnly)[ConfigKey.PROCESSORS],
   ],
 });
 
@@ -344,6 +345,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
           FIELD(readOnly)[ConfigKey.APM_SERVICE_NAME],
           FIELD(readOnly)[ConfigKey.SCREENSHOTS],
           FIELD(readOnly)[ConfigKey.NAMESPACE],
+          FIELD(readOnly)[ConfigKey.PROCESSORS],
         ],
       },
       MAINTENANCE_WINDOWS_OPTIONS(readOnly),
@@ -374,6 +376,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
           FIELD(readOnly)[ConfigKey.LABELS],
           FIELD(readOnly)[ConfigKey.APM_SERVICE_NAME],
           FIELD(readOnly)[ConfigKey.NAMESPACE],
+          FIELD(readOnly)[ConfigKey.PROCESSORS],
         ],
       },
       MAINTENANCE_WINDOWS_OPTIONS(readOnly),
@@ -402,6 +405,7 @@ export const FORM_CONFIG = (readOnly: boolean): FieldConfig => ({
           FIELD(readOnly)[ConfigKey.APM_SERVICE_NAME],
           FIELD(readOnly)[ConfigKey.SCREENSHOTS],
           FIELD(readOnly)[ConfigKey.NAMESPACE],
+          FIELD(readOnly)[ConfigKey.PROCESSORS],
         ],
       },
       MAINTENANCE_WINDOWS_OPTIONS(readOnly),

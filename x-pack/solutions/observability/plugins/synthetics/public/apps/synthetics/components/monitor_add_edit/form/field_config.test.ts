@@ -10,6 +10,7 @@ import {
   CRON_PRIVATE_LOCATIONS_ONLY,
   FIELD,
   KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY,
+  PROCESSORS_PRIVATE_LOCATIONS_ONLY,
 } from './field_config';
 
 jest.mock('../../../../../utils/kibana_service', () => ({
@@ -157,4 +158,73 @@ describe('FIELD timeout validation', () => {
       true
     );
   });
+});
+
+describe('FIELD processors validation', () => {
+  const managedLocation = { id: 'eu-west-1', label: 'EU West', isServiceManaged: true };
+  const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+  const validProcessorJson = '[{"add_fields":{"target":"","fields":{"env":"prod"}}}]';
+
+  const getProcessorsValidator = (name: string, locations: unknown[] = [privateLocation]) => {
+    const rules = FIELD()[ConfigKey.PROCESSORS]?.validation?.([locations])?.validate;
+    if (!rules || typeof rules === 'function' || !rules[name]) {
+      throw new Error(`Expected a ${name} validator on the processors field`);
+    }
+    return (value: unknown) => rules[name](value, {} as never);
+  };
+
+  it.each(['', '[]', validProcessorJson])('accepts empty or valid processor array: %s', (value) => {
+    expect(getProcessorsValidator('validProcessors')(value)).toBe(true);
+  });
+
+  it('reports malformed JSON as invalid', () => {
+    expect(getProcessorsValidator('validProcessors')('{invalid')).toBe('Invalid JSON format');
+  });
+
+  it.each(['{}', '["add_fields"]', '[123]'])(
+    'reports non-array or non-object entries as invalid: %s',
+    (value) => {
+      expect(getProcessorsValidator('validProcessors')(value)).toBe(
+        'Processors must be a JSON array of processor objects'
+      );
+    }
+  );
+
+  it('rejects configured processors when an Elastic managed location is selected', () => {
+    expect(
+      getProcessorsValidator('privateLocationsOnly', [privateLocation, managedLocation])(
+        validProcessorJson
+      )
+    ).toBe(PROCESSORS_PRIVATE_LOCATIONS_ONLY);
+    expect(
+      getProcessorsValidator('privateLocationsOnly', [privateLocation])(validProcessorJson)
+    ).toBe(true);
+    expect(getProcessorsValidator('privateLocationsOnly', [managedLocation])('')).toBe(true);
+    expect(getProcessorsValidator('privateLocationsOnly', [managedLocation])('[]')).toBe(true);
+  });
+
+  it.each([
+    [validProcessorJson, [privateLocation, managedLocation], PROCESSORS_PRIVATE_LOCATIONS_ONLY],
+    [validProcessorJson, [privateLocation], true],
+    ['', [managedLocation], true],
+    ['[]', [managedLocation], true],
+    [undefined, [managedLocation], true],
+  ])(
+    'locations validator with processors %j and locations %j returns %j',
+    (processors, locations, expected) => {
+      const rules = FIELD()[ConfigKey.LOCATIONS]?.validation?.([
+        MonitorTypeEnum.HTTP,
+        HttpAuthMethod.NONE,
+        true,
+        undefined,
+        processors,
+      ])?.validate;
+      if (!rules || typeof rules === 'function' || !rules.privateLocationsForProcessors) {
+        throw new Error(
+          'Expected a privateLocationsForProcessors validator on the locations field'
+        );
+      }
+      expect(rules.privateLocationsForProcessors(locations, {} as never)).toBe(expected);
+    }
+  );
 });

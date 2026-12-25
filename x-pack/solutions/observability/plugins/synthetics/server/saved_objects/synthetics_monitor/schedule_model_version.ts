@@ -12,7 +12,12 @@ import type {
 } from '@kbn/core-saved-objects-server';
 import { ScheduleUnit } from '../../../common/runtime_types';
 import { SCHEDULE_INTERVAL_FIELD, scheduleToSeconds } from '../../../common/lib/schedule_to_time';
-import { monitorCreateSchema, monitorForwardCompatibilitySchema } from './monitor_attribute_schema';
+import {
+  monitorCreateSchemaV1,
+  monitorForwardCompatibilitySchemaV1,
+  monitorCreateSchema,
+  monitorForwardCompatibilitySchema,
+} from './monitor_attribute_schema';
 
 interface ScheduleAttributes {
   schedule?: {
@@ -66,6 +71,14 @@ export const scheduleIntervalModelVersion: SavedObjectsModelVersion = {
       backfillFn: backfillScheduleInterval,
     },
   ],
+  schemas: {
+    create: monitorCreateSchemaV1.extends(scheduleIntervalProperty),
+    forwardCompatibility: monitorForwardCompatibilitySchemaV1.extends(scheduleIntervalProperty),
+  },
+};
+
+export const processorsModelVersion: SavedObjectsModelVersion = {
+  changes: [],
   schemas: {
     create: monitorCreateSchema.extends(scheduleIntervalProperty),
     forwardCompatibility: monitorForwardCompatibilitySchema.extends(scheduleIntervalProperty),

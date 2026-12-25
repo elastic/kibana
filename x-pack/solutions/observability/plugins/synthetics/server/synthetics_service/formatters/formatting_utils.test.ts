@@ -9,6 +9,7 @@ import {
   handleMultilineStringFormatter,
   inlineSourceFormatter,
   replaceStringWithParams,
+  resolveJsonValueParams,
 } from './formatting_utils';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';
@@ -254,6 +255,21 @@ describe('replaceStringWithParams', () => {
       ConfigKey.SOURCE_INLINE
     );
     expect(value).toEqual('const a = $${b}; const c = $${d}');
+  });
+});
+
+describe('resolveJsonValueParams', () => {
+  it('resolves strings with quotes and newlines inside JSON values', () => {
+    const value = {
+      add_fields: {
+        fields: { message: '${message}' },
+      },
+    };
+    const message = 'say "hello"\nand goodbye';
+
+    expect(resolveJsonValueParams(value, { message })).toEqual({
+      add_fields: { fields: { message } },
+    });
   });
 });
 

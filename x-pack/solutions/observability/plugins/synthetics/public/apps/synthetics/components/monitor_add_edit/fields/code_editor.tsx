@@ -36,7 +36,7 @@ export const CodeEditor = ({
   id,
   languageId,
   onChange,
-  value,
+  value = '',
   placeholder,
   height = '250px',
   readOnly,

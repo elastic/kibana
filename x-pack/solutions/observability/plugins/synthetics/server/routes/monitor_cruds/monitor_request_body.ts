@@ -12,7 +12,7 @@ import { ConfigKey } from '../../../common/constants/monitor_management';
 import { MAX_CRON_LENGTH, MAX_TIMEZONE_LENGTH } from '../../../common/lib/cron_schedule';
 import { AlertConfigsCodec } from '../../../common/runtime_types/schemas/alert_config';
 import { MonitorTypeEnum } from '../../../common/runtime_types/monitor_management/monitor_configs';
-import { NameSpaceString } from '../../../common/runtime_types/schemas/common';
+import { JsonObjectCodec, NameSpaceString } from '../../../common/runtime_types/schemas/common';
 import {
   FormMonitorTypeCodec,
   ModeCodec,
@@ -181,6 +181,9 @@ const typedOverlays: Record<string, z.ZodType> = {
       stringMap.meta({ title: 'Key-value object' }),
     ])
     .optional(),
+  [ConfigKey.PROCESSORS]: lazySchema(() =>
+    z.array(JsonObjectCodec).max(MAX_MONITOR_FANOUT_SIZE).optional()
+  ),
   [ConfigKey.ALERT_CONFIG]: AlertConfigsCodec.optional(),
   [ConfigKey.LABELS]: stringMap.optional(),
   [ConfigKey.KIBANA_SPACES]: optionalIdList,
@@ -240,6 +243,7 @@ To list available private locations, run the \`elastic-synthetics locations\` co
   [ConfigKey.NAMESPACE]:
     'The namespace field should be lowercase and not contain spaces. The namespace must not include any of the following characters: `*`, `\\`, `/`, `?`, `"`, `<`, `>`, `|`, whitespace, `,`, `#`, `:`, or `-`. Defaults to `default`.',
   [ConfigKey.PARAMS]: 'The monitor parameters, as a JSON string or an object.',
+  [ConfigKey.PROCESSORS]: 'Heartbeat processors. Custom processors require private locations.',
   retest_on_failure:
     'Turn retesting for when a monitor fails on or off. By default, monitors are automatically retested if the monitor goes from "up" to "down". If the result of the retest is also "down", an error is created and, if configured, an alert is sent. Using `retest_on_failure` can reduce noise related to transient problems.',
   [ConfigKey.SCHEDULE]: `The monitor's schedule: a number of minutes, an object with \`number\` and \`unit\`, or a cron schedule. Supported intervals in minutes are \`1\`, \`3\`, \`5\`, \`10\`, \`15\`, \`30\`, \`60\`, \`120\`, and \`240\`. The default value is \`3\` minutes for HTTP, TCP, and ICMP monitors, and \`10\` minutes for browser monitors.
@@ -314,7 +318,13 @@ const allowedKeysForType = (type: MonitorTypeEnum): string[] => {
     defaults.some((key) => key === parent || key.startsWith(`${parent}.`))
   );
   return [
-    ...new Set([...defaults, ...TYPE_ALIASES[type], ...SHARED_REQUEST_KEYS, ...nested]),
+    ...new Set([
+      ...defaults,
+      ConfigKey.PROCESSORS,
+      ...TYPE_ALIASES[type],
+      ...SHARED_REQUEST_KEYS,
+      ...nested,
+    ]),
   ].filter((key) => key !== ConfigKey.MONITOR_TYPE);
 };
 

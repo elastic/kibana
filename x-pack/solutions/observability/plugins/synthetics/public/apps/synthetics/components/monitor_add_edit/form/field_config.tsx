@@ -109,6 +109,8 @@ import { monitorTypeRequiresPrivateLocations } from '../../../../../../common/ut
 import { getDefaultFormFields } from './defaults';
 import { parsePemCertificateEntries } from './parse_pem_certificate_entries';
 import {
+  hasConfiguredProcessors,
+  parseProcessorsJSON,
   validate,
   validateHeaders,
   validJSONFormat,
@@ -145,6 +147,14 @@ export const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
   {
     defaultMessage:
       'Cron schedules are only supported on private locations. Remove the Elastic managed locations or turn off the cron schedule.',
+  }
+);
+
+export const PROCESSORS_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.monitorConfig.locations.processorsPrivateOnlyErrorMessage',
+  {
+    defaultMessage:
+      'Custom processors are only supported on private locations. Remove the Elastic managed locations or clear the processors.',
   }
 );
 
@@ -579,8 +589,14 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Where do you want to run this test from? Additional locations will increase your total cost.',
     }),
-    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED, 'schedule.cron'],
-    validation: ([monitorType, authType, isEnabled, cron]) => ({
+    dependencies: [
+      ConfigKey.MONITOR_TYPE,
+      'authType',
+      ConfigKey.ENABLED,
+      'schedule.cron',
+      ConfigKey.PROCESSORS,
+    ],
+    validation: ([monitorType, authType, isEnabled, cron, processors]) => ({
       validate: {
         privateLocationsOnly: (value: FormLocation[]) => {
           if (!monitorTypeRequiresPrivateLocations(monitorType as string)) {
@@ -605,6 +621,11 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
         privateLocationsForCron: (value: FormLocation[]) =>
           typeof cron === 'string' && value?.some((location) => location.isServiceManaged)
             ? CRON_PRIVATE_LOCATIONS_ONLY
+            : true,
+        privateLocationsForProcessors: (value: FormLocation[]) =>
+          hasConfiguredProcessors(processors) &&
+          value?.some((location) => location.isServiceManaged)
+            ? PROCESSORS_PRIVATE_LOCATIONS_ONLY
             : true,
       },
     }),
@@ -1670,6 +1691,64 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
                 defaultMessage: 'Parameter names must be unique and cannot be empty',
               })
             : true,
+      },
+    }),
+  },
+  [ConfigKey.PROCESSORS]: {
+    fieldKey: ConfigKey.PROCESSORS,
+    component: JSONEditor,
+    label: i18n.translate('xpack.synthetics.monitorConfig.processors.label', {
+      defaultMessage: 'Processors',
+    }),
+    helpText: i18n.translate('xpack.synthetics.monitorConfig.processors.helpText', {
+      defaultMessage:
+        'Heartbeat processors configured as a JSON array of objects to filter or enhance monitor events. Only supported on private locations.',
+    }),
+    ariaLabel: i18n.translate(
+      'xpack.synthetics.monitorConfig.processors.codeEditor.json.ariaLabel',
+      {
+        defaultMessage: 'Processors JSON code editor',
+      }
+    ),
+    controlled: true,
+    required: false,
+    dependencies: [ConfigKey.LOCATIONS],
+    props: (): JSONCodeEditorProps => ({
+      ariaLabel: i18n.translate(
+        'xpack.synthetics.monitorConfig.processors.codeEditor.json.ariaLabel',
+        {
+          defaultMessage: 'Processors JSON code editor',
+        }
+      ),
+      readOnly,
+      id: 'syntheticsProcessorsJSONCodeEditor',
+      placeholder: '[{"add_fields": {"target": "", "fields": {"env": "prod"}}}]',
+    }),
+    validation: ([locations]) => ({
+      validate: {
+        validProcessors: (value: unknown) => {
+          const parsed = parseProcessorsJSON(value);
+          if (parsed.kind === 'invalid_json') {
+            return i18n.translate('xpack.synthetics.monitorConfig.processors.jsonError', {
+              defaultMessage: 'Invalid JSON format',
+            });
+          }
+          if (parsed.kind === 'invalid_shape') {
+            return i18n.translate('xpack.synthetics.monitorConfig.processors.arrayError', {
+              defaultMessage: 'Processors must be a JSON array of processor objects',
+            });
+          }
+          return true;
+        },
+        privateLocationsOnly: (value: unknown) => {
+          if (!hasConfiguredProcessors(value)) {
+            return true;
+          }
+          const hasManagedLocation = ((locations as FormLocation[] | undefined) ?? []).some(
+            (location) => location.isServiceManaged
+          );
+          return hasManagedLocation ? PROCESSORS_PRIVATE_LOCATIONS_ONLY : true;
+        },
       },
     }),
   },

@@ -7,8 +7,11 @@
 import type { SavedObjectsType } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { monitorConfigMappings } from './monitor_mappings';
-import { monitorCreateSchema, monitorForwardCompatibilitySchema } from './monitor_attribute_schema';
-import { scheduleIntervalModelVersion } from './schedule_model_version';
+import {
+  monitorCreateSchemaV1,
+  monitorForwardCompatibilitySchemaV1,
+} from './monitor_attribute_schema';
+import { processorsModelVersion, scheduleIntervalModelVersion } from './schedule_model_version';
 import { syntheticsMonitorSavedObjectType } from '../../../common/types/saved_objects';
 import { ConfigKey, secretKeys } from '../../../common/constants/monitor_management';
 
@@ -33,11 +36,12 @@ export const getSyntheticsMonitorConfigSavedObjectType = (): SavedObjectsType =>
       '1': {
         changes: [],
         schemas: {
-          create: monitorCreateSchema,
-          forwardCompatibility: monitorForwardCompatibilitySchema,
+          create: monitorCreateSchemaV1,
+          forwardCompatibility: monitorForwardCompatibilitySchemaV1,
         },
       },
       '2': scheduleIntervalModelVersion,
+      '3': processorsModelVersion,
     },
   };
 };
