@@ -6,7 +6,11 @@
  */
 
 import Boom from '@hapi/boom';
-import { OUTBOUND_ENABLED_CONFIG_KEY, connectorTypeIsDual } from '@kbn/connector-specs';
+import {
+  OUTBOUND_ENABLED_CONFIG_KEY,
+  connectorTypeIsDual,
+  getAuthFieldsPersistedInConfigFromSpec,
+} from '@kbn/connector-specs';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import type { ActionType } from '../types';
@@ -200,6 +204,7 @@ export const getOutboundDisabledValidationType = ({
       config: generateConfigSchema(spec.schema, Object.keys(spec.actions ?? {}), {
         allFieldsOptional: true,
         allowEmptySelectedActions: true,
+        authFieldsPersistedInConfig: getAuthFieldsPersistedInConfigFromSpec(spec.auth),
       }),
     },
   };

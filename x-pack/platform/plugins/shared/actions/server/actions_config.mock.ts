@@ -72,6 +72,7 @@ const createActionsConfigMock = () => {
     isConnectorSigningKeysEnabled: jest.fn().mockReturnValue(false),
     isCatalogEnabled: jest.fn().mockReturnValue(false),
     isEarsExperimentalEnabled: jest.fn().mockReturnValue(false),
+    getAwsIdentityFederationCloudFormationTemplateUrl: jest.fn().mockReturnValue(undefined),
   };
   return mocked;
 };

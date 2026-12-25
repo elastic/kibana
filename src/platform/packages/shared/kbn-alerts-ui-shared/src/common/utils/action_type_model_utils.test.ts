@@ -290,6 +290,72 @@ describe('action_type_model_utils', () => {
       expect(serializer?.(withSelected)).toEqual(withSelected);
     });
 
+    it('copies auth fields marked persistInConfig into config and prefills them from config on edit', () => {
+      const specWithPersistedField: ConnectorSpecResponse = {
+        ...minimalConnectorSpecForForm(),
+        schema: {
+          type: 'object',
+          properties: {
+            config: { type: 'object', properties: {} },
+            secrets: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    authType: { const: 'aws_identity_federation' },
+                    roleArn: { type: 'string', persistInConfig: true },
+                  },
+                },
+                {
+                  type: 'object',
+                  properties: {
+                    authType: { const: 'aws_credentials' },
+                    secretAccessKey: { type: 'string', sensitive: true },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      };
+      const model = transformSpecToActionTypeModel(specWithPersistedField, docLinks);
+      const serializer = model.connectorForm?.serializer as unknown as LooseConnectorFormTransform;
+      const deserializer = model.connectorForm
+        ?.deserializer as unknown as LooseConnectorFormTransform;
+      const roleArn = 'arn:aws:iam::123456789012:role/ElasticWorkloadIdentity';
+
+      expect(
+        serializer({
+          config: { region: 'eu-west-1' },
+          secrets: { authType: 'aws_identity_federation', roleArn },
+        })
+      ).toEqual({
+        config: { region: 'eu-west-1', authType: 'aws_identity_federation', roleArn },
+        secrets: { authType: 'aws_identity_federation', roleArn },
+      });
+      // Switching to stored keys drops the stale copy.
+      expect(
+        serializer({
+          config: { region: 'eu-west-1', roleArn },
+          secrets: { authType: 'aws_credentials', secretAccessKey: 'x' },
+        }).config
+      ).toEqual({ region: 'eu-west-1', authType: 'aws_credentials' });
+
+      expect(
+        deserializer({
+          config: { region: 'eu-west-1', authType: 'aws_identity_federation', roleArn },
+          secrets: {},
+        }).secrets
+      ).toEqual({ authType: 'aws_identity_federation', roleArn });
+      // The secret entered by the user wins over the stored copy.
+      expect(
+        deserializer({
+          config: { authType: 'aws_identity_federation', roleArn },
+          secrets: { authType: 'aws_identity_federation', roleArn: 'arn:aws:iam::1:role/new' },
+        }).secrets
+      ).toEqual({ authType: 'aws_identity_federation', roleArn: 'arn:aws:iam::1:role/new' });
+    });
+
     it('deserializer merges config.authType into secrets when absent, preserves existing secrets.authType, or no-ops', () => {
       const deserializer = formModel().connectorForm?.deserializer as
         | LooseConnectorFormTransform

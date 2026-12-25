@@ -379,6 +379,12 @@ export const configSchema = schema.object({
         ),
       })
     ),
+    awsIdentityFederation: schema.maybe(
+      schema.object({
+        /** CloudFormation template that creates the OIDC provider and role the connector assumes. */
+        cloudFormationTemplateUrl: schema.maybe(schema.uri({ scheme: ['https'] })),
+      })
+    ),
   }),
   inboundEvents: schema.object({
     enabled: schema.boolean({ defaultValue: true }),

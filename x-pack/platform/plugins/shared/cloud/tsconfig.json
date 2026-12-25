@@ -11,6 +11,7 @@
     "../../../../../typings/**/*"
   ],
   "kbn_references": [
+    "@kbn/server-http-tools",
     "@kbn/core",
     "@kbn/core-chrome-browser",
     "@kbn/usage-collection-plugin",
