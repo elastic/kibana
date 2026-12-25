@@ -372,6 +372,7 @@ function renderTestCases(
       expect(getCommonStylesheetPathsMock).toHaveBeenCalledTimes(1);
       expect(getCommonStylesheetPathsMock).toHaveBeenCalledWith({
         baseHref: '/mock-server-basepath',
+        isAnonymousPage: false,
       });
     });
 
