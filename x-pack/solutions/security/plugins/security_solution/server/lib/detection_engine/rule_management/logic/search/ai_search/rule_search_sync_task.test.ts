@@ -35,6 +35,17 @@ import {
   stateSchemaByVersion,
 } from './rule_search_sync_task';
 
+jest.mock('./prebuilt_rule_search_sync', () => ({
+  syncPrebuiltRuleSearch: jest.fn().mockResolvedValue({
+    rulesCompared: 0,
+    documentsWritten: 0,
+    documentsVersionUpdated: 0,
+    documentsDeleted: 0,
+    modelCalls: 0,
+    catalogHash: 'catalog-hash',
+  }),
+}));
+
 const SPACE_ID = 'space-a';
 const T0 = Date.parse('2026-12-01T00:00:00.000Z');
 const NOW = T0 + 24 * 60 * 60_000;
@@ -114,7 +125,7 @@ const createBulkResponse =
   };
 
 const initialState = (state: Partial<RuleSearchSyncState> = {}): RuleSearchSyncState => ({
-  ...(stateSchemaByVersion[1].up({}) as RuleSearchSyncState),
+  ...(stateSchemaByVersion[2].up(stateSchemaByVersion[1].up({})) as RuleSearchSyncState),
   ...state,
 });
 
