@@ -38,6 +38,22 @@ describe('ensureNightshiftServiceAccountRoles', () => {
     );
   });
 
+  it('gives the automations account read access to observability alerts only, and no Security alerts', () => {
+    const privileges = NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES.nightshift_automations.applications
+      ?.flatMap(({ privileges: granted }) => granted)
+      .filter((privilege) =>
+        /^feature_(observabilityAlerts|stackAlerts|siem|securitySolution)/.test(privilege)
+      );
+
+    expect(privileges).toEqual(['feature_observabilityAlerts.read']);
+  });
+
+  it('grants the automations account no alerts indices, as the alerts client reads them as Kibana', () => {
+    const { indices } = NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES.nightshift_automations;
+
+    expect(indices?.flatMap(({ names }) => names)).toEqual(['.slo-observability.*']);
+  });
+
   it('leaves Serverless, which has its own predefined roles, alone', async () => {
     const esClient = createClient();
 
