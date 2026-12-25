@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButton,
@@ -18,7 +18,6 @@ import {
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiFormRow,
-  EuiHorizontalRule,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -41,6 +40,8 @@ import { validateIndexPattern, validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
+import { FLYOUT_PADDING_SIZE, FullWidthRule } from '../profile_flyout/form_layout';
+import { CreateProfileButton } from '../create_profile_button';
 import { useCreateProfileButton } from '../use_create_profile_button';
 import { getUsage, withStorageSizes } from '../usage';
 import { IndexPatternField } from './index_pattern_field';
@@ -221,11 +222,20 @@ export const RuleFlyoutContent = ({
     }
   }, [profiles, isProfileTouched, trigger]);
 
+  // A ref, since the form validates on save before it renders again.
+  const hasTriedToSave = useRef(false);
   const { field: indexPatternField, fieldState: indexPatternState } = useController({
     control,
     name: 'indexPattern',
     rules: {
-      validate: (indexPattern) => validateIndexPattern(indexPattern)?.message ?? true,
+      validate: (indexPattern) => {
+        const error = validateIndexPattern(indexPattern);
+        // An empty pattern, as left by the clear button, is only an error once the user tries to save.
+        if (error?.code === 'required' && !hasTriedToSave.current) {
+          return true;
+        }
+        return error?.message ?? true;
+      },
       deps: ['priority'],
     },
   });
@@ -321,6 +331,7 @@ export const RuleFlyoutContent = ({
       <EuiFlyoutBody>
         {rule ? null : (
           <EuiFormRow
+            display="rowCompressed"
             fullWidth
             label={NAME_LABEL}
             helpText={NAME_HELP_TEXT}
@@ -329,6 +340,7 @@ export const RuleFlyoutContent = ({
           >
             <EuiFieldText
               fullWidth
+              compressed
               value={nameField.value}
               isInvalid={Boolean(nameState.error)}
               disabled={isSaving}
@@ -340,19 +352,18 @@ export const RuleFlyoutContent = ({
           </EuiFormRow>
         )}
         <EuiFormRow
+          display="rowCompressed"
           fullWidth
           label={PROFILE_LABEL}
           labelAppend={
-            <EuiButtonEmpty
-              size="xs"
-              flush="right"
+            <CreateProfileButton
               buttonRef={createProfileButtonRef}
               isDisabled={isSaving}
               onClick={createProfile}
               data-test-subj="searchBoostRuleFlyoutCreateProfile"
             >
               {CREATE_PROFILE_LINK}
-            </EuiButtonEmpty>
+            </CreateProfileButton>
           }
           helpText={getProfileHelpText(lockedType, rule !== undefined)}
           isInvalid={Boolean(profileState.error)}
@@ -373,6 +384,7 @@ export const RuleFlyoutContent = ({
         <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
           <EuiFlexItem>
             <EuiFormRow
+              display="rowCompressed"
               fullWidth
               label={INDEX_PATTERN_LABEL}
               isInvalid={Boolean(indexPatternState.error)}
@@ -392,6 +404,7 @@ export const RuleFlyoutContent = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false} css={getPriorityStyles(euiTheme)}>
             <EuiFormRow
+              display="rowCompressed"
               label={PRIORITY_LABEL}
               isInvalid={Boolean(priorityError)}
               error={priorityError}
@@ -433,12 +446,13 @@ export const RuleFlyoutContent = ({
               profile={selectedProfile}
               status={simulationStatus}
             />
-            <EuiHorizontalRule margin="m" />
+            <FullWidthRule margin="m" />
           </>
         ) : null}
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
+              size="s"
               flush="left"
               isDisabled={isSaving}
               onClick={onClose}
@@ -449,9 +463,13 @@ export const RuleFlyoutContent = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButton
+              size="s"
               fill
               isLoading={isSaving}
-              onClick={handleSubmit(save)}
+              onClick={() => {
+                hasTriedToSave.current = true;
+                return handleSubmit(save)();
+              }}
               data-test-subj="searchBoostRuleFlyoutSave"
             >
               {rule ? SAVE_CHANGES_BUTTON_LABEL : CREATE_RULE_BUTTON_LABEL}
@@ -471,6 +489,7 @@ export const RuleFlyout = (props: RuleFlyoutProps) => {
   return (
     <EuiFlyout
       size="m"
+      paddingSize={FLYOUT_PADDING_SIZE}
       aria-labelledby={titleId}
       onClose={onClose}
       data-test-subj="searchBoostRuleFlyout"

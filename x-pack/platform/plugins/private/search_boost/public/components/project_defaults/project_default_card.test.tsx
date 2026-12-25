@@ -28,7 +28,7 @@ describe('ProjectDefaultCard', () => {
     render(<ProjectDefaultCard {...defaultProps} />);
 
     expect(screen.getByTestId('searchBoostProjectDefaultValue-indices')).toHaveTextContent(
-      'Default'
+      'Performant'
     );
     expect(
       screen.getByText(

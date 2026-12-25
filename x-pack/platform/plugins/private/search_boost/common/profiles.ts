@@ -28,16 +28,12 @@ export const LABELED_PROFILE_NAMES: Readonly<
   ],
 };
 
-/**
- * The labeled profile marked as the default, per type. Indices have none, because the label of
- * their only labeled profile already says "Default".
- */
-export const DEFAULT_LABELED_PROFILE_NAMES: Readonly<
-  Record<BoostProfileType, LabeledProfileName | undefined>
-> = {
-  indices: undefined,
-  data_streams: LABELED_PROFILE_NAME.defaultDataStreams7d,
-};
+/** The labeled profile marked as the default, per type. */
+export const DEFAULT_LABELED_PROFILE_NAMES: Readonly<Record<BoostProfileType, LabeledProfileName>> =
+  {
+    indices: LABELED_PROFILE_NAME.defaultIndices,
+    data_streams: LABELED_PROFILE_NAME.defaultDataStreams7d,
+  };
 
 const ALL_LABELED_PROFILE_NAMES: readonly string[] = Object.values(LABELED_PROFILE_NAME);
 

@@ -42,6 +42,7 @@ export const PriorityField = ({
   'aria-describedby': ariaDescribedBy,
 }: PriorityFieldProps) => (
   <EuiFieldNumber
+    compressed
     id={id}
     aria-describedby={ariaDescribedBy}
     min={0}

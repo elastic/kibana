@@ -187,7 +187,7 @@ test.describe('Search boost project defaults', { tag: ['@local-serverless-vector
   test('changes a project default', async ({ browserAuth, esClient, page, pageObjects }) => {
     const { searchBoost, toasts } = pageObjects;
     const flyout = searchBoost.projectDefaultFlyout('indices');
-    const customRadio = flyout.getByRole('radio', { name: 'Custom boost profile' });
+    const customRadio = flyout.getByRole('radio', { name: /^Custom boost profile/ });
     const customSelect = flyout.getByTestId('searchBoostProjectDefaultCustomSelect');
     await browserAuth.loginWithCustomRole(SEARCH_BOOST_MANAGE_ROLE);
     await searchBoost.gotoTab('rules');

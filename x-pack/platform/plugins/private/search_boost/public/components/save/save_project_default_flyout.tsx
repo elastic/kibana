@@ -37,7 +37,7 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
   const listsQuery = useBoostLists(http);
   const limitsQuery = useBoostLimits(http);
   const defaultSave = useProjectDefaultSave();
-  const { profileForm, openProfileForm, closeProfileForm, saveProfile, ...profileSave } =
+  const { profileForm, openProfileForm, saveProfile, flyoutMenuProps, ...profileSave } =
     useProfileForm();
   const [selectedProfileName, setSelectedProfileName] = useState<string>();
 
@@ -87,6 +87,7 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
       size="m"
       paddingSize={FLYOUT_PADDING_SIZE}
       aria-labelledby={profileForm ? profileTitleId : defaultTitleId}
+      flyoutMenuProps={flyoutMenuProps}
       onClose={onClose}
       data-test-subj={`searchBoostProjectDefaultFlyout-${type}`}
     >
@@ -130,7 +131,6 @@ export const SaveProjectDefaultFlyout = ({ type, onClose }: SaveProjectDefaultFl
               ]}
               isSaving={profileSave.isSaving}
               isNameTaken={profileSave.isNameTaken}
-              onBack={() => closeProfileForm()}
               onClose={onClose}
             />
           ) : null}

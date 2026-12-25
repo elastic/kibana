@@ -58,10 +58,6 @@ export const DESCRIPTION = i18n.translate('xpack.searchBoost.profileFlyout.descr
     'A boost profile defines how search resources are allocated to indices or data streams. It takes effect when a boost rule assigns it.',
 });
 
-export const BACK_BUTTON_LABEL = i18n.translate('xpack.searchBoost.profileFlyout.backButton', {
-  defaultMessage: 'Back',
-});
-
 export const NAME_LABEL = i18n.translate('xpack.searchBoost.profileFlyout.nameLabel', {
   defaultMessage: 'Name',
 });

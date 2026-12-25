@@ -58,7 +58,6 @@ import {
 } from './profile_form_values';
 import {
   ADDITIONAL_OPTIONS_TITLE,
-  BACK_BUTTON_LABEL,
   BOOST_TITLE,
   DESCRIPTION,
   LEARN_MORE_LINK,
@@ -113,8 +112,6 @@ export interface ProfileFlyoutProps {
 export interface ProfileFlyoutContentProps extends ProfileFlyoutProps {
   /** The id of the title, which labels the flyout the content is in. */
   titleId: string;
-  /** Shows a back button, for content in place of another flyout's. */
-  onBack?: () => void;
 }
 
 const PROFILE_TYPES: readonly BoostProfileType[] = ['indices', 'data_streams'];
@@ -153,7 +150,6 @@ export const ProfileFlyoutContent = ({
   isSaving = false,
   isNameTaken = false,
   titleId,
-  onBack,
   onClose,
 }: ProfileFlyoutContentProps) => {
   const typeRadioName = useGeneratedHtmlId({
@@ -246,22 +242,6 @@ export const ProfileFlyoutContent = ({
   return (
     <>
       <EuiFlyoutHeader hasBorder>
-        {onBack ? (
-          <>
-            <EuiButtonEmpty
-              size="xs"
-              color="text"
-              iconType="undo"
-              flush="left"
-              isDisabled={isSaving}
-              onClick={onBack}
-              data-test-subj="searchBoostProfileFlyoutBack"
-            >
-              {BACK_BUTTON_LABEL}
-            </EuiButtonEmpty>
-            <EuiSpacer size="s" />
-          </>
-        ) : null}
         <EuiTitle size="s">
           <h2 id={titleId}>{title}</h2>
         </EuiTitle>

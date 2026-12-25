@@ -65,6 +65,36 @@ describe('LifecycleTimeline end marker and warning', () => {
     expect(screen.getByText('∞').parentElement).toHaveStyle({ justifyContent: 'flex-end' });
   });
 
+  it('draws 13px tick lines by default and 8px ones when small', () => {
+    const ticks = [{ id: 'a', label: '0d' }];
+    const { rerender } = render(<LifecycleTimelineTicks ticks={ticks} grid={grid} />);
+    const getTickLine = () => screen.getByText('0d').parentElement?.previousElementSibling;
+
+    expect(getTickLine()).toHaveStyle({ height: '13px' });
+
+    rerender(<LifecycleTimelineTicks ticks={ticks} grid={grid} tickLineHeight="small" />);
+
+    expect(getTickLine()).toHaveStyle({ height: '8px' });
+  });
+
+  it('rounds the track and its bars more in the contrast variant', () => {
+    const { rerender } = render(
+      <LifecycleTimelineTrack items={items} grid={grid} aria-label="Phases" />
+    );
+    const getTrack = () => screen.getByRole('list', { name: 'Phases' });
+    const getBar = () => screen.getByTestId('lifecycleTimeline-period-hot');
+
+    expect(getTrack()).toHaveStyle({ borderRadius: '8px' });
+    expect(getBar()).toHaveStyle({ borderRadius: '4px' });
+
+    rerender(
+      <LifecycleTimelineTrack items={items} grid={grid} aria-label="Phases" variant="contrast" />
+    );
+
+    expect(getTrack()).toHaveStyle({ borderRadius: '12px' });
+    expect(getBar()).toHaveStyle({ borderRadius: '8px' });
+  });
+
   it('names the end marker bar and describes its age range', () => {
     render(<LifecycleTimelineTrack items={items} grid={grid} aria-label="Phases" />);
 

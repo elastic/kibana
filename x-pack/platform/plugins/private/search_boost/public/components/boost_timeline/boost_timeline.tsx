@@ -59,11 +59,13 @@ export const BoostTimeline = ({
         grid={layout.grid}
         aria-label={ARIA_LABEL}
         testSubjPrefix={dataTestSubj}
+        variant="contrast"
       />
       <LifecycleTimelineTicks
         ticks={layout.ticks}
         grid={layout.grid}
         testSubjPrefix={dataTestSubj}
+        tickLineHeight="small"
       />
     </LifecycleTimelineContainer>
   );

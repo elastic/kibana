@@ -126,10 +126,10 @@ interface LabeledProfileMessage {
 
 const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
   _indices_boost_1: {
-    label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
-      defaultMessage: 'Default',
+    label: i18n.translate('xpack.searchBoost.managedProfile.performantIndices.label', {
+      defaultMessage: 'Performant',
     }),
-    description: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.description', {
+    description: i18n.translate('xpack.searchBoost.managedProfile.performantIndices.description', {
       defaultMessage:
         'Consistently low latency for steady query loads, at a predictable cost. Resources stay fixed when load spikes.',
     }),
