@@ -79,6 +79,7 @@ import {
   DATE_9999,
   mockAAD,
   mockedRawRuleSO,
+  RULE_ID,
 } from './fixtures';
 import { ALERT_STATUS_CHANGED_EVENT_TYPE } from '../lib/workflow_extensions/events';
 import { EVENT_LOG_ACTIONS } from '../plugin';
@@ -3697,9 +3698,7 @@ describe('Task Runner', () => {
     expect(getErrorSource(runnerResult.taskRunError as Error)).toBe(TaskErrorSource.USER);
   });
 
-  test('when there is a gap, report it with reason to alert event log', async () => {
-    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(mockedRawRuleSO);
-    mockGetRuleFromRaw.mockReturnValue(mockedRuleTypeSavedObject as Rule);
+  const mockGapMonitoring = (gapRange: { gte: string; lte: string }) =>
     jest.spyOn(RuleMonitoringService.prototype, 'getMonitoring').mockImplementation(() => {
       return {
         run: {
@@ -3710,10 +3709,7 @@ describe('Task Runner', () => {
           last_run: {
             timestamp: '2021-09-01T00:00:00.000Z',
             metrics: {
-              gap_range: {
-                gte: '2021-09-01T00:00:00.000Z',
-                lte: '2021-09-01T00:00:00.001Z',
-              },
+              gap_range: gapRange,
               gap_reason: {
                 type: gapReasonType.RULE_DISABLED,
               },
@@ -3723,14 +3719,77 @@ describe('Task Runner', () => {
       };
     });
 
+  const mockExistingGaps = (ranges: Array<{ gte: string; lte: string }>) => {
+    const eventLogClient = eventLogClientMock.create();
+    eventLogClient.findEventsWithAuthFilter.mockResolvedValue({
+      total: ranges.length,
+      data: ranges.map((range, index) => ({
+        _id: `gap-${index}`,
+        _index: 'event-log',
+        _seq_no: 1,
+        _primary_term: 1,
+        '@timestamp': '2021-09-01T00:00:00.000Z',
+        rule: { id: RULE_ID },
+        kibana: { alert: { rule: { gap: { range } } } },
+      })),
+      page: 1,
+      per_page: 10,
+    });
+    taskRunnerFactoryInitializerParams.getEventLogClient.mockReturnValue(eventLogClient);
+    return eventLogClient;
+  };
+
+  test('when there is a gap, report it with reason to alert event log', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(mockedRawRuleSO);
+    mockGetRuleFromRaw.mockReturnValue(mockedRuleTypeSavedObject as Rule);
+    mockGapMonitoring({ gte: '2021-09-01T00:00:00.000Z', lte: '2021-09-01T00:00:00.001Z' });
+    const eventLogClient = mockExistingGaps([]);
+
     const taskRunner = createTaskRunner();
 
     await taskRunner.run();
 
+    expect(eventLogClient.findEventsWithAuthFilter).toHaveBeenCalledWith(
+      RULE_SAVED_OBJECT_TYPE,
+      [RULE_ID],
+      expect.anything(),
+      'default',
+      expect.anything()
+    );
+    expect(alertingEventLogger.reportGap).toHaveBeenCalledTimes(1);
     expect(alertingEventLogger.reportGap).toHaveBeenCalledWith({
       gap: { gte: '2021-09-01T00:00:00.000Z', lte: '2021-09-01T00:00:00.001Z' },
       reason: { type: gapReasonType.RULE_DISABLED },
     });
+  });
+
+  test('when there is a gap, report only the part after the latest existing gap', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(mockedRawRuleSO);
+    mockGetRuleFromRaw.mockReturnValue(mockedRuleTypeSavedObject as Rule);
+    mockGapMonitoring({ gte: '2021-09-01T00:00:00.000Z', lte: '2021-09-01T00:03:00.000Z' });
+    mockExistingGaps([{ gte: '2021-09-01T00:00:00.000Z', lte: '2021-09-01T00:02:00.000Z' }]);
+
+    const taskRunner = createTaskRunner();
+
+    await taskRunner.run();
+
+    expect(alertingEventLogger.reportGap).toHaveBeenCalledTimes(1);
+    expect(alertingEventLogger.reportGap).toHaveBeenCalledWith({
+      gap: { gte: '2021-09-01T00:02:00.000Z', lte: '2021-09-01T00:03:00.000Z' },
+      reason: { type: gapReasonType.RULE_DISABLED },
+    });
+  });
+
+  test('when there is no gap, do not search existing gaps', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(mockedRawRuleSO);
+    mockGetRuleFromRaw.mockReturnValue(mockedRuleTypeSavedObject as Rule);
+
+    const taskRunner = createTaskRunner();
+
+    await taskRunner.run();
+
+    expect(taskRunnerFactoryInitializerParams.getEventLogClient).not.toHaveBeenCalled();
+    expect(alertingEventLogger.reportGap).not.toHaveBeenCalled();
   });
 
   test('reschedules when persistAlerts returns an exception', async () => {
