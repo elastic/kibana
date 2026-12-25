@@ -9,6 +9,7 @@ import Boom from '@hapi/boom';
 import { timingSafeEqual } from 'crypto';
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
+import { getAuthenticatedPrincipal } from '@kbn/core-security-common';
 import {
   HTTPAuthorizationHeader,
   isExternalUiamCredential,
@@ -26,7 +27,11 @@ import type {
 
 import type { SecurityLicense } from '../../../../common';
 import { getDetailedErrorMessage } from '../../../errors';
-import { type UiamServicePublic, isExternalApiKey as userHasExternalApiKey } from '../../../uiam';
+import {
+  type ReferentialApiKeyOption,
+  type UiamServicePublic,
+  isExternalApiKey as userHasExternalApiKey,
+} from '../../../uiam';
 import { getUiamClientAuthentication } from '../../../uiam/get_client_authentication';
 import type { APIKeyAuthenticator, RequestCredentials } from '../../authenticator';
 import { isTokenExpiredError } from '../../is_token_expired_error';
@@ -101,7 +106,13 @@ export class UiamAPIKeys implements UiamAPIKeysType {
     }
 
     try {
-      const result = await this.grantWithReauthentication(request, credentials, params);
+      const result = await this.grantWithReauthentication(
+        request,
+        credentials,
+        (await this.grantsReferentialApiKey(request, credentials.authorizationHeader))
+          ? { ...params, referential: true }
+          : params
+      );
       this.logger.debug('API key was granted successfully');
       return result;
     } catch (error) {
@@ -126,7 +137,7 @@ export class UiamAPIKeys implements UiamAPIKeysType {
   private async grantWithReauthentication(
     request: KibanaRequest,
     credentials: RequestCredentials,
-    params: GrantUiamAPIKeyParams
+    params: GrantUiamAPIKeyParams & ReferentialApiKeyOption
   ): Promise<GrantAPIKeyResult> {
     const grantOnce = async (currentCredentials: RequestCredentials) => {
       const { id, key, description } = await this.uiam.grantApiKey(
@@ -161,10 +172,54 @@ export class UiamAPIKeys implements UiamAPIKeysType {
   }
 
   /**
+   * Whether the key a request asks for must be referential, because the credential acts as a UIAM
+   * service account. UIAM can't limit a referential key, so the request leaves out the limit.
+   *
+   * The authenticated user answers first. Without one, such as on the request Relay hands to Task
+   * Manager for a service account's bearer token, only UIAM can tell. The same goes for an API key,
+   * which can be a referential one. A person's session or token never is.
+   */
+  private async grantsReferentialApiKey(
+    request: KibanaRequest,
+    authorization: HTTPAuthorizationHeader
+  ): Promise<boolean> {
+    const user = this.authenticator.getCurrentUser(request);
+    if (user) {
+      const principal = getAuthenticatedPrincipal(user);
+      if (principal?.type === 'service_account' && principal.variant === 'uiam') {
+        return true;
+      }
+      if (authorization.scheme.toLowerCase() !== 'apikey') {
+        return false;
+      }
+    }
+    return this.authenticatesAsServiceAccount(request);
+  }
+
+  /**
+   * Whether UIAM authenticates the credential the request carries as a service account: a service
+   * account's access token, or a referential API key. A failed lookup is treated as a no, so the
+   * request keeps its limit and UIAM decides.
+   */
+  private async authenticatesAsServiceAccount(request: KibanaRequest): Promise<boolean> {
+    try {
+      return await this.uiam.authenticatesAsServiceAccount(request);
+    } catch (error) {
+      this.logger.warn(
+        `Failed to tell whether UIAM authenticates the credential as a service account, assuming it does not: ${getDetailedErrorMessage(
+          error
+        )}`
+      );
+      return false;
+    }
+  }
+
+  /**
    * Grants a new internal UIAM API key from the request's credential (a session or an access token),
    * like `grant`. When the credential is itself a UIAM API key, internal or user-created, it clones
    * that key instead, so the new key keeps the source key's creator and expiration, and is limited to
-   * the applications of projects.
+   * the applications of projects. A referential key is cloned into a referential key, which follows
+   * its service account and can't be limited.
    *
    * If UIAM answers the clone with a 401, 403 or 404 (a client certificate it does not accept, no
    * clone endpoint, or a source key without access to the project), it throws a server error (500):
@@ -196,7 +251,11 @@ export class UiamAPIKeys implements UiamAPIKeysType {
 
     this.logger.debug('Trying to clone an API key');
     try {
-      const { id, key, description } = await this.uiam.cloneApiKey(authorization.credentials, name);
+      const { id, key, description } = await this.uiam.cloneApiKey(
+        authorization.credentials,
+        name,
+        { referential: await this.authenticatesAsServiceAccount(request) }
+      );
       this.logger.debug('API key was cloned successfully');
       return { id, name: description, api_key: key };
     } catch (e) {

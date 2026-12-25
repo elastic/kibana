@@ -18,6 +18,7 @@ import {
   deriveInternalCallerAttestation,
   HTTPAuthorizationHeader,
   isExternalUiamCredential,
+  isUiamBearerCredential,
   isUiamCredential,
   resolveUiamClientAuthentication,
   UIAM_ERROR_CODES,
@@ -93,8 +94,11 @@ export interface GrantUiamApiKeyRequestBody {
   internal: boolean;
   /** Optional expiration time for the API key as an ISO-8601 duration (e.g., 'PT4H', 'P7D'). */
   expiration?: string;
-  /** Role assignments that define access and resource limits for the API key. */
-  role_assignments: {
+  /**
+   * Role assignments that define access and resource limits for the API key. Left out for a
+   * referential key, which can't be limited.
+   */
+  role_assignments?: {
     /** Limits defining the scope of the API key. */
     limit: {
       /** Access types granted to the API key (e.g., 'application'). */
@@ -106,9 +110,20 @@ export interface GrantUiamApiKeyRequestBody {
 }
 
 /**
+ * Asks for a referential API key. UIAM issues one when the caller is a service account, or when
+ * the key to clone is itself referential. A referential key refers to the service account instead of
+ * holding role assignments of its own, so it follows the account's privileges and lifecycle and
+ * can't be limited. A request for one therefore carries no `role_assignments`.
+ */
+export interface ReferentialApiKeyOption {
+  /** Whether the key is referential. Defaults to `false`, a key that holds its own role assignments. */
+  referential?: boolean;
+}
+
+/**
  * Limits an API key to the applications of projects, so it carries none of the Cloud privileges of
  * the user or the external key it is made from. UIAM requires it to grant a key, and to clone an
- * external one.
+ * external one, except when the key is referential.
  */
 const APPLICATION_ONLY_ROLE_ASSIGNMENTS: GrantUiamApiKeyRequestBody['role_assignments'] = {
   limit: {
@@ -271,6 +286,27 @@ const apiKeyAuthenticateResponseSchema = lazySchema(() =>
   })
 );
 
+/** The part of UIAM's `_authenticate` payload that tells what the credential authenticated as. */
+const authenticatedPrincipalTypeSchema = lazySchema(() => z.object({ type: z.string() }));
+
+/**
+ * UIAM answers with this type for a service account's access token, and for a referential API key,
+ * which authenticates as the service account it refers to. Any other UIAM API key answers with
+ * `api-key`, and a person's token with `user`.
+ */
+const SERVICE_ACCOUNT_PRINCIPAL_TYPE = 'organization-service-account';
+
+/** What UIAM's `_authenticate` reports about the UIAM credential a request carries. */
+interface UiamCredentialDetails {
+  /**
+   * The principal UIAM records as the creator of an API key, or `undefined` when it reports none we
+   * support, as it does for an access token.
+   */
+  creator: UiamApiKeyCreator | undefined;
+  /** Whether UIAM authenticates the credential as a service account. */
+  serviceAccount: boolean;
+}
+
 export type UiamApiKeyCreator = z.infer<typeof apiKeyCreatorSchema>;
 
 /**
@@ -283,10 +319,11 @@ const serviceAccountResponseSchema = lazySchema(() =>
 );
 
 /**
- * Background tasks use the same key over and over. A key's creator never changes, so `max` is what
- * bounds the cache, and the TTL only keeps idle entries from lingering. The cache says who created
- * a key, not that the key is still valid, so callers must authenticate the key before they trust
- * the creator.
+ * Background tasks use the same credential over and over. A credential's creator and what it
+ * authenticates as never change, so `max` is what bounds the cache, and the TTL only keeps idle
+ * entries from lingering. The cache says who created a key and what the credential authenticates
+ * as, not that the credential is still valid, so callers must authenticate it before they trust
+ * either.
  */
 const API_KEY_CREATOR_CACHE_MAX_SIZE = 1000;
 const API_KEY_CREATOR_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -364,7 +401,8 @@ export interface UiamServicePublic {
   /**
    * Grants an API key using the UIAM service.
    * @param authorization The HTTP authorization header containing scheme and credentials.
-   * @param params The parameters for creating the API key (name and optional expiration).
+   * @param params The parameters for creating the API key (name and optional expiration), and
+   * whether the key is {@link ReferentialApiKeyOption | referential}.
    * @param clientAuthentication The client authentication to present alongside the caller
    * credential: a {@link UiamClientAuthentication} secret to present verbatim, `null` to present
    * none at all, or `undefined` to default to Kibana's own shared secret.
@@ -372,13 +410,14 @@ export interface UiamServicePublic {
    */
   grantApiKey(
     authorization: HTTPAuthorizationHeader,
-    params: GrantUiamAPIKeyParams,
+    params: GrantUiamAPIKeyParams & ReferentialApiKeyOption,
     clientAuthentication?: UiamClientAuthentication | null
   ): Promise<GrantUiamApiKeyResponse>;
 
   /**
    * Clones a UIAM API key, internal or external (user-created), into an internal key limited to the
-   * applications of projects. Unlike a key granted from another key, which belongs to that key, the
+   * applications of projects. A referential key is cloned into a referential key, which can't be
+   * limited. Unlike a key granted from another key, which belongs to that key, the
    * clone keeps the creator of the key it copies. UIAM authenticates the call by Kibana's client
    * certificate alone, so it carries neither the key's authorization nor client authentication. A
    * key that can't be cloned, such as a revoked one, is refused with a 400. The clone has no
@@ -386,9 +425,14 @@ export interface UiamServicePublic {
    * is revoked.
    * @param apiKey The secret of the key to clone.
    * @param description The description of the new key.
+   * @param options Whether the key to clone is {@link ReferentialApiKeyOption | referential}.
    * @returns A promise that resolves to the cloned key's details.
    */
-  cloneApiKey(apiKey: string, description: string): Promise<CloneUiamApiKeyResponse>;
+  cloneApiKey(
+    apiKey: string,
+    description: string,
+    options?: ReferentialApiKeyOption
+  ): Promise<CloneUiamApiKeyResponse>;
 
   /**
    * Exchanges an OAuth access token for an ephemeral UIAM token. Validates that the audience
@@ -426,6 +470,17 @@ export interface UiamServicePublic {
    * resolves to `undefined`.
    */
   getApiKeyCreator(request: KibanaRequest): Promise<UiamApiKeyCreator | undefined>;
+
+  /**
+   * Returns whether UIAM authenticates the UIAM credential a request carries as a service account:
+   * a service account's access token, or a referential API key, which refers to a service account
+   * instead of holding role assignments of its own. A request that carries anything else resolves
+   * to `false` without asking UIAM. It shares the lookup and the cache of
+   * {@link UiamServicePublic.getApiKeyCreator}, so the caller must authenticate the credential
+   * before it trusts the answer, and a failed or slow request is thrown and not cached.
+   * The lookup carries the client authentication that goes with the credential, as a grant does.
+   */
+  authenticatesAsServiceAccount(request: KibanaRequest): Promise<boolean>;
 
   /**
    * Creates a service account via the UIAM service.
@@ -644,7 +699,7 @@ export class UiamService implements UiamServicePublic {
   readonly #userAgentHeader: string;
   // Keyed by a hash of the credential, so the key itself is never held or logged. It holds the
   // lookups themselves, so concurrent requests for a new key share one call to UIAM.
-  readonly #apiKeyCreators = new LRUCache<string, Promise<UiamApiKeyCreator | undefined>>({
+  readonly #credentialDetails = new LRUCache<string, Promise<UiamCredentialDetails>>({
     max: API_KEY_CREATOR_CACHE_MAX_SIZE,
     ttl: API_KEY_CREATOR_CACHE_TTL_MS,
   });
@@ -917,7 +972,7 @@ export class UiamService implements UiamServicePublic {
    */
   async grantApiKey(
     authorization: HTTPAuthorizationHeader,
-    params: GrantUiamAPIKeyParams,
+    params: GrantUiamAPIKeyParams & ReferentialApiKeyOption,
     clientAuthentication?: UiamClientAuthentication | null
   ) {
     this.#logger.debug(
@@ -932,8 +987,8 @@ export class UiamService implements UiamServicePublic {
         description: params.name,
         internal: true,
         ...(expiration ? { expiration: expiration.toISOString() } : {}),
-        // currently required to downscope privileges
-        role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS,
+        // Downscopes the privileges of the key. A referential key can't be limited.
+        ...(params.referential ? {} : { role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS }),
       };
       const requestOptions: RequestInit & { dispatcher?: Agent } = {
         method: 'POST',
@@ -963,19 +1018,23 @@ export class UiamService implements UiamServicePublic {
   /**
    * See {@link UiamServicePublic.cloneApiKey}.
    */
-  async cloneApiKey(apiKey: string, description: string): Promise<CloneUiamApiKeyResponse> {
+  async cloneApiKey(
+    apiKey: string,
+    description: string,
+    { referential = false }: ReferentialApiKeyOption = {}
+  ): Promise<CloneUiamApiKeyResponse> {
     this.#logger.debug('Attempting to clone an API key.');
 
     // The key goes in the body, because the client certificate authenticates the call. The limit is
     // what lets UIAM clone an external key, and it changes nothing for an internal key of ours, which
-    // is limited the same way.
+    // is limited the same way. A referential key can't be limited, so its clone carries none.
     const requestOptions: RequestInit & { dispatcher?: Agent } = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': this.#userAgentHeader },
       body: JSON.stringify({
         api_key: apiKey,
         description,
-        role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS,
+        ...(referential ? {} : { role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS }),
       }),
       dispatcher: this.#dispatcher,
     };
@@ -1072,29 +1131,48 @@ export class UiamService implements UiamServicePublic {
    * See {@link UiamServicePublic.getApiKeyCreator}.
    */
   async getApiKeyCreator(request: KibanaRequest): Promise<UiamApiKeyCreator | undefined> {
+    return (await this.#getCredentialDetails(request, ['apikey']))?.creator;
+  }
+
+  /**
+   * See {@link UiamServicePublic.authenticatesAsServiceAccount}.
+   */
+  async authenticatesAsServiceAccount(request: KibanaRequest): Promise<boolean> {
+    return (
+      (await this.#getCredentialDetails(request, ['apikey', 'bearer']))?.serviceAccount ?? false
+    );
+  }
+
+  async #getCredentialDetails(
+    request: KibanaRequest,
+    schemes: readonly string[]
+  ): Promise<UiamCredentialDetails | undefined> {
     const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
     if (
       !authorization ||
-      authorization.scheme.toLowerCase() !== 'apikey' ||
+      !schemes.includes(authorization.scheme.toLowerCase()) ||
       !isUiamCredential(authorization)
     ) {
       return undefined;
     }
 
     const cacheKey = createHash('sha256').update(authorization.credentials).digest('hex');
-    const cached = this.#apiKeyCreators.get(cacheKey);
+    const cached = this.#credentialDetails.get(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const lookup = this.#fetchApiKeyCreator(request);
-    this.#apiKeyCreators.set(cacheKey, lookup);
-    // A failed lookup says nothing about the key, so it is not kept.
-    lookup.catch(() => this.#apiKeyCreators.delete(cacheKey));
+    const lookup = this.#fetchCredentialDetails(request, authorization);
+    this.#credentialDetails.set(cacheKey, lookup);
+    // A failed lookup says nothing about the credential, so it is not kept.
+    lookup.catch(() => this.#credentialDetails.delete(cacheKey));
     return lookup;
   }
 
-  async #fetchApiKeyCreator(request: KibanaRequest): Promise<UiamApiKeyCreator | undefined> {
+  async #fetchCredentialDetails(
+    request: KibanaRequest,
+    authorization: HTTPAuthorizationHeader
+  ): Promise<UiamCredentialDetails> {
     const deadline = timeoutSignal(API_KEY_CREATOR_REQUEST_TIMEOUT_MS);
     try {
       const requestOptions: RequestInit & { dispatcher?: Agent } = {
@@ -1102,9 +1180,16 @@ export class UiamService implements UiamServicePublic {
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': this.#userAgentHeader,
-          // Whatever client authentication already speaks for the key is kept, as for every other
-          // call made for a request, because the key may be bound to another client.
-          ...this.#getRequestAuthenticationHeaders(request),
+          // The client authentication that already speaks for the credential is kept, because the
+          // credential may be bound to another client. A bearer token on a fake request, such as the
+          // one Relay hands over, carries it in its headers, as the grant reads it, while the
+          // request-based headers would present Kibana's own secret for a fake request.
+          ...(isUiamBearerCredential(authorization)
+            ? {
+                ...this.#getClientAuthenticationHeaders(getUiamClientAuthentication(request)),
+                Authorization: authorization.toString(),
+              }
+            : this.#getRequestAuthenticationHeaders(request)),
         },
         signal: deadline,
         dispatcher: this.#dispatcher,
@@ -1114,15 +1199,19 @@ export class UiamService implements UiamServicePublic {
         await fetch(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`, requestOptions)
       );
 
+      const principal = authenticatedPrincipalTypeSchema.safeParse(response);
+      const serviceAccount =
+        principal.success && principal.data.type === SERVICE_ACCOUNT_PRINCIPAL_TYPE;
+
       const parsed = apiKeyAuthenticateResponseSchema.safeParse(response);
       if (!parsed.success) {
         this.#logger.debug(
-          `UIAM did not report a supported creator for the API key: ${parsed.error.message}`
+          `UIAM did not report a supported creator for the credential: ${parsed.error.message}`
         );
-        return undefined;
+        return { creator: undefined, serviceAccount };
       }
 
-      return parsed.data.credentials.creator;
+      return { creator: parsed.data.credentials.creator, serviceAccount };
     } finally {
       deadline.dispose();
     }
