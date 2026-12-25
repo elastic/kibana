@@ -1,0 +1,232 @@
+openapi: 3.0.0
+info:
+  title: AI search API endpoints
+  version: '1'
+paths:
+  /internal/detection_engine/rules/ai_search:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetRuleAiSearchStatus
+      summary: Get the status of AI search in the space
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - enabled
+                  - first_sync_complete
+                  - first_sync_failed
+                  - sync_in_progress
+                  - failed_rules
+                properties:
+                  unavailable_reason:
+                    description: Set only when AI search cannot run, and tells why.
+                    $ref: '#/components/schemas/RuleAiSearchUnavailableReason'
+                  enabled:
+                    type: boolean
+                    description: The sync task of the space exists.
+                  enabled_by:
+                    type: string
+                    description: The user whose API key the sync runs use.
+                  state:
+                    description: Set only when AI search is on.
+                    $ref: '#/components/schemas/RuleAiSearchSyncState'
+                  first_sync_complete:
+                    type: boolean
+                    description: The first full sync of the space ended.
+                  first_sync_failed:
+                    type: boolean
+                    description: The first sync is not complete, and the last run stopped on an error.
+                  sync_in_progress:
+                    type: boolean
+                    description: A run of the sync task is in progress. A sync request returns 409 until it ends.
+                  last_run:
+                    $ref: '#/components/schemas/RuleAiSearchLastRun'
+                  full_sync:
+                    $ref: '#/components/schemas/RuleAiSearchFullSync'
+                  failed_rules:
+                    type: array
+                    description: Rules that the sync could not write. Each run tries them again.
+                    items:
+                      $ref: '#/components/schemas/RuleAiSearchFailedRule'
+                  next_run_at:
+                    type: string
+                    format: date-time
+                    description: When the next run of the sync task is due.
+
+  /internal/detection_engine/rules/ai_search/_enable:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: EnableRuleAiSearch
+      summary: Turn on AI search in the space
+      description: |
+        Schedules the sync task of the space, which starts the first sync. The runs use an API key of
+        the user who turns AI search on. When AI search is already on, it replaces the API key with one
+        of this user, and starts a full sync. It returns 409 while a run of the task is in progress.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties: {}
+        '409':
+          description: A run of the sync task is in progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAiSearchErrorResponse'
+        '503':
+          description: AI search is not available now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAiSearchErrorResponse'
+
+  /internal/detection_engine/rules/ai_search/_disable:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: DisableRuleAiSearch
+      summary: Turn off AI search in the space
+      description: |
+        Removes the sync task of the space, and deletes the rule documents of the space from the index.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties: {}
+
+components:
+  schemas:
+    RuleAiSearchUnavailableReason:
+      type: string
+      description: Why AI search cannot run, in the order the server checks it.
+      enum:
+        - license
+        - ai_features_off
+        - models_missing
+
+    RuleAiSearchErrorReason:
+      type: string
+      description: |
+        Why an AI search request failed. 400: `too_many_filtered_rules`. 409: `sync_in_progress`.
+        503: `unavailable`, for each other cause. The `message` gives the cause.
+      enum:
+        - too_many_filtered_rules
+        - sync_in_progress
+        - unavailable
+
+    RuleAiSearchErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - status_code
+        - reason
+      properties:
+        message:
+          type: string
+        status_code:
+          type: integer
+          enum:
+            - 400
+            - 409
+            - 503
+        reason:
+          $ref: '#/components/schemas/RuleAiSearchErrorReason'
+
+    RuleAiSearchSyncState:
+      type: string
+      description: |
+        `first_sync`: the first full sync runs. `ready`: the last run ended with no error.
+        `error`: the last run stopped on an error.
+      enum:
+        - first_sync
+        - ready
+        - error
+
+    RuleAiSearchLastRun:
+      type: object
+      additionalProperties: false
+      required:
+        - started_at
+        - duration_ms
+        - rules_read
+        - rules_written
+        - rules_time_updated
+        - model_calls
+        - rules_deleted
+      properties:
+        started_at:
+          type: string
+          format: date-time
+        duration_ms:
+          type: integer
+        rules_read:
+          type: integer
+        rules_written:
+          type: integer
+          description: Rules with a new text, written with a model call.
+        rules_time_updated:
+          type: integer
+          description: Rules with the same text, written with no model call.
+        model_calls:
+          type: integer
+        rules_deleted:
+          type: integer
+          description: Documents of deleted rules, removed at the end of a full sync.
+        error:
+          type: string
+          description: Set when the run stopped on an error.
+
+    RuleAiSearchFullSync:
+      type: object
+      additionalProperties: false
+      description: A full sync in progress. It reads all rules of the space in more than one run.
+      required:
+        - started_at
+        - rules_read
+      properties:
+        started_at:
+          type: string
+          format: date-time
+        rules_read:
+          type: integer
+
+    RuleAiSearchFailedRule:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - error
+        - attempts
+      properties:
+        id:
+          type: string
+        error:
+          type: string
+        attempts:
+          type: integer
+          description: The number of runs in which the rule failed.
