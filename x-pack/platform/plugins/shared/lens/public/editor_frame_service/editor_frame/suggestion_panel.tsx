@@ -200,6 +200,7 @@ const SuggestionPreview = ({
   const xsFontSize = useEuiFontSize('xs');
   return (
     <div
+      role="listitem"
       data-test-subj={`lnsSuggestion-${camelCase(preview.title)}`}
       css={
         wrapSuggestions
@@ -280,7 +281,6 @@ const SuggestionPreview = ({
           aria-current={!!selected}
           aria-label={preview.title}
           element="button"
-          role="listitem"
         >
           {preview.expression || preview.error ? (
             <PreviewRenderer
