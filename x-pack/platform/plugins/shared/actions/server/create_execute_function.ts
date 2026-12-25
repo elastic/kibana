@@ -78,9 +78,15 @@ export type ExecutionEnqueuer<T> = (
   options: ExecuteOptions
 ) => Promise<T>;
 
+/** Throws unless the caller can run every given stored connector. */
+export type EnsureConnectorsExecutable = (
+  connectors: Array<{ id: string; name?: string }>
+) => Promise<void>;
+
 export type BulkExecutionEnqueuer<T> = (
   unsecuredSavedObjectsClient: SavedObjectsClientContract,
-  actionsToExectute: ExecuteOptions[]
+  actionsToExectute: ExecuteOptions[],
+  ensureConnectorsExecutable?: EnsureConnectorsExecutable
 ) => Promise<T>;
 
 export enum ExecutionResponseType {
@@ -111,7 +117,8 @@ export function createBulkExecutionEnqueuerFunction({
 }: CreateExecuteFunctionOptions): BulkExecutionEnqueuer<ExecutionResponse> {
   return async function execute(
     unsecuredSavedObjectsClient: SavedObjectsClientContract,
-    actionsToExecute: ExecuteOptions[]
+    actionsToExecute: ExecuteOptions[],
+    ensureConnectorsExecutable?: EnsureConnectorsExecutable
   ) {
     if (!isESOCanEncrypt) {
       throw new Error(
@@ -141,6 +148,14 @@ export function createBulkExecutionEnqueuerFunction({
       inMemoryConnectors,
       connectorIds
     );
+
+    // The check runs again when the queued action executes.
+    const storedConnectors = connectors
+      .filter((c) => !c.isInMemory)
+      .map(({ id, connector }) => ({ id, name: connector.name }));
+    if (ensureConnectorsExecutable && storedConnectors.length > 0) {
+      await ensureConnectorsExecutable(storedConnectors);
+    }
     const runnableActions: ExecuteOptions[] = [];
 
     // A connector that no longer exists must not block the actions of the other connectors.

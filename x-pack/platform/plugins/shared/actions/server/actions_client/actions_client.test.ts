@@ -19,7 +19,8 @@ import {
 import type { ActionTypeRegistryOpts } from '../action_type_registry';
 import { ActionTypeRegistry } from '../action_type_registry';
 import { ActionsClient } from './actions_client';
-import type { ActionType } from '../types';
+import type { AclObjectDecision } from '@kbn/ols';
+import type { ActionType, InMemoryConnector } from '../types';
 import type { ILicenseState } from '../lib';
 import { ActionExecutor, TaskRunnerFactory, asHttpRequestExecutionSource } from '../lib';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
@@ -3241,6 +3242,7 @@ describe('execute()', () => {
       connectorTokenClient,
       actionExecutionId,
       source: asHttpRequestExecutionSource(request),
+      skipConnectorAccessCheck: true,
     });
 
     await expect(
@@ -3276,6 +3278,7 @@ describe('execute()', () => {
       ],
       actionExecutionId,
       source: asHttpRequestExecutionSource(request),
+      skipConnectorAccessCheck: true,
     });
 
     await expect(
@@ -3313,6 +3316,7 @@ describe('execute()', () => {
         },
       ],
       actionExecutionId,
+      skipConnectorAccessCheck: true,
     });
   });
 
@@ -3365,6 +3369,181 @@ describe('execute()', () => {
         actionId: duplicateConnectorId,
       })
     );
+  });
+
+  describe('object-level security', () => {
+    const connectorDoc = (id: string) => ({
+      _index: '.kibana_alerting_cases',
+      _id: `action:${id}`,
+      found: true as const,
+      _source: {
+        type: 'action',
+        namespaces: ['default'],
+        acl: { version: 1, owner: { type: 'user', id: 'u1' }, general: { access: 'none' } },
+      },
+    });
+
+    const setupOls = (status: AclObjectDecision['status'] = 'allowed') => {
+      const scoped = securityServiceMock.createScopedOls();
+      const ols = securityServiceMock.createOls();
+      ols.asScoped.mockReturnValue(scoped);
+      securityService.authz.ols = ols;
+      const decision: AclObjectDecision =
+        status === 'forbidden' ? { status, operation: 'execute' } : { status };
+      scoped.authorizeObjectAccess.mockImplementation(
+        async ({ objects }) => new Map(objects.map(({ id }) => [id, decision]))
+      );
+      return scoped;
+    };
+
+    const createClient = (inMemoryConnectors: InMemoryConnector[] = []) =>
+      new ActionsClient({
+        logger,
+        actionTypeRegistry,
+        authTypeRegistry,
+        unsecuredSavedObjectsClient,
+        scopedClusterClient,
+        kibanaIndices,
+        inMemoryConnectors,
+        actionExecutor,
+        bulkExecutionEnqueuer,
+        request,
+        authorization: authorization as unknown as ActionsAuthorization,
+        auditLogger,
+        usageCounter: mockUsageCounter,
+        connectorTokenClient,
+        getEventLogClient,
+        encryptedSavedObjectsClient,
+        isESOCanEncrypt,
+        getAxiosInstanceWithAuth,
+        securityService,
+      });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    test('does not read ACLs and runs the connector when OLS is off', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await actionsClient.execute({ actionId: 'action-id', params: {} });
+
+      expect(scopedClusterClient.asInternalUser.mget).not.toHaveBeenCalled();
+      expect(actionExecutor.execute).toHaveBeenCalled();
+    });
+
+    test('runs the connector when OLS allows execute', async () => {
+      const scoped = setupOls('allowed');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await createClient().execute({ actionId: 'action-id', params: {} });
+
+      expect(scopedClusterClient.asInternalUser.mget).toHaveBeenCalledWith(
+        expect.objectContaining({ ids: ['action:action-id'] })
+      );
+      expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'action', operation: 'execute' })
+      );
+      expect(actionExecutor.execute).toHaveBeenCalled();
+    });
+
+    test('tells the executor that the access check already ran', async () => {
+      setupOls('allowed');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await createClient().execute({ actionId: 'action-id', params: {} });
+
+      expect(scopedClusterClient.asInternalUser.mget).toHaveBeenCalledTimes(1);
+      expect(actionExecutor.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: 'action-id', skipConnectorAccessCheck: true })
+      );
+    });
+
+    test('passes the connector name to the audit event', async () => {
+      const scoped = setupOls('allowed');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
+        attributes: { actionTypeId: 'my-connector-type', name: 'my connector' },
+      } as SavedObject);
+
+      await createClient().execute({ actionId: 'action-id', params: {} });
+
+      expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objects: [expect.objectContaining({ id: 'action-id', name: 'my connector' })],
+        })
+      );
+    });
+
+    test('rejects with 404 and does not run a connector that the caller cannot view', async () => {
+      setupOls('not_found');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await expect(
+        createClient().execute({ actionId: 'action-id', params: {} })
+      ).rejects.toMatchObject({ output: { statusCode: 404 } });
+      expect(actionExecutor.execute).not.toHaveBeenCalled();
+    });
+
+    test('rejects with 403 and does not run a connector without execute access', async () => {
+      setupOls('forbidden');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await expect(
+        createClient().execute({ actionId: 'action-id', params: {} })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+      expect(actionExecutor.execute).not.toHaveBeenCalled();
+    });
+
+    test('does not check preconfigured and system connectors', async () => {
+      const scoped = setupOls('not_found');
+      const client = createClient([
+        createMockInMemoryConnector({
+          id: 'preconfigured-id',
+          actionTypeId: 'my-connector-type',
+          isPreconfigured: true,
+          name: 'test',
+        }),
+        createMockInMemoryConnector({
+          id: 'system-id',
+          actionTypeId: 'my-connector-type',
+          isSystemAction: true,
+          name: 'system',
+        }),
+      ]);
+
+      await client.execute({ actionId: 'preconfigured-id', params: {} });
+      await client.execute({ actionId: 'system-id', params: {} });
+
+      expect(scopedClusterClient.asInternalUser.mget).not.toHaveBeenCalled();
+      expect(scoped.authorizeObjectAccess).not.toHaveBeenCalled();
+      expect(actionExecutor.execute).toHaveBeenCalledTimes(2);
+    });
+
+    test('checks feature privileges before it reads any ACL', async () => {
+      setupOls();
+      authorization.ensureAuthorized.mockRejectedValue(new Error('Unauthorized to execute'));
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await expect(createClient().execute({ actionId: 'action-id', params: {} })).rejects.toThrow(
+        'Unauthorized to execute'
+      );
+      expect(scopedClusterClient.asInternalUser.mget).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -3456,7 +3635,97 @@ describe('bulkEnqueueExecution()', () => {
       `undefined`
     );
 
-    expect(bulkExecutionEnqueuer).toHaveBeenCalledWith(unsecuredSavedObjectsClient, opts);
+    expect(bulkExecutionEnqueuer).toHaveBeenCalledWith(
+      unsecuredSavedObjectsClient,
+      opts,
+      expect.any(Function)
+    );
+  });
+
+  describe('object-level security', () => {
+    const enqueueAndGetCheck = async () => {
+      await actionsClient.bulkEnqueueExecution([
+        {
+          id: 'action-id',
+          params: {},
+          spaceId: DEFAULT_SPACE_ID,
+          executionId: '123abc',
+          apiKey: null,
+          source: asHttpRequestExecutionSource(request),
+          actionTypeId: 'my-connector-type',
+        },
+      ]);
+      return bulkExecutionEnqueuer.mock.calls[0][2]!;
+    };
+
+    const setupOls = (status: AclObjectDecision['status']) => {
+      const scoped = securityServiceMock.createScopedOls();
+      const ols = securityServiceMock.createOls();
+      ols.asScoped.mockReturnValue(scoped);
+      securityService.authz.ols = ols;
+      const decision: AclObjectDecision =
+        status === 'forbidden' ? { status, operation: 'execute' } : { status };
+      scoped.authorizeObjectAccess.mockImplementation(
+        async ({ objects }) => new Map(objects.map(({ id }) => [id, decision]))
+      );
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [
+          {
+            _index: '.kibana_alerting_cases',
+            _id: 'action:action-id',
+            found: true,
+            _source: { type: 'action', namespaces: ['default'] },
+          },
+        ],
+      });
+    };
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    test('resolves without reading ACLs when OLS is off', async () => {
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).resolves.toBeUndefined();
+      expect(scopedClusterClient.asInternalUser.mget).not.toHaveBeenCalled();
+    });
+
+    test('resolves when OLS allows execute', async () => {
+      setupOls('allowed');
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).resolves.toBeUndefined();
+      expect(scopedClusterClient.asInternalUser.mget).toHaveBeenCalledWith(
+        expect.objectContaining({ ids: ['action:action-id'] })
+      );
+    });
+
+    test('rejects with 403 when a connector is forbidden', async () => {
+      setupOls('forbidden');
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+    });
+
+    test('rejects with 404 when a connector is hidden', async () => {
+      setupOls('not_found');
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+    });
   });
 });
 

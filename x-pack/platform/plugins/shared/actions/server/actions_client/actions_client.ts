@@ -89,6 +89,8 @@ import type { ConnectorCreateParams } from '../application/connector/methods/cre
 import { isPreconfigured } from '../lib/is_preconfigured';
 import { isSystemAction } from '../lib/is_system_action';
 import { getExcludedConnectorIds } from '../lib/hidden_connectors';
+import { createConnectorAclReader } from '../lib/connector_acl_reader';
+import { ensureConnectorsExecutable } from '../lib/connector_access';
 import type { ConnectorExecuteParams } from '../application/connector/methods/execute/types';
 import { connectorFromInMemoryConnector } from '../application/connector/lib/connector_from_in_memory_connector';
 import { getAxiosInstance } from '../application/connector/methods/get_axios_instance';
@@ -683,7 +685,23 @@ export class ActionsClient {
         this.context.authorization.ensureAuthorized({ operation: 'execute', actionTypeId })
       )
     );
-    return this.context.bulkExecutionEnqueuer(this.context.unsecuredSavedObjectsClient, options);
+    return this.context.bulkExecutionEnqueuer(
+      this.context.unsecuredSavedObjectsClient,
+      options,
+      (connectors) =>
+        ensureConnectorsExecutable(
+          {
+            request: this.context.request,
+            securityService: this.context.securityService,
+            spaceId: this.context.spaceId,
+            spaces: this.context.spaces,
+            readConnectorAcls: createConnectorAclReader({
+              esClient: this.context.scopedClusterClient.asInternalUser,
+            }),
+          },
+          { connectors }
+        )
+    );
   }
 
   public async listTypes({

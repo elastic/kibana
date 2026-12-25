@@ -13,6 +13,8 @@ import { isSystemAction } from '../../../../lib/is_system_action';
 import type { ConnectorExecuteParams } from './types';
 import { ACTION_SAVED_OBJECT_TYPE } from '../../../../constants/saved_objects';
 import type { ActionsClientContext } from '../../../../actions_client';
+import { createConnectorAclReader } from '../../../../lib/connector_acl_reader';
+import { ensureConnectorsExecutable } from '../../../../lib/connector_access';
 
 export async function execute(
   context: ActionsClientContext,
@@ -21,9 +23,11 @@ export async function execute(
   const log = context.logger;
   const { actionId, params, source, relatedSavedObjects, signal } = connectorExecuteParams;
   let actionTypeId: string | undefined;
+  let actionName: string | undefined;
+  const isInMemory = isPreconfigured(context, actionId) || isSystemAction(context, actionId);
 
   try {
-    if (isPreconfigured(context, actionId) || isSystemAction(context, actionId)) {
+    if (isInMemory) {
       const connector = context.inMemoryConnectors.find(
         (inMemoryConnector) => inMemoryConnector.id === actionId
       );
@@ -36,6 +40,7 @@ export async function execute(
       );
 
       actionTypeId = attributes.actionTypeId;
+      actionName = attributes.name;
     }
   } catch (err) {
     log.debug(`Failed to retrieve actionTypeId for action [${actionId}]`, err);
@@ -53,6 +58,21 @@ export async function execute(
     actionTypeId,
   });
 
+  if (!isInMemory) {
+    await ensureConnectorsExecutable(
+      {
+        request: context.request,
+        securityService: context.securityService,
+        spaceId: context.spaceId,
+        spaces: context.spaces,
+        readConnectorAcls: createConnectorAclReader({
+          esClient: context.scopedClusterClient.asInternalUser,
+        }),
+      },
+      { connectors: [{ id: actionId, name: actionName }] }
+    );
+  }
+
   return context.actionExecutor.execute({
     actionId,
     params,
@@ -63,5 +83,7 @@ export async function execute(
     actionExecutionId: uuidv4(),
     connectorTokenClient: context.connectorTokenClient,
     signal,
+    // The check above already decided this request, so the executor must not repeat it.
+    skipConnectorAccessCheck: !isInMemory,
   });
 }
