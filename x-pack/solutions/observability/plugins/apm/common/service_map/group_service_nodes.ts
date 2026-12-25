@@ -8,17 +8,21 @@
 import type { AlertStatus } from '@kbn/rule-data-utils';
 import { SLO_STATUS_PRIORITY } from '@kbn/apm-types';
 import type {
+  ServiceGroupConnection,
   ServiceGroupNodeData,
   ServiceGroupingSource,
   ServiceMapEdge,
+  ServiceMapEdgeData,
+  ServiceMapEdgeDirection,
   ServiceMapGrouping,
   ServiceMapGroup,
   ServiceMapNode,
   ServiceMapServiceStats,
   ServiceNodeData,
 } from './types';
-import { isServiceNodeData } from './types';
+import { isServiceGroupNodeData, isServiceNodeData } from './types';
 import { formatServiceGroupName } from './format_service_group_name';
+import { isMessagingExitSpan } from './get_service_map_nodes';
 import { getServiceGroupAriaLabel, getServiceGroupBoxAriaLabel } from './service_group_labels';
 import { createEdgeMarker, getEdgeId } from './utils';
 import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
@@ -126,11 +130,17 @@ export function groupServiceNodes(
     ...nodes.filter((node) => !collapsedServiceIds.has(node.id) && !openedServiceIds.has(node.id)),
     ...groupNodes,
   ];
+  const labelById = new Map([...nodes, ...groupNodes].map((node) => [node.id, node.data.label]));
+  const closedGroupIds = new Set(
+    groupNodes.filter((node) => isServiceGroupNodeData(node.data)).map((node) => node.id)
+  );
   const nextEdges = rewriteEdges(
     edges,
     (endpointId) => endpointToNodeId.get(endpointId) ?? endpointId,
     collapsedServiceIds,
-    openGroupIdByMemberId
+    openGroupIdByMemberId,
+    labelById,
+    closedGroupIds
   );
 
   return { nodes: nextNodes, edges: nextEdges };
@@ -375,11 +385,123 @@ function markEdgeBidirectional(existing: ServiceMapEdge, from?: ServiceMapEdge):
   };
 }
 
+/** One member pair. A queue, or an "N resources" node, is not a row. */
+function toGroupConnection(
+  source: string,
+  target: string,
+  direction: ServiceMapEdgeDirection & Pick<ServiceMapEdgeData, 'isGrouped' | 'groupedConnections'>
+): ServiceGroupConnection | undefined {
+  if (
+    isMessagingExitSpan(direction.sourceData) ||
+    (direction.isGrouped && !direction.groupedConnections?.length)
+  ) {
+    return undefined;
+  }
+
+  return {
+    source,
+    target,
+    sourceLabel: direction.sourceLabel ?? source,
+    targetLabel: direction.targetLabel ?? target,
+    ...(direction.sourceData ? { sourceData: direction.sourceData } : {}),
+    ...(direction.targetData ? { targetData: direction.targetData } : {}),
+    ...(direction.resources ? { resources: direction.resources } : {}),
+    ...(direction.isGrouped ? { isGrouped: true } : {}),
+    ...(direction.groupedConnections?.length
+      ? { groupedConnections: direction.groupedConnections }
+      : {}),
+  };
+}
+
+function appendConnection(
+  list: ServiceGroupConnection[] | undefined,
+  connection: ServiceGroupConnection | undefined
+): ServiceGroupConnection[] | undefined {
+  if (
+    !connection ||
+    list?.some((item) => item.source === connection.source && item.target === connection.target)
+  ) {
+    return list;
+  }
+  return [...(list ?? []), connection];
+}
+
+/** Group-name titles. `addGroupConnections` rebuilds `reverse` with these names. */
+function withGroupLabels(
+  edge: ServiceMapEdge,
+  labels: ReadonlyMap<string, string>
+): ServiceMapEdge {
+  const { reverse: _reverse, ...rest } = edge.data ?? { isBidirectional: false };
+  return {
+    ...edge,
+    data: {
+      ...rest,
+      sourceLabel: labels.get(edge.source) ?? edge.source,
+      targetLabel: labels.get(edge.target) ?? edge.target,
+    },
+  };
+}
+
+/** Adds this member's pairs to the edge `markEdgeBidirectional` already merged. */
+function addGroupConnections(
+  stored: ServiceMapEdge,
+  member: ServiceMapEdge,
+  sameDirection: boolean,
+  labels: ReadonlyMap<string, string>
+): ServiceMapEdge {
+  const data: ServiceMapEdgeData = { ...(stored.data ?? { isBidirectional: false }) };
+  const memberData = member.data ?? { isBidirectional: false };
+  const drawn = toGroupConnection(member.source, member.target, {
+    ...memberData,
+    sourceLabel: memberData.sourceLabel ?? labels.get(member.source),
+    targetLabel: memberData.targetLabel ?? labels.get(member.target),
+  });
+  const reverse = memberData.reverse;
+  const reverseSource = reverse?.sourceData?.id ?? reverse?.sourceLabel;
+  const reverseTarget = reverse?.targetData?.id ?? reverse?.targetLabel;
+  const opposite =
+    reverse && reverseSource && reverseTarget
+      ? toGroupConnection(reverseSource, reverseTarget, reverse)
+      : undefined;
+  const forwardList = appendConnection(
+    data.serviceGroupConnections,
+    sameDirection ? drawn : opposite
+  );
+  const backward = sameDirection ? opposite : drawn;
+  const needsReverse = Boolean(
+    data.isBidirectional || data.reverse || backward || memberData.isBidirectional
+  );
+  const reverseBase = data.reverse ?? {
+    sourceLabel: data.targetLabel ?? stored.target,
+    targetLabel: data.sourceLabel ?? stored.source,
+  };
+  const reverseList = appendConnection(reverseBase.serviceGroupConnections, backward);
+
+  return {
+    ...stored,
+    data: {
+      ...data,
+      ...(forwardList ? { serviceGroupConnections: forwardList } : {}),
+      ...(needsReverse
+        ? {
+            isBidirectional: true,
+            reverse: {
+              ...reverseBase,
+              ...(reverseList ? { serviceGroupConnections: reverseList } : {}),
+            },
+          }
+        : {}),
+    },
+  };
+}
+
 function rewriteEdges(
   edges: ServiceMapEdge[],
   remapEndpoint: (id: string) => string,
   collapsedServiceIds: Set<string>,
-  openGroupIdByMemberId: ReadonlyMap<string, string>
+  openGroupIdByMemberId: ReadonlyMap<string, string>,
+  labelById: ReadonlyMap<string, string>,
+  closedGroupIds: ReadonlySet<string>
 ): ServiceMapEdge[] {
   const merged = new Map<string, ServiceMapEdge>();
 
@@ -402,30 +524,36 @@ function rewriteEdges(
     const reverseId = getEdgeId(target, source);
     const existing = merged.get(id);
     const reversed = merged.get(reverseId);
+    const touchesClosedGroup = closedGroupIds.has(source) || closedGroupIds.has(target);
+    const remember = (stored: ServiceMapEdge, sameDirection: boolean) =>
+      touchesClosedGroup ? addGroupConnections(stored, edge, sameDirection, labelById) : stored;
 
     if (existing) {
       // Same direction after remap (checkout→postgres + cart→postgres → shop→postgres).
       // Keep bidirectional markers if any member edge had them.
-      if (edge.data?.isBidirectional && !existing.data?.isBidirectional) {
-        merged.set(id, markEdgeBidirectional(existing, edge));
-      }
+      const stored =
+        edge.data?.isBidirectional && !existing.data?.isBidirectional
+          ? markEdgeBidirectional(existing, edge)
+          : existing;
+      merged.set(id, remember(stored, true));
       continue;
     }
 
     if (reversed) {
       // Opposite direction after remap (checkout→billing + ledger→cart → shop↔finance).
       // Keep the first orientation; mark it bidirectional like markBidirectionalConnections.
-      if (!reversed.data?.isBidirectional) {
-        merged.set(reverseId, markEdgeBidirectional(reversed, edge));
-      }
+      const stored = !reversed.data?.isBidirectional
+        ? markEdgeBidirectional(reversed, edge)
+        : reversed;
+      merged.set(reverseId, remember(stored, false));
       continue;
     }
 
     const sourceGroupId = openGroupIdByMemberId.get(source);
     const isIntraGroup =
       sourceGroupId !== undefined && sourceGroupId === openGroupIdByMemberId.get(target);
-
-    merged.set(id, {
+    // Open-group calls between members are flagged in place.
+    const stored: ServiceMapEdge = {
       ...edge,
       id,
       source,
@@ -441,7 +569,13 @@ function rewriteEdges(
             },
           }
         : {}),
-    });
+    };
+    merged.set(
+      id,
+      touchesClosedGroup
+        ? addGroupConnections(withGroupLabels(stored, labelById), edge, true, labelById)
+        : stored
+    );
   }
 
   return [...merged.values()];

@@ -12,7 +12,9 @@
     "@kbn/apm-types",
     // Synth helpers, shared constants, and the ingestApmMetricsFixtures()
     // helper used by both UI and API global setups.
-    { "path": "../shared/tsconfig.json" }
+    { "path": "../shared/tsconfig.json" },
+    // Group-edge spec reuses the API grouping synthtrace and its dates.
+    { "path": "../api/tsconfig.json" }
   ],
   "exclude": ["target/**/*"]
 }

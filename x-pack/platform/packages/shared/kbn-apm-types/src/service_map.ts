@@ -239,11 +239,29 @@ export type ConnectionNodeLegacy =
   | Omit<ServiceConnectionNode, 'id'>
   | Omit<ExternalConnectionNode, 'id'>;
 
+/**
+ * One member connection a closed service-group edge stands for, captured before the members
+ * are remapped onto the group. The row's flyout is built from this, so `source` is the member
+ * and not the group id.
+ */
+export type ServiceGroupConnection = Pick<
+  ServiceMapEdgeData,
+  'sourceData' | 'targetData' | 'resources' | 'isGrouped' | 'groupedConnections'
+> & {
+  source: string;
+  target: string;
+  sourceLabel: string;
+  targetLabel: string;
+};
+
 /** The other direction of a bidirectional edge, kept so the flyout can show it. */
 export type ServiceMapEdgeDirection = Pick<
   ConnectionEdge,
   'sourceLabel' | 'targetLabel' | 'sourceData' | 'targetData' | 'resources'
->;
+> & {
+  /** Member pairs in this direction of a closed service-group edge. Absent for a no-metrics direction. */
+  serviceGroupConnections?: ServiceGroupConnection[];
+};
 
 export interface ConnectionEdge {
   id: string;
@@ -451,6 +469,8 @@ export interface ServiceMapEdgeData extends Record<string, unknown> {
   resources?: string[];
   /** The other direction, present when `isBidirectional` and that direction was kept. */
   reverse?: ServiceMapEdgeDirection;
+  /** Member pairs in the drawn direction of a closed service-group edge. */
+  serviceGroupConnections?: ServiceGroupConnection[];
   /** The resources behind a grouped edge (edge to a "N resources" node). */
   groupedConnections?: GroupedConnectionInfo[];
 }

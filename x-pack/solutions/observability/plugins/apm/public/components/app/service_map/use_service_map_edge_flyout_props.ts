@@ -17,6 +17,14 @@ import type {
   RequestFlyoutNoMetricsConnection,
 } from '../../shared/request_flyout/types';
 
+/** A closed-group edge that lists its member connections. */
+export function isServiceGroupFlyoutEdge(edge: ServiceMapEdgeType | null): boolean {
+  return Boolean(
+    edge?.data?.serviceGroupConnections?.length ||
+    edge?.data?.reverse?.serviceGroupConnections?.length
+  );
+}
+
 type EdgeFlyoutConnection = RequestFlyoutConnection | RequestFlyoutNoMetricsConnection;
 
 export interface ServiceMapEdgeFlyoutProps {

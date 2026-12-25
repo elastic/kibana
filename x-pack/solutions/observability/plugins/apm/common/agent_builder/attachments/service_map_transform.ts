@@ -181,7 +181,7 @@ export interface TopologyServiceMap {
  * {@link transformTopologyToServiceMap}. `ServiceMapEdgeData` is an open
  * record, so this is the single place the stored shape is asserted.
  */
-export function getEdgeMetrics(edge: ServiceMapEdge): ConnectionMetrics {
+export function getEdgeMetrics(edge: Pick<ServiceMapEdge, 'data'>): ConnectionMetrics {
   return edge.data?.metrics as ConnectionMetrics;
 }
 
