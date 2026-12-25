@@ -111,6 +111,31 @@ describe('validateDeprecatedStepTypes', () => {
     }
   );
 
+  it.each([
+    ['crowdstrike.getAgentDetails', 'CrowdStrike', 'CrowdStrike Falcon'],
+    ['sentinelone.isolateHost', 'SentinelOne', 'SentinelOne (v2)'],
+    [
+      'microsoft_defender_endpoint.isolateHost',
+      'Microsoft Defender for Endpoint',
+      'Microsoft Defender for Endpoint (v2)',
+    ],
+  ])('returns a migration warning for legacy step type %s', (stepType, legacyName, name) => {
+    const step = createStepInfo({
+      stepId: 'respond',
+      stepType,
+      propInfos: { type: createPropInfo(['type'], stepType, [10, 20, 20]) },
+    });
+
+    const results = validateDeprecatedStepTypes(createWorkflowLookup([step]), mockLineCounter);
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        message: `This step uses a legacy ${legacyName} connector. Use the ${name} connector instead.`,
+      }),
+    ]);
+  });
+
   it('returns no warnings for non-deprecated step types', () => {
     const currentStep = createStepInfo({
       stepId: 'create_case',

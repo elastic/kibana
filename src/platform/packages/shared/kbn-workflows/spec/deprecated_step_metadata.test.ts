@@ -58,6 +58,9 @@ describe('deprecated_step_metadata', () => {
       expect(getStepDeprecationInfo('http')).toBeUndefined();
       expect(getStepDeprecationInfo('ai.prompt')).toBeUndefined();
       expect(getStepDeprecationInfo('elasticsearch.search')).toBeUndefined();
+      expect(getStepDeprecationInfo('crowdstrike2.getAgentDetails')).toBeUndefined();
+      expect(getStepDeprecationInfo('sentinelone2.isolateHost')).toBeUndefined();
+      expect(getStepDeprecationInfo('microsoft_defender_endpoint2.isolateHost')).toBeUndefined();
     });
   });
 
