@@ -18,6 +18,8 @@ import {
 
 import { getSelectedOption, type VarGroupSelection } from '../var_group_helpers';
 
+import { getAllVarKeys, getCredentialSchema } from './schemas';
+
 // Re-export generic var_group helpers from common/services
 export { getSelectedOption, type VarGroupSelection } from '../var_group_helpers';
 
@@ -90,6 +92,44 @@ export const getCloudConnectorVars = (
     const selectedOption = getSelectedOption(varGroup, selectedName);
     if (selectedOption?.provider) {
       return new Set(selectedOption.vars);
+    }
+  }
+  return new Set();
+};
+
+/**
+ * Gets the credential variables of the selected cloud connector option's provider that the
+ * option does not list.
+ *
+ * While such an option is selected, the identity setup owns the provider's credentials. A
+ * credential var the option leaves out (e.g. an `external_id` the package keeps for its
+ * Assume Role option) does not apply to it and should be hidden from the regular var fields.
+ *
+ * @param varGroups - The var_groups from package info
+ * @param varGroupSelections - Current var_group selections
+ * @returns Set of the provider's credential variable names not listed by the selected option
+ */
+export const getUnlistedCloudConnectorCredentialVars = (
+  varGroups: RegistryVarGroup[] | undefined,
+  varGroupSelections: VarGroupSelection
+): Set<string> => {
+  if (!varGroups || varGroups.length === 0) {
+    return new Set();
+  }
+
+  for (const varGroup of varGroups) {
+    const selectedName = varGroupSelections[varGroup.name];
+    if (!selectedName) {
+      continue;
+    }
+
+    const selectedOption = getSelectedOption(varGroup, selectedName);
+    if (selectedOption && isCloudProvider(selectedOption.provider)) {
+      const listedVars = new Set(selectedOption.vars);
+      const credentialVars = Object.values(
+        getCredentialSchema(selectedOption.provider).fields
+      ).flatMap((mapping) => getAllVarKeys(mapping));
+      return new Set(credentialVars.filter((varName) => !listedVars.has(varName)));
     }
   }
   return new Set();

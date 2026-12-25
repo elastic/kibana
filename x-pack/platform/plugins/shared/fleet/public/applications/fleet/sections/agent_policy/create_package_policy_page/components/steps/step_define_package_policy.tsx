@@ -151,6 +151,7 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       accountType,
       iacTemplateUrl,
       cloudConnectorVars,
+      unlistedCredentialVars,
       handleCloudConnectorUpdate,
     } = useVarGroupCloudConnector({
       varGroups,
@@ -168,6 +169,11 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       if (packageInfo.vars) {
         packageInfo.vars.forEach((varDef) => {
           if (cloudConnectorVars.has(varDef.name) || (!isEditPage && !!varDef.deprecated)) {
+            return;
+          }
+
+          // A credential var the selected cloud connector option does not list does not apply to it
+          if (unlistedCredentialVars.has(varDef.name)) {
             return;
           }
 
@@ -189,7 +195,14 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       }
 
       return { requiredVars: _requiredVars, advancedVars: _advancedVars };
-    }, [packageInfo.vars, varGroups, varGroupSelections, cloudConnectorVars, isEditPage]);
+    }, [
+      packageInfo.vars,
+      varGroups,
+      varGroupSelections,
+      cloudConnectorVars,
+      unlistedCredentialVars,
+      isEditPage,
+    ]);
 
     // Outputs
     const {

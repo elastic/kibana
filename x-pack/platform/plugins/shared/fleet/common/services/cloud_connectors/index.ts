@@ -51,6 +51,7 @@ export {
   getSelectedOption,
   getCloudConnectorOption,
   getCloudConnectorVars,
+  getUnlistedCloudConnectorCredentialVars,
   getAllCloudConnectorVarNames,
   getIacTemplateUrlFromVarGroupSelection,
   getAccountTypeFromVarGroupOrInputs,
