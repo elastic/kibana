@@ -57,15 +57,17 @@ const pickOutputSizeFields = (
   }),
 });
 
-/** Picks the run-as telemetry fields from execution metadata, omitting runAsInherited when unset. */
+/** Picks the run-as telemetry fields from execution metadata, omitting optional fields when unset. */
 const pickRunAsFields = ({
   runAs,
+  runAsMode,
   runAsInherited,
 }: WorkflowExecutionTelemetryMetadata): Pick<
   WorkflowExecutionTelemetryMetadata,
-  'runAs' | 'runAsInherited'
+  'runAs' | 'runAsMode' | 'runAsInherited'
 > => ({
   runAs,
+  ...(runAsMode !== undefined && { runAsMode }),
   ...(runAsInherited !== undefined && { runAsInherited }),
 });
 
