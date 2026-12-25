@@ -189,6 +189,13 @@ export const SendChannelMessageInputSchema = lazySchema(() =>
 );
 export type SendChannelMessageInput = z.infer<typeof SendChannelMessageInputSchema>;
 
+export const SendWebhookMessageInputSchema = lazySchema(() =>
+  z.object({
+    content: postContentField().min(1).describe('The message text to send.'),
+  })
+);
+export type SendWebhookMessageInput = z.infer<typeof SendWebhookMessageInputSchema>;
+
 export const SendChatMessageInputSchema = lazySchema(() =>
   z.object({
     chatId: z
