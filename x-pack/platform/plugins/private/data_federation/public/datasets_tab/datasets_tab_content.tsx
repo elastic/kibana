@@ -11,8 +11,8 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSource } from '../../common';
 import { DatasetsTable, type DataSetListRow } from './datasets_table';
-import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import { mainTranslations } from '../main_i18n';
+import { reloadWithErrorToast } from '../reload_with_error_toast';
 import type { DataFederationKibanaServices } from '../types';
 import { UI_COUNTER_EVENTS } from '../ui_counters';
 import { useConfirmDelete } from '../use_confirm_delete';
@@ -44,16 +44,10 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
 
   const dataSourceNames = useMemo(() => dataSources.map((ds) => ds.name).sort(), [dataSources]);
 
-  const refreshDataSets = useCallback(async () => {
-    try {
-      await loadDataSets();
-    } catch (e) {
-      toasts.addDanger({
-        title: mainTranslations.refreshDataSetsErrorTitle,
-        text: getFlyoutSaveErrorMessage(e),
-      });
-    }
-  }, [loadDataSets, toasts]);
+  const refreshDataSets = useCallback(
+    () => reloadWithErrorToast(loadDataSets, toasts, mainTranslations.refreshDataSetsErrorTitle),
+    [loadDataSets, toasts]
+  );
 
   const onDeleted = useCallback(() => {
     setSelectedDataSets([]);

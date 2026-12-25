@@ -24,6 +24,7 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import type { DataSetWithName, DataSource } from '../../../common';
 import { DATASETS_PATH } from '../../app_paths';
 import { ErrorBanner } from '../../error_banner';
+import { reloadWithErrorToast } from '../../reload_with_error_toast';
 import { getFlyoutSaveErrorMessage } from '../../get_flyout_save_error_message';
 import type { DataFederationKibanaServices } from '../../types';
 import type { DatasetFormat } from '../../../common/dataset_types';
@@ -210,17 +211,13 @@ export function CreateDatasetWizardPage({
       isEditMode ? UI_COUNTER_EVENTS.datasetUpdate : getDatasetCreateEvents(savedFormat)
     );
 
-    try {
-      await loadDataSets();
-    } catch (error) {
-      toasts.addDanger({
-        title: createDatasetWizardStrings.refreshAfterSaveErrorTitle(savedName),
-        text: getFlyoutSaveErrorMessage(error),
-      });
-    } finally {
-      setIsSaving(false);
-      goToDatasets();
-    }
+    await reloadWithErrorToast(
+      loadDataSets,
+      toasts,
+      createDatasetWizardStrings.refreshAfterSaveErrorTitle(savedName)
+    );
+    setIsSaving(false);
+    goToDatasets();
   }, [
     datasetsClient,
     datasetFieldsService,

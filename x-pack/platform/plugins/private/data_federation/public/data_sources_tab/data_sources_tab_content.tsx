@@ -15,6 +15,7 @@ import { dataSourceFromListItem } from '../create_data_source_flyout/data_source
 import { DataSourcesTable } from './data_sources_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import { mainTranslations } from '../main_i18n';
+import { reloadWithErrorToast } from '../reload_with_error_toast';
 import type { DataFederationKibanaServices } from '../types';
 import { getDatasourceCreateEvents, UI_COUNTER_EVENTS } from '../ui_counters';
 import { useConfirmDelete } from '../use_confirm_delete';
@@ -43,16 +44,11 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
 
   const existingDataSourceNames = useMemo(() => dataSources.map((ds) => ds.name), [dataSources]);
 
-  const refreshDataSources = useCallback(async () => {
-    try {
-      await loadDataSources();
-    } catch (e) {
-      toasts.addDanger({
-        title: mainTranslations.refreshDataSourcesErrorTitle,
-        text: getFlyoutSaveErrorMessage(e),
-      });
-    }
-  }, [loadDataSources, toasts]);
+  const refreshDataSources = useCallback(
+    () =>
+      reloadWithErrorToast(loadDataSources, toasts, mainTranslations.refreshDataSourcesErrorTitle),
+    [loadDataSources, toasts]
+  );
 
   const dataSetsCountByDataSource = useMemo(() => {
     const counts = new Map<string, number>();
