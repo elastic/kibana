@@ -30,7 +30,7 @@ const authSchema = lazySchema(() =>
       loginPath: z
         .string()
         .max(256)
-        .regex(/^\/(?!\/)[^?#\s\\]*$/, {
+        .regex(/^\/([^\/?#\s\\][^?#\s\\]*)?$/, {
           message: i18n.BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_MESSAGE,
         })
         .meta({
