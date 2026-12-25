@@ -24,7 +24,6 @@ const _allowedExperimentalValues = {
   enableIntegrationInactivityAlerting: true, // When enabled, an inactivity monitoring alerting rule template is created on fresh integration package install.
   enableOpAMP: true, // When enabled, OpAMP features will be available in the API and UI.
   enableOTelVerifier: true, // When enabled, OTel-based cloud connector permission verification is active.
-  enableResolveDependencies: true, // When enabled, the resolve dependencies step will be available during package installation.
   enableOtelUI: true, // When enabled, OTel-specific UI elements (e.g. Collector Config tab) will be shown.
   enableIncludeTagsInEvents: true, // When enabled, the include_tags_in_events agent policy advanced setting is available in the UI.
   // NOTE: Prefer Kibana feature flags over adding new entries here. See x-pack/platform/plugins/shared/fleet/common/constants/feature_flags.ts

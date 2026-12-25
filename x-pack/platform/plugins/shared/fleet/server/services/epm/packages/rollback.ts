@@ -197,80 +197,77 @@ export async function rollbackAvailableCheck(
     };
   }
 
-  if (appContextService.getExperimentalFeatures().enableResolveDependencies) {
-    const previousDependencyVersions = packageSO.attributes.previous_dependency_versions;
-    if (previousDependencyVersions?.length) {
-      for (const {
-        name: depName,
-        previous_version: depPreviousVersion,
-      } of previousDependencyVersions) {
-        const depSORes = await getPackageSavedObjects(savedObjectsClient, {
-          searchFields: ['name'],
-          search: depName,
-          fields: ['is_dependency_of', 'install_started_at'],
-        });
-        if (depSORes.saved_objects.length === 0) {
-          continue;
-        } else if (depSORes.saved_objects.length > 1) {
+  const previousDependencyVersions = packageSO.attributes.previous_dependency_versions;
+  if (previousDependencyVersions?.length) {
+    for (const {
+      name: depName,
+      previous_version: depPreviousVersion,
+    } of previousDependencyVersions) {
+      const depSORes = await getPackageSavedObjects(savedObjectsClient, {
+        searchFields: ['name'],
+        search: depName,
+        fields: ['is_dependency_of', 'install_started_at'],
+      });
+      if (depSORes.saved_objects.length === 0) {
+        continue;
+      } else if (depSORes.saved_objects.length > 1) {
+        return {
+          isAvailable: false,
+          reason: `Expected exactly one saved object for dependency ${depName}`,
+        };
+      }
+      const depSO = depSORes.saved_objects[0];
+      const otherDependants = (depSO.attributes.is_dependency_of ?? []).filter(
+        (d) => d.name !== pkgName
+      );
+
+      if (depPreviousVersion === null) {
+        if (otherDependants.length > 0) {
           return {
             isAvailable: false,
-            reason: `Expected exactly one saved object for dependency ${depName}`,
+            reason: `Cannot rollback: dependency ${depName} is still required by ${otherDependants
+              .map((d) => d.name)
+              .join(', ')}`,
           };
         }
-        const depSO = depSORes.saved_objects[0];
-        const otherDependants = (depSO.attributes.is_dependency_of ?? []).filter(
-          (d) => d.name !== pkgName
-        );
-
-        if (depPreviousVersion === null) {
-          if (otherDependants.length > 0) {
+      } else {
+        if (isIntegrationRollbackTTLExpired(depSO.attributes.install_started_at)) {
+          return {
+            isAvailable: false,
+            reason: `Rollback not available: TTL expired for dependency ${depName}`,
+          };
+        }
+        try {
+          await fetchInfo(depName, depPreviousVersion);
+        } catch {
+          return {
+            isAvailable: false,
+            reason: `Rollback not available: dependency ${depName}@${depPreviousVersion} is no longer available in the registry`,
+          };
+        }
+        // verifyPackageDependencies in step_resolve_dependencies is skipped when force=true,
+        // so semver constraints must be checked here before any rollback state changes begin.
+        for (const { name: dependantName } of otherDependants) {
+          const dependantSORes = await getPackageSavedObjects(savedObjectsClient, {
+            searchFields: ['name'],
+            search: dependantName,
+            fields: ['dependencies'],
+          });
+          if (dependantSORes.saved_objects.length === 0) continue;
+          if (dependantSORes.saved_objects.length > 1) {
             return {
               isAvailable: false,
-              reason: `Cannot rollback: dependency ${depName} is still required by ${otherDependants
-                .map((d) => d.name)
-                .join(', ')}`,
+              reason: `Expected exactly one saved object for dependant ${dependantName}`,
             };
           }
-        } else {
-          if (isIntegrationRollbackTTLExpired(depSO.attributes.install_started_at)) {
+          const dependantConstraint = dependantSORes.saved_objects[0].attributes.dependencies?.find(
+            (d) => d.name === depName
+          )?.version;
+          if (dependantConstraint && !semverSatisfies(depPreviousVersion, dependantConstraint)) {
             return {
               isAvailable: false,
-              reason: `Rollback not available: TTL expired for dependency ${depName}`,
+              reason: `Rollback not available: rolling back dependency ${depName} to ${depPreviousVersion} would violate ${dependantName}'s constraint ${dependantConstraint}`,
             };
-          }
-          try {
-            await fetchInfo(depName, depPreviousVersion);
-          } catch {
-            return {
-              isAvailable: false,
-              reason: `Rollback not available: dependency ${depName}@${depPreviousVersion} is no longer available in the registry`,
-            };
-          }
-          // verifyPackageDependencies in step_resolve_dependencies is skipped when force=true,
-          // so semver constraints must be checked here before any rollback state changes begin.
-          for (const { name: dependantName } of otherDependants) {
-            const dependantSORes = await getPackageSavedObjects(savedObjectsClient, {
-              searchFields: ['name'],
-              search: dependantName,
-              fields: ['dependencies'],
-            });
-            if (dependantSORes.saved_objects.length === 0) continue;
-            if (dependantSORes.saved_objects.length > 1) {
-              return {
-                isAvailable: false,
-                reason: `Expected exactly one saved object for dependant ${dependantName}`,
-              };
-            }
-            const dependantConstraint =
-              dependantSORes.saved_objects[0].attributes.dependencies?.find(
-                (d) => d.name === depName
-              )?.version;
-            if (dependantConstraint && !semverSatisfies(depPreviousVersion, dependantConstraint)) {
-              return {
-                isAvailable: false,
-                reason: `Rollback not available: rolling back dependency ${depName} to ${depPreviousVersion} would violate ${dependantName}'s constraint ${dependantConstraint}`,
-              };
-            }
           }
         }
       }
@@ -374,10 +371,7 @@ export async function rollbackInstallation(options: {
     // back after, stepResolveDependencies inside installPackage would see the deps at the
     // wrong (new) version and throw a downgrade error for the composable package's constraint.
     const previousDependencyVersions = packageSO.attributes.previous_dependency_versions;
-    if (
-      appContextService.getExperimentalFeatures().enableResolveDependencies &&
-      previousDependencyVersions?.length
-    ) {
+    if (previousDependencyVersions?.length) {
       const failedDeps = await _rollbackDependencies({
         esClient,
         savedObjectsClient,
@@ -430,10 +424,7 @@ export async function rollbackInstallation(options: {
     }
 
     // Clear the snapshot so a subsequent rollback attempt does not act on stale data.
-    if (
-      appContextService.getExperimentalFeatures().enableResolveDependencies &&
-      previousDependencyVersions?.length
-    ) {
+    if (previousDependencyVersions?.length) {
       await savedObjectsClient.update(PACKAGES_SAVED_OBJECT_TYPE, pkgName, {
         previous_dependency_versions: null,
       });

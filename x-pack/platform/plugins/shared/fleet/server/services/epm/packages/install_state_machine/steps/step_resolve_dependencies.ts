@@ -39,10 +39,6 @@ const FLEET_RESOLVE_DEPENDENCIES_LOCK_ID = 'fleet-resolve-package-dependencies';
 export async function stepResolveDependencies(context: InstallContext) {
   const { logger } = context;
 
-  if (appContextService.getExperimentalFeatures().enableResolveDependencies !== true) {
-    return;
-  }
-
   const stepBody = async () => {
     await withPackageSpan('Resolving dependencies', async () => {
       // Check installed packages are compatible with dependencies of package to be installed
