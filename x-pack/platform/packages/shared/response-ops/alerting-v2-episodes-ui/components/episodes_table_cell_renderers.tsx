@@ -93,13 +93,13 @@ const EpisodeConnectorSource = ({ source }: { source: string }) => {
   );
 };
 
-/**
- * Where an episode came from: the connector for alerts ingested from an external source,
- * otherwise the alerting system (Classic or Universal).
- */
-export const EpisodeSourceCell = ({ row }: CellRendererProps) => {
-  const { label, icon } = useEpisodeSource(row.flattened.source_id as string | undefined);
-  const connectorSource = getConnectorSource((row.flattened as unknown as AlertEpisode).source);
+export interface EpisodeSourceDisplayProps {
+  sourceId?: string;
+  connectorSource?: string;
+}
+
+export const EpisodeSourceDisplay = ({ sourceId, connectorSource }: EpisodeSourceDisplayProps) => {
+  const { label, icon } = useEpisodeSource(sourceId);
 
   if (connectorSource) {
     return <EpisodeConnectorSource source={connectorSource} />;
@@ -116,6 +116,20 @@ export const EpisodeSourceCell = ({ row }: CellRendererProps) => {
         <span data-test-subj="episodeSourceCell">{label}</span>
       </EuiFlexItem>
     </EuiFlexGroup>
+  );
+};
+
+/**
+ * Where an episode came from: the connector for alerts ingested from an external source,
+ * otherwise the alerting system (Classic or Universal).
+ */
+export const EpisodeSourceCell = ({ row }: CellRendererProps) => {
+  const connectorSource = getConnectorSource((row.flattened as unknown as AlertEpisode).source);
+  return (
+    <EpisodeSourceDisplay
+      sourceId={row.flattened.source_id as string | undefined}
+      connectorSource={connectorSource}
+    />
   );
 };
 
