@@ -1036,6 +1036,16 @@ groups:
           - "ech: unavailable"
           - "self: ga"
 
+      - setting: migrations.cleanupOutdatedIndices
+        description: |
+          When enabled (the default), Kibana deletes saved object indices left behind by upgrades between versions 7.11 and 8.7, for example `.kibana_7.17.0_001` or `.kibana_8.6.0_001-reindexed-for-9`. These indices are no longer used by Kibana and cannot be used to roll back. Indices that a current Kibana alias points to are never deleted. Set to `false` to keep them.
+        datatype: bool
+        default: true
+        applies_to:
+          - "stack: ga 9.7"
+          - "ech: unavailable"
+          - "self: ga"
+
   - group: Saved Objects settings
     id: saved-objects-settings
     settings:

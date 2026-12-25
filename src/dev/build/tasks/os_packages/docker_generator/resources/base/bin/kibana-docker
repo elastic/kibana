@@ -133,6 +133,7 @@ kibana_vars=(
     migrations.scrollDuration
     migrations.skip
     migrations.useCumulativeLogger
+    migrations.cleanupOutdatedIndices
     monitoring.cluster_alerts.email_notifications.email_address
     monitoring.kibana.collection.enabled
     monitoring.kibana.collection.interval
