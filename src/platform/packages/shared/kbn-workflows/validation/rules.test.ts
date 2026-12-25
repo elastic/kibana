@@ -60,6 +60,7 @@ describe('workflow validation rules registry', () => {
         "unknownInputKey",
         "unknownSecret",
         "unknownVariableType",
+        "unsupportedConnectorAction",
         "variablePathParseError",
         "yamlSyntaxError",
       ]

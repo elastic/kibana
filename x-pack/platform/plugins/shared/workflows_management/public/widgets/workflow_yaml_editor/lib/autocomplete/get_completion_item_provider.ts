@@ -9,6 +9,11 @@ import { monaco } from '@kbn/monaco';
 import type { SecretMetadata } from '@kbn/secrets';
 import { KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX } from '@kbn/workflows';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
+import {
+  getUnavailableConnectorActionBadgeHtml,
+  getUnavailableConnectorActionMessage,
+  UNAVAILABLE_CONNECTOR_ACTION_LABEL,
+} from './connector_action_availability';
 import { buildAutocompleteContext } from './context/build_autocomplete_context';
 import { getAllYamlProviders } from './intercept_monaco_yaml_provider';
 import {
@@ -23,6 +28,7 @@ import type { WorkflowKqlCompletionServices } from './suggestions/workflow_kql_c
 import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
 import type { WorkflowDetailState } from '../../../../entities/workflows/store';
 import { resolveFocusForLine } from '../../../../entities/workflows/store/workflow_detail/utils/trigger_finder';
+import { getUnavailableConnectorAction } from '../../../../shared/lib/action_type_utils';
 import {
   isStepFragmentModel,
   resolveStepFragmentTarget,
@@ -124,6 +130,36 @@ function getDeduplicationKey(suggestion: monaco.languages.CompletionItem): strin
     return suggestion.filterText;
   }
   return typeof suggestion.label === 'string' ? suggestion.label : suggestion.label.label;
+}
+
+function markConnectorActionUnavailable(
+  suggestion: monaco.languages.CompletionItem,
+  connectorName: string
+): monaco.languages.CompletionItem {
+  const unavailableMessage = getUnavailableConnectorActionMessage(connectorName);
+  const documentationNotice = `${getUnavailableConnectorActionBadgeHtml()}\n\n${unavailableMessage}`;
+  const existingDocumentation =
+    typeof suggestion.documentation === 'string'
+      ? suggestion.documentation
+      : suggestion.documentation?.value;
+  const documentation = {
+    ...(typeof suggestion.documentation === 'object' ? suggestion.documentation : {}),
+    supportHtml: true,
+    value: existingDocumentation
+      ? `${documentationNotice}\n\n${existingDocumentation}`
+      : documentationNotice,
+  };
+
+  return {
+    ...suggestion,
+    label:
+      typeof suggestion.label === 'string'
+        ? { label: suggestion.label, description: UNAVAILABLE_CONNECTOR_ACTION_LABEL }
+        : { ...suggestion.label, description: UNAVAILABLE_CONNECTOR_ACTION_LABEL },
+    documentation,
+    sortText: `zzzz-${suggestion.sortText ?? getDeduplicationKey(suggestion)}`,
+    preselect: false,
+  };
 }
 
 /**
@@ -329,6 +365,23 @@ export function getCompletionItemProvider(
       }
 
       let suggestions = Array.from(deduplicatedMap.values());
+
+      const { path, yamlDocument, dynamicConnectorTypes } = autocompleteContext;
+      if (matchType === 'type' && path && yamlDocument && dynamicConnectorTypes) {
+        const connectorId = yamlDocument.getIn([...path.slice(0, -1), 'connector-id']);
+        if (typeof connectorId === 'string') {
+          suggestions = suggestions.map((suggestion) => {
+            const unavailable = getUnavailableConnectorAction(
+              dynamicConnectorTypes,
+              connectorId,
+              getDeduplicationKey(suggestion)
+            );
+            return unavailable
+              ? markConnectorActionUnavailable(suggestion, unavailable.connectorName)
+              : suggestion;
+          });
+        }
+      }
 
       if (!isInsideLoopBody(autocompleteContext)) {
         suggestions = suggestions.filter((s) => {

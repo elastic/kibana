@@ -8,7 +8,13 @@
 import { WorkflowsConnectorFeatureId } from '@kbn/actions-plugin/common/connector_feature_config';
 import type { ActionsClient, IUnsecuredActionsClient } from '@kbn/actions-plugin/server';
 import type { FindActionResult } from '@kbn/actions-plugin/server/types';
-import { connectorSpecHasEvents, connectorsSpecs } from '@kbn/connector-specs';
+import {
+  connectorSpecHasEvents,
+  connectorsSpecs,
+  getConnectorAuthType,
+  getConnectorSpec,
+  getSupportedActionNames,
+} from '@kbn/connector-specs';
 import type { KibanaRequest } from '@kbn/core/server';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import type { PublicMethodsOf } from '@kbn/utility-types';
@@ -38,7 +44,7 @@ const toConnectorTypeInfo = (actionType: ListedActionType): ConnectorTypeInfo =>
     enabledInConfig: actionType.enabledInConfig,
     enabledInLicense: actionType.enabledInLicense,
     minimumLicenseRequired: actionType.minimumLicenseRequired,
-    ...(subActions && { subActions }),
+    subActions: subActions ?? [],
   };
 };
 
@@ -63,6 +69,16 @@ const getConnectorInstanceConfig = (
   }
 
   return undefined;
+};
+
+const getSupportedSubActions = (connector: FindActionResult): string[] | undefined => {
+  const connectorSpec = getConnectorSpec(connector.actionTypeId);
+  const authType = connector.authType ?? getConnectorAuthType({ config: connector.config });
+  // Older connectors keep authType only in secrets, so we can't tell what they support.
+  if (!connectorSpec || authType === undefined) {
+    return undefined;
+  }
+  return getSupportedActionNames(connectorSpec, authType);
 };
 
 /**
@@ -111,6 +127,7 @@ export const getAvailableConnectors = async (params: {
         name: connector.name,
         isPreconfigured: connector.isPreconfigured,
         isDeprecated: connector.isDeprecated,
+        supportedSubActions: getSupportedSubActions(connector),
         ...getConnectorInstanceConfig(connector),
       });
     }
