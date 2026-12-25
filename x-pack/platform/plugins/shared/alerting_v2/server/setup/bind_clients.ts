@@ -21,6 +21,7 @@ import {
   ExecutionHistoryClientToken,
 } from '../lib/execution_history_client';
 import { ExternalSourceClient } from '../lib/external_source_client';
+import { ExternalSourceEventClientsProvider } from '../lib/external_sources/external_source_event_clients_provider';
 import { ExternalSourceConnectorService } from '../lib/services/external_source_connector_service/external_source_connector_service';
 import { ExternalSourceTypesService } from '../lib/services/external_source_types_service/external_source_types_service';
 import { InternalRulesClient, InternalRulesClientProvider } from '../lib/internal_rules_client';
@@ -50,6 +51,7 @@ export function bindClients({ bind }: ContainerModuleLoadOptions) {
   bind(RulesClient).toSelf().inRequestScope();
   bind(InternalRulesClientProvider).toSelf();
   bind(InternalRulesClient).toSelf();
+  bind(ExternalSourceEventClientsProvider).toSelf();
   bind(ActionPolicyClient).toSelf().inRequestScope();
   bind(ActionPolicyExecutionHistoryClient).toSelf().inRequestScope();
   bind(ActionPolicyTestService).toSelf().inRequestScope();
