@@ -234,6 +234,14 @@ describe('create_dataset_form_state', () => {
       expect(conflictsOf({})).toEqual([]);
     });
 
+    it('ignores the quote, which is hidden and not sent, in escaped mode', () => {
+      expect(conflictsOf({ mode: 'escaped', delimiter: '|', quote: '|' })).toEqual([]);
+      expect(conflictsOf({ mode: 'quoted', delimiter: '|', quote: '|' })).toEqual([
+        'delimiter',
+        'quote',
+      ]);
+    });
+
     it('flags only the explicitly set fields that share a character', () => {
       expect(conflictsOf({ delimiter: '|', quote: '|', escape: '/' })).toEqual([
         'delimiter',
@@ -316,6 +324,14 @@ describe('create_dataset_form_state', () => {
       expect(isVisibilityConditionMet(condition, 'null_field')).toBe(true);
       expect(isVisibilityConditionMet(condition, 'fail_fast')).toBe(false);
       expect(isVisibilityConditionMet(condition, '')).toBe(false);
+    });
+
+    it('matches any value but the excluded one', () => {
+      const condition = { field: 'mode', notEquals: 'escaped' };
+      expect(isVisibilityConditionMet(condition, 'quoted')).toBe(true);
+      expect(isVisibilityConditionMet(condition, '')).toBe(true);
+      expect(isVisibilityConditionMet(condition, undefined)).toBe(true);
+      expect(isVisibilityConditionMet(condition, 'escaped')).toBe(false);
     });
   });
 
@@ -402,6 +418,18 @@ describe('create_dataset_form_state', () => {
       expect(
         build(settingsWith({}, { partition_detection: 'hive', partition_path: '/year={year}/' }))
       ).toEqual({ partition_detection: 'hive' });
+    });
+
+    it.each(['csv', 'tsv'] as const)('omits the %s quote in escaped mode', (format) => {
+      expect(build(settingsWith({ format }, { mode: 'escaped', quote: "'" }))).toEqual({
+        format,
+        mode: 'escaped',
+      });
+      expect(build(settingsWith({ format }, { mode: 'quoted', quote: "'" }))).toEqual({
+        format,
+        mode: 'quoted',
+        quote: "'",
+      });
     });
 
     it('omits file_exclusions when empty and includes custom values', () => {
@@ -522,7 +550,8 @@ describe('create_dataset_form_state', () => {
         expect(build(settingsWith({ format: 'csv' }, { mode, quote: '"', escape: '\\' }))).toEqual({
           format: 'csv',
           ...(mode ? { mode } : {}),
-          quote: '"',
+          // The quote is hidden, and so not sent, in escaped mode.
+          ...(mode === 'escaped' ? {} : { quote: '"' }),
           escape: '\\',
         });
       }

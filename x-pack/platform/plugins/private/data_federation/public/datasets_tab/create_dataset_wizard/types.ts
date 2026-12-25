@@ -27,10 +27,14 @@ export type FieldValueType = 'string' | 'boolean' | 'number' | 'stringList';
 /** Settings section a field is rendered in. */
 export type FieldSet = 'common' | 'advanced';
 
-/** Shows a field only while another field has the given value, or one of the given values. */
+/**
+ * Shows a field only while another field has the given value, one of the given values, or any
+ * value but the given one.
+ */
 export type FieldVisibilityCondition =
   | { readonly field: string; readonly equals: string }
-  | { readonly field: string; readonly oneOf: readonly string[] };
+  | { readonly field: string; readonly oneOf: readonly string[] }
+  | { readonly field: string; readonly notEquals: string };
 
 /** Constraints on a field's value, checked as the form validates it. */
 export interface FieldValidation {

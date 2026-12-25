@@ -70,8 +70,11 @@ export const getFieldListValueFormName = (fieldId: string): `settings.fieldListV
 export const isVisibilityConditionMet = (
   condition: FieldVisibilityCondition,
   value: string | undefined
-): boolean =>
-  'oneOf' in condition ? condition.oneOf.includes(value ?? '') : value === condition.equals;
+): boolean => {
+  if ('oneOf' in condition) return condition.oneOf.includes(value ?? '');
+  if ('notEquals' in condition) return (value ?? '') !== condition.notEquals;
+  return value === condition.equals;
+};
 
 /** Whether a field definition is shown, given the form values of the field definitions. */
 export const isFieldDefinitionVisible = (
@@ -158,7 +161,8 @@ export const validateDistinctCsvCharacter =
       format,
       mode,
       delimiter,
-      quote,
+      // The quote field is hidden, and so not sent, in escaped mode (see its `visibleWhen`).
+      quote: mode === 'escaped' ? undefined : quote,
       escape,
     });
     if (!conflicts.includes(name)) {

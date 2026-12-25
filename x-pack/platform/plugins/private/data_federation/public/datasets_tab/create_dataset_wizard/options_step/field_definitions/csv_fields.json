@@ -176,6 +176,7 @@
     "defaultValue": "\"",
     "maxLength": 4,
     "validation": { "field_dependencies": ["delimiter", "escape"] },
+    "visibleWhen": { "field": "mode", "notEquals": "escaped" },
     "escapeCharacter": true
   },
   {
