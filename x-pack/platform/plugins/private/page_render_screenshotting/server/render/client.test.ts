@@ -14,6 +14,7 @@ import {
   RenderRequestRejectedError,
   RenderServiceSaturatedError,
   RenderServiceUnavailableError,
+  RenderTooLargeError,
 } from '@kbn/reporting-common';
 import { renderPage } from './client';
 import { pageRenderTelemetry } from './telemetry';
@@ -190,6 +191,19 @@ describe('renderPage', () => {
 
     await expect(firstValueFrom(renderPage(payload, config, {}, logger))).rejects.toThrow(
       'page-render-service request failed: 502 Navigation failed (phase: navigation, documentStatus: 403)'
+    );
+  });
+
+  it('includes the limit from a 422 error body', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json(
+        { error: 'Capture too large', limit: { name: 'deviceMpx', value: 120, max: 100 } },
+        { status: 422 }
+      )
+    );
+
+    await expect(firstValueFrom(renderPage(payload, config, {}, logger))).rejects.toThrow(
+      'page-render-service request failed: 422 Capture too large (limit: deviceMpx 120/100)'
     );
   });
 
@@ -458,6 +472,41 @@ describe('renderPage', () => {
         { error: 'Navigation failed', phase: 'navigation', documentStatus: 403 },
         RenderRequestRejectedError,
         true,
+      ],
+      [
+        'a page over the output pixel budget',
+        422,
+        { error: 'too large', limit: { name: 'deviceMpx', value: 120, max: 100 } },
+        RenderTooLargeError,
+        false,
+      ],
+      [
+        'a page over the capture width limit',
+        422,
+        { error: 'too large', limit: { name: 'captureWidth', value: 9000, max: 8192 } },
+        RenderTooLargeError,
+        false,
+      ],
+      [
+        'an output over the size limit',
+        422,
+        { error: 'too large', limit: { name: 'outputBytes', value: 300, max: 200 } },
+        RenderTooLargeError,
+        false,
+      ],
+      [
+        'a page over the browser memory limit',
+        422,
+        { error: 'too large', limit: { name: 'browserMemory' } },
+        RenderTooLargeError,
+        false,
+      ],
+      [
+        'another limit',
+        422,
+        { error: 'too many headers', limit: { name: 'headerCount', value: 200, max: 100 } },
+        RenderRequestRejectedError,
+        false,
       ],
     ])(
       'fails at once on %s, with an error that says how to retry',

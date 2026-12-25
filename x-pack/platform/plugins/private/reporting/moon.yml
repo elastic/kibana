@@ -33,6 +33,7 @@ dependsOn:
   - '@kbn/features-plugin'
   - '@kbn/licensing-plugin'
   - '@kbn/screenshotting-plugin'
+  - '@kbn/screenshotting-common'
   - '@kbn/security-plugin'
   - '@kbn/config-schema'
   - '@kbn/i18n'
