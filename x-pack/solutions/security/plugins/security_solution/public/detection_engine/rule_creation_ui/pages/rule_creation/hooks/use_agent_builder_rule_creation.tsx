@@ -92,6 +92,8 @@ interface UseAgentBuilderRuleCreationParams {
   actionTypeRegistry?: ActionTypeRegistryContract;
   /** Saved-rule id from the edit-page URL; absent on the create page. */
   pageRuleId?: string;
+  /** The schedule form edits `from` and `to` as date math instead of the additional look-back time. */
+  isFullSchedule?: boolean;
 }
 
 interface UseAgentBuilderRuleCreationResult {
@@ -109,6 +111,7 @@ export const useAgentBuilderRuleCreation = ({
   actionsStepData,
   actionTypeRegistry,
   pageRuleId,
+  isFullSchedule = false,
 }: UseAgentBuilderRuleCreationParams): UseAgentBuilderRuleCreationResult => {
   const { services } = useKibana();
   const { agentBuilder, aiRuleCreation, telemetry } = services;
@@ -232,7 +235,11 @@ export const useAgentBuilderRuleCreation = ({
       aiRuleCreation.activateFormSync();
       defineStepForm.updateFieldValues(stepsData.defineRuleData);
       aboutStepForm.updateFieldValues(stepsData.aboutRuleData);
-      scheduleStepForm.updateFieldValues(stepsData.scheduleRuleData);
+      scheduleStepForm.updateFieldValues(
+        isFullSchedule
+          ? { interval: rule.interval, from: rule.from, to: rule.to }
+          : stepsData.scheduleRuleData
+      );
       actionsStepForm.updateFieldValues(stepsData.ruleActionsData);
 
       // Direct push — the debounced sync may not fire (ES|QL editor ignores updateFieldValues).
@@ -256,6 +263,7 @@ export const useAgentBuilderRuleCreation = ({
       aboutStepForm,
       scheduleStepForm,
       actionsStepForm,
+      isFullSchedule,
       addSuccess,
       addRuleAttachment,
       aiRuleCreation,
