@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { parsePageRef, pathOfPageRef, routeKeyOfPageRef } from './page_ref';
+import {
+  pageNameOfPageRef,
+  parsePageRef,
+  pathOfPageRef,
+  routeKeyOfPageRef,
+  withoutRepeatedStart,
+} from './page_ref';
 
 describe('parsePageRef', () => {
   it('splits the route from the URL', () => {
@@ -45,5 +51,41 @@ describe('routeKeyOfPageRef', () => {
     expect(routeKeyOfPageRef('/orders/{id}\thttps://shop.example/orders/7')).toBe('/orders/{id}');
     expect(routeKeyOfPageRef('\thttps://shop.example/cart?a=1')).toBe('/cart');
     expect(routeKeyOfPageRef('\t')).toBeNull();
+  });
+});
+
+describe('pageNameOfPageRef', () => {
+  it('is the path of the URL, else the route of a page known by it alone', () => {
+    expect(pageNameOfPageRef('/orders/{id}\thttps://shop.example/orders/7')).toBe('/orders/7');
+    expect(pageNameOfPageRef('/orders/{id}\t')).toBe('/orders/{id}');
+    expect(pageNameOfPageRef('\t')).toBeNull();
+  });
+});
+
+describe('withoutRepeatedStart', () => {
+  const order = '/orders/{id}\thttps://shop.example/orders/7';
+
+  it('drops the start page when the first page view with a URL is a page load of that page', () => {
+    expect(withoutRepeatedStart(['/orders/{id}\t', order], [order])).toEqual([order]);
+  });
+
+  it('keeps the start page when the first page view is an in-app navigation of the same route', () => {
+    const refs = ['/orders/{id}\t', order];
+    expect(withoutRepeatedStart(refs, [])).toEqual(refs);
+  });
+
+  it('keeps the start page when the session moved on to another page first', () => {
+    const refs = ['/\t', order];
+    expect(withoutRepeatedStart(refs, [order])).toEqual(refs);
+  });
+
+  it('keeps a start page that no page view with a URL follows', () => {
+    const refs = ['/orders/{id}\t'];
+    expect(withoutRepeatedStart(refs, [])).toEqual(refs);
+  });
+
+  it('keeps a later visit to a route alone, as the session came back to the start page', () => {
+    const refs = ['/\t', order, '/\t'];
+    expect(withoutRepeatedStart(refs, [order])).toEqual(refs);
   });
 });
