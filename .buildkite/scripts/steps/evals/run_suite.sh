@@ -359,6 +359,7 @@ EOF
           EVAL_SPEC_FILES: "${shard_spec_file_args}"
           EVAL_REPETITIONS: "${EVAL_REPETITIONS:-}"
           EVAL_CONCURRENCY: "${EVAL_CONCURRENCY:-}"
+          PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS: "\${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-}"
           EVAL_PIN_BASELINE: "${EVAL_PIN_BASELINE:-}"
           EVAL_PIN_BASELINE_REASON: "${eval_pin_baseline_reason_yaml}"
         timeout_in_minutes: ${step_timeout_in_minutes}
@@ -838,6 +839,8 @@ validate_pin_preconditions() {
 }
 
 validate_pin_preconditions
+source .buildkite/scripts/steps/evals/set_playwright_timeout.sh
+set_playwright_timeout "$SECONDS"
 run_eval_suite
 
 # Scheduled baseline runs (EVAL_PIN_BASELINE=1, e.g. the monthly regression baseline

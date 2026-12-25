@@ -297,7 +297,8 @@ AD_WORKER_EVAL_COHORT=whole \
   timeouts fire first. Wall time per row is dominated by one generation batch plus one review per
   unmatched attack (review concurrency 2).
 - CI step timeout: `stepTimeoutInMinutes` in `.buildkite/pipelines/evals/evals.suites.json` is 300
-  min, the 285 min Playwright timeout plus headroom for bootstrap, Scout boot and report upload.
+  min. With 4 min of setup and the eval runner's 10 min teardown reserve, Playwright gets 286 min
+  for the suite. Setup taking more than 5 min reduces that budget below the 285 min test timeout.
   Without it the step falls back to the 120 min default and Buildkite kills it before the suite's own
   timeouts fire, losing every score. `src/ci_step_timeout.test.ts` fails if the step timeout drops
   below the Playwright timeout (for example when a dataset row is added).
