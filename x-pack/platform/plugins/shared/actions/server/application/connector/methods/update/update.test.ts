@@ -7,6 +7,7 @@
 
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import type { SavedObject } from '@kbn/core/server';
+import type { StoredAcl } from '@kbn/ols';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
@@ -1235,6 +1236,106 @@ describe('update()', () => {
           error: { code: 'Error', message: 'Unauthorized' },
         })
       );
+    });
+  });
+
+  describe('object-level security', () => {
+    const acl: StoredAcl = {
+      version: [1],
+      owner: { type: ['user'], id: ['u_owner'] },
+      general: { access: ['use'] },
+      entries: [],
+    };
+    const restrictedRawAction: SavedObject<unknown> & { acl: StoredAcl } = {
+      ...(existingRawAction as SavedObject<unknown>),
+      acl,
+    };
+    const securityService = securityServiceMock.createStart();
+    const scopedOls = securityServiceMock.createScopedOls();
+    const ols = securityServiceMock.createOls();
+    const olsContext: ActionsClientContext = {
+      ...mockContext,
+      securityService,
+    };
+    const updateParams = {
+      context: olsContext,
+      id: 'connector-id',
+      action: { name: 'new name', config: {}, secrets: {} },
+    };
+
+    beforeEach(() => {
+      ols.asScoped.mockReturnValue(scopedOls);
+      securityService.authz.ols = ols;
+      unsecuredSavedObjectsClient.get.mockResolvedValue(restrictedRawAction as never);
+      (actionTypeRegistry.get as jest.Mock).mockReturnValue(
+        getConnectorType({
+          preSaveHook,
+          validate: {
+            config: { schema: z.any() },
+            secrets: { schema: z.any() },
+            params: { schema: z.object({}) },
+          },
+        })
+      );
+    });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    test('decides edit with the stored ACL before the update runs', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-id', { status: 'allowed' }]])
+      );
+
+      await update(updateParams);
+
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'action',
+          operation: 'edit',
+          objects: [{ id: 'connector-id', acl, name: 'old name' }],
+        })
+      );
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();
+    });
+
+    test('stops a forbidden update before any side effect', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-id', { status: 'forbidden', operation: 'edit' }]])
+      );
+
+      await expect(update(updateParams)).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+
+      expect(preSaveHook).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event: expect.objectContaining({ outcome: 'unknown' }) })
+      );
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+    });
+
+    test('reports a hidden connector as missing', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-id', { status: 'not_found' }]])
+      );
+
+      await expect(update(updateParams)).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+
+      expect(preSaveHook).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+    });
+
+    test('makes no OLS call while object-level security is disabled', async () => {
+      securityService.authz.ols = null;
+
+      await update(updateParams);
+
+      expect(ols.asScoped).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();
     });
   });
 

@@ -66,6 +66,7 @@ import type {
 } from '../create_execute_function';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import { connectorAuditEvent, ConnectorAuditAction } from '../lib/audit_events';
+import { ensureConnectorOperation, operationForAuthMode } from '../lib/connector_access';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type {
   OAuthClientCredentialsParams,
@@ -507,6 +508,22 @@ export class ActionsClient {
   }
 
   /**
+   * Throws unless the caller can run an OAuth flow for the connector: execute access for a per-user
+   * connector, and edit access for a shared one.
+   */
+  public async ensureOAuthAccess(id: string): Promise<void> {
+    if (this.context.inMemoryConnectors.some((connector) => connector.id === id)) {
+      return;
+    }
+
+    const connector = await this.context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
+    await ensureConnectorOperation(this.context, {
+      connector,
+      operation: operationForAuthMode(connector.attributes.authMode),
+    });
+  }
+
+  /**
    * Delete action
    */
   public async delete({ id }: { id: string }) {
@@ -538,14 +555,6 @@ export class ActionsClient {
       throw error;
     }
 
-    this.context.auditLogger?.log(
-      connectorAuditEvent({
-        action: ConnectorAuditAction.DELETE,
-        outcome: 'unknown',
-        savedObject: { type: 'action', id },
-      })
-    );
-
     let rawAction;
     try {
       rawAction = await this.context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
@@ -563,6 +572,17 @@ export class ActionsClient {
       }
       throw e;
     }
+    // Decided before the audit event and any side effect below, which cannot be undone.
+    await ensureConnectorOperation(this.context, { connector: rawAction, operation: 'delete' });
+
+    this.context.auditLogger?.log(
+      connectorAuditEvent({
+        action: ConnectorAuditAction.DELETE,
+        outcome: 'unknown',
+        savedObject: { type: 'action', id },
+      })
+    );
+
     const {
       attributes: { actionTypeId, config, authMode },
     } = rawAction;

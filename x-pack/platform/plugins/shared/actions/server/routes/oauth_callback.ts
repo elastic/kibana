@@ -10,6 +10,7 @@ import type { CoreSetup, IRouter, KibanaResponseFactory, Logger } from '@kbn/cor
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
+import type { AuthMode } from '@kbn/connector-specs';
 import Boom from '@hapi/boom';
 import { escape } from 'lodash';
 import { OAuthAuthorizationService } from '../lib';
@@ -27,6 +28,7 @@ import { DEFAULT_ACTION_ROUTE_SECURITY } from './constants';
 import { verifyAccessAndContext } from './verify_access_and_context';
 import { OAUTH_API_TAG } from '../feature';
 import { OAuthStateClient } from '../lib/oauth_state_client';
+import { ensureConnectorOperation, operationForAuthMode } from '../lib/connector_access';
 import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from '../lib/outbound_actions_enabled';
 import { requestOAuthAuthorizationCodeToken } from '../lib/request_oauth_authorization_code_token';
 import { buildTokenResponseOptions } from '../lib/request_oauth_token';
@@ -654,11 +656,26 @@ export const oauthCallbackRoute = (
             // The index signature lets the outbound check read the reserved config key.
             config: OAuthConnectorConfig & Record<string, unknown>;
             secrets: OAuthConnectorSecrets;
+            authMode?: AuthMode;
           }>('action', stateConnectorId, { namespace });
+
+          // This read is a system read, which applies no object-level security. Decide before the
+          // result is used, in the space of the OAuth state, because the route has no space.
+          await ensureConnectorOperation(
+            {
+              request: req,
+              securityService: coreStart.security,
+              spaceId: oauthState.spaceId,
+            },
+            {
+              connector: rawAction,
+              operation: operationForAuthMode(rawAction.attributes.authMode),
+            }
+          );
 
           const config = rawAction.attributes.config;
           const secrets = rawAction.attributes.secrets;
-          // Set before the check, so a rejection is still recorded with its connector type.
+          // Set before the outbound check, so a rejection is still recorded with its connector type.
           connectorTypeId = rawAction.attributes.actionTypeId;
           // A connector with outbound off gets no token. The check uses the connector read above,
           // because this route has no space in its URL, so a request scoped client cannot read it.

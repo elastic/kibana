@@ -8,8 +8,10 @@
 import Boom from '@hapi/boom';
 import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import type { AuthMode } from '@kbn/connector-specs';
+import type { SavedObject } from '@kbn/core/server';
 import type { RawAction, ActionType } from '../../../types';
 import { getActionKibanaPrivileges } from '../../../lib/get_action_kibana_privileges';
+import { ensureConnectorOperation } from '../../../lib/connector_access';
 import { isPreconfigured } from '../../../lib/is_preconfigured';
 import { isSystemAction } from '../../../lib/is_system_action';
 import { ACTION_SAVED_OBJECT_TYPE } from '../../../constants/saved_objects';
@@ -51,6 +53,7 @@ export async function getConnectorAuth(
     getCurrentUserProfileId,
   } = context;
 
+  let storedConnector: SavedObject<RawAction> | undefined;
   let actionTypeId: string | undefined;
   let authMode: AuthMode | undefined;
   let specVersion: string | undefined;
@@ -66,10 +69,11 @@ export async function getConnectorAuth(
       authMode = connector?.authMode;
       config = (connector?.config ?? {}) as Record<string, unknown>;
     } else {
-      const { attributes } = await unsecuredSavedObjectsClient.get<RawAction>(
+      storedConnector = await unsecuredSavedObjectsClient.get<RawAction>(
         ACTION_SAVED_OBJECT_TYPE,
         connectorId
       );
+      const { attributes } = storedConnector;
 
       actionTypeId = attributes.actionTypeId;
       authMode = attributes.authMode;
@@ -99,6 +103,12 @@ export async function getConnectorAuth(
     additionalPrivileges: getActionKibanaPrivileges(context, actionTypeId),
     actionTypeId,
   });
+
+  // Running a connector is not decided by the Saved Objects repository, so decide it here, before
+  // any secret is decrypted. In-memory connectors have no stored ACL.
+  if (storedConnector) {
+    await ensureConnectorOperation(context, { connector: storedConnector, operation: 'execute' });
+  }
 
   // A connector with outbound off gives out no credentials, even when secrets are stored.
   if (!isConnectorOutboundActionsEnabled({ actionTypeId: actionTypeId!, config })) {
