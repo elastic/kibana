@@ -376,9 +376,7 @@ describe('updateLatestExecutedState', () => {
 
     beforeEach(() => {
       appContextService.start(
-        createAppContextStartContractMock({}, undefined, undefined, {
-          enableOtelIntegrations: true,
-        } as any)
+        createAppContextStartContractMock({}, undefined, undefined, {} as any)
       );
     });
 
@@ -765,7 +763,7 @@ describe('updateLatestExecutedState', () => {
     beforeEach(() => {
       experimentalFeaturesSpy = jest
         .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableOtelIntegrations: true } as any);
+        .mockReturnValue({} as any);
       soClient.get.mockResolvedValue({
         id: 'aws_cloudwatch_input_otel',
         attributes: {

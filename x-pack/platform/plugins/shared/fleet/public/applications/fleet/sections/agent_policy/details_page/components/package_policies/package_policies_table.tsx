@@ -37,7 +37,7 @@ import {
   useDefaultOutput,
   useOnboardingInstanceUrl,
 } from '../../../../../hooks';
-import { ExperimentalFeaturesService, pkgKeyFromPackageInfo } from '../../../../../services';
+import { pkgKeyFromPackageInfo } from '../../../../../services';
 import { getReturnTargetQuery } from '../../../../../../../services/package_policy_return_target';
 
 import {
@@ -86,7 +86,6 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
   const getOnboardingInstanceUrl = useOnboardingInstanceUrl();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
   const [showAddIntegrationFlyout, setShowAddIntegrationFlyout] = React.useState(false);
-  const { enableOtelIntegrations } = ExperimentalFeaturesService.get();
 
   const permissionCheck = usePermissionCheck();
   const missingSecurityConfiguration =
@@ -180,7 +179,7 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
                 ) : null}
               </EuiLink>
             </EuiFlexItem>
-            {enableOtelIntegrations && packagePolicyHasOtelInputs(packagePolicy?.inputs) && (
+            {packagePolicyHasOtelInputs(packagePolicy?.inputs) && (
               <EuiFlexItem grow={false}>
                 <EuiIconTip
                   type="warning"
@@ -398,7 +397,6 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
       getHref,
       getOnboardingInstanceUrl,
       agentPolicy,
-      enableOtelIntegrations,
       canUseMultipleAgentPolicies,
       canReadAgentPolicies,
       getSharedPoliciesNumber,

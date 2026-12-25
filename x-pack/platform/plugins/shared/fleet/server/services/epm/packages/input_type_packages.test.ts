@@ -594,9 +594,7 @@ describe('installAssetsForInputPackagePolicy', () => {
     });
 
     it('stores an .otel-suffixed es index pattern for an otelcol input package', async () => {
-      jest
-        .mocked(appContextService.getExperimentalFeatures)
-        .mockReturnValue({ enableOtelIntegrations: true } as any);
+      jest.mocked(appContextService.getExperimentalFeatures).mockReturnValue({} as any);
       const OTEL_PKG_INFO = {
         type: 'input',
         name: 'verifier_otel',

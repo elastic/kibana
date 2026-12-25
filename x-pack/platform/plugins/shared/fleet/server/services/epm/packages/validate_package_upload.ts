@@ -594,10 +594,6 @@ function isOtelUploadDataStream(
   packageInfo: UploadPackageInfo,
   dataStream: UploadDataStream
 ): boolean {
-  if (!appContextService.getExperimentalFeatures()?.enableOtelIntegrations) {
-    return false;
-  }
-
   return dataStreamUsesOtelInput(
     {
       policy_templates: packageInfo.policy_templates?.map((template) => ({
