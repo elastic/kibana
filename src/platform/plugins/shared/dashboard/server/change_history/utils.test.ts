@@ -10,6 +10,7 @@
 import type { KibanaRequest, RequestHandlerContext } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 
 import { getChangeHistoryClient } from './change_history_service';
@@ -23,12 +24,15 @@ import {
   getHistorySnapshot,
   getNextHistorySequence,
   hasContentChanged,
+  replaceHistoryPanels,
 } from './utils';
 
 jest.mock('./change_history_service');
 const mockUseRbacForRequest = jest.fn();
 const mockWarn = jest.fn();
+const mockGetTransforms = jest.fn();
 jest.mock('../kibana_services', () => ({
+  embeddableService: { getTransforms: (type: string) => mockGetTransforms(type) },
   logger: { warn: (...args: unknown[]) => mockWarn(...args) },
   securityService: {
     authz: { mode: { useRbacForRequest: (...args: unknown[]) => mockUseRbacForRequest(...args) } },
@@ -263,27 +267,26 @@ describe('getHistorySnapshot', () => {
     strictValidationSchema: {} as never,
   };
 
-  it('transforms the stored state using the dashboard-app panel format', () => {
-    (transformDashboardOut as jest.Mock).mockReturnValue({
+  it('transforms the stored state using the dashboard-app panel format, without replacing panels', async () => {
+    (transformDashboardOut as jest.Mock).mockResolvedValue({
       dashboardState: { title: 'New' },
       warnings: [],
     });
-    const snapshot = getHistorySnapshot(args);
+    const snapshot = await getHistorySnapshot(args);
 
+    // no panel replacement: snapshots are recorded as stored
     expect(transformDashboardOut).toHaveBeenCalledWith(
       args.attributes,
       args.references,
-      true,
-      args.strictValidationSchema
+      args.strictValidationSchema,
+      { isDashboardAppRequest: true }
     );
     expect(snapshot).toEqual({ title: 'New' });
   });
 
-  it('returns undefined when the state cannot be transformed', () => {
-    (transformDashboardOut as jest.Mock).mockImplementation(() => {
-      throw new Error('bad panel');
-    });
-    expect(getHistorySnapshot(args)).toBeUndefined();
+  it('returns undefined when the state cannot be transformed', async () => {
+    (transformDashboardOut as jest.Mock).mockRejectedValue(new Error('bad panel'));
+    expect(await getHistorySnapshot(args)).toBeUndefined();
     expect(mockWarn).toHaveBeenCalledWith(expect.stringContaining('dash-1'));
   });
 });
@@ -454,5 +457,133 @@ describe('getChangeHistoryContext', () => {
     const result = await getChangeHistoryContext(getRouteContext(true), req, res, 'dash-1');
 
     expect(result).toEqual({ client, spaceId: 'space-for-req-1', currentSequence: 3 });
+  });
+});
+
+describe('replaceHistoryPanels', () => {
+  const grid = { x: 0, y: 0, w: 10, h: 10 };
+  const sourcePanel = { id: 'panel-1', type: 'source', grid, config: { foo: 'bar' } };
+  const otherPanel = { id: 'panel-2', type: 'other', grid, config: { untouched: true } };
+  const ids = { dashboardId: 'dash-1', changeId: 'c1' };
+
+  const throwingSchema = {
+    parse: () => {
+      throw new Error('schema changed since this version');
+    },
+  };
+
+  const registerTransforms = (getReplacementPanel: jest.Mock | (() => unknown)) =>
+    mockGetTransforms.mockImplementation((type: string) => {
+      if (type === 'source') return { schema: throwingSchema, getReplacementPanel };
+      if (type === 'target') {
+        return { schema: { parse: (config: object) => ({ ...config, defaulted: true }) } };
+      }
+      // a schema that rejects stored panels must not drop panels that were not replaced
+      if (type === 'other') return { schema: throwingSchema };
+    });
+
+  const replace = (panels: unknown[], savedObjectsClient = savedObjectsClientMock.create()) =>
+    replaceHistoryPanels({ title: 'Dashboard', panels } as DashboardState, savedObjectsClient, ids);
+
+  const replaceState = async (panels: unknown[]) => (await replace(panels)).state;
+
+  beforeEach(() => {
+    mockGetTransforms.mockReset();
+    mockWarn.mockReset();
+  });
+
+  it('returns a state without panels as it is', async () => {
+    const state = { title: 'Dashboard' } as DashboardState;
+    expect(await replaceHistoryPanels(state, savedObjectsClientMock.create(), ids)).toEqual({
+      state,
+      warnings: [],
+    });
+  });
+
+  it('replaces panels and validates each replacement with its target schema', async () => {
+    const getReplacementPanel = jest
+      .fn()
+      .mockResolvedValue({ type: 'target', config: { migrated: true } });
+    registerTransforms(getReplacementPanel);
+    const savedObjectsClient = savedObjectsClientMock.create();
+
+    expect(await replace([sourcePanel, otherPanel], savedObjectsClient)).toEqual({
+      warnings: [],
+      state: {
+        title: 'Dashboard',
+        panels: [
+          { id: 'panel-1', type: 'target', grid, config: { migrated: true, defaulted: true } },
+          otherPanel,
+        ],
+      },
+    });
+    expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, savedObjectsClient);
+    expect(mockWarn).not.toHaveBeenCalled();
+  });
+
+  it('replaces panels in sections', async () => {
+    registerTransforms(async () => ({ type: 'target', config: { migrated: true } }));
+    const section = { id: 'section-1', title: 'Section', collapsed: false, grid: { y: 0 } };
+
+    const { panels } = await replaceState([{ ...section, panels: [sourcePanel, otherPanel] }]);
+    expect(panels).toEqual([
+      {
+        ...section,
+        panels: [
+          { id: 'panel-1', type: 'target', grid, config: { migrated: true, defaulted: true } },
+          otherPanel,
+        ],
+      },
+    ]);
+  });
+
+  it('keeps a panel as it is when its hook returns nothing', async () => {
+    registerTransforms(async () => undefined);
+
+    expect((await replaceState([sourcePanel])).panels).toEqual([sourcePanel]);
+  });
+
+  it('drops a panel, logs a warning and returns it when its hook throws', async () => {
+    registerTransforms(async () => {
+      throw new Error('read failed');
+    });
+
+    const { state, warnings } = await replace([sourcePanel, otherPanel]);
+    expect(state.panels).toEqual([otherPanel]);
+    expect(warnings).toEqual([
+      {
+        type: 'dropped_panel',
+        panel_type: 'source',
+        panel_config: { foo: 'bar' },
+        message: 'Unable to replace panel. Error: read failed',
+      },
+    ]);
+    expect(mockWarn).toHaveBeenCalledWith(
+      'Unable to replace a panel of change history version c1 of dashboard dash-1: read failed'
+    );
+  });
+
+  it('drops a panel and logs a warning when its replacement fails the target schema', async () => {
+    mockGetTransforms.mockImplementation((type: string) =>
+      type === 'source'
+        ? { getReplacementPanel: () => ({ type: 'target', config: {} }) }
+        : { schema: throwingSchema }
+    );
+
+    expect((await replaceState([sourcePanel])).panels).toEqual([]);
+    expect(mockWarn).toHaveBeenCalledWith(
+      'Unable to replace a panel of change history version c1 of dashboard dash-1: schema changed since this version'
+    );
+  });
+
+  it('uses the Dashboard app Lens transforms for Lens panels', async () => {
+    const getReplacementPanel = jest.fn();
+    mockGetTransforms.mockImplementation((type: string) =>
+      type === 'lens-dashboard-app' ? { getReplacementPanel } : undefined
+    );
+    const lensPanel = { id: 'lens', type: 'vis', grid, config: { attributes: {} } };
+
+    expect((await replaceState([lensPanel])).panels).toEqual([lensPanel]);
+    expect(getReplacementPanel).toHaveBeenCalledWith({ attributes: {} }, expect.anything());
   });
 });

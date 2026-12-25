@@ -8,15 +8,26 @@
  */
 
 import type { IRouter, RequestHandlerContext } from '@kbn/core/server';
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 
 import { getDashboardStateSchema } from '../api/dashboard_state_schemas';
+import { warningsSchema } from '../api/warnings_schema';
 import { DASHBOARD_CHANGE_HISTORY_API_PATH } from '../../common/constants';
-import { CHANGE_HISTORY_ROUTE_SECURITY, getChangeHistoryContext } from './utils';
+import {
+  CHANGE_HISTORY_ROUTE_SECURITY,
+  getChangeHistoryContext,
+  replaceHistoryPanels,
+} from './utils';
 import { update } from '../api/update/update';
 
-export type RestoreChangeResponse = DashboardState;
+const restoreResponseSchema = lazySchema(() =>
+  z.object({
+    data: getDashboardStateSchema(true, true),
+    warnings: warningsSchema.optional(),
+  })
+);
+export type RestoreChangeResponse = z.infer<typeof restoreResponseSchema>;
 
 export const registerRestoreChangeRoute = (router: IRouter<RequestHandlerContext>) => {
   router.post(
@@ -35,7 +46,7 @@ export const registerRestoreChangeRoute = (router: IRouter<RequestHandlerContext
         },
         response: {
           200: {
-            body: () => getDashboardStateSchema(true, true),
+            body: () => restoreResponseSchema,
             description: 'success',
           },
         },
@@ -64,7 +75,16 @@ export const registerRestoreChangeRoute = (router: IRouter<RequestHandlerContext
         item.object.snapshot as DashboardState,
         { spaceId, isDashboardAppRequest: true, restoredFrom: item.object.sequence }
       );
-      return res.ok({ body: result.body.data });
+      // The browser publishes the response as the dashboard's last saved state without saving
+      // again, so it must show the panels as a read does: the snapshot is stored as it was, and a
+      // dropped panel is returned as a warning so the browser can tell the user before a save
+      // removes it from the saved object.
+      const { state, warnings } = await replaceHistoryPanels(
+        result.body.data,
+        core.savedObjects.client,
+        { dashboardId: req.params.id, changeId: req.params.changeId }
+      );
+      return res.ok({ body: { data: state, ...(warnings.length > 0 && { warnings }) } });
     }
   );
 };

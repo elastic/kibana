@@ -11,7 +11,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { z } from '@kbn/zod';
 import type { SavedObjectReference } from '@kbn/core/server';
-import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import type {
   DashboardState,
   DashboardPanel,
@@ -23,7 +22,7 @@ import type {
   SavedDashboardPanel,
   SavedDashboardSection,
 } from '../../../dashboard_saved_object';
-import { embeddableService } from '../../../kibana_services';
+import { getPanelTransforms } from '../utils';
 import { TransformPanelsInError, TransformPanelInError } from './transform_panels_in_error';
 
 export function transformPanelsIn(
@@ -84,21 +83,22 @@ function transformPanelIn(
   storedPanel: SavedDashboardPanel;
   references: SavedObjectReference[];
 } {
-  const { id, grid, config, ...restPanel } = panel;
+  const { id, grid, config: panelConfig, type: panelType, ...restPanel } = panel;
   const idx = id ?? uuidv4();
 
-  // Temporary escape hatch for lens as code
-  // TODO remove when lens as code transforms are ready for production
-  const transformType =
-    panel.type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest
-      ? 'lens-dashboard-app'
-      : panel.type;
-  const transforms = embeddableService?.getTransforms(transformType);
+  // The panel's type may store another panel in its place, which is validated and transformed as its own type
+  const incomingTransforms = getPanelTransforms(panelType, isDashboardAppRequest);
+  const panelToStore = incomingTransforms?.getPanelToStore?.(panelConfig);
+  const { type, config } = panelToStore ?? { type: panelType, config: panelConfig };
+  const transforms = panelToStore
+    ? getPanelTransforms(type, isDashboardAppRequest)
+    : incomingTransforms;
 
   // Dashboard application routes do not validate panel.config at route level
-  // Instead, panel.config must be validated in the handler
+  // Instead, panel.config must be validated in the handler.
+  // Routes never validate a panel to store, so it is always validated here.
   const panelSchema = transforms?.schema;
-  if (isDashboardAppRequest && panelSchema) {
+  if ((isDashboardAppRequest || panelToStore) && panelSchema) {
     const result = panelSchema.safeParse(config);
     if (!result.success) {
       const message = z.prettifyError(result.error);
@@ -121,6 +121,7 @@ function transformPanelIn(
   return {
     storedPanel: {
       ...restPanel,
+      type,
       embeddableConfig: transformedPanelConfig as SavedDashboardPanel['embeddableConfig'],
       panelIndex: idx,
       gridData: {

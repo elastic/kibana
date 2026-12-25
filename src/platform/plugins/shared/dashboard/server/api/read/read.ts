@@ -48,13 +48,11 @@ export async function read(
   }
 
   return {
-    body: getDashboardCRUResponseBody(
-      savedObject,
-      'read',
-      strictValidationSchema,
+    body: await getDashboardCRUResponseBody(savedObject, 'read', strictValidationSchema, {
       isDashboardAppRequest,
-      serverTiming
-    ),
+      serverTiming,
+      savedObjectsClient,
+    }),
     resolveHeaders,
   };
 }
