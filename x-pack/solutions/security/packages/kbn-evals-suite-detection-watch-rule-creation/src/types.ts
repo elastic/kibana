@@ -8,7 +8,7 @@
 import { z, lazySchema } from '@kbn/zod';
 
 /**
- * Zod schema for the rule object returned by the draft_creation ai.agent step.
+ * Zod schema for the rule object returned by the draft_creation step.
  * All fields are optional — the agent may omit any of them.
  *
  * Fields the evaluators judge (language, type, severity, risk_score, interval, from) are

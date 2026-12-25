@@ -48,6 +48,20 @@ triggers:
           description: >-
             Investigation the proposal is recorded on. The caller opened it for the gap,
             so the analyst sees a single record whichever route the gap takes.
+        validated_esql:
+          type: string
+          maxLength: 32000
+          description: >-
+            Query a threat hunt ran for the gap. A hint for the query, not the rule.
+        data_sources:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 512
+          description: >-
+            Index patterns a threat hunt named for the gap. A hint only: the index is
+            still picked from the data that exists.
         review_context:
           type: string
           maxLength: 20000
@@ -80,137 +94,34 @@ consts:
   author_name: "Rule Coverage worker"
 
 steps:
+  # Hunt's data sources and query go in as a hint only, since the data can live elsewhere.
   - name: draft_creation
-    type: ai.agent
-    agent-id: alertzero-thin-agent
-    # Keep in sync with ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
-    connector-id-by-feature: alertzero_frontier
-    # plugin-id: per-Worker cost attribution; aggregate-by: ALERTZERO_INFERENCE_PARENT_FEATURE_ID.
-    plugin-id: alertzero_rule_creation
-    aggregate-by: alertzero_parent
+    type: security.draftDetectionRule
     timeout: "10m"
-    create-conversation: true
     with:
-      author_name: "{{ consts.author_name }}"
-      # The thin agent has no skills or tools of its own. List every skill the
-      # step needs, including the skills those skills load.
-      configuration_overrides:
-        enable_elastic_capabilities: false
-        tools: []
-        # detection-rule-edit calls security.find_rules, an inline tool of
-        # find-security-rules, when it looks up an existing rule.
-        skill_ids:
-          - detection-rule-edit
-          - find-security-rules
-      message: |-
-        Use the [/detection-rule-edit](skill://detection-rule-edit) skill and call
-        security.create_detection_rule to create a new ES|QL rule draft now. The
-        supplied context is sufficient; do not ask a follow-up question.
-
+      user_query: |-
+        Create an ES|QL detection rule for this detection gap.
         {% if inputs.technique != blank %}ATT&CK technique: {{ inputs.technique }}
         {% endif %}Detection gap: {{ inputs.gap_description }}
         Evidence: {{ inputs.evidence }}
         {% if inputs.confidence != blank %}Confidence: {{ inputs.confidence }}
         {% endif %}
+      context: |-
+        {% if inputs.data_sources != blank and inputs.data_sources.size > 0 %}Data sources a threat hunt named for this gap: {{ inputs.data_sources | join: ', ' }}. Prefer them when they hold the events the rule needs; otherwise pick the index that does.
+        {% endif %}{% if inputs.validated_esql != blank %}A query the threat hunt ran for this gap. Use it as a reference for fields and logic, not as the rule: leave out its time filters, LIMIT and display-only commands.
+        ~~~esql
+        {{ inputs.validated_esql | replace: '~~~', '~ ~ ~' }}
+        ~~~
+        {% endif %}
+      # Keep in sync with ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
+      feature_id: alertzero_frontier
+      plugin_id: alertzero_rule_creation
+      aggregate_by: alertzero_parent
+      combine_metadata: true
 
-        Echo the tool's returned rule fields under "rule" and the attachment
-        metadata alongside it. Never return id or rule_id. If the tool did not
-        return a rule, for example because the data source does not exist, do
-        not invent one: return empty strings for name, description, query and
-        attachment_id, give every other rule field the plainest value its type
-        allows (language and type "esql", severity "low", risk_score 0, empty
-        strings for interval, from and to, empty lists for threat and tags),
-        and give the reason in one sentence under "reason". Leave "reason"
-        empty when the tool returned a rule.
-
-        If the tool rejected the request, copy its rejectionCode exactly under
-        "rejection_code". Leave "rejection_code" empty in every other case,
-        including when the tool returned a rule or an error.
-
-        Write the name, the description and the reason in ASD-STE100 Simplified
-        Technical English.
-      schema:
-        type: object
-        additionalProperties: false
-        properties:
-          rule:
-            type: object
-            additionalProperties: false
-            properties:
-              name:
-                type: string
-              description:
-                type: string
-              query:
-                type: string
-              language:
-                type: string
-                enum: [esql]
-              type:
-                type: string
-                enum: [esql]
-              interval:
-                type: string
-              from:
-                type: string
-              to:
-                type: string
-              severity:
-                type: string
-                enum: [low, medium, high, critical]
-              risk_score:
-                # Integer, as the detection engine's own `RiskScore` is; the create
-                # action rejects a fractional score before it reaches an analyst.
-                type: integer
-                minimum: 0
-                maximum: 100
-              threat:
-                type: array
-                items:
-                  type: object
-                  additionalProperties: true
-              tags:
-                type: array
-                items:
-                  type: string
-            required:
-              - name
-              - description
-              - query
-              - language
-              - type
-              - interval
-              - from
-              - to
-              - severity
-              - risk_score
-              - threat
-              - tags
-          attachment_id:
-            type: string
-          attachment_version:
-            type: number
-          reason:
-            type: string
-            description: >-
-              Why the tool returned no rule, in one sentence. Empty when it returned one.
-          # Required, so a model that drops it cannot turn a gap with no data into one
-          # that is retried on every sweep. Lists every code the tool defines, so a code
-          # this workflow does not act on still validates and is retried.
-          rejection_code:
-            type: string
-            enum: ['', NO_DATA, INCOHERENT, NOT_SECURITY_RELEVANT, INVALID_OUTPUT]
-            description: >-
-              The tool's rejectionCode when it rejected the request. Empty otherwise.
-        required:
-          - rule
-          - attachment_id
-          - rejection_code
-
-  # A draft missing its query, name, description or attachment is not reviewable, so
+  # A draft missing its query, name, description or interval is not reviewable, so
   # nothing below runs for it and `reviewed` stays false: the caller keeps the gap
-  # open. When the tool built nothing the prompt asks for exactly those four empty,
-  # and plain values everywhere else so the structured output still validates. The
+  # open. When no rule was drafted the step returns those fields empty. The
   # create action requires a name and a description, so such a draft can never be
   # created: proposing it fails the run instead of asking the analyst anything
   # answerable. An interval that is empty or holds a placeholder such as `<UNKNOWN>`
@@ -221,23 +132,21 @@ steps:
     type: data.set
     with:
       ok: >-
-        ${{ steps.draft_creation.output.structured_output.rule.query != null
-          and steps.draft_creation.output.structured_output.rule.query != ''
-          and steps.draft_creation.output.structured_output.rule.name != null
-          and steps.draft_creation.output.structured_output.rule.name != ''
-          and steps.draft_creation.output.structured_output.rule.description != null
-          and steps.draft_creation.output.structured_output.rule.description != ''
-          and steps.draft_creation.output.structured_output.rule.interval != null
-          and steps.draft_creation.output.structured_output.rule.interval != ''
-          and not (steps.draft_creation.output.structured_output.rule.interval contains 'unknown')
-          and not (steps.draft_creation.output.structured_output.rule.interval contains 'UNKNOWN')
-          and not (steps.draft_creation.output.structured_output.rule.interval contains 'Unknown')
-          and steps.draft_creation.output.structured_output.attachment_id != null
-          and steps.draft_creation.output.structured_output.attachment_id != '' }}
+        ${{ steps.draft_creation.output.rule.query != null
+          and steps.draft_creation.output.rule.query != ''
+          and steps.draft_creation.output.rule.name != null
+          and steps.draft_creation.output.rule.name != ''
+          and steps.draft_creation.output.rule.description != null
+          and steps.draft_creation.output.rule.description != ''
+          and steps.draft_creation.output.rule.interval != null
+          and steps.draft_creation.output.rule.interval != ''
+          and not (steps.draft_creation.output.rule.interval contains 'unknown')
+          and not (steps.draft_creation.output.rule.interval contains 'UNKNOWN')
+          and not (steps.draft_creation.output.rule.interval contains 'Unknown') }}
       # The tool rejected the request for a reason another run would not change: no
       # index fits the gap. Any other unusable draft, such as a model mistake or a tool
       # error, can pass on the next sweep.
-      final: "${{ steps.draft_creation.output.structured_output.rejection_code == 'NO_DATA' }}"
+      final: "${{ steps.draft_creation.output.rejection_code == 'NO_DATA' }}"
 
   # The draft has no index list of its own: its sources are the `FROM` clause, which
   # the preview checks for `read` before running so that an index the worker cannot
@@ -249,7 +158,7 @@ steps:
     if: "${{ steps.draft_ready.output.ok == true }}"
     with:
       csv: >-
-        {%- assign parts = steps.draft_creation.output.structured_output.rule.query | downcase | split: 'from ' -%}
+        {%- assign parts = steps.draft_creation.output.rule.query | downcase | split: 'from ' -%}
         {%- assign sources = parts[1] | default: '' | split: '|' | first | split: 'metadata' | first | split: ',' -%}
         {%- for source in sources -%}
         {%- assign name = source | remove: '"' | strip -%}
@@ -266,18 +175,18 @@ steps:
         space_id: "{{ workflow.spaceId }}"
         indices: "${{ steps.probe_indices.output.csv | remove_first: ',' | prepend: '[' | append: ']' | json_parse }}"
         preview_body:
-          name: "{{ steps.draft_creation.output.structured_output.rule.name }}"
-          description: "{{ steps.draft_creation.output.structured_output.rule.description }}"
-          query: "{{ steps.draft_creation.output.structured_output.rule.query }}"
+          name: "{{ steps.draft_creation.output.rule.name }}"
+          description: "{{ steps.draft_creation.output.rule.description }}"
+          query: "{{ steps.draft_creation.output.rule.query }}"
           language: esql
           type: esql
-          interval: "{{ steps.draft_creation.output.structured_output.rule.interval }}"
-          from: "{{ steps.draft_creation.output.structured_output.rule.from }}"
-          to: "{{ steps.draft_creation.output.structured_output.rule.to }}"
-          severity: "{{ steps.draft_creation.output.structured_output.rule.severity }}"
-          risk_score: "${{ steps.draft_creation.output.structured_output.rule.risk_score }}"
-          threat: "${{ steps.draft_creation.output.structured_output.rule.threat }}"
-          tags: "${{ steps.draft_creation.output.structured_output.rule.tags }}"
+          interval: "{{ steps.draft_creation.output.rule.interval }}"
+          from: "{{ steps.draft_creation.output.rule.from }}"
+          to: "{{ steps.draft_creation.output.rule.to }}"
+          severity: "{{ steps.draft_creation.output.rule.severity }}"
+          risk_score: "${{ steps.draft_creation.output.rule.risk_score }}"
+          threat: "${{ steps.draft_creation.output.rule.threat }}"
+          tags: "${{ steps.draft_creation.output.rule.tags }}"
           invocationCount: "${{ inputs.preview_invocation_count }}"
           timeframeEnd: '{{ "now" | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}'
 
@@ -296,7 +205,7 @@ steps:
       conversation_id: "{{ inputs.investigation_id }}"
       message: |-
         **Backtest could not run**
-        **Rule:** {{ steps.draft_creation.output.structured_output.rule.name }}
+        **Rule:** {{ steps.draft_creation.output.rule.name }}
 
         The drafted rule was not tested, so it might not run as drafted. Error:
 
@@ -308,9 +217,7 @@ steps:
     on-failure:
       continue: true
 
-  # The draft lives as an attachment in the agent's own conversation, which stays
-  # opaque to the analyst. Copy it by value onto the investigation so the rule the
-  # proposal asks about is right next to the decision. The id carries this run's
+  # Copy the draft by value onto the investigation so the rule the proposal asks about is right next to the decision. The id carries this run's
   # execution id: the caller keeps one investigation per gap, so a re-review after
   # an expired proposal finds the earlier review's draft card there, and a card
   # the analyst removed keeps its id and refuses an update. Each review's draft
@@ -324,9 +231,9 @@ steps:
       id: "rule-draft-{{ execution.id }}"
       type: security.rule
       data:
-        text: "{{ steps.draft_creation.output.structured_output.rule | json }}"
-        attachmentLabel: "{{ steps.draft_creation.output.structured_output.rule.name }}"
-      description: "Drafted rule for the detection gap: {{ steps.draft_creation.output.structured_output.rule.name }}"
+        text: "{{ steps.draft_creation.output.rule | json }}"
+        attachmentLabel: "{{ steps.draft_creation.output.rule.name }}"
+      description: "Drafted rule for the detection gap: {{ steps.draft_creation.output.rule.name }}"
       render_inline: true
     on-failure:
       continue: true
@@ -360,7 +267,7 @@ steps:
         comment: |-
           **Create a new ES|QL detection rule for this gap**
 
-          **Rule:** {{ steps.draft_creation.output.structured_output.rule.name }}
+          **Rule:** {{ steps.draft_creation.output.rule.name }}
           **Recommended action:** Create the rule
 
           {% if inputs.review_context != blank %}{{ inputs.review_context }}
@@ -369,11 +276,11 @@ steps:
           {% endif %}{{ inputs.gap_description }}
           {% endif %}
           **Proposed rule**
-          **Severity:** {{ steps.draft_creation.output.structured_output.rule.severity }}. **Risk score:** {{ steps.draft_creation.output.structured_output.rule.risk_score }}.
-          {{ steps.draft_creation.output.structured_output.rule.description }}
+          **Severity:** {{ steps.draft_creation.output.rule.severity }}. **Risk score:** {{ steps.draft_creation.output.rule.risk_score }}.
+          {{ steps.draft_creation.output.rule.description }}
 
           ```esql
-          {{ steps.draft_creation.output.structured_output.rule.query }}
+          {{ steps.draft_creation.output.rule.query }}
           ```
 
           **Backtest**
@@ -382,7 +289,7 @@ steps:
           **On approval**
           If you approve, the agent creates and enables the rule under your identity, so it starts running on its next scheduled interval. If you dismiss, the agent discards the draft.
         actionWorkflowId: system-alertzero-action-create-rule
-        actionInput: "${{ steps.draft_creation.output.structured_output.rule }}"
+        actionInput: "${{ steps.draft_creation.output.rule }}"
         impact: low
         confidence: medium
         # Creating a rule always waits for an analyst; matches the action's approvalPolicy.
@@ -409,7 +316,7 @@ steps:
       decision: "{{ steps.propose_creation.output.decision }}"
       # The review that called this workflow sends the id in its telemetry event.
       proposal_id: "{{ steps.propose_creation.output.proposalId }}"
-      rule_name: "{{ steps.draft_creation.output.structured_output.rule.name }}"
+      rule_name: "{{ steps.draft_creation.output.rule.name }}"
       # The tool rejected the request for a reason a retry would not change, for example
       # because no data source exists for the gap, so the caller stops asking about the
       # gap. A draft with a model mistake or a tool error, or one that could not be
@@ -419,6 +326,6 @@ steps:
       # before it expired. False when nothing was proposed.
       proposed: "${{ steps.proposal_ready.output.ok == true }}"
       # Why nothing was proposed, so a gap that keeps coming back can be explained
-      # without opening the agent conversation. Empty when the draft reached the gate.
+      # without opening the run. Empty when the draft reached the gate.
       skip_reason: >-
-        {% if steps.draft_ready.output.ok != true %}{% if steps.draft_creation.output.structured_output.reason != null and steps.draft_creation.output.structured_output.reason != '' %}{{ steps.draft_creation.output.structured_output.reason }}{% else %}The draft is incomplete: it needs a query, a name, a description, an interval and an attachment.{% endif %}{% elsif steps.attach_draft.output.attachment_id == null %}The draft could not be attached to the investigation: {{ steps.attach_draft.error.message }}{% endif %}
+        {% if steps.draft_ready.output.ok != true %}{% if steps.draft_creation.output.reason != null and steps.draft_creation.output.reason != '' %}{{ steps.draft_creation.output.reason }}{% else %}The draft is incomplete: it needs a query, a name, a description and an interval.{% endif %}{% elsif steps.attach_draft.output.attachment_id == null %}The draft could not be attached to the investigation: {{ steps.attach_draft.error.message }}{% endif %}

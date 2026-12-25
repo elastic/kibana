@@ -25,7 +25,12 @@ export interface RuleCreationExample {
     technique: string;
     gap_description: string;
     evidence: string;
-    confidence: number;
+    /** The review sends none, so the Hunt examples leave it out. */
+    confidence?: number;
+    /** Hunt's executed query, from the gap's `attributes.validated_esql`. */
+    validated_esql?: string;
+    /** Index patterns Hunt named for the gap, from `attributes.data_sources`. */
+    data_sources?: string[];
   };
   output: {
     /**

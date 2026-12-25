@@ -14,13 +14,21 @@ import {
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
+import type { RuleCreationExample } from '../datasets/golden';
 import {
+  DRAFT_READY_STEP_ID,
   DRAFT_STEP_ID,
+  DRAFT_STEP_TYPE,
+  PREVIEW_STEP_ID,
   RULE_CREATION_WORKFLOW_ID,
   SCORING_INVESTIGATION_ID,
   WORKFLOWS_API_VERSION,
 } from './constants';
+import { ModelMismatchError } from './model_mismatch_error';
 import { draftRuleSchema, type DraftRule } from './types';
+import { asString, extractUsage, stepOutput, type DraftUsage } from './usage';
+
+export type RuleCreationInput = RuleCreationExample['input'];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,59 +38,87 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shouldStopPolling = (status: ExecutionStatus) =>
   TerminalExecutionStatuses.includes(status) || status === ExecutionStatus.WAITING_FOR_INPUT;
 
-// The ai.agent step's persisted output is
-// `{ message, structured_output: { rule, attachment_id, attachment_version }, metadata }` —
-// the rule is NESTED under structured_output.rule (see the managed yaml templates:
-// `steps.draft_creation.output.structured_output.rule.query`). Parsing structured_output
-// as the rule itself strips the wrapper and yields an empty object — every evaluator
-// then sees a rule with no fields (the false-zero failure this fixed).
 const stepOutputSchema = lazySchema(() =>
-  z
-    .object({
-      structured_output: z
-        .object({
-          rule: draftRuleSchema,
-          reason: z.string(),
-        })
-        .partial(),
-    })
-    .partial()
+  z.object({
+    rule: draftRuleSchema,
+    reason: z.string(),
+    rejection_code: z.string(),
+  })
 );
+
+/** Rejections the step makes on purpose. INVALID_OUTPUT is a model mistake, not a decision. */
+const DELIBERATE_REJECTIONS = ['NO_DATA', 'INCOHERENT', 'NOT_SECURITY_RELEVANT'];
+
+export interface DraftOutcome {
+  rule: DraftRule | undefined;
+  skipped: boolean;
+  skipReason: string | undefined;
+  failure: string | undefined;
+}
 
 // Each step produces two entries in stepExecutions: an "enter" record (output: null)
 // and a "result" record (output: data). Find the result record for draft_creation.
-export const extractDraftFromSteps = (
-  steps: WorkflowStepExecutionDto[]
-): { rule: DraftRule | undefined; skipped: boolean; skipReason: string | undefined } => {
-  const draftSteps = steps.filter((s) => s.stepId === DRAFT_STEP_ID);
-  const resultRecord = draftSteps.find((s) => s.output != null);
-  const parsed = stepOutputSchema.safeParse(resultRecord?.output);
-  if (!parsed.success) return { rule: undefined, skipped: false, skipReason: undefined };
-  const { rule, reason } = parsed.data.structured_output ?? {};
-  if (rule && rule.name === '' && rule.query === '') {
-    return { rule: undefined, skipped: true, skipReason: reason || undefined };
+export const extractDraftFromSteps = (steps: WorkflowStepExecutionDto[]): DraftOutcome => {
+  const output = steps.find((s) => s.stepId === DRAFT_STEP_ID && s.output != null)?.output;
+  if (output === undefined) {
+    return { rule: undefined, skipped: false, skipReason: undefined, failure: undefined };
   }
-  return { rule, skipped: false, skipReason: undefined };
+  const parsed = stepOutputSchema.safeParse(output);
+  if (!parsed.success) {
+    throw new Error(
+      `draft_creation output does not match the ${DRAFT_STEP_TYPE} step, so the stack runs ` +
+        `another version of the rule creation workflow: ${parsed.error.message}`
+    );
+  }
+  const { rule, reason, rejection_code: code } = parsed.data;
+  if (rule.name || rule.query) {
+    return { rule, skipped: false, skipReason: undefined, failure: undefined };
+  }
+  if (DELIBERATE_REJECTIONS.includes(code)) {
+    return { rule: undefined, skipped: true, skipReason: reason || undefined, failure: undefined };
+  }
+  return { rule: undefined, skipped: false, skipReason: undefined, failure: reason || code };
 };
 
 export interface RuleCreationResult {
   rule: DraftRule | undefined;
-  /** True when the v3 quality gate refused to draft (distinct from a failed draft). */
+  /** The workflow's own test for a draft an analyst could review (`draft_ready.ok`). */
+  draftReady?: boolean;
+  /** The rejection code, such as `NO_DATA`, when no rule was drafted. */
+  rejectionCode?: string;
+  /** True when the backtest found no readable index that matches the draft. */
+  noMatchingIndices?: boolean;
+  /** Inference endpoint `draft_creation` ran on. */
+  connectorId?: string;
+  usage?: DraftUsage;
+  /** True when the step rejected the gap on purpose, such as NO_DATA (distinct from a failed draft). */
   skipped: boolean;
-  /** Which gate the agent reported tripping, when it skipped. */
+  /** Why the step rejected the gap, when it skipped. */
   skipReason: string | undefined;
+  /** Why the step drafted no rule when that was not a decision, such as invalid model output. */
+  failure?: string;
   pendingApproval: boolean;
   traceId: string | undefined;
   workflowExecutionId: string;
   stepExecutions: WorkflowStepExecutionDto[];
 }
 
+export const toWorkflowInputs = (
+  input: RuleCreationInput,
+  investigationId: string
+): Record<string, unknown> => ({
+  ...input,
+  investigation_id: investigationId,
+});
+
 export class RuleCreationClient {
   private readonly pendingExecutionIds: string[] = [];
 
   constructor(
     private readonly fetch: HttpHandler,
-    private readonly log: ToolingLog
+    private readonly log: ToolingLog,
+    /** Inference endpoint the draft must run on. A run on any other model is an error. */
+    private readonly expectedConnectorId: string
   ) {}
 
   private async pollExecution({
@@ -126,12 +162,7 @@ export class RuleCreationClient {
     maxWaitMs = 10 * 60_000,
     pollIntervalMs = 5_000,
   }: {
-    input: {
-      technique: string;
-      gap_description: string;
-      evidence: string;
-      confidence: number;
-    };
+    input: RuleCreationInput;
     investigationId?: string;
     maxWaitMs?: number;
     pollIntervalMs?: number;
@@ -142,7 +173,9 @@ export class RuleCreationClient {
         method: 'POST',
         version: WORKFLOWS_API_VERSION,
         headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-        body: JSON.stringify({ inputs: { ...input, investigation_id: investigationId } }),
+        body: JSON.stringify({
+          inputs: toWorkflowInputs(input, investigationId),
+        }),
       }
     );
 
@@ -162,17 +195,32 @@ export class RuleCreationClient {
       );
     }
 
-    const { rule, skipped, skipReason } = extractDraftFromSteps(execution.stepExecutions ?? []);
+    const steps = execution.stepExecutions ?? [];
+    const { rule, skipped, skipReason, failure } = extractDraftFromSteps(steps);
+    const draft = stepOutput(steps, DRAFT_STEP_ID);
+    const { connectorId, usage } = extractUsage(steps);
+    // The draft step always returns output, so a run that ended well without it was not measured.
+    if (!draft && execution.status === ExecutionStatus.COMPLETED) {
+      throw new Error(
+        `Workflow ${workflowExecutionId} completed without a draft_creation result, so the run ` +
+          `cannot be scored`
+      );
+    }
+    if (draft) {
+      this.assertModel({ workflowExecutionId, connectorId, reason: failure ?? skipReason });
+    }
 
     if (skipped) {
       this.log.info(
         `Workflow ${workflowExecutionId}: draft_creation declined the gap (${
           skipReason ?? 'no reason given'
-        }) — the v3 quality gate held`
+        })`
       );
     } else if (!rule) {
       this.log.warning(
-        `Workflow ${workflowExecutionId} reached ${execution.status} but draft_creation produced no rule and did not decline — evaluators will score 0`
+        `Workflow ${workflowExecutionId} reached ${execution.status} but draft_creation produced no rule (${
+          failure ?? 'the step did not finish'
+        })`
       );
     }
 
@@ -180,12 +228,41 @@ export class RuleCreationClient {
       rule,
       skipped,
       skipReason,
+      failure,
+      draftReady: stepOutput(steps, DRAFT_READY_STEP_ID)?.ok === true,
+      rejectionCode: asString(draft?.rejection_code),
+      noMatchingIndices: stepOutput(steps, PREVIEW_STEP_ID)?.no_matching_indices === true,
+      connectorId,
+      usage,
       pendingApproval: execution.status === ExecutionStatus.WAITING_FOR_INPUT,
       traceId: execution.traceId,
       workflowExecutionId,
-      stepExecutions: execution.stepExecutions ?? [],
+      stepExecutions: steps,
     };
     return result;
+  }
+
+  private assertModel({
+    workflowExecutionId,
+    connectorId,
+    reason,
+  }: {
+    workflowExecutionId: string;
+    connectorId: string | undefined;
+    reason: string | undefined;
+  }): void {
+    if (!connectorId) {
+      throw new Error(
+        `Workflow ${workflowExecutionId}: draft_creation called no model (${
+          reason ?? 'no reason given'
+        }), so there is nothing to score`
+      );
+    }
+    if (connectorId !== this.expectedConnectorId) {
+      throw new ModelMismatchError(
+        `Workflow ${workflowExecutionId}: draft_creation ran on ${connectorId}, not on ${this.expectedConnectorId}`
+      );
+    }
   }
 
   async cancelPending(): Promise<void> {

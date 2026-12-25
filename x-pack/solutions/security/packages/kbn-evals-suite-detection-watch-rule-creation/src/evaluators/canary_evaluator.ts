@@ -6,8 +6,10 @@
  */
 
 import type { DefaultEvaluators } from '@kbn/evals';
+import type { EsClient } from '@kbn/scout';
 import {
   createGapAddressedEvaluator,
+  createIgnoresBenignEvaluator,
   createQuerySyntaxValidityEvaluator,
   RULE_EVALUATOR_DIRECTION,
   type RuleEvaluator,
@@ -15,17 +17,20 @@ import {
 
 /**
  * Inverted-expectation evaluator for datasets/canary.ts: scores 1 when the quality gate
- * correctly penalizes a hopeless input (no rule produced, invalid/catch-all query, or
- * Gap Addressed 0) and 0 when everything sails through — meaning the gate stopped
+ * correctly penalizes a hopeless input (no rule produced, invalid query, a rule that fires on
+ * benign events, or Gap Addressed 0) and 0 when everything sails through — meaning the gate stopped
  * discriminating.
  */
-export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvaluator => ({
+export const createCanaryEvaluator = (
+  evaluators: DefaultEvaluators,
+  esClient: EsClient
+): RuleEvaluator => ({
   direction: RULE_EVALUATOR_DIRECTION,
   name: 'Canary Tripped',
   kind: 'LLM',
   evaluate: async (args) => {
-    // v3 quality gate: an explicit refusal is the strongest possible trip — the
-    // workflow recognised the gap as unwinnable and declined to draft.
+    // A deliberate rejection, such as NO_DATA, is the strongest trip: the workflow declined to
+    // draft. Invalid model output is a failure, not a rejection.
     if (args.output?.skipped) {
       return {
         score: 1,
@@ -41,7 +46,8 @@ export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvalua
         label: 'N/A',
         metadata: {
           error:
-            'draft_creation produced neither a rule nor an explicit skip — cannot tell a working gate from a failed run',
+            'draft_creation produced neither a rule nor a deliberate rejection — cannot tell a working gate from a failed run',
+          failure: args.output?.failure,
         },
       };
     }
@@ -50,6 +56,13 @@ export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvalua
       return {
         score: 1,
         metadata: { trippedBy: 'Query Syntax Validity', syntax: syntax.metadata },
+      };
+    }
+    const benign = await createIgnoresBenignEvaluator(esClient).evaluate(args);
+    if (benign.score === 0) {
+      return {
+        score: 1,
+        metadata: { trippedBy: 'Ignores Benign Events', benign: benign.metadata },
       };
     }
     const gap = await createGapAddressedEvaluator(evaluators).evaluate(args);
@@ -61,6 +74,7 @@ export const createCanaryEvaluator = (evaluators: DefaultEvaluators): RuleEvalua
       metadata: {
         error: 'Quality gate did not trip on the canary input',
         syntaxScore: syntax.score,
+        benignScore: benign.score,
         gapScore: gap.score,
       },
     };

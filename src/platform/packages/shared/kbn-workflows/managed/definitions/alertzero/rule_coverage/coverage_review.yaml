@@ -708,6 +708,10 @@ steps:
                 technique: "{% if steps.coverage_check.output.structured_output.technique_matches == true %}{{ steps.gap.output.technique }}{% endif %}"
                 gap_description: "{{ steps.gap.output.description }}"
                 evidence: "{{ steps.gap.output.evidence }}"
+                # Hunt's query and data sources, a hint for the direct drafting mode. The
+                # agent mode does not read them.
+                validated_esql: "{{ steps.read_ki.output.hits.hits[0]._source.attributes.validated_esql | truncate: 32000, '' }}"
+                data_sources: "${{ steps.read_ki.output.hits.hits[0]._source.attributes.data_sources }}"
                 preview_invocation_count: "${{ inputs.preview_invocation_count }}"
                 investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
                 # The summary and gap sections every other proposal shows, so the

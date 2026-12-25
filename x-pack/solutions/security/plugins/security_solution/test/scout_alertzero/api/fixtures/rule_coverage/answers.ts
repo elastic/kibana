@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { StepScript } from '../review_harness';
 import { GAP_PROCESS_NAME } from './seed';
 
 /** The `coverage_check` answer: no rule covers the gap, so the review drafts one. */
@@ -18,31 +19,14 @@ export const NO_COVERAGE_VERDICT = {
   technique_matches: true,
 };
 
-// Type aliases, not interfaces, so the answers fit the scripted model's `Record<string, unknown>`.
 export type DraftedRule = Readonly<{
+  index: string;
   name: string;
   description: string;
   query: string;
-  language: 'esql';
-  type: 'esql';
-  interval: string;
-  from: string;
-  to: string;
-  severity: 'medium';
-  risk_score: number;
-  threat: [];
-  tags: [];
 }>;
 
-export type DraftAnswer = Readonly<{
-  rule: DraftedRule;
-  attachment_id: string;
-  attachment_version: number;
-  reason: string;
-  rejection_code: string;
-}>;
-
-/** The rule the `draft_creation` agent drafts for the gap. */
+/** The rule the draft step drafts for the gap. The query is in the form the step returns it. */
 export const draftedRule = ({
   name,
   eventsIndex,
@@ -50,53 +34,77 @@ export const draftedRule = ({
   name: string;
   eventsIndex: string;
 }): DraftedRule => ({
+  index: eventsIndex,
   name: `${name}-drafted-rule`,
   description: `Detects ${GAP_PROCESS_NAME} processes.`,
-  query: `FROM ${eventsIndex} METADATA _id, _index, _version | WHERE process.name == "${GAP_PROCESS_NAME}"`,
-  language: 'esql',
-  type: 'esql',
-  interval: '5m',
-  from: 'now-6m',
-  to: 'now',
-  severity: 'medium',
-  risk_score: 47,
-  threat: [],
-  tags: [],
+  query: `FROM ${eventsIndex} METADATA _id,_index,_version\n| WHERE process.name == "${GAP_PROCESS_NAME}"`,
 });
 
-/** The `draft_creation` answer for `rule`. The workflow copies the rule onto the investigation by value. */
-export const draftAnswer = (rule: DraftedRule): DraftAnswer => ({
-  rule,
-  attachment_id: 'scout-rule-draft',
-  attachment_version: 1,
-  reason: '',
-  rejection_code: '',
+/** What the scripted model answers to the draft step: the index it picks, the query and metadata. */
+export type DraftScript = Readonly<{
+  /** Absent when no index fits the gap. */
+  index?: string;
+  query: string;
+  metadata: Readonly<Record<string, unknown>>;
+}>;
+
+export const draftScript = ({ index, name, description, query }: DraftedRule): DraftScript => ({
+  index,
+  query,
+  metadata: {
+    name,
+    description,
+    tags: [],
+    tactics: [],
+    techniques: [],
+    severity: 'medium',
+    risk_score: 47,
+    interval: '5m',
+    lookback: '1m',
+  },
 });
 
-/** The `draft_creation` answer when the tool rejected the request: no draft, and `rejection_code`. */
-export const rejectedDraftAnswer = ({
-  rule,
-  rejectionCode,
-  reason,
-}: {
-  rule: DraftedRule;
-  rejectionCode: 'NO_DATA' | 'INCOHERENT';
-  reason: string;
-}): DraftAnswer => ({
-  rule: { ...rule, name: '', description: '', query: '', interval: '' },
-  attachment_id: '',
-  attachment_version: 0,
-  reason,
-  rejection_code: rejectionCode,
+/** No index fits the gap, so the step rejects it as NO_DATA. */
+export const noDataDraftScript = (rule: DraftedRule): DraftScript => ({
+  ...draftScript(rule),
+  index: undefined,
 });
+
+/** Metadata without a name, which the step rejects as INVALID_OUTPUT: a retry can fix that. */
+export const invalidDraftScript = (rule: DraftedRule): DraftScript => {
+  const script = draftScript(rule);
+  return { ...script, metadata: { ...script.metadata, name: '' } };
+};
 
 /**
  * A complete draft the workflow cannot copy onto the investigation: the rule name is the
  * attachment's label, which the rule attachment caps at 1,000 characters.
  */
-export const uncopyableDraftAnswer = (rule: DraftedRule): DraftAnswer =>
-  draftAnswer({ ...rule, name: 'x'.repeat(1_001) });
+export const uncopyableDraftScript = (rule: DraftedRule): DraftScript =>
+  draftScript({ ...rule, name: 'x'.repeat(1_001) });
 
-/** The field only the answer of each coverage agent has, which tells their questions apart. */
-export const AGENT_ANSWER_FIELD = { verdict: 'verdict', draft: 'rejection_code' } as const;
-export type CoverageAgent = keyof typeof AGENT_ANSWER_FIELD;
+// Lines only the draft step's ES|QL and metadata prompts carry.
+const ESQL_PROMPT = 'help in creating Elastic Detection (SIEM) rules of ES|QL type';
+const METADATA_PROMPT = 'write the metadata of an Elastic Detection (SIEM) rule';
+
+/** Replies to the draft step's model calls, which run without an agent. */
+export const draftStepScript = ({ index, query, metadata }: DraftScript): StepScript => {
+  const toolArgs: Readonly<Record<string, Record<string, unknown>>> = {
+    select_resources: {
+      targets: index ? [{ reason: 'Holds the gap events.', type: 'data_stream', name: index }] : [],
+    },
+    request_documentation: { commands: [], functions: [] },
+  };
+  return {
+    toolArgs: (toolName) => toolArgs[toolName],
+    text: (prompt) => {
+      if (prompt.includes(METADATA_PROMPT)) {
+        return JSON.stringify(metadata);
+      }
+      return prompt.includes(ESQL_PROMPT) ? `\`\`\`esql\n${query}\n\`\`\`` : undefined;
+    },
+  };
+};
+
+/** The field only the coverage check agent's answer has. */
+export const VERDICT_ANSWER_FIELD = 'verdict';

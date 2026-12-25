@@ -101,8 +101,9 @@ export {
   readCreationOutcome,
   readReviewProposals,
   readGapStatus,
-  rejectedDraftAnswer,
-  uncopyableDraftAnswer,
+  invalidDraftScript,
+  noDataDraftScript,
+  uncopyableDraftScript,
   runScriptedCoverageCase,
   type CoverageCaseResult,
 } from './rule_coverage';

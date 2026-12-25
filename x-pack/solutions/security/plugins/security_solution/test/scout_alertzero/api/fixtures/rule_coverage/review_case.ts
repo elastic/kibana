@@ -25,13 +25,13 @@ import {
   type SpaceArgs,
 } from '../review_harness';
 import {
-  AGENT_ANSWER_FIELD,
-  draftAnswer,
   draftedRule,
+  draftScript,
+  draftStepScript,
   NO_COVERAGE_VERDICT,
-  type CoverageAgent,
-  type DraftAnswer,
+  VERDICT_ANSWER_FIELD,
   type DraftedRule,
+  type DraftScript,
 } from './answers';
 import { coverageCleanUpSteps } from './cleanup';
 import {
@@ -59,8 +59,8 @@ export interface ScriptedCoverageCaseInput {
   adminHeaders: Record<string, string>;
   scenario: ReviewScenario;
   proxy: LlmProxy;
-  /** The `draft_creation` answer for the drafted rule. Defaults to a complete draft. */
-  answerDraft?: (drafted: DraftedRule) => DraftAnswer;
+  /** What the model answers to the draft step. Defaults to a complete draft. */
+  scriptDraft?: (drafted: DraftedRule) => DraftScript;
   /** The status the review ends with. Defaults to completed. */
   reviewStatus?: ExecutionStatus;
 }
@@ -73,7 +73,7 @@ export const runScriptedCoverageCase = async (
     adminHeaders,
     scenario,
     proxy,
-    answerDraft = draftAnswer,
+    scriptDraft = draftScript,
     reviewStatus,
   }: ScriptedCoverageCaseInput,
   check: (result: CoverageCaseResult) => Promise<void>
@@ -82,7 +82,7 @@ export const runScriptedCoverageCase = async (
   // The gap is named after the space before seeding, so cleanup finds it even when seeding fails.
   const gapName = spaceId;
   const scripted = scriptedReview({ proxy, log: fixtures.log });
-  const askedAgents = new Set<CoverageAgent>();
+  const asked = new Set<'verdict' | 'draft'>();
 
   await runWorkerReviewCase(
     fixtures,
@@ -114,17 +114,26 @@ export const runScriptedCoverageCase = async (
             ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
           ],
         });
-        return scripted.start((schemaProperties) => {
-          if (schemaProperties.includes(AGENT_ANSWER_FIELD.verdict)) {
-            askedAgents.add('verdict');
+        const draft = draftStepScript(scriptDraft(drafted));
+        return scripted.start(
+          (schemaProperties) => {
+            if (!schemaProperties.includes(VERDICT_ANSWER_FIELD)) {
+              return undefined;
+            }
+            asked.add('verdict');
             return NO_COVERAGE_VERDICT;
+          },
+          {
+            toolArgs: (toolName) => {
+              const args = draft.toolArgs?.(toolName);
+              if (args) {
+                asked.add('draft');
+              }
+              return args;
+            },
+            text: draft.text,
           }
-          if (schemaProperties.includes(AGENT_ANSWER_FIELD.draft)) {
-            askedAgents.add('draft');
-            return answerDraft(drafted);
-          }
-          return undefined;
-        });
+        );
       },
       cleanUpSteps: (space) =>
         coverageCleanUpSteps({ ...space, esClient: fixtures.esClient, gapName }),
@@ -132,7 +141,7 @@ export const runScriptedCoverageCase = async (
       beforeDecision: (gate) => {
         if (gate === 'entry_proposal') {
           expect(
-            [...askedAgents],
+            [...asked],
             'The review checked the coverage before its entry gate was decided'
           ).toStrictEqual([]);
         }
@@ -143,7 +152,7 @@ export const runScriptedCoverageCase = async (
     async ({ review, seeded: { indicatorId, drafted }, space }) => {
       const { decisions } = scenario;
       const checked = !isDecidedAs(decisions, 'entry_proposal', 'dismiss');
-      expect([...askedAgents].sort()).toStrictEqual(checked ? ['draft', 'verdict'] : []);
+      expect([...asked].sort()).toStrictEqual(checked ? ['draft', 'verdict'] : []);
       await check({ review, drafted, rules: await listSpaceRules(space), indicatorId, space });
     }
   );

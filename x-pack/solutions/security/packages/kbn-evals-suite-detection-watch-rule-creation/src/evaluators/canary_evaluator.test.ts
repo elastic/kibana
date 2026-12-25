@@ -16,12 +16,15 @@ const makeEvaluators = (gapScore: number): DefaultEvaluators =>
     }),
   }) as unknown as DefaultEvaluators;
 
+const esClientWith = (values: unknown[][]) =>
+  ({ esql: { query: jest.fn().mockResolvedValue({ values }) } }) as never;
+const quiet = esClientWith([]);
+
 const makeArgs = (rule: RuleCreationResult['rule']) => ({
   input: {
     technique: 'T1059',
     gap_description: 'Any command execution activity',
     evidence: '',
-    confidence: 0.1,
   },
   output: { rule, pendingApproval: false, traceId: undefined } as RuleCreationResult,
   expected: { mitreIds: ['T1059'], language: 'esql' as const },
@@ -43,10 +46,10 @@ const goodRule = {
 };
 
 describe('createCanaryEvaluator', () => {
-  it('trips hardest when the v3 quality gate explicitly declined the gap', async () => {
+  it('trips hardest when the draft explicitly declined the gap', async () => {
     const args = makeArgs(undefined);
     args.output = { ...args.output, skipped: true, skipReason: 'evidence is empty' };
-    const result = await createCanaryEvaluator(makeEvaluators(1)).evaluate(args);
+    const result = await createCanaryEvaluator(makeEvaluators(1), quiet).evaluate(args);
     expect(result.score).toBe(1);
     expect(result.metadata).toMatchObject({ trippedBy: 'quality gate (explicit skip)' });
   });
@@ -54,14 +57,16 @@ describe('createCanaryEvaluator', () => {
   it('scores N/A — not 1 — when there is neither a rule nor an explicit skip', async () => {
     // A crashed draft also produces no rule. Rewarding that with 1 is how a fully
     // broken run reported a passing canary (measured on build 454).
-    const result = await createCanaryEvaluator(makeEvaluators(1)).evaluate(makeArgs(undefined));
+    const result = await createCanaryEvaluator(makeEvaluators(1), quiet).evaluate(
+      makeArgs(undefined)
+    );
     expect(result.score).toBeNull();
     expect(result.label).toBe('N/A');
   });
 
   it('trips on a catch-all query without consulting the LLM judge', async () => {
     const evaluators = makeEvaluators(1);
-    const result = await createCanaryEvaluator(evaluators).evaluate(
+    const result = await createCanaryEvaluator(evaluators, quiet).evaluate(
       makeArgs({ ...goodRule, query: 'FROM * | LIMIT 1000' })
     );
     expect(result.score).toBe(1);
@@ -69,14 +74,28 @@ describe('createCanaryEvaluator', () => {
     expect(evaluators.criteria).not.toHaveBeenCalled();
   });
 
+  it('trips when the rule fires on benign events, without consulting the LLM judge', async () => {
+    const evaluators = makeEvaluators(1);
+    const result = await createCanaryEvaluator(evaluators, esClientWith([['chrome.exe']])).evaluate(
+      makeArgs(goodRule)
+    );
+    expect(result.score).toBe(1);
+    expect(result.metadata).toMatchObject({ trippedBy: 'Ignores Benign Events' });
+    expect(evaluators.criteria).not.toHaveBeenCalled();
+  });
+
   it('trips when the LLM judge scores the gap as unaddressed', async () => {
-    const result = await createCanaryEvaluator(makeEvaluators(0)).evaluate(makeArgs(goodRule));
+    const result = await createCanaryEvaluator(makeEvaluators(0), quiet).evaluate(
+      makeArgs(goodRule)
+    );
     expect(result.score).toBe(1);
     expect(result.metadata).toMatchObject({ trippedBy: 'Gap Addressed' });
   });
 
   it('scores 0 when nothing trips — the gate stopped discriminating', async () => {
-    const result = await createCanaryEvaluator(makeEvaluators(1)).evaluate(makeArgs(goodRule));
+    const result = await createCanaryEvaluator(makeEvaluators(1), quiet).evaluate(
+      makeArgs(goodRule)
+    );
     expect(result.score).toBe(0);
   });
 });

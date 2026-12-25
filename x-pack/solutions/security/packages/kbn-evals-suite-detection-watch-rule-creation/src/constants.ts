@@ -26,19 +26,16 @@ export const WORKFLOWS_API_VERSION = '2023-10-31';
 
 /** Step ids from the managed workflow yaml (@kbn/workflows managed/definitions/alertzero/rule_coverage/coverage_rule_creation.yaml). */
 export const DRAFT_STEP_ID = 'draft_creation';
+/** The step type whose output the client parses. */
+export const DRAFT_STEP_TYPE = 'security.draftDetectionRule';
 export const PROPOSE_STEP_ID = 'propose_creation';
 
 export const SCORING_INVESTIGATION_ID = '00000000-0000-4000-8000-000000000000';
 
-/**
- * Agent Builder tool the workflow's `ai.agent` step is instructed to call. Consumed by the
- * Tool Routing evaluator (src/evaluators/tool_routing.ts) via tool-span counting on the
- * execution's trace.
- */
-export const RULE_CREATION_TOOL_ID = 'security.create_detection_rule';
+/** Data steps of the managed workflow the suite reads. */
+export const DRAFT_READY_STEP_ID = 'draft_ready';
+export const PREVIEW_STEP_ID = 'preview_creation';
 
-/** Agent Builder tool the detection-rule-edit skill directs the agent to call after drafting. */
-export const RULE_PREVIEW_TOOL_ID = 'security.run_rule_preview';
-
-/** Skill the workflow's `ai.agent` step is instructed to route through. */
-export const RULE_CREATION_SKILL_ID = 'detection-rule-edit';
+/** Settings route that pins an inference feature to an endpoint. Not exported from a package. */
+export const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';
+export const SEARCH_INFERENCE_ENDPOINTS_API_VERSION = '1';

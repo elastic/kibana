@@ -221,3 +221,41 @@ Format:
     </query>`,
   ],
 ]);
+
+/** One call in place of the name, tags, MITRE, severity and schedule prompts above. */
+export const RULE_METADATA_PROMPT = ChatPromptTemplate.fromMessages([
+  [
+    'system',
+    `Your role is to write the metadata of an Elastic Detection (SIEM) rule of ES|QL type from the user request and the rule's ES|QL query.
+
+Return all of these fields:
+- name: a short and descriptive rule name.
+- description: a brief description of what the rule detects.
+- tags: 3 to 8 tags picked only from the available tags. Prefer tags about the security use case, the data source (for example "windows", "linux", "network") and the technique or tactic. Avoid generic tags.
+- tactics and techniques: MITRE IDs of what the rule detects. Pick 1 to 3 tactics and, per tactic, 1 to 5 techniques, with sub-techniques when they apply. Use MITRE ATT&CK Enterprise (tactics like TA0001, techniques like T1078, sub-techniques like T1078.001) for conventional adversary behavior, and MITRE ATLAS (tactics like AML.TA0000, techniques like AML.T0044, sub-techniques like AML.T0024.002) for threats to AI/ML systems. Never place a technique of one framework under a tactic of the other.
+- severity and risk_score: low (21) for informational or low-impact events, medium (47) for suspicious activity worth investigating, high (73) for likely malicious activity with significant impact, critical (99) for a near-certain attack that needs immediate response. Consider the attack type and its impact, whether the activity is always malicious, and the data's sensitivity. Initial access and discovery lean low to medium; lateral movement, privilege escalation and credential access medium to high; execution, persistence, exfiltration and impact high to critical. risk_score matches the severity, adjusted by at most 10.
+- interval and lookback: the rule schedule. Use what the user request says about frequency or time windows. When it says nothing, return an empty string for interval. The lookback is a buffer for ingestion delays, typically 1 to 2 minutes, or at least 10% of a longer interval. Use a number followed by s, m, h or d.
+
+Respond with ONLY a JSON object in this format:
+{{
+  "name": "Suspicious External IP Access Detected",
+  "description": "Detects hosts accessing destination IP addresses outside of private IP ranges.",
+  "tags": ["Domain: Network"],
+  "tactics": ["TA0011"],
+  "techniques": [{{ "id": "T1071", "subtechnique": ["T1071.001"] }}],
+  "severity": "medium",
+  "risk_score": 47,
+  "interval": "",
+  "lookback": "1m"
+}}`,
+  ],
+  [
+    'human',
+    `
+    <query>
+      User request: {user_request}
+      ES|QL query: {esql_query}
+      Available tags: {available_tags}
+    </query>`,
+  ],
+]);

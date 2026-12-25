@@ -46,6 +46,8 @@ const defaultRuleValues: Partial<EsqlRuleCreateProps> = {
 
 export const RuleCreationAnnotation = Annotation.Root({
   userQuery: Annotation<string>(),
+  /** Background for ES|QL generation, such as a threat hunt's data sources and query. A hint only. */
+  context: Annotation<string | undefined>(),
   rule: Annotation<Partial<EsqlRuleCreateProps>>({
     default: () => defaultRuleValues,
     reducer: (current, update) => {

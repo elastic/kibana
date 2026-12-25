@@ -373,7 +373,7 @@ describe('detection rule workflows', () => {
       expect(gates).toHaveLength(1);
       const inputs = gates[0].with?.inputs as Record<string, unknown>;
       expect(inputs.actionWorkflowId).toBe('system-alertzero-action-create-rule');
-      expect(inputs.actionInput).toBe('${{ steps.draft_creation.output.structured_output.rule }}');
+      expect(inputs.actionInput).toBe('${{ steps.draft_creation.output.rule }}');
     });
 
     // A failed diagnosis must reach the analyst and still fail the review: the fallback
@@ -610,7 +610,8 @@ describe('detection rule workflows', () => {
       expect(hours(review.settings?.timeout)).toBeGreaterThan(72);
     });
 
-    // The sweep has no ai.agent step; the diagnosing skill lives in the review child.
+    // The sweep has no ai.agent step; the diagnosing skill lives in the review child. Rule
+    // creation drafts without an agent, so it has no skills.
     it('keeps the skills inside the workers themselves', () => {
       const workerSkills = (id: string) =>
         projectSkillsFromDefinition(parse(getManagedYaml(id)) as WorkflowYaml, undefined);
@@ -619,11 +620,7 @@ describe('detection rule workflows', () => {
       expect(workerSkills(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID)).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: 'investigate-rule', kind: 'skill' })])
       );
-      expect(workerSkills(ALERTZERO_RULE_CREATION_WORKFLOW_ID)).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id: 'detection-rule-edit', kind: 'skill' }),
-        ])
-      );
+      expect(workerSkills(ALERTZERO_RULE_CREATION_WORKFLOW_ID)).toEqual([]);
     });
 
     describe('rule tuning alert marking', () => {
