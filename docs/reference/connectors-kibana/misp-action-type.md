@@ -24,7 +24,15 @@ MISP URL
 
 Authentication
 :   Automation API key. {{kib}} sends the key as `Authorization: <key>`. Do not add a `Bearer` prefix. MISP rejects that form. Create the key from **Administration → List Auth Keys**.
-:   For self-signed TLS (common on local Docker MISP), set verification mode to **none**. Use **full** when the instance presents a publicly trusted certificate. Optionally provide a Client Authentication Privacy Enhanced Mail (CA PEM) for private certificate authorities (CAs).
+
+CA certificate (PEM)
+:   The certificate that the connector uses to verify the MISP server. If a private certificate authority (CA) signed the server certificate, this is the CA certificate. For a self-signed certificate, common on local Docker instances, it's the certificate itself.
+
+    :::{include} _snippets/upload-ca-certificate.md
+    :::
+
+:::{include} _snippets/verification-mode.md
+:::
 
 ## Available actions [misp-available-actions]
 
@@ -51,4 +59,4 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 2. Open **Administration → List Auth Keys** (or **Sync Actions → List Auth Keys**, depending on version).
 3. Create an automation key for a user that can search attributes and events. If you use write actions, grant that user permission to create events, attributes, tags, and sightings. The user also needs permission to publish events.
 4. Copy the API key into the connector (no `Bearer` prefix).
-5. If the instance uses a self-signed certificate, set verification mode to **none** (or supply the PEM CA).
+5. If the instance uses a self-signed certificate, [configure certificate verification](#misp-connector-configuration).
