@@ -11,12 +11,8 @@ import type { JoinReplayOutcome, JudgeCaseReplayResponse } from '../../../common
 import type { CaseDiagnostics, JudgeCase } from '../../../server/lib/judge_case/judge_case_types';
 import { CasesView } from './cases_view';
 
-const READER = { max_queries: 40, started: 2, skipped: 0 };
-
 const diagnostics: CaseDiagnostics = {
-  budget: { max_evidence_chars: 60_000, evidence_chars: 1_200, over_budget: false },
   omitted: { candidates: 1, members: 2, reasons: 1 },
-  skipped_evidence: { query_cap: 2, case_budget: 1 },
 };
 
 const signalView = {
@@ -58,7 +54,6 @@ const openRow = (index = 0) =>
 describe('CasesView', () => {
   it('shows a row per case with age, evidence and size, and a failed case with its error', () => {
     const result: JudgeCaseReplayResponse = {
-      reader: READER,
       cases: [
         {
           group_hash: 'a',
@@ -67,7 +62,6 @@ describe('CasesView', () => {
           age_minutes: 42,
           case: judgeCase,
           diagnostics,
-          evidence_status: { found: 1, empty: 2, error: 0, skipped: 0 },
           size_chars: 3_456,
         },
         { group_hash: 'b', bucket_start: 2, title: 'Cart errors', age_minutes: 7, error: 'boom' },
@@ -78,16 +72,16 @@ describe('CasesView', () => {
 
     expect(screen.getByText('Checkout errors')).toBeInTheDocument();
     expect(screen.getByText('42 min')).toBeInTheDocument();
-    expect(screen.getByText('1 found, 2 empty')).toBeInTheDocument();
+    expect(screen.getByText('0 planned')).toBeInTheDocument();
     expect(screen.getByText('3456 chars')).toBeInTheDocument();
     expect(screen.getByText('Cart errors')).toBeInTheDocument();
     expect(screen.getByText('boom')).toBeInTheDocument();
-    expect(screen.getByText(/Evidence is read with your own access/)).toBeInTheDocument();
+    expect(screen.getByText(/runs none/)).toBeInTheDocument();
     expect(screen.queryByText(/no_data/)).not.toBeInTheDocument();
     expect(screen.queryByText(/omitted 4/)).not.toBeInTheDocument();
     openRow(0);
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseSize')).toHaveTextContent(
-      'omitted 4 · evidence skipped 3'
+      '0 planned · 3456 chars · omitted 4'
     );
   });
 
@@ -95,7 +89,6 @@ describe('CasesView', () => {
     render(
       <CasesView
         result={{
-          reader: READER,
           cases: [
             {
               group_hash: 'c',
@@ -103,7 +96,6 @@ describe('CasesView', () => {
               title: 'Quiet service',
               case: noDataCase,
               diagnostics,
-              evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
               size_chars: 100,
             },
           ],
@@ -119,7 +111,6 @@ describe('CasesView', () => {
     render(
       <CasesView
         result={{
-          reader: READER,
           cases: [
             {
               group_hash: 'd',
@@ -127,7 +118,6 @@ describe('CasesView', () => {
               title: 'Checkout errors',
               case: judgeCase,
               diagnostics,
-              evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
               size_chars: 100,
               dependencies: {
                 root: 'checkout',
@@ -180,13 +170,11 @@ describe('CasesView', () => {
       title: 'Cart errors',
       case: judgeCase,
       diagnostics,
-      evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
       size_chars: 100,
     };
     render(
       <CasesView
         result={{
-          reader: READER,
           cases: [
             {
               ...entry,
@@ -213,7 +201,6 @@ describe('CasesView', () => {
     render(
       <CasesView
         result={{
-          reader: READER,
           cases: [
             {
               group_hash: 'g',
@@ -221,7 +208,6 @@ describe('CasesView', () => {
               title: 'Ledger rejections',
               case: judgeCase,
               diagnostics,
-              evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 },
               size_chars: 100,
               identity: {
                 series: {
@@ -257,7 +243,6 @@ describe('CasesView', () => {
       title: 'Checkout errors',
       case: judgeCase,
       diagnostics,
-      evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
       size_chars: 100,
     };
     const standIn = (title: string, outcome: JoinReplayOutcome, comparison?: 'above_normal') => ({
@@ -272,7 +257,6 @@ describe('CasesView', () => {
     render(
       <CasesView
         result={{
-          reader: READER,
           cases: [
             {
               ...entry,
@@ -364,13 +348,11 @@ describe('CasesView', () => {
       title: 'Error-Level Log Events',
       age_minutes: 5,
       diagnostics,
-      evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 },
       size_chars: 1_000,
     };
     render(
       <CasesView
         result={{
-          reader: READER,
           cases: [
             {
               ...base,
@@ -405,7 +387,7 @@ describe('CasesView', () => {
   });
 
   it('says so when the space has no signals', () => {
-    render(<CasesView result={{ cases: [], reader: READER }} />);
+    render(<CasesView result={{ cases: [] }} />);
 
     expect(screen.getByText('The space has no stored signals.')).toBeInTheDocument();
   });

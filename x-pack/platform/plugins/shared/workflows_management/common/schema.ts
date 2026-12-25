@@ -285,7 +285,7 @@ function convertDynamicConnectorsToContractsInternal(
 }
 
 // Export types for schema results
-export type WorkflowZodSchemaType = z.infer<ReturnType<typeof getWorkflowZodSchema>>;
+export type WorkflowZodSchemaType = ReturnType<typeof getWorkflowZodSchema>;
 export type WorkflowZodSchemaLooseType = z.infer<ReturnType<typeof getWorkflowZodSchemaLoose>>;
 
 export interface WorkflowZodSchemaOptions extends TriggerSchemaOptions {

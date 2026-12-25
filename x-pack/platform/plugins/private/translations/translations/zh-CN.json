@@ -68700,7 +68700,6 @@
     "xpack.streams.streamsDetailRouting.editConditionLabel": "编辑路由条件",
     "xpack.streams.streamsLayout.deleteMenuItemLabel": "删除",
     "xpack.streams.streamsLayout.destinationsTab": "目标",
-    "xpack.streams.streamsLayout.pageHeaderDescription": "对数据流进行从源到目标的路由、处理和管理。",
     "xpack.streams.streamsLayout.pageHeaderTitle": "Streams",
     "xpack.streams.streamsLayout.rowActionsAriaLabel": "打开 {entityName} 的操作",
     "xpack.streams.streamsLayout.sourcesTab": "源",

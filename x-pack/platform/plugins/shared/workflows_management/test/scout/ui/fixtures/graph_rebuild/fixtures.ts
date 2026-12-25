@@ -107,12 +107,44 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
+        placeholder: '__TENABLE_SC_CONNECTOR_ID__',
+        name: 'scout-rebuild-tenable-sc',
+        connectorTypeId: '.tenable_sc',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: {
+          authType: 'api_key_header_with_tls',
+          apiKey: 'accesskey=scout; secretkey=scout;',
+          headerField: 'x-apikey',
+        },
+      },
+      {
+        placeholder: '__F5_BIG_IP_CONNECTOR_ID__',
+        name: 'scout-rebuild-f5-big-ip',
+        connectorTypeId: '.f5_big_ip',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the device is never reached.
+        secrets: { authType: 'basic_with_tls', username: 'scout', password: 'scout' },
+      },
+      {
         placeholder: '__PALO_ALTO_NGFW_CONNECTOR_ID__',
         name: 'scout-rebuild-palo-alto-ngfw',
         connectorTypeId: '.palo_alto_ngfw',
         config: { url: 'https://scout.example.com', connectionMode: 'firewall' },
         // Creating a connector does not call out, so the firewall is never reached.
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
+      {
+        placeholder: '__MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__',
+        name: 'scout-rebuild-microsoft-exchange-online',
+        connectorTypeId: '.microsoft_exchange_online',
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://login.microsoftonline.com/scout/oauth2/v2.0/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
       },
     ],
     knownGaps: [],
