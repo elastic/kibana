@@ -46,6 +46,9 @@ dependsOn:
   - '@kbn/analytics'
   - '@kbn/scout'
   - '@kbn/es-errors'
+  - '@kbn/data-plugin'
+  - '@kbn/es-types'
+  - '@kbn/search-types'
 tags:
   - plugin
   - prod

@@ -23,6 +23,7 @@ import {
   s3FederatedIdentitySetupStrings,
 } from './federated_identity_s3_setup_content';
 import type { DataFederationKibanaServices } from '../types';
+import type { UsageDashboardClient } from '../usage_dashboard_client';
 import { createServiceRegistry } from '../service_registry/create_service_registry';
 import { UI_COUNTER_EVENTS } from '../ui_counters';
 
@@ -45,6 +46,11 @@ const createDatasetsClientMock = (): DatasetsClient =>
     get: jest.fn().mockResolvedValue([]),
     delete: jest.fn().mockResolvedValue(undefined),
   }) as unknown as DatasetsClient;
+
+const createUsageDashboardClientMock = (): UsageDashboardClient =>
+  ({
+    ensureExists: jest.fn().mockResolvedValue('data-fed-query-usage'),
+  }) as unknown as UsageDashboardClient;
 
 const createDocLinksMock = (): DocLinksStart =>
   ({
@@ -84,6 +90,8 @@ const renderFederatedS3EditFlyout = (onSave: jest.Mock) => {
   const services: DataFederationKibanaServices = {
     dataSourcesClient: createClientMock(),
     datasetsClient: createDatasetsClientMock(),
+    usageDashboardClient: createUsageDashboardClientMock(),
+    queryLogAccess: false,
     serviceRegistry: createServiceRegistry(),
     toasts: createToastsMock(),
     docLinks: createDocLinksMock(),
@@ -117,6 +125,8 @@ const renderCreateFlyout = (
   const services: DataFederationKibanaServices = {
     dataSourcesClient: createClientMock(),
     datasetsClient: createDatasetsClientMock(),
+    usageDashboardClient: createUsageDashboardClientMock(),
+    queryLogAccess: false,
     toasts: createToastsMock(),
     docLinks: createDocLinksMock(),
     featureFlags: {},
@@ -140,6 +150,8 @@ describe('CreateDataSourceFlyout', () => {
       const services: DataFederationKibanaServices = {
         dataSourcesClient: createClientMock(),
         datasetsClient: createDatasetsClientMock(),
+        usageDashboardClient: createUsageDashboardClientMock(),
+        queryLogAccess: false,
         toasts: createToastsMock(),
         docLinks: createDocLinksMock(),
         featureFlags: {},
@@ -338,6 +350,8 @@ describe('CreateDataSourceFlyout', () => {
     const services: DataFederationKibanaServices = {
       dataSourcesClient: client,
       datasetsClient: createDatasetsClientMock(),
+      usageDashboardClient: createUsageDashboardClientMock(),
+      queryLogAccess: false,
       serviceRegistry: createServiceRegistry(),
       toasts,
       docLinks: createDocLinksMock(),
@@ -393,6 +407,8 @@ describe('CreateDataSourceFlyout', () => {
     const services: DataFederationKibanaServices = {
       dataSourcesClient: client,
       datasetsClient: createDatasetsClientMock(),
+      usageDashboardClient: createUsageDashboardClientMock(),
+      queryLogAccess: false,
       serviceRegistry: createServiceRegistry(),
       toasts,
       docLinks: createDocLinksMock(),
@@ -437,6 +453,8 @@ describe('CreateDataSourceFlyout', () => {
     const services: DataFederationKibanaServices = {
       dataSourcesClient: createClientMock(),
       datasetsClient: createDatasetsClientMock(),
+      usageDashboardClient: createUsageDashboardClientMock(),
+      queryLogAccess: false,
       serviceRegistry: createServiceRegistry(),
       toasts: createToastsMock(),
       docLinks: createDocLinksMock(),
@@ -478,6 +496,8 @@ describe('CreateDataSourceFlyout', () => {
     const services: DataFederationKibanaServices = {
       dataSourcesClient: createClientMock(),
       datasetsClient: createDatasetsClientMock(),
+      usageDashboardClient: createUsageDashboardClientMock(),
+      queryLogAccess: false,
       serviceRegistry: createServiceRegistry(),
       toasts: createToastsMock(),
       docLinks: createDocLinksMock(),
@@ -662,6 +682,8 @@ describe('CreateDataSourceFlyout', () => {
       const services: DataFederationKibanaServices = {
         dataSourcesClient: createClientMock(),
         datasetsClient: createDatasetsClientMock(),
+        usageDashboardClient: createUsageDashboardClientMock(),
+        queryLogAccess: false,
         serviceRegistry: createServiceRegistry(),
         toasts: createToastsMock(),
         docLinks: createDocLinksMock(),

@@ -40,7 +40,10 @@ const setup = (type: LicenseType) => {
     },
   });
 
-  registerDataSetsRoutes(router, license, config);
+  registerDataSetsRoutes(router, license, config, {
+    logger: loggingSystemMock.createLogger(),
+    getSavedObjects: jest.fn(),
+  });
 
   const handlers = [
     ...router.get.mock.calls,
@@ -48,17 +51,20 @@ const setup = (type: LicenseType) => {
     ...router.delete.mock.calls,
   ].map(([, handler]) => handler as RequestHandler);
 
-  return { handlers };
+  const postHandlers = router.post.mock.calls.map(([, handler]) => handler as RequestHandler);
+
+  return { handlers, postHandlers };
 };
 
 describe('registerDataSetsRoutes', () => {
   it.each<LicenseType>(['basic', 'gold', 'platinum'])(
     'returns 403 on every route with a %s license',
     async (type) => {
-      const { handlers } = setup(type);
+      const { handlers, postHandlers } = setup(type);
       expect(handlers).toHaveLength(8);
+      expect(postHandlers).toHaveLength(1);
 
-      for (const handler of handlers) {
+      for (const handler of [...handlers, ...postHandlers]) {
         const response = httpServerMock.createResponseFactory();
         await handler(
           coreMock.createCustomRequestHandlerContext({}),
