@@ -11,6 +11,7 @@ import type { AnalyticsServiceStart } from '@kbn/core/public';
 import { createUnifiedChartSectionViewerTelemetry } from './report_unified_chart_section_viewer_data_summary';
 import {
   METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE,
+  METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
   METRICS_PROFILE_TELEMETRY_NAME,
 } from '../components/observability/metrics/telemetry';
 
@@ -70,5 +71,19 @@ describe('createUnifiedChartSectionViewerTelemetry', () => {
         profile: METRICS_PROFILE_TELEMETRY_NAME,
       })
     ).not.toThrow();
+  });
+
+  it('reports Metrics grid exemplars visibility changes', () => {
+    const analytics = {
+      reportEvent: jest.fn(),
+    } as unknown as AnalyticsServiceStart;
+    const telemetry = createUnifiedChartSectionViewerTelemetry(analytics);
+
+    telemetry.trackExemplarsVisibilityChanged({ show_exemplars: false });
+
+    expect(analytics.reportEvent).toHaveBeenCalledWith(
+      METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
+      { show_exemplars: false }
+    );
   });
 });

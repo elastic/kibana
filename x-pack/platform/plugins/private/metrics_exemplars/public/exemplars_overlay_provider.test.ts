@@ -55,10 +55,13 @@ const table: Datatable = {
   ],
 };
 
+const createTelemetry = () => ({ trackExemplarInspected: jest.fn() });
+
 describe('createExemplarsOverlayProvider', () => {
   const provider = createExemplarsOverlayProvider({
     isEnabled: () => true,
     onExemplarClick: jest.fn(),
+    telemetry: createTelemetry(),
   });
 
   describe('isApplicable', () => {
@@ -85,6 +88,7 @@ describe('createExemplarsOverlayProvider', () => {
       const flaggedProvider = createExemplarsOverlayProvider({
         isEnabled: () => isEnabled,
         onExemplarClick: jest.fn(),
+        telemetry: createTelemetry(),
       });
       const context = getContext(METRICS_GRID_CONTEXT);
 
@@ -96,9 +100,11 @@ describe('createExemplarsOverlayProvider', () => {
 
   it('fetches exemplars, draws valid rows and opens the clicked exemplar', async () => {
     const onExemplarClick = jest.fn();
+    const telemetry = createTelemetry();
     const clickableProvider = createExemplarsOverlayProvider({
       isEnabled: () => true,
       onExemplarClick,
+      telemetry,
     });
     const executeEsql = jest.fn().mockResolvedValue(table);
 
@@ -137,5 +143,28 @@ describe('createExemplarsOverlayProvider', () => {
       value: 0.003,
       fields: expect.objectContaining({ trace_id: 'abc' }),
     });
+    expect(telemetry.trackExemplarInspected).toHaveBeenCalledWith({ has_trace: false });
+  });
+
+  it('reports a clicked exemplar with a span as having a trace', () => {
+    const telemetry = createTelemetry();
+    const clickableProvider = createExemplarsOverlayProvider({
+      isEnabled: () => true,
+      onExemplarClick: jest.fn(),
+      telemetry,
+    });
+
+    clickableProvider.onPointClick?.({
+      providerId: clickableProvider.id,
+      layerId: 'layer1',
+      datum: {
+        '@timestamp': '2026-11-06T11:24:00.890Z',
+        value: 0.003,
+        trace_id: 'abc',
+        span_id: 'def',
+      },
+    });
+
+    expect(telemetry.trackExemplarInspected).toHaveBeenCalledWith({ has_trace: true });
   });
 });

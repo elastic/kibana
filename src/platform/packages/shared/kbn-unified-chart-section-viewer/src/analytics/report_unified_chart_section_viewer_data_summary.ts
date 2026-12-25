@@ -13,9 +13,11 @@ import {
   MAX_DIMENSIONS_REACHED_EVENT_TYPE,
   METRIC_AGGREGATION_CONFIG_CHANGED_EVENT_TYPE,
   METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE,
+  METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
   METRICS_INFO_EVENT_TYPE,
   type MetricAggregationConfigChangedEvent,
   type MetricsEsqlQueryFailureEvent,
+  type MetricsGridExemplarsVisibilityChangedEvent,
 } from '../components/observability/metrics/telemetry';
 
 export interface UnifiedChartSectionViewerTelemetry {
@@ -23,6 +25,7 @@ export interface UnifiedChartSectionViewerTelemetry {
   trackMaxDimensionsReached: (maxDimensions: number) => void;
   trackAggregationConfigChanged: (event: MetricAggregationConfigChangedEvent) => void;
   trackEsqlQueryFailure: (event: MetricsEsqlQueryFailureEvent) => void;
+  trackExemplarsVisibilityChanged: (event: MetricsGridExemplarsVisibilityChangedEvent) => void;
 }
 
 export const createUnifiedChartSectionViewerTelemetry = (
@@ -53,5 +56,11 @@ export const createUnifiedChartSectionViewerTelemetry = (
       return;
     }
     analytics.reportEvent(METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE, event);
+  },
+  trackExemplarsVisibilityChanged: (event: MetricsGridExemplarsVisibilityChangedEvent) => {
+    if (!analytics) {
+      return;
+    }
+    analytics.reportEvent(METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE, event);
   },
 });
