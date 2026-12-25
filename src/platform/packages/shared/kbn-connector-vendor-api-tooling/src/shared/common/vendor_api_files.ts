@@ -16,6 +16,8 @@ import { errorMessage } from '../../emulator/schema/error_message';
 
 export const MANIFEST = 'manifest.json';
 export const FIXTURES = 'fixtures.json';
+/** The events a connector's vendor sends to Kibana, and what the connector makes of them. */
+export const EVENTS = 'events.json';
 export const OVERLAY = 'overlay.yaml';
 /** The folder of a connector's `vendor_api` that holds its recorded vendor responses. */
 export const RECORDINGS = 'recordings';
@@ -60,6 +62,9 @@ export const offlineFetch =
 /** Whether a connector's `vendor_api` folder has a manifest, so the connector is recorded. */
 export const hasManifest = (directory: string): boolean =>
   existsSync(path.join(directory, MANIFEST));
+
+/** Whether a connector's `vendor_api` folder has event fixtures, so the emulator can send its events. */
+export const hasEvents = (directory: string): boolean => existsSync(path.join(directory, EVENTS));
 
 /**
  * The manifest in a connector's `vendor_api` folder, or `undefined` when it has none.

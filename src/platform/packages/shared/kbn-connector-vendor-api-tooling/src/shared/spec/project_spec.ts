@@ -26,6 +26,7 @@ import {
   toTokens,
 } from '../../emulator/schema/json_tree';
 import { isRecord } from '../../emulator/schema/schema_walk';
+import { pickWebhooks } from './webhooks';
 
 /** An operation to keep: its lowercase method and path template. */
 export interface ProjectedOperation {
@@ -239,13 +240,15 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
  * title are left out, so the result only changes when the contract does. `refs` keeps more
  * components, e.g. those that an overlay applied to the result references. Microsoft Graph's
  * navigation properties are left out unless `expanded` names them, as requests that don't
- * `$expand` them get none back.
+ * `$expand` them get none back. `webhooks` keeps the webhooks of those names, which describe the
+ * requests the vendor sends.
  */
 export const projectSpec = (
   source: OpenApiDocument,
   operations: readonly ProjectedOperation[],
   refs: readonly string[] = [],
-  expanded: readonly string[] = []
+  expanded: readonly string[] = [],
+  webhooks: readonly string[] = []
 ): OpenApiDocument => {
   const document = source.swagger === '2.0' ? convertSwagger2(source) : source;
   // Applied to the parts kept rather than to the whole document, which may be large.
@@ -265,6 +268,10 @@ export const projectSpec = (
   const msPaths = pickPaths(document, operations, MS_PATHS_EXTENSION);
   if (Object.keys(msPaths).length > 0) {
     projected[MS_PATHS_EXTENSION] = normalizeSpecNode(withoutUnexpanded(msPaths, true), true);
+  }
+  // The webhooks event fixtures name keep the key they are under, which may be `x-webhooks`.
+  for (const [map, picked] of Object.entries(pickWebhooks(document, webhooks))) {
+    projected[map] = normalizeSpecNode(withoutUnexpanded(picked, true), true);
   }
   // Converted awsJson models are served by `X-Amz-Target`, which this marks.
   const awsJson = document[AWS_JSON_EXTENSION];

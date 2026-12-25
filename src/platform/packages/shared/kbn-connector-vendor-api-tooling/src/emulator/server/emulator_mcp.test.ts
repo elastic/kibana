@@ -11,6 +11,7 @@ import type { OpenApiDocument } from '../schema/types';
 import { combineEmulators } from '../fetch/combine_emulators';
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
 import { createEmulatorMcpHandler } from './emulator_mcp';
+import { createEventSender } from './event_sender';
 
 const spec: OpenApiDocument = {
   openapi: '3.0.3',
@@ -219,6 +220,100 @@ describe('createEmulatorMcpHandler', () => {
     expect(await parsed('export_fixtures')).toEqual({ exportedTo: 'vendor_api/fixtures.json' });
     expect(exportFixtures).toHaveBeenCalledWith([
       expect.objectContaining({ operation: listItems }),
+    ]);
+  });
+
+  it('offers event tools that register a Kibana connector, send an event and list deliveries', async () => {
+    const fetch = jest.fn(async () =>
+      Response.json({ ok: true }, { status: 202 })
+    ) as unknown as typeof globalThis.fetch;
+    const events = createEventSender({
+      connectors: {
+        hooks: {
+          connectorTypeId: '.inboundWebhook',
+          events: { order: { emits: ['received'], body: { orderId: '1' } } },
+        },
+      },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch,
+    });
+    handle = createEmulatorMcpHandler(emulator, { events });
+
+    expect(await parsed('list_events')).toEqual({
+      events: [{ connector: 'hooks', event: 'order', emits: ['received'] }],
+    });
+    expect(await callTool('send_event', { event: 'order' })).toEqual({
+      isError: true,
+      value: expect.stringContaining('hooks has no Kibana connector to send to'),
+    });
+    await parsed('subscribe_events', {
+      connectorId: 'abc-123',
+      token: 'id.secret',
+      kibanaUrl: 'http://localhost:5601',
+    });
+    expect(await parsed('send_event', { event: 'order' })).toMatchObject({
+      event: 'order',
+      status: 202,
+    });
+    expect(await parsed('list_deliveries')).toMatchObject({ total: 1 });
+    await parsed('reset');
+    expect(await parsed('list_deliveries')).toEqual({ deliveries: [], total: 0 });
+  });
+
+  it('refuses a subscription that is empty or has no http URL, as the control endpoint does', async () => {
+    const events = createEventSender({
+      connectors: { hooks: { connectorTypeId: '.inboundWebhook', events: {} } },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch: jest.fn() as unknown as typeof globalThis.fetch,
+    });
+    handle = createEmulatorMcpHandler(emulator, { events });
+    const valid = {
+      connectorId: 'abc-123',
+      token: 'id.secret',
+      kibanaUrl: 'http://localhost:5601',
+    };
+
+    for (const invalid of [
+      { ...valid, connectorId: '' },
+      { ...valid, token: '' },
+      { ...valid, kibanaUrl: 'not a url' },
+      { ...valid, kibanaUrl: 'file:///etc/passwd' },
+      { ...valid, spaceId: '' },
+    ]) {
+      expect(await callTool('subscribe_events', invalid)).toMatchObject({ isError: true });
+    }
+    expect(events.subscriptions()).toEqual([]);
+  });
+
+  it('keeps the ingest token out of what onRequest gets, as it ends up in logs', async () => {
+    const onRequest = jest.fn();
+    const events = createEventSender({
+      connectors: { hooks: { connectorTypeId: '.inboundWebhook', events: {} } },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch: jest.fn() as unknown as typeof globalThis.fetch,
+    });
+    handle = createEmulatorMcpHandler(emulator, { events, onRequest });
+
+    await parsed('subscribe_events', {
+      connectorId: 'abc-123',
+      token: 'id.secret',
+      kibanaUrl: 'http://localhost:5601',
+    });
+
+    expect(onRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'subscribe_events',
+        arguments: {
+          connectorId: 'abc-123',
+          token: '[redacted]',
+          kibanaUrl: 'http://localhost:5601',
+        },
+      })
+    );
+    expect(JSON.stringify(onRequest.mock.calls)).not.toContain('id.secret');
+    // The registration itself keeps the real token, to send events with.
+    expect(events.subscriptions()).toEqual([
+      { connector: 'hooks', connectorId: 'abc-123', kibanaUrl: 'http://localhost:5601' },
     ]);
   });
 

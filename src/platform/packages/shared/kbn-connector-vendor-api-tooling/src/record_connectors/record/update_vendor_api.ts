@@ -10,8 +10,11 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { readFixtures } from '../../shared/common/fixtures';
+import { readEventFixtures, webhooksBySource } from '../../shared/common/event_fixtures';
+import { findWebhook } from '../../shared/spec/webhooks';
 import { preferredOperationsOf, serializeManifest } from '../../shared/common/manifest';
 import {
+  EVENTS,
   MANIFEST,
   OVERLAY,
   readManifest,
@@ -108,6 +111,7 @@ export const updateVendorApi = async ({
   const previous = await readManifest(directory);
   const fixtures = await readFixtures(directory);
   const overlay = await readOverlay(directory);
+  const events = await readEventFixtures(directory);
 
   const urls: Record<string, string> = {
     ...Object.fromEntries(
@@ -174,6 +178,19 @@ export const updateVendorApi = async ({
   }
   warnings.forEach((warning) => log.warning(warning));
   const unmatched = reconcileUnmatched({ recording, previous, problems, fetchAll });
+  // The webhooks the event fixtures name, which only an OpenAPI source can describe.
+  const webhooks = webhooksBySource(events);
+  for (const [source, names] of Object.entries(webhooks)) {
+    const document = raw[source];
+    const missing = document ? names.filter((name) => !findWebhook(document, name)) : names;
+    for (const name of missing) {
+      problems.add(
+        document
+          ? `${EVENTS}: ${source} describes no webhook ${name}`
+          : `${EVENTS}: webhook ${name} names ${source}, which is no OpenAPI source of ${MANIFEST}`
+      );
+    }
+  }
 
   const { files, sources: manifestSources } = await buildSources({
     urls,
@@ -182,6 +199,7 @@ export const updateVendorApi = async ({
     settings,
     sources,
     recording,
+    webhooks,
     overlay,
     read,
     fetchedAtOf,

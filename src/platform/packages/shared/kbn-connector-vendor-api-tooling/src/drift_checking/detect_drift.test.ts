@@ -1048,4 +1048,119 @@ actions:
 
     expect(await read()).toEqual(before);
   });
+
+  describe('with inbound events', () => {
+    // The vendor sends `item-created`, whose body has `id`, and `color` that `colorRequired` makes required.
+    const webhookSpecYaml = ({ colorRequired = false } = {}) => `${specYaml()}
+x-webhooks:
+  item-created:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id${colorRequired ? ', color' : ''}]
+              properties: { id: { type: string }, color: { type: string } }
+      responses: { '200': { description: ok } }
+`;
+    const withEvents: ConnectorSpec = {
+      ...connector,
+      events: {
+        definitions: {
+          created: {
+            eventId: 'example.created',
+            title: 'Created',
+            description: 'Created',
+            eventSchema: z.object({ id: z.string() }),
+          },
+        },
+        handleEvents: async ({ rawBody }) => ({
+          type: 'emit',
+          events: [
+            {
+              eventId: 'example.created',
+              correlationKey: 'k',
+              payload: { id: (rawBody as { id?: unknown }).id },
+            },
+          ],
+        }),
+      },
+    };
+
+    beforeEach(async () => {
+      documents[SPEC_URL] = webhookSpecYaml();
+      await fs.writeFile(
+        path.join(directory, 'events.json'),
+        JSON.stringify({
+          events: {
+            created: {
+              emits: ['created'],
+              webhook: { source: 'main', name: 'item-created' },
+              body: { id: '1' },
+            },
+          },
+        })
+      );
+      await updateVendorApi({
+        connector: withEvents,
+        directory,
+        refresh: true,
+        fetchText: async (url) => documents[url],
+        now: () => new Date('2026-10-07T12:00:00.000Z'),
+        log: { info: () => {}, warning: () => {} },
+      });
+    });
+
+    it('compares the webhooks as operations answering what the vendor sends', async () => {
+      documents[SPEC_URL] = webhookSpecYaml().replace(', color: { type: string }', '');
+      diffEntries = [
+        {
+          ...oasdiffEntry('response-optional-property-removed', 3),
+          operation: 'POST',
+          path: '/x-webhooks/item-created',
+        },
+      ];
+
+      const drift = await detect({ connector: withEvents });
+
+      const [[base, latest]] = diff.mock.calls as unknown as Array<[string, string]>;
+      expect(JSON.parse(base).paths['/x-webhooks/item-created'].post.responses['200']).toEqual({
+        description: '',
+        content: {
+          'application/json': {
+            schema: expect.objectContaining({ required: ['id'] }),
+          },
+        },
+      });
+      expect(
+        JSON.parse(latest).paths['/x-webhooks/item-created'].post.responses['200'].content[
+          'application/json'
+        ].schema.properties
+      ).toEqual({ id: { type: 'string' } });
+      expect(drift).toMatchObject({
+        sources: {
+          main: {
+            status: 'changed',
+            changes: [{ kind: 'breaking', operation: 'POST /x-webhooks/item-created' }],
+          },
+        },
+        verdict: 'healthy',
+        outcome: 'issue',
+      });
+    });
+
+    it('reports an event fixture the latest webhook rejects as vendor drift', async () => {
+      documents[SPEC_URL] = webhookSpecYaml({ colorRequired: true });
+
+      expect(await detect({ connector: withEvents })).toMatchObject({
+        snapshotProblems: [],
+        latestProblems: [
+          'events.json: created: The body of webhook item-created: Instance does not have required property "color".',
+        ],
+        verdict: 'vendor-drift',
+        outcome: 'issue',
+      });
+    });
+  });
 });

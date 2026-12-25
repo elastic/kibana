@@ -14,6 +14,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import type { CoverageAtBase, VendorApiExemptions } from './connector_coverage/exemptions';
 import { findLostCoverage, readExemptions } from './connector_coverage/exemptions';
 import {
+  EVENTS,
   FIXTURES,
   hasManifest,
   MANIFEST,
@@ -24,6 +25,7 @@ import type { FoundConnector } from '../shared/common/find_connector';
 import { CONNECTOR_SPECS_SRC, listConnectors } from '../shared/common/find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
 import { checkRecordedConnector } from './response_checks/check_recorded_connector';
+import { checkConnectorEvents } from './events/check_event_fixtures';
 import { formatResponseFindings, isResponseProblem } from './response_checks/response_findings';
 
 const SPECS_DIR = path.join(CONNECTOR_SPECS_SRC, 'specs');
@@ -181,5 +183,21 @@ describe('vendor API contract', () => {
       },
       RECORDING_TIMEOUT
     );
+  });
+
+  describe('inbound events', () => {
+    it("runs each connector's handleEvents on its event fixtures as Kibana would", async () => {
+      const problems = await Promise.all(
+        connectors
+          .filter(({ connector }) => connector.events !== undefined)
+          .map(async ({ connector, directory }) =>
+            (await checkConnectorEvents({ connector, directory })).map(
+              (problem) => `${relative(path.join(directory, EVENTS))}: ${problem}`
+            )
+          )
+      );
+
+      expect(problems.flat()).toEqual([]);
+    });
   });
 });

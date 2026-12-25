@@ -1,0 +1,37 @@
+{
+  "events": {
+    "monitor_alert": {
+      "description": "A monitor triggers, with the body of a webhook payload template that includes the monitor id and scopes.",
+      "emits": [
+        "alert"
+      ],
+      "body": {
+        "id": "7845928472937465902",
+        "last_updated": "1765530000000",
+        "event_type": "query_alert_monitor",
+        "title": "[Triggered on {host:web-01}] High CPU on web-01",
+        "date": "1765530000000",
+        "alert_type": "error",
+        "alert_transition": "Triggered",
+        "alert_priority": "P2",
+        "monitor_id": "123456789",
+        "scopes": "host:web-01,env:prod",
+        "tags": "env:prod,service:checkout,team:payments",
+        "link": "https://app.datadoghq.com/event/event?id=7845928472937465902",
+        "org": {
+          "id": "1234567",
+          "name": "Example"
+        },
+        "body": "%%%\nCPU usage is above 90% on web-01\n%%%"
+      }
+    },
+    "without_monitor": {
+      "description": "A payload without the monitor id, such as a template that leaves it out, which the connector ignores.",
+      "emits": [],
+      "body": {
+        "title": "Deployment finished",
+        "event_type": "event"
+      }
+    }
+  }
+}
