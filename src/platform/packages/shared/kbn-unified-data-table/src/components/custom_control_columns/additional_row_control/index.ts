@@ -7,4 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { getAdditionalRowControlColumns } from './get_additional_row_control_columns';
+export {
+  getAdditionalRowControls,
+  AdditionalRowControlCells,
+  type AdditionalRowControls,
+} from './get_additional_row_control_columns';

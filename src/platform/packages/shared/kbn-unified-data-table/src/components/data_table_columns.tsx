@@ -93,20 +93,12 @@ const getSelect = (rows: DataTableRecord[]) => ({
   headerCellRender: getSelectAllButton(rows),
 });
 
-export function getLeadControlColumns({
-  rows,
-  canSetExpandedDoc,
-}: {
-  rows: DataTableRecord[];
-  canSetExpandedDoc: boolean;
-}): {
-  leadColumns: EuiDataGridControlColumn[];
-  leadColumnsExtraContent: RenderCellValue[];
-} {
-  return {
-    leadColumns: [getSelect(rows)],
-    leadColumnsExtraContent: canSetExpandedDoc ? [ExpandButton] : [],
-  };
+export function getLeadControlColumns(rows: DataTableRecord[]): EuiDataGridControlColumn[] {
+  return [getSelect(rows)];
+}
+
+export function getLeadColumnsExtraContent(canSetExpandedDoc: boolean): RenderCellValue[] {
+  return canSetExpandedDoc ? [ExpandButton] : [];
 }
 
 function buildEuiGridColumn({
