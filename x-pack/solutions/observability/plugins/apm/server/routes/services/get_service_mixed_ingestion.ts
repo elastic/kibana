@@ -6,9 +6,11 @@
  */
 
 import type { ServiceMixedIngestionResponse } from '@kbn/apm-api-shared';
+import { ELASTIC_AGENT_NAMES } from '@kbn/elastic-agent-utils';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import { kqlQuery, rangeQuery } from '@kbn/observability-plugin/server';
 import {
+  AGENT_NAME,
   SERVICE_NAME,
   TELEMETRY_SDK_LANGUAGE,
   TELEMETRY_SDK_NAME,
@@ -62,6 +64,8 @@ export async function getServiceMixedIngestion({
             },
             classic_apm: {
               bool: {
+                // SDK-less receiver metrics are not evidence of a classic APM agent.
+                filter: [{ terms: { [AGENT_NAME]: ELASTIC_AGENT_NAMES } }],
                 must_not: [
                   { exists: { field: TELEMETRY_SDK_NAME } },
                   { exists: { field: TELEMETRY_SDK_LANGUAGE } },
