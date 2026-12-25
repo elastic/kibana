@@ -1405,6 +1405,35 @@ export function initRoutes(
     }
   );
 
+  // Exchanges the request's own UIAM credential for an ephemeral token through Core's security
+  // contract, so tests can check that UIAM accepts the headers it returns.
+  router.post(
+    {
+      path: '/test_endpoints/uiam/ephemeral_token_headers',
+      validate: false,
+      security: {
+        authz: { enabled: false, reason: 'Test endpoint relaying the UIAM token exchange' },
+      },
+    },
+    async (context, request, response) => {
+      const { security } = await context.core;
+      const { uiam } = security.authc;
+      if (!uiam) {
+        return response.badRequest({ body: { message: 'UIAM authentication is not available' } });
+      }
+
+      try {
+        return response.ok({ body: await uiam.getEphemeralTokenHeaders() });
+      } catch (err) {
+        logger.error(`Failed to exchange the UIAM credential for an ephemeral token: ${err}`, err);
+        return response.customError({
+          statusCode: Boom.isBoom(err) ? err.output.statusCode : 500,
+          body: { message: err.message },
+        });
+      }
+    }
+  );
+
   // Reports how Core classified the request's principal. Authorization is intentionally off:
   // the point is to observe classification for every credential kind, including ones without
   // Kibana privileges.

@@ -10,6 +10,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { AuthenticatedPrincipal, AuthenticatedUser } from '@kbn/core-security-common';
 import type { APIKeysType } from './authentication';
+import type { CoreUiamAuthenticationService } from './uiam';
 
 /**
  * Core's authentication service
@@ -46,6 +47,8 @@ export interface CoreAuthenticationService {
    */
   getRedactedSessionId(request: KibanaRequest): Promise<string | undefined>;
   apiKeys: APIKeysType;
+  /** UIAM authentication, or `null` when Kibana isn't configured to use UIAM. */
+  uiam: CoreUiamAuthenticationService | null;
 }
 
 /**

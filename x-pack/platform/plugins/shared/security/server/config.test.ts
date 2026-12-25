@@ -15,6 +15,8 @@ jest.mock('@kbn/utils', () => ({
   getLogsPath: () => '/mock/kibana/logs/path',
 }));
 
+import moment from 'moment';
+
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 
 import { ConfigSchema, createConfig } from './config';
@@ -313,6 +315,10 @@ describe('config schema', () => {
           "userManagementEnabled": true,
         },
         "uiam": Object {
+          "assertionExpiration": Object {
+            "apiKey": "PT5M",
+            "token": "PT30S",
+          },
           "enabled": false,
           "ssl": Object {
             "verificationMode": "full",
@@ -1916,6 +1922,12 @@ describe('config schema', () => {
   });
 
   describe('uiam', () => {
+    const defaultAssertionExpiration = {
+      apiKey: moment.duration(5, 'minutes'),
+      token: moment.duration(30, 'seconds'),
+    };
+    const ssl = { certificate: '/path/to/cert.pem', key: '/path/to/key.pem' };
+
     it('should throw error if UIAM is enabled, but UIAM URL is not specified', () => {
       expect(() =>
         ConfigSchema.validate({ uiam: { enabled: true } }, { serverless: true })
@@ -1932,36 +1944,64 @@ describe('config schema', () => {
     it('should throw error if UIAM is enabled, but UIAM shared secret is not specified', () => {
       expect(() =>
         ConfigSchema.validate(
-          { uiam: { enabled: true, url: 'https://uiam.service' } },
+          { uiam: { enabled: true, url: 'https://uiam.service', ssl } },
           { serverless: true }
         )
       ).toThrow('[uiam.sharedSecret]: expected value of type [string] but got [undefined]');
     });
 
+    it.each([
+      ['certificate', { key: '/path/to/key.pem' }],
+      ['key', { certificate: '/path/to/cert.pem' }],
+      ['certificate', undefined],
+    ])(
+      'should throw error if UIAM is enabled, but the UIAM client %s is not specified',
+      (missing, partialSsl) => {
+        expect(() =>
+          ConfigSchema.validate(
+            {
+              uiam: {
+                enabled: true,
+                url: 'https://uiam.service',
+                sharedSecret: 'some-secret',
+                ...(partialSsl ? { ssl: partialSsl } : {}),
+              },
+            },
+            { serverless: true }
+          )
+        ).toThrow(`[uiam.ssl.${missing}]: expected value of type [string] but got [undefined]`);
+      }
+    );
+
     it('does not require UIAM URL or shared secret if UIAM is disabled', () => {
       expect(
         ConfigSchema.validate({ uiam: { enabled: false } }, { serverless: true }).uiam
-      ).toEqual({ enabled: false, ssl: { verificationMode: 'full' } });
+      ).toEqual({
+        enabled: false,
+        ssl: { verificationMode: 'full' },
+        assertionExpiration: defaultAssertionExpiration,
+      });
     });
 
     it('accepts both HTTP and HTTPS URLs for UIAM service', () => {
       for (const url of ['http://uiam.service', 'https://uiam.service']) {
         expect(
           ConfigSchema.validate(
-            { uiam: { enabled: true, url, sharedSecret: 'some-secret' } },
+            { uiam: { enabled: true, url, sharedSecret: 'some-secret', ssl } },
             { serverless: true }
           ).uiam
         ).toEqual({
           enabled: true,
           url,
           sharedSecret: 'some-secret',
-          ssl: { verificationMode: 'full' },
+          ssl: { verificationMode: 'full', ...ssl },
+          assertionExpiration: defaultAssertionExpiration,
         });
       }
 
       expect(() =>
         ConfigSchema.validate(
-          { uiam: { enabled: true, url: 'ftp://uiam.service', sharedSecret: 'some-secret' } },
+          { uiam: { enabled: true, url: 'ftp://uiam.service', sharedSecret: 'some-secret', ssl } },
           { serverless: true }
         )
       ).toThrow('[uiam.url]: expected URI with scheme [https|http].');
@@ -1970,14 +2010,17 @@ describe('config schema', () => {
     it('accepts full UIAM config', () => {
       expect(
         ConfigSchema.validate(
-          { uiam: { enabled: true, url: 'https://uiam.service', sharedSecret: 'some-secret' } },
+          {
+            uiam: { enabled: true, url: 'https://uiam.service', sharedSecret: 'some-secret', ssl },
+          },
           { serverless: true }
         ).uiam
       ).toEqual({
         enabled: true,
         url: 'https://uiam.service',
         sharedSecret: 'some-secret',
-        ssl: { verificationMode: 'full' },
+        ssl: { verificationMode: 'full', ...ssl },
+        assertionExpiration: defaultAssertionExpiration,
       });
 
       const validConfigs = [
@@ -1985,25 +2028,26 @@ describe('config schema', () => {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'some-secret',
-          ssl: { verificationMode: 'certificate', certificateAuthorities: ['/path-1'] },
+          ssl: { ...ssl, verificationMode: 'certificate', certificateAuthorities: ['/path-1'] },
         },
         {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'some-secret',
-          ssl: { verificationMode: 'certificate', certificateAuthorities: '/path-1' },
+          ssl: { ...ssl, verificationMode: 'certificate', certificateAuthorities: '/path-1' },
         },
         {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'some-secret',
-          ssl: { verificationMode: 'none' },
+          ssl: { ...ssl, verificationMode: 'none' },
         },
       ];
       for (const uiamConfig of validConfigs) {
-        expect(ConfigSchema.validate({ uiam: uiamConfig }, { serverless: true }).uiam).toEqual(
-          uiamConfig
-        );
+        expect(ConfigSchema.validate({ uiam: uiamConfig }, { serverless: true }).uiam).toEqual({
+          ...uiamConfig,
+          assertionExpiration: defaultAssertionExpiration,
+        });
       }
     });
 
@@ -2038,6 +2082,7 @@ describe('config schema', () => {
               enabled: true,
               url: 'https://uiam.service',
               sharedSecret: 'some-secret',
+              ssl,
               unsafe: { grantedApiKeyDefaultExpiration: '4h' },
             },
           },
@@ -2056,6 +2101,7 @@ describe('config schema', () => {
                 enabled: true,
                 url: 'https://uiam.service',
                 sharedSecret: 'some-secret',
+                ssl,
                 unsafe: { grantedApiKeyDefaultExpiration },
               },
             },
@@ -2065,39 +2111,96 @@ describe('config schema', () => {
       }
     );
 
+    it('defaults the UIAM assertion expiration to 5 minutes for API keys and 30 seconds for tokens', () => {
+      const { assertionExpiration } = ConfigSchema.validate(
+        { uiam: { enabled: true, url: 'https://uiam.service', sharedSecret: 'some-secret', ssl } },
+        { serverless: true }
+      ).uiam;
+
+      expect(assertionExpiration.apiKey.asSeconds()).toBe(300);
+      expect(assertionExpiration.token.asSeconds()).toBe(30);
+    });
+
+    it('accepts a UIAM assertion expiration for API keys and tokens separately', () => {
+      const { assertionExpiration } = ConfigSchema.validate(
+        {
+          uiam: {
+            enabled: true,
+            url: 'https://uiam.service',
+            sharedSecret: 'some-secret',
+            ssl,
+            assertionExpiration: { apiKey: '5m', token: '1s' },
+          },
+        },
+        { serverless: true }
+      ).uiam;
+
+      expect(assertionExpiration.apiKey.asSeconds()).toBe(300);
+      expect(assertionExpiration.token.asSeconds()).toBe(1);
+
+      expect(
+        ConfigSchema.validate(
+          {
+            uiam: {
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'some-secret',
+              ssl,
+              assertionExpiration: { token: '10s' },
+            },
+          },
+          { serverless: true }
+        ).uiam.assertionExpiration.apiKey.asSeconds()
+      ).toBe(300);
+    });
+
+    it.each(['apiKey', 'token'])(
+      'rejects an invalid UIAM assertion expiration for %s',
+      (credentialKind) => {
+        for (const expiration of [0, 999, '0s', '999ms', '301s', '6m', 'invalid']) {
+          expect(() =>
+            ConfigSchema.validate(
+              {
+                uiam: {
+                  enabled: true,
+                  url: 'https://uiam.service',
+                  sharedSecret: 'some-secret',
+                  ssl,
+                  assertionExpiration: { [credentialKind]: expiration },
+                },
+              },
+              { serverless: true }
+            )
+          ).toThrow(`uiam.assertionExpiration.${credentialKind}`);
+        }
+      }
+    );
+
+    it('does not allow a UIAM assertion expiration outside of serverless', () => {
+      expect(() =>
+        ConfigSchema.validate({ uiam: { assertionExpiration: { token: '10s' } } })
+      ).toThrow("[uiam]: a value wasn't expected to be present");
+    });
+
     it('does not allow UIAM unsafe API key default expiration outside of serverless', () => {
       expect(() =>
         ConfigSchema.validate({ uiam: { unsafe: { grantedApiKeyDefaultExpiration: '4h' } } })
       ).toThrow("[uiam]: a value wasn't expected to be present");
     });
 
-    it('should throw error if ssl.certificate is specified without ssl.key', () => {
+    it('should throw error if ssl.certificate is specified without ssl.key while UIAM is disabled', () => {
       expect(() =>
         ConfigSchema.validate(
-          {
-            uiam: {
-              enabled: true,
-              url: 'https://uiam.service',
-              sharedSecret: 'some-secret',
-              ssl: { certificate: '/path/to/cert.pem' },
-            },
-          },
+          { uiam: { enabled: false, ssl: { certificate: '/path/to/cert.pem' } } },
           { serverless: true }
         )
       ).toThrow('must specify [ssl.key] when [ssl.certificate] is specified');
     });
 
-    it('should throw error if ssl.key is specified without ssl.certificate', () => {
+    it('should throw error if ssl.key is specified without ssl.certificate while UIAM is disabled', () => {
       expect(() =>
         ConfigSchema.validate(
-          {
-            uiam: {
-              enabled: true,
-              url: 'https://uiam.service',
-              sharedSecret: 'some-secret',
-              ssl: { key: '/path/to/key.pem' },
-            },
-          },
+          { uiam: { enabled: false, ssl: { key: '/path/to/key.pem' } } },
           { serverless: true }
         )
       ).toThrow('must specify [ssl.certificate] when [ssl.key] is specified');

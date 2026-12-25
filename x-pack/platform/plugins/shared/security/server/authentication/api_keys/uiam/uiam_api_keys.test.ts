@@ -67,6 +67,7 @@ describe('UiamAPIKeys', () => {
       convertApiKeys: jest.fn(),
       getApiKeyCreator: jest.fn(),
       exchangeOAuthToken: jest.fn(),
+      getEphemeralTokenHeaders: jest.fn(),
       createServiceAccount: jest.fn(),
       listServiceAccounts: jest.fn(),
       getServiceAccount: jest.fn(),

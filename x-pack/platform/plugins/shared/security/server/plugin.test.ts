@@ -375,6 +375,7 @@ describe('Security Plugin', () => {
           enabled: true,
           url: 'https://uiam',
           sharedSecret: 'shared-secret',
+          ssl: { certificate: '/path/to/cert.pem', key: '/path/to/key.pem' },
         }).setup(mockCoreSetup, mockSetupDependencies)
       ).not.toThrow();
     });

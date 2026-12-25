@@ -28,6 +28,7 @@ export class CoreSecurityRouteHandlerContext implements SecurityRequestHandlerCo
   public get authc() {
     if (this.#authc == null) {
       const uiam = this.securityStart.authc.apiKeys.uiam;
+      const uiamAuthc = this.securityStart.authc.uiam;
 
       this.#authc = {
         getCurrentUser: () => this.securityStart.authc.getCurrentUser(this.request),
@@ -52,6 +53,9 @@ export class CoreSecurityRouteHandlerContext implements SecurityRequestHandlerCo
               }
             : null,
         },
+        uiam: uiamAuthc
+          ? { getEphemeralTokenHeaders: () => uiamAuthc.getEphemeralTokenHeaders(this.request) }
+          : null,
       };
     }
     return this.#authc;
