@@ -48,7 +48,7 @@ describe('saveConnectorSetOnInvestigator', () => {
     expect(putBody(fetch as unknown as jest.Mock)).toEqual({
       configuration: {
         ...savedAgent.configuration,
-        connector_ids: ['elasticsearch'],
+        connector_ids: ['elasticsearch', 'github'],
       },
     });
   });
