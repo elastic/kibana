@@ -899,6 +899,7 @@ export const useEntityAnalyticsRoutes = () => {
       fetchRiskScorePreview,
       fetchRiskScoreHistory,
       fetchRiskEngineStatus,
+      fetchRiskScoreMaintainer,
       initRiskEngine,
       enableRiskEngine,
       disableRiskEngine,

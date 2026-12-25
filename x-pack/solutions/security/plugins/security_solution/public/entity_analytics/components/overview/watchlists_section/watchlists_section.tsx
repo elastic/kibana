@@ -148,7 +148,7 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
     <OverviewSection
       title={TITLE}
       subtitle={
-        <EuiText size="s" color="subdued">
+        <EuiText size="xs" color="subdued">
           {getSubtitle()}
         </EuiText>
       }
