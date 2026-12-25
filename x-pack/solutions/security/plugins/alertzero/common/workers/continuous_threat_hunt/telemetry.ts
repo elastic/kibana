@@ -71,6 +71,12 @@ const huntReportCompletedInputSchema = lazySchema(() =>
     unlinked_matches: countInput(
       'Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps'
     ),
+    unlinked_matches_check_failed: countInput(
+      'Those of `unlinked_matches` whose model check returned no answer: its call failed or timed out, or the hunt ran out of time first. Zero when the check is turned off'
+    ),
+    unlinked_matches_suspected: countInput(
+      'Those of `unlinked_matches` that a model read as a Suspected hit'
+    ),
   })
 );
 

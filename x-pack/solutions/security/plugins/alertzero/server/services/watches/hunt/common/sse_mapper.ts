@@ -18,12 +18,17 @@
  * coordinator's own recommendations; every other `maps_to_proposal` field
  * stays unset until packaging mints.
  *
- * `buildUnconfirmedSseData` returns the "Needs review" entries, attached only on a run that retires the report.
+ * `buildUnconfirmedSseData` returns the unconfirmed entries, attached only on a run that retires the report.
  */
 
 import { createHash } from 'crypto';
 import dateMath from '@kbn/datemath';
-import { HUNT_MATCHED_IOCS_MAX, HuntIoc, HuntUnlinkedMatch } from '@kbn/alertzero-common';
+import {
+  HUNT_MATCHED_IOCS_MAX,
+  HuntIoc,
+  parseUnlinkedMatch,
+  type HuntUnlinkedMatchValidation,
+} from '@kbn/alertzero-common';
 import type { SignificantSecurityEventAttachmentData } from '../../../../../common/significant_security_event_schema';
 import type { SeverityLevel } from '../../../../../common/attachment_enums';
 import {
@@ -34,6 +39,7 @@ import {
   type SseDetection,
   SSE_CONFIRMED_HIT_BULLET_PREFIX,
   SSE_NEEDS_REVIEW_BULLET_PREFIX,
+  SSE_SUSPECTED_HIT_BULLET_PREFIX,
   SSE_TIER1_HIT_BULLET_PREFIX,
   SSE_TIER2_HIT_BULLET_PREFIX,
 } from '../../../../../common/sse_view';
@@ -597,12 +603,6 @@ const mergeTierHitRefs = ({
 const boundedEntityNames = (names: string[]): string[] =>
   names.slice(0, MAX_BEHAVIOR_ENTITIES).map((name) => name.slice(0, MAX_ENTITY_NAME_LENGTH));
 
-/** The match's rows, held to the bounds the finding stores so one stray row cannot cost the attachment. */
-const boundedUnlinkedMatch = (behavior: CoordinatorBehavior): HuntUnlinkedMatch | undefined => {
-  const parsed = HuntUnlinkedMatch.safeParse(behavior.unlinked_match);
-  return parsed.success ? parsed.data : undefined;
-};
-
 const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => ({
   technique_id: behavior.technique_id,
   ...(behavior.technique_name ? { technique_name: behavior.technique_name } : {}),
@@ -1100,7 +1100,7 @@ export const buildSseData = (
   );
 };
 
-/** A "Needs review" finding is low whatever the report's extraction said about the technique. */
+/** A "Needs review" finding is low whatever the extraction said; a Suspected hit takes the model's severity. */
 const UNCONFIRMED_SEVERITY: SeverityLevel = 'low';
 /** Stands in for the extraction confidence, which is not evidence about these rows. */
 const UNCONFIRMED_CONFIDENCE = 0.3;
@@ -1116,7 +1116,7 @@ const withoutSeverityHeader = (esql: string): string =>
 
 const mapUnconfirmedBehavior = (behavior: CoordinatorBehavior): SseBehavior => {
   const mapped = mapBehavior(behavior);
-  const unlinkedMatch = boundedUnlinkedMatch(behavior);
+  const unlinkedMatch = parseUnlinkedMatch(behavior.unlinked_match);
   return {
     ...mapped,
     ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
@@ -1127,10 +1127,18 @@ const mapUnconfirmedBehavior = (behavior: CoordinatorBehavior): SseBehavior => {
   };
 };
 
-const needsReviewBullet = ({ technique_id: techniqueId, execution }: CoordinatorBehavior): string =>
-  `${SSE_NEEDS_REVIEW_BULLET_PREFIX}the Behavior Hunt query for ${techniqueId} matched ${
+/** The model's words stay on the match. The bullet, which agent text and packaging read, never quotes them. */
+const unconfirmedBullet = (
+  { technique_id: techniqueId, execution }: CoordinatorBehavior,
+  validation: HuntUnlinkedMatchValidation | undefined
+): string => {
+  const matched = `the Behavior Hunt query for ${techniqueId} matched ${
     execution?.row_limit_reached ? 'at least ' : ''
-  }${execution?.row_count ?? 0} row(s), and nothing ties them to this report.`;
+  }${execution?.row_count ?? 0} row(s)`;
+  return validation?.outcome === 'suspected'
+    ? `${SSE_SUSPECTED_HIT_BULLET_PREFIX}${matched}, and a model read at least one row as attack activity, at ${validation.severity} severity. Nothing ties the rows to this report, so nothing here is confirmed.`
+    : `${SSE_NEEDS_REVIEW_BULLET_PREFIX}${matched}, and nothing ties them to this report.`;
+};
 
 /** Hosts, users and refs come from the match's own rows; IOC Hunt keeps only its status and counts. */
 const buildUnconfirmedEntry = ({
@@ -1146,7 +1154,8 @@ const buildUnconfirmedEntry = ({
   behavior: CoordinatorBehavior;
   forceNow: Date;
 }): SseEntry => {
-  const unlinkedMatch = boundedUnlinkedMatch(behavior);
+  const unlinkedMatch = parseUnlinkedMatch(behavior.unlinked_match);
+  const validation = unlinkedMatch?.validation;
   const { events, alerts } = behaviorHitRefs([{ ...behavior, hits: unlinkedMatch?.hits ?? [] }]);
   const entities: SseEntityRef[] = [
     ...(unlinkedMatch?.hosts ?? []).map((value): SseEntityRef => ({ field: 'host.name', value })),
@@ -1185,11 +1194,11 @@ const buildUnconfirmedEntry = ({
     }),
     data: {
       title: behavior.title.slice(0, 512),
-      severity: UNCONFIRMED_SEVERITY,
+      severity: validation?.outcome === 'suspected' ? validation.severity : UNCONFIRMED_SEVERITY,
       confidence: UNCONFIRMED_CONFIDENCE,
       status: 'open',
       hypothesis_tested: (behavior.evidence_quote || behavior.title).slice(0, 4000),
-      evidence_for: [needsReviewBullet(behavior)],
+      evidence_for: [unconfirmedBullet(behavior, validation)],
       evidence_against: [],
       evaluation_record_ref: `eval:hunt:${reportId}:${result.run_id}`.slice(0, 512),
       detections: [],
@@ -1215,8 +1224,8 @@ const buildUnconfirmedEntry = ({
 };
 
 /**
- * One "Needs review" entry per technique whose query matched rows nothing ties to the report and
- * the run did not corroborate. Pure and separate from `buildSseData`.
+ * One unconfirmed entry ("Needs review" or "Suspected hit") per technique whose query matched rows
+ * nothing ties to the report and the run did not corroborate. Pure and separate from `buildSseData`.
  */
 export const buildUnconfirmedSseData = (
   result: HuntCoordinatorCoreResult,

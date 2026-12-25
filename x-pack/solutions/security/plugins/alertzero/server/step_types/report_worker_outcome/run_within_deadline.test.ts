@@ -65,6 +65,16 @@ describe('runWithinDeadline', () => {
     });
   });
 
+  it('aborts the signal the task received at the deadline when the caller passes no signal', async () => {
+    const task = jest.fn((_signal: AbortSignal) => never());
+    const pending = run({ abortSignal: undefined, task });
+    const [[signal]] = task.mock.calls;
+    await jest.advanceTimersByTimeAsync(1000);
+
+    await expect(pending).resolves.toBe('late');
+    expect(signal.aborted).toBe(true);
+  });
+
   it("aborts the task's signal when the caller aborts", async () => {
     const caller = new AbortController();
     const pending = run({

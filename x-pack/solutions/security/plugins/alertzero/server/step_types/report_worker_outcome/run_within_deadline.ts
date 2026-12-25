@@ -6,8 +6,8 @@
  */
 
 export interface RunWithinDeadlineParams<T> {
-  /** The caller's signal; aborting it also aborts the signal `task` receives. */
-  abortSignal: AbortSignal;
+  /** The caller's signal, if any; aborting it also aborts the signal `task` receives. */
+  abortSignal?: AbortSignal;
   deadlineMs: number;
   /** The result once `deadlineMs` elapses before `task` settles. */
   onDeadline: () => T;
@@ -28,10 +28,10 @@ export const runWithinDeadline = async <T>({
 }: RunWithinDeadlineParams<T>): Promise<T> => {
   const controller = new AbortController();
   const abort = () => controller.abort();
-  if (abortSignal.aborted) {
+  if (abortSignal?.aborted) {
     abort();
   } else {
-    abortSignal.addEventListener('abort', abort, { once: true });
+    abortSignal?.addEventListener('abort', abort, { once: true });
   }
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<T>((resolve) => {
@@ -44,6 +44,6 @@ export const runWithinDeadline = async <T>({
     return await Promise.race([task(controller.signal), expired]);
   } finally {
     clearTimeout(timer);
-    abortSignal.removeEventListener('abort', abort);
+    abortSignal?.removeEventListener('abort', abort);
   }
 };

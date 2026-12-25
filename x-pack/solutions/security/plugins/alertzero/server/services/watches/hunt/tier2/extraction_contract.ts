@@ -96,5 +96,6 @@ Hard requirements:
 - Correlate signals by ANDing grounded predicates; never widen with OR alternatives that carry
   no report artifact.
 - Do not use QSTR or KQL; write explicit field comparisons.
-- KEEP @timestamp, the fields the query filters on, and host.name / user.name when they exist
-  in the mappings, so the preview surface shows the evidence.`;
+- KEEP @timestamp, the fields the query filters on, and each of host.name, user.name, process.name,
+  process.command_line and process.parent.name that exists in the mappings, even when the query
+  does not filter on it, so whoever reads the rows can see who did it and how.`;

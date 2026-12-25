@@ -6,6 +6,8 @@
  */
 
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
+import { findingMatchValidation } from '@kbn/alertzero-common';
+import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import type { significantSecurityEventAttachmentDataSchema } from '../../../../../common/significant_security_event_schema';
 import { significantSecurityEventAttachmentReadSchema } from '../../../../../common/significant_security_event_schema';
 import { splitRemoteCluster } from '../../../../../common/remote_cluster';
@@ -19,6 +21,7 @@ import type {
   CurrentRunState,
   HuntEvidenceSummary,
   HuntEvidenceTechnique,
+  UnconfirmedFinding,
 } from './types';
 
 /** Rank order for picking the single most severe current-run SSE severity. Higher wins. */
@@ -125,22 +128,39 @@ const readCurrentRunFindings = ({
       : [];
   });
 
-/** The host names on each current-run "Needs review" finding, keyed by its technique. */
-export const readUnconfirmedFindingHosts = (args: {
+/** The check returned no answer: its call failed or timed out, or the hunt ran out of time first. */
+const NO_ANSWER_REASON_CODES: ReadonlySet<HuntUnlinkedMatchValidation['reason_code']> = new Set([
+  'check_failed',
+  'not_validated',
+]);
+
+/** Each current-run unconfirmed finding's host names and outcome, keyed by its technique. */
+export const readUnconfirmedFindings = (args: {
   attachments: VersionedAttachment[] | undefined;
   reportId: string;
   runId: string;
-}): Record<string, string[]> => {
-  const hosts: Record<string, string[]> = {};
+}): Record<string, UnconfirmedFinding> => {
+  const findings: Record<string, UnconfirmedFinding> = {};
   for (const sse of readCurrentRunFindings(args)) {
     const techniqueId = sse.unconfirmed_technique_id;
     if (techniqueId === undefined) {
       continue;
     }
     const names = sse.entities.filter((e) => e.field === 'host.name').map((e) => e.value);
-    hosts[techniqueId] = [...new Set([...(hosts[techniqueId] ?? []), ...names])];
+    const read = findings[techniqueId];
+    const validation = sse.hunt_result ? findingMatchValidation(sse.hunt_result) : undefined;
+    const suspectedSeverity =
+      validation?.outcome === 'suspected' ? validation.severity : read?.suspectedSeverity;
+    const checkFailed = validation
+      ? NO_ANSWER_REASON_CODES.has(validation.reason_code)
+      : read?.checkFailed;
+    findings[techniqueId] = {
+      hosts: [...new Set([...(read?.hosts ?? []), ...names])],
+      ...(suspectedSeverity ? { suspectedSeverity } : {}),
+      ...(checkFailed ? { checkFailed: true } : {}),
+    };
   }
-  return hosts;
+  return findings;
 };
 
 /**

@@ -37,6 +37,7 @@ import type {
   DecidePackageReportResult,
   Subject,
   SubjectKind,
+  UnconfirmedFinding,
   UnconfirmedMatch,
   UnresolvedMintPayload,
 } from './types';
@@ -411,12 +412,12 @@ export const buildMatchReviewProposal = ({
 export const collectUnconfirmedMatches = ({
   behaviors = [],
   corroboratedTechniques = [],
-  findingHosts,
+  findings,
 }: {
   behaviors?: PackageReportBehavior[];
   corroboratedTechniques?: string[];
-  /** Hosts each "Needs review" finding names, by technique. */
-  findingHosts: Record<string, string[]>;
+  /** What each unconfirmed finding names, by technique. */
+  findings: Record<string, UnconfirmedFinding>;
 }): UnconfirmedMatch[] =>
   behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
     execution && isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
@@ -426,7 +427,7 @@ export const collectUnconfirmedMatches = ({
             ...(techniqueName ? { techniqueName } : {}),
             rowCount: execution.row_count,
             rowLimitReached: execution.row_limit_reached === true,
-            ...(findingHosts[techniqueId] ? { hosts: findingHosts[techniqueId] } : {}),
+            ...findings[techniqueId],
           },
         ]
       : []

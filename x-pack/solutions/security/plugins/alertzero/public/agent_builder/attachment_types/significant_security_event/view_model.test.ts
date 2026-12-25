@@ -95,6 +95,36 @@ const needsReviewPayload = {
   },
 };
 
+/** The same finding with a model's read of its match, plus any top-level overrides. */
+const withValidation = (
+  validation: Record<string, unknown>,
+  over: Record<string, unknown> = {}
+) => ({
+  ...needsReviewPayload,
+  ...over,
+  hunt_result: {
+    ...needsReviewPayload.hunt_result,
+    tier2: {
+      status: 'behaviors_proposed' as const,
+      behaviors: [
+        { ...matchBehavior, unlinked_match: { ...matchBehavior.unlinked_match, validation } },
+      ],
+    },
+  },
+});
+
+/** The same finding read by the model as an attack, at the severity it gave. */
+const suspectedPayload = withValidation(
+  {
+    outcome: 'suspected',
+    severity: 'high',
+    reason_code: 'attack',
+    verdict: 'needs_more_work',
+    reason: 'A service unit is written from a temporary path.',
+  },
+  { severity: 'high' }
+);
+
 const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => {
   const parsed = parseSignificantSecurityEventData(data);
   if (!parsed) {
@@ -392,6 +422,97 @@ describe('toSseViewModel', () => {
     expect(entityLine).toMatchObject({ hostCount: 1, userCount: 1 });
   });
 
+  it('reads a Suspected hit with the model reason, counting hosts and users from the match rows only', () => {
+    expect(toSseViewModel(parseOrThrow(suspectedPayload))).toMatchObject({
+      unconfirmed: {
+        status: 'suspected',
+        note: 'A model read at least one row as attack activity. Nothing ties the rows to this report, so a person still has to confirm it.',
+        reason: 'A service unit is written from a temporary path.',
+      },
+      entityLine: { hostCount: 1, userCount: 1 },
+    });
+  });
+
+  const READS_AS_CLEARED = /benign|not a hit|no confirmed hit|\bclean\b/i;
+  const needsReviewWith = (validation: Record<string, unknown>) =>
+    parseOrThrow(withValidation(validation));
+
+  it.each([
+    [
+      'not_validated',
+      undefined,
+      'No model checked these rows in the time the hunt allows. A person still has to look at them.',
+    ],
+    [
+      'check_failed',
+      undefined,
+      'The model check on these rows failed. A person still has to look at them.',
+    ],
+    [
+      'row_limit',
+      'needs_more_work',
+      'The query matched more rows than a model can read in full, so no model verdict applies. A person still has to look at them.',
+    ],
+    [
+      'read_as_routine',
+      'not_important',
+      'A model read these rows as routine activity. A person still has to look at them.',
+    ],
+    [
+      'inconclusive',
+      'inconclusive',
+      'A model could not tell whether these rows are an attack. A person still has to look at them.',
+    ],
+  ])(
+    'says why a match still needs review when the reason code is %s, never quoting the model',
+    (reasonCode, verdict, note) => {
+      const { unconfirmed } = toSseViewModel(
+        needsReviewWith({
+          outcome: 'needs_review',
+          severity: 'low',
+          reason_code: reasonCode,
+          ...(verdict ? { verdict } : {}),
+          reason: 'The rows look like a scheduled backup.',
+        })
+      );
+
+      expect(unconfirmed).toEqual({ status: 'needs_review', note });
+      expect(note).not.toMatch(READS_AS_CLEARED);
+    }
+  );
+
+  it('reads a match no model checked as needing review, with no note', () => {
+    expect(toSseViewModel(parseOrThrow(needsReviewPayload)).unconfirmed).toEqual({
+      status: 'needs_review',
+    });
+  });
+
+  it('reads a stored validation that does not parse as a match that needs review, keeping its rows', () => {
+    const event = {
+      event_id: 'match-evt-1',
+      source_index: '.ds-logs-endpoint.events.process-default-2026.09.22-000001',
+      matched: { technique_id: 'T1543.002', field: 'process.name' },
+    };
+    const viewModel = toSseViewModel(
+      parseOrThrow(
+        withValidation(
+          { outcome: 'suspected', severity: 'severe', reason_code: 'attack' },
+          { severity: 'high', events: [event] }
+        )
+      )
+    );
+
+    expect({
+      unconfirmed: viewModel.unconfirmed,
+      events: viewModel.eventGroups.flatMap(({ events }) => events.map(({ event_id: id }) => id)),
+      hosts: viewModel.entityLine.hostCount,
+    }).toEqual({ unconfirmed: { status: 'needs_review' }, events: ['match-evt-1'], hosts: 1 });
+  });
+
+  it('reads no unconfirmed outcome on a confirmed finding with a match row', () => {
+    expect(toSseViewModel(confirmedWithMatch()).unconfirmed).toBeUndefined();
+  });
+
   it('keeps the larger IOC Hunt counts on a confirmed finding with a match row', () => {
     expect(toSseViewModel(confirmedWithMatch()).entityLine.hostCount).toBe(5);
   });
@@ -473,6 +594,19 @@ describe('buildSignificantSecurityEventHeadline', () => {
 
     expect(headline.basisBadge).toEqual({ label: 'Needs review', color: 'warning' });
     expect(headline.title).toBe('Suspicious lateral movement');
+  });
+
+  it('badges a Suspected hit in the header, with the same title and no model reason', () => {
+    const suspected = buildSignificantSecurityEventHeadline(
+      parseOrThrow(suspectedPayload),
+      undefined
+    );
+
+    expect(suspected).toEqual({
+      ...buildSignificantSecurityEventHeadline(parseOrThrow(needsReviewPayload), undefined),
+      basisBadge: { label: 'Suspected hit', color: 'warning' },
+    });
+    expect(JSON.stringify(suspected)).not.toContain('temporary path');
   });
 
   it('keeps the basis badge on a confirmed finding with a match row', () => {

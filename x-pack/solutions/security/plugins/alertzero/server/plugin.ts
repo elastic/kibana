@@ -68,6 +68,7 @@ import { ConversationProposalsService } from './services/conversation_proposals/
 import { WatchWorkflowsManagementClientImpl } from './services/watches/watch_workflows_management_client';
 import { ScanFailuresService } from './services/scan_failures/scan_failures_service';
 import { createHuntServices } from './services/watches/hunt';
+import { MATCH_VALIDATION_FEATURE_FLAG } from './services/watches/hunt/validation/validate_unlinked_matches';
 import {
   WORKER_SERVER_DEFINITIONS,
   createWorkerFeatureFlagValues,
@@ -136,6 +137,8 @@ export class AlertZeroPlugin implements Plugin<
     WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
   );
   private workerFeatureFlagValuesSubscription?: Subscription;
+  private matchValidationEnabled = true;
+  private matchValidationSubscription?: Subscription;
   /** Set at the end of `start`, which returns early when a required plugin or service accounts are missing. */
   private startFinished = false;
   private readonly workerContext: WorkerServerContext;
@@ -348,6 +351,7 @@ export class AlertZeroPlugin implements Plugin<
       logger: this.logger,
       getSpaceId: (request) => this.getSpaceId(request),
       getClusterClient: () => this.requireCoreStart().elasticsearch.client,
+      isMatchValidationEnabled: () => this.matchValidationEnabled,
       isCpsEnabled: () => cps?.getCpsEnabled() ?? false,
       getWatchesService: () => this.requireWatchesService(),
       getWorkersService: () => this.requireWorkersService(),
@@ -381,6 +385,11 @@ export class AlertZeroPlugin implements Plugin<
     this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
       core.featureFlags
     );
+    this.matchValidationSubscription = core.featureFlags
+      .getBooleanValue$(MATCH_VALIDATION_FEATURE_FLAG, true)
+      .subscribe((enabled) => {
+        this.matchValidationEnabled = enabled;
+      });
     this.fleetAgentService = plugins.fleet?.agentService;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
@@ -590,5 +599,6 @@ export class AlertZeroPlugin implements Plugin<
 
   stop() {
     this.workerFeatureFlagValuesSubscription?.unsubscribe();
+    this.matchValidationSubscription?.unsubscribe();
   }
 }

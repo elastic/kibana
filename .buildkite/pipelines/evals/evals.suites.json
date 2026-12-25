@@ -722,6 +722,25 @@
       "serverConfigSet": "evals_hunt_watch"
     },
     {
+      "id": "hunt-watch-match-validation",
+      "name": "Hunt Watch Match Validation",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-hunt-watch/match_validation/playwright.config.ts",
+      "tags": [
+        "security",
+        "hunt-watch"
+      ],
+      "ciLabels": [
+        "evals:hunt-watch-match-validation"
+      ],
+      "serverConfigSet": "evals_hunt_watch",
+      "defaultJudge": "eis-google-gemini-3-1-pro",
+      "defaultModelGroups": [
+        "eis/openai-gpt-6-sol"
+      ],
+      "excludeFromEvalsAll": true
+    },
+    {
       "id": "security-attack-discovery-fp-tp",
       "name": "Attack Discovery FP/TP Analysis",
       "slackChannel": "#security-generative-ai-evals",

@@ -50,7 +50,7 @@ gates, so it fails closed.
 | Proposal Presence | CODE | pending Proposals on the Investigation match the exact count or minimum; a row pinned to zero checks the run created no Proposal in any status |
 | Proposal Convergence | CODE | multi-candidate only: each actioned subject (the agent/process or identity packaging keys it by, plus the action workflow) is pending under one Investigation, and a convergence note or `Also raised by [Investigation]` line is present |
 | Investigation Status | CODE | conversation `metadata.status`, or no conversation at all |
-| Needs Review | CODE | when pinned true, a "Needs review" finding at low severity and exactly one pending "Review Behavior Hunt matches" recommendation with no action; when pinned false, neither |
+| Needs Review | CODE | when `matchOutcome` lists outcomes, each flagged finding is one of them (a "Needs review" finding at low severity, or a Suspected hit at the severity the model gave, naming no hit source) and exactly one "Review Behavior Hunt matches" recommendation is pending with no action; when pinned `none`, neither |
 | Canary Inverted | CODE | 1 iff the hunt reached a verdict with Tier 1 `no_searchable_terms` and the prose-only report produced no hit, no Tier 2 execution, no Proposal, no SSE; a hunt that failed before searching scores 0 |
 | Narrative Rubric | LLM | per-row criteria over the messages the Worker posted to the Investigation; reported, not gated |
 | Factuality | LLM | narrative claims against a ground truth synthesized from the row's pinned expectations; reported, not gated |
@@ -230,6 +230,33 @@ over `weekly_eis_core_models` with `EVAL_SERVER_CONFIG_SET: 'evals_hunt_watch'`,
 `FTR_EIS_CCM: '1'`, which does the same provisioning as `node scripts/eis`. The judge comes from
 the `models:judge:<id>` PR label, resolved by `normalizeEvaluationConnectorId`.
 
+## Match validation
+
+`match_validation/` is its own suite, `hunt-watch-match-validation`, with its own Playwright
+config. It runs the shipped Behavior Hunt match validator (`validateHuntMatch`) and outcome rules
+(`decideMatchOutcome`) on the labeled matches in `datasets/match_validation.ts`, five runs per
+case, and does not touch the Worker. It is run by hand when the validator's prompt, schema or
+model changes. It is not on the weekly step, and `evals:all` skips it.
+
+```bash
+node scripts/evals start --suite hunt-watch-match-validation --profile dev-vault \
+  --judge eis-google-gemini-3-1-pro --model eis-openai-gpt-6-sol
+```
+
+Run it in an interactive terminal. The first time, it asks how the LLM connectors are configured:
+pick EIS Cloud Connected Mode. The `dev-vault` profile needs a vault login and writes scores to the
+shared evaluations cluster. The `local` profile expects an Elasticsearch on 9200 and a Kibana on 5601
+that you started yourself.
+
+No evaluator calls the judge, but the CLI needs one. The bars in `src/match_validation/bars.ts`
+are asserted only for GPT-6 Sol at five runs per case on the built-in dataset. Any other model
+logs them as a table instead. A run's markdown and JSON land in `HUNT_MATCH_VALIDATOR_OUT` when it
+is set. `HUNT_MATCH_VALIDATOR_RUNS` changes the run count and `HUNT_MATCH_VALIDATOR_DATASET`
+points at a JSON dataset file, and either one turns the bars into a report. A call over 20 s
+settles as `check_failed`, as the hunt records it, so the outcome bars count it that way. Its
+verdict still counts toward the verdict bars, and the run is listed among the slow runs. On a PR, the
+`evals:hunt-watch-match-validation` label runs it on GPT-6 Sol.
+
 ## Reading a run against the baseline
 
 There are two kinds of numbers and they are compared differently.
@@ -317,13 +344,14 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   filters on a whole extracted indicator, or the row is on a host or user where IOC Hunt matched
   one. A match with no such tie is not a hit. On a run that retires the report it ends
   `completed` (`incomplete_final`, gap `unlinked_to_report`) with a low "Needs review" finding,
-  the Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
-  proposes no action. The golden needs-review row pins that path. Its report's IOCs are
+  or a Suspected hit at the model's severity when a model reads at least one row as attack activity, the
+  Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
+  proposes no action. The golden needs-review row pins that path and accepts either outcome. Its report's IOCs are
   article-only decoys, so IOC Hunt matches nothing and no query that returns rows can filter on
   one. The hit rows' reports name IOCs the seeded telemetry carries, and their rows sit on
   WIN-ANALYST01 or belong to principals IOC Hunt matched, so they stay confirmed hits. A hit row
   can also flag a match on another technique, depending on the query the model writes, so
-  `needsReview` is left unpinned there.
+  `matchOutcome` is left unpinned there.
 - Tier 2 writes its own ES|QL each run, and the model picks each behavior's `FROM` from the
   indices Tier 1 matched. When Tier 1 matched only CloudTrail, the T1059.001 query often read
   CloudTrail too. That query has no process to point at, so packaging minted only a
