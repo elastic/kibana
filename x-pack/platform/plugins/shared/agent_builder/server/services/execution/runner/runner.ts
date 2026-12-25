@@ -54,6 +54,8 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+  AGENT_BUILDER_TOOL_TIMEOUT_ENABLED_SETTING_ID,
+  AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
 import type {
@@ -175,6 +177,11 @@ export interface CreateScopedRunnerDeps {
   getExecutionService: () => AgentExecutionService;
   /** Experimental features enabled for this runner context. */
   experimentalFeatures: ExperimentalFeatures;
+  /**
+   * Tool execution timeout from the `agentBuilder:toolTimeout` space setting. Absent unless
+   * `agentBuilder:toolTimeoutEnabled` is on.
+   */
+  toolTimeoutMs?: number;
   /** The effective agent configuration for the current run (with overrides applied). */
   agentConfiguration?: AgentConfiguration;
   /**
@@ -213,6 +220,7 @@ export type CreateRunnerDeps = Omit<
   | 'parentConversation'
   | 'conversationAccess'
   | 'experimentalFeatures'
+  | 'toolTimeoutMs'
 > & {
   modelProviderFactory: ModelProviderFactoryFn;
 };
@@ -393,15 +401,27 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
 
     const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
     const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
-    const [experimentalEnabled, bashEnabled, apiDiscoveryEnabled, contextEngineEnabled] =
-      await Promise.all([
-        uiSettingsClient
-          .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-          .catch(() => false),
-        uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
-        uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
-        uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
-      ]);
+    const [
+      experimentalEnabled,
+      bashEnabled,
+      apiDiscoveryEnabled,
+      contextEngineEnabled,
+      toolTimeoutEnabled,
+      toolTimeoutSeconds,
+    ] = await Promise.all([
+      uiSettingsClient
+        .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
+        .catch(() => false),
+      uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
+      uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
+      uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
+      uiSettingsClient
+        .get<boolean>(AGENT_BUILDER_TOOL_TIMEOUT_ENABLED_SETTING_ID)
+        .catch(() => false),
+      uiSettingsClient.get<number>(AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID).catch(() => 0),
+    ]);
+    const toolTimeoutMs =
+      toolTimeoutEnabled && toolTimeoutSeconds > 0 ? toolTimeoutSeconds * 1000 : undefined;
     // The memory setting is global, so it is a second settings read: skip it unless it can matter.
     const memoryToolsEnabled =
       experimentalEnabled && contextEngineEnabled
@@ -460,6 +480,7 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
       workflowExecutionId,
       rootExecutionId,
       experimentalFeatures,
+      ...(toolTimeoutMs !== undefined ? { toolTimeoutMs } : {}),
       ...(deductive ? { deductive } : {}),
     };
     return createScopedRunner(allDeps);

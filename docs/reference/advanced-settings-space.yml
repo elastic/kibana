@@ -718,6 +718,34 @@ groups:
           self: ga
           serverless: unavailable
 
+      - setting: "agentBuilder:toolTimeoutEnabled"
+        id: agent-builder-tool-timeout-enabled
+        description: |
+          Fails an Elastic Agent Builder tool call that runs longer than `agentBuilder:toolTimeout`, and lets the Elasticsearch requests a tool makes run up to that limit. When off, tool calls have no time limit of their own and the Elasticsearch request timeout of the deployment applies.
+        datatype: bool
+        default: false
+        applies_to:
+          stack: ga 9.7+
+          ech: ga
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: ga
+
+      - setting: "agentBuilder:toolTimeout"
+        id: agent-builder-tool-timeout
+        description: |
+          Maximum number of seconds an Elastic Agent Builder tool call may run before it fails with a timeout. The Elasticsearch requests the tool makes get the same limit. Ignored unless the `agentBuilder:toolTimeoutEnabled` setting is on. The maximum is `300`.
+        datatype: int
+        default: 120
+        applies_to:
+          stack: ga 9.7+
+          ech: ga
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: ga
+
       - setting: "contextEngine:enabled"
         id: context-engine-enabled
         description: |
