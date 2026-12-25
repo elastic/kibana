@@ -106,7 +106,7 @@ describe('action_type_model_utils', () => {
       expect(await model.validateParams({}, null)).toEqual({ errors: {} });
     });
 
-    it.each([undefined, '1.3'])(
+    it.each([undefined, '1.3.0'])(
       'preserves the served spec version %s in the form model',
       (specVersion) => {
         const model = transformSpecToActionTypeModel(

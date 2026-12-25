@@ -15,6 +15,8 @@ import type { ActionType } from '../types';
 import { parseDeclarativeConnectorSpec } from './declarative_connectors';
 import { loadFixture } from './declarative_connectors/__fixtures__/load_fixture';
 import {
+  compareSpecVersions,
+  findHighestSpecVersion,
   isExactSpecVersion,
   parseSpecVersion,
   resolveConnectorSpecVersion,
@@ -29,9 +31,12 @@ describe('parseSpecVersion', () => {
     ['1.0', { major: 1, minor: 0 }],
     ['1.3', { major: 1, minor: 3 }],
     ['2.10', { major: 2, minor: 10 }],
+    ['1.0.0', { major: 1, minor: 0, patch: 0 }],
+    ['1.3.2', { major: 1, minor: 3, patch: 2 }],
+    ['2.10.11', { major: 2, minor: 10, patch: 11 }],
     [
-      `1.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 2)}`,
-      { major: 1, minor: Number('9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 2)) },
+      `1.0.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 4)}`,
+      { major: 1, minor: 0, patch: Number('9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 4)) },
     ],
   ])('parses %j as %j', (value, expected) => {
     expect(parseSpecVersion(value)).toEqual(expected);
@@ -45,17 +50,23 @@ describe('parseSpecVersion', () => {
     '0.1',
     '^1',
     '1.x',
-    '1.3.0',
+    '1.3.x',
+    '1.3.0.0',
     '1..3',
+    '1.3..0',
     '.1',
     '1.3-beta',
     '1.3+build',
+    '1.3.0-beta.1',
+    '1.3.0+build',
     '01',
     '1.03',
+    '1.3.03',
     '-1',
     '1.-1',
     '+1',
     '1.',
+    '1.3.',
     '1e3',
     '1.1e1',
     '0x1',
@@ -65,19 +76,53 @@ describe('parseSpecVersion', () => {
     '1\n',
     '1\r\n',
     String(Number.MAX_SAFE_INTEGER + 1),
-    `1.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 1)}`,
+    `1.0.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 3)}`,
   ])('rejects %j', (value) => {
     expect(parseSpecVersion(value)).toBeUndefined();
   });
 });
 
 describe('isExactSpecVersion', () => {
-  test.each(['1.0', '1.1', '2.10'])('accepts %j', (value) => {
+  test.each(['1.0.0', '1.1.0', '2.10.3'])('accepts %j', (value) => {
     expect(isExactSpecVersion(value)).toBe(true);
   });
 
-  test.each(['1', '1.1.0', '0.1', '01.1', '1.01', '1.x', ''])('rejects %j', (value) => {
+  test.each([
+    '1',
+    '1.1',
+    '1.1.0.0',
+    '0.1.0',
+    '01.1.0',
+    '1.01.0',
+    '1.1.01',
+    '1.1.x',
+    '1.1.0-beta',
+    '',
+  ])('rejects %j', (value) => {
     expect(isExactSpecVersion(value)).toBe(false);
+  });
+});
+
+describe('compareSpecVersions', () => {
+  test.each([
+    ['1.0.0', '1.0.0', 0],
+    ['1.0.1', '1.0.0', 1],
+    ['1.0.10', '1.0.9', 1],
+    ['1.10.0', '1.9.99', 1],
+    ['2.0.0', '1.99.99', 1],
+    ['1.2.3', '1.3.0', -1],
+  ])('compares %j with %j as %d', (left, right, expected) => {
+    expect(Math.sign(compareSpecVersions(left, right))).toBe(expected);
+  });
+});
+
+describe('findHighestSpecVersion', () => {
+  test('takes the highest exact version and ignores selectors and invalid versions', () => {
+    expect(findHighestSpecVersion(['1.9.0', '1.10.0', '1.10.2', '2', '1.11', 'x'])).toBe('1.10.2');
+  });
+
+  test('is undefined without an exact version', () => {
+    expect(findHighestSpecVersion(['1', '1.1', ''])).toBeUndefined();
   });
 });
 
@@ -111,11 +156,13 @@ describe('resolveConnectorSpecVersion', () => {
   beforeEach(() => {
     configurationUtilities = actionsConfigMock.create();
     specs = new Map([
-      ['2.1', secondSpec],
-      ['1.10', firstSpec],
-      ['1.9', firstSpec],
-      ['1.3', firstSpec],
-      ['2.0', secondSpec],
+      ['2.1.0', secondSpec],
+      ['1.10.0', firstSpec],
+      ['1.10.2', firstSpec],
+      ['1.9.0', firstSpec],
+      ['1.3.0', firstSpec],
+      ['1.3.4', firstSpec],
+      ['2.0.0', secondSpec],
     ]);
     actionType = getConnectorType({
       source: ACTION_TYPE_SOURCES.spec,
@@ -131,11 +178,14 @@ describe('resolveConnectorSpecVersion', () => {
   });
 
   test.each([
-    [undefined, '1.10'],
-    ['1', '1.10'],
-    ['1.3', '1.3'],
-    ['2', '2.1'],
-    ['2.0', '2.0'],
+    [undefined, '1.10.2'],
+    ['1', '1.10.2'],
+    ['1.3', '1.3.4'],
+    ['1.3.0', '1.3.0'],
+    ['1.10', '1.10.2'],
+    ['2', '2.1.0'],
+    ['2.0', '2.0.0'],
+    ['2.0.0', '2.0.0'],
   ])('resolves selector %s to exact version %s', (specVersion, expectedVersion) => {
     const { resolvedSpecVersion } = resolveConnectorSpecVersion({
       actionType,
@@ -146,10 +196,10 @@ describe('resolveConnectorSpecVersion', () => {
     expect(resolvedSpecVersion).toBe(expectedVersion);
   });
 
-  test.each(['1.1', '1'])(
+  test.each(['1.1.0', '1.1', '1'])(
     'matches pin %s to the version a parsed catalog spec declares, without mapping',
     (specVersion) => {
-      const { version } = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
+      const { version } = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
       actionType.specs = new Map([[version, firstSpec]]);
 
       const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
@@ -158,16 +208,16 @@ describe('resolveConnectorSpecVersion', () => {
         configurationUtilities,
       });
 
-      expect(version).toBe('1.1');
+      expect(version).toBe('1.1.0');
       expect(resolvedSpecVersion).toBe(version);
       expect(selectedSpec).toBe(firstSpec);
     }
   );
 
-  test('compares minors beyond the safe integer range without losing precision', () => {
+  test('compares large patches without losing precision', () => {
     actionType.specs = new Map([
-      ['1.999254740992', firstSpec],
-      ['1.999254740993', firstSpec],
+      ['1.0.99254740992', firstSpec],
+      ['1.0.99254740993', firstSpec],
     ]);
 
     const { resolvedSpecVersion } = resolveConnectorSpecVersion({
@@ -176,13 +226,14 @@ describe('resolveConnectorSpecVersion', () => {
       configurationUtilities,
     });
 
-    expect(resolvedSpecVersion).toBe('1.999254740993');
+    expect(resolvedSpecVersion).toBe('1.0.99254740993');
   });
 
-  test('ignores malformed and oversized registry keys when selecting the latest minor', () => {
-    specs.set('1.99.0', firstSpec);
-    specs.set('1.100\n', firstSpec);
-    specs.set(`1.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 1)}`, firstSpec);
+  test('ignores selectors, malformed and oversized registry keys when selecting the latest version', () => {
+    specs.set('1.99', firstSpec);
+    specs.set('1.99.0.0', firstSpec);
+    specs.set('1.100.0\n', firstSpec);
+    specs.set(`1.0.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 3)}`, firstSpec);
 
     const { resolvedSpecVersion } = resolveConnectorSpecVersion({
       actionType,
@@ -190,7 +241,7 @@ describe('resolveConnectorSpecVersion', () => {
       configurationUtilities,
     });
 
-    expect(resolvedSpecVersion).toBe('1.10');
+    expect(resolvedSpecVersion).toBe('1.10.2');
   });
 
   test('rejects an invalid selector with a bad request naming it', () => {
@@ -199,26 +250,29 @@ describe('resolveConnectorSpecVersion', () => {
     ).toThrow(
       expect.objectContaining({
         message:
-          'Invalid spec_version "1.x". Use a major version such as "1" or an exact version such as "1.3".',
+          'Invalid spec_version "1.x". Use a major version such as "1", a minor version such as "1.3", or an exact version such as "1.3.0".',
         output: expect.objectContaining({ statusCode: 400 }),
       })
     );
   });
 
-  test.each(['3', '1.8'])('names unknown version %s in the bad request', (specVersion) => {
-    expect(() =>
-      resolveConnectorSpecVersion({ actionType, specVersion, configurationUtilities })
-    ).toThrow(
-      expect.objectContaining({
-        message: `Unknown spec_version "${specVersion}" for connector type "${actionType.id}".`,
-        output: expect.objectContaining({ statusCode: 400 }),
-      })
-    );
-  });
+  test.each(['3', '1.8', '1.3.1', '1.4'])(
+    'names unknown version %s in the bad request',
+    (specVersion) => {
+      expect(() =>
+        resolveConnectorSpecVersion({ actionType, specVersion, configurationUtilities })
+      ).toThrow(
+        expect.objectContaining({
+          message: `Unknown spec_version "${specVersion}" for connector type "${actionType.id}".`,
+          output: expect.objectContaining({ statusCode: 400 }),
+        })
+      );
+    }
+  );
 
   test.each([
     { name: 'empty map', registeredSpecs: new Map<string, ConnectorSpec>() },
-    { name: 'only major 2', registeredSpecs: new Map([['2.1', secondSpec]]) },
+    { name: 'only major 2', registeredSpecs: new Map([['2.1.0', secondSpec]]) },
   ])('rejects the default major when the registry has $name', ({ registeredSpecs }) => {
     actionType.specs = registeredSpecs;
 
@@ -277,7 +331,7 @@ describe('resolveConnectorSpecVersion', () => {
   test('builds config and secrets validators from the requested spec', () => {
     const { actionTypeForValidation } = resolveConnectorSpecVersion({
       actionType,
-      specVersion: '1.3',
+      specVersion: '1.3.0',
       configurationUtilities,
     });
 
@@ -314,7 +368,7 @@ describe('resolveConnectorSpecVersion', () => {
     });
     const { actionTypeForValidation } = resolveConnectorSpecVersion({
       actionType,
-      specVersion: '1.3',
+      specVersion: '1.3.0',
       configurationUtilities,
     });
 

@@ -264,19 +264,19 @@ describe('isSandboxCapableConnector', () => {
       throw new SpecVersionUnavailableError({
         reason: 'not_loaded',
         actionTypeId: '.github',
-        specVersion: '1.4',
+        specVersion: '1.4.0',
       });
     });
 
     expect(
       isSandboxCapableConnector({
         actionTypeId: '.github',
-        specVersion: '1.4',
+        specVersion: '1.4.0',
         config: { authType: 'bearer' },
         actionTypeRegistry,
       })
     ).toBe(false);
-    expect(actionTypeRegistry.get).toHaveBeenCalledWith('.github', '1.4', {
+    expect(actionTypeRegistry.get).toHaveBeenCalledWith('.github', '1.4.0', {
       requireMajorOne: true,
     });
   });

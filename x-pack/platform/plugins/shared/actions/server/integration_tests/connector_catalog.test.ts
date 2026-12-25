@@ -137,24 +137,24 @@ describe('Connector catalog at start', () => {
             logger: loggingSystemMock.createLogger(),
           });
           // The adapter creates the template and the index on the first write.
-          const yaml11 = loadFixture('abuseipdb-1.1.yaml').replace(
+          const yaml11 = loadFixture('abuseipdb-1.1.0.yaml').replace(
             'id: .abuseipdb',
             `id: ${CATALOG_TYPE_ID}`
           );
           // Version 1.0 calls the v1 API so each version is visible in the mock API.
           const yaml10 = yaml11
-            .replace('version: 1.1', 'version: 1.0')
+            .replace('version: 1.1.0', 'version: 1.0.0')
             .replaceAll('/api/v2/', '/api/v1/');
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
-            version: '1.0',
+            version: '1.0.0',
             yaml: yaml10,
             contentHash: 'sha256:abuseipdb-1.0',
             catalogVersion: '2026.11.1',
           });
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
-            version: '1.1',
+            version: '1.1.0',
             yaml: yaml11,
             contentHash: 'sha256:abuseipdb-1.1',
             catalogVersion: '2026.11.1',
@@ -162,8 +162,8 @@ describe('Connector catalog at start', () => {
           await storage.replaceManifest({
             raw: JSON.stringify({
               connectors: [
-                { id: CATALOG_TYPE_ID, version: '1.0' },
-                { id: CATALOG_TYPE_ID, version: '1.1' },
+                { id: CATALOG_TYPE_ID, version: '1.0.0' },
+                { id: CATALOG_TYPE_ID, version: '1.1.0' },
               ],
             }),
           });
@@ -230,13 +230,13 @@ describe('Connector catalog at start', () => {
       .send({
         name: 'Pinned catalog spec connector',
         connector_type_id: CATALOG_TYPE_ID,
-        spec_version: '1.0',
+        spec_version: '1.0.0',
         config: { baseUrl: `http://127.0.0.1:${port}` },
         secrets: { authType: 'api_key_header', Key: PINNED_CONNECTOR_KEY },
       })
       .expect(200);
     const { id: pinnedConnectorId, spec_version: specVersion } = createResponse.body;
-    expect(specVersion).toBe('1.0');
+    expect(specVersion).toBe('1.0.0');
 
     // Saved connectors cannot run through the unsecured client, which only accepts preconfigured ones.
     const actionsClient = await actionsStart.getActionsClientWithRequest(

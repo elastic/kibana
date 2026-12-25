@@ -3245,7 +3245,7 @@ describe('execute() - spec version dispatch', () => {
     const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
     const pinnedType: ConnectorType = {
       ...connectorType,
-      globalAuthHeaders: { 'x-version': '1.0' },
+      globalAuthHeaders: { 'x-version': '1.0.0' },
       validate: {
         config: { schema: z.object({}).passthrough(), customValidator },
         secrets: { schema: z.object({}).passthrough(), customValidator },
@@ -3254,18 +3254,18 @@ describe('execute() - spec version dispatch', () => {
       executor,
     };
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-      savedObjectWithPin('1.0')
+      savedObjectWithPin('1.0.0')
     );
     connectorTypeRegistry.get.mockReturnValueOnce(pinnedType);
 
     await actionExecutor.execute(executeParams);
 
-    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', '1.0', {
+    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', '1.0.0', {
       requireMajorOne: true,
     });
     expect(customValidator).toHaveBeenCalledTimes(3);
     expect(executor).toHaveBeenCalledWith(
-      expect.objectContaining({ globalAuthHeaders: { 'x-version': '1.0' } })
+      expect.objectContaining({ globalAuthHeaders: { 'x-version': '1.0.0' } })
     );
   });
 
@@ -3333,15 +3333,15 @@ describe('execute() - spec version dispatch', () => {
 
     test('records the pinned version on execute-start and execute', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-        savedObjectWithPin('1.0')
+        savedObjectWithPin('1.0.0')
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0.0'));
 
       await actionExecutor.execute(executeParams);
 
       expect(loggedActions()).toEqual([
-        { action: 'execute-start', specVersion: '1.0', hasSpecVersion: true },
-        { action: 'execute', specVersion: '1.0', hasSpecVersion: true },
+        { action: 'execute-start', specVersion: '1.0.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.0.0', hasSpecVersion: true },
       ]);
     });
 
@@ -3349,13 +3349,13 @@ describe('execute() - spec version dispatch', () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin()
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3'));
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3.0'));
 
       await actionExecutor.execute(executeParams);
 
       expect(loggedActions()).toEqual([
-        { action: 'execute-start', specVersion: '1.3', hasSpecVersion: true },
-        { action: 'execute', specVersion: '1.3', hasSpecVersion: true },
+        { action: 'execute-start', specVersion: '1.3.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.3.0', hasSpecVersion: true },
       ]);
     });
 
@@ -3376,13 +3376,13 @@ describe('execute() - spec version dispatch', () => {
 
     test('omits spec_version when the version cannot be resolved', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-        savedObjectWithPin('1.4')
+        savedObjectWithPin('1.4.0')
       );
       connectorTypeRegistry.get.mockImplementationOnce(() => {
         throw new SpecVersionUnavailableError({
           reason: 'not_loaded',
           actionTypeId: 'test',
-          specVersion: '1.4',
+          specVersion: '1.4.0',
         });
       });
 
@@ -3398,7 +3398,7 @@ describe('execute() - spec version dispatch', () => {
   describe('when the version is unavailable', () => {
     const mockUnavailableGet = (
       reason: 'not_loaded' | 'cannot_build' | 'invalid_version',
-      specVersion = '1.4'
+      specVersion = '1.4.0'
     ) => {
       connectorTypeRegistry.get.mockImplementationOnce(() => {
         throw new SpecVersionUnavailableError({
@@ -3411,7 +3411,7 @@ describe('execute() - spec version dispatch', () => {
 
     test('not_loaded returns a retryable error that names the version', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-        savedObjectWithPin('1.4')
+        savedObjectWithPin('1.4.0')
       );
       mockUnavailableGet('not_loaded');
 
@@ -3422,7 +3422,7 @@ describe('execute() - spec version dispatch', () => {
         status: 'error',
         retry: true,
         errorSource: TaskErrorSource.FRAMEWORK,
-        message: expect.stringContaining('"1.4"'),
+        message: expect.stringContaining('"1.4.0"'),
       });
       expect(result.message).toMatch(/retry/i);
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
@@ -3441,7 +3441,7 @@ describe('execute() - spec version dispatch', () => {
 
     test('cannot_build returns a non-retryable error with the version and the Kibana version', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-        savedObjectWithPin('1.4')
+        savedObjectWithPin('1.4.0')
       );
       mockUnavailableGet('cannot_build');
 
@@ -3452,7 +3452,7 @@ describe('execute() - spec version dispatch', () => {
         status: 'error',
         retry: false,
         errorSource: TaskErrorSource.FRAMEWORK,
-        message: expect.stringContaining('"1.4"'),
+        message: expect.stringContaining('"1.4.0"'),
       });
       expect(result.message).toContain(KIBANA_VERSION);
     });
@@ -3472,12 +3472,12 @@ describe('execute() - spec version dispatch', () => {
         errorSource: TaskErrorSource.FRAMEWORK,
         message: expect.stringContaining('"abc"'),
       });
-      expect(result.message).toMatch(/not a valid "major\.minor"/i);
+      expect(result.message).toMatch(/not a valid "major\.minor\.patch"/i);
     });
 
     test('records the metric with errorType other', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-        savedObjectWithPin('1.4')
+        savedObjectWithPin('1.4.0')
       );
       mockUnavailableGet('not_loaded');
 

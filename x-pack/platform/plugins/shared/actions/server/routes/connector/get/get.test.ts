@@ -197,7 +197,7 @@ describe('getConnectorRoute', () => {
   });
 
   it.each([
-    { catalogEnabled: true, expected: { spec_version: '1.3' } },
+    { catalogEnabled: true, expected: { spec_version: '1.3.0' } },
     { catalogEnabled: false, expected: {} },
   ])(
     'returns spec_version only when catalog connectors are enabled (catalogEnabled: $catalogEnabled)',
@@ -213,7 +213,7 @@ describe('getConnectorRoute', () => {
           id: '1',
           actionTypeId: '.abuseipdb',
           name: 'action name',
-          specVersion: '1.3',
+          specVersion: '1.3.0',
         })
       );
 
@@ -256,7 +256,7 @@ describe('getConnectorRoute', () => {
     expect(body).not.toHaveProperty('spec_version');
   });
 
-  it.each([{ specVersion: '1.3' }, { specVersion: undefined }])(
+  it.each([{ specVersion: '1.3.0' }, { specVersion: undefined }])(
     'declares spec_version in the registered 200 response schema when catalog connectors are enabled, specVersion: $specVersion',
     ({ specVersion }) => {
       const responseSchema = getRegisteredResponseSchema(true);
@@ -292,7 +292,7 @@ describe('getConnectorRoute', () => {
         is_deprecated: false,
         is_system_action: false,
         is_connector_type_deprecated: false,
-        spec_version: '1.0',
+        spec_version: '1.0.0',
       })
     ).toThrow(
       "[spec_version]: Additional properties are not allowed ('spec_version' was unexpected)"

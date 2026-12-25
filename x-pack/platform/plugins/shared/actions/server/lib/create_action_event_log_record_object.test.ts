@@ -558,13 +558,13 @@ describe('createActionEventLogRecordObject', () => {
       actionExecutionId: '123abc',
       savedObjects: [{ id: '1', type: 'action', typeId: 'test' }],
       actionTypeId: '.abuseipdb',
-      specVersion: '1.2',
+      specVersion: '1.2.0',
     });
 
     expect(event.kibana?.action).toEqual({
       id: '1',
       type_id: '.abuseipdb',
-      spec_version: '1.2',
+      spec_version: '1.2.0',
       execution: { uuid: '123abc' },
     });
   });

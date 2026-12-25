@@ -85,7 +85,7 @@ const specVersionCreateField = {
       maxLength: CONNECTOR_SPEC_VERSION_MAX_LENGTH,
       meta: {
         description:
-          'The connector schema version, as a major (for example, "1") or exact major.minor (for example, "1.3"). When omitted, versioned connector types use the latest accepted minor of major 1.',
+          'The connector schema version, as a major (for example, "1"), a minor (for example, "1.3"), or an exact major.minor.patch (for example, "1.3.0"). A major or minor resolves to its latest accepted version. When omitted, versioned connector types use the latest accepted version of major 1.',
       },
     })
   ),

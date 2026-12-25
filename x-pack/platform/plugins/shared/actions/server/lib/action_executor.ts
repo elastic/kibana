@@ -992,7 +992,7 @@ function createSpecVersionExecutionError({
   if (isNotLoaded) {
     message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node. Retry the execution.`;
   } else if (reason === 'invalid_version') {
-    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor" version. The execution will not be retried.`;
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor.patch" version. The execution will not be retried.`;
   } else {
     message = `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
   }

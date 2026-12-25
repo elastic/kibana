@@ -24,7 +24,7 @@ export type CatalogActionTypeRegistry = Pick<
 >;
 
 const INVALID_VERSION_REASON =
-  'version is not a valid "major.minor" version with a major of 1 or higher';
+  'version is not a valid "major.minor.patch" version with a major of 1 or higher';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;

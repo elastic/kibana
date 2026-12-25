@@ -397,9 +397,9 @@ describe('getSandboxCredentials()', () => {
         },
         executor: undefined,
       }),
-      '1.0'
+      '1.0.0'
     );
-    actionTypeRegistry.markUnbuildableVersion(versionedId, '1.5');
+    actionTypeRegistry.markUnbuildableVersion(versionedId, '1.5.0');
 
     const savedWithPin = (specVersion: string): SavedObject<RawAction> => ({
       id: defaultConnectorId,
@@ -415,7 +415,7 @@ describe('getSandboxCredentials()', () => {
       },
     });
 
-    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.4'));
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.4.0'));
     await expect(
       actionsClient.getSandboxCredentials({ id: defaultConnectorId })
     ).rejects.toMatchObject({
@@ -423,7 +423,7 @@ describe('getSandboxCredentials()', () => {
       output: { statusCode: 503 },
     });
 
-    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.5'));
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.5.0'));
     await expect(
       actionsClient.getSandboxCredentials({ id: defaultConnectorId })
     ).rejects.toMatchObject({
@@ -454,7 +454,7 @@ describe('getSandboxCredentials()', () => {
         },
         executor: undefined,
       }),
-      '1.0'
+      '1.0.0'
     );
     actionTypeRegistry.registerNewVersion(
       getConnectorType({
@@ -468,7 +468,7 @@ describe('getSandboxCredentials()', () => {
         },
         executor: undefined,
       }),
-      '1.1'
+      '1.1.0'
     );
 
     unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
@@ -478,7 +478,7 @@ describe('getSandboxCredentials()', () => {
       attributes: {
         actionTypeId: versionedId,
         name: 'pinned-v1.0',
-        specVersion: '1.0',
+        specVersion: '1.0.0',
         config: { apiUrl: 'https://example.com' },
         secrets: {},
         isMissingSecrets: false,
@@ -491,7 +491,7 @@ describe('getSandboxCredentials()', () => {
       attributes: {
         actionTypeId: versionedId,
         name: 'pinned-v1.0',
-        specVersion: '1.0',
+        specVersion: '1.0.0',
         config: { apiUrl: 'https://example.com' },
         secrets: { authType: 'basic', username: 'u', password: 'p' },
         isMissingSecrets: false,

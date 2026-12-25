@@ -91,8 +91,8 @@ describe('spec connector edit flyout Test tab', () => {
 
   describe('spec version', () => {
     it('loads and saves pinned version when catalog is enabled', async () => {
-      const pinnedVersion = '1.3';
-      const expectedVersion = '1.3';
+      const pinnedVersion = '1.3.0';
+      const expectedVersion = '1.3.0';
       const spec = mockSpecResponse(true);
 
       appMockRenderer.coreStart.actions = {
@@ -209,7 +209,7 @@ describe('spec connector edit flyout Test tab', () => {
     });
 
     it('uses the pin from the first save while the connector prop remains unpinned', async () => {
-      const specVersion = '1.3';
+      const specVersion = '1.3.0';
       const specPath = '/internal/actions/connector_types/spec-connector-test/spec';
       const updatePath = '/api/actions/connector/spec-connector-id';
       const spec = mockSpecResponse(true);
@@ -287,7 +287,7 @@ describe('spec connector edit flyout Test tab', () => {
     });
 
     it('loads and saves unversioned spec when catalog is disabled and a pinned version is available', async () => {
-      const pinnedVersion = '1.3';
+      const pinnedVersion = '1.3.0';
       const expectedVersion = undefined;
       const spec = mockSpecResponse(true);
 
@@ -352,7 +352,7 @@ describe('spec connector edit flyout Test tab', () => {
       appMockRenderer.render(
         <EditConnectorFlyout
           actionTypeRegistry={actionTypeRegistry}
-          connector={{ ...specConnector, specVersion: '2.1' }}
+          connector={{ ...specConnector, specVersion: '2.1.0' }}
           onClose={onClose}
           tab={EditConnectorTabs.Test}
         />
@@ -361,7 +361,7 @@ describe('spec connector edit flyout Test tab', () => {
       expect(await screen.findByTestId('test-connector-form')).toBeInTheDocument();
       expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
         '/internal/actions/connector_types/spec-connector-test/spec',
-        expect.objectContaining({ query: { version: '2.1' } })
+        expect.objectContaining({ query: { version: '2.1.0' } })
       );
     });
   });

@@ -79,7 +79,7 @@ const specVersionResponseField = {
     schema.string({
       meta: {
         description:
-          'The exact major.minor schema version pinned to the connector. Present for versioned connector types.',
+          'The exact major.minor.patch schema version pinned to the connector. Present for versioned connector types.',
       },
     })
   ),
@@ -377,7 +377,7 @@ export const getConnectorSpecResponseBodySchema = ({ includeSpecVersionField = f
                 schema.string({
                   meta: {
                     description:
-                      'The exact major.minor version of the connector form schema returned by this endpoint.',
+                      'The exact major.minor.patch version of the connector form schema returned by this endpoint.',
                   },
                 })
               ),

@@ -205,10 +205,10 @@ describe('update()', () => {
         source: ACTION_TYPE_SOURCES.spec,
         spec: secondSpec,
         specs: new Map([
-          ['2.0', secondSpec],
-          ['1.10', firstSpec],
-          ['1.9', firstSpec],
-          ['1.3', firstSpec],
+          ['2.0.0', secondSpec],
+          ['1.10.0', firstSpec],
+          ['1.9.0', firstSpec],
+          ['1.3.0', firstSpec],
         ]),
         validate: {
           config: { schema: z.object({ unrelated: z.string() }) },
@@ -221,7 +221,7 @@ describe('update()', () => {
       jest.mocked(actionTypeRegistry.get).mockReturnValue(registeredActionType);
       unsecuredSavedObjectsClient.get.mockResolvedValue({
         ...existingRawAction,
-        attributes: { ...existingRawAction.attributes, specVersion: '1.3' },
+        attributes: { ...existingRawAction.attributes, specVersion: '1.3.0' },
       });
       unsecuredSavedObjectsClient.create.mockImplementation(async (_type, attributes, options) => ({
         id: options?.id ?? 'connector-id',
@@ -239,7 +239,7 @@ describe('update()', () => {
       configurationUtilities.isCatalogEnabled.mockReturnValue(false);
       const storedConnector = {
         ...existingRawAction,
-        attributes: { ...existingRawAction.attributes, specVersion: '1.3' },
+        attributes: { ...existingRawAction.attributes, specVersion: '1.3.0' },
       };
       unsecuredSavedObjectsClient.get.mockResolvedValue(storedConnector);
 
@@ -250,11 +250,11 @@ describe('update()', () => {
           name: action.name,
           config: { unrelated: 'config' },
           secrets: { unrelated: 'secret' },
-          specVersion: '1.5',
+          specVersion: '1.5.0',
         },
       });
 
-      expect(result.specVersion).toEqual('1.3');
+      expect(result.specVersion).toEqual('1.3.0');
     });
 
     test('does not default to major 1 when the saved object has no version and the connector catalog is disabled', async () => {
@@ -278,9 +278,9 @@ describe('update()', () => {
     });
 
     test.each([
-      [undefined, '1.10'],
-      ['1', '1.10'],
-      ['1.9', '1.9'],
+      [undefined, '1.10.0'],
+      ['1', '1.10.0'],
+      ['1.9.0', '1.9.0'],
     ])(
       'resolves %s to %s and saves parsed config and secrets together',
       async (requested, exact) => {
@@ -312,15 +312,15 @@ describe('update()', () => {
 
       const result = await update({ context: mockContext, id: 'connector-id', action });
 
-      expect(result.specVersion).toBe('1.10');
+      expect(result.specVersion).toBe('1.10.0');
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
         'action',
-        expect.objectContaining({ specVersion: '1.10' }),
+        expect.objectContaining({ specVersion: '1.10.0' }),
         expect.any(Object)
       );
     });
 
-    test.each(['2', '2.0'])('uses the requested major schema for %s', async (specVersion) => {
+    test.each(['2', '2.0.0'])('uses the requested major schema for %s', async (specVersion) => {
       const result = await update({
         context: mockContext,
         id: 'connector-id',
@@ -333,13 +333,13 @@ describe('update()', () => {
       });
 
       expect(result).toMatchObject({
-        specVersion: '2.0',
+        specVersion: '2.0.0',
         config: { region: 'west', authType: 'basic' },
       });
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
         'action',
         expect.objectContaining({
-          specVersion: '2.0',
+          specVersion: '2.0.0',
           config: { region: 'west', authType: 'basic' },
           secrets: { authType: 'basic', username: 'user', password: 'secret' },
         }),
@@ -350,7 +350,7 @@ describe('update()', () => {
     test('keeps a pinned major other than 1 when no version is requested', async () => {
       unsecuredSavedObjectsClient.get.mockResolvedValue({
         ...existingRawAction,
-        attributes: { ...existingRawAction.attributes, specVersion: '2.0' },
+        attributes: { ...existingRawAction.attributes, specVersion: '2.0.0' },
       });
 
       const result = await update({
@@ -363,10 +363,10 @@ describe('update()', () => {
         },
       });
 
-      expect(result.specVersion).toBe('2.0');
+      expect(result.specVersion).toBe('2.0.0');
     });
 
-    test.each(['3', '1.8'])(
+    test.each(['3', '1.8.0'])(
       'rejects unknown version %s before hooks or writes',
       async (specVersion) => {
         await expect(
@@ -388,20 +388,20 @@ describe('update()', () => {
     test('downgrades a versioned connector if the requested version is lower than the stored version', async () => {
       unsecuredSavedObjectsClient.get.mockResolvedValue({
         ...existingRawAction,
-        attributes: { ...existingRawAction.attributes, specVersion: '1.7' },
+        attributes: { ...existingRawAction.attributes, specVersion: '1.7.0' },
       });
 
       const result = await update({
         context: mockContext,
         id: 'connector-id',
-        action: { ...action, specVersion: '1.3' },
+        action: { ...action, specVersion: '1.3.0' },
       });
 
-      expect(result.specVersion).toBe('1.3');
+      expect(result.specVersion).toBe('1.3.0');
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
         'action',
         expect.objectContaining({
-          specVersion: '1.3',
+          specVersion: '1.3.0',
           config: { ...action.config, retries: 3, authType: 'api_key_header' },
         }),
         expect.any(Object)
@@ -414,7 +414,7 @@ describe('update()', () => {
         schema: z.object({ region: z.string().optional() }),
         auth: { types: ['none'] },
       };
-      registeredActionType.specs?.set('3.0', emptySpec);
+      registeredActionType.specs?.set('3.0.0', emptySpec);
 
       const result = await update({
         context: mockContext,
@@ -422,11 +422,11 @@ describe('update()', () => {
         action: { name: action.name, config: {}, secrets: { authType: 'none' }, specVersion: '3' },
       });
 
-      expect(result.specVersion).toBe('3.0');
+      expect(result.specVersion).toBe('3.0.0');
       expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
       const savedAttributes = unsecuredSavedObjectsClient.create.mock.calls[0][1];
       expect(savedAttributes).toMatchObject({
-        specVersion: '3.0',
+        specVersion: '3.0.0',
         config: { authType: 'none' },
         secrets: { authType: 'none' },
       });
@@ -452,7 +452,7 @@ describe('update()', () => {
     });
 
     test('rejects an update when the pinned major has no accepted version left', async () => {
-      for (const version of ['1.3', '1.9', '1.10']) {
+      for (const version of ['1.3.0', '1.9.0', '1.10.0']) {
         registeredActionType.specs?.delete(version);
       }
 
@@ -471,7 +471,7 @@ describe('update()', () => {
       expect(postSaveHook).not.toHaveBeenCalled();
     });
 
-    test.each(['', 'latest', '1.3.0', '01', '1'.repeat(33)])(
+    test.each(['', 'latest', '1.3.0.0', '1.3.0-beta.1', '01', '1'.repeat(33)])(
       'rejects malformed selector %j before hooks or writes',
       async (specVersion) => {
         await expect(

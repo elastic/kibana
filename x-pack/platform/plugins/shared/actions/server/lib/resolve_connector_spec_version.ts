@@ -30,50 +30,75 @@ export const createUnknownSpecVersionError = (version: string, actionTypeId: str
     })
   );
 
-export const parseSpecVersion = (value: string): { major: number; minor?: number } | undefined => {
+export interface ParsedSpecVersion {
+  major: number;
+  minor?: number;
+  patch?: number;
+}
+
+/**
+ * Parses a spec version: an exact semver version ("1.3.0"), or a selector for the latest version of
+ * a major ("1") or of a minor ("1.3"). Prerelease and build suffixes are not accepted.
+ */
+export const parseSpecVersion = (value: string): ParsedSpecVersion | undefined => {
   if (value.length > CONNECTOR_SPEC_VERSION_MAX_LENGTH) return undefined;
 
-  const [majorPart, minorPart, ...rest] = value.split('.');
-  if (rest.length > 0 || !isValidVersionSegment(majorPart) || Number(majorPart) < 1) {
-    return undefined;
+  const parts = value.split('.');
+  if (parts.length > 3 || !parts.every(isValidVersionSegment)) return undefined;
+
+  const [major, minor, patch] = parts.map(Number);
+  if (major < 1) return undefined;
+
+  return { major, minor, patch };
+};
+
+export const isExactSpecVersion = (value: string): boolean =>
+  parseSpecVersion(value)?.patch !== undefined;
+
+/** Orders exact spec versions by major, then minor, then patch. Invalid versions sort first. */
+export const compareSpecVersions = (left: string, right: string): number => {
+  const { major: lMajor = 0, minor: lMinor = 0, patch: lPatch = 0 } = parseSpecVersion(left) ?? {};
+  const { major: rMajor = 0, minor: rMinor = 0, patch: rPatch = 0 } = parseSpecVersion(right) ?? {};
+  return lMajor - rMajor || lMinor - rMinor || lPatch - rPatch;
+};
+
+/** The highest exact version among `versions`, or undefined when none is exact. */
+export const findHighestSpecVersion = (versions: Iterable<string>): string | undefined => {
+  let highest: string | undefined;
+  for (const version of versions) {
+    if (!isExactSpecVersion(version)) continue;
+    if (highest === undefined || compareSpecVersions(version, highest) > 0) {
+      highest = version;
+    }
   }
-
-  // A missing minor ("1") is a major selector; a present but invalid one ("1.", "1.x") is not.
-  if (minorPart === undefined) return { major: Number(majorPart) };
-  if (!isValidVersionSegment(minorPart)) return undefined;
-
-  return { major: Number(majorPart), minor: Number(minorPart) };
+  return highest;
 };
 
 /**
- * The registered version a selector resolves to: an exact version ("1.3") when registered, or the
- * latest registered minor of a major ("1"). Undefined when the selector is invalid or matches nothing.
+ * The registered version a selector resolves to: an exact version ("1.3.0") when registered, or the
+ * latest registered version of a major ("1") or of a minor ("1.3"). Undefined when the selector is
+ * invalid or matches nothing.
  */
 export const findSpecVersion = (
   specs: Map<string, ConnectorSpec> | undefined,
   requestedVersion: string
 ): string | undefined => {
-  const { major, minor } = parseSpecVersion(requestedVersion) ?? {};
-  if (major === undefined) return undefined;
-  if (minor !== undefined) return specs?.has(requestedVersion) ? requestedVersion : undefined;
-
-  let resolvedSpecVersion: string | undefined;
-  let latestMinor: number | undefined;
-  for (const version of specs?.keys() ?? []) {
-    const candidate = parseSpecVersion(version);
-    if (candidate?.minor === undefined || candidate.major !== major) {
-      continue;
-    }
-    if (latestMinor === undefined || candidate.minor > latestMinor) {
-      resolvedSpecVersion = version;
-      latestMinor = candidate.minor;
-    }
+  const requested = parseSpecVersion(requestedVersion);
+  if (requested === undefined) return undefined;
+  if (requested.patch !== undefined) {
+    return specs?.has(requestedVersion) ? requestedVersion : undefined;
   }
-  return resolvedSpecVersion;
-};
 
-export const isExactSpecVersion = (value: string): boolean =>
-  parseSpecVersion(value)?.minor !== undefined;
+  const matching = [...(specs?.keys() ?? [])].filter((version) => {
+    const candidate = parseSpecVersion(version);
+    return (
+      candidate?.patch !== undefined &&
+      candidate.major === requested.major &&
+      (requested.minor === undefined || candidate.minor === requested.minor)
+    );
+  });
+  return findHighestSpecVersion(matching);
+};
 
 export const resolveConnectorSpecVersion = ({
   actionType,
@@ -102,7 +127,7 @@ export const resolveConnectorSpecVersion = ({
     throw Boom.badRequest(
       i18n.translate('xpack.actions.serverSideErrors.invalidSpecVersionErrorMessage', {
         defaultMessage:
-          'Invalid spec_version "{version}". Use a major version such as "1" or an exact version such as "1.3".',
+          'Invalid spec_version "{version}". Use a major version such as "1", a minor version such as "1.3", or an exact version such as "1.3.0".',
         values: { version: requestedVersion },
       })
     );

@@ -58,19 +58,19 @@ describe('updateActionConnector', () => {
       name: 'My test',
       connector_type_id: 'test',
       config: {},
-      spec_version: '1.3',
+      spec_version: '1.3.0',
     });
 
     const result = await updateActionConnector({
       http,
       id: '123',
-      connector: { name: 'My test', config: {}, secrets: {}, specVersion: '1.3' },
+      connector: { name: 'My test', config: {}, secrets: {}, specVersion: '1.3.0' },
     });
 
     expect(http.put).toHaveBeenCalledWith('/api/actions/connector/123', {
-      body: JSON.stringify({ name: 'My test', config: {}, secrets: {}, spec_version: '1.3' }),
+      body: JSON.stringify({ name: 'My test', config: {}, secrets: {}, spec_version: '1.3.0' }),
     });
-    expect(result.specVersion).toBe('1.3');
+    expect(result.specVersion).toBe('1.3.0');
     expect(result).not.toHaveProperty('spec_version');
   });
 
