@@ -34,6 +34,13 @@ export interface CustomQueryRule {
   interval?: string;
   investigation_fields?: { field_names: string[] };
   response_actions?: CustomQueryRuleResponseAction[];
+  /** Exception lists attached to the rule. */
+  exceptions_list?: Array<{
+    id: string;
+    list_id: string;
+    type: 'detection' | 'rule_default';
+    namespace_type: 'single' | 'agnostic';
+  }>;
   threat?: Array<{
     framework: string;
     tactic: { id: string; name: string; reference: string };

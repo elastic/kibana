@@ -21,6 +21,10 @@ export class RuleDetailsPage {
   readonly investigationNotesToggle: Locator;
   readonly investigationNotes: Locator;
   readonly alertsTab: Locator;
+  readonly exceptionsTab: Locator;
+  readonly openAlertsFilterButton: Locator;
+  readonly closedAlertsFilterButton: Locator;
+  readonly alertsTableEmptyState: Locator;
   readonly actionsMenuButton: Locator;
   readonly duplicateMenuItem: Locator;
   readonly confirmModalButton: Locator;
@@ -42,6 +46,10 @@ export class RuleDetailsPage {
     this.investigationNotesToggle = this.page.testSubj.locator('stepAboutDetailsToggle-notes');
     this.investigationNotes = this.page.testSubj.locator('stepAboutDetailsNoteContent');
     this.alertsTab = this.page.testSubj.locator('navigation-alerts');
+    this.exceptionsTab = this.page.testSubj.locator('navigation-rule_exceptions');
+    this.openAlertsFilterButton = this.page.testSubj.locator('openAlerts');
+    this.closedAlertsFilterButton = this.page.testSubj.locator('closedAlerts');
+    this.alertsTableEmptyState = this.page.testSubj.locator('alertsTableEmptyState');
     this.actionsMenuButton = this.page.testSubj.locator('app-menu-overflow-button');
     this.duplicateMenuItem = this.page.testSubj.locator('rules-details-duplicate-rule');
     this.confirmModalButton = this.page.testSubj.locator('confirmModalConfirmButton');
@@ -87,6 +95,10 @@ export class RuleDetailsPage {
 
   async openAlertsTab(): Promise<void> {
     await this.alertsTab.click();
+  }
+
+  async openExceptionsTab(): Promise<void> {
+    await this.exceptionsTab.click();
   }
 
   /** Duplicates the rule from the actions menu and confirms the dialog. */

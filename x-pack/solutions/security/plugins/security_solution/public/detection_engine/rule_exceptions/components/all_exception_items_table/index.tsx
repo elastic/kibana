@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import styled from '@emotion/styled';
 
 import { EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
@@ -333,10 +333,19 @@ const ExceptionsViewerComponent = ({
     return total;
   }, [exceptionListsToQuery, namespaceTypes, services.http]);
 
+  // Ignores the response of a fetch when a newer one has started.
+  const latestFetchIdRef = useRef(0);
+
   const handleGetExceptionListItems = useCallback(
     async (options?: GetExceptionItemProps) => {
+      latestFetchIdRef.current += 1;
+      const fetchId = latestFetchIdRef.current;
+      const isStale = (): boolean => fetchId !== latestFetchIdRef.current;
+
       try {
         const { pageIndex, itemsPerPage, total, data } = await handleFetchItems(options);
+        if (isStale()) return;
+
         setViewerState(total > 0 ? null : 'empty');
 
         setExceptions({
@@ -348,10 +357,14 @@ const ExceptionsViewerComponent = ({
           },
         });
 
-        setViewerState(
-          total > 0 ? null : (await getTotalExceptionCount()) > 0 ? 'empty_search' : 'empty'
-        );
+        const nextViewerState =
+          total > 0 ? null : (await getTotalExceptionCount()) > 0 ? 'empty_search' : 'empty';
+        if (isStale()) return;
+
+        setViewerState(nextViewerState);
       } catch (e) {
+        if (isStale()) return;
+
         setViewerState('error');
 
         toasts.addError(e, {
@@ -365,10 +378,15 @@ const ExceptionsViewerComponent = ({
 
   const handleSearch = useCallback(
     async (options?: GetExceptionItemProps) => {
+      latestFetchIdRef.current += 1;
+      const fetchId = latestFetchIdRef.current;
+      const isStale = (): boolean => fetchId !== latestFetchIdRef.current;
+
       try {
         setViewerState('searching');
 
         const { pageIndex, itemsPerPage, total, data } = await handleFetchItems(options);
+        if (isStale()) return;
 
         setViewerState(total > 0 ? null : 'empty_search');
 
@@ -381,6 +399,8 @@ const ExceptionsViewerComponent = ({
           },
         });
       } catch (e) {
+        if (isStale()) return;
+
         toasts.addError(e, {
           title: i18n.EXCEPTION_SEARCH_ERROR_TITLE,
           toastMessage: i18n.EXCEPTION_SEARCH_ERROR_BODY,
