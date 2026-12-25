@@ -750,6 +750,7 @@ describe('execute()', () => {
             "trace": [MockFunction],
             "warn": [MockFunction],
           },
+          "subAction": undefined,
           "usage": Object {
             "requestBodyBytes": 0,
           },
@@ -1011,6 +1012,7 @@ describe('execute()', () => {
             "trace": [MockFunction],
             "warn": [MockFunction],
           },
+          "subAction": undefined,
           "usage": Object {
             "requestBodyBytes": 0,
           },

@@ -283,6 +283,7 @@ const getBaseExecuteEventLogDoc = (
         ...base.kibana.action,
         execution: {
           ...base.kibana.action.execution,
+          sub_action: 'default',
           usage: actionUsage,
         },
       },
@@ -860,6 +861,14 @@ describe('Action Executor', () => {
           ...execDoc.kibana,
           action: {
             ...execDoc.kibana.action,
+            ...(executeUnsecure
+              ? {
+                  execution: {
+                    ...execDoc.kibana.action.execution,
+                    failure: { source: 'user' },
+                  },
+                }
+              : {}),
             id: 'system-connector-.cases',
             name: 'System action: .cases',
             type_id: '.cases',
@@ -1432,6 +1441,7 @@ describe('Action Executor', () => {
             name: 'Preconfigured',
             execution: {
               ...execStartDoc.kibana.action.execution,
+              sub_action: 'default',
               usage: {
                 request_body_bytes: 0,
               },
@@ -2159,6 +2169,131 @@ describe('Connector metrics', () => {
     });
   });
 
+  test('writes the sub-action and the bounded failure to the event log', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        ...connectorType.validate,
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({
+      actionId: CONNECTOR_ID,
+      status: 'error',
+      message: 'Request failed with status code 418',
+      failure: { class: 'handler', statusCode: 418, errorName: 'SomeVendorSpecificError' },
+    } as ActionTypeExecutorRawResult<void>);
+
+    await actionExecutor.execute({ ...executeParams, params: { subAction: 'getIncident' } });
+
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        event: expect.objectContaining({ outcome: 'failure' }),
+        kibana: expect.objectContaining({
+          action: expect.objectContaining({
+            execution: expect.objectContaining({
+              sub_action: 'getIncident',
+              // Anything outside the allowlist is reported as `unknown`.
+              failure: {
+                class: 'handler',
+                status_code: 'unknown',
+                name: 'unknown',
+                source: 'user',
+              },
+            }),
+          }),
+        }),
+      })
+    );
+  });
+
+  test('reports the sub-action the executor resolved instead of the requested text', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        ...connectorType.validate,
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockImplementationOnce(async ({ connectorUsageCollector }) => {
+      connectorUsageCollector.setSubAction('unknown');
+      throw new Error('Sub action "customer@example.com" is not registered.');
+    });
+
+    await actionExecutor.execute({
+      ...executeParams,
+      params: { subAction: 'customer@example.com' },
+    });
+
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        kibana: expect.objectContaining({
+          action: expect.objectContaining({
+            execution: expect.objectContaining({ sub_action: 'unknown' }),
+          }),
+        }),
+      })
+    );
+    expect(connectorExecuteCounter.add).not.toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'connector.sub_action': 'customer@example.com' })
+    );
+  });
+
+  test('does not report a requested sub-action that was never checked against the connector', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      subFeatureConnectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...subFeatureConnectorType,
+      validate: {
+        ...subFeatureConnectorType.validate,
+        // A sub-action framework connector accepts any string here.
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    connectorTypeRegistry.hasSubFeature.mockReturnValueOnce(true);
+    authorizationMock.ensureAuthorized.mockRejectedValueOnce(new Error('Unauthorized'));
+
+    await actionExecutor.execute({
+      ...executeParams,
+      params: { subAction: 'text the caller made up' },
+    });
+
+    expect(connectorType.executor).not.toHaveBeenCalled();
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'connector.sub_action': 'unknown', success: false })
+    );
+    const execution = eventLogger.logEvent.mock.calls[1]?.[0]?.kibana?.action?.execution;
+    expect(execution).toEqual(expect.objectContaining({ sub_action: 'unknown' }));
+  });
+
+  test('leaves the failure fields off the event log when the execution succeeds', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({ actionId: CONNECTOR_ID, status: 'ok' });
+
+    await actionExecutor.execute(executeParams);
+
+    const execution = eventLogger.logEvent.mock.calls[1]?.[0]?.kibana?.action?.execution;
+    expect(execution).toEqual(expect.objectContaining({ sub_action: 'default' }));
+    expect(execution).not.toHaveProperty('failure');
+  });
+
   test('flags a spec-based connector type', async () => {
     mockConnector();
     connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
@@ -2246,8 +2381,54 @@ describe('Connector metrics', () => {
       success: false,
       'error.type': 'invalid',
       'error.source': 'user',
+      'error.failure_class': 'user',
     });
     expect(connectorExecuteDuration.record).not.toHaveBeenCalled();
+  });
+
+  test('writes the user failure class to the event log when params are invalid', async () => {
+    mockConnector();
+
+    await actionExecutor.execute({ ...executeParams, params: { foo: 'not-a-boolean' } });
+
+    const execution = eventLogger.logEvent.mock.calls[1]?.[0]?.kibana?.action?.execution;
+    expect(execution).toEqual(
+      expect.objectContaining({ failure: { class: 'user', source: 'user' } })
+    );
+  });
+
+  test('classifies an error thrown by a connector that does not return failure details', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 404'), {
+        response: { status: 404 },
+      })
+    );
+    await actionExecutor.execute(executeParams);
+
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'id')"));
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'error.failure_class': 'vendor_4xx', 'error.status_code': '404' })
+    );
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'error.failure_class': 'handler', 'error.name': 'TypeError' })
+    );
+    const failures = eventLogger.logEvent.mock.calls
+      .map(([event]) => event?.kibana?.action?.execution?.failure)
+      .filter(Boolean);
+    expect(failures).toEqual([
+      { class: 'vendor_4xx', status_code: '404', source: 'framework' },
+      { class: 'handler', name: 'TypeError', source: 'framework' },
+    ]);
   });
 
   test('records connector authorization errors as execute failures and auth failures', async () => {
@@ -2280,6 +2461,7 @@ describe('Connector metrics', () => {
       'error.type': 'auth_failed',
       'error.source': 'user',
       'error.name': 'ConnectorAuthorizationError',
+      'error.failure_class': 'user',
     });
   });
 });
@@ -2572,6 +2754,7 @@ describe('Event log', () => {
         action: {
           execution: {
             source: 'http_request',
+            sub_action: 'default',
             usage: {
               request_body_bytes: 0,
             },
@@ -2658,6 +2841,7 @@ describe('Event log', () => {
               usage: mockGenAi.usage,
             },
             source: 'http_request',
+            sub_action: 'default',
             usage: {
               request_body_bytes: 0,
             },
@@ -2759,6 +2943,7 @@ describe('Event log', () => {
               },
             },
             source: 'http_request',
+            sub_action: 'default',
             usage: {
               request_body_bytes: 0,
             },
