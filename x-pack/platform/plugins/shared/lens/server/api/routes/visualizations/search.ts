@@ -85,7 +85,13 @@ export const registerLensVisualizationsSearchAPIRoute: RegisterAPIRouteFn = (
           .getForRequest({ request: req, requestHandlerContext: ctx })
           .for<LensSavedObject>(LENS_CONTENT_TYPE);
 
-        const { query: q, page, per_page: perPage, ...reqOptions } = req.query;
+        const {
+          query: q,
+          page,
+          per_page: perPage,
+          search_fields: searchFields,
+          ...reqOptions
+        } = req.query;
 
         try {
           // Note: these types are to enforce loose param typings of client methods
@@ -94,7 +100,7 @@ export const registerLensVisualizationsSearchAPIRoute: RegisterAPIRouteFn = (
             cursor: page.toString(),
             limit: perPage,
           };
-          const options: LensSearchIn['options'] = reqOptions;
+          const options: LensSearchIn['options'] = { ...reqOptions, searchFields };
 
           const {
             result: { hits, pagination },

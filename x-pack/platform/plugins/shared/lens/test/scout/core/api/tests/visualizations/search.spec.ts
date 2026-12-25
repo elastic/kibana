@@ -49,6 +49,26 @@ apiTest.describe('lens visualizations - search', { tag: tags.deploymentAgnostic 
     expect(response.body.data).toHaveLength(2);
   });
 
+  // "1" matches the title of one visualization and the description of another
+  for (const { params, total } of [
+    { params: 'search_fields=title', total: 1 },
+    { params: 'search_fields=description', total: 1 },
+    { params: 'search_fields=title&search_fields=description', total: 2 },
+  ]) {
+    apiTest(`should only match the query against ${params}`, async ({ apiClient }) => {
+      const response = await apiClient.get(`${LENS_API_PATH}?query=1&${params}`, {
+        headers: {
+          ...COMMON_HEADERS,
+          ...viewerCredentials.apiKeyHeader,
+        },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.data).toHaveLength(total);
+    });
+  }
+
   apiTest('validation - returns 400 for unknown query params', async ({ apiClient }) => {
     const response = await apiClient.get(`${LENS_API_PATH}?xyz=unknown`, {
       headers: {
