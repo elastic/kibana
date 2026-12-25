@@ -11,13 +11,15 @@ import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 
 const infoIconAriaLabel = createDatasetWizardStrings.additionalSettingsInfoIconAriaLabel;
 
+/** A form row label followed by an info icon showing `infoText`, or the label alone without it. */
 export function FormRowLabelWithInfo({
   label,
   infoText,
 }: {
   label: React.ReactNode;
-  infoText: React.ReactNode;
+  infoText?: React.ReactNode;
 }) {
+  if (!infoText) return <>{label}</>;
   return (
     <EuiFlexGroup
       gutterSize="xs"

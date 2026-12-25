@@ -99,6 +99,15 @@ describe('DatasetFieldsService', () => {
     ).toThrow('Field definition delimiter has unknown validator unknown');
   });
 
+  it('loads a field without a label or info text, labeled by its id', () => {
+    const service = new DatasetFieldsService(
+      { csv: [{ id: 'comment', valueType: 'string' }], tsv: [], ndjson: [] },
+      []
+    );
+
+    expect(service.getFileTypeFieldDefinition('csv', 'comment').getLabel()).toBe('comment');
+  });
+
   it('loads the bundled field definition files by default', () => {
     const service = new DatasetFieldsService();
 

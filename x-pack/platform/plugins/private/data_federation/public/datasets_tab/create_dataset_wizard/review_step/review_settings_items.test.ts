@@ -66,7 +66,7 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
     fieldListValues: { file_exclusions: ['**/skip/*'] },
   };
 
-  // API-supported settings the form doesn't manage: kept in the request on edit,
+  // API-supported settings the form doesn't display: kept in the request on edit,
   // but intentionally left out of the review.
   const unmanagedSettings: DatasetSettings = {
     schema_sample_size: 100,
@@ -332,7 +332,7 @@ describe('getSettingsReviewItems', () => {
     expect(items.find((item) => item.key === 'trim_spaces')?.value).toBe('False');
   });
 
-  it('leaves settings the form does not manage out of the review', () => {
+  it('leaves settings the form does not display out of the review', () => {
     const items = allReviewItems({
       format: 'parquet',
       comment: '#',

@@ -213,5 +213,35 @@
     "infoText": "Remove surrounding ASCII whitespace from string field values.",
     "placeholder": "Select trim spaces",
     "defaultValue": "false"
+  },
+  {
+    "id": "schema_sample_size",
+    "valueType": "number",
+    "displayed": false
+  },
+  {
+    "id": "comment",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "multi_value_syntax",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "max_field_size",
+    "valueType": "number",
+    "displayed": false
+  },
+  {
+    "id": "multiline_fields",
+    "valueType": "boolean",
+    "displayed": false
+  },
+  {
+    "id": "pad_short_rows",
+    "valueType": "boolean",
+    "displayed": false
   }
 ]

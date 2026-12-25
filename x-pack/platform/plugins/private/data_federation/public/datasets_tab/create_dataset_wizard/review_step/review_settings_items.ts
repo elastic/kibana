@@ -35,10 +35,12 @@ const getSettingLabelsByStep = (fieldDefinitions: readonly DatasetField[]) =>
   ({
     dataset: [{ key: 'format', label: createDatasetWizardStrings.settingsFormatLabel }],
     additional: [
-      ...fieldDefinitions.map((definition) => ({
-        key: definition.id,
-        label: definition.getLabel(),
-      })),
+      ...fieldDefinitions
+        .filter(({ displayed }) => displayed)
+        .map((definition) => ({
+          key: definition.id,
+          label: definition.getLabel(),
+        })),
     ],
     mapping: [
       { key: 'schema_resolution', label: createDatasetWizardStrings.settingsSchemaResolutionLabel },
@@ -46,23 +48,28 @@ const getSettingLabelsByStep = (fieldDefinitions: readonly DatasetField[]) =>
   }) satisfies Record<ReviewStep, ReadonlyArray<{ key: string; label: string }>>;
 
 /**
- * The settings the review lists, grouped by step: those the form manages. Settings it doesn't
- * manage are kept in the request but intentionally left out of the review. A managed setting
- * without a label is listed last in the Additional step under its key.
+ * The settings the review lists, grouped by step: those the form manages and displays. Settings
+ * it doesn't manage or display are kept in the request but intentionally left out of the review.
+ * A displayed setting without a label is listed last in the Additional step under its key.
  */
 const getReviewedSettingsByStep = (
   fieldDefinitions: readonly DatasetField[],
   allFieldDefinitions: readonly DatasetField[]
 ): Record<ReviewStep, ReadonlyArray<{ key: string; label: string }>> => {
-  const managedKeys = getManagedSettingKeys(allFieldDefinitions);
+  const hiddenKeys = new Set(
+    allFieldDefinitions.filter(({ displayed }) => !displayed).map(({ id }) => id)
+  );
+  const managedKeys = [...getManagedSettingKeys(allFieldDefinitions)].filter(
+    (key) => !hiddenKeys.has(key)
+  );
   const labelsByStep = getSettingLabelsByStep(fieldDefinitions);
   const labeledKeys = new Set(
     Object.values(labelsByStep)
       .flat()
       .map(({ key }) => key)
   );
-  const isManaged = ({ key }: { key: string }) => managedKeys.has(key);
-  const unlabeled = [...managedKeys]
+  const isManaged = ({ key }: { key: string }) => managedKeys.includes(key);
+  const unlabeled = managedKeys
     .filter((key) => !labeledKeys.has(key))
     .map((key) => ({ key, label: key }));
 

@@ -19,5 +19,15 @@
         "value": "yyyy-MM-dd HH:mm:ss"
       }
     ]
+  },
+  {
+    "id": "schema_sample_size",
+    "valueType": "number",
+    "displayed": false
+  },
+  {
+    "id": "segment_size",
+    "valueType": "string",
+    "displayed": false
   }
 ]

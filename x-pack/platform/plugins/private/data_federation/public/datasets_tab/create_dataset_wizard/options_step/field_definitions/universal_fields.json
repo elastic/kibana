@@ -105,5 +105,60 @@
     "step": 0.01,
     "validator": "maxErrorRatio",
     "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
+  },
+  {
+    "id": "hive_partitioning",
+    "valueType": "boolean",
+    "displayed": false
+  },
+  {
+    "id": "target_split_size",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "split_probe_window",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "max_split_probes",
+    "valueType": "number",
+    "displayed": false
+  },
+  {
+    "id": "file_sort_by",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "file_order",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "partition_sample_size",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "region",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "schema_max_fields",
+    "valueType": "number",
+    "displayed": false
+  },
+  {
+    "id": "partition_spec",
+    "valueType": "string",
+    "displayed": false
+  },
+  {
+    "id": "partition_types",
+    "valueType": "string",
+    "displayed": false
   }
 ]

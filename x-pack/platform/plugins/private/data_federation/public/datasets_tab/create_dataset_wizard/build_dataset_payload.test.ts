@@ -6,14 +6,16 @@
  */
 
 import type { SerializableRecord } from '@kbn/utility-types';
+import type { DatasetSettings } from '../../../common/dataset_types';
 import { buildDatasetPayload } from './build_dataset_payload';
 import type {
   CreateDatasetFormValues,
   CreateDatasetSettingsFormValues,
+  DatasetFormatFormValue,
   FieldFormValues,
   FieldListFormValues,
 } from './create_dataset_form_state';
-import { emptyDatasetFormValues } from './dataset_form_initial_values';
+import { dataSetToFormValues, emptyDatasetFormValues } from './dataset_form_initial_values';
 import { DatasetFieldsService } from './options_step/dataset_fields_service';
 
 const datasetFieldsService = new DatasetFieldsService();
@@ -53,114 +55,63 @@ const buildSettings = (
 };
 
 describe('buildDatasetPayload', () => {
-  describe('WHEN unmanaged settings are compatible with the form settings', () => {
-    it('SHOULD pass them through unchanged', () => {
-      expect(
-        buildSettings(
-          { format: 'csv' },
-          {
-            comment: '#',
-            multi_value_syntax: 'brackets',
-            max_field_size: 2048,
-            file_sort_by: 'name',
-            region: 'us-east-1',
-          }
-        )
-      ).toEqual({
+  describe('WHEN a loaded dataset has settings the form does not display', () => {
+    const loadAndSave = (
+      settings: DatasetSettings,
+      format: DatasetFormatFormValue | undefined = settings.format
+    ) => {
+      const values = dataSetToFormValues(
+        { name: 'logs', data_source: 'source-1', resource: 's3://bucket/*', settings },
+        allFieldDefinitions
+      );
+      return buildPayload({
+        ...values,
+        settings: { ...values.settings, format: format ?? '' },
+      }).settings;
+    };
+
+    it('SHOULD keep them when the dataset is saved', () => {
+      const settings: DatasetSettings = {
         format: 'csv',
         comment: '#',
         multi_value_syntax: 'brackets',
         max_field_size: 2048,
-        file_sort_by: 'name',
-        region: 'us-east-1',
-      });
-    });
-  });
-
-  describe('WHEN an unmanaged setting is not supported for the format', () => {
-    it.each([
-      ['ndjson', { comment: '#', multi_value_syntax: 'none', max_field_size: 10 }],
-      ['parquet', { schema_sample_size: 100, segment_size: '1mb' }],
-      ['csv', { segment_size: '1mb' }],
-      ['', { schema_sample_size: 100, comment: '#' }],
-    ] as const)('SHOULD omit it for format %p', (format, unmanagedSettings) => {
-      expect(buildSettings({ format }, { ...unmanagedSettings, region: 'us-east-1' })).toEqual({
-        ...(format ? { format } : {}),
-        region: 'us-east-1',
-      });
-    });
-
-    it('SHOULD keep settings shared by the format', () => {
-      expect(
-        buildSettings({ format: 'ndjson' }, { schema_sample_size: 100, segment_size: '1mb' })
-      ).toEqual({ format: 'ndjson', schema_sample_size: 100, segment_size: '1mb' });
-    });
-  });
-
-  describe('WHEN schema resolution is not first_file_wins', () => {
-    it.each(['strict', 'union_by_name'] as const)(
-      'SHOULD omit file_sort_by and file_order for %p',
-      (schemaResolution) => {
-        expect(
-          buildSettings(
-            { format: 'parquet', schema_resolution: schemaResolution },
-            { file_sort_by: 'name', file_order: 'desc' }
-          )
-        ).toEqual({ format: 'parquet', schema_resolution: schemaResolution });
-      }
-    );
-
-    it('SHOULD keep file_sort_by and file_order for first_file_wins', () => {
-      expect(
-        buildSettings(
-          { format: 'parquet', schema_resolution: 'first_file_wins' },
-          { file_sort_by: 'name', file_order: 'desc' }
-        )
-      ).toEqual({
-        format: 'parquet',
-        schema_resolution: 'first_file_wins',
+        schema_sample_size: 100,
+        hive_partitioning: true,
         file_sort_by: 'name',
         file_order: 'desc',
-      });
-    });
-  });
+        region: 'us-east-1',
+        multiline_fields: true,
+        schema_max_fields: 500,
+        partition_spec: 'year(@timestamp)',
+        pad_short_rows: true,
+        partition_types: 'region:keyword,year:integer',
+      };
 
-  describe('WHEN multi_value_syntax is brackets', () => {
+      expect(loadAndSave(settings)).toEqual(settings);
+    });
+
+    it('SHOULD keep settings no field definition configures', () => {
+      const settings = { format: 'ndjson', future_setting: 'value' } as DatasetSettings;
+
+      expect(loadAndSave(settings)).toEqual(settings);
+    });
+
     it.each([
-      ['plain mode', { format: 'csv', mode: 'plain' }],
-      ['escaped mode', { format: 'tsv', mode: 'escaped' }],
-      ['quote none', { format: 'csv', quote: 'none' }],
-    ] as const)('SHOULD omit it when quoting is off via %s', (_label, settings) => {
-      const { format, ...fieldValues } = settings;
-      expect(
-        buildSettings({ format }, { multi_value_syntax: 'brackets' }, { fieldValues })
-      ).toEqual(settings);
-    });
-
-    it.each([
-      ['TSV without a mode', { format: 'tsv' }],
-      ['plain mode with an explicit quote', { format: 'tsv', mode: 'plain', quote: "'" }],
-      ['CSV plain mode with the default quote', { format: 'csv', mode: 'plain', quote: '"' }],
-      ['quoted mode', { format: 'tsv', mode: 'quoted' }],
-    ] as const)('SHOULD keep it for %s', (_label, settings) => {
-      const { format, ...fieldValues } = settings;
-      expect(
-        buildSettings({ format }, { multi_value_syntax: 'brackets' }, { fieldValues })
-      ).toEqual({
-        ...settings,
-        multi_value_syntax: 'brackets',
-      });
-    });
-
-    it('SHOULD keep multi_value_syntax none when quoting is off', () => {
-      expect(
-        buildSettings(
-          { format: 'csv' },
-          { multi_value_syntax: 'none' },
-          { fieldValues: { mode: 'plain' } }
-        )
-      ).toEqual({ format: 'csv', mode: 'plain', multi_value_syntax: 'none' });
-    });
+      ['ndjson', { schema_sample_size: 100, region: 'us-east-1' }],
+      ['parquet', { region: 'us-east-1' }],
+      ['tsv', { comment: '#', schema_sample_size: 100, region: 'us-east-1' }],
+    ] as const)(
+      'SHOULD drop those the format %p does not define after switching to it',
+      (format, kept) => {
+        expect(
+          loadAndSave(
+            { format: 'csv', comment: '#', schema_sample_size: 100, region: 'us-east-1' },
+            format
+          )
+        ).toEqual({ format, ...kept });
+      }
+    );
   });
 
   describe('WHEN the loaded dataset had an explicit empty file_exclusions', () => {

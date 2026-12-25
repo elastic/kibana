@@ -37,12 +37,19 @@ export type FieldVisibilityCondition =
 export interface FieldDefinition {
   readonly id: string;
   readonly valueType: FieldValueType;
-  /** Omitted for fields that are defined but not rendered from the definition. */
+  /**
+   * Whether the form and the review show the field; defaults to true. A field that is not displayed
+   * still keeps the value a loaded dataset has, so saving the dataset does not drop it.
+   */
+  readonly displayed?: boolean;
+  /** Section a displayed field is rendered in. */
   readonly fieldSet?: FieldSet;
-  readonly label: string;
+  /** Defaults to the field id. */
+  readonly label?: string;
   /** Describes the default value; omitted for fields without one. */
   readonly helpText?: string;
-  readonly infoText: string;
+  /** Shown in a tooltip beside the label; omitted for fields without one. */
+  readonly infoText?: string;
   readonly placeholder?: string;
   readonly defaultValue?: string;
   /** Default values of a `stringList` field. */

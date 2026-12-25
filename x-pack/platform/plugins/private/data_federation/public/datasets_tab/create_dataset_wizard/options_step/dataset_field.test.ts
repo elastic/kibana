@@ -84,6 +84,18 @@ describe('DatasetField', () => {
     expect(new DatasetField({ ...field, options: undefined }).getDisplayOptions()).toEqual([]);
   });
 
+  it('is displayed unless its definition says otherwise', () => {
+    expect(field.displayed).toBe(true);
+    expect(new DatasetField({ ...field, displayed: false }).displayed).toBe(false);
+  });
+
+  it('falls back to its id and no info text without them', () => {
+    const unlabeled = new DatasetField({ id: 'region', valueType: 'string' });
+
+    expect(unlabeled.getLabel()).toBe('region');
+    expect(unlabeled.getInfoText()).toBeUndefined();
+  });
+
   it('keys an option by its id, or else its value', () => {
     expect(getFieldOptionKey({ id: 'tab', value: '\t' })).toBe('tab');
     expect(getFieldOptionKey({ value: 'true' })).toBe('true');

@@ -34,7 +34,7 @@ export function FieldGroup({
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
   const fieldDefinitions = datasetFieldsService
     .getFieldDefinitions(format)
-    .filter((definition) => definition.fieldSet === fieldSet);
+    .filter((definition) => definition.displayed && definition.fieldSet === fieldSet);
 
   return (
     <div data-test-subj={FIELD_SET_TEST_SUBJ[fieldSet]}>

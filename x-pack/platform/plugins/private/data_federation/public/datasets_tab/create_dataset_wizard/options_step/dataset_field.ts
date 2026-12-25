@@ -45,10 +45,11 @@ export interface DatasetFieldDisplayOption {
 export class DatasetField implements FieldDefinition {
   public readonly id: string;
   public readonly valueType: FieldValueType;
+  public readonly displayed: boolean;
   public readonly fieldSet?: FieldSet;
-  public readonly label: string;
+  public readonly label?: string;
   public readonly helpText?: string;
-  public readonly infoText: string;
+  public readonly infoText?: string;
   public readonly placeholder?: string;
   public readonly defaultValue?: string;
   public readonly defaultValues?: readonly string[];
@@ -66,6 +67,7 @@ export class DatasetField implements FieldDefinition {
   constructor(definition: FieldDefinition) {
     this.id = definition.id;
     this.valueType = definition.valueType;
+    this.displayed = definition.displayed ?? true;
     this.fieldSet = definition.fieldSet;
     this.label = definition.label;
     this.helpText = definition.helpText;
@@ -116,12 +118,13 @@ export class DatasetField implements FieldDefinition {
     return `${FIELD_MESSAGE_ID_PREFIX}.${this.id}.${contentKey}`;
   }
 
+  /** The field's label, or its id when it has none. */
   public getLabel(): string {
-    return this.translate('label', this.label);
+    return this.label === undefined ? this.id : this.translate('label', this.label);
   }
 
-  public getInfoText(): string {
-    return this.translate('infoText', this.infoText);
+  public getInfoText(): string | undefined {
+    return this.infoText === undefined ? undefined : this.translate('infoText', this.infoText);
   }
 
   public getPlaceholder(): string {
