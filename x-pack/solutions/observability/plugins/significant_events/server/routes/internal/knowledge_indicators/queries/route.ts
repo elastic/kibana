@@ -398,6 +398,7 @@ const getDiscoveryQueriesRoute = createServerRoute({
     getScopedClients,
     getSpaceId,
     server,
+    maintenanceService,
     logger,
   }): Promise<QueriesGetResponse> => {
     const scopedClients = await getScopedClients({ request });
@@ -469,14 +470,25 @@ const getDiscoveryQueriesRoute = createServerRoute({
       }),
     ]);
     const queryOccurrences: QueryOccurrences = { queryLinks: pageLinks, ...occurrences };
+    // With Discovery off, or retired in this space, a watched query has no rule on purpose: its
+    // status is unknown, not disabled.
+    const hasMissingRule =
+      enabledStates !== undefined &&
+      pageLinks.some((link) => link.rule_backed && !enabledStates.has(link.rule_id));
+    const isMissingRuleExpected =
+      hasMissingRule &&
+      (!server.isDiscoveryEnabled ||
+        (await maintenanceService?.isDiscoveryRetired({ request }).catch((error: Error) => {
+          logger.warn(`Failed to read whether Discovery is retired: ${error.message}`);
+          return false;
+        })) === true);
     const queriesPage = pageLinks.map((queryLink) => {
       const row = toQueryWithOccurrences({ queryLink, queryOccurrences });
       if (!enabledStates || !row.rule_backed) {
         return row;
       }
       const ruleEnabled = enabledStates.get(queryLink.rule_id);
-      // With Discovery off, a watched query has no rule on purpose: its status is unknown, not disabled.
-      if (ruleEnabled === undefined && !server.isDiscoveryEnabled) {
+      if (ruleEnabled === undefined && isMissingRuleExpected) {
         return row;
       }
       return { ...row, rule_enabled: ruleEnabled ?? false };

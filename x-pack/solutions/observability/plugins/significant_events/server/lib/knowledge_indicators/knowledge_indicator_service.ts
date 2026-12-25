@@ -37,7 +37,9 @@ export class KnowledgeIndicatorService {
     private readonly coreSetup: CoreSetup<SignificantEventsPluginStartDependencies>,
     private readonly logger: Logger,
     /** False when `xpack.significantEvents.discovery.enabled` is `false`; see `KnowledgeIndicatorClientDeps`. */
-    private readonly isRuleCreationEnabled: boolean = true
+    private readonly isRuleCreationEnabled: boolean = true,
+    /** Whether Discovery may create rules in a space; see `KnowledgeIndicatorClientDeps`. Temporary. */
+    private readonly isDiscoveryActive: (space: string) => Promise<boolean> = async () => true
   ) {}
 
   async getClient({
@@ -81,6 +83,7 @@ export class KnowledgeIndicatorService {
         withSourceWrite,
         onWrite,
         isRuleCreationEnabled: this.isRuleCreationEnabled,
+        isDiscoveryActive: () => this.isDiscoveryActive(space),
       },
       significantEventsAvailable,
       context,

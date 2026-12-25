@@ -39,10 +39,13 @@ const makeLink = (
 function createOrchestrator({
   currentLinks = [] as QueryLink[],
   isRuleCreationEnabled = true,
+  isDiscoveryActive = true,
 }: {
   currentLinks?: QueryLink[];
   /** False when Discovery is off and the query link alone marks a query as watched. */
   isRuleCreationEnabled?: boolean;
+  /** False once Discovery is retired in the space. */
+  isDiscoveryActive?: boolean;
 } = {}) {
   const rulesManagementClient = {
     createRule: jest.fn().mockResolvedValue(undefined),
@@ -71,7 +74,8 @@ function createOrchestrator({
     writer,
     reader,
     SPACE,
-    isRuleCreationEnabled
+    isRuleCreationEnabled,
+    async () => isDiscoveryActive
   );
 
   return { orchestrator, rulesManagementClient, writer, reader, logger };
@@ -411,12 +415,15 @@ describe('QueryRuleOrchestrator', () => {
     });
   });
 
-  describe('with rule creation off', () => {
+  describe.each([
+    ['with rule creation off', { isRuleCreationEnabled: false }],
+    ['once Discovery is retired in the space', { isDiscoveryActive: false }],
+  ])('%s', (_label, noRules) => {
     it('writes new and changed queries as watched without creating or updating a rule', async () => {
       const kept = makeLink({ id: 'kept', severity_score: 80, ruleBacked: true });
       const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
         currentLinks: [kept],
-        isRuleCreationEnabled: false,
+        ...noRules,
       });
 
       await orchestrator.syncQueries(SOURCE, [
@@ -439,7 +446,7 @@ describe('QueryRuleOrchestrator', () => {
       const unbacked = makeLink({ id: 'low-sev', severity_score: 25, ruleBacked: false });
       const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
         currentLinks: [unbacked],
-        isRuleCreationEnabled: false,
+        ...noRules,
       });
 
       const result = await orchestrator.promoteQueries(SOURCE, ['low-sev']);
@@ -586,6 +593,7 @@ describe('QueryRuleOrchestrator', () => {
       reader = makeReconcileReader(),
       isEnabled = true,
       isRuleCreationEnabled = true,
+      isDiscoveryActive = true,
       logger = loggerMock.create(),
     }: {
       rulesClient?: jest.Mocked<IRulesManagementClient>;
@@ -593,6 +601,8 @@ describe('QueryRuleOrchestrator', () => {
       reader?: jest.Mocked<IndicatorReader>;
       isEnabled?: boolean;
       isRuleCreationEnabled?: boolean;
+      /** False once Discovery is retired in the space. */
+      isDiscoveryActive?: boolean;
       logger?: Logger;
     } = {}) {
       return new QueryRuleOrchestrator(
@@ -602,7 +612,8 @@ describe('QueryRuleOrchestrator', () => {
         writer,
         reader,
         SPACE,
-        isRuleCreationEnabled
+        isRuleCreationEnabled,
+        async () => isDiscoveryActive
       );
     }
 
@@ -793,12 +804,12 @@ describe('QueryRuleOrchestrator', () => {
       expect(summary.orphanRulesDeleted).toBe(201);
     });
 
-    it('tombstones a rule-backed query whose rule was deleted out of band (seam)', async () => {
+    it('recreates the rule of a watched query whose rule is missing and keeps the query', async () => {
       const rulesClient = makeReconcileRulesClient();
       const writer = {
-        bulk: jest.fn().mockResolvedValue({ applied: 1, skipped: 0 }),
+        bulk: jest.fn().mockResolvedValue({ applied: 0, skipped: 0 }),
       } as unknown as jest.Mocked<IndicatorWriter>;
-      // The rule for 'rule-1' no longer exists in the alerting framework.
+      // Deleted out of band, or never created because rule creation was off when it was written.
       rulesClient.findOwnedRuleIds.mockResolvedValue([]);
       const link = makeReconcileLink({ expires_at: undefined }); // durable, so grounding never applies
       const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
@@ -806,13 +817,33 @@ describe('QueryRuleOrchestrator', () => {
 
       const summary = await orchestrator.reconcileSource(SOURCE);
 
-      // No live rule to enumerate as an orphan; the seam tombstones the query instead.
-      expect(writer.bulk).toHaveBeenCalledWith(
-        SOURCE,
-        expect.arrayContaining([{ delete: { type: 'query', id: 'q-1' } }])
-      );
-      expect(summary.tombstoned).toBe(1);
-      expect(summary.orphanRulesDeleted).toBe(0);
+      expect(rulesClient.bulkCreateRules).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 'rule-1' }),
+      ]);
+      expect(writer.bulk).not.toHaveBeenCalled();
+      expect(summary.tombstoned).toBe(0);
+    });
+
+    it('keeps a watched query without a rule, creating none, once Discovery is retired in the space', async () => {
+      const rulesClient = makeReconcileRulesClient();
+      const writer = {
+        bulk: jest.fn().mockResolvedValue({ applied: 0, skipped: 0 }),
+      } as unknown as jest.Mocked<IndicatorWriter>;
+      rulesClient.findOwnedRuleIds.mockResolvedValue([]);
+      const link = makeReconcileLink({ expires_at: undefined });
+      const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+      const orchestrator = makeReconcileOrchestrator({
+        rulesClient,
+        writer,
+        reader,
+        isDiscoveryActive: false,
+      });
+
+      const summary = await orchestrator.reconcileSource(SOURCE);
+
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
+      expect(writer.bulk).not.toHaveBeenCalled();
+      expect(summary.tombstoned).toBe(0);
     });
 
     it('keeps a watched query that has no rule when rule creation is off', async () => {
@@ -832,6 +863,7 @@ describe('QueryRuleOrchestrator', () => {
 
       const summary = await orchestrator.reconcileSource(SOURCE);
 
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
       expect(writer.bulk).not.toHaveBeenCalled();
       expect(summary.tombstoned).toBe(0);
     });
@@ -848,11 +880,45 @@ describe('QueryRuleOrchestrator', () => {
 
       const summary = await orchestrator.reconcileSource(SOURCE);
 
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
       expect(writer.bulk).not.toHaveBeenCalled();
       expect(summary.tombstoned).toBe(0);
     });
 
-    it('counts a query only once when it is both ungrounded and seam-eligible', async () => {
+    it('creates no rule when whether Discovery is retired in the space cannot be read', async () => {
+      const rulesClient = makeReconcileRulesClient();
+      const link = makeReconcileLink({ expires_at: undefined });
+      const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+      const orchestrator = new QueryRuleOrchestrator(
+        rulesClient,
+        loggerMock.create(),
+        true,
+        { bulk: jest.fn() } as unknown as jest.Mocked<IndicatorWriter>,
+        reader,
+        SPACE,
+        true,
+        async () => {
+          throw new Error('saved object read failed');
+        }
+      );
+
+      await orchestrator.reconcileSource(SOURCE);
+
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
+    });
+
+    it('keeps the rules of a retired space off when its source is enabled, and still turns them off', async () => {
+      const rulesClient = makeReconcileRulesClient();
+      rulesClient.findOwnedRuleIds.mockResolvedValue(['rule-1']);
+      const orchestrator = makeReconcileOrchestrator({ rulesClient, isDiscoveryActive: false });
+
+      await orchestrator.setSourceRulesEnabled(SOURCE, true);
+      await orchestrator.setSourceRulesEnabled(SOURCE, false);
+
+      expect(rulesClient.setRulesEnabled.mock.calls).toEqual([[['rule-1'], false]]);
+    });
+
+    it('tombstones an ungrounded query whose rule is missing rather than recreating the rule', async () => {
       const rulesClient = makeReconcileRulesClient();
       const writer = {
         bulk: jest.fn().mockResolvedValue({ applied: 1, skipped: 0 }),
@@ -865,6 +931,7 @@ describe('QueryRuleOrchestrator', () => {
 
       const summary = await orchestrator.reconcileSource(SOURCE);
 
+      expect(rulesClient.bulkCreateRules).not.toHaveBeenCalled();
       expect(writer.bulk).toHaveBeenCalledTimes(1);
       expect(writer.bulk).toHaveBeenCalledWith(SOURCE, [{ delete: { type: 'query', id: 'q-1' } }]);
       expect(summary.tombstoned).toBe(1);
