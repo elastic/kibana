@@ -7,6 +7,8 @@
 
 import { EuiCallOut, EuiFlexGroup, EuiLink, useEuiTheme } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useGlobalUiSetting } from '@kbn/kibana-react-plugin/public';
+import { HIDE_ANNOUNCEMENTS_ID } from '@kbn/management-settings-ids';
 import React, { useEffect, useState } from 'react';
 import { css } from '@emotion/react';
 import { useKibana } from '../application/hooks/use_kibana';
@@ -23,6 +25,7 @@ export const EmbeddableWelcomeMessage = () => {
   const { euiTheme } = useEuiTheme();
   const { docLinksService } = useAgentBuilderServices();
   const hasAccessToGenAiSettings = useHasConnectorsAllPrivileges();
+  const hideAnnouncements = useGlobalUiSetting<boolean>(HIDE_ANNOUNCEMENTS_ID);
 
   const [showCallOut, setShowCallOut] = useState(
     !localStorage.getItem(storageKeys.welcomeMessageDismissed)
@@ -46,8 +49,7 @@ export const EmbeddableWelcomeMessage = () => {
   const { total, isLoading } = useConversationList({ perPage: 1 });
   const hasNoConversations = isLoading === false && total === 0;
 
-  // Only render the Welcome Message if the user has NO conversations AND the welcome message has not been dismissed
-  if (!showCallOut || !hasNoConversations) return null;
+  if (hideAnnouncements || !showCallOut || !hasNoConversations) return null;
 
   const documentationLink = (
     <EuiLink href={docLinksService.agentBuilder} target="_blank" external>
