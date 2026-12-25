@@ -14,6 +14,7 @@ import {
 
 import {
   AGENT_ID_MAX_LENGTH,
+  AgentResponseSchema,
   AGENTS_KUERY_MAX_LENGTH,
   BulkChangeAgentsPrivilegeLevelRequestSchema,
   BulkMigrateAgentsRequestSchema,
@@ -289,6 +290,24 @@ describe('PostGenerateAgentsReportRequestSchema field validation', () => {
         ],
         sort: { field: 'enrolled_at', direction: 'desc' },
       })
+    ).not.toThrow();
+  });
+});
+
+describe('AgentResponseSchema', () => {
+  const baseAgent = {
+    id: 'agent-1',
+    type: 'PERMANENT',
+    active: true,
+    enrolled_at: '2026-12-15T00:00:00.000Z',
+    packages: [],
+    status: 'online',
+    local_metadata: {},
+  } as const;
+
+  it('accepts an agent that is pending uninstall', () => {
+    expect(() =>
+      AgentResponseSchema.validate({ ...baseAgent, uninstall_pending: true })
     ).not.toThrow();
   });
 });

@@ -45828,6 +45828,10 @@ paths:
                           maxItems: 3
                           nullable: true
                           type: array
+                        uninstall_pending:
+                          description: Whether the agent is unenrolled and waiting to be uninstalled. Only agents that support remote uninstall report it.
+                          type: boolean
+                          x-state: Experimental
                         upgrade:
                           additionalProperties: false
                           type: object
@@ -46516,6 +46520,10 @@ paths:
                         maxItems: 3
                         nullable: true
                         type: array
+                      uninstall_pending:
+                        description: Whether the agent is unenrolled and waiting to be uninstalled. Only agents that support remote uninstall report it.
+                        type: boolean
+                        x-state: Experimental
                       upgrade:
                         additionalProperties: false
                         type: object
@@ -47016,6 +47024,10 @@ paths:
                         maxItems: 3
                         nullable: true
                         type: array
+                      uninstall_pending:
+                        description: Whether the agent is unenrolled and waiting to be uninstalled. Only agents that support remote uninstall report it.
+                        type: boolean
+                        x-state: Experimental
                       upgrade:
                         additionalProperties: false
                         type: object
@@ -48156,6 +48168,89 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
+  /api/fleet/agents/{agentId}/uninstall:
+    post:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/fleet/agents/{agentId}/uninstall</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Schedule the uninstall of Elastic Agent from its host. Unenroll the agent first. The agent must also support remote uninstall. The uninstall runs after a grace period of 1 to 24 hours (default 1 hour). To cancel it during the grace period, pass the returned `actionId` to the cancel agent action endpoint. The request fails if the agent doesn't support remote uninstall, isn't unenrolled, runs unprivileged, or is enrolled in a hosted agent policy.<br/><br/>[Required authorization] Route required privileges: fleet-agents-all.
+      operationId: post-fleet-agents-agentid-uninstall
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+        - description: The agent ID to uninstall
+          in: path
+          name: agentId
+          required: true
+          schema:
+            maxLength: 512
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              default: null
+              nullable: true
+              type: object
+              properties:
+                delay_seconds:
+                  description: Grace period in seconds before the uninstall runs, between 3600 (1 hour) and 86400 (24 hours). You can cancel the uninstall during this period. Defaults to 3600 (1 hour).
+                  maximum: 86400
+                  minimum: 3600
+                  type: number
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                successResponse:
+                  value:
+                    actionId: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_id_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_message_response'
+          description: 'OK: A successful request.'
+        '400':
+          content:
+            application/json:
+              examples:
+                badRequestResponse:
+                  value:
+                    message: Bad Request
+              schema:
+                additionalProperties: false
+                description: Generic Error
+                type: object
+                properties:
+                  attributes:
+                    nullable: true
+                  error:
+                    type: string
+                  errorType:
+                    type: string
+                  message:
+                    type: string
+                  statusCode:
+                    type: number
+                required:
+                  - message
+                  - attributes
+          description: A bad request.
+      summary: Uninstall an agent
+      tags:
+        - Elastic Agent actions
+      x-state: Experimental
   /api/fleet/agents/{agentId}/upgrade:
     post:
       description: |-
@@ -48523,6 +48618,7 @@ paths:
                             - ROLLBACK
                             - REMOVE_COLLECTOR
                             - RESTART
+                            - UNINSTALL
                           type: string
                         version:
                           description: agent version number (UPGRADE action)
@@ -49719,6 +49815,108 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
+  /api/fleet/agents/bulk_uninstall:
+    post:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/fleet/agents/bulk_uninstall</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Schedule the uninstall of multiple agents from their hosts. The uninstall runs after a grace period of 1 to 24 hours (default 1 hour). To cancel it during the grace period, pass the returned `actionId` to the cancel agent action endpoint. Agents that don't support remote uninstall, aren't unenrolled, run unprivileged, or are enrolled in a hosted agent policy are skipped and get individual error results.<br/><br/>[Required authorization] Route required privileges: fleet-agents-all.
+      operationId: post-fleet-agents-bulk-uninstall
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              bulkUninstallAgentsRequest:
+                value:
+                  agents:
+                    - agent-1
+                    - agent-2
+                  batchSize: 100
+                  delay_seconds: 7200
+                  includeInactive: false
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                agents:
+                  anyOf:
+                    - items:
+                        maxLength: 512
+                        type: string
+                      maxItems: 10000
+                      type: array
+                    - maxLength: 500000
+                      type: string
+                batchSize:
+                  description: When passing agents by KQL query, the number of agents processed per batch.
+                  minimum: 1
+                  type: number
+                delay_seconds:
+                  description: Grace period in seconds before the uninstall runs, between 3600 (1 hour) and 86400 (24 hours). You can cancel the uninstall during this period. Defaults to 3600 (1 hour).
+                  maximum: 86400
+                  minimum: 3600
+                  type: number
+                includeInactive:
+                  default: false
+                  description: When passing agents by KQL query, also includes inactive agents.
+                  type: boolean
+              required:
+                - agents
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                successResponse:
+                  value:
+                    actionId: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_id_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_message_response'
+          description: 'OK: A successful request.'
+        '400':
+          content:
+            application/json:
+              examples:
+                badRequestResponse:
+                  value:
+                    message: Bad Request
+              schema:
+                additionalProperties: false
+                description: Generic Error
+                type: object
+                properties:
+                  attributes:
+                    nullable: true
+                  error:
+                    type: string
+                  errorType:
+                    type: string
+                  message:
+                    type: string
+                  statusCode:
+                    type: number
+                required:
+                  - message
+                  - attributes
+          description: A bad request.
+      summary: Bulk uninstall agents
+      tags:
+        - Elastic Agent actions
+      x-state: Experimental
   /api/fleet/agents/bulk_update_agent_tags:
     post:
       description: |-

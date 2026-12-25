@@ -20,19 +20,30 @@ import {
   HierarchicalActionsMenu,
 } from '../../components';
 import type { MenuItem } from '../../components';
-import { useAuthz, useLicense, useRestartAgentAction, useStartServices } from '../../../../hooks';
+import {
+  useAuthz,
+  useLicense,
+  useRestartAgentAction,
+  useStartServices,
+  useUninstallAgentAction,
+} from '../../../../hooks';
 import {
   LICENSE_FOR_SCHEDULE_UPGRADE,
   AGENTS_PREFIX,
   LICENSE_FOR_AGENT_MIGRATION,
   LICENSE_FOR_AGENT_ROLLBACK,
 } from '../../../../../../../common/constants';
+import {
+  isAgentUninstallCapable,
+  isAgentUninstallSupported,
+} from '../../../../../../../common/services';
 import { getCommonTags } from '../utils';
 import { AgentRequestDiagnosticsModal } from '../../components/agent_request_diagnostics_modal';
 import { useExportCSV } from '../hooks/export_csv';
 import { AgentExportCSVModal } from '../../components/agent_export_csv_modal';
 import { AgentRollbackModal } from '../../components/agent_rollback_modal';
 import { AgentRestartModal } from '../../components/agent_restart_modal';
+import { AgentUninstallModal } from '../../components/agent_uninstall_modal';
 
 import type { SelectionMode } from './types';
 import { TagsAddRemove } from './tags_add_remove';
@@ -77,6 +88,7 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
   const authz = useAuthz();
   const { reporting } = useStartServices();
   const { isRestartAgentActionEnabled } = useRestartAgentAction();
+  const { isUninstallAgentActionEnabled } = useUninstallAgentAction();
   const isLicenceAllowingScheduleUpgrade = licenseService.hasAtLeast(LICENSE_FOR_SCHEDULE_UPGRADE);
   const doesLicenseAllowMigration = licenseService.hasAtLeast(LICENSE_FOR_AGENT_MIGRATION);
   const doesLicenseAllowRollback = licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK);
@@ -105,6 +117,7 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
     useState<boolean>(false);
   const [isRollbackModalOpen, setIsRollbackModalOpen] = useState<boolean>(false);
   const [isRestartModalOpen, setIsRestartModalOpen] = useState<boolean>(false);
+  const [isUninstallModalOpen, setIsUninstallModalOpen] = useState<boolean>(false);
   const [isRemoveCollectorModalOpen, setIsRemoveCollectorModalOpen] = useState<boolean>(false);
 
   // update the query removing the "managed" agents in any state (unenrolled, offline, etc)
@@ -120,6 +133,11 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
   }, [currentQuery, totalManagedAgentIds]);
 
   const agents = selectionMode === 'manual' ? selectedAgents : selectionQuery;
+  // A query selection can't be checked up front, so the server skips the ineligible agents.
+  const hasUninstallEligibleAgents =
+    typeof agents === 'string' || agents.some((agent) => isAgentUninstallSupported(agent));
+  const hasUninstallCapableAgents =
+    typeof agents === 'string' || agents.some((agent) => isAgentUninstallCapable(agent));
   const agentCount =
     selectionMode === 'manual'
       ? selectedAgents.length
@@ -450,6 +468,48 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             },
             'data-test-subj': 'agentBulkActionsForceUnenroll',
           },
+          ...(isUninstallAgentActionEnabled
+            ? [
+                {
+                  id: 'uninstall',
+                  name: (
+                    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <FormattedMessage
+                          id="xpack.fleet.agentBulkActions.uninstallAgents"
+                          defaultMessage="Uninstall {agentCount, plural, one {# agent} other {# agents}}"
+                          values={{ agentCount }}
+                        />
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <EuiBetaBadge label="Beta" size="s" />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  ),
+                  icon: 'minusCircle',
+                  iconColor: 'danger',
+                  disabled: !authz.fleet.allAgents || !hasUninstallEligibleAgents,
+                  toolTipContent:
+                    authz.fleet.allAgents && !hasUninstallEligibleAgents ? (
+                      hasUninstallCapableAgents ? (
+                        <FormattedMessage
+                          id="xpack.fleet.agentBulkActions.uninstallUnenrollFirstTooltip"
+                          defaultMessage="Unenroll the selected agents first. Uninstall is only available for agents that are unenrolled and still installed."
+                        />
+                      ) : (
+                        <FormattedMessage
+                          id="xpack.fleet.agentBulkActions.uninstallNoCapableAgentsTooltip"
+                          defaultMessage="None of the selected agents support remote uninstall."
+                        />
+                      )
+                    ) : undefined,
+                  onClick: () => {
+                    setIsUninstallModalOpen(true);
+                  },
+                  'data-test-subj': 'agentBulkActionsUninstall',
+                } as MenuItem,
+              ]
+            : []),
         ],
       },
     ];
@@ -467,6 +527,9 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
     agents,
     exportMenuItem,
     isRestartAgentActionEnabled,
+    isUninstallAgentActionEnabled,
+    hasUninstallEligibleAgents,
+    hasUninstallCapableAgents,
   ]);
 
   const getSelectedTagsFromAgents = useMemo(
@@ -633,6 +696,17 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             agentCount={agentCount}
             onClose={() => {
               setIsRestartModalOpen(false);
+            }}
+          />
+        </EuiPortal>
+      )}
+      {isUninstallModalOpen && (
+        <EuiPortal>
+          <AgentUninstallModal
+            agents={agents}
+            agentCount={agentCount}
+            onClose={() => {
+              setIsUninstallModalOpen(false);
             }}
           />
         </EuiPortal>

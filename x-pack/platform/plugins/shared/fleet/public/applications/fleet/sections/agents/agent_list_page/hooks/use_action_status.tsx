@@ -132,10 +132,51 @@ export function useActionStatus(
     [loadActions, notifications.toasts, overlays, onAbortSuccess]
   );
 
+  const abortUninstall = useCallback(
+    async (action: ActionStatus) => {
+      try {
+        const confirmRes = await overlays.openConfirm(
+          i18n.translate('xpack.fleet.currentUninstall.confirmDescription', {
+            defaultMessage:
+              "This cancels the scheduled uninstall of {nbAgents, plural, one {# agent} other {# agents}}. The agents stay installed but unenrolled, and don't send data. You can schedule the uninstall again later.",
+            values: {
+              nbAgents: Math.max(
+                action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed,
+                0
+              ),
+            },
+          }),
+          {
+            title: i18n.translate('xpack.fleet.currentUninstall.confirmTitle', {
+              defaultMessage: 'Cancel uninstall?',
+            }),
+          }
+        );
+
+        if (!confirmRes) {
+          return;
+        }
+        const { error } = await sendPostCancelAction(action.actionId);
+        if (error) {
+          throw error;
+        }
+        await Promise.all([loadActions(), onAbortSuccess()]);
+      } catch (err) {
+        notifications.toasts.addError(err, {
+          title: i18n.translate('xpack.fleet.currentUninstall.abortRequestError', {
+            defaultMessage: 'An error happened while cancelling the uninstall',
+          }),
+        });
+      }
+    },
+    [loadActions, notifications.toasts, overlays, onAbortSuccess]
+  );
+
   return {
     currentActions,
     abortUpgrade,
     abortUnenroll,
+    abortUninstall,
     isFirstLoading,
     areActionsFullyLoaded,
   };

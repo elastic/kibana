@@ -18,7 +18,9 @@ import {
   isAgentEligibleForMigration,
   isAgentEligibleForPrivilegeLevelChange,
   isAgentRequestDiagnosticsSupported,
+  getAgentUninstallIneligibleReason,
   isAgentRestartSupported,
+  isAgentUninstallCapable,
   isAgentUpgradeBlockingRollback,
   isAgentUpgrading,
 } from '../../../../../../common/services';
@@ -28,7 +30,12 @@ import {
 } from '../../../../../../common/services/agent_status';
 
 import type { Agent, AgentPolicy } from '../../../types';
-import { useAuthz, useLicense, useRestartAgentAction } from '../../../hooks';
+import {
+  useAuthz,
+  useLicense,
+  useRestartAgentAction,
+  useUninstallAgentAction,
+} from '../../../hooks';
 import { ExperimentalFeaturesService, isAgentUpgradeable } from '../../../services';
 
 import type { MenuItem } from '../components/hierarchical_actions_menu';
@@ -50,6 +57,7 @@ export interface SingleAgentMenuCallbacks {
   onUnenrollClick: () => void;
   onForceUnenrollClick: () => void;
   onUninstallClick: () => void;
+  onUninstallActionClick: () => void;
   onRollbackClick: () => void;
   onRestartClick: () => void;
   onRemoveCollectorClick?: () => void;
@@ -73,6 +81,7 @@ export function useSingleAgentMenuItems({
   const authz = useAuthz();
   const licenseService = useLicense();
   const { isRestartAgentActionEnabled } = useRestartAgentAction();
+  const { isUninstallAgentActionEnabled } = useUninstallAgentAction();
 
   const isAgentless = agentPolicy?.supports_agentless === true;
   const isAgentUpdating = isStuckInUpdating(agent);
@@ -460,11 +469,53 @@ export function useSingleAgentMenuItems({
         'data-test-subj': 'agentForceUnenrollBtn',
       });
 
-      // Uninstall agent
+      // Uninstall agent: schedule the remote uninstall for agents advertising support for it. The
+      // manual uninstall command stays available too, as the way out for an agent that is offline,
+      // stuck or not yet unenrolled, and as the only option for agents without support.
       if (agent.policy_id) {
+        const isRemoteUninstallAvailable =
+          isUninstallAgentActionEnabled && isAgentUninstallCapable(agent);
+        if (isRemoteUninstallAvailable) {
+          const ineligibleReason = getAgentUninstallIneligibleReason(agent);
+          securityChildren.push({
+            id: 'uninstall-action',
+            name: (
+              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <FormattedMessage
+                    id="xpack.fleet.agentList.uninstallOneButton"
+                    defaultMessage="Uninstall agent"
+                  />
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiBetaBadge label="Beta" size="s" />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            ),
+            icon: 'minusCircle',
+            iconColor: 'danger',
+            disabled: ineligibleReason !== undefined,
+            toolTipContent: ineligibleReason ? (
+              <FormattedMessage
+                id="xpack.fleet.agentList.uninstallDisabledTooltip"
+                defaultMessage="{reason, select, not_unenrolled {Unenroll this agent before you uninstall it.} unprivileged {Unprivileged agents can't be uninstalled remotely.} other {This agent can't be uninstalled remotely.}}"
+                values={{ reason: ineligibleReason }}
+              />
+            ) : undefined,
+            onClick: () => {
+              callbacks.onUninstallActionClick();
+            },
+            'data-test-subj': 'agentUninstallActionBtn',
+          });
+        }
         securityChildren.push({
           id: 'uninstall',
-          name: (
+          name: isRemoteUninstallAvailable ? (
+            <FormattedMessage
+              id="xpack.fleet.agentList.showUninstallCommand"
+              defaultMessage="Show uninstall command"
+            />
+          ) : (
             <FormattedMessage
               id="xpack.fleet.agentList.getUninstallCommand"
               defaultMessage="Uninstall agent"
@@ -511,6 +562,7 @@ export function useSingleAgentMenuItems({
     licenseService,
     authz.integrations.readIntegrationPolicies,
     isRestartAgentActionEnabled,
+    isUninstallAgentActionEnabled,
   ]);
 
   return menuItems;
