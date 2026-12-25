@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EuiFlyout, EuiFlyoutBody, useEuiTheme, useIsWithinBreakpoints } from '@elastic/eui';
+import { EuiFlyout, EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { ActionButton } from '@kbn/agent-builder-browser/attachments';
@@ -43,7 +43,6 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
   const { conversationActions } = useConversationContext();
   const agentId = useAgentId();
   const { openSidebarConversation: openSidebarConversationInternal } = useAgentBuilderServices();
-  const isNarrowViewport = useIsWithinBreakpoints(['xs', 's', 'm']);
   const flyoutSessionProps = useConversationFlyoutSessionProps(FLYOUT_ARIA_LABEL);
 
   const openSidebarConversation = useCallback(() => {
@@ -133,9 +132,11 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
   const title = uiDefinition?.getLabel?.(attachment) ?? attachment.type.toUpperCase();
   const header = uiDefinition?.getHeader?.({ attachment });
 
-  const flyoutType = isSidebar || isNarrowViewport ? 'overlay' : 'push';
+  // Let EuiFlyout handle push->overlay via pushMinBreakpoint="l" instead of toggling type from
+  // useIsWithinBreakpoints, which oscillates once push padding narrows the breakpoint container.
+  const flyoutType = isSidebar ? 'overlay' : 'push';
   const width = uiDefinition.canvasWidth ?? DEFAULT_CANVAS_WIDTH;
-  const flyoutSize = isSidebar || isNarrowViewport ? 'fill' : width;
+  const flyoutSize = isSidebar ? 'fill' : width;
 
   const flyoutBodyStyles = css`
     padding-top: ${uiDefinition.canvasHideTopPadding ? 0 : euiTheme.size.m};
@@ -157,9 +158,10 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
       outsideClickCloses={true}
       minWidth={CANVAS_MIN_WIDTH}
       maxWidth={DEFAULT_CANVAS_WIDTH}
-      resizable={!isSidebar && !isNarrowViewport}
+      resizable={!isSidebar}
       size={flyoutSize}
       type={flyoutType}
+      pushMinBreakpoint="l"
       hideCloseButton
       paddingSize="none"
       {...flyoutSessionProps}
