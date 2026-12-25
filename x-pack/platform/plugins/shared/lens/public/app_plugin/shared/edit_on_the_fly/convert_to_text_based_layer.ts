@@ -21,7 +21,7 @@ import type {
   TypedLensSerializedState,
   ValueFormatConfig,
 } from '@kbn/lens-common';
-import { getChartScopedFilterQuery } from '@kbn/lens-common';
+import { EMPTY_KQL_QUERY } from '@kbn/lens-common';
 
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
 import type {
@@ -197,6 +197,7 @@ function buildTextBasedState(
       query: { esql: esql(conversionResult.esql).print('wrapping') },
       columns: newColumns,
       timeField: framePublicAPI.dataViews.indexPatterns[layer.indexPatternId]?.timeFieldName,
+      ...(layer.ignoreGlobalFilters ? { ignoreGlobalFilters: true } : {}),
     };
   }
 
@@ -268,9 +269,11 @@ export function convertFormBasedToTextBasedLayer({
     ...attributes,
     state: {
       ...attributes.state,
-      // ES|QL lives exclusively on the text-based layers; keep only a
-      // chart-scoped KQL/Lucene filter in the top-level slot (if any).
-      query: getChartScopedFilterQuery(attributes.state.query),
+      // The panel query and pills are inlined into the layer ES|QL (see useEsqlConversionCheck), so
+      // clear them to avoid applying them twice. An ES|QL chart cannot show or edit panel pills, and
+      // disabled or ES|QL pills never changed the data.
+      query: EMPTY_KQL_QUERY,
+      filters: [],
       datasourceStates: {
         ...(hasRemainingFormBasedLayers
           ? { formBased: { ...formBasedState, layers: remainingFormBasedLayers } }

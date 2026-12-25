@@ -260,6 +260,29 @@ describe('getInitialESQLQuery', () => {
     );
   });
 
+  it('should match the whole phrase of a phrase filter on a text field', () => {
+    const fields = [
+      { name: 'machine.os', displayName: 'machine.os', type: 'string', esTypes: ['text'] },
+      {
+        name: 'machine.os.keyword',
+        displayName: 'machine.os.keyword',
+        type: 'string',
+        esTypes: ['keyword'],
+      },
+    ] as DataView['fields'];
+    const dataView = getDataView('logs*', fields);
+    const filters: Filter[] = [
+      { meta: { key: 'machine.os' }, query: { match_phrase: { 'machine.os': 'win xp' } } },
+      {
+        meta: { key: 'machine.os.keyword' },
+        query: { match_phrase: { 'machine.os.keyword': 'win xp' } },
+      },
+    ];
+    expect(getInitialESQLQuery(dataView, undefined, filters)).toBe(
+      'FROM logs* | WHERE MATCH_PHRASE(`machine.os`, "win xp") AND `machine.os.keyword` : "win xp"'
+    );
+  });
+
   it('should combine DSL filters with time filter and query', () => {
     const fields = [
       {

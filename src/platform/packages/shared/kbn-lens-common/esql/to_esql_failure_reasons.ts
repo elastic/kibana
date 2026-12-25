@@ -38,6 +38,11 @@ export type EsqlConversionFailureReason =
   | 'query_annotation_time_field_not_found'
   | 'query_annotation_filter_not_convertible'
   | 'query_annotation_data_view_only_field_not_supported'
+  | 'panel_query_not_convertible'
+  | 'panel_query_data_view_only_field_not_supported'
+  | 'panel_filter_not_convertible'
+  | 'panel_filter_data_view_only_field_not_supported'
+  | 'panel_filter_field_not_found'
   | 'reference_line_not_supported'
   | 'trendline_not_supported'
   | 'unsupported_settings'
@@ -189,6 +194,38 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
         'A query-based annotation uses a runtime or scripted data view field, which ES|QL cannot query.',
     }
   ),
+  panel_query_not_convertible: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelQueryReason',
+    {
+      defaultMessage: 'The chart filter query cannot be expressed in ES|QL.',
+    }
+  ),
+  panel_query_data_view_only_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelQueryDataViewOnlyFieldReason',
+    {
+      defaultMessage:
+        'The chart filter query uses a runtime or scripted data view field, which ES|QL cannot query.',
+    }
+  ),
+  panel_filter_not_convertible: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelFilterReason',
+    {
+      defaultMessage: 'One of the chart filters cannot be expressed in ES|QL.',
+    }
+  ),
+  panel_filter_data_view_only_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelFilterDataViewOnlyFieldReason',
+    {
+      defaultMessage:
+        'One of the chart filters uses a runtime or scripted data view field, which ES|QL cannot query.',
+    }
+  ),
+  panel_filter_field_not_found: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelFilterFieldNotFoundReason',
+    {
+      defaultMessage: "One of the chart filters uses a field that isn't in the data view.",
+    }
+  ),
   reference_line_not_supported: i18n.translate(
     'xpack.lens.config.cannotConvertToEsqlReferenceLineTooltip',
     {
@@ -219,6 +256,13 @@ export const annotationConversionFailureToReason: Record<
   time_field_not_found: 'query_annotation_time_field_not_found',
   filter_not_convertible: 'query_annotation_filter_not_convertible',
   data_view_only_field_not_supported: 'query_annotation_data_view_only_field_not_supported',
+  // The panel query and pills that an annotation layer applies fail like they do for a data layer
+  panel_query_not_convertible: 'panel_query_not_convertible',
+  panel_query_data_view_only_field_not_supported: 'panel_query_data_view_only_field_not_supported',
+  panel_filter_not_convertible: 'panel_filter_not_convertible',
+  panel_filter_data_view_only_field_not_supported:
+    'panel_filter_data_view_only_field_not_supported',
+  panel_filter_field_not_found: 'panel_filter_field_not_found',
 };
 
 /** Builds tooltip content for a conversion failure */
