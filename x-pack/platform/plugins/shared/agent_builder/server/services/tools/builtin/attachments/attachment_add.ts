@@ -19,7 +19,9 @@ const buildAttachmentAddSchema = (typeField: z.ZodType<string>) =>
     type: typeField,
     data: z
       .record(z.string(), z.any())
-      .describe('The attachment data/content as a JSON object, required'),
+      .describe(
+        'The attachment data/content as a JSON object, required. For a `text` attachment: {"content": "...", "name": "report.md"}. Set `name` to a file name with extension (.md, .csv, .html, .json or .txt): it is the attachment title, and the user can download the content as a file with that name.'
+      ),
     description: z.string().optional().describe('Human-readable description of the attachment'),
   });
 
