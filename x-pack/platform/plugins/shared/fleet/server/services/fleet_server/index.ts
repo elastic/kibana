@@ -38,6 +38,7 @@ export const getFleetServerPolicies = async (
   const fleetServerPackagePolicies = await packagePolicyService.list(soClient, {
     kuery: `${LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:${FLEET_SERVER_PACKAGE}`,
     spaceId: '*',
+    perPage: SO_SEARCH_LIMIT,
   });
 
   // Extract associated fleet server agent policy IDs
