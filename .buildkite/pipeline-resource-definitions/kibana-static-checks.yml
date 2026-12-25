@@ -36,6 +36,7 @@ spec:
               - .buildkite
               - .nvmrc
               - package.json
+              - src/dev/kbn_pm/pnpm
               - tsconfig.base.json
               - versions.json
               - kibana.jsonc
