@@ -27,6 +27,8 @@ import {
   updateInputVarsWithCredentials,
   getDeploymentIdFromUrl,
   getKibanaComponentId,
+  getAzureWorkloadIdentityFederationValues,
+  isWorkloadIdentityTemplateUrl,
 } from '../utils';
 import { ORGANIZATION_ACCOUNT } from '../constants';
 
@@ -35,6 +37,7 @@ import { CloudConnectorNameField } from '../form/cloud_connector_name_field';
 
 import { getAzureCloudConnectorsCredentialsFormOptions } from './azure_cloud_connector_options';
 import { AzureArmTemplateGuide } from './azure_arm_template_guide';
+import { AzureWorkloadIdentityGuide } from './azure_workload_identity_guide';
 
 const getElasticStackId = (cloud?: CloudSetupForCloudConnector): string | undefined => {
   if (!cloud) return undefined;
@@ -72,6 +75,7 @@ export const AzureCloudConnectorForm: React.FC<CloudConnectorFormProps> = ({
       })
     : undefined;
 
+  const isWorkloadIdentity = isWorkloadIdentityTemplateUrl(iacTemplateUrl);
   const elasticStackId = getElasticStackId(cloud);
 
   // Use accessor to get vars from the correct location (package-level or input-level)
@@ -106,7 +110,11 @@ export const AzureCloudConnectorForm: React.FC<CloudConnectorFormProps> = ({
         paddingSize="l"
         initialIsOpen={true}
       >
-        <AzureArmTemplateGuide elasticStackId={elasticStackId} />
+        {isWorkloadIdentity ? (
+          <AzureWorkloadIdentityGuide values={getAzureWorkloadIdentityFederationValues(cloud)} />
+        ) : (
+          <AzureArmTemplateGuide elasticStackId={elasticStackId} />
+        )}
       </EuiAccordion>
       <EuiSpacer size="l" />
       {armTemplateUrl && (

@@ -240,6 +240,45 @@ describe('AzureCloudConnectorForm', () => {
     });
   });
 
+  describe('workload identity template', () => {
+    const wiiTemplateUrl =
+      'https://example.com/ARM-wii.json?elasticOrganizationId=ORGANIZATION_ID&elasticCloudProvider=CLOUD_PROVIDER&elasticCloudRegion=CLOUD_REGION&elasticCloudEnvironment=CLOUD_ENVIRONMENT&elasticResourceType=RESOURCE_TYPE&elasticResourceId=RESOURCE_ID';
+    const serverlessCloud = createMockCloudSetup({
+      isServerlessEnabled: true,
+      serverless: { projectId: 'serverless-project-123' },
+      organizationId: '10',
+      csp: 'aws',
+      region: 'us-east-1',
+    });
+
+    it('shows the workload identity guide with the federated credential values', () => {
+      renderComponent({ cloud: serverlessCloud, iacTemplateUrl: wiiTemplateUrl });
+
+      expect(screen.queryByText(/Log in to the Azure console/i)).not.toBeInTheDocument();
+      expect(
+        screen.getByText('https://workload-identity-issuer.us-east-1.aws.svc.elastic.cloud/orgs/10')
+      ).toBeInTheDocument();
+      expect(screen.getByText('project:serverless-project-123')).toBeInTheDocument();
+      expect(screen.getByText('api://AzureADTokenExchange')).toBeInTheDocument();
+      expect(
+        screen.getByTestId(AZURE_LAUNCH_CLOUD_CONNECTOR_ARM_TEMPLATE_TEST_SUBJ)
+      ).toHaveAttribute(
+        'href',
+        expect.stringContaining('elasticResourceId=serverless-project-123')
+      );
+    });
+
+    it('keeps the ARM template guide for a template without the workload identity tokens', () => {
+      renderComponent({
+        cloud: serverlessCloud,
+        iacTemplateUrl: 'https://example.com/ARM.json?accountType=ACCOUNT_TYPE',
+      });
+
+      expect(screen.getByText(/Log in to the Azure console/i)).toBeInTheDocument();
+      expect(screen.queryByText('api://AzureADTokenExchange')).not.toBeInTheDocument();
+    });
+  });
+
   describe('elastic stack ID computation', () => {
     it('should display serverless projectId when serverless is enabled', () => {
       const cloud = createMockCloudSetup({

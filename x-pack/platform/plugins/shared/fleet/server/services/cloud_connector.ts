@@ -657,7 +657,9 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         );
       }
 
-      if (!azureCredentials?.value) {
+      // azure_credentials_cloud_connector_id is optional: Identity Federation (WII) needs only
+      // tenant_id and client_id. When present, it must be a valid string.
+      if (azureCredentials !== undefined && !azureCredentials.value) {
         logger.error(
           `Package policy must contain valid ${AZURE_CREDENTIALS_CLOUD_CONNECTOR_ID} value`
         );

@@ -365,6 +365,56 @@ export const getWorkloadIdentityFederationStackParams = (
   }, {});
 };
 
+const AZURE_WORKLOAD_IDENTITY_ISSUER_DOMAINS: Record<ElasticCloudEnvironment, string> = {
+  [ELASTIC_CLOUD_ENVIRONMENT_PRODUCTION]: 'svc.elastic.cloud',
+  [ELASTIC_CLOUD_ENVIRONMENT_STAGING]: 'svc.staging.elastic.cloud',
+  [ELASTIC_CLOUD_ENVIRONMENT_QA]: 'svc.qa.elastic.cloud',
+};
+
+export const AZURE_WORKLOAD_IDENTITY_AUDIENCE = 'api://AzureADTokenExchange';
+
+export interface AzureWorkloadIdentityFederationValues {
+  issuer: string;
+  subject: string;
+  audience: string;
+}
+
+/**
+ * Federated credential values of this Elastic resource, for users who create the Azure identity
+ * without the ARM template. Same formula as the outputs of the cloudbeat
+ * `ARM-for-cloud-connectors-wii.json` template; undefined when the cloud context is incomplete.
+ */
+export const getAzureWorkloadIdentityFederationValues = (
+  cloud: CloudSetupForCloudConnector | undefined
+): AzureWorkloadIdentityFederationValues | undefined => {
+  if (!cloud?.isCloudEnabled && !cloud?.isServerlessEnabled) {
+    return undefined;
+  }
+  const { resourceType, resourceId, organizationId, cloudProvider, cloudRegion, cloudEnvironment } =
+    getElasticCloudTemplateContext(cloud);
+  if (!resourceId || !organizationId || !cloudProvider || !cloudRegion) {
+    return undefined;
+  }
+
+  // shortcut: all Production ECH agentless agents run in aws/us-east-1, so the issuer is pinned
+  // there, here and in the cloudbeat ARM template (cloudbeat#9912); ingest-dev#10285 removes both.
+  const useEchProductionIssuer =
+    resourceType === ELASTIC_RESOURCE_TYPE_DEPLOYMENT &&
+    cloudEnvironment === ELASTIC_CLOUD_ENVIRONMENT_PRODUCTION;
+  const region = useEchProductionIssuer ? 'us-east-1' : cloudRegion;
+  const provider = useEchProductionIssuer ? AWS_PROVIDER : cloudProvider;
+
+  return {
+    issuer: `https://workload-identity-issuer.${region}.${provider}.${AZURE_WORKLOAD_IDENTITY_ISSUER_DOMAINS[cloudEnvironment]}/orgs/${organizationId}`,
+    subject: `${resourceType}:${resourceId}`,
+    audience: AZURE_WORKLOAD_IDENTITY_AUDIENCE,
+  };
+};
+
+/** True when the template reads the WII values from its own URL (the var_groups Identity Federation template). */
+export const isWorkloadIdentityTemplateUrl = (iacTemplateUrl: string | undefined): boolean =>
+  getTemplateUrlTokens(iacTemplateUrl).includes(TEMPLATE_URL_ELASTIC_ORGANIZATION_ID_ENV_VAR);
+
 export const getTemplateUrlFromPackageInfo = (
   packageInfo: PackageInfo | undefined,
   integrationType: string,

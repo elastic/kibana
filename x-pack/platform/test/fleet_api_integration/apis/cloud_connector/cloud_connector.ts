@@ -206,8 +206,8 @@ export default function (providerContext: FtrProviderContext) {
           .expect(400);
       });
 
-      it('should return 400 when azure_credentials_cloud_connector_id is missing for Azure', async () => {
-        await supertest
+      it('should create an Azure cloud connector without azure_credentials_cloud_connector_id', async () => {
+        const { body } = await supertest
           .post(`/api/fleet/cloud_connectors`)
           .set('kbn-xsrf', 'xxxx')
           .send({
@@ -230,7 +230,13 @@ export default function (providerContext: FtrProviderContext) {
               },
             },
           })
-          .expect(400);
+          .expect(200);
+
+        expect(body.item.vars).to.have.property('tenant_id');
+        expect(body.item.vars).to.have.property('client_id');
+        expect(body.item.vars).to.not.have.property('azure_credentials_cloud_connector_id');
+
+        createdConnectorIds.push(body.item.id);
       });
 
       it('should return 400 when name is missing', async () => {
@@ -1753,7 +1759,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body.message).to.match(/client_id must be a valid secret reference/);
       });
 
-      it('should validate that azure_credentials_cloud_connector_id is required when updating Azure vars', async () => {
+      it('should accept Azure vars without azure_credentials_cloud_connector_id', async () => {
         const updateData = {
           vars: {
             tenant_id: {
@@ -1774,16 +1780,11 @@ export default function (providerContext: FtrProviderContext) {
           },
         };
 
-        const { body } = await supertest
+        await supertest
           .put(`/api/fleet/cloud_connectors/${createdAzureConnectorId}`)
           .set('kbn-xsrf', 'xxxx')
           .send(updateData)
-          .expect(400);
-
-        expect(body).to.have.property('message');
-        expect(body.message).to.match(
-          /azure_credentials_cloud_connector_id must be a valid string/
-        );
+          .expect(200);
       });
 
       it('should return 400 for non-existent cloud connector id', async () => {
