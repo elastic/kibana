@@ -85,10 +85,9 @@ export const scheduleIacUpgradeCheckTask = async (
 };
 
 /**
- * For every AWS connector (IaCP's only provider today), ask IaCP whether the stored `iac_key`
- * still describes what it would render for the connector's live integration set. No key means the
- * static template is deployed and must be flagged as upgrade available. IaCP unreachable means
- * leave the last known status untouched (fail open).
+ * For every AWS connector, ask IaCP whether the stored `iac_key` still describes what it would
+ * render for the live integration set. Integrations outside IaCP coverage are skipped by the
+ * key check. IaCP unreachable leaves the stored status untouched (fail open).
  */
 export const runIacUpgradeCheckTask = async (
   signal: AbortSignal
@@ -183,7 +182,7 @@ const checkConnector = async (
   throwIfAborted(signal);
   const status = toUpgradeStatus(outcome);
   if (status === undefined) {
-    // getIacKeyOutcome already warned for key_unavailable; the other two are expected states.
+    // getIacKeyOutcome already warned for key_unavailable; the other outcomes are expected states.
     logger.debug(`${IAC_UPGRADE_CHECK_TASK} Connector ${id} not comparable (${outcome}), skipping`);
     return 'skipped';
   }

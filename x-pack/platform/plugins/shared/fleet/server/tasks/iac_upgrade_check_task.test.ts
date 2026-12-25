@@ -16,15 +16,28 @@ import {
   getIacKeyOutcome,
   type IacIntegrationSelection,
 } from '../services/cloud_connectors';
+import { getIacKeyOutcome as actualGetIacKeyOutcome } from '../services/cloud_connectors/iac_key_verification';
+import { iacProvisionerService } from '../services/iac_provisioner';
+import { buildIacProvisionerIntegrations } from '../services/iac_provisioner_integrations';
 import { reportIacProvisionerUpgradeCheckCompleted } from '../services/telemetry/iac_provisioner_telemetry';
-import { isIacProvisionerEnabled } from '../services/utils/iac_provisioner';
+import {
+  isIacProvisionerEnabled,
+  isIacProvisionerSupportedFor,
+} from '../services/utils/iac_provisioner';
 
 import { runIacUpgradeCheckTask } from './iac_upgrade_check_task';
 
 jest.mock('../services/utils/iac_provisioner');
 jest.mock('../services/telemetry/iac_provisioner_telemetry');
-// getIacKeyOutcome is stubbed at the barrel level so this test drives the task's bookkeeping
-// without mocking IaCP or the package registry.
+jest.mock('../services/iac_provisioner', () => ({
+  iacProvisionerService: { renderTemplate: jest.fn() },
+}));
+jest.mock('../services/iac_provisioner_integrations', () => ({
+  ...jest.requireActual('../services/iac_provisioner_integrations'),
+  buildIacProvisionerIntegrations: jest.fn(),
+}));
+// Most tests stub getIacKeyOutcome at the barrel level to focus on task bookkeeping. The
+// CSPM test uses the real implementation with mocked IaCP and package resolution.
 jest.mock('../services/cloud_connectors', () => ({
   ...jest.requireActual('../services/cloud_connectors'),
   getCloudConnectorIntegrationSelections: jest.fn(),
@@ -34,6 +47,9 @@ jest.mock('../services/cloud_connectors', () => ({
 const mockedEnabled = jest.mocked(isIacProvisionerEnabled);
 const mockedSelections = jest.mocked(getCloudConnectorIntegrationSelections);
 const mockedGetIacKeyOutcome = jest.mocked(getIacKeyOutcome);
+const mockedRender = jest.mocked(iacProvisionerService.renderTemplate);
+const mockedResolve = jest.mocked(buildIacProvisionerIntegrations);
+const mockedSupported = jest.mocked(isIacProvisionerSupportedFor);
 
 const makeConnector = (id: string, attributes: Record<string, unknown>) => ({
   id,
@@ -166,6 +182,117 @@ describe('iac_upgrade_check_task', () => {
       expect.anything()
     );
     expect(counts.skipped).toBe(1);
+  });
+
+  it('skips CSPM and Cloud Asset Inventory connectors and renders only AWS', async () => {
+    mockSoClient.createPointInTimeFinder.mockReturnValue(
+      finderFor([
+        [
+          makeConnector('cspm', {}),
+          makeConnector('assets', {}),
+          makeConnector('aws', { iac_key: 'sha256:a' }),
+        ],
+      ])
+    );
+    mockedSelections
+      .mockResolvedValueOnce(
+        stored([
+          {
+            name: 'cloud_security_posture',
+            policyTemplates: [{ name: 'cspm', enabledInputs: ['cloudbeat/cis_aws'] }],
+          },
+        ])
+      )
+      .mockResolvedValueOnce(
+        stored([
+          {
+            name: 'cloud_asset_inventory',
+            policyTemplates: [
+              { name: 'asset_inventory', enabledInputs: ['cloudbeat/asset_inventory'] },
+            ],
+          },
+        ])
+      )
+      .mockResolvedValueOnce(
+        stored([
+          {
+            name: 'aws',
+            policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-cloudwatch'] }],
+          },
+        ])
+      );
+    mockedGetIacKeyOutcome.mockImplementation(actualGetIacKeyOutcome);
+    mockedSupported.mockResolvedValue(true);
+    mockedResolve.mockResolvedValue({
+      integrations: [
+        {
+          name: 'aws',
+          version: '2.0.0',
+          policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-cloudwatch'] }],
+        },
+      ],
+    });
+    mockedRender.mockResolvedValue({
+      render: false,
+      templateSha: 'sha256:a',
+      blueprint: { id: 'federated-identity', version: '1.0.0' },
+    });
+    mockSoClient.update.mockResolvedValue({});
+
+    expect(await runIacUpgradeCheckTask(signal)).toEqual({
+      upToDate: 1,
+      upgradeAvailable: 0,
+      skipped: 2,
+    });
+    expect(mockSoClient.update).toHaveBeenCalledTimes(1);
+    expect(mockedRender).toHaveBeenCalledTimes(1);
+    expect(mockedRender).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integrations: [expect.objectContaining({ name: 'aws' })],
+      })
+    );
+    expect(mockSoClient.update).toHaveBeenCalledWith(
+      CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+      'aws',
+      expect.anything()
+    );
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.warn).not.toHaveBeenCalled();
+  });
+
+  it('uses integration coverage even when an AWS connector has an external ID', async () => {
+    mockSoClient.createPointInTimeFinder.mockReturnValue(
+      finderFor([
+        [
+          makeConnector('with-external-id', {
+            vars: {
+              role_arn: { value: 'arn:aws:iam::123456789012:role/legacy' },
+              external_id: { value: { isSecretRef: true, id: 'secret-id' } },
+            },
+          }),
+        ],
+      ])
+    );
+    mockedGetIacKeyOutcome.mockResolvedValue('matches');
+    mockSoClient.update.mockResolvedValue({});
+
+    expect(await runIacUpgradeCheckTask(signal)).toEqual({
+      upToDate: 1,
+      upgradeAvailable: 0,
+      skipped: 0,
+    });
+    expect(mockedSelections).toHaveBeenCalledTimes(1);
+    expect(mockedSelections).toHaveBeenCalledWith(mockSoClient, 'with-external-id', {
+      maxPackages: MAX_IAC_RENDER_INTEGRATIONS,
+    });
+    expect(mockSoClient.update).toHaveBeenCalledTimes(1);
+    expect(mockSoClient.update).toHaveBeenCalledWith(
+      CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+      'with-external-id',
+      expect.anything()
+    );
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.warn).not.toHaveBeenCalled();
   });
 
   it('counts a connector whose check throws as skipped and keeps going', async () => {
