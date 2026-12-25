@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { StaticValueIndexPatternColumn, XYDataLayerConfig } from '@kbn/lens-common';
+import type {
+  StaticValueIndexPatternColumn,
+  XYDataLayerConfig,
+  XYVisualizationState,
+} from '@kbn/lens-common';
 import type { LensAttributes } from '../../types';
 import { LENS_ITEM_LATEST_VERSION } from '@kbn/lens-common/content_management/constants';
 
@@ -422,6 +426,18 @@ export const esqlChartWithReferenceLineLayer: LensAttributes = {
           ],
         },
       ],
+    },
+  },
+};
+
+export const esqlChartWithOverlayProviders: LensAttributes = {
+  ...esqlChart,
+  title: 'ES|QL bar with an overlay provider switched off',
+  state: {
+    ...esqlChart.state,
+    visualization: {
+      ...(esqlChart.state.visualization as XYVisualizationState),
+      overlayProviders: { 'metricsExemplars.exemplars': false },
     },
   },
 };

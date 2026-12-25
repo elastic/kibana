@@ -22,3 +22,4 @@ export function updateLayer(
 
 export { XyStyleSettings } from './style_settings';
 export { XyLegendSettings } from './legend_settings';
+export { XyFlyoutToolbar } from './xy_flyout_toolbar';

@@ -12,18 +12,20 @@ import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
 import type { EditorFrameSetup } from '@kbn/lens-common';
 import type { LensPluginStartDependencies } from '../../plugin';
 import type { FormatFactory } from '../../../common/types';
+import type { XYOverlayProviderRegistry } from '../../xy_overlay_providers';
 
 export interface XyVisualizationPluginSetupPlugins {
   expressions: ExpressionsSetup;
   formatFactory: FormatFactory;
   editorFrame: EditorFrameSetup;
   charts: ChartsPluginSetup;
+  xyOverlayProviderRegistry: XYOverlayProviderRegistry;
 }
 
 export class XyVisualization {
   setup(
     core: CoreSetup<LensPluginStartDependencies, void>,
-    { editorFrame }: XyVisualizationPluginSetupPlugins
+    { editorFrame, xyOverlayProviderRegistry }: XyVisualizationPluginSetupPlugins
   ) {
     editorFrame.registerVisualization(async () => {
       const [
@@ -54,6 +56,7 @@ export class XyVisualization {
         unifiedSearch,
         dataViewsService: dataViews,
         savedObjectsTagging,
+        xyOverlayProviderRegistry,
       });
     });
   }

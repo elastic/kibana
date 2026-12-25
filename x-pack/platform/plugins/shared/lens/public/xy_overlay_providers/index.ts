@@ -7,9 +7,15 @@
 
 export { createXYOverlayProviderRegistry } from './provider_registry';
 export type { XYOverlayProviderRegistry } from './provider_registry';
-export { getXYOverlayMatchContext, resolveActiveProviders } from './resolve_active_providers';
+export {
+  getPersistedOverlayProvidersConfig,
+  getXYOverlayMatchContext,
+  resolveActiveProviders,
+  resolveConfigurableProviders,
+} from './resolve_active_providers';
 export type {
   ActiveXYOverlayProvider,
+  ConfigurableOverlayProvider,
   ResolvedXYOverlayProviders,
 } from './resolve_active_providers';
 export {

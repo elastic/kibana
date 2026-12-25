@@ -28,7 +28,11 @@ import type {
   TextBasedPersistedState,
 } from '@kbn/lens-common';
 import type { XYOverlayProviderRegistry } from './provider_registry';
-import { getXYOverlayMatchContext, resolveActiveProviders } from './resolve_active_providers';
+import {
+  getPersistedOverlayProvidersConfig,
+  getXYOverlayMatchContext,
+  resolveActiveProviders,
+} from './resolve_active_providers';
 import { runActiveProviders, type XYOverlaysRunResult } from './run_active_providers';
 
 const EMPTY_RESULT: XYOverlaysRunResult = { overlays: [], failures: [], truncations: [] };
@@ -83,6 +87,7 @@ export const loadXYOverlays = async ({
   const { activeProviders, failures } = resolveActiveProviders({
     providers: registry.getAll(),
     context,
+    persistedConfig: getPersistedOverlayProvidersConfig(attributes),
     runtimeConfig,
   });
   if (!activeProviders.length) {

@@ -153,8 +153,8 @@ import {
 import { AnnotationsPanel } from './xy_config_panel/annotations_config_panel/annotations_panel';
 import { ReferenceLinePanel } from './xy_config_panel/reference_line_config_panel/reference_line_panel';
 import { convertToRuntimeState } from './runtime_state';
-import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
-import { XyStyleSettings, XyLegendSettings, updateLayer } from './toolbar';
+import { XyFlyoutToolbar, updateLayer } from './toolbar';
+import type { XYOverlayProviderRegistry } from '../../xy_overlay_providers';
 
 const XY_ID = 'lnsXY';
 
@@ -171,6 +171,7 @@ export const getXyVisualization = ({
   unifiedSearch,
   dataViewsService,
   savedObjectsTagging,
+  xyOverlayProviderRegistry,
 }: {
   core: CoreStart;
   storage: IStorageWrapper;
@@ -182,6 +183,7 @@ export const getXyVisualization = ({
   unifiedSearch: UnifiedSearchPublicPluginStart;
   dataViewsService: DataViewsPublicPluginStart;
   savedObjectsTagging?: SavedObjectTaggingPluginStart;
+  xyOverlayProviderRegistry: XYOverlayProviderRegistry;
 }): Visualization<XYVisualizationState, XYPersistedState, ExtraAppendLayerArg> => ({
   id: XY_ID,
   suggestionPriority: 1,
@@ -861,15 +863,7 @@ export const getXyVisualization = ({
   },
 
   FlyoutToolbarComponent(props) {
-    return (
-      <FlyoutToolbar
-        {...props}
-        contentMap={{
-          style: XyStyleSettings,
-          legend: XyLegendSettings,
-        }}
-      />
-    );
+    return <XyFlyoutToolbar {...props} xyOverlayProviderRegistry={xyOverlayProviderRegistry} />;
   },
 
   DimensionEditorComponent(props) {
