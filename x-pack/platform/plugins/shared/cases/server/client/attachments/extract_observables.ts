@@ -102,6 +102,10 @@ const getObservableTypesForOwner = async (
  * - Never throws — a failure here must not abort the attachment creation.
  * - Returns the patched case when new observables were saved, otherwise `undefined`.
  *
+ * `owner` is the owner the attachments were authorized against. The add reads the case again and
+ * skips a case that an import gave another owner since, rather than return it to a caller
+ * authorized only for this owner.
+ *
  * Authorization note: the resulting write to `observables` / `total_observables`
  * is a side effect of an already-authorized bulkCreateAttachments operation and
  * intentionally does NOT re-check ensureAuthorized(updateCase). This mirrors the
@@ -120,7 +124,7 @@ export const extractAndAddObservables = async (
 
   const {
     logger,
-    services: { alertsService, licensingService },
+    services: { alertsService, caseService, licensingService },
   } = clientArgs;
 
   try {
@@ -189,7 +193,23 @@ export const extractAndAddObservables = async (
       return;
     }
 
-    const result = await applyObservablesToCase(caseId, observablesWithinBounds, clientArgs);
+    // Read again rather than passed in by the attachment routes: after the attachments' write, their
+    // copy of the case has its first read's observables but a later version, which would let the
+    // add overwrite observables saved since.
+    const currentCase = await caseService.getCase({ id: caseId });
+    if (currentCase.attributes.owner !== owner) {
+      logger.warn(
+        `[extractAndAddObservables] Skipping observable extraction for case ${caseId}: its owner changed while the attachments were added`
+      );
+      return;
+    }
+
+    const result = await applyObservablesToCase(
+      caseId,
+      observablesWithinBounds,
+      clientArgs,
+      currentCase
+    );
     if (result.status === 'skipped') {
       logger.debug(
         `[extractAndAddObservables] No new observables added to case ${caseId} (${result.reason})`

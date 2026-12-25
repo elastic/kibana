@@ -53,6 +53,8 @@ export default ({ loadTestFile, getService }: FtrProviderContext): void => {
     loadTestFile(require.resolve('./internal/observables_preview'));
     // observable writes act on whichever store holds the observable
     loadTestFile(require.resolve('./internal/observables_across_stores'));
+    // The enabled writer runs separately under config_trial_observables_type_writes.ts.
+    loadTestFile(require.resolve('./internal/observables_legacy_writes'));
     // the case view lists observables of both stores a page at a time
     loadTestFile(require.resolve('./internal/find_observables'));
     // the cases list search finds cases by observable value in both stores

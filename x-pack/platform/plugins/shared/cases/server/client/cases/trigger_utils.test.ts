@@ -62,6 +62,36 @@ describe('emitObservablesAddedEvent', () => {
     });
   });
 
+  it('emits one event per 50 ids, in order, so a larger add reaches workflows in full', () => {
+    const clientArgs = createCasesClientMockArgs();
+    const observables = Array.from({ length: 110 }, (_, i) =>
+      makeObservable({ id: `id-${i}`, typeKey: `type-${i % 3}` })
+    );
+
+    emitObservablesAddedEvent(clientArgs, makeCase(), observables);
+
+    const calls = (clientArgs.casesEventBus.emitObservablesAdded as jest.Mock).mock.calls;
+    expect(calls.map(([, payload]) => payload.observableIds.length)).toEqual([50, 50, 10]);
+    expect(calls.flatMap(([, payload]) => payload.observableIds)).toEqual(
+      observables.map(({ id }) => id)
+    );
+    expect(calls.flatMap(([, payload]) => payload.observableTypeKeys)).toEqual(
+      observables.map(({ typeKey }) => typeKey)
+    );
+    for (const [request, payload] of calls) {
+      expect(request).toBe(clientArgs.request);
+      expect(payload).toMatchObject({ caseId: 'case-1', owner: 'securitySolution' });
+    }
+  });
+
+  it('emits nothing when nothing was added', () => {
+    const clientArgs = createCasesClientMockArgs();
+
+    emitObservablesAddedEvent(clientArgs, makeCase(), []);
+
+    expect(clientArgs.casesEventBus.emitObservablesAdded).not.toHaveBeenCalled();
+  });
+
   it('does not include value or description in the payload', () => {
     const clientArgs = createCasesClientMockArgs();
     const theCase = makeCase();
