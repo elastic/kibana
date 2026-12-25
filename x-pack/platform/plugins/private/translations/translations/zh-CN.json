@@ -16914,8 +16914,6 @@
     "xpack.agenticInvestigations.hypotheses.attachments.empty": "目前尚未记录任何假设",
     "xpack.agenticInvestigations.hypotheses.attachments.label": "假设",
     "xpack.agenticInvestigations.hypotheses.candidateLabel": "假设：",
-    "xpack.agenticInvestigations.hypotheses.confidence": "{confidence}% 置信度",
-    "xpack.agenticInvestigations.hypotheses.confidenceBadge": "{confidence, number, percent}",
     "xpack.agenticInvestigations.hypotheses.noReason": "尚未记录任何推理。",
     "xpack.agenticInvestigations.hypotheses.status.confirmed": "已确认",
     "xpack.agenticInvestigations.hypotheses.status.dismissed": "已关闭",

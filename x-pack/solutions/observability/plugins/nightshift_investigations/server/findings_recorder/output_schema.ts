@@ -11,6 +11,7 @@ import {
   EVIDENCE_CHART_TYPES,
   EVIDENCE_CHART_X_AXIS_TYPES,
   EVIDENCE_CHART_Y_AXIS_UNITS,
+  HYPOTHESIS_CHECK_OUTCOMES,
   HYPOTHESIS_STATUSES,
   investigationEvidenceSchema,
   MAX_ENTITY_ID_LENGTH,
@@ -22,7 +23,11 @@ import {
   MAX_EVIDENCE_SHORT_TEXT_LENGTH,
   MAX_EVIDENCE_TEXT_LENGTH,
   MAX_HYPOTHESES,
+  MAX_HYPOTHESIS_CHECKS,
+  MAX_HYPOTHESIS_UNKNOWNS,
   MAX_IMPACT_TOOL_ENTITIES,
+  type Hypothesis,
+  type HypothesisStatus,
   type InvestigationEvidence,
 } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -75,12 +80,28 @@ export const findingsOutputSchema = lazySchema(() => {
     description: z.string().optional(),
     chart: chartSchema.optional(),
   });
+  // A hypothesis chart has a caveat instead of a description: a model reads a description field
+  // as a place to restate what the chart shows.
+  const hypothesisEvidenceSchema = z.object({
+    chart: chartSchema.optional(),
+    caveat: z.string().optional(),
+  });
   const hypothesisSchema = z.object({
     candidate: z.string().min(1),
     confidence: z.number(),
     status: z.enum(HYPOTHESIS_STATUSES),
     reason: z.string().optional(),
-    evidence: z.array(evidenceSchema).optional(),
+    checks: z
+      .array(
+        z.object({
+          expected: z.string(),
+          found: z.string(),
+          outcome: z.enum(HYPOTHESIS_CHECK_OUTCOMES),
+        })
+      )
+      .optional(),
+    unknowns: z.array(z.string()).optional(),
+    evidence: z.array(hypothesisEvidenceSchema).optional(),
   });
 
   return z.object({
@@ -235,6 +256,21 @@ export type FindingsRecord = Omit<
   >;
 };
 
+/** Lowest confidence of a confirmed hypothesis and highest of a dismissed one, as the prompt asks. */
+const MIN_CONFIRMED_CONFIDENCE = 0.8;
+const MAX_DISMISSED_CONFIDENCE = 0.2;
+
+/**
+ * Keeps a confidence within 0 to 1 and within what its status means, since every card reads it as
+ * "N% likely the cause": a confirmed cause is at least likely, a dismissed one at most unlikely.
+ */
+const confidenceForStatus = (status: HypothesisStatus, confidence: number): number => {
+  const bounded = Math.min(1, Math.max(0, confidence));
+  if (status === 'confirmed') return Math.max(MIN_CONFIRMED_CONFIDENCE, bounded);
+  if (status === 'dismissed') return Math.min(MAX_DISMISSED_CONFIDENCE, bounded);
+  return bounded;
+};
+
 /** Trims a parsed record to the sizes the metadata, hypotheses and impact stores accept. */
 export const limitFindings = (output: FindingsOutput): FindingsRecord => {
   // The fields that carry evidence are rebuilt below, so the raw ones are not spread back in.
@@ -304,21 +340,39 @@ export const limitFindings = (output: FindingsOutput): FindingsRecord => {
             ),
         }
       : {}),
-    hypotheses: rawHypotheses.slice(0, MAX_HYPOTHESES).map(({ evidence, ...hypothesis }) => {
-      const kept = (evidence ?? [])
-        .map(limitEvidence)
-        .filter((item): item is InvestigationEvidence => item !== undefined)
-        .slice(0, MAX_HYPOTHESIS_EVIDENCE_ITEMS);
-      return {
-        ...hypothesis,
-        candidate: truncate(hypothesis.candidate, MAX_EVIDENCE_TEXT_LENGTH),
-        confidence: Math.min(1, Math.max(0, hypothesis.confidence)),
-        ...(hypothesis.reason !== undefined
-          ? { reason: truncate(hypothesis.reason, MAX_EVIDENCE_TEXT_LENGTH) }
-          : {}),
-        ...(kept.length ? { evidence: kept } : {}),
-      };
-    }),
+    hypotheses: rawHypotheses
+      .slice(0, MAX_HYPOTHESES)
+      .map(({ evidence, checks: rawChecks, unknowns: rawUnknowns, ...hypothesis }) => {
+        const checks = (rawChecks ?? [])
+          .filter(({ expected }) => expected.trim())
+          .slice(0, MAX_HYPOTHESIS_CHECKS)
+          .map(({ expected, found, outcome }) => ({
+            expected: truncate(expected.trim(), MAX_EVIDENCE_TEXT_LENGTH),
+            found: truncate(found.trim(), MAX_EVIDENCE_TEXT_LENGTH),
+            outcome,
+          }));
+        const unknowns = (rawUnknowns ?? [])
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, MAX_HYPOTHESIS_UNKNOWNS)
+          .map((item) => truncate(item, MAX_EVIDENCE_TEXT_LENGTH));
+        // The caveat is stored as the chart's description. Without a usable chart it says nothing.
+        const kept = (evidence ?? [])
+          .map(({ chart, caveat }) => limitEvidence({ chart, description: caveat }))
+          .filter((item): item is InvestigationEvidence => item?.chart !== undefined)
+          .slice(0, MAX_HYPOTHESIS_EVIDENCE_ITEMS);
+        return {
+          ...hypothesis,
+          candidate: truncate(hypothesis.candidate, MAX_EVIDENCE_TEXT_LENGTH),
+          confidence: confidenceForStatus(hypothesis.status, hypothesis.confidence),
+          ...(hypothesis.reason !== undefined
+            ? { reason: truncate(hypothesis.reason, MAX_EVIDENCE_TEXT_LENGTH) }
+            : {}),
+          ...(checks.length ? { checks } : {}),
+          ...(unknowns.length ? { unknowns } : {}),
+          ...(kept.length ? { evidence: kept } : {}),
+        };
+      }),
   };
 };
 
@@ -336,7 +390,11 @@ const EVIDENCE_JSON_SCHEMA = {
       type: 'object',
       properties: {
         type: { type: 'string', enum: EVIDENCE_CHART_TYPES },
-        title: { type: 'string', description: 'What it measures and the time window.' },
+        title: {
+          type: 'string',
+          description:
+            'What it measures and the time window. On a hypothesis chart, what it shows instead, such as: Pool use hit 100% right after the deploy.',
+        },
         x_axis: {
           type: 'object',
           properties: {
@@ -400,6 +458,49 @@ const EVIDENCE_JSON_SCHEMA = {
     },
   },
 } as const;
+
+/** A hypothesis's chart, with an optional caveat in place of a description. */
+const HYPOTHESIS_EVIDENCE_JSON_SCHEMA = {
+  type: 'object',
+  description:
+    'A chart that shows why the hypothesis has its status. Add it only when the tool results in this conversation contain the numbers: copy the values exactly, never estimate or invent points.',
+  properties: {
+    chart: EVIDENCE_JSON_SCHEMA.properties.chart,
+    caveat: {
+      type: 'string',
+      description:
+        'One short line about the data, never the finding the title states, such as: The last bucket is partial. Leave it out when there is no caveat.',
+    },
+  },
+  required: ['chart'],
+} as const;
+
+/**
+ * A stored hypothesis as the recorder writes one, for the earlier answers it is shown again: empty
+ * fields left out, and each chart with its description as the caveat.
+ */
+export const toHypothesisAnswer = ({
+  candidate,
+  confidence,
+  status,
+  reason,
+  checks,
+  unknowns,
+  evidence = [],
+}: Hypothesis): Record<string, unknown> => {
+  const charts = evidence.flatMap(({ chart, description }) =>
+    chart ? [{ chart, ...(description ? { caveat: description } : {}) }] : []
+  );
+  return {
+    candidate,
+    confidence,
+    status,
+    ...(reason ? { reason } : {}),
+    ...(checks?.length ? { checks } : {}),
+    ...(unknowns?.length ? { unknowns } : {}),
+    ...(charts.length ? { evidence: charts } : {}),
+  };
+};
 
 /**
  * The tool call is validated against this schema before {@link findingsOutputSchema} reads it, so
@@ -505,18 +606,53 @@ export const FINDINGS_JSON_SCHEMA = {
             description:
               'The name on the card: a noun phrase of at most eight words, with no counts or ids.',
           },
-          confidence: { type: 'number', description: 'From 0 to 1.' },
+          confidence: {
+            type: 'number',
+            description:
+              'From 0 to 1: how likely this caused the symptom, whatever the status; shown as "90% likely the cause". At least 0.8 when confirmed, at most 0.2 when dismissed.',
+          },
           status: { type: 'string', enum: HYPOTHESIS_STATUSES },
           reason: {
             type: 'string',
             description:
-              'Two Markdown lines: **Tested:** what was checked, against which signal and window, then **Result:** what the data showed, ending in Confirmed, Dismissed or Unresolved. While the status is investigating, add a third line, **Settled by:** the observation that would refute or confirm it, as Refuted if <signal> <comparison> <threshold> in <window>; confirmed if <the opposite>. Under 700 characters.',
+              'One sentence the reader gets in seconds: why it has its status. No label.',
+          },
+          checks: {
+            type: 'array',
+            description: `How it was tested, at most ${MAX_HYPOTHESIS_CHECKS}, deciding checks first. While investigating, include the check that would settle it as not_tested.`,
+            items: {
+              type: 'object',
+              properties: {
+                expected: {
+                  type: 'string',
+                  description:
+                    'Plain text, at most ten words: what should be true if the hypothesis holds, even when it is dismissed. No ids.',
+                },
+                found: {
+                  type: 'string',
+                  description:
+                    'One short Markdown line: what the data showed, with ids in backticks, numbers and times; or why it was not tested.',
+                },
+                outcome: {
+                  type: 'string',
+                  enum: HYPOTHESIS_CHECK_OUTCOMES,
+                  description:
+                    'Compares the data with expected, never with the status: supports when the data matched expected, contradicts when it did not, inconclusive when it was looked at but cannot show either way, not_tested only when the data for it was not looked at. Once it was, supports or contradicts whenever the data shows whether expected held, even when that does not settle the hypothesis; inconclusive only when it cannot, such as a search that returned nothing where absence proves nothing. The checks that ruled out a dismissed hypothesis are contradicts.',
+                },
+              },
+              required: ['expected', 'found', 'outcome'],
+            },
+          },
+          unknowns: {
+            type: 'array',
+            description: `Blind spots, at most ${MAX_HYPOTHESIS_UNKNOWNS}: what the agent could not see, one short Markdown line each. Omit when there are none.`,
+            items: { type: 'string' },
           },
           evidence: {
             type: 'array',
             description:
-              'At most 2, only for the confirmed or leading hypothesis: the observations that decided it.',
-            items: EVIDENCE_JSON_SCHEMA,
+              'At most 2 charts that decided it, ideally one with the suspected cause and the symptom and the moment the hypothesis points to annotated. A dismissed hypothesis has one only when it shows why it was ruled out.',
+            items: HYPOTHESIS_EVIDENCE_JSON_SCHEMA,
           },
         },
         required: ['candidate', 'confidence', 'status'],
@@ -540,7 +676,7 @@ export const LIVE_FINDINGS_JSON_SCHEMA = {
     hypotheses: {
       ...FINDINGS_JSON_SCHEMA.properties.hypotheses,
       description:
-        'Every candidate cause considered so far, each with its own confidence, status and reason. A snapshot: it replaces the stored list. At most 8.',
+        'Every candidate cause considered so far, each with its own confidence, status, reason, checks and blind spots. A snapshot: it replaces the stored list. At most 8.',
       items: {
         ...FINDINGS_JSON_SCHEMA.properties.hypotheses.items,
         properties: LIVE_HYPOTHESIS_PROPERTIES,

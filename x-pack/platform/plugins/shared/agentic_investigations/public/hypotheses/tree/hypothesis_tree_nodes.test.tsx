@@ -372,7 +372,7 @@ describe('HypothesisTreeNode', () => {
     );
   });
 
-  it('heads a hypothesis with its status and confidence, and leaves its reason to the details', () => {
+  it('heads a hypothesis with its status and how likely it is the cause, and leaves its reason to the details', () => {
     renderNode({
       kind: 'hypothesis',
       index: 0,
@@ -388,7 +388,7 @@ describe('HypothesisTreeNode', () => {
     });
 
     const node = screen.getByTestId('investigationHypothesisTreeNode-hypothesis');
-    expect(node).toHaveTextContent('Confirmed · Confidence 90%');
+    expect(node).toHaveTextContent('Confirmed · 90% likely the cause');
     expect(node).toHaveTextContent('Mapping gap');
     expect(node).not.toHaveTextContent('user_id');
   });
@@ -410,11 +410,26 @@ describe('HypothesisTreeNode', () => {
       });
 
       const node = screen.getByTestId('investigationHypothesisTreeNode-hypothesis');
-      expect(node).toHaveTextContent(shown);
+      expect(node).toHaveTextContent(`${shown} · 40% likely the cause`);
       expect(node).not.toHaveTextContent(hidden);
       expect(node.querySelector('[role="progressbar"]') !== null).toBe(isRunning);
     }
   );
+
+  it('reads the confidence of a dismissed hypothesis as how likely it is the cause', () => {
+    renderNode({
+      kind: 'hypothesis',
+      index: 0,
+      rowIndex: 0,
+      isWinner: false,
+      hypothesis: { candidate: 'Pool leak', confidence: 0.02, status: 'dismissed' },
+      ...flags,
+    });
+
+    expect(screen.getByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveTextContent(
+      'Dismissed · 2% likely the cause'
+    );
+  });
 
   it('summarizes a hidden row by status under the chip', () => {
     const chip = (isRowShown: boolean) => ({

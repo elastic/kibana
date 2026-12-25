@@ -38,6 +38,7 @@ import {
   entityIdFor,
   findingsOutputSchema,
   limitFindings,
+  toHypothesisAnswer,
   type FindingsRecord,
   type RecordedProposal,
 } from './output_schema';
@@ -564,13 +565,7 @@ const storedRecord = async (
             })),
           }
         : {}),
-      hypotheses: hypotheses.map(({ candidate, confidence, status, reason, evidence }) => ({
-        candidate,
-        confidence,
-        status,
-        ...(reason ? { reason } : {}),
-        ...(evidence?.length ? { evidence } : {}),
-      })),
+      hypotheses: hypotheses.map(toHypothesisAnswer),
     };
   } catch {
     return undefined;
@@ -1032,7 +1027,7 @@ const runTrackedFindingsPass = async (
     memory.remember({
       atGroups: countTurns(steps),
       final,
-      answer: record as Record<string, unknown>,
+      answer: { ...record, hypotheses: record.hypotheses.map(toHypothesisAnswer) },
     });
   }
   return wrote;

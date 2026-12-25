@@ -16941,8 +16941,6 @@
     "xpack.agenticInvestigations.hypotheses.attachments.empty": "Nenhuma hipótese registrada ainda.",
     "xpack.agenticInvestigations.hypotheses.attachments.label": "Hipóteses",
     "xpack.agenticInvestigations.hypotheses.candidateLabel": "Hipótese:",
-    "xpack.agenticInvestigations.hypotheses.confidence": "{confidence}% de confiança",
-    "xpack.agenticInvestigations.hypotheses.confidenceBadge": "{confidence, number, percent}",
     "xpack.agenticInvestigations.hypotheses.noReason": "Nenhum raciocínio registrado ainda.",
     "xpack.agenticInvestigations.hypotheses.status.confirmed": "Confirmado",
     "xpack.agenticInvestigations.hypotheses.status.dismissed": "Descartado",

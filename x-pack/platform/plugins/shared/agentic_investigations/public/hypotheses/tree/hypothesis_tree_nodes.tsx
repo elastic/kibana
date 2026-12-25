@@ -62,6 +62,7 @@ import {
   moreSubjectsLabel,
   showMoreActionsLabel,
   showMoreHypothesesLabel,
+  statusWithLikelyCauseLabel,
   triggerAlertsLabel,
   viewAlertsLabel,
   withConfidenceLabel,
@@ -1009,7 +1010,10 @@ const HypothesisTreeNodeComponent = ({
           tone={status === 'confirmed' ? 'success' : 'neutral'}
           header={{
             icon: getHypothesisIcon(status, isRunning),
-            label: withConfidenceLabel(getHypothesisStatusLabel(status, isRunning), confidence),
+            label: statusWithLikelyCauseLabel(
+              getHypothesisStatusLabel(status, isRunning),
+              confidence
+            ),
           }}
           {...selectableProps}
           focusRef={focusRef}

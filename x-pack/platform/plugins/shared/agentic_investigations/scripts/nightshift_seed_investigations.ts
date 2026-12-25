@@ -642,47 +642,131 @@ const SCENARIOS: Scenario[] = [
     verdict:
       "The edge-proxy config push lowered the upstream keep-alive timeout to **5s**, below checkout-frontend's **15s** idle timeout. The proxy reuses connections the backend already closed and answers with a 502. Rolling the config back ends the errors.",
     hypotheses: [
-      hypothesis(
-        'edge-proxy config push broke upstream keep-alive',
-        0.92,
-        'confirmed',
-        'The 502s start within a minute of the rollout and only on connections idle for more than 5s. The new config sets `keepalive_timeout 5s`.',
-        evidence(
-          '502s per minute on checkout-frontend jump the minute the config rolls out.',
-          timeChart({
-            title: 'checkout-frontend 502s',
-            type: 'bar',
-            yLabel: '502s / min',
-            unit: 'number',
-            series: [timeSeries('502s', 70, [0, 1, 0, 2, 140, 152, 148, 160, 155, 149, 151, 158])],
-            annotations: [annotation(90, 'edge-proxy v2026.10.09-1')],
-          })
-        )
-      ),
-      hypothesis(
-        'checkout-frontend pods running out of memory',
-        0.35,
-        'confirmed',
-        'Two pods restarted with `OOMKilled` during the window, but they account for under 3% of the 502s.'
-      ),
-      hypothesis(
-        'payment-gateway latency',
-        0.08,
-        'dismissed',
-        'payment-gateway P99 stayed at 180ms; checkout requests fail before reaching it.'
-      ),
-      hypothesis(
-        'TLS certificate rotation on the load balancer',
-        0.05,
-        'dismissed',
-        'The certificate rotated at 09:00, four hours before the errors started.'
-      ),
-      hypothesis(
-        'Bot traffic spike',
-        0.2,
-        'investigating',
-        'Request volume is up 12%, mostly from one ASN. Not enough to explain an 11% error rate on its own.'
-      ),
+      {
+        ...hypothesis(
+          'edge-proxy config push broke upstream keep-alive',
+          0.92,
+          'confirmed',
+          'The 502s started the minute the new edge-proxy config rolled out, and only on connections idle longer than its new 5s timeout.',
+          evidence(
+            'The last bucket is still filling.',
+            timeChart({
+              title: '502s jumped the minute edge-proxy v2026.10.09-1 rolled out',
+              type: 'bar',
+              yLabel: '502s / min',
+              unit: 'number',
+              series: [
+                timeSeries('502s', 70, [0, 1, 0, 2, 140, 152, 148, 160, 155, 149, 151, 158]),
+              ],
+              annotations: [annotation(90, 'edge-proxy v2026.10.09-1')],
+            })
+          )
+        ),
+        checks: [
+          {
+            expected: 'Failures begin when the new proxy config rolls out',
+            found:
+              '`v2026.10.09-1` rolled out at 13:04 UTC, 502s jumped from about 1 to 150 a minute by 13:05 UTC',
+            outcome: 'supports',
+          },
+          {
+            expected: 'Only connections idle past the new timeout fail',
+            found:
+              'Every failed request reused a connection idle for more than 5s, the new `keepalive_timeout`',
+            outcome: 'supports',
+          },
+          {
+            expected: 'Errors stop when the config is rolled back',
+            found: 'Not tested, no rollback yet',
+            outcome: 'not_tested',
+          },
+        ],
+        unknowns: ['Why the config push lowered the timeout is not in the change request'],
+      },
+      {
+        ...hypothesis(
+          'checkout-frontend pods running out of memory',
+          0.1,
+          'dismissed',
+          'Two pods ran out of memory, but they explain under 3% of the 502s, so this is a side issue, not the cause.'
+        ),
+        checks: [
+          {
+            expected: 'Most 502s come from restarting pods',
+            found: 'Two pods restarted with `OOMKilled`; their requests are under 3% of the 502s',
+            outcome: 'contradicts',
+          },
+        ],
+      },
+      {
+        ...hypothesis(
+          'payment-gateway latency',
+          0.08,
+          'dismissed',
+          'Checkout requests fail before they reach payment-gateway, whose latency did not move.',
+          evidence(
+            'P99 latency stays flat through the window, while the 502s start at the rollout.',
+            timeChart({
+              title: 'payment-gateway P99 stayed flat while 502s rose',
+              type: 'line',
+              yLabel: 'P99',
+              unit: 'ms',
+              series: [
+                timeSeries('P99', 70, [178, 181, 179, 182, 180, 177, 181, 183, 179, 180, 178, 181]),
+              ],
+              annotations: [annotation(90, '502s begin')],
+            })
+          )
+        ),
+        checks: [
+          {
+            expected: 'payment-gateway slows down when the 502s start',
+            found: 'P99 stayed at about 180ms through the window',
+            outcome: 'contradicts',
+          },
+          {
+            expected: 'Failed checkouts reach payment-gateway',
+            found: 'None of the failed requests reached it',
+            outcome: 'contradicts',
+          },
+        ],
+      },
+      {
+        ...hypothesis(
+          'TLS certificate rotation on the load balancer',
+          0.05,
+          'dismissed',
+          'The certificate rotated four hours before the errors started.'
+        ),
+        checks: [
+          {
+            expected: 'Failures begin when the certificate rotates',
+            found: 'The certificate rotated at 09:00 UTC; the 502s began at 13:05 UTC',
+            outcome: 'contradicts',
+          },
+        ],
+      },
+      {
+        ...hypothesis(
+          'Bot traffic spike',
+          0.2,
+          'investigating',
+          'Extra traffic from one network is real, but too small to explain an 11% error rate on its own.'
+        ),
+        checks: [
+          {
+            expected: 'Traffic rises enough to explain the errors',
+            found: 'Volume is up 12%, mostly from one network; the 502 rate rose far more',
+            outcome: 'contradicts',
+          },
+          {
+            expected: 'Most 502s come from that one network',
+            found: 'Not tested, the per-network 502 breakdown was not queried',
+            outcome: 'not_tested',
+          },
+        ],
+        unknowns: ['Which client sends the extra traffic is not visible in the data'],
+      },
     ],
     recommendations: [
       recommendation(
