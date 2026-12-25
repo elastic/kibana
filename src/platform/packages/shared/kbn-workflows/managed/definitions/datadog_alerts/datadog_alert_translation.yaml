@@ -1,16 +1,28 @@
 name: Datadog alert translation
-description: Creates and recovers Elastic alerts from Datadog monitor webhook events.
+description: Creates and recovers Elastic alerts or signals from Datadog monitor webhook events.
 enabled: true
 triggers:
   - type: datadog.alert
     connector-id: "*"
 steps:
-  - name: create_datadog_alert
-    type: alerting.create_alert
+  # Each external source owns its connector, so a connector matches at most one external source.
+  # Mapping still runs when no external source matches or the lookup fails.
+  - name: find_external_source
+    type: kibana.request
     with:
-      source: datadog
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/alerting/v2/external_sources"
+      headers:
+        x-elastic-internal-origin: "kibana"
+      query:
+        connector_id: "{{ event.connectorId }}"
+        per_page: 1
+    on-failure:
+      continue: true
+  - name: map_datadog_event
+    type: data.set
+    with:
       fingerprint: "{{ event.body.monitor_id }}:{{ event.body.scopes }}"
-      alert_status: '{% assign transition_prefix = event.body.alert_transition | slice: 0, 9 %}{% if transition_prefix == "Recovered" %}inactive{% else %}active{% endif %}'
       data:
         rule_name: "{{ event.body.title }}"
         monitor_id: "{{ event.body.monitor_id }}"
@@ -26,3 +38,30 @@ steps:
         event_id: "{{ event.body.id }}"
     on-failure:
       continue: true
+  # Creates an alert unless the external source is of kind signal, including when no external
+  # source matches or the lookup fails.
+  - name: create_alert_or_signal
+    type: if
+    condition: "steps.find_external_source.output.items[0].kind: signal"
+    steps:
+      - name: create_datadog_signal
+        type: alerting.create_signal
+        with:
+          source: datadog
+          fingerprint: "{{ variables.fingerprint }}"
+          status: '{% assign transition_prefix = event.body.alert_transition | slice: 0, 9 %}{% if transition_prefix == "Recovered" %}recovered{% else %}breached{% endif %}'
+          data: "${{ variables.data }}"
+        on-failure:
+          continue: true
+    else:
+      - name: create_datadog_alert
+        type: alerting.create_alert
+        with:
+          source: datadog
+          fingerprint: "{{ variables.fingerprint }}"
+          alert_status: '{% assign transition_prefix = event.body.alert_transition | slice: 0, 9 %}{% if transition_prefix == "Recovered" %}inactive{% else %}active{% endif %}'
+          routing:
+            tags: "${{ steps.find_external_source.output.items[0].metadata.routing_tags }}"
+          data: "${{ variables.data }}"
+        on-failure:
+          continue: true

@@ -78,6 +78,50 @@ describe('getCreateAlertEventStepDefinition', () => {
     );
   });
 
+  it('passes routing tags through to createAlertEvent', async () => {
+    const mockIngest = jest.fn().mockResolvedValue({ group_hash: 'h', alert_id: 'e' });
+    const getAlertEventsClient = jest.fn().mockResolvedValue({ createAlertEvent: mockIngest });
+
+    const { handler } = getCreateAlertEventStepDefinition(getAlertEventsClient, allowedPrivilege);
+    const context = createMockContext();
+    context.input = { ...context.input, routing: { tags: ['sre', 'payments'] } };
+    await handler(context);
+
+    expect(mockIngest).toHaveBeenCalledWith(
+      expect.objectContaining({ routing: { tags: ['sre', 'payments'] } }),
+      expect.anything()
+    );
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['an empty list', []],
+  ])('drops routing when its tags are %s', async (_label, tags) => {
+    const mockIngest = jest.fn().mockResolvedValue({ group_hash: 'h', alert_id: 'e' });
+    const getAlertEventsClient = jest.fn().mockResolvedValue({ createAlertEvent: mockIngest });
+
+    const { handler } = getCreateAlertEventStepDefinition(getAlertEventsClient, allowedPrivilege);
+    const context = createMockContext();
+    context.input = { ...context.input, routing: { tags } };
+    const result = await handler(context);
+
+    expect(result).toEqual({ output: { group_hash: 'h', alert_id: 'e' } });
+    expect(mockIngest.mock.calls[0][0]).not.toHaveProperty('routing');
+  });
+
+  it('throws ValidationError when routing tags are not a list', async () => {
+    const getAlertEventsClient = jest.fn().mockResolvedValue({ createAlertEvent: jest.fn() });
+
+    const { handler } = getCreateAlertEventStepDefinition(getAlertEventsClient, allowedPrivilege);
+    const context = createMockContext();
+    context.input = { ...context.input, routing: { tags: 'sre' } };
+    const thrown = await handler(context).catch((e) => e);
+
+    expect(thrown).toBeInstanceOf(ExecutionError);
+    expect(thrown.type).toBe('ValidationError');
+  });
+
   it('throws ValidationError when source violates schema refinements', async () => {
     const getAlertEventsClient = jest.fn().mockResolvedValue({ createAlertEvent: jest.fn() });
 
