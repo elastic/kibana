@@ -18,6 +18,7 @@ import type { RegisterManagementAppArgs } from '@kbn/management-plugin/public';
 import { Router } from '@kbn/shared-ux-router';
 import { assertNever } from '@kbn/std';
 
+import { getServiceAccountLabel } from '../../../common/service_accounts';
 import type { BreadcrumbsChangeHandler } from '../../components/breadcrumb';
 import {
   Breadcrumb,
@@ -77,19 +78,21 @@ export const serviceAccountsManagementApp = Object.freeze({
                   serviceAccountsAPIClient={serviceAccountsAPIClient}
                   rolesAPIClient={rolesAPIClient}
                   createRoleUrl={createRoleUrl}
-                  onCreated={({ name }) => {
+                  onCreated={(account) => {
                     coreStart.notifications.toasts.addSuccess(
                       i18n.translate(
                         'xpack.security.management.serviceAccounts.create.successTitle',
                         {
                           defaultMessage: 'Created service account "{name}"',
-                          values: { name },
+                          // A UIAM account has no name, only a full name.
+                          values: { name: getServiceAccountLabel(account) },
                         }
                       )
                     );
                   }}
-                  onDeleted={({ name }, outcome) => {
+                  onDeleted={(account, outcome) => {
                     const { toasts } = coreStart.notifications;
+                    const name = getServiceAccountLabel(account);
                     switch (outcome.status) {
                       case 'already_deleted':
                         toasts.addInfo(

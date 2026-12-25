@@ -26,7 +26,10 @@ export type ServiceAccountDirectoryCreator = ServiceAccountWorkloadBinder & {
 export interface ServiceAccountDirectoryEntry {
   /** Opaque identifier. Its structure differs between backends and must not be parsed. */
   id: string;
+  /** See `ServiceAccount.name` in `@kbn/core-security-common`. */
   name: string;
+  /** See `ServiceAccount.fullName` in `@kbn/core-security-common`. */
+  fullName?: string;
   /** The account's description. It is absent when the account has none. */
   description?: string;
   /**

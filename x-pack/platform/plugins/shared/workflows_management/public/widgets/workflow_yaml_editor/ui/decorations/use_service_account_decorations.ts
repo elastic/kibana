@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
+import { getServiceAccountLabel } from '@kbn/security-plugin/public';
 import type {
   ServiceAccountDirectory,
   WorkflowServiceAccount,
@@ -64,6 +65,20 @@ const getReference = (model: monaco.editor.ITextModel): ServiceAccountReference 
   };
 };
 
+/**
+ * The most characters of a name the inline badge shows. A full name can run to 100 characters, and
+ * the badge is one block of text, so a longer one wraps across the editor lines. The hover shows
+ * the whole name.
+ */
+export const MAX_BADGE_LABEL_LENGTH = 32;
+
+export const toBadgeLabel = (account: WorkflowServiceAccount): string => {
+  const characters = Array.from(getServiceAccountLabel(account).replace(/[\r\n\t]/g, ' '));
+  return characters.length > MAX_BADGE_LABEL_LENGTH
+    ? `${characters.slice(0, MAX_BADGE_LABEL_LENGTH - 1).join('')}…`
+    : characters.join('');
+};
+
 const createDecoration = (
   reference: ServiceAccountReference,
   account: WorkflowServiceAccount
@@ -74,7 +89,7 @@ const createDecoration = (
     options: {
       stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
       before: {
-        content: `${available ? '✓' : '○'} ${account.name.replace(/[\r\n\t]/g, ' ')}`,
+        content: `${available ? '✓' : '○'} ${toBadgeLabel(account)}`,
         cursorStops: monaco.editor.InjectedTextCursorStops.None,
         inlineClassName: available
           ? 'service-account-name-badge'

@@ -25,6 +25,7 @@ import {
 import { licenseMock } from '../../../common/licensing/index.mock';
 import {
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
 } from '../../../common/service_accounts';
 import { auditServiceMock } from '../../audit/mocks';
@@ -227,12 +228,13 @@ describe('Create service account route', () => {
     });
 
     // A 413 carries no field-level message, so the largest body that the schema accepts must fit.
-    // It must fit even when every role name is padded with quotes and every description character
-    // is a control character, which JSON escapes.
+    // It must fit even when every role name is padded with quotes and every description and full
+    // name character is a control character, which JSON escapes.
     it('fits the largest valid body within the body size limit', () => {
       const { routeConfig } = setup({ serverless });
       const body = {
         name: 'a'.repeat(SERVICE_ACCOUNT_NAME_MAX_LENGTH),
+        fullName: '\u0001'.repeat(SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH),
         roles: Array.from({ length: maxRoles }, (_, i) => `${i}`.padEnd(maxRoleNameLength, '"')),
         description: '\u0001'.repeat(SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH),
       };
@@ -311,7 +313,8 @@ describe('Create service account route', () => {
         const response = await callRoute(routeHandler, undefined, request);
 
         expect(response.status).toBe(200);
-        expect(response.payload).toEqual(serviceAccount);
+        // UIAM has one name, which comes back as both `name` and `fullName`.
+        expect(response.payload).toEqual({ ...serviceAccount, fullName: serviceAccount.name });
         expect(checkPrivilegesWithRequest).toHaveBeenCalledWith(request);
         expect(checkPrivileges.globally).toHaveBeenCalledWith({
           elasticsearch: { cluster: ['manage_security'], index: {} },
@@ -357,6 +360,37 @@ describe('Create service account route', () => {
 
     it('accepts a name and roles', () => {
       expect(createServiceAccountBodySchema.parse(requestBody)).toEqual(requestBody);
+    });
+
+    it('accepts a full name and trims it', () => {
+      expect(
+        createServiceAccountBodySchema.parse({ ...requestBody, fullName: ' Night Operator ' })
+      ).toEqual({ ...requestBody, fullName: 'Night Operator' });
+    });
+
+    it('accepts a body with only a full name, which is all UIAM needs', () => {
+      const body = { fullName: 'Night Operator', roles: requestBody.roles };
+
+      expect(createServiceAccountBodySchema.parse(body)).toEqual(body);
+    });
+
+    it('rejects a body with neither a name nor a full name', () => {
+      expect(issuesFor({ roles: requestBody.roles })).toEqual([
+        expect.objectContaining({ message: 'must include `name` or `fullName`' }),
+      ]);
+    });
+
+    it('rejects a full name of more than 100 characters', () => {
+      expect(
+        issuePathsFor({
+          ...requestBody,
+          fullName: 'a'.repeat(SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH + 1),
+        })
+      ).toContain('fullName');
+    });
+
+    it('rejects a blank full name', () => {
+      expect(issuePathsFor({ ...requestBody, fullName: '   ' })).toContain('fullName');
     });
 
     it('accepts a description and trims it', () => {

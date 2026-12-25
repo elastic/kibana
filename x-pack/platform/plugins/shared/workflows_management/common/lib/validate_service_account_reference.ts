@@ -25,6 +25,7 @@ export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
 
 export interface ServiceAccountSummary {
   name: string;
+  fullName?: string;
   enabled: boolean;
   assumable: boolean;
 }
@@ -128,7 +129,10 @@ const collectServiceAccountIssues = async (
       message: i18n.translate('workflows.validateServiceAccount.unavailableMessage', {
         defaultMessage:
           'Service account "{name}" is disabled or cannot be assumed. The workflow cannot run as this account.',
-        values: { name: result.account.name },
+        // The rule of `getServiceAccountLabel` in the security plugin: the full name, else the name.
+        // This is common code that the browser bundle includes, and the bundle cannot import
+        // `@kbn/security-plugin/common`, because the plugin does not declare it in `extraPublicDirs`.
+        values: { name: result.account.fullName?.trim() || result.account.name },
       }),
     },
   ];

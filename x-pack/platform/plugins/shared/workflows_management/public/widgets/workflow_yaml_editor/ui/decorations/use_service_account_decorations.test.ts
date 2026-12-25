@@ -95,6 +95,38 @@ describe('service account editor badge', () => {
     registration.dispose();
   });
 
+  it.each([
+    ['its full name', { fullName: 'Demo Reader (Alpha)' }, '✓ Demo Reader (Alpha)'],
+    ['its name when it has no full name', {}, '✓ Demo reader'],
+    ['a full name on one line', { fullName: 'Demo\n\tReader' }, '✓ Demo  Reader'],
+    [
+      'a full name of the longest length it shows',
+      { fullName: 'a'.repeat(32) },
+      `✓ ${'a'.repeat(32)}`,
+    ],
+    [
+      'a longer full name cut short, so the badge cannot wrap the line',
+      { fullName: 'a'.repeat(100) },
+      `✓ ${'a'.repeat(31)}…`,
+    ],
+    [
+      'a long full name cut by characters, not code units',
+      { fullName: '😀'.repeat(40) },
+      `✓ ${'😀'.repeat(31)}…`,
+    ],
+  ])('labels the badge with %s', async (_, overrides, content) => {
+    const { editor, decorationsCollection, directory } = setup();
+    directory.get.mockResolvedValue({ ...account, ...overrides });
+    const registration = registerServiceAccountDecorations(editor, directory);
+    await Promise.resolve();
+    expect(decorationsCollection.set).toHaveBeenCalledWith([
+      expect.objectContaining({
+        options: expect.objectContaining({ before: expect.objectContaining({ content }) }),
+      }),
+    ]);
+    registration.dispose();
+  });
+
   it.each([{ enabled: false }, { assumable: false }])(
     'does not mark an unavailable account as connected',
     async (flags) => {

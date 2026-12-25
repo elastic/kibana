@@ -26,7 +26,10 @@ import { i18n } from '@kbn/i18n';
 import { CreateServiceAccountFlyout } from './create_service_account_flyout';
 import { ServiceAccountPickerPanel } from './service_account_picker_panel';
 import type { ServiceAccountDirectoryEntry } from '../../../common/service_accounts';
-import { SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE } from '../../../common/service_accounts';
+import {
+  getServiceAccountLabel,
+  SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE,
+} from '../../../common/service_accounts';
 import { ServiceAccountsAPIClient } from '../../service_accounts';
 import type {
   ServiceAccountPickerDirectory,
@@ -39,6 +42,21 @@ type Props = ServiceAccountPickerProps & {
   isServerless: boolean;
   roleManagementEnabled: boolean;
 };
+
+/**
+ * The account's label, followed by its ID in subdued text. The ID is the one thing that tells two
+ * accounts with the same label apart: a full name is not guaranteed to be unique. It wraps
+ * anywhere, because an Elasticsearch ID can run to 135 characters and a UIAM ID has no break
+ * points.
+ */
+const AccountLabel = ({ account }: { account: ServiceAccountDirectoryEntry }) => (
+  <span>
+    {getServiceAccountLabel(account)}{' '}
+    <EuiText size="xs" color="subdued" component="span" css={css({ overflowWrap: 'anywhere' })}>
+      {account.id}
+    </EuiText>
+  </span>
+);
 
 export const ServiceAccountPicker = ({
   core,
@@ -137,7 +155,9 @@ export const ServiceAccountPicker = ({
         (account) =>
           account.enabled &&
           account.assumable &&
-          `${account.name} ${account.id} ${account.description ?? ''}`
+          `${getServiceAccountLabel(account)} ${account.name} ${account.id} ${
+            account.description ?? ''
+          }`
             .toLocaleLowerCase()
             .includes(query)
       )
@@ -167,7 +187,7 @@ export const ServiceAccountPicker = ({
     allowCurrentUser && active === 0
       ? currentUserLabel
       : selected
-        ? `${selected.name} ${selected.roles.join(', ')}`
+        ? `${getServiceAccountLabel(selected)} ${selected.roles.join(', ')}`
         : hasMore
           ? loadMoreLabel
           : '';
@@ -270,15 +290,19 @@ export const ServiceAccountPicker = ({
                         aria-hidden={true}
                       />
                     </EuiFlexItem>
-                    <EuiFlexItem css={css({ minWidth: 0, overflowWrap: 'anywhere' })}>
-                      <span>{account.name}</span>
+                    {/* The name starts at 40% of the row and the roles take at most 60%, so an
+                        account with many roles wraps them and cannot squeeze the name. */}
+                    <EuiFlexItem
+                      css={css({ flex: '1 1 40%', minWidth: 0, overflowWrap: 'anywhere' })}
+                    >
+                      <AccountLabel account={account} />
                       {account.description && (
                         <EuiText size="xs" color="subdued" component="span">
                           {account.description}
                         </EuiText>
                       )}
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
+                    <EuiFlexItem grow={false} css={css({ flex: '0 1 auto', maxWidth: '60%' })}>
                       <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
                         {account.roles.length === 0 && (
                           <EuiText size="xs" color="subdued" component="span">
@@ -342,7 +366,7 @@ export const ServiceAccountPicker = ({
             core.notifications.toasts.addSuccess(
               i18n.translate('xpack.security.management.serviceAccounts.create.successTitle', {
                 defaultMessage: 'Created service account "{name}"',
-                values: { name: account.name },
+                values: { name: getServiceAccountLabel(account) },
               })
             );
             onSelect({ ...account, enabled: true, assumable: true });

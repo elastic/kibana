@@ -76,6 +76,28 @@ describe('ServiceAccountDetails', () => {
     expect(screen.getByText('This account cannot run workflows.')).toBeInTheDocument();
   });
 
+  describe('names', () => {
+    it('shows the full name first, then the ID, and no separate name', () => {
+      render(
+        <ServiceAccountDetails
+          account={{ ...account, name: 'investigation-reader', fullName: 'Investigation Reader' }}
+          environment={{ isServerless: false }}
+        />
+      );
+      const label = screen.getByText('Investigation Reader');
+      const idLine = screen.getByText(/ID: opaque-id/);
+
+      expect(label.tagName).toBe('STRONG');
+      expect(label.compareDocumentPosition(idLine)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.queryByText('investigation-reader')).not.toBeInTheDocument();
+    });
+
+    it('shows only the name of an account with no full name', () => {
+      render(<ServiceAccountDetails account={account} environment={{ isServerless: false }} />);
+      expect(screen.getAllByText('Investigation reader')).toHaveLength(1);
+    });
+  });
+
   it('renders directory and project values as plain text', () => {
     const { container } = render(
       <ServiceAccountDetails

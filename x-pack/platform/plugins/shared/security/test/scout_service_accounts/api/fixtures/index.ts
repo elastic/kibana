@@ -40,6 +40,8 @@ export const serviceAccountPath = (id: string) =>
 export interface CreatedUiamServiceAccount {
   id: string;
   name: string;
+  /** UIAM has one name, so it comes back as both `name` and `fullName`. */
+  fullName: string;
   roles: string[];
   description?: string;
 }
@@ -50,7 +52,8 @@ export interface UiamServiceAccountsFixture {
    * deletes every account it created when it shuts down.
    */
   create: (params: {
-    name: string;
+    name?: string;
+    fullName?: string;
     roles: readonly string[];
     description?: string;
   }) => Promise<CreatedUiamServiceAccount>;

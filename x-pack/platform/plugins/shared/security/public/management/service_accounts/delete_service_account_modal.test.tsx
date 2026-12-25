@@ -34,9 +34,14 @@ const httpError = (status: number, body: object) =>
 
 describe('DeleteServiceAccountModal', () => {
   const renderModal = ({
+    account = serviceAccount,
     listWorkloads = jest.fn().mockResolvedValue({ workloads: [] }),
     deleteAccount = jest.fn().mockResolvedValue({ warnings: [] }),
-  }: { listWorkloads?: jest.Mock; deleteAccount?: jest.Mock } = {}) => {
+  }: {
+    account?: { id: string; name: string; fullName?: string };
+    listWorkloads?: jest.Mock;
+    deleteAccount?: jest.Mock;
+  } = {}) => {
     const onClose = jest.fn();
     const onDeleted = jest.fn();
     const onError = jest.fn();
@@ -44,7 +49,7 @@ describe('DeleteServiceAccountModal', () => {
     const { unmount } = renderWithI18n(
       <EuiProvider>
         <DeleteServiceAccountModal
-          serviceAccount={serviceAccount}
+          serviceAccount={account}
           serviceAccountsAPIClient={{ listWorkloads, delete: deleteAccount }}
           onClose={onClose}
           onDeleted={onDeleted}
@@ -83,6 +88,28 @@ describe('DeleteServiceAccountModal', () => {
 
     expect(await screen.findByTestId('serviceAccountDeleteConfirmModal')).toBeVisible();
     expect(screen.queryByTestId('serviceAccountDeleteLoadingModal')).not.toBeInTheDocument();
+  });
+
+  it('names the account by its full name when it has one', async () => {
+    renderModal({ account: { ...serviceAccount, fullName: 'Workflow Runner' } });
+
+    expect(screen.getByTestId('serviceAccountDeleteLoadingModal')).toHaveTextContent(
+      'Delete "Workflow Runner"?'
+    );
+    expect(await screen.findByTestId('serviceAccountDeleteConfirmModal')).toHaveTextContent(
+      'Delete "Workflow Runner"?'
+    );
+  });
+
+  it('deletes by the account id, whatever the account is called', async () => {
+    const { deleteAccount } = renderModal({
+      account: { ...serviceAccount, fullName: 'Workflow Runner' },
+    });
+
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'));
+
+    await waitFor(() => expect(deleteAccount).toHaveBeenCalledTimes(1));
+    expect(deleteAccount).toHaveBeenCalledWith(serviceAccount.id, { force: false });
   });
 
   it('can be cancelled while it checks the workloads, and ignores the answer that follows', async () => {
