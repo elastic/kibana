@@ -8,14 +8,12 @@
 import React, { useMemo } from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
-import type { AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
+import type { AppHeaderMenu } from '@kbn/app-header';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import { useContentListPhase } from '@kbn/content-list-provider';
 import { i18n } from '@kbn/i18n';
-import { canAccessTriggersActionsRules, triggersActionsRoute } from '@kbn/rule-data-utils';
 import { ALERTING_V2_RULES_TAB_ID } from '@kbn/alerting-v2-constants';
 import { useHostTabs } from '../../application/tabs_context';
-import { paths } from '../../constants';
 import {
   useAreAgentBuilderSkillsAvailable,
   useAgentBuilderSkillsRequirements,
@@ -103,8 +101,6 @@ export const RulesListHeader = ({
   const phase = useContentListPhase();
   const showHeaderMenu = canWrite && phase !== 'empty' && phase !== 'initialLoad';
 
-  const application = useService(CoreStart('application'));
-  const basePath = useService(CoreStart('http')).basePath;
   const { links } = useService(CoreStart('docLinks'));
   const hostTabs = useHostTabs();
   const createWithAgentDisabled = !useAreAgentBuilderSkillsAvailable();
@@ -112,46 +108,14 @@ export const RulesListHeader = ({
     useAgentBuilderSkillsRequirements()
   );
 
-  // When host tabs are provided they own the badge; Management defaults treat Universal as selected.
-  // Do not persist on unmount here — this header unmounts for rule details while still in Universal.
+  // Host tabs own the strip. Do not persist on unmount here — this header unmounts
+  // for rule details while still in Universal.
   // App-leave persist lives on RulesApp / Observability shell (`persistOnUnmount: true`).
   const isUniversalSelected =
     hostTabs?.find((tab) => tab.id === ALERTING_V2_RULES_TAB_ID)?.isSelected ?? true;
-  const v2RulesTabNewBadge = useV2RulesTabNewBadge(isUniversalSelected, {
+  useV2RulesTabNewBadge(isUniversalSelected, {
     persistOnUnmount: false,
   });
-
-  const defaultTabs = useMemo<AppHeaderTab[]>(() => {
-    const headerTabs: AppHeaderTab[] = [
-      {
-        id: ALERTING_V2_RULES_TAB_ID,
-        label: i18n.translate('xpack.alertingV2.rulesList.v2RulesTabTitle', {
-          defaultMessage: 'Universal',
-        }),
-        isSelected: true,
-        href: basePath.prepend(paths.ruleList),
-        ...(v2RulesTabNewBadge !== undefined ? { badge: v2RulesTabNewBadge } : {}),
-        'data-test-subj': 'v2RulesTab',
-      },
-    ];
-
-    if (canAccessTriggersActionsRules(application.capabilities)) {
-      headerTabs.push({
-        id: 'v1Rules',
-        label: i18n.translate('xpack.alertingV2.rulesList.v1RulesTabTitle', {
-          defaultMessage: 'Classic',
-        }),
-        isSelected: false,
-        href: basePath.prepend(triggersActionsRoute),
-        'data-test-subj': 'v1RulesTab',
-      });
-    }
-
-    // A one-item tablist is not a tablist — omit tabs unless both surfaces are shown.
-    return headerTabs.length > 1 ? headerTabs : [];
-  }, [basePath, application.capabilities, v2RulesTabNewBadge]);
-
-  const tabs = hostTabs ?? defaultTabs;
 
   const headerMenu = useMemo(
     () =>
@@ -178,7 +142,7 @@ export const RulesListHeader = ({
     <>
       <AppHeader
         title={RULES_LIST_PAGE_TITLE}
-        tabs={tabs}
+        tabs={hostTabs}
         spacing="bleed"
         menu={headerMenu}
         docLink={links.alerting.viewManageRules}
