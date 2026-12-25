@@ -29,7 +29,8 @@ Builds of another repository than `elastic/kibana` get no link to the commits in
 A `Failing … suite` issue reads top to bottom as a flaky suite issue does (below):
 
 - one bold line with the number of failing tests, the suite and the branch. What sets the builds
-  apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
+  apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7", "with
+  the latest Elasticsearch snapshot";
 - the failing tests, a row each: a button to the test's history dashboard and its title;
 - the owners and the issues it replaces ("Previously tracked in #N"), on one line;
 - the failures, in a table with a row per failing build, dated and newest first, the first marked
@@ -59,6 +60,8 @@ next to `REPORT_FAILED_TESTS_TO_GITHUB`, only on pipelines the flaky report read
 (`FLAKY_TESTS_PIPELINES` of `kibana-report-flaky-tests`) and together with `REPORT_FAILING_SUITES`,
 anywhere else a new failure would never get an issue. Flip it back to fall back to the legacy
 reporting at any time.
+`kibana-elasticsearch-snapshot-verify` is the exception: a test that passes on retry there doesn't
+block the snapshot's promotion, so only suites that break get an issue.
 
 Issues for FTR, Jest (unit and integration), Cypress and Scout tests link to the
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)
