@@ -180307,7 +180307,7 @@ components:
                     items:
                       description: Field name of a column in display order.
                       type: string
-                    maxItems: 100
+                    maxItems: 10000
                     type: array
                   column_settings:
                     additionalProperties:
@@ -180493,7 +180493,7 @@ components:
                     items:
                       description: Field name of a column in display order.
                       type: string
-                    maxItems: 100
+                    maxItems: 10000
                     type: array
                   column_settings:
                     additionalProperties:
@@ -180649,7 +180649,7 @@ components:
                     items:
                       description: Field name of a column in display order.
                       type: string
-                    maxItems: 100
+                    maxItems: 10000
                     type: array
                   column_settings:
                     additionalProperties:

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 import {
   asCodeEsqlApproximationSchema,
   asCodeIdSchema,
@@ -16,6 +16,7 @@ import {
 import { refreshIntervalSchema } from '@kbn/data-service-server';
 import { timeRangeSchema } from '@kbn/es-query-server';
 import {
+  MAX_DISCOVER_SESSION_COLUMNS,
   MAX_DISCOVER_SESSION_TABS,
   MAX_SESSION_TITLE_LENGTH,
   MAX_SESSION_DESCRIPTION_LENGTH,
@@ -72,36 +73,52 @@ export const discoverSessionApiDefaultTabTypeStateSchema = z
   })
   .strict();
 
-export const discoverSessionApiClassicTabSchema = z
-  .object({
-    ...discoverSessionTabIdentitySchema.shape,
-    ...discoverSessionApiClassicTabBaseSchema.shape,
-    ...discoverSessionTabPresentationSchema.shape,
-    chart_interval: z.enum(['auto', 'ms', 's', 'm', 'h', 'd', 'w', 'M', 'y']).optional().meta({
-      description: 'Time interval for the chart histogram on this tab.',
-    }),
-    hide_aggregated_preview: z
-      .boolean()
-      .optional()
-      .meta({
-        description:
-          'Applies to the field statistics view. ' +
-          'When `true`, hides the distribution preview shown for each field. ' +
-          'If omitted, previews are shown.',
-      }),
-    ...discoverSessionApiDefaultTabTypeStateSchema.shape,
-  })
-  .strict();
+// Sessions accept as many columns as the saved object; embeddable panels keep the shared limit.
+const discoverSessionColumnOrderSchema = lazySchema(() => {
+  const { column_order: columnOrder } = discoverSessionApiClassicTabBaseSchema.shape;
+  return z
+    .array(columnOrder.unwrap().element)
+    .max(MAX_DISCOVER_SESSION_COLUMNS)
+    .optional()
+    .meta({ ...columnOrder.meta() });
+});
 
-export const discoverSessionApiEsqlTabSchema = z
-  .object({
-    ...discoverSessionTabIdentitySchema.shape,
-    ...discoverSessionApiEsqlTabBaseSchema.omit({ sample_size: true }).shape,
-    ...discoverSessionTabPresentationSchema.shape,
-    ...asCodeEsqlApproximationSchema.shape,
-    ...discoverSessionApiDefaultTabTypeStateSchema.shape,
-  })
-  .strict();
+export const discoverSessionApiClassicTabSchema = lazySchema(() =>
+  z
+    .object({
+      ...discoverSessionTabIdentitySchema.shape,
+      ...discoverSessionApiClassicTabBaseSchema.shape,
+      column_order: discoverSessionColumnOrderSchema,
+      ...discoverSessionTabPresentationSchema.shape,
+      chart_interval: z.enum(['auto', 'ms', 's', 'm', 'h', 'd', 'w', 'M', 'y']).optional().meta({
+        description: 'Time interval for the chart histogram on this tab.',
+      }),
+      hide_aggregated_preview: z
+        .boolean()
+        .optional()
+        .meta({
+          description:
+            'Applies to the field statistics view. ' +
+            'When `true`, hides the distribution preview shown for each field. ' +
+            'If omitted, previews are shown.',
+        }),
+      ...discoverSessionApiDefaultTabTypeStateSchema.shape,
+    })
+    .strict()
+);
+
+export const discoverSessionApiEsqlTabSchema = lazySchema(() =>
+  z
+    .object({
+      ...discoverSessionTabIdentitySchema.shape,
+      ...discoverSessionApiEsqlTabBaseSchema.omit({ sample_size: true }).shape,
+      column_order: discoverSessionColumnOrderSchema,
+      ...discoverSessionTabPresentationSchema.shape,
+      ...asCodeEsqlApproximationSchema.shape,
+      ...discoverSessionApiDefaultTabTypeStateSchema.shape,
+    })
+    .strict()
+);
 
 export const discoverSessionApiMetricsTabSchema = discoverSessionApiEsqlTabSchema
   .extend(discoverSessionApiMetricsTabTypeStateSchema.shape)
