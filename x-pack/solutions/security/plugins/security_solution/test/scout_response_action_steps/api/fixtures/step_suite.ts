@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import type { z } from '@kbn/zod/v4';
 import type {
   ApiClientFixture,
   EsClient,
@@ -44,6 +45,8 @@ export interface ResponseActionStepTestSpec {
   privileges: readonly ResponseActionStepPrivilegeCase[];
   /** The command the step must dispatch, so a step that dispatches the opposite operation fails. */
   command: ActionDetails['command'];
+  outputSchema?: z.ZodType<ResponseActionStepOutput>;
+  extraCases?: (kit: ResponseActionStepCaseKit) => ResponseActionStepCase[];
 }
 
 export interface ResponseActionStepSuiteContext {
@@ -58,6 +61,36 @@ export interface ResponseActionStepSuiteContext {
 export interface ResponseActionStepCase {
   title: string;
   run: (fixtures: CaseFixtures) => Promise<void>;
+}
+
+export interface ResponseActionStepCaseKit {
+  start: (
+    apiClient: ApiClientFixture,
+    env: ResponseActionStepsEnvironment,
+    headers: Record<string, string>,
+    yaml: string
+  ) => Promise<{
+    workflows: ReturnType<typeof workflowsClient>;
+    workflowId: string;
+    executionId: string;
+  }>;
+  respond: (
+    fixtures: CaseFixtures,
+    actionId: string,
+    outcomes: Record<string, EmulatedOutcome>
+  ) => Promise<ActionDetails>;
+  headersFor: (
+    fixtures: CaseFixtures,
+    omitted?: ResponseActionStepPrivilegeCase
+  ) => Promise<Record<string, string>>;
+  hostActionIds: (
+    fixtures: CaseFixtures,
+    agentIds: readonly string[]
+  ) => Promise<Map<string, Set<string>>>;
+  hostActionIdsOf: (before: Map<string, Set<string>>, agentId: string) => Set<string>;
+  parseOutput: (raw: unknown) => ResponseActionStepOutput;
+  stepYaml: ResponseActionStepSuiteContext['stepYaml'];
+  STEP_NAME: string;
 }
 
 interface CaseFixtures {
@@ -118,7 +151,7 @@ export const responseActionStepCases = (
   }
 
   const parseOutput = (raw: unknown): ResponseActionStepOutput =>
-    responseActionStepOutputSchema.parse(raw);
+    (spec.outputSchema ?? responseActionStepOutputSchema).parse(raw);
 
   const subFeaturesWithout = (omitted?: ResponseActionStepPrivilegeCase): string[] =>
     spec.privileges.filter((p) => p !== omitted).map((p) => p.subFeature);
@@ -633,5 +666,17 @@ export const responseActionStepCases = (
     }
   );
 
-  return cases;
+  return [
+    ...cases,
+    ...(spec.extraCases?.({
+      start,
+      respond,
+      headersFor,
+      hostActionIds,
+      hostActionIdsOf,
+      parseOutput,
+      stepYaml: ctx.stepYaml,
+      STEP_NAME,
+    }) ?? []),
+  ];
 };
