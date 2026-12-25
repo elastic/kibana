@@ -24,8 +24,14 @@ export interface RuleEventFilter {
   size?: number;
 }
 
-export interface RuleEventsCleanUpFilter {
+export interface RuleEventSourceFilter {
+  /** Exact-match filters on `data.<key>` (the `data` field is flattened). */
+  data?: Record<string, string>;
+}
+
+export interface RuleEventsCleanUpFilter extends RuleEventSourceFilter {
   ruleId?: string;
+  source?: string;
 }
 
 /**
@@ -37,13 +43,15 @@ export interface RuleEventsApiService {
   getLatestEpisodeStates: (ruleId: string) => Promise<Map<string, AlertEvent>>;
   /** Finds an alert event by `group_hash` (used for external alerts with no `rule.id`). */
   findByGroupHash: (groupHash: string) => Promise<AlertEvent | undefined>;
+  /** Finds alert events written for an external `source` (no `rule.id`), oldest first. */
+  findBySource: (source: string, filter?: RuleEventSourceFilter) => Promise<AlertEvent[]>;
   /**
    * Bulk-seed alert events directly into the `.rule-events` data stream.
    */
   seed: (events: AlertEvent[]) => Promise<void>;
   /**
    * Removes documents from the `.rule-events` data stream.
-   * Pass `ruleId` to delete only that run's events; omit it to wipe the stream.
+   * Pass `ruleId`, `source` or `data` to delete only those events; omit all to wipe the stream.
    */
   cleanUp: (filter?: RuleEventsCleanUpFilter) => Promise<void>;
 }
@@ -112,6 +120,21 @@ export const getRuleEventsApiService = ({
       return result.hits.hits[0]?._source;
     });
 
+  const toDataFilters = (data: RuleEventSourceFilter['data'] = {}) =>
+    Object.entries(data).map(([key, value]) => ({ term: { [`data.${key}`]: value } }));
+
+  const findBySource: RuleEventsApiService['findBySource'] = (source, filter = {}) =>
+    measurePerformanceAsync(log, 'ruleEvents.findBySource', async () => {
+      await esClient.indices.refresh({ index: ALERT_EVENTS_DATA_STREAM });
+      const result = await esClient.search<AlertEvent>({
+        index: ALERT_EVENTS_DATA_STREAM,
+        query: { bool: { filter: [{ term: { source } }, ...toDataFilters(filter.data)] } },
+        sort: [{ '@timestamp': 'asc' }],
+        size: 100,
+      });
+      return result.hits.hits.map((hit) => hit._source as AlertEvent);
+    });
+
   const seed: RuleEventsApiService['seed'] = (events) =>
     measurePerformanceAsync(log, 'ruleEvents.seed', async () => {
       if (events.length === 0) return;
@@ -126,10 +149,15 @@ export const getRuleEventsApiService = ({
 
   const cleanUp: RuleEventsApiService['cleanUp'] = (filter = {}) =>
     measurePerformanceAsync(log, `dataStream[${ALERT_EVENTS_DATA_STREAM}].cleanUp`, async () => {
+      const filters = [
+        ...(filter.ruleId ? [{ term: { 'rule.id': filter.ruleId } }] : []),
+        ...(filter.source ? [{ term: { source: filter.source } }] : []),
+        ...toDataFilters(filter.data),
+      ];
       await esClient.deleteByQuery(
         {
           index: ALERT_EVENTS_DATA_STREAM,
-          query: filter.ruleId ? { term: { 'rule.id': filter.ruleId } } : { match_all: {} },
+          query: filters.length > 0 ? { bool: { filter: filters } } : { match_all: {} },
           refresh: true,
           wait_for_completion: true,
           conflicts: 'proceed',
@@ -138,5 +166,5 @@ export const getRuleEventsApiService = ({
       );
     });
 
-  return { find, getLatestEpisodeStates, findByGroupHash, seed, cleanUp };
+  return { find, getLatestEpisodeStates, findByGroupHash, findBySource, seed, cleanUp };
 };

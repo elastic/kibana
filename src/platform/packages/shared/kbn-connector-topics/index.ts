@@ -26,6 +26,7 @@ export {
   githubPush,
   githubRelease,
 } from './src/events/github';
+export { grafanaAlert } from './src/events/grafana';
 export { inboundWebhookReceived } from './src/events/inbound_webhook';
 export {
   TEAMS_ID_MAX,

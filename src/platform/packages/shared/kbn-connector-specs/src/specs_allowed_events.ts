@@ -24,6 +24,7 @@
 export const SPECS_ALLOWED_EVENTS = new Set<string>([
   '.datadog',
   '.github',
+  '.grafana',
   '.inboundWebhook',
   '.microsoft-teams',
   '.servicenow_search',
