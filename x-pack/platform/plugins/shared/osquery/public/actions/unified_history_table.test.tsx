@@ -302,6 +302,102 @@ describe('UnifiedHistoryTable', () => {
     expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
   });
 
+  describe('single query re-run action', () => {
+    const singleQueryPermissions = (overrides: Record<string, boolean>) => ({
+      ...noRunPermissions,
+      ...overrides,
+    });
+
+    it('hides re-run for runSavedQueries without readSavedQueries', () => {
+      mockKibana(
+        singleQueryPermissions({ runSavedQueries: true, readSavedQueries: false, readPacks: true })
+      );
+      mockHistory({ data: [createMockLiveRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('shows re-run for runSavedQueries with readSavedQueries', () => {
+      mockKibana(singleQueryPermissions({ runSavedQueries: true, readSavedQueries: true }));
+      mockHistory({ data: [createMockLiveRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+  });
+
+  describe('pack row re-run action', () => {
+    const packRow = () => createMockPackLiveRow({ packId: 'pack-1' });
+    const existingPack = [{ id: 'pack-1', saved_object_id: 'pack-1' }];
+    const permissionsFor = (overrides: Record<string, boolean>) => ({
+      ...noRunPermissions,
+      ...overrides,
+    });
+
+    it('shows re-run with writeLiveQueries and readPacks without runSavedQueries', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+
+    it('shows re-run with runSavedQueries and readPacks without writeLiveQueries', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: false, runSavedQueries: true, readPacks: true })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+
+    it('hides re-run with readPacks but neither writeLiveQueries nor runSavedQueries', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: false, runSavedQueries: false, readPacks: true })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('hides re-run without readPacks', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: true, readPacks: false })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('hides re-run when the pack no longer exists', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true })
+      );
+      mockPacks([]);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+  });
+
   it('search submits on Enter key and updates URL', () => {
     mockHistory({ data: [] });
 
