@@ -33,6 +33,12 @@ export const getEuiContextMapping = (): EuiTokensObject => {
         defaultMessage: 'Auto refresh is on and set to {prettyInterval}',
         values: { prettyInterval },
       }),
+    'euiAvatarGroupSurplus.overflowLabel': ({ count }: EuiValues) =>
+      i18n.translate('core.euiAvatarGroupSurplus.overflowLabel', {
+        defaultMessage: '{count} more',
+        values: { count },
+        description: 'Accessible label for the avatar showing how many more avatars are hidden',
+      }),
     'euiBasicTable.selectAllRows': i18n.translate('core.euiBasicTable.selectAllRows', {
       defaultMessage: 'Select all rows',
       description: 'ARIA and displayed label on a checkbox to select all table rows',

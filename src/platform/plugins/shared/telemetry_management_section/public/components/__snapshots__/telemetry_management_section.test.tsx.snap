@@ -2,11 +2,11 @@
 
 exports[`TelemetryManagementSectionComponent renders as expected 1`] = `
 <Fragment>
-  <_EuiSplitPanelOuter
+  <EuiSplitPanelOuter
     hasBorder={true}
   >
     <EuiForm>
-      <_EuiSplitPanelInner
+      <EuiSplitPanelInner
         color="subdued"
       >
         <EuiTitle>
@@ -17,8 +17,8 @@ exports[`TelemetryManagementSectionComponent renders as expected 1`] = `
             />
           </h2>
         </EuiTitle>
-      </_EuiSplitPanelInner>
-      <_EuiSplitPanelInner>
+      </EuiSplitPanelInner>
+      <EuiSplitPanelInner>
         <EuiCallOut
           color="primary"
           iconType="spacesApp"
@@ -135,8 +135,8 @@ exports[`TelemetryManagementSectionComponent renders as expected 1`] = `
             onFieldChange={[Function]}
           />
         </FieldRowProvider>
-      </_EuiSplitPanelInner>
+      </EuiSplitPanelInner>
     </EuiForm>
-  </_EuiSplitPanelOuter>
+  </EuiSplitPanelOuter>
 </Fragment>
 `;
