@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { useEffect } from 'react';
 import { useForm, useFormState, type UseFormReturn } from 'react-hook-form';
 import {
   canSubmitDestinationForm,
@@ -13,6 +14,7 @@ import {
 } from './destination_form';
 import {
   EMPTY_DESTINATION_CREATION_FORM,
+  EMPTY_ROLE_ARN_DESTINATION_CREATION_FORM,
   type DestinationCreationFormData,
   type DestinationCreationFormErrors,
 } from './types';
@@ -31,15 +33,27 @@ export const useDestinationCreationForm = ({
   unitDefinition,
   mapUnitDefinition,
   reservedIds,
+  s3RoleArnAuthEnabled = false,
 }: {
   unitDefinition: Unit;
   mapUnitDefinition?: Unit;
   reservedIds?: readonly string[];
+  s3RoleArnAuthEnabled?: boolean;
 }): DestinationCreationForm => {
   const methods = useForm<DestinationCreationFormData>({
-    defaultValues: EMPTY_DESTINATION_CREATION_FORM,
+    defaultValues: s3RoleArnAuthEnabled
+      ? EMPTY_ROLE_ARN_DESTINATION_CREATION_FORM
+      : EMPTY_DESTINATION_CREATION_FORM,
   });
   const formData = methods.watch();
+  const { authMethod } = formData.s3;
+  const { setValue } = methods;
+  // A Role ARN choice cannot outlive the flag, so the keys path is the one validated.
+  useEffect(() => {
+    if (!s3RoleArnAuthEnabled && authMethod === 'role_arn') {
+      setValue('s3.authMethod', 'access_keys');
+    }
+  }, [s3RoleArnAuthEnabled, authMethod, setValue]);
   const { touchedFields, dirtyFields, isSubmitted } = useFormState({ control: methods.control });
 
   const errors = getDestinationCreationFormErrors({

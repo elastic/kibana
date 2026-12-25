@@ -140,6 +140,7 @@ import { CreateSourceModal } from '../../../streams_layout/sources/create_source
 import { SourceDetailsFlyout } from '../../../streams_layout/sources/source_details_flyout';
 import { useDestinations } from '../../../streams_layout/destinations/destinations_context';
 import { CreateDestinationModal } from '../../../streams_layout/destinations/create_destination_modal';
+import { useS3RoleArnAuth } from '../../../streams_layout/destinations/use_s3_role_arn_auth';
 import { UnitDestinationFlyout } from '../../../streams_layout/destinations/unit_destination_flyout';
 import type {
   DestinationViewModel,
@@ -351,6 +352,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     openCreateModal: openCreateDestinationModal,
     closeCreateModal: closeCreateDestinationModal,
   } = destinationsController;
+  const s3RoleArnAuthEnabled = useS3RoleArnAuth();
 
   const openIndexFlyout = useCallback(
     (name: string, initialTab: IndexInspectTabId = 'overview') => {
@@ -1051,6 +1053,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                 <CreateDestinationModal
                   destinations={destinationsController}
                   onClose={closeCreateDestinationModal}
+                  s3RoleArnAuthEnabled={s3RoleArnAuthEnabled}
                 />
               )}
               {routingFlyout ? (

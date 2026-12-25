@@ -19,6 +19,10 @@
  * A code that is not here has no class. That covers the other S3 codes (`NoSuchBucket`,
  * `SlowDown`, ...), the exporter's own words (`timeout`, `dns`, ...), and the errors of looking up
  * credentials, which are not in the S3 list and have their own codes.
+ *
+ * The role codes (`InvalidIdentityToken`, `AssumeRoleAccessDenied`, ...) come from STS and from the collector's role
+ * credentials, and not from S3. `WebIdentityTokenUnavailable` (Elastic's side) and `IDPCommunicationError` (AWS's
+ * side, usually transient) have no class, because the user cannot fix them.
  */
 export type S3AuthFailureClass = 'authentication' | 'authorization';
 
@@ -36,6 +40,10 @@ export const S3_AUTHENTICATION_ERROR_CODES: readonly string[] = [
   'CredentialsNotSupported',
   'InvalidSessionException',
   'RequestTimeTooSkewed',
+  // STS, when the identity token of the role is rejected.
+  'InvalidIdentityToken',
+  'IDPRejectedClaim',
+  'ExpiredTokenException',
 ];
 
 /** The caller is known, and is not allowed, or the account blocks the request. */
@@ -46,6 +54,8 @@ export const S3_AUTHORIZATION_ERROR_CODES: readonly string[] = [
   'InvalidPayer',
   'NotSignedUp',
   'UnauthorizedAccessError',
+  // STS denied the role, which the bucket's `AccessDenied` is not.
+  'AssumeRoleAccessDenied',
 ];
 
 const authenticationCodes = new Set(S3_AUTHENTICATION_ERROR_CODES);

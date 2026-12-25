@@ -18,6 +18,37 @@ import {
   type PrefixedDestinationSignal,
 } from './types';
 
+const mockFetchTrust = jest.fn();
+
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    dependencies: { start: { streams: { streamsRepositoryClient: { fetch: mockFetchTrust } } } },
+  }),
+}));
+
+// Runs the callback once when the component using the hook mounts, without a Kibana context.
+jest.mock('../../../hooks/use_streams_app_fetch', () => ({
+  useStreamsAppFetch: (callback: (options: { signal: AbortSignal }) => unknown) => {
+    const { useEffect, useRef, useState } = jest.requireActual('react');
+    const [value, setValue] = useState();
+    const callbackRef = useRef(callback);
+    useEffect(() => {
+      let isCurrent = true;
+      Promise.resolve(callbackRef.current({ signal: new AbortController().signal })).then(
+        (next) => {
+          if (isCurrent) {
+            setValue(next);
+          }
+        }
+      );
+      return () => {
+        isCurrent = false;
+      };
+    }, []);
+    return { value };
+  },
+}));
+
 const NAME_REQUIRED = 'Enter a destination name.';
 const SIGNAL_NAME_REQUIRED = 'Name at least one signal.';
 const HYPHEN_ERROR = 'Dataset and namespace cannot contain "-".';
@@ -41,13 +72,14 @@ const savedConfig = (elasticsearch: ElasticsearchDestinationFormData) =>
 
 type ModalDestinations = React.ComponentProps<typeof CreateDestinationModal>['destinations'];
 
-const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
+const renderModal = (overrides: Partial<ModalDestinations> = {}, s3RoleArnAuthEnabled = false) => {
   const createDestination = jest.fn();
   const changeDestinationForm = jest.fn();
   const reservedUnitDefinition = createDefaultUnit();
   const modal = (destinationOverrides: Partial<ModalDestinations>) => (
     <I18nProvider>
       <CreateDestinationModal
+        s3RoleArnAuthEnabled={s3RoleArnAuthEnabled}
         destinations={{
           createDestination,
           changeDestinationForm,
@@ -651,6 +683,147 @@ describe('CreateDestinationModal', () => {
           expect.anything()
         )
       );
+    });
+
+    it('offers no authentication choice with the role ARN flag off', () => {
+      renderModal();
+      click('streamsCreateDestinationExternalStorage');
+
+      expect(screen.queryByRole('group', { name: 'Authentication' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('streamsCreateDestinationS3RoleArn')).not.toBeInTheDocument();
+      expect(screen.getByTestId('streamsCreateDestinationS3AccessKeyId')).toBeInTheDocument();
+      expect(screen.getByTestId('streamsCreateDestinationS3SecretAccessKey')).toBeInTheDocument();
+    });
+
+    describe('with the role ARN flag on', () => {
+      const ROLE_ARN = 'arn:aws:iam::627286350134:role/streams-onweek-s3-writer';
+      const ISSUER = 'https://d225kmthjy2fuf.cloudfront.net/orgs/10';
+      const trust = { audience: 'sts.amazonaws.com', subject: 'project:dev', issuer: ISSUER };
+
+      beforeEach(() => {
+        mockFetchTrust.mockReset();
+        mockFetchTrust.mockResolvedValue(trust);
+      });
+
+      it('asks for the trust values only while the Role ARN fields are on screen', async () => {
+        renderModal({}, true);
+
+        expect(mockFetchTrust).not.toHaveBeenCalled();
+
+        click('streamsCreateDestinationExternalStorage');
+
+        await screen.findByTestId('streamsCreateDestinationS3RoleTrust');
+        expect(mockFetchTrust).toHaveBeenCalledTimes(1);
+        expect(mockFetchTrust).toHaveBeenCalledWith(
+          'GET /internal/streams/destinations/_s3_role_trust',
+          expect.anything()
+        );
+      });
+
+      it('asks for no trust values with access keys selected', async () => {
+        renderModal({}, true);
+        click('streamsCreateDestinationExternalStorage');
+        await screen.findByTestId('streamsCreateDestinationS3RoleTrust');
+        mockFetchTrust.mockClear();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Access keys' }));
+
+        expect(screen.queryByTestId('streamsCreateDestinationS3RoleTrust')).not.toBeInTheDocument();
+        expect(mockFetchTrust).not.toHaveBeenCalled();
+      });
+
+      it('selects Role ARN and shows no key fields', () => {
+        renderModal({}, true);
+        click('streamsCreateDestinationExternalStorage');
+
+        expect(screen.getByRole('group', { name: 'Authentication' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Role ARN' })).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        );
+        expect(screen.getByTestId('streamsCreateDestinationS3RoleArn')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('streamsCreateDestinationS3AccessKeyId')
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('streamsCreateDestinationS3SecretAccessKey')
+        ).not.toBeInTheDocument();
+      });
+
+      it('submits the role ARN and keeps typed keys out of the role path', async () => {
+        const { createDestination } = renderModal({}, true);
+        click('streamsCreateDestinationExternalStorage');
+        fireEvent.click(screen.getByRole('button', { name: 'Access keys' }));
+        setFieldValue('streamsCreateDestinationS3AccessKeyId', 'AKIA');
+        fireEvent.click(screen.getByRole('button', { name: 'Role ARN' }));
+
+        setFieldValue('streamsCreateDestinationS3Region', 'us-east-1');
+        setFieldValue('streamsCreateDestinationS3Bucket', 'streams-s3-e2e-test');
+        setFieldValue('streamsCreateDestinationS3RoleArn', ROLE_ARN);
+        setFieldValue('streamsCreateDestinationName', 'Archive');
+        click('streamsCreateDestinationSubmit');
+
+        await waitFor(() =>
+          expect(createDestination).toHaveBeenCalledWith(
+            expect.objectContaining({
+              storageKind: 'external_storage',
+              s3: expect.objectContaining({ authMethod: 'role_arn', roleArn: ROLE_ARN }),
+            }),
+            expect.anything()
+          )
+        );
+      });
+
+      it('shows an invalid role ARN error once the field is left', () => {
+        renderModal({}, true);
+        click('streamsCreateDestinationExternalStorage');
+        setFieldValue('streamsCreateDestinationS3RoleArn', 'arn:aws:iam::123456789012:user/x');
+        fireEvent.blur(screen.getByTestId('streamsCreateDestinationS3RoleArn'));
+
+        expect(
+          screen.getByText('Enter an IAM role ARN, such as arn:aws:iam::123456789012:role/name.')
+        ).toBeInTheDocument();
+      });
+
+      it('shows the trust values and a trust policy for a valid role ARN', async () => {
+        renderModal({}, true);
+        click('streamsCreateDestinationExternalStorage');
+
+        const panel = await screen.findByTestId('streamsCreateDestinationS3RoleTrust');
+        expect(within(panel).getByText(ISSUER)).toBeInTheDocument();
+        expect(within(panel).getByText('sts.amazonaws.com')).toBeInTheDocument();
+        expect(within(panel).getByText('project:dev')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('streamsCreateDestinationS3TrustPolicy')
+        ).not.toBeInTheDocument();
+
+        setFieldValue('streamsCreateDestinationS3RoleArn', ROLE_ARN);
+
+        const policy = screen.getByTestId('streamsCreateDestinationS3TrustPolicy').textContent;
+        expect(policy).toContain(
+          '"Federated": "arn:aws:iam::627286350134:oidc-provider/d225kmthjy2fuf.cloudfront.net/orgs/10"'
+        );
+        expect(policy).toContain('"d225kmthjy2fuf.cloudfront.net/orgs/10:sub": "project:dev"');
+        expect(policy).toContain(
+          '"d225kmthjy2fuf.cloudfront.net/orgs/10:aud": "sts.amazonaws.com"'
+        );
+      });
+
+      it('says the identity provider is not configured and shows no policy without an issuer', async () => {
+        mockFetchTrust.mockResolvedValue({ audience: 'sts.amazonaws.com', subject: 'project:dev' });
+        renderModal({}, true);
+        click('streamsCreateDestinationExternalStorage');
+        setFieldValue('streamsCreateDestinationS3RoleArn', ROLE_ARN);
+
+        expect(
+          within(await screen.findByTestId('streamsCreateDestinationS3RoleTrust')).getByText(
+            'Not configured'
+          )
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('streamsCreateDestinationS3TrustPolicy')
+        ).not.toBeInTheDocument();
+      });
     });
   });
 

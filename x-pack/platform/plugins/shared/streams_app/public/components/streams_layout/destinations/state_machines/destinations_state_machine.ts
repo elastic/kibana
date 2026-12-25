@@ -52,7 +52,11 @@ import {
   createRemoteElasticsearchUnitDestination,
   remoteElasticsearchCredentialName,
 } from '../remote_elasticsearch_destination_models';
-import { createS3UnitDestination, s3CredentialNames } from '../s3_destination_models';
+import {
+  createS3UnitDestination,
+  s3CredentialNames,
+  usesS3RoleArn,
+} from '../s3_destination_models';
 import {
   createDestinationApiKeyServices,
   type DestinationApiKeyGenerationDeps,
@@ -231,6 +235,9 @@ const getCreateSecrets = (
 ): StreamsUnit.Secrets | undefined => {
   switch (formData.storageKind) {
     case 'external_storage': {
+      if (usesS3RoleArn(formData.s3)) {
+        return undefined;
+      }
       const names = s3CredentialNames(destinationId);
       return {
         [names.accessKeyId]: formData.s3.accessKeyId.trim(),
@@ -538,6 +545,7 @@ export const destinationsStateMachine = setup({
         region: s3.region.trim(),
         bucket: s3.bucket.trim(),
         prefix: s3.prefix.trim(),
+        roleArn: usesS3RoleArn(s3) ? s3.roleArn?.trim() : undefined,
       });
       return {
         creationContext: {

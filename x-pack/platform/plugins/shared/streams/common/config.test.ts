@@ -31,6 +31,39 @@ describe('configSchema preview', () => {
     ).toThrow();
   });
 
+  it('leaves the WII issuer base URL unset by default and accepts only https', () => {
+    expect(configSchema.validate(baseConfig).wii).toEqual({});
+    expect(
+      configSchema.validate({ ...baseConfig, wii: { issuerBaseUrl: 'https://wii.example' } }).wii
+    ).toEqual({ issuerBaseUrl: 'https://wii.example' });
+    expect(() =>
+      configSchema.validate({ ...baseConfig, wii: { issuerBaseUrl: 'http://wii.example' } })
+    ).toThrow();
+  });
+
+  it.each([
+    'https://user:pass@issuer.example',
+    'https://issuer.example/base?deployment=dev',
+    'https://issuer.example/base#x',
+    'https://issuer.example/base?',
+    'https://issuer.example/base#',
+    'https://@issuer.example/base',
+    'https://:@issuer.example/base',
+  ])('rejects the WII issuer base URL %s', (issuerBaseUrl) => {
+    expect(() => configSchema.validate({ ...baseConfig, wii: { issuerBaseUrl } })).toThrow(
+      /issuerBaseUrl/
+    );
+  });
+
+  it.each(['https://d225kmthjy2fuf.cloudfront.net', 'https://issuer.example/base/'])(
+    'accepts the WII issuer base URL %s',
+    (issuerBaseUrl) => {
+      expect(configSchema.validate({ ...baseConfig, wii: { issuerBaseUrl } }).wii).toEqual({
+        issuerBaseUrl,
+      });
+    }
+  );
+
   it('has no certificate settings of its own', () => {
     expect(() =>
       configSchema.validate({ ...baseConfig, preview: { ssl: { certificate: '/tmp/client.crt' } } })

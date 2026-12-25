@@ -45,6 +45,27 @@ export const configSchema = schema.object({
     },
     { defaultValue: {} }
   ),
+  /**
+   * Workload Identity Issuer that unit collectors get tokens from for S3 role ARN destinations.
+   * Server only: the trust route builds the issuer URL from it and the cloud organization ID.
+   */
+  wii: schema.object(
+    {
+      issuerBaseUrl: schema.maybe(
+        schema.uri({
+          scheme: ['https'],
+          validate: (value) => {
+            const { username, password, search, hash } = new URL(value);
+            // URL drops an empty query, fragment or user info, so the string is checked too.
+            if (username || password || search || hash || /[@?#]/.test(value)) {
+              return 'must not contain user info, a query or a fragment';
+            }
+          },
+        })
+      ),
+    },
+    { defaultValue: {} }
+  ),
   /** Mount directory of the project-controller `streams-encryption-key` Secret. */
   encryptionKey: schema.object(
     {

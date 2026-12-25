@@ -164,16 +164,20 @@ export const getDestinationIndices = (destination: DestinationSignalTargets): st
   ),
 ];
 
-export const toS3DestinationViewModel = (destination: UnitDestination): S3DestinationViewModel => ({
-  id: destination.id,
-  name: destination.name ?? destination.id,
-  description: destination.description?.trim() || undefined,
-  type: 's3',
-  signals: readUnitDestinationSignals(destination),
-  bucket: readConfigString(destination, 'bucket') ?? '',
-  region: readConfigString(destination, 'region') ?? '',
-  prefix: readConfigString(destination, 'prefix'),
-});
+export const toS3DestinationViewModel = (destination: UnitDestination): S3DestinationViewModel => {
+  const roleArn = readConfigString(destination, 'role_arn');
+  return {
+    id: destination.id,
+    name: destination.name ?? destination.id,
+    description: destination.description?.trim() || undefined,
+    type: 's3',
+    signals: readUnitDestinationSignals(destination),
+    bucket: readConfigString(destination, 'bucket') ?? '',
+    region: readConfigString(destination, 'region') ?? '',
+    prefix: readConfigString(destination, 'prefix'),
+    ...(roleArn ? { roleArn } : {}),
+  };
+};
 
 export const toRemoteElasticsearchDestinationViewModel = (
   destination: UnitDestination

@@ -621,6 +621,93 @@ describe('S3', () => {
       }).destinationName
     ).toBe('credentialConflict');
   });
+
+  describe('role ARN', () => {
+    const roleForm = (roleArn: string) =>
+      s3Form({ authMethod: 'role_arn', roleArn, accessKeyId: '', secretAccessKey: '' });
+
+    it('needs a role ARN after trim and does not need the keys', () => {
+      const formData = roleForm('  ');
+      const errors = getDestinationCreationFormErrors({ formData, unitDefinition });
+      expect(errors.roleArn).toBe('required');
+      expect(errors.accessKeyId).toBeUndefined();
+      expect(errors.secretAccessKey).toBeUndefined();
+      expect(canSubmitDestinationForm({ formData, unitDefinition })).toBe(false);
+    });
+
+    it.each([
+      'arn:aws:iam::12345:role/x',
+      'arn:aws:s3:::bucket',
+      'arn:aws:iam::123456789012:user/x',
+    ])('rejects %s', (roleArn) => {
+      expect(
+        getDestinationCreationFormErrors({ formData: roleForm(roleArn), unitDefinition }).roleArn
+      ).toBe('invalid');
+    });
+
+    it.each([
+      'arn:aws:iam::627286350134:role/streams-onweek-s3-writer',
+      'arn:aws-cn:iam::123456789012:role/path/name',
+    ])('accepts %s with empty keys and can submit', (roleArn) => {
+      const formData = roleForm(` ${roleArn} `);
+      expect(getDestinationCreationFormErrors({ formData, unitDefinition })).toEqual({
+        destinationName: undefined,
+      });
+      expect(canSubmitDestinationForm({ formData, unitDefinition })).toBe(true);
+    });
+
+    it('checks no credential names, so a name the keys path rejects is fine', () => {
+      const unit: StreamsUnit.GetResponse = {
+        ...unitDefinition,
+        unit: {
+          ...unitDefinition.unit,
+          sources: [
+            {
+              id: 'src',
+              type: 'otlp',
+              supported_telemetry: ['logs'],
+              config: [{ name: 'token', value: { credential: 's3-archive-access-key-id' } }],
+            },
+          ],
+        },
+      };
+      const roleArn = 'arn:aws:iam::123456789012:role/name';
+      expect(
+        getDestinationCreationFormErrors({ formData: roleForm(roleArn), unitDefinition: unit })
+          .destinationName
+      ).toBeUndefined();
+      expect(
+        getDestinationCreationFormErrors({
+          formData: { ...roleForm(roleArn), destinationName: 'a'.repeat(240) },
+          unitDefinition,
+        }).destinationName
+      ).toBeUndefined();
+    });
+
+    it('validates the keys when access keys is selected, whatever role ARN was typed', () => {
+      const errors = getDestinationCreationFormErrors({
+        formData: s3Form({
+          authMethod: 'access_keys',
+          roleArn: 'not an arn',
+          accessKeyId: '',
+          secretAccessKey: '',
+        }),
+        unitDefinition,
+      });
+      expect(errors).toMatchObject({ accessKeyId: 'required', secretAccessKey: 'required' });
+      expect(errors.roleArn).toBeUndefined();
+    });
+
+    it('reveals the role ARN error once its field is touched', () => {
+      expect(
+        getVisibleDestinationFormErrors({
+          errors: { roleArn: 'invalid', accessKeyId: 'required' },
+          touchedFields: { s3: { roleArn: true } },
+          isSubmitted: false,
+        })
+      ).toEqual({ roleArn: 'invalid' });
+    });
+  });
 });
 
 describe('getVisibleDestinationFormErrors', () => {

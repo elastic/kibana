@@ -409,6 +409,7 @@ export class StreamsPlugin implements Plugin<
         unitConfigHooks,
         componentCatalogue,
         unitPreview,
+        resolveTargetId: distributorClient.resolveTargetId,
         getSpaceId: async (request: KibanaRequest) => request.spaceId,
       },
       core,

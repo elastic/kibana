@@ -71,6 +71,7 @@ function getConfig(overrides: Partial<StreamsConfig> = {}): StreamsConfig {
     canvas: { enabled: false },
     distributor: { ssl: {} },
     preview: {},
+    wii: {},
     encryptionKey: {},
     preconfigured: { enabled: false, stream_definitions: [] },
     workers: {

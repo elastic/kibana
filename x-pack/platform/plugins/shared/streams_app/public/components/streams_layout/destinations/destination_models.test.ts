@@ -528,6 +528,28 @@ describe('S3', () => {
     const node = createS3UnitDestination({ ...s3Input, prefix: 'archive/' });
     expect(toS3DestinationViewModel(node).prefix).toBe('archive/');
   });
+
+  it('builds a role ARN node with no key entries and no credential reference', () => {
+    const roleArn = 'arn:aws:iam::627286350134:role/streams-onweek-s3-writer';
+    const node = createS3UnitDestination({ ...s3Input, prefix: 'role-arn-onweek', roleArn });
+    expect(node.config).toEqual([
+      { name: 'bucket', value: 'demo-bucket' },
+      { name: 'region', value: 'eu-west-1' },
+      { name: 'prefix', value: 'role-arn-onweek' },
+      { name: 'role_arn', value: roleArn },
+    ]);
+    expect(JSON.stringify(node)).not.toContain('credential');
+  });
+
+  it('reads the role ARN into the view model, and none for a keys node', () => {
+    const roleArn = 'arn:aws:iam::123456789012:role/name';
+    expect(toS3DestinationViewModel(createS3UnitDestination({ ...s3Input, roleArn })).roleArn).toBe(
+      roleArn
+    );
+    expect(toS3DestinationViewModel(createS3UnitDestination(s3Input))).not.toHaveProperty(
+      'roleArn'
+    );
+  });
 });
 
 describe('composeOtelIndex', () => {
