@@ -117,6 +117,16 @@ const PER_TEST_ISSUES = process.env.REPORT_FAILED_TESTS_PER_TEST_ISSUES !== 'fal
 export function runFailedTestsReporterCli() {
   run(
     async ({ log, flags }) => {
+      if (flags['scout-flaky-only']) {
+        await generateScoutTestFailureArtifacts({
+          log,
+          bkMeta: getBuildkiteMetadata(),
+          existingIssues: new ExistingFailedTestIssues(log),
+          flakyOnly: true,
+        });
+        return;
+      }
+
       const indexInEs = Boolean(flags['index-errors']);
       const reportUpdate = Boolean(flags['report-update']);
 
@@ -229,7 +239,7 @@ export function runFailedTestsReporterCli() {
           const scoutFailures = await processScoutReports(scoutReports, processParams);
 
           // Generate Scout test failure artifacts after reports are updated (GH issue info, html reports, etc.)
-          await generateScoutTestFailureArtifacts({ log, bkMeta });
+          await generateScoutTestFailureArtifacts({ log, bkMeta, existingIssues });
 
           if (reportFailingSuites && typeof failingSuitesRepo === 'string') {
             log.info(
@@ -268,7 +278,7 @@ export function runFailedTestsReporterCli() {
     {
       description: `a cli that opens issues or updates existing issues based on junit reports`,
       flags: {
-        boolean: ['github-update', 'report-update', 'report-failing-suites'],
+        boolean: ['github-update', 'report-update', 'report-failing-suites', 'scout-flaky-only'],
         string: ['build-url', 'failing-suites-repo', 'failing-suites-job-retries'],
         default: {
           'github-update': true,
@@ -284,6 +294,8 @@ export function runFailedTestsReporterCli() {
         --no-report-update       Execute the CLI without writing to the JUnit reports
         --no-index-errors        Execute the CLI without indexing failures into Elasticsearch
         --build-url              URL of the failed build, defaults to process.env.BUILD_URL
+        --scout-flaky-only       Only write the failure artifacts of Scout tests that failed, then
+                                 passed on a retry, for jobs that passed
 
         Failing suite issues, filed in addition to the per-test issues above. Off unless
         process.env.REPORT_FAILING_SUITES is 'true'; writes follow --github-update.

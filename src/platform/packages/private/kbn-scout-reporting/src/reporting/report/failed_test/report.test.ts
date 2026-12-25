@@ -46,7 +46,7 @@ describe('ScoutFailureReport', () => {
     fs.rmSync(path.dirname(destination), { recursive: true, force: true });
   });
 
-  const readSummary = (): Array<{ name: string; htmlReportFilename: string }> =>
+  const readSummary = (): Array<{ name: string; htmlReportFilename: string; flaky?: boolean }> =>
     JSON.parse(fs.readFileSync(path.join(destination, 'test-failures-summary.json'), 'utf-8'));
 
   it('writes one HTML report and one summary row per unique test id', () => {
@@ -72,5 +72,29 @@ describe('ScoutFailureReport', () => {
     expect(readSummary()).toHaveLength(1);
     const html = fs.readFileSync(path.join(destination, 'retried.html'), 'utf-8');
     expect(html).toContain('Failed again on retry (attempt 2)');
+  });
+
+  it('marks only the tests that passed on a retry as flaky in the summary', () => {
+    const report = new ScoutFailureReport(createMockLog());
+    report.logEvent(createMockFailure({ id: 'passed-on-retry' }));
+    report.logEvent(createMockFailure({ id: 'failed-every-attempt' }));
+
+    report.save(destination, { flakyTestIds: new Set(['passed-on-retry']) });
+
+    const [passedOnRetry, failedEveryAttempt] = readSummary();
+    // A flaky row also carries what identifies the test, to look up the issue that tracks it.
+    expect(passedOnRetry).toEqual({
+      name: 'local - My Suite - should work',
+      htmlReportFilename: 'passed-on-retry.html',
+      flaky: true,
+      target: 'local',
+      suite: 'My Suite',
+      title: 'should work',
+      location: 'path/to/file.spec.ts:1:1',
+    });
+    expect(failedEveryAttempt).toEqual({
+      name: 'local - My Suite - should work',
+      htmlReportFilename: 'failed-every-attempt.html',
+    });
   });
 });

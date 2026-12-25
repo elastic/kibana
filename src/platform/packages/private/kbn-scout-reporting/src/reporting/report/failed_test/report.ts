@@ -52,8 +52,9 @@ export class ScoutFailureReport extends ScoutReport {
    * Save the report to a non-ephemeral location
    *
    * @param destination - Full path to the save location. Must not exist.
+   * @param flakyTestIds - IDs of tests that failed, then passed on a retry.
    */
-  save(destination: string) {
+  save(destination: string, { flakyTestIds }: { flakyTestIds?: Set<string> } = {}) {
     this.raiseIfConcluded('nothing to save because workdir has been cleared');
 
     if (fs.existsSync(destination)) {
@@ -97,10 +98,12 @@ export class ScoutFailureReport extends ScoutReport {
       this.saveAttachmentsAsPngFiles(failure, testArtifactsDir);
     }
 
-    const summaryContent = testFailures.map((failure) => {
+    const summaryContent = testFailures.map(({ id, target, suite, title, location }) => {
       return {
-        name: `${failure.target} - ${failure.suite} - ${failure.title}`,
-        htmlReportFilename: `${failure.id}.html`,
+        name: `${target} - ${suite} - ${title}`,
+        htmlReportFilename: `${id}.html`,
+        // Flaky tests are not in the tracking file, so their issue is looked up from these
+        ...(flakyTestIds?.has(id) ? { flaky: true, target, suite, title, location } : {}),
       };
     });
 

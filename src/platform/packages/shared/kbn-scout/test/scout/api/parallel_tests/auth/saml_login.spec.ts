@@ -26,5 +26,20 @@ apiTest.describe(
       expect(adminApiCredentials.apiKey.id).toBeDefined();
       expect(adminApiCredentials.apiKey.name).toBeDefined();
     });
+
+    // TEMPORARY: checks the [issue] link of a test that passes on retry. Remove before merge.
+    apiTest(
+      `TEMP fails on the first attempt, then passes (tracked suite)`,
+      async ({ config, log }, testInfo) => {
+        apiTest.skip(
+          config.serverless || process.env.SCOUT_TARGET_DOMAIN !== 'classic',
+          'One lane is enough to check the annotation'
+        );
+        log.info(`attempt ${testInfo.retry + 1} of ${testInfo.project.retries + 1}`);
+        if (testInfo.retry === 0 && testInfo.project.retries > 0) {
+          throw new Error('Intentional first-attempt failure to check the Buildkite annotation');
+        }
+      }
+    );
   }
 );
