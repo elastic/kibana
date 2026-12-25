@@ -164,6 +164,22 @@ export const mainTranslations = {
     }),
   },
 
+  /** Text the confirm delete modal shows whatever kind of item is being deleted. */
+  confirmDelete: {
+    warning: i18n.translate('xpack.dataFederation.confirmDelete.warning', {
+      defaultMessage: 'This action cannot be undone.',
+    }),
+    cancelButton: i18n.translate('xpack.dataFederation.confirmDelete.cancelButton', {
+      defaultMessage: 'Cancel',
+    }),
+    confirmButton: i18n.translate('xpack.dataFederation.confirmDelete.confirmButton', {
+      defaultMessage: 'Delete',
+    }),
+    errorTitle: i18n.translate('xpack.dataFederation.confirmDelete.errorTitle', {
+      defaultMessage: 'Delete failed',
+    }),
+  },
+
   confirmDeleteDataSources: {
     title: (count: number) =>
       i18n.translate('xpack.dataFederation.confirmDeleteDataSources.title', {
@@ -181,18 +197,6 @@ export const mainTranslations = {
         defaultMessage: '{count} data sources selected',
         values: { count },
       }),
-    warning: i18n.translate('xpack.dataFederation.confirmDeleteDataSources.warning', {
-      defaultMessage: 'This action cannot be undone.',
-    }),
-    cancelButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSources.cancelButton', {
-      defaultMessage: 'Cancel',
-    }),
-    confirmButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSources.confirmButton', {
-      defaultMessage: 'Delete',
-    }),
-    errorTitle: i18n.translate('xpack.dataFederation.confirmDeleteDataSources.errorTitle', {
-      defaultMessage: 'Delete failed',
-    }),
     hasRelatedDataSetsError: i18n.translate(
       'xpack.dataFederation.confirmDeleteDataSources.hasRelatedDataSetsError',
       {
@@ -214,18 +218,6 @@ export const mainTranslations = {
           '{count, plural, one {Are you sure you want to delete this dataset?} other {Are you sure you want to delete # datasets?}}',
         values: { count },
       }),
-    warning: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.warning', {
-      defaultMessage: 'This action cannot be undone.',
-    }),
-    cancelButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.cancelButton', {
-      defaultMessage: 'Cancel',
-    }),
-    confirmButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.confirmButton', {
-      defaultMessage: 'Delete',
-    }),
-    errorTitle: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.errorTitle', {
-      defaultMessage: 'Delete failed',
-    }),
   },
 
   refreshDataSetsErrorTitle: i18n.translate('xpack.dataFederation.refreshDataSets.errorTitle', {

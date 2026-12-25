@@ -11,6 +11,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import { ConfirmDeleteModal, type ConfirmDeleteModalTranslations } from './confirm_delete_modal';
 import { getFlyoutSaveErrorMessage } from './get_flyout_save_error_message';
+import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
 import type { UiCounterEvent } from './ui_counters';
 
@@ -85,7 +86,7 @@ export const useConfirmDelete = <TItem extends { readonly name: string }>({
     } catch (e) {
       const message = getFlyoutSaveErrorMessage(e);
       setError(message);
-      toasts.addDanger({ title: translations.errorTitle, text: message });
+      toasts.addDanger({ title: mainTranslations.confirmDelete.errorTitle, text: message });
     } finally {
       setIsDeleting(false);
     }
@@ -96,7 +97,6 @@ export const useConfirmDelete = <TItem extends { readonly name: string }>({
     pendingItems,
     reportUiCounter,
     toasts,
-    translations,
     uiCounterEvent,
   ]);
 

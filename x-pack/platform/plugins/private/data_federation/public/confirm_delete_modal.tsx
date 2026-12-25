@@ -15,15 +15,15 @@ import {
 } from '@elastic/eui';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 
-/** The text of a confirm delete modal, worded for the kind of item being deleted. */
+import { mainTranslations } from './main_i18n';
+
+/** The text of a confirm delete modal that is worded for the kind of item being deleted. */
 export interface ConfirmDeleteModalTranslations {
   readonly title: (count: number) => string;
   readonly prompt: (count: number) => string;
-  readonly warning: string;
-  readonly cancelButton: string;
-  readonly confirmButton: string;
-  readonly errorTitle: string;
 }
+
+const { warning, cancelButton, confirmButton, errorTitle } = mainTranslations.confirmDelete;
 
 export interface ConfirmDeleteModalProps {
   names: readonly string[];
@@ -53,8 +53,8 @@ export const ConfirmDeleteModal = ({
         titleProps={{ id: titleId }}
         aria-labelledby={titleId}
         buttonColor="danger"
-        confirmButtonText={translations.confirmButton}
-        cancelButtonText={translations.cancelButton}
+        confirmButtonText={confirmButton}
+        cancelButtonText={cancelButton}
         defaultFocusedButton="cancel"
         onConfirm={onConfirm}
         onCancel={onCancel}
@@ -75,17 +75,12 @@ export const ConfirmDeleteModal = ({
               ))}
             </ul>
           )}
-          <p>{translations.warning}</p>
+          <p>{warning}</p>
         </EuiText>
         {error ? (
           <>
             <EuiSpacer size="m" />
-            <KbnDangerCallout
-              title={translations.errorTitle}
-              size="s"
-              announceOnMount
-              text={error}
-            />
+            <KbnDangerCallout title={errorTitle} size="s" announceOnMount text={error} />
           </>
         ) : null}
       </EuiConfirmModal>
