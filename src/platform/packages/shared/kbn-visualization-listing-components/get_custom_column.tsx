@@ -8,10 +8,13 @@
  */
 
 import React from 'react';
-import { EuiBetaBadge, EuiIcon, EuiToolTip } from '@elastic/eui';
+import { css } from '@emotion/react';
+import type { UseEuiTheme } from '@elastic/eui';
+import { EuiBetaBadge, EuiIcon, EuiToolTip, useEuiMemoizedStyles } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { VisualizationListItem } from './types';
+import { getVisualizationListingTableStyles } from './get_listing_styles';
 
 const getBadge = (item: VisualizationListItem) => {
   if (item.stage === 'beta') {
@@ -64,59 +67,70 @@ const renderItemTypeIcon = (item: VisualizationListItem) => {
   );
 };
 
-export const getCustomColumn = () => {
-  return {
-    field: 'typeTitle',
-    name: i18n.translate('visualizations.listing.table.typeColumnName', {
-      defaultMessage: 'Type',
-    }),
-    sortable: true,
-    className: 'eui-textNoWrap',
-    minWidth: '6em',
-    width: '6em',
-    maxWidth: '11em',
-    render: (field: string, record: VisualizationListItem) => {
-      if (!record.error) {
-        return (
-          <span>
-            {renderItemTypeIcon(record)}
-            {record.typeTitle}
-            {getBadge(record)}
-          </span>
-        );
-      }
+export const visualizationTypeColumnName = i18n.translate(
+  'visualizations.listing.table.typeColumnName',
+  { defaultMessage: 'Type' }
+);
 
-      if (!record.typeTitle) {
-        return (
-          <EuiToolTip position="left" content={record.error}>
-            <span tabIndex={0}>
-              <EuiIcon
-                className="visListingTable__typeIcon"
-                aria-hidden="true"
-                color="warning"
-                type="warning"
-                size="m"
-              />
-              <FormattedMessage id="visualizations.listing.type.unknown" defaultMessage="Unknown" />
-            </span>
-          </EuiToolTip>
-        );
-      }
+const renderVisualizationType = (record: VisualizationListItem) => {
+  if (!record.error) {
+    return (
+      <span>
+        {renderItemTypeIcon(record)}
+        {record.typeTitle}
+        {getBadge(record)}
+      </span>
+    );
+  }
 
-      return (
-        <EuiToolTip position="left" content={record.error}>
-          <span tabIndex={0}>
-            <EuiIcon
-              className="visListingTable__typeIcon"
-              aria-hidden="true"
-              color="danger"
-              type="error"
-              size="m"
-            />
-            <FormattedMessage id="visualizations.listing.type.error" defaultMessage="Error" />
-          </span>
-        </EuiToolTip>
-      );
-    },
-  };
+  if (!record.typeTitle) {
+    return (
+      <EuiToolTip position="left" content={record.error}>
+        <span tabIndex={0}>
+          <EuiIcon
+            className="visListingTable__typeIcon"
+            aria-hidden="true"
+            color="warning"
+            type="warning"
+            size="m"
+          />
+          <FormattedMessage id="visualizations.listing.type.unknown" defaultMessage="Unknown" />
+        </span>
+      </EuiToolTip>
+    );
+  }
+
+  return (
+    <EuiToolTip position="left" content={record.error}>
+      <span tabIndex={0}>
+        <EuiIcon
+          className="visListingTable__typeIcon"
+          aria-hidden="true"
+          color="danger"
+          type="error"
+          size="m"
+        />
+        <FormattedMessage id="visualizations.listing.type.error" defaultMessage="Error" />
+      </span>
+    </EuiToolTip>
+  );
 };
+
+const getVisualizationTypeCellStyles = (theme: UseEuiTheme) =>
+  css(getVisualizationListingTableStyles(theme), { whiteSpace: 'nowrap' });
+
+export const VisualizationTypeCell = ({ item }: { item: VisualizationListItem }) => {
+  const styles = useEuiMemoizedStyles(getVisualizationTypeCellStyles);
+  return <span css={styles}>{renderVisualizationType(item)}</span>;
+};
+
+export const getCustomColumn = () => ({
+  field: 'typeTitle',
+  name: visualizationTypeColumnName,
+  sortable: true,
+  className: 'eui-textNoWrap',
+  minWidth: '6em',
+  width: '6em',
+  maxWidth: '11em',
+  render: (_field: string, record: VisualizationListItem) => renderVisualizationType(record),
+});

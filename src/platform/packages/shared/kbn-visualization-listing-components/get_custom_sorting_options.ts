@@ -10,22 +10,19 @@
 import { i18n } from '@kbn/i18n';
 import type { CustomSortingOptions } from '@kbn/content-management-table-list-view-table';
 
-export const getCustomSortingOptions = (): CustomSortingOptions => {
-  return {
-    field: 'typeTitle',
-    sortingLabels: [
-      {
-        label: i18n.translate('visualizations.listing.table.sortingByTypeColumnNameAsc', {
-          defaultMessage: 'Type A-Z',
-        }),
-        direction: 'asc',
-      },
-      {
-        label: i18n.translate('visualizations.listing.table.sortingByTypeColumnNameDesc', {
-          defaultMessage: 'Type Z-A',
-        }),
-        direction: 'desc',
-      },
-    ],
-  };
+export const visualizationTypeSortLabels = {
+  ascLabel: i18n.translate('visualizations.listing.table.sortingByTypeColumnNameAsc', {
+    defaultMessage: 'Type A-Z',
+  }),
+  descLabel: i18n.translate('visualizations.listing.table.sortingByTypeColumnNameDesc', {
+    defaultMessage: 'Type Z-A',
+  }),
 };
+
+export const getCustomSortingOptions = (): CustomSortingOptions => ({
+  field: 'typeTitle',
+  sortingLabels: [
+    { label: visualizationTypeSortLabels.ascLabel, direction: 'asc' },
+    { label: visualizationTypeSortLabels.descLabel, direction: 'desc' },
+  ],
+});

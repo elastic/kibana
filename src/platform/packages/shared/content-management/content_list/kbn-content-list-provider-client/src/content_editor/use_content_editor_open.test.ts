@@ -132,7 +132,10 @@ describe('useContentEditorOpen', () => {
       await callArgs.onSave!({ id: '1', title: 'Updated', tags: ['tag-1'] });
     });
 
-    expect(mockOnSave).toHaveBeenCalledWith({ id: '1', title: 'Updated', tags: ['tag-1'] });
+    expect(mockOnSave).toHaveBeenCalledWith(
+      { id: '1', title: 'Updated', tags: ['tag-1'] },
+      testItem
+    );
     expect(contentListQueryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['content-list', 'test-listing'],
     });

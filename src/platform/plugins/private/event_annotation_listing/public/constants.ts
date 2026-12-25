@@ -10,6 +10,7 @@
 import { i18n } from '@kbn/i18n';
 
 export const EVENT_ANNOTATION_APP_NAME = 'annotations';
+export const ANNOTATION_LANDING_PAGE_TEST_SUBJECT = 'eventAnnotationLandingPage';
 
 export const ANNOTATION_GROUPS_TAB_TITLE = i18n.translate(
   'eventAnnotationListing.listingViewTitle',
