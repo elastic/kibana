@@ -399,6 +399,21 @@ describe('InvestigationsQueryService', () => {
       expect(filter).toContain('created_at >= 2026-01-01T00\\:00\\:00.000Z');
     });
 
+    it('keeps only investigations assigned to any of the assignee filter uids', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('mine', { metadata: { assignees: ['u1'] } }),
+          conversation('theirs', { metadata: { assignees: ['u2'] } }),
+          conversation('nobody', {}),
+        ],
+      });
+
+      const response = await service.list(request, parseQuery({ assignee: ['u1', 'u3'] }));
+
+      expect(response.results.map(({ id }) => id)).toEqual(['mine']);
+      expect(searchFilter(client)).toContain('(metadata.assignees: u1 OR metadata.assignees: u3)');
+    });
+
     it('pushes the last-modified window into the search filter', async () => {
       const { service, client } = setup({ searchResults: [] });
 
@@ -466,6 +481,30 @@ describe('InvestigationsQueryService', () => {
       expect(results.map(({ id }) => id)).toEqual(['critical', 'medium', 'low', 'none']);
       expect(client.search).toHaveBeenCalledWith(
         expect.objectContaining({ sort: { field: 'updated_at', order: 'desc' } })
+      );
+    });
+
+    it.each([
+      ['asc', ['a', 'b-new', 'b-old', 'c']],
+      ['desc', ['c', 'b-new', 'b-old', 'a']],
+    ] as const)('sorts by title case-insensitively, %s', async (sortOrder, expected) => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('b-old', { title: 'beta', updated_at: '2026-01-01T00:00:00.000Z' }),
+          conversation('c', { title: 'Charlie' }),
+          conversation('b-new', { title: 'Beta', updated_at: '2026-01-02T00:00:00.000Z' }),
+          conversation('a', { title: 'alpha' }),
+        ],
+      });
+
+      const { results } = await service.list(
+        request,
+        parseQuery({ sort_field: 'title', sort_order: sortOrder })
+      );
+
+      expect(results.map(({ id }) => id)).toEqual(expected);
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'title', order: sortOrder } })
       );
     });
 

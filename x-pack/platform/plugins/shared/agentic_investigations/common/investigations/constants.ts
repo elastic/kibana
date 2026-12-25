@@ -42,7 +42,12 @@ export const INVESTIGATION_SEVERITY_NONE = 'none' as const;
 /** `metadata.status` values. A missing status reads as open. */
 export const INVESTIGATION_METADATA_STATUSES = ['open', 'closed'] as const;
 
-export const INVESTIGATIONS_SORT_FIELDS = ['created_at', 'updated_at', 'severity'] as const;
+export const INVESTIGATIONS_SORT_FIELDS = [
+  'created_at',
+  'updated_at',
+  'severity',
+  'title',
+] as const;
 
 export const MAX_INVESTIGATIONS_PAGE_SIZE = 100;
 

@@ -11,6 +11,7 @@ import {
   apiTest,
   AB_CONVERSATIONS_PATH,
   INTERNAL_HEADERS,
+  INVESTIGATION_ASSIGNEES_PATH,
   INVESTIGATION_BY_ID_PATH,
   INVESTIGATIONS_PATH,
   INVESTIGATIONS_SEVERITY_COUNTS_PATH,
@@ -349,6 +350,50 @@ apiTest.describe(
         }
       }
     );
+
+    apiTest('filters by assignee and sorts by title', async ({ apiClient }) => {
+      const query = `${RUN}-assigned`;
+      const [alphaId, betaId, charlieId] = await Promise.all(
+        ['Alpha', 'beta', 'Charlie'].map((name) =>
+          seedInvestigation(apiClient, cookieHeader, { title: `${query} ${name}` })
+        )
+      );
+      const assign = async (id: string, uid: string) => {
+        const response = await apiClient.put(INVESTIGATION_ASSIGNEES_PATH(id), {
+          headers: { ...INTERNAL_HEADERS, ...cookieHeader },
+          body: { assignees: [uid] },
+          responseType: 'json',
+        });
+        expect(response).toHaveStatusCode(200);
+      };
+      const listIds = async (params: string) => {
+        const response = await list(apiClient, `query=${query}&${params}`);
+        expect(response).toHaveStatusCode(200);
+        const { results }: ListBody = response.body;
+        return results.map(({ id }) => id);
+      };
+      try {
+        await assign(alphaId, `${RUN}-user-a`);
+        await assign(betaId, `${RUN}-user-b`);
+
+        expect(await listIds(`assignee=${RUN}-user-a`)).toStrictEqual([alphaId]);
+        expect(
+          await listIds(`assignee=${RUN}-user-a&assignee=${RUN}-user-b&sort_field=title`)
+        ).toStrictEqual([betaId, alphaId]);
+        expect(await listIds('sort_field=title&sort_order=asc')).toStrictEqual([
+          alphaId,
+          betaId,
+          charlieId,
+        ]);
+        expect(await listIds('sort_field=title&sort_order=desc')).toStrictEqual([
+          charlieId,
+          betaId,
+          alphaId,
+        ]);
+      } finally {
+        await deleteConversations(apiClient, [alphaId, betaId, charlieId], cookieHeader);
+      }
+    });
 
     apiTest('returns 400 for an out-of-range page size', async ({ apiClient }) => {
       const response = await list(apiClient, 'per_page=101');
