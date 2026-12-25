@@ -1,0 +1,103 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "classification",
+    "confidence",
+    "comment",
+    "addLabels",
+    "removeLabels",
+    "closeIssue",
+    "reproduction",
+    "sandboxIssues"
+  ],
+  "properties": {
+    "classification": {
+      "type": "string",
+      "enum": [
+        "test-needs-update",
+        "test-needs-migration",
+        "test-environment",
+        "application",
+        "ci-environment",
+        "inconclusive"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    },
+    "comment": {
+      "type": "string",
+      "description": "The Markdown comment to post on the issue, in the format the instructions require, without a footer. Empty when no comment should be posted."
+    },
+    "addLabels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "failure:test-needs-update",
+          "failure:test-needs-migration",
+          "failure:test-environment",
+          "failure:application",
+          "failure:ci-environment",
+          "failure:inconclusive",
+          "failure:ai-fixable",
+          "failure:fix-did-not-hold",
+          "failure:insufficient-data",
+          "ai:fix-flaky"
+        ]
+      },
+      "description": "The labels to add to the issue: at most one classification label, plus the optional ones. Empty when none."
+    },
+    "removeLabels": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The stale labels to remove from the issue. Only `failure:*` labels and `ai:fix-flaky` can be removed. Empty when none."
+    },
+    "closeIssue": {
+      "type": "boolean",
+      "description": "Whether to close the issue because there is nothing to fix."
+    },
+    "reproduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempted", "skipReason", "reproduced", "command", "runs", "failures", "notes"],
+      "properties": {
+        "attempted": {
+          "type": "boolean",
+          "description": "Whether the failing test was run in the sandbox."
+        },
+        "skipReason": {
+          "type": "string",
+          "description": "Why the failing test was not run in the sandbox, in one sentence. Empty when it was run."
+        },
+        "reproduced": {
+          "type": "boolean",
+          "description": "Whether a run failed with the same error as the reported failure."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran the test. Empty when no run was attempted."
+        },
+        "runs": {
+          "type": "integer",
+          "description": "How many times the test ran."
+        },
+        "failures": {
+          "type": "integer",
+          "description": "How many of those runs failed with the reported error."
+        },
+        "notes": {
+          "type": "string",
+          "description": "What the runs showed. Say here when a run failed for a different reason than the reported one."
+        }
+      }
+    },
+    "sandboxIssues": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Each thing the sandbox prevented: the exact command or URL, and the error it returned. Empty when nothing was blocked."
+    }
+  }
+}
