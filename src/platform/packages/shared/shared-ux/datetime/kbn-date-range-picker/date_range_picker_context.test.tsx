@@ -23,14 +23,23 @@ const ISO_END = new Date(2025, 2, 1).toISOString();
 interface SetupProps {
   defaultValue?: string;
   roundRelativeTime?: boolean;
+  minDate?: string;
+  maxDate?: string;
 }
 
-const setup = ({ defaultValue = '-15m', roundRelativeTime = false }: SetupProps = {}) => {
+const setup = ({
+  defaultValue = '-15m',
+  roundRelativeTime = false,
+  minDate,
+  maxDate,
+}: SetupProps = {}) => {
   const onChange = jest.fn<void, Parameters<DateRangePickerProps['onChange']>>();
   const { result } = renderHook(() => useDateRangePickerContext(), {
     wrapper: ({ children }) => (
       <DateRangePickerProvider
         defaultValue={defaultValue}
+        minDate={minDate}
+        maxDate={maxDate}
         onChange={onChange}
         settings={{ roundRelativeTime }}
         onSettingsChange={() => {}}
@@ -43,6 +52,39 @@ const setup = ({ defaultValue = '-15m', roundRelativeTime = false }: SetupProps 
 };
 
 describe('DateRangePickerProvider', () => {
+  describe('date limits when applying', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('checks the current text again, and matches what onChange got', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2025-01-01T10:59:00Z'));
+      const { result, onChange } = setup({
+        defaultValue: '2025-01-01T09:00:00.000Z to 2025-01-01T10:00:00.000Z',
+        minDate: 'now-2h',
+      });
+      expect(result.current.timeRange.isInvalid).toBe(false);
+
+      jest.setSystemTime(new Date('2025-01-01T11:01:00Z'));
+      act(() => result.current.applyRange());
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isInvalid: true, invalidReason: 'beforeMinDate' })
+      );
+      expect(result.current.timeRange.invalidReason).toBe('beforeMinDate');
+    });
+
+    it('still applies an option that is invalid for another reason', () => {
+      const { result, onChange } = setup({ minDate: 'now-3d' });
+
+      act(() =>
+        result.current.applySelectableRange({ start: 'now', end: 'now-15m' }, 'now to -15m')
+      );
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isInvalid: true, invalidReason: 'startAfterEnd' })
+      );
+    });
+  });
+
   describe('applyRange', () => {
     describe('with a textOverride and no range', () => {
       it('parses the override into ISO bounds instead of using the stale context text', () => {

@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { DayPicker, TZDate, type DateRange } from 'react-day-picker';
+import { DayPicker, TZDate, type DateRange, type Matcher } from 'react-day-picker';
 import { useEuiTheme } from '@elastic/eui';
 
 import 'react-day-picker/style.css';
@@ -31,6 +31,8 @@ interface CalendarViewProps {
   firstDayOfWeek?: FirstDayOfWeek;
   /** IANA time zone used for calendar dates. */
   timeZone?: string;
+  /** Days that can't be selected. */
+  disabledDays?: Matcher[];
 }
 
 /**
@@ -43,6 +45,7 @@ export const CalendarView = function CalendarView({
   setRange,
   firstDayOfWeek,
   timeZone,
+  disabledDays,
 }: CalendarViewProps) {
   const euiThemeContext = useEuiTheme();
   const styles = calendarViewStyles(euiThemeContext);
@@ -56,6 +59,7 @@ export const CalendarView = function CalendarView({
       month={timeZone ? new TZDate(year, monthIndex, 1, timeZone) : new Date(year, monthIndex, 1)}
       onSelect={setRange}
       required={false}
+      disabled={disabledDays}
       selected={range}
       weekStartsOn={firstDayOfWeek}
       timeZone={timeZone}

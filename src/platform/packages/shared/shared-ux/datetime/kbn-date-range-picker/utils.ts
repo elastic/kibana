@@ -186,19 +186,6 @@ export function toLocalPreciseString(d: Date): string {
 }
 
 /**
- * Check a time range is valid
- */
-export function isValidTimeRange(range: TimeRange): boolean {
-  const { startDate, endDate } = range;
-  // both dates are valid
-  if (startDate === null || endDate === null) {
-    return false;
-  }
-  // start must be before or equal to end
-  return startDate.getTime() <= endDate.getTime();
-}
-
-/**
  * Returns `true` when the range label already conveys its duration, making
  * the badge redundant. This includes relative-to-now ranges (e.g. "Last 15
  * minutes") and named ranges (e.g. "today", "yesterday", "this week").
@@ -303,8 +290,16 @@ export function getOptionDisplayLabel(
   if (label) return label;
 
   const text = `${option.start} ${DATE_RANGE_INPUT_DELIMITER} ${option.end}`;
-  const timeRange = textToTimeRange(text, options);
-  return timeRangeToDisplayText(timeRange, options);
+  // Picks the display options explicitly: callers often pass the picker's full transform
+  // options, and `minDate` / `maxDate` must not snap the bounds a label describes.
+  const displayOptions = {
+    timePrecision: options?.timePrecision,
+    presets: options?.presets,
+    locale: options?.locale,
+    dateFormat: options?.dateFormat,
+  };
+  const timeRange = textToTimeRange(text, displayOptions);
+  return timeRangeToDisplayText(timeRange, displayOptions);
 }
 
 /**
@@ -342,9 +337,7 @@ export function getOptionShorthand(option: TimeRangeBoundsOption): string | null
 /**
  * Determines the text to populate the input with when an option is selected.
  *
- * 1. If the option has a real name (see {@link getPresetLabel}), returns it: the
- *    parser matches preset labels first, so the text round-trips to the option's
- *    bounds. Frozen display text (e.g. "Feb 3 → Feb 10") never reaches the input.
+ * 1. If the option has a label that parses to the same bounds, returns it.
  * 2. Otherwise derives re-parseable input text from the bounds: relative offsets
  *    are stripped of the `now` prefix (e.g. "-15m"), and absolute bounds are
  *    formatted as readable dates rather than raw ISO. Absolute bounds use full
@@ -357,14 +350,21 @@ export function getOptionInputText(
   options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale' | 'dateFormat'>
 ): string {
   const label = resolveOptionLabel(option, options);
-  if (label) return label;
+  if (label) {
+    const { start, end } = textToTimeRange(label, {
+      presets: options?.presets,
+      locale: options?.locale,
+      dateFormat: options?.dateFormat,
+    });
+    if (start === option.start && end === option.end) return label;
+  }
 
   const startFragment = boundToInputFragment(option.start, options?.dateFormat);
   const endFragment = boundToInputFragment(option.end, options?.dateFormat);
 
   if (startFragment.isNow && endFragment.isNow) return 'now';
-  if (startFragment.isNow) return endFragment.text;
-  if (endFragment.isNow) return startFragment.text;
+  if (startFragment.isNow && option.end.startsWith('now+')) return endFragment.text;
+  if (endFragment.isNow && option.start.startsWith('now-')) return startFragment.text;
 
   return `${startFragment.text} ${DATE_RANGE_INPUT_DELIMITER} ${endFragment.text}`;
 }
@@ -460,7 +460,7 @@ function boundToInputFragment(
   dateFormat?: string
 ): { text: string; isNow: boolean } {
   const shorthand = boundToRelativeShorthand(bound);
-  if (shorthand === 'now') return { text: '', isNow: true };
+  if (shorthand === 'now') return { text: 'now', isNow: true };
   if (shorthand !== null) return { text: shorthand, isNow: false };
 
   const parsed = moment(bound, moment.ISO_8601, true);

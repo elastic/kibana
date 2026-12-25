@@ -38,6 +38,9 @@ export const mainPanelStyles = (euiThemeContext: UseEuiTheme) => {
     color: ${euiTheme.colors.textSubdued};
     margin-inline-end: auto;
   `;
+  const roundedSuffixDisabled = css`
+    color: ${euiTheme.colors.textDisabled};
+  `;
   const bottomSection = css`
     margin-block-start: auto;
     flex-shrink: 0;
@@ -55,6 +58,7 @@ export const mainPanelStyles = (euiThemeContext: UseEuiTheme) => {
     list,
     scroller,
     roundedSuffix,
+    roundedSuffixDisabled,
     bottomSection,
     documentationButtonWrapper,
   };

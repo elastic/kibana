@@ -13,6 +13,7 @@ import moment from 'moment';
 import {
   ENGLISH_GRAMMAR,
   getActiveGrammar,
+  isOutOfRange,
   matchPreset,
   resolveNamedRangeAlias,
   type LocaleGrammar,
@@ -63,7 +64,7 @@ export function timeRangeToDisplayText(
   const grammar = getActiveGrammar(locale ?? i18n.getLocale());
   const customFormat = resolveDateFormat(dateFormat);
 
-  if (timeRange.isInvalid) {
+  if (timeRange.isInvalid && !isOutOfRange(timeRange)) {
     return timeRange.value;
   }
   if (timeRange.isNaturalLanguage) {
@@ -151,7 +152,7 @@ export function timeRangeToFullFormattedText(
     dateFormat,
   } = options ?? {};
 
-  if (timeRange.isInvalid) {
+  if (timeRange.isInvalid && !isOutOfRange(timeRange)) {
     return timeRange.value;
   }
 

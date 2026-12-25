@@ -43,6 +43,7 @@ import {
   msToAutoRefreshInterval,
 } from '../utils';
 import { inputControlTexts, mainPanelTexts } from '../translations';
+import { isOutOfRange, textToTimeRange } from '../parse';
 import { panelDividerStyles } from '../date_range_picker_panel_ui.styles';
 import { useTimeZoneDisplay } from '../hooks/use_time_zone_display';
 
@@ -60,58 +61,75 @@ interface OptionsListProps {
 
 /** Renders a list of time range options as selectable `PanelListItem` entries. */
 const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListProps) => {
-  const { applyRange, onPresetDelete, transformOptions } = useDateRangePickerContext();
+  const { applySelectableRange, onPresetDelete, transformOptions } = useDateRangePickerContext();
   const euiThemeContext = useEuiTheme();
   const styles = mainPanelStyles(euiThemeContext);
+  const hasDateLimits = Boolean(transformOptions.minDate || transformOptions.maxDate);
+
+  // Parses the option the way selecting it does, so an option is disabled exactly when
+  // applying it would cross `minDate` or `maxDate`.
+  const isOptionOutOfRange = (option: TimeRangeBoundsOption) =>
+    hasDateLimits &&
+    isOutOfRange(textToTimeRange(getOptionInputText(option, transformOptions), transformOptions));
 
   const handleSelect = useCallback(
     (option: TimeRangeBoundsOption) => {
-      applyRange(
+      applySelectableRange(
         { start: option.start, end: option.end },
         getOptionInputText(option, transformOptions)
       );
     },
-    [applyRange, transformOptions]
+    [applySelectableRange, transformOptions]
   );
 
   return (
     <ul css={[styles.list, styles.scroller]}>
-      {options.map((option, index) => (
-        <PanelListItem
-          key={`${option.start}-${option.end}-${index}`}
-          // Stable selector: a natural-language `label` when present, otherwise the
-          // option's `start`-`end` bounds (its identity — see `key` above and the
-          // dedupe-by-`start|end` invariant). Never the displayed label, which shifts
-          // with `timePrecision` and would make the selector config-dependent.
-          data-test-subj={toTestSubj(
-            'dateRangePickerPresetItem',
-            option.label ?? `${option.start}-${option.end}`
-          )}
-          onClick={() => handleSelect(option)}
-          suffix={showShorthand ? (getOptionShorthand(option) ?? undefined) : undefined}
-          extraActions={
-            showExtraActions && onPresetDelete && option.isEditable !== false ? (
-              <EuiToolTip content={mainPanelTexts.deletePresetAriaLabel} disableScreenReaderOutput>
-                <EuiButtonIcon
-                  aria-label={mainPanelTexts.deletePresetAriaLabel}
-                  iconType="trash"
-                  color="danger"
-                  size="xs"
-                  data-test-subj="dateRangePickerDeletePresetButton"
-                  onClick={() => onPresetDelete(option)}
-                />
-              </EuiToolTip>
-            ) : undefined
-          }
-        >
-          {getOptionDisplayLabel(option, transformOptions)}
-          {hasRoundedOffset(option) && (
-            <span css={styles.roundedSuffix} data-test-subj="dateRangePickerPresetRoundedSuffix">
-              {inputControlTexts.roundedSuffix}
-            </span>
-          )}
-        </PanelListItem>
-      ))}
+      {options.map((option, index) => {
+        const isDisabled = isOptionOutOfRange(option);
+        return (
+          <PanelListItem
+            key={`${option.start}-${option.end}-${index}`}
+            // Stable selector: a natural-language `label` when present, otherwise the
+            // option's `start`-`end` bounds (its identity — see `key` above and the
+            // dedupe-by-`start|end` invariant). Never the displayed label, which shifts
+            // with `timePrecision` and would make the selector config-dependent.
+            data-test-subj={toTestSubj(
+              'dateRangePickerPresetItem',
+              option.label ?? `${option.start}-${option.end}`
+            )}
+            onClick={() => handleSelect(option)}
+            disabledReason={isDisabled ? mainPanelTexts.optionOutOfRangeTooltip : undefined}
+            suffix={showShorthand ? (getOptionShorthand(option) ?? undefined) : undefined}
+            extraActions={
+              showExtraActions && onPresetDelete && option.isEditable !== false ? (
+                <EuiToolTip
+                  content={mainPanelTexts.deletePresetAriaLabel}
+                  disableScreenReaderOutput
+                >
+                  <EuiButtonIcon
+                    aria-label={mainPanelTexts.deletePresetAriaLabel}
+                    iconType="trash"
+                    color="danger"
+                    size="xs"
+                    data-test-subj="dateRangePickerDeletePresetButton"
+                    onClick={() => onPresetDelete(option)}
+                  />
+                </EuiToolTip>
+              ) : undefined
+            }
+          >
+            {getOptionDisplayLabel(option, transformOptions)}
+            {hasRoundedOffset(option) && (
+              <span
+                css={[styles.roundedSuffix, isDisabled && styles.roundedSuffixDisabled]}
+                data-test-subj="dateRangePickerPresetRoundedSuffix"
+              >
+                {inputControlTexts.roundedSuffix}
+              </span>
+            )}
+          </PanelListItem>
+        );
+      })}
     </ul>
   );
 };
@@ -258,8 +276,8 @@ export function MainPanel({ selectedTabId, onSelectedTabChange }: PresetsRecentT
     // "Feb 3 → Feb 10"). It is display-only: `getOptionInputText` and `prettifyValue`
     // re-derive editable input from `start`/`end`, so the label never has to round-trip
     // as input text — which keeps the idle button and the saved preset consistent.
-    onPresetSave({ start: timeRange.start, end: timeRange.end, label: displayText });
-    applyRange();
+    const { start, end, isInvalid } = applyRange();
+    if (!isInvalid) onPresetSave({ start, end, label: displayText });
   }, [onPresetSave, applyRange, timeRange, displayText]);
 
   const styles = mainPanelStyles(euiThemeContext);
