@@ -8,11 +8,11 @@
 import { isValidDelimiter } from '../../../../common';
 import {
   getFieldValueFormName,
-  hasNumberBounds,
+  hasNumberConstraints,
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
-  validateNumberWithinBounds,
+  validateNumberConstraints,
   validatePartitionPath,
   validateQuoteCharacter,
   type CreateDatasetFormValues,
@@ -74,7 +74,7 @@ export const FIELD_VALIDATION_RULES: {
 
 /**
  * The form rules of a field definition: those of its `validator`, plus a range check for a number
- * field with a `min` or `max`. `undefined` when the field has neither.
+ * field with a `min`, `max` or `step`. `undefined` when the field has neither.
  */
 export const getFieldFormRules = (
   definition: Pick<FieldDefinition, 'valueType' | 'validator' | 'min' | 'max' | 'step'>
@@ -82,8 +82,8 @@ export const getFieldFormRules = (
   const { valueType, validator } = definition;
   const rules = validator ? FIELD_VALIDATION_RULES[validator] : undefined;
   const range =
-    valueType === 'number' && hasNumberBounds(definition)
-      ? { range: validateNumberWithinBounds(definition) }
+    valueType === 'number' && hasNumberConstraints(definition)
+      ? { range: validateNumberConstraints(definition) }
       : undefined;
   if (!rules && !range) return undefined;
   const validate = { ...rules?.validate, ...range };

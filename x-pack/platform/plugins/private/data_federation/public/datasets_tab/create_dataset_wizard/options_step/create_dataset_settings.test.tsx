@@ -598,7 +598,9 @@ describe('CreateDatasetAdditionalSettings', () => {
       target: { value: '2' },
     });
 
-    expect(await findByText('Must be a number between 0 and 1.')).toBeInTheDocument();
+    expect(
+      await findByText(createDatasetWizardStrings.settingsNumberBetween(0, 1, false))
+    ).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsMaxErrorRatio')).toHaveAttribute(
       'aria-invalid',
       'true'

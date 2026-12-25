@@ -411,6 +411,13 @@ export const createDatasetWizardStrings = {
       values: { max: String(max), isWholeNumber: String(isWholeNumber) },
     }),
 
+  settingsWholeNumber: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsWholeNumber',
+    {
+      defaultMessage: 'Must be a whole number.',
+    }
+  ),
+
   settingsSchemaResolutionLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionLabel',
     {

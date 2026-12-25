@@ -18,7 +18,7 @@ import {
   validateEscapeCharacter,
   validateQuoteCharacter,
   validatePartitionPath,
-  validateNumberWithinBounds,
+  validateNumberConstraints,
   type CreateDatasetSettingsFormValues,
   type DatasetFormatFormValue,
   type FieldFormValues,
@@ -76,36 +76,37 @@ describe('create_dataset_form_state', () => {
     });
   });
 
-  describe('validateNumberWithinBounds', () => {
+  describe('validateNumberConstraints', () => {
     it('accepts an empty value and whole numbers within min and max', () => {
-      const validate = validateNumberWithinBounds({ min: 0, max: 1000, step: 1 });
+      const validate = validateNumberConstraints({ min: 0, max: 1000, step: 1 });
       expect(validate('')).toBe(true);
       expect(validate('0')).toBe(true);
       expect(validate('1000')).toBe(true);
     });
 
-    it('rejects values outside min and max, or fractions when the step is whole', () => {
-      const validate = validateNumberWithinBounds({ min: 0, max: 1000, step: 1 });
+    it('rejects values outside min and max, or fractions when the step is 1', () => {
+      const validate = validateNumberConstraints({ min: 0, max: 1000, step: 1 });
       const message = createDatasetWizardStrings.settingsNumberBetween(0, 1000, true);
+      expect(message).toBe('Must be a whole number between 0 and 1000.');
       expect(validate('-1')).toBe(message);
       expect(validate('1.5')).toBe(message);
       expect(validate('1001')).toBe(message);
       expect(validate('abc')).toBe(message);
     });
 
-    it('accepts fractions when the step is not whole', () => {
-      const validate = validateNumberWithinBounds({ min: 0, max: 1, step: 0.01 });
-      expect(validate('0.5')).toBe(true);
-      expect(validate('2')).toBe(createDatasetWizardStrings.settingsNumberBetween(0, 1, false));
+    it('accepts any decimal within min and max when the step is a decimal', () => {
+      const validate = validateNumberConstraints({ min: 0, max: 1, step: 0.01 });
+      expect(validate('0.07')).toBe(true);
+      expect(validate('0.105')).toBe(true);
+      expect(validate('2')).toBe('Must be a number between 0 and 1.');
     });
 
-    it('describes a bound on one side only', () => {
-      expect(validateNumberWithinBounds({ min: 0, step: 1 })('-1')).toBe(
-        createDatasetWizardStrings.settingsNumberAtLeast(0, true)
+    it('describes a bound on one side only, or only a step of 1', () => {
+      expect(validateNumberConstraints({ min: 0, step: 1 })('-1')).toBe(
+        'Must be a whole number of 0 or more.'
       );
-      expect(validateNumberWithinBounds({ max: 5 })('6')).toBe(
-        createDatasetWizardStrings.settingsNumberAtMost(5, false)
-      );
+      expect(validateNumberConstraints({ max: 5 })('6')).toBe('Must be a number of 5 or less.');
+      expect(validateNumberConstraints({ step: 1 })('0.5')).toBe('Must be a whole number.');
     });
   });
 
