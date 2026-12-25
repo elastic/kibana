@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { MAX_OBSERVABLES_PER_CASE, OBSERVABLE_ID_MAX_LENGTH } from '../../../common/constants';
+import {
+  MAX_OBSERVABLE_IDS_IN_ERROR,
+  MAX_OBSERVABLES_PER_EVENT,
+  OBSERVABLE_ID_MAX_LENGTH,
+} from '../../../common/constants';
 import type { CasesClient } from '../../client';
 import { bulkDeleteObservablesStepDefinition } from './bulk_delete_observables';
 import { createStepHandlerContext } from './test_utils';
@@ -64,13 +68,19 @@ describe('bulkDeleteObservablesStepDefinition', () => {
     ).toBe(false);
   });
 
-  it('rejects an observable_ids array longer than MAX_OBSERVABLES_PER_CASE', () => {
+  it('accepts as many observable_ids as one event carries, and no more', () => {
     const definition = bulkDeleteObservablesStepDefinition(jest.fn());
 
     expect(
       definition.inputSchema.safeParse({
         case_id: 'case-1',
-        observable_ids: new Array(MAX_OBSERVABLES_PER_CASE + 1).fill('obs-id'),
+        observable_ids: new Array(MAX_OBSERVABLES_PER_EVENT).fill('obs-id'),
+      }).success
+    ).toBe(true);
+    expect(
+      definition.inputSchema.safeParse({
+        case_id: 'case-1',
+        observable_ids: new Array(MAX_OBSERVABLES_PER_EVENT + 1).fill('obs-id'),
       }).success
     ).toBe(false);
   });
@@ -107,6 +117,28 @@ describe('bulkDeleteObservablesStepDefinition', () => {
         message:
           'Observables could not be deleted on case "case-1": obs-1, obs-2. Reason: observable not found',
       })
+    );
+  });
+
+  it('names the first requested ids and counts the rest when the delete fails', async () => {
+    const bulkDeleteObservables = jest.fn().mockRejectedValue(new Error('observable not found'));
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { bulkDeleteObservables },
+    } as unknown as CasesClient);
+    const definition = bulkDeleteObservablesStepDefinition(getCasesClient);
+    const observableIds = Array.from(
+      { length: MAX_OBSERVABLE_IDS_IN_ERROR + 2 },
+      (_, i) => `obs-${i}`
+    );
+
+    const result = await definition.handler(
+      createContext({ case_id: 'case-1', observable_ids: observableIds })
+    );
+
+    expect(result.error?.message).toBe(
+      `Observables could not be deleted on case "case-1": ${observableIds
+        .slice(0, MAX_OBSERVABLE_IDS_IN_ERROR)
+        .join(', ')} and 2 more. Reason: observable not found`
     );
   });
 });

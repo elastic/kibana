@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_OBSERVABLES_PER_EVENT } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import { createCasesClientMockArgs } from '../mocks';
 import { emitObservablesAddedEvent } from './trigger_utils';
@@ -62,16 +63,20 @@ describe('emitObservablesAddedEvent', () => {
     });
   });
 
-  it('emits one event per 50 ids, in order, so a larger add reaches workflows in full', () => {
+  it('emits one event per 1,000 ids, in order, so a larger add reaches workflows in full', () => {
     const clientArgs = createCasesClientMockArgs();
-    const observables = Array.from({ length: 110 }, (_, i) =>
+    const observables = Array.from({ length: 2 * MAX_OBSERVABLES_PER_EVENT + 10 }, (_, i) =>
       makeObservable({ id: `id-${i}`, typeKey: `type-${i % 3}` })
     );
 
     emitObservablesAddedEvent(clientArgs, makeCase(), observables);
 
     const calls = (clientArgs.casesEventBus.emitObservablesAdded as jest.Mock).mock.calls;
-    expect(calls.map(([, payload]) => payload.observableIds.length)).toEqual([50, 50, 10]);
+    expect(calls.map(([, payload]) => payload.observableIds.length)).toEqual([
+      MAX_OBSERVABLES_PER_EVENT,
+      MAX_OBSERVABLES_PER_EVENT,
+      10,
+    ]);
     expect(calls.flatMap(([, payload]) => payload.observableIds)).toEqual(
       observables.map(({ id }) => id)
     );
