@@ -1000,7 +1000,10 @@ function GraphInner({
                   />
                 </Panel>
               )}
-              <Panel position="top-left" css={topLeftToolbarStyles}>
+              <Panel
+                position="top-left"
+                css={[topLeftToolbarStyles, { zIndex: euiTheme.levels.menu }]}
+              >
                 <div css={topLeftToolbarColumnStyles}>
                   {showControls && (
                     <ServiceMapOptionsPanelToggle
