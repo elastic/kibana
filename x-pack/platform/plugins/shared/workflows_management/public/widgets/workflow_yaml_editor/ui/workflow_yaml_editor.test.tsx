@@ -281,6 +281,8 @@ jest.mock('@kbn/monaco', () => {
   return {
     ...actual,
     monaco: {
+      Emitter: actual.monaco.Emitter,
+      Range: actual.monaco.Range,
       editor: {
         ...actual.monaco.editor,
         setModelMarkers: jest.fn(),
@@ -293,6 +295,9 @@ jest.mock('@kbn/monaco', () => {
           dispose: jest.fn(),
         }),
         registerCodeActionProvider: jest.fn().mockReturnValue({
+          dispose: jest.fn(),
+        }),
+        registerCodeLensProvider: jest.fn().mockReturnValue({
           dispose: jest.fn(),
         }),
       },

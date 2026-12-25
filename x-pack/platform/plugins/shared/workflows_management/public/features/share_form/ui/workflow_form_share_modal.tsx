@@ -160,6 +160,11 @@ export interface WorkflowFormShareModalProps {
   /** The `settings.run_as` of the saved workflow, so the author knows who submissions run as. */
   serviceAccountId?: string;
   onClose: () => void;
+  /**
+   * `panel` renders the same controls inline, for the form trigger settings: no modal chrome,
+   * no Done/Cancel, the Publish button sits under the body.
+   */
+  variant?: 'modal' | 'panel';
 }
 
 export const WorkflowFormShareModal = ({
@@ -167,6 +172,7 @@ export const WorkflowFormShareModal = ({
   formId,
   serviceAccountId,
   onClose,
+  variant = 'modal',
 }: WorkflowFormShareModalProps) => {
   const { http, application, notifications } = useKibana().services;
   // Forms are behind a feature flag, so their privilege is not in the shared capabilities hook.
@@ -476,6 +482,69 @@ export const WorkflowFormShareModal = ({
     </EuiBadge>
   );
 
+  const canPublish = Boolean(form && form.access == null && blockers.length === 0);
+  const publishButton = withManageTooltip(
+    <EuiButton
+      fill
+      onClick={() => setAccess(true)}
+      isLoading={pending === 'publish'}
+      isDisabled={!canManageWorkflowForms || pending !== undefined}
+      data-test-subj="workflowFormSharePublish"
+    >
+      {PUBLISH}
+    </EuiButton>
+  );
+  const actionErrorCallout = actionError && (
+    <>
+      <KbnDangerCallout
+        title={actionError}
+        size="s"
+        onDismiss={() => setActionError(undefined)}
+        data-test-subj="workflowFormShareActionError"
+      />
+      <EuiSpacer size="m" />
+    </>
+  );
+  const confirmModal = confirming && (
+    <EuiConfirmModal
+      title={CONFIRM[confirming].title}
+      aria-labelledby={confirmTitleId}
+      titleProps={{ id: confirmTitleId }}
+      onCancel={cancelConfirm}
+      onConfirm={confirming === 'rotate' ? rotate : () => setAccess(false)}
+      cancelButtonText={CANCEL}
+      confirmButtonText={CONFIRM[confirming].confirm}
+      buttonColor={CONFIRM[confirming].color}
+      defaultFocusedButton="cancel"
+      isLoading={pending !== undefined}
+      data-test-subj={`workflowFormShareConfirm-${confirming}`}
+    >
+      <p>{CONFIRM[confirming].text}</p>
+    </EuiConfirmModal>
+  );
+
+  if (variant === 'panel') {
+    return (
+      <div data-test-subj="workflowFormShareSettings">
+        {statusBadge && (
+          <>
+            {statusBadge}
+            <EuiSpacer size="s" />
+          </>
+        )}
+        {actionErrorCallout}
+        {renderBody()}
+        {canPublish && (
+          <>
+            <EuiSpacer size="m" />
+            {publishButton}
+          </>
+        )}
+        {confirmModal}
+      </div>
+    );
+  }
+
   return (
     <>
       <EuiModal onClose={onClose} aria-labelledby={titleId} maxWidth={560}>
@@ -490,36 +559,16 @@ export const WorkflowFormShareModal = ({
           </EuiFlexGroup>
         </EuiModalHeader>
         <EuiModalBody>
-          {actionError && (
-            <>
-              <KbnDangerCallout
-                title={actionError}
-                size="s"
-                onDismiss={() => setActionError(undefined)}
-                data-test-subj="workflowFormShareActionError"
-              />
-              <EuiSpacer size="m" />
-            </>
-          )}
+          {actionErrorCallout}
           {renderBody()}
         </EuiModalBody>
         <EuiModalFooter>
-          {form && form.access == null && blockers.length === 0 ? (
+          {canPublish ? (
             <>
               <EuiButtonEmpty onClick={onClose} data-test-subj="workflowFormShareCancel">
                 {CANCEL}
               </EuiButtonEmpty>
-              {withManageTooltip(
-                <EuiButton
-                  fill
-                  onClick={() => setAccess(true)}
-                  isLoading={pending === 'publish'}
-                  isDisabled={!canManageWorkflowForms || pending !== undefined}
-                  data-test-subj="workflowFormSharePublish"
-                >
-                  {PUBLISH}
-                </EuiButton>
-              )}
+              {publishButton}
             </>
           ) : (
             <EuiButton onClick={onClose} data-test-subj="workflowFormShareDone">
@@ -528,23 +577,7 @@ export const WorkflowFormShareModal = ({
           )}
         </EuiModalFooter>
       </EuiModal>
-      {confirming && (
-        <EuiConfirmModal
-          title={CONFIRM[confirming].title}
-          aria-labelledby={confirmTitleId}
-          titleProps={{ id: confirmTitleId }}
-          onCancel={cancelConfirm}
-          onConfirm={confirming === 'rotate' ? rotate : () => setAccess(false)}
-          cancelButtonText={CANCEL}
-          confirmButtonText={CONFIRM[confirming].confirm}
-          buttonColor={CONFIRM[confirming].color}
-          defaultFocusedButton="cancel"
-          isLoading={pending !== undefined}
-          data-test-subj={`workflowFormShareConfirm-${confirming}`}
-        >
-          <p>{CONFIRM[confirming].text}</p>
-        </EuiConfirmModal>
-      )}
+      {confirmModal}
     </>
   );
 };

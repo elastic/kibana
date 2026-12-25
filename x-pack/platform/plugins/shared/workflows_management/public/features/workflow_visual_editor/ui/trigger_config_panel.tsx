@@ -12,7 +12,9 @@ import {
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
   EuiIcon,
+  EuiSpacer,
   EuiTab,
   EuiTabs,
   EuiText,
@@ -51,6 +53,7 @@ import {
 } from '../../../shared/ui/schema_property_builder';
 import { StepIcon } from '../../../shared/ui/step_icons/step_icon';
 import { triggerSchemas } from '../../../trigger_schemas';
+import { useFormShare, WorkflowFormShareModal } from '../../share_form';
 import { isStepFragmentDirty, parseStepFragment } from '../lib/parse_step_fragment';
 import {
   readTriggerEventSettings,
@@ -366,6 +369,9 @@ export function TriggerConfigPanel({
 
   const showManualInputs = triggerType === 'manual';
   const showScheduledSettings = triggerType === 'scheduled';
+  const formShare = useFormShare();
+  const draftFormId =
+    typeof parsed.js?.id === 'string' && parsed.js.id !== '' ? parsed.js.id : 'default';
   const showFormSettings =
     triggerType === 'form' && triggerSchemas.getTriggerSchemaOptions().includeFormTrigger;
   // An event trigger: a connector's event (`github.issues`) or a registered one, which can be
@@ -624,19 +630,26 @@ export function TriggerConfigPanel({
                       )}
                     </div>
                   ) : showFormSettings ? (
-                    <FormTriggerFields
-                      value={parsed.js}
-                      readOnly={readOnly}
-                      onTitleChange={(title) => handleFormTriggerChange({ title })}
-                      onDescriptionChange={(description) =>
-                        handleFormTriggerChange({ description })
-                      }
-                      onFormChange={({ schema, ui }) =>
-                        handleFormTriggerChange({ inputs: schema, ui })
-                      }
-                      findAnswerReferences={findFormAnswerReferences}
-                      onEditJson={() => setParametersModeAndHydrate('yaml')}
-                    />
+                    <>
+                      <FormShareSection
+                        formShare={formShare}
+                        draftFormId={draftFormId}
+                        isDirty={isDirty}
+                      />
+                      <FormTriggerFields
+                        value={parsed.js}
+                        readOnly={readOnly}
+                        onTitleChange={(title) => handleFormTriggerChange({ title })}
+                        onDescriptionChange={(description) =>
+                          handleFormTriggerChange({ description })
+                        }
+                        onFormChange={({ schema, ui }) =>
+                          handleFormTriggerChange({ inputs: schema, ui })
+                        }
+                        findAnswerReferences={findFormAnswerReferences}
+                        onEditJson={() => setParametersModeAndHydrate('yaml')}
+                      />
+                    </>
                   ) : showScheduledSettings ? (
                     <ScheduledTriggerFields
                       value={parsed.js?.with}
@@ -842,3 +855,61 @@ export function TriggerConfigPanel({
     </div>
   );
 }
+
+interface FormShareSectionProps {
+  readonly formShare: ReturnType<typeof useFormShare>;
+  readonly draftFormId: string;
+  readonly isDirty: boolean;
+}
+
+/**
+ * Sharing lives with the form trigger: the form serves the saved definition, so sharing needs a
+ * saved form trigger with the same id as the draft.
+ */
+const FormShareSection = ({ formShare, draftFormId, isDirty }: FormShareSectionProps) => {
+  const { isEnabled, workflowId, serviceAccountId, canShare, savedFormId } = formShare;
+  const isSaved = savedFormId !== undefined && savedFormId === draftFormId;
+  if (!isEnabled || (isSaved && !canShare)) return null;
+
+  return (
+    <div data-test-subj="workflowTriggerConfigFormSharing">
+      <EuiTitle size="xxs">
+        <h3>
+          {i18n.translate('workflows.triggerConfigPanel.formSharingLabel', {
+            defaultMessage: 'Sharing',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      {!isSaved || !workflowId || !savedFormId ? (
+        <EuiText size="s" color="subdued" data-test-subj="workflowTriggerConfigFormSaveFirst">
+          {i18n.translate('workflows.triggerConfigPanel.formSharingSaveFirst', {
+            defaultMessage: 'Save the workflow to share this form.',
+          })}
+        </EuiText>
+      ) : (
+        <>
+          {isDirty ? (
+            <>
+              <EuiText size="s" color="subdued">
+                {i18n.translate('workflows.triggerConfigPanel.formSharingUnsaved', {
+                  defaultMessage:
+                    'The form shows the saved version. Save to publish these changes.',
+                })}
+              </EuiText>
+              <EuiSpacer size="s" />
+            </>
+          ) : null}
+          <WorkflowFormShareModal
+            variant="panel"
+            workflowId={workflowId}
+            formId={savedFormId}
+            serviceAccountId={serviceAccountId}
+            onClose={() => {}}
+          />
+        </>
+      )}
+      <EuiHorizontalRule margin="m" />
+    </div>
+  );
+};
