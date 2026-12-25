@@ -22,6 +22,7 @@ import type {
 import { isDeepStrictEqual } from 'util';
 
 import { ensureRawRequest } from '@kbn/core-http-router-server-internal';
+import { createSessionCookiePassword } from './cookie_password';
 
 class ScopedCookieSessionStorage<T extends object> implements SessionStorage<T> {
   constructor(
@@ -142,7 +143,10 @@ export async function createCookieSessionStorageFactory<T extends object>(
   server.auth.strategy('security-cookie', 'cookie', {
     cookie: {
       name: cookieOptions.name,
-      password: cookieOptions.encryptionKey,
+      // Keys derived from encryptionKey with HKDF-SHA256, so iron seals new cookies without its
+      // hard-coded PBKDF2-SHA1. Cookies sealed by earlier versions stay readable where SHA-1 is
+      // allowed. See cookie_password.ts.
+      password: createSessionCookiePassword(cookieOptions.encryptionKey),
       isSecure: cookieOptions.isSecure,
       path: basePath === undefined ? '/' : basePath,
       clearInvalid: false,
@@ -150,6 +154,8 @@ export async function createCookieSessionStorageFactory<T extends object>(
       isSameSite: cookieOptions.sameSite ?? false,
       isPartitioned:
         cookieOptions.sameSite === 'None' && cookieOptions.isSecure && !disableEmbedding,
+      // These options only affect cookies sealed by earlier versions with the encryptionKey string;
+      // cookies sealed with the derived keys don't use PBKDF2.
       // Override @hapi/iron's defaults so cookie sealing works under FIPS-mode OpenSSL.
       // Iron's default is iterations=1, which OpenSSL's FIPS provider rejects with
       // "Deriving bits failed". 1000 is the SP 800-132 minimum and is sufficient given
