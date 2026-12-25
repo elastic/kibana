@@ -54,6 +54,8 @@ import type {
   CaseWithUpdateSummary,
   CustomFieldPutRequest,
   DocumentResponse,
+  BulkCreateObservablesRequest,
+  BulkCreateObservablesResponse,
   FindObservablesRequest,
   FindObservablesResponse,
   GetRelatedCasesByAlertResponse,
@@ -63,6 +65,7 @@ import type {
   UserActionInternalFindResponse,
 } from '@kbn/cases-plugin/common/types/api';
 import {
+  getCaseBulkCreateObservablesUrl,
   getCaseBulkDeleteObservablesUrl,
   getCaseCreateObservableUrl,
   getCaseDeleteObservableUrl,
@@ -1202,6 +1205,36 @@ export const deleteObservable = async ({
     .set(headers)
     .send()
     .expect(expectedHttpCode);
+};
+
+interface BulkCreateObservablesArgs {
+  supertest: SuperTest.Agent;
+  caseId: string;
+  params: BulkCreateObservablesRequest;
+  auth?: { user: User; space: string | null } | null;
+}
+
+export const bulkCreateObservablesRequest = ({
+  supertest,
+  caseId,
+  params,
+  auth = { user: superUser, space: null },
+}: BulkCreateObservablesArgs): SuperTest.Test => {
+  const apiCall = supertest.post(
+    `${getSpaceUrlPrefix(auth?.space)}${getCaseBulkCreateObservablesUrl(caseId)}`
+  );
+
+  return setupAuth({ apiCall, headers: {}, auth })
+    .set('kbn-xsrf', 'true')
+    .set('x-elastic-internal-origin', 'foo')
+    .send(params);
+};
+
+export const bulkCreateObservables = async (
+  args: BulkCreateObservablesArgs
+): Promise<BulkCreateObservablesResponse> => {
+  const { body } = await bulkCreateObservablesRequest(args).expect(200);
+  return body;
 };
 
 export const bulkDeleteObservables = async ({
