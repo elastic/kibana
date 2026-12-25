@@ -9,6 +9,7 @@ export {
   buildEventScheduleRequest,
   resolveConnectorEventScheduleRequest,
 } from './build_event_fake_request';
+export { getConnectorEventRequest } from './get_connector_event_request';
 export {
   invalidateInboundConnectorEventIdentity,
   invalidateStoredConnectorEventIdentity,
