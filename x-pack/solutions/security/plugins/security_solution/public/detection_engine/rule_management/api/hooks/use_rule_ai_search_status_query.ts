@@ -42,6 +42,10 @@ export const useIsRuleAiSearchAvailable = (): boolean => {
   const { data } = useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {
     enabled: isFeatureEnabled,
     retry: false,
+    refetchInterval: (status) =>
+      status?.enabled && !status.first_sync_complete && !status.first_sync_failed
+        ? SYNC_POLL_INTERVAL_MS
+        : false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

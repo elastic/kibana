@@ -55,7 +55,7 @@ paths:
                 aggregations:
                   $ref: '../granular_rules/granular_rules_contract.schema.yaml#/components/schemas/SearchRulesAggregations'
                 search:
-                  $ref: '../granular_rules/granular_rules_contract.schema.yaml#/components/schemas/GranularRulesSearch'
+                  $ref: '#/components/schemas/SearchRulesSearch'
                 sort_field:
                   $ref: '../find_rules/find_rules_route.schema.yaml#/components/schemas/FindRulesSortField'
                 sort_order:
@@ -156,11 +156,14 @@ paths:
         '400':
           description: |
             Request validation failed (for example invalid KQL, incompatible sort and
-            `search_after`, or gap filter constraints).
+            `search_after`, or gap filter constraints), or the filter of an AI search keeps too
+            many rules.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SearchRulesValidationErrorResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/SearchRulesValidationErrorResponse'
+                  - $ref: '../ai_search/ai_search_route.schema.yaml#/components/schemas/RuleAiSearchErrorResponse'
               examples:
                 validationErrors:
                   summary: Multiple validation failures
@@ -169,8 +172,47 @@ paths:
                       - 'when "sort_order" and "sort_field" must exist together or not at all'
                       - 'invalid KQL filter: expected end of input, but found unexpected character'
                     status_code: 400
+        '503':
+          description: AI search cannot run now. Try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '../ai_search/ai_search_route.schema.yaml#/components/schemas/RuleAiSearchErrorResponse'
+              examples:
+                firstSyncRunning:
+                  summary: The first sync of AI search in the space has not finished
+                  value:
+                    message: 'The first sync of AI search in this space has not finished yet.'
+                    status_code: 503
+                    reason: unavailable
 components:
   schemas:
+    SearchRulesSearchMode:
+      type: string
+      description: |
+        How `search.term` is used. `legacy` is the keyword search. `ai` is AI search: it compares
+        the term with the rule texts by words and meaning, and returns at most 20 rules, best first. It ignores `page`, `per_page`, `sort_field`, `sort_order` and
+        `search_after`. When it cannot run, the response is a 400 or 503 error with a `reason`.
+        With an empty term, `ai` returns the same rules as `legacy`. The default is `legacy`.
+      enum:
+        - legacy
+        - ai
+
+    SearchRulesSearch:
+      type: object
+      additionalProperties: false
+      required:
+        - term
+      description: |
+        Free-text search combined with `filter`. Interpreted according to search mode.
+      properties:
+        term:
+          type: string
+          maxLength: 10000
+        mode:
+          $ref: '#/components/schemas/SearchRulesSearchMode'
+          default: legacy
+
     SearchRulesValidationErrorResponse:
       type: object
       additionalProperties: false

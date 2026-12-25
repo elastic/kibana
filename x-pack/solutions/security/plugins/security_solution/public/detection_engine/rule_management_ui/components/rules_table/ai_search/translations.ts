@@ -6,7 +6,11 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { RuleAiSearchUnavailableReason } from '../../../../../../common/api/detection_engine/rule_management';
+import type {
+  RuleAiSearchErrorReason,
+  RuleAiSearchUnavailableReason,
+} from '../../../../../../common/api/detection_engine/rule_management';
+import { RULE_AI_SEARCH_MAX_FILTERED_RULES } from '../../../../../../common/detection_engine/rule_management/ai_search';
 
 export const UNAVAILABLE_REASONS: Record<RuleAiSearchUnavailableReason, string> = {
   license: i18n.translate('xpack.securitySolution.detectionEngine.rules.aiSearch.reason.license', {
@@ -25,3 +29,48 @@ export const UNAVAILABLE_REASONS: Record<RuleAiSearchUnavailableReason, string> 
     }
   ),
 };
+
+export const AI_SEARCH_BUTTON = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.buttonLabel',
+  { defaultMessage: 'AI search' }
+);
+
+export const AI_SEARCH_OFF_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.offTooltip',
+  { defaultMessage: 'Search by meaning with AI' }
+);
+
+export const AI_SEARCH_ON_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.onTooltip',
+  { defaultMessage: 'AI search is on. Click to search by keyword.' }
+);
+
+export const AI_SEARCH_PLACEHOLDER = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.placeholder',
+  { defaultMessage: 'Describe what the rule detects, in any language' }
+);
+
+export const SEARCH_ERROR_REASONS: Partial<Record<RuleAiSearchErrorReason, string>> = {
+  too_many_filtered_rules: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.tooManyFilteredRules',
+    {
+      defaultMessage:
+        'The filters keep more than {maxRules, number} rules. Add a filter, or search without AI.',
+      values: { maxRules: RULE_AI_SEARCH_MAX_FILTERED_RULES },
+    }
+  ),
+  unavailable: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.unavailable',
+    { defaultMessage: 'AI search is not available now. Try again, or search without AI.' }
+  ),
+};
+
+export const SEARCH_ERROR_TITLE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.searchError.title',
+  { defaultMessage: 'AI search cannot run' }
+);
+
+export const SEARCH_WITHOUT_AI_BUTTON = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.searchError.searchWithoutAiButton',
+  { defaultMessage: 'Search without AI' }
+);
