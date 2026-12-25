@@ -15,7 +15,7 @@ import { buildSearchedTargetsQuery } from '../../entities_grid/queries/entities_
 import { createEsqlRunner, fetchPerIdChunk } from '../../entities_grid/queries/esql';
 import type { EsqlRunner } from '../../entities_grid/queries/types';
 import type { SignalCardId } from '../data';
-import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
+import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
 
 export type TileEntityIds = Readonly<Record<SignalCardId, readonly string[]>>;
 
@@ -74,7 +74,7 @@ export const useSearchedTileEntityIds = ({
     },
     {
       enabled: isReady && searchArgs != null,
-      ...TILE_QUERY_CACHE_OPTIONS,
+      ...QUERY_CACHE_OPTIONS,
       refetchOnWindowFocus: false,
     }
   );

@@ -15,7 +15,7 @@ import { useEntitiesWithAnomaliesCount } from './use_entities_with_anomalies_cou
 import { useNewEntityCount } from './use_new_entity_count';
 import { useNewlyHighCriticalCount } from './use_newly_high_critical_count';
 import { useRiskMoversCount } from './use_risk_movers_count';
-import { TileQueryTimeoutError, retryUnlessTimedOut } from './tile_query_timeout';
+import { QueryTimeoutError, retryUnlessTimedOut } from '../../queries/query_timeout';
 import { useTileQueryInputs } from './use_tile_query_inputs';
 
 jest.mock('@kbn/react-query', () => ({ useQuery: jest.fn() }));
@@ -121,7 +121,7 @@ describe.each([
   });
 
   it('says it timed out, and is no longer loading', () => {
-    query({ error: new TileQueryTimeoutError() });
+    query({ error: new QueryTimeoutError() });
     const result = renderHook(() => useCount({ spaceId: 'default' })).result.current;
     expect(result.isTimedOut).toBe(true);
     expect(result.isLoading).toBe(false);
@@ -131,7 +131,7 @@ describe.each([
     (useTileQueryInputs as jest.Mock).mockReturnValue({
       data: undefined,
       isLoading: false,
-      error: new TileQueryTimeoutError(),
+      error: new QueryTimeoutError(),
       entityFilterClauses: [],
     });
     const result = renderHook(() => useCount({ spaceId: 'default' })).result.current;
@@ -142,7 +142,7 @@ describe.each([
   it('shows no count from an earlier fetch when the refetch timed out', () => {
     query({
       data: { count: 7, severeAlertsCount: 7, entityIds: ['a'] },
-      error: new TileQueryTimeoutError(),
+      error: new QueryTimeoutError(),
     });
     const result = renderHook(() => useCount({ spaceId: 'default' })).result.current;
     expect(result.isTimedOut).toBe(true);
@@ -164,7 +164,7 @@ describe.each([
     query({ data: { count: 0, severeAlertsCount: 0, entityIds: [] }, error: new Error('boom') });
     expect(hasCount()).toBe(false);
     // Timed out.
-    query({ error: new TileQueryTimeoutError() });
+    query({ error: new QueryTimeoutError() });
     expect(hasCount()).toBe(false);
   });
 

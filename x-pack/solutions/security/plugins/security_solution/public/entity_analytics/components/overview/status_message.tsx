@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
 
 export const StatusMessage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
     <EuiFlexItem grow={false}>
       <EuiIcon type="warning" color="warning" size="s" aria-hidden="true" />
     </EuiFlexItem>

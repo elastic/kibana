@@ -8,7 +8,7 @@
 import { useEffect, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
-import { TILE_QUERY_TIMEOUT_MS } from './tile_query_timeout';
+import { QUERY_TIMEOUT_MS } from '../../queries/query_timeout';
 
 /**
  * Shows one warning when any tile count times out, once per page load and again for each new
@@ -34,7 +34,7 @@ export const useTilesTimeoutNotice = (isAnyCountTimedOut: boolean, runKey: strin
       text: i18n.translate('xpack.securitySolution.entityAnalytics.home.tiles.timedOutText', {
         defaultMessage:
           'Their queries ran for more than {seconds} seconds and were stopped. Try a shorter time range or narrower filters.',
-        values: { seconds: TILE_QUERY_TIMEOUT_MS / 1000 },
+        values: { seconds: QUERY_TIMEOUT_MS / 1000 },
       }),
     });
   }, [isAnyCountTimedOut, runKey, addWarning]);
