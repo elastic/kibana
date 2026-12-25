@@ -83,6 +83,7 @@ import {
   type EntityStoreGlobalStateOverrides,
 } from '../saved_objects';
 import { ENGINE_STATUS } from '../constants';
+import { EntityStoreNotRunningError, EntityTypeNotEnabledError } from '../errors';
 import type { EntityType } from '../../../common/domain/definitions/entity_schema';
 import { entityStoreMetrics } from '../../monitor/metrics';
 
@@ -4094,5 +4095,54 @@ describe('LogsExtractionClient sampling wiring', () => {
         expect(eligibleRunsAdd).not.toHaveBeenCalled();
       }
     );
+  });
+});
+
+describe('LogsExtractionClient feature-flagged entity types', () => {
+  const clientWith = (
+    ctx: TestContext,
+    isEntityTypeEnabled?: (type: EntityType) => Promise<boolean>
+  ) =>
+    new LogsExtractionClient({
+      logger: ctx.mockLogger,
+      namespace: 'default',
+      esClient: ctx.mockEsClient,
+      dataViewsService: ctx.mockDataViewsService,
+      engineDescriptorClient: ctx.mockEngineDescriptorClient as unknown as EngineDescriptorClient,
+      globalStateClient: ctx.mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+      isEntityTypeEnabled,
+    });
+
+  it('skips an ai_agent run while its flag is off, without reading the engine or querying', async () => {
+    const ctx = createTestContext();
+
+    const result = await clientWith(ctx, async () => false).extractLogs('ai_agent');
+
+    expect(result.success).toBe(false);
+    expect(!result.success && result.error).toBeInstanceOf(EntityTypeNotEnabledError);
+    expect(ctx.mockEngineDescriptorClient.findOrThrow).not.toHaveBeenCalled();
+    expect(mockExecuteEsqlQuery).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing flag reader as off for ai_agent', async () => {
+    const ctx = createTestContext();
+
+    const result = await clientWith(ctx).extractLogs('ai_agent');
+
+    expect(!result.success && result.error).toBeInstanceOf(EntityTypeNotEnabledError);
+  });
+
+  it('runs an ai_agent extraction when its flag is on', async () => {
+    const ctx = createTestContext();
+    ctx.mockEngineDescriptorClient.findOrThrow.mockResolvedValue({
+      ...createMockEngineDescriptor('ai_agent'),
+      status: ENGINE_STATUS.STOPPED,
+    } as Awaited<ReturnType<EngineDescriptorClient['findOrThrow']>>);
+
+    const result = await clientWith(ctx, async () => true).extractLogs('ai_agent');
+
+    expect(ctx.mockEngineDescriptorClient.findOrThrow).toHaveBeenCalledWith('ai_agent');
+    // A stopped engine is the next gate, which shows the flag check let the run through.
+    expect(!result.success && result.error).toBeInstanceOf(EntityStoreNotRunningError);
   });
 });

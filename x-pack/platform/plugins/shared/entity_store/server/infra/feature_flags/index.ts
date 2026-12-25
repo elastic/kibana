@@ -13,6 +13,11 @@ export {
   subscribeToLegacySecurityAssetsMigrationFlag,
 } from './legacy_security_assets_migration';
 export { isDualProcessEnabled, subscribeToDualProcessFlag } from './dual_process';
+export {
+  FeatureFlaggedEntityTypes,
+  onlyGenerallyAvailableTypesEnabled,
+  type IsEntityTypeEnabled,
+} from './feature_flagged_entity_types';
 
 export class FeatureFlags {
   constructor(private uiSettingsClient: IUiSettingsClient) {}

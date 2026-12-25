@@ -15,7 +15,6 @@ import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { CheckPrivilegesResponse } from '@kbn/security-plugin-types-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import type { EntityType } from '../../../common';
 import {
   ENTITY_STORE_CLUSTER_PRIVILEGES,
   ENTITY_STORE_SOURCE_INDICES_PRIVILEGES,
@@ -34,7 +33,12 @@ import {
   type RegenerateTaskApiKeysResult,
 } from '../../tasks/regenerate_task_api_keys';
 import { entityMaintainersRegistry } from '../../tasks/entity_maintainers/entity_maintainers_registry';
-import { installSharedElasticsearchAssets, uninstallElasticsearchAssets } from './install_assets';
+import {
+  installFeatureFlaggedTypeAssets,
+  installSharedElasticsearchAssets,
+  uninstallElasticsearchAssets,
+  uninstallFeatureFlaggedTypeAssets,
+} from './install_assets';
 import {
   LIFECYCLE_ACTION,
   installSystemEventsStreams,
@@ -87,7 +91,16 @@ import type {
   ExtractionMode,
   ManagedEntityDefinition,
 } from '../../../common/domain/definitions/entity_schema';
-import { EXTRACTION_MODE } from '../../../common/domain/definitions/entity_schema';
+import {
+  EXTRACTION_MODE,
+  type EntityType,
+  isFeatureFlaggedEntityType,
+} from '../../../common/domain/definitions/entity_schema';
+import { EntityTypeNotEnabledError } from '../errors';
+import {
+  onlyGenerallyAvailableTypesEnabled,
+  type IsEntityTypeEnabled,
+} from '../../infra/feature_flags/feature_flagged_entity_types';
 import {
   getEntityDefinition,
   hasPriorityExtractionGate,
@@ -116,6 +129,8 @@ interface AssetManagerDependencies {
   savedObjectsClient: SavedObjectsClientContract;
   isLegacySecurityAssetsMigrationEnabled?: () => Promise<boolean>;
   isDualProcessEnabled?: () => Promise<boolean>;
+  /** Feature-flag check per entity type. Without it, only generally available types are enabled. */
+  isEntityTypeEnabled?: IsEntityTypeEnabled;
   systemEventsDashboard?: SystemEventsDashboardClient;
   systemEventsWriter?: SystemEventsWriter;
 }
@@ -135,6 +150,7 @@ export class AssetManagerClient {
   private readonly savedObjectsClient: SavedObjectsClientContract;
   private readonly isLegacySecurityAssetsMigrationEnabled: () => Promise<boolean>;
   private readonly isDualProcessEnabled: () => Promise<boolean>;
+  private readonly isEntityTypeEnabled: IsEntityTypeEnabled;
   private readonly systemEventsDashboard?: SystemEventsDashboardClient;
   private readonly systemEventsWriter?: SystemEventsWriter;
 
@@ -154,6 +170,7 @@ export class AssetManagerClient {
     this.isLegacySecurityAssetsMigrationEnabled =
       deps.isLegacySecurityAssetsMigrationEnabled ?? (async () => false);
     this.isDualProcessEnabled = deps.isDualProcessEnabled ?? (async () => false);
+    this.isEntityTypeEnabled = deps.isEntityTypeEnabled ?? onlyGenerallyAvailableTypesEnabled;
     this.systemEventsDashboard = deps.systemEventsDashboard;
     this.systemEventsWriter = deps.systemEventsWriter;
   }
@@ -173,6 +190,16 @@ export class AssetManagerClient {
     }
   }
 
+  /** Rejects feature-flagged entity types whose flag is off in this deployment. */
+  private async assertEntityTypesEnabled(entityTypes: EntityType[]): Promise<void> {
+    const flagged = entityTypes.filter(isFeatureFlaggedEntityType);
+    const enabled = await Promise.all(flagged.map((type) => this.isEntityTypeEnabled(type)));
+    const disabled = flagged.filter((_, i) => !enabled[i]);
+    if (!disabled.length) return;
+
+    throw new EntityTypeNotEnabledError(disabled);
+  }
+
   public async init(
     request: KibanaRequest,
     entityTypes: EntityType[],
@@ -180,6 +207,9 @@ export class AssetManagerClient {
     historySnapshotParams?: HistorySnapshotBodyParams,
     excludedUserNames?: string[]
   ) {
+    // Checked before any asset is touched, so a rejected install leaves nothing behind.
+    await this.assertEntityTypesEnabled(entityTypes);
+
     // Set once Phase 2 has run, so a partial failure records each engine's own result.
     let engineErrors: Map<EntityType, unknown> | undefined;
     try {
@@ -215,13 +245,22 @@ export class AssetManagerClient {
         // internal user (same as v1 cleanup) so enable/install is not blocked when the
         // caller only has read/write on entity indices. Template/index creation still
         // uses the requesting user and is gated by getPrivileges.
-        installSharedElasticsearchAssets({
-          esClient: this.esClient,
-          migrationEsClient: this.internalEsClient,
-          logger: this.logger,
-          namespace: this.namespace,
-          allowLegacyMigration: await this.isLegacySecurityAssetsMigrationEnabled(),
-        }),
+        (async () => {
+          await installSharedElasticsearchAssets({
+            esClient: this.esClient,
+            migrationEsClient: this.internalEsClient,
+            logger: this.logger,
+            namespace: this.namespace,
+            allowLegacyMigration: await this.isLegacySecurityAssetsMigrationEnabled(),
+          });
+          // Needs the latest index the shared assets create, so it runs after them.
+          await installFeatureFlaggedTypeAssets({
+            esClient: this.esClient,
+            logger: this.logger,
+            namespace: this.namespace,
+            entityTypes: entityTypes.filter(isFeatureFlaggedEntityType),
+          });
+        })(),
       ]);
 
       // Phase 2: Initialize engines. Descriptors must exist before namespace-scoped TM
@@ -598,6 +637,15 @@ export class AssetManagerClient {
 
       // Per-type saved objects — always safe to remove for this type alone.
       await this.engineDescriptorClient.delete(type);
+
+      if (isFeatureFlaggedEntityType(type)) {
+        await uninstallFeatureFlaggedTypeAssets({
+          esClient: this.esClient,
+          logger: this.logger,
+          namespace: this.namespace,
+          entityTypes: [type],
+        });
+      }
 
       // The ES indices/data streams are shared across all entity types in the namespace
       // (their names carry the namespace, not the type). Only remove them once no engine

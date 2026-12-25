@@ -13,6 +13,7 @@ import { AssetManagerClient } from '../domain/asset_manager';
 import { LogsExtractionClient } from '../domain/logs_extraction';
 import { EngineDescriptorClient, EntityStoreGlobalStateClient } from '../domain/saved_objects';
 import type { TelemetryReporter } from '../telemetry/events';
+import type { IsEntityTypeEnabled } from '../infra/feature_flags';
 import { getLegacySecurityAssetsMigrationFlag, isDualProcessEnabled } from '../infra/feature_flags';
 import { SystemEventsWriter } from '../domain/system_events';
 
@@ -32,6 +33,7 @@ export async function createLogsExtractionClient({
   namespace,
   isServerless,
   extractionMode,
+  isEntityTypeEnabled,
 }: {
   core: EntityStoreCoreSetup;
   logger: Logger;
@@ -39,6 +41,7 @@ export async function createLogsExtractionClient({
   fakeRequest: KibanaRequest;
   isServerless: boolean;
   extractionMode?: ExtractionMode;
+  isEntityTypeEnabled?: IsEntityTypeEnabled;
 }): Promise<LogsExtractionClientFactoryResult> {
   const [coreStart, pluginsStart] = await core.getStartServices();
 
@@ -64,6 +67,7 @@ export async function createLogsExtractionClient({
     engineDescriptorClient: new EngineDescriptorClient(soClient, namespace, logger),
     globalStateClient: new EntityStoreGlobalStateClient(soClient, namespace, logger),
     extractionMode,
+    isEntityTypeEnabled,
   });
 
   return { logsExtractionClient };

@@ -17,7 +17,7 @@ export const EngineDescriptorTypeMappings: SavedObjectsType['mappings'] = {
   dynamic: false,
   properties: {
     type: {
-      type: 'keyword', // EntityType: user | host | service | generic
+      type: 'keyword', // EntityType: user | host | service | generic | ai_agent
     },
     status: {
       type: 'keyword', // EngineStatus: installing | started | stopped | updating | error
@@ -477,6 +477,26 @@ const version12: SavedObjectsFullModelVersion = {
   },
 };
 
+const engineDescriptorSchemaV13 = engineDescriptorSchemaV12.extends({
+  type: schema.oneOf([
+    schema.literal('user'),
+    schema.literal('host'),
+    schema.literal('service'),
+    schema.literal('generic'),
+    schema.literal('ai_agent'),
+  ]),
+});
+
+// Accepts the feature-flagged ai_agent entity type. Existing descriptors keep their values, so no
+// backfill is needed, and `type` is already mapped as a keyword, so no mappings addition either.
+const version13: SavedObjectsFullModelVersion = {
+  changes: [],
+  schemas: {
+    create: engineDescriptorSchemaV13,
+    forwardCompatibility: engineDescriptorSchemaV13.extends({}, { unknowns: 'ignore' }),
+  },
+};
+
 export const EngineDescriptorType: SavedObjectsType = {
   name: EngineDescriptorTypeName,
   hidden: false,
@@ -495,6 +515,7 @@ export const EngineDescriptorType: SavedObjectsType = {
     10: version10,
     11: version11,
     12: version12,
+    13: version13,
   },
   hiddenFromHttpApis: true,
 };

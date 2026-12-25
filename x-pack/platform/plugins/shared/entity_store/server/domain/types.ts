@@ -7,7 +7,8 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { EngineDescriptor, LogExtractionConfig, HistorySnapshotState } from './saved_objects';
-import type { EntityStoreStatus, EntityType } from '../../common';
+import type { EntityStoreStatus } from '../../common';
+import type { EntityType } from '../../common/domain/definitions/entity_schema';
 import type { ENTITY_STORE_STATUS } from './constants';
 
 export type { EntityStoreStatus };
