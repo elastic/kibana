@@ -545,7 +545,8 @@ export const AzureAks: ConnectorSpec = {
 
     // https://learn.microsoft.com/en-us/rest/api/aks/managed-clusters/list-cluster-user-credentials
     getClusterCredentials: {
-      isTool: true,
+      // Returns a kubeconfig, a live credential for the cluster, so it must not reach an LLM.
+      isTool: false,
       scope: 'read',
       description:
         'Retrieve kubeconfig credentials for a cluster. Returns a base64-encoded kubeconfig file in the `kubeconfigs[].value` field. Use this to inspect connection details or provide credentials to kubectl.',
@@ -632,7 +633,7 @@ export const AzureAks: ConnectorSpec = {
     '- startCluster restores the cluster; workloads resume.',
     '- Both operations are async and return immediately. Poll getCluster for power state.',
     '',
-    'CREDENTIALS:',
+    'CREDENTIALS (workflows only, not available to agents):',
     '- getClusterCredentials returns a base64-encoded kubeconfig in kubeconfigs[].value.',
     '- Decode it with Buffer.from(value, "base64").toString() if you need to inspect or forward it.',
     '',

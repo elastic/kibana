@@ -39,8 +39,8 @@ Choose from the questions a user is likely to ask an agent about $0, not from th
   IDs other actions take can be found;
 - for every search or list, a way to open a result; for every write, a way to read the state back;
 - one action with a `type` enum where the vendor has the same operation for several entity types;
-- writes only where a use case needs them; destructive and admin operations left out, or `isTool: false`
-  with the reason;
+- `write` and `destroy` operations only where a use case needs them. Leave the others out and give the
+  reason. `isTool: false` is only for the two cases in "`isTool`, `scope`, and action descriptions";
 - no deprecated operations (the listing marks them).
 
 These are the "Tool Design" checks in `review-connector`, applied before the code exists. A given list
@@ -196,15 +196,20 @@ AI agents rely on descriptions to choose the right action and construct valid in
 
 ### `isTool`, `scope`, and action descriptions
 
-Actions should set `isTool: true` to be discoverable by AI agents in Agent Builder. This is the default for most actions. Use `isTool: false` only for actions that should not be invoked autonomously (e.g. destructive or admin-only operations).
+Set `isTool: true` on an action, `destroy` actions included, unless one of these is true:
 
-Every `isTool: true` action **must** also have an explicit `scope` field — never omit it. Classify each action:
+- **It exposes a secret:** the response can contain a live credential (a secret value, token, key, kubeconfig, MFA bypass code) that you cannot remove from it.
+- **It is catastrophic:** one call can destroy or take over a whole system, not one item in it (delete a cluster, wipe a device, run a command on thousands of hosts, run any SQL statement).
+
+Only then set `isTool: false`, which keeps the action for workflows, and put the reason in a comment above it. "It changes data" and "it is an admin operation" are not reasons. For those, `scope` states the risk and the admin decides: a new connector starts with only its `read` actions enabled, and each `write` or `destroy` action is an opt-in. See the `isTool` section in [reference/connector-patterns.md](reference/connector-patterns.md) for examples.
+
+Every action **must** also have an explicit `scope` field — never omit it. A wrong `scope` can enable a dangerous action by default. Classify each action:
 
 - `scope: 'read'` — pure reads; no external state modified (GET-only, searches, listings, downloads)
 - `scope: 'write'` — creates or appends new data without touching existing state (send message, create resource, add comment)
 - `scope: 'destroy'` — overwrites, updates, or deletes existing state (resolve/update/delete anything, patch a record); also use for generic escape-hatch actions (`request`, `callTool`, `callRestApi`) since they can do anything
 
-When uncertain, prefer `'destroy'` over `'write'` — it's safer to over-classify. See the `scope` section in [reference/connector-patterns.md](reference/connector-patterns.md) for the full table and examples.
+When uncertain, prefer `'destroy'` over `'write'` — it's safer to over-classify. See the `scope` section in [reference/connector-patterns.md](reference/connector-patterns.md) for the full table, examples, and the scope that common operations (isolate a host, disable a user, add to a blocklist) have in every connector.
 
 Every entry MUST have a `description` field (plain string, NOT `i18n.translate()`) that explains:
 - What the action does
@@ -424,7 +429,10 @@ Then, before treating the connector as done, re-read the whole diff once, end to
 
 - A spec file over 500 lines — move request plumbing, response shaping and credential exchanges into
   sibling helper files with their own tests, and fold duplicated handler code into one shared function
-- Any `isTool: true` action missing a `scope` field — every tool action must have one
+- Any action without a `scope` field, and any `isTool: false` without a comment that names the secret it
+  exposes or the system it can destroy
+- An `isTool: true` action whose response can contain a live credential, `read` actions included
+- A `scope` that differs from the "Same operation, same scope" table in `reference/connector-patterns.md`
 - A `scope` that looks wrong: a "get"/"list"/"search" action marked `write` or `destroy`, or an update/delete/patch action marked `read`
 - A `scope: 'read'` on an action whose request is a `POST`/`PATCH` — read the vendor's documentation for
   that route and keep `read` when it only reads (a GraphQL query and a search-with-a-body are read-only
