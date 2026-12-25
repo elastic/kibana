@@ -72,6 +72,33 @@ export const unpinPanelFromLayout = (
 };
 
 /**
+ * Sorts panel IDs in the order their panels appear on the dashboard, top to bottom and then left
+ * to right. IDs that don't belong to a grid panel keep their order, after the others.
+ */
+export const sortPanelIdsInDashboardOrder = (
+  { panels, sections }: DashboardLayout,
+  panelIds: readonly string[]
+): string[] => {
+  const isGridPanel = (id: string) => Object.hasOwn(panels, id);
+
+  // Sorts panels in dashboard order by comparing [dashboard row, row, column] one element at a time.
+  // A panel in a section uses its section's header row as its dashboard row, because its own
+  // y is relative to the section. So a section's panels sort together where the section sits,
+  // and ties fall through to the panel's row, then its column.
+  const getDashboardOrder = (id: string) => {
+    const { sectionId, y, x } = panels[id].grid;
+    return [sectionId ? sections[sectionId].grid.y : y, y, x];
+  };
+  const sortedPanelIds = panelIds.filter(isGridPanel).sort((idA, idB) => {
+    const orderA = getDashboardOrder(idA);
+    const orderB = getDashboardOrder(idB);
+    const index = orderA.findIndex((value, i) => value !== orderB[i]);
+    return index === -1 ? 0 : orderA[index] - orderB[index];
+  });
+  return [...sortedPanelIds, ...panelIds.filter((id) => !isGridPanel(id))];
+};
+
+/**
  * Moves the given grid panels into a new expanded section at the bottom of the layout.
  * The panels are packed into the section top-left first, in the order they appear in the dashboard.
  * Returns `undefined` when none of the IDs belong to a grid panel.
@@ -85,20 +112,7 @@ export const groupPanelsInSection = (
   const panelIdsToMove = panelIds.filter((id) => Object.hasOwn(panels, id));
   if (!panelIdsToMove.length) return;
 
-  // Sorts panels in dashboard order by comparing [dashboard row, row, column] one element at a time.
-  // A panel in a section uses its section's header row as its dashboard row, because its own
-  // y is relative to the section. So a section's panels sort together where the section sits,
-  // and ties fall through to the panel's row, then its column.
-  const getDashboardOrder = (id: string) => {
-    const { sectionId, y, x } = panels[id].grid;
-    return [sectionId ? sections[sectionId].grid.y : y, y, x];
-  };
-  const sortedPanelIds = [...panelIdsToMove].sort((idA, idB) => {
-    const orderA = getDashboardOrder(idA);
-    const orderB = getDashboardOrder(idB);
-    const index = orderA.findIndex((value, i) => value !== orderB[i]);
-    return index === -1 ? 0 : orderA[index] - orderB[index];
-  });
+  const sortedPanelIds = sortPanelIdsInDashboardOrder(layout, panelIdsToMove);
 
   const layoutWithSection: DashboardLayout = {
     ...layout,
