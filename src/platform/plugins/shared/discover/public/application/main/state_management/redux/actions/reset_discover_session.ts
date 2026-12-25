@@ -25,7 +25,7 @@ import { setDataSource, setDataView } from './tab_state_data_view';
 import { clearTabRuntimeState, updateTabs } from './tabs';
 import { getInitialAppState } from '../../utils/get_initial_app_state';
 import { isNonEmptyEsqlQuery } from '../../utils/is_non_empty_esql_query';
-import type { DiscoverAppState } from '../types';
+import type { DiscoverAppState, TabStateGlobalState } from '../types';
 import { resolveEsqlSource } from '../../../data_fetching/resolve_esql_source';
 
 export const resetDiscoverSession = createInternalStateAsyncThunk(
@@ -35,12 +35,15 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
       updatedDiscoverSession,
       nextSelectedTabId,
       invalidateAllTabs,
+      globalFiltersByTabId,
     }:
       | {
           updatedDiscoverSession?: DiscoverSession;
           nextSelectedTabId?: string;
           /** Treats every tab as changed, for an updated session that wasn't saved from the current tab state. */
           invalidateAllTabs?: boolean;
+          /** Preserve live pinned filters when rebuilding tabs after a save. */
+          globalFiltersByTabId?: Record<string, TabStateGlobalState['filters']>;
         }
       | undefined = {},
     { dispatch, getState, extra: { services, runtimeStateManager, searchSessionManager } }
@@ -139,6 +142,12 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
         return tabState;
       })
     );
+
+    if (globalFiltersByTabId) {
+      for (const tab of allTabs) {
+        tab.globalState.filters = globalFiltersByTabId[tab.id];
+      }
+    }
 
     const selectedTab = allTabs.find((tab) => tab.id === selectedTabId) ?? allTabs[0];
 

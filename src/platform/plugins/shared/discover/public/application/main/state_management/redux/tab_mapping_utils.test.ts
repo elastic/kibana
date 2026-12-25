@@ -11,6 +11,7 @@ import { omit } from 'lodash';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import { METRICS_GRID_SETTINGS_DEFAULTS, METRICS_GRID_SORT_DEFAULTS } from '@kbn/discover-utils';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
+import { FilterStateStore } from '@kbn/es-query';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
@@ -549,6 +550,39 @@ describe('tab mapping utils', () => {
   });
 
   describe('fromTabStateToSavedObjectTab', () => {
+    it.each([true, false])('omits pinned filters when initialized: %s', (initialized) => {
+      const appFilter = { meta: { alias: 'app' }, query: { match_all: {} } };
+      const pinnedFilter = {
+        meta: { alias: 'global' },
+        query: { match_all: {} },
+        $state: { store: FilterStateStore.GLOBAL_STATE },
+      };
+      const tab = getTabStateMock({
+        appState: { filters: [appFilter] },
+        globalState: { filters: [pinnedFilter] },
+        initialInternalState: {
+          serializedSearchSource: {
+            index: 'test-data-view-1',
+            filter: [pinnedFilter, appFilter],
+          },
+        },
+      });
+
+      const savedTab = fromTabStateToSavedObjectTab({
+        tab,
+        services,
+        currentDataView: initialized ? dataViewMockWithTimeField : undefined,
+        tabType: undefined,
+      });
+
+      expect(savedTab.serializedSearchSource.filter).toEqual([appFilter]);
+      expect(tab.globalState.filters).toEqual([pinnedFilter]);
+      expect(tab.initialInternalState?.serializedSearchSource?.filter).toEqual([
+        pinnedFilter,
+        appFilter,
+      ]);
+    });
+
     it('should map tab state to saved object tab when currentDataView is undefined', () => {
       let savedObjectTab = fromTabStateToSavedObjectTab({
         tab: tab1,

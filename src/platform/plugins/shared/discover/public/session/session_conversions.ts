@@ -18,7 +18,6 @@ import {
 import {
   applySessionTabTypeState,
   toStoredSessionSettings,
-  pinnedFiltersToAppFilters,
   fromStoredClassicSessionSettings,
   fromStoredEsqlSessionSettings,
 } from '../../common/session/session_tab_mapping';
@@ -115,9 +114,8 @@ const fromApiTabToDiscoverTab = (apiTab: DiscoverSessionInternalData['tabs'][num
 };
 
 const fromDiscoverTabToApiTab = (tab: DiscoverSessionTab): DiscoverSessionClientRequestTab => {
-  const searchSource = tab.isTextBasedQuery
-    ? tab.serializedSearchSource
-    : pinnedFiltersToAppFilters(tab.serializedSearchSource);
+  // Current pinned filters are global state and are omitted from the save request.
+  const searchSource = tab.serializedSearchSource;
   const searchAndTableFields = fromStoredSearchAndTable(tab, searchSource);
   const sessionSettings = isDiscoverSessionEsqlTab(searchAndTableFields)
     ? fromStoredEsqlSessionSettings(tab)
