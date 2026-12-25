@@ -14,7 +14,7 @@ import { firstValueFrom, toArray } from 'rxjs';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream, cloudProxyBufferSize } from '@kbn/sse-utils-server';
 import {
-  agentBuilderDefaultAgentId,
+  agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   createBadRequestError,
@@ -63,13 +63,19 @@ export const promptResponseEntrySchema = schema.oneOf([
   ),
 ]);
 
-export const conversePayloadSchema = schema.object({
-  agent_id: schema.string({
-    defaultValue: agentBuilderDefaultAgentId,
+export const chatAgentIdSchema = schema.maybe(
+  schema.string({
+    minLength: 1,
+    maxLength: agentIdMaxLength,
     meta: {
-      description: 'The ID of the agent to chat with. Defaults to the default Elastic AI agent.',
+      description:
+        'The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.',
     },
-  }),
+  })
+);
+
+export const conversePayloadSchema = schema.object({
+  agent_id: chatAgentIdSchema,
   connector_id: schema.maybe(
     schema.nullable(
       schema.string({

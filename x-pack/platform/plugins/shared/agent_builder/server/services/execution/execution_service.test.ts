@@ -2171,6 +2171,42 @@ describe('AgentExecutionService', () => {
       conversationClient.create.mockResolvedValue(conversation);
     });
 
+    it.each([undefined, 'agent-1'])(
+      'uses the conversation agent when agentId is %s',
+      async (agentId) => {
+        await converse({ agentId });
+
+        expect(agentRegistry.get).toHaveBeenCalledWith('agent-1', { access: 'use' });
+        expect(mockExecutionClient.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agentId: 'agent-1',
+            agentParams: expect.objectContaining({ agentId: 'agent-1' }),
+          })
+        );
+      }
+    );
+
+    it.each([{}, { autoCreateConversationWithId: true }, { storeConversation: false }])(
+      'rejects a different agent before starting a run or writing a message (%j)',
+      async (options) => {
+        await expect(converse({ ...options, agentId: 'elastic-ai-agent' })).rejects.toMatchObject({
+          meta: { statusCode: 400 },
+          message: expect.stringContaining('agent'),
+        });
+        expect(mockExecutionClient.create).not.toHaveBeenCalled();
+        expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+      }
+    );
+
+    it('defaults the agent for a new conversation with no agent specified', async () => {
+      await converse({ agentId: undefined, conversationId: undefined });
+
+      expect(conversationClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ agent_id: 'elastic-ai-agent' }),
+        expect.anything()
+      );
+    });
+
     describe('with an origin and no conversation id', () => {
       const origin = {
         type: ConversationOriginType.Slack,
@@ -2209,16 +2245,16 @@ describe('AgentExecutionService', () => {
         });
       });
 
-      it('continues the conversation the origin resolves to, on the requested agent when no agent is resolved', async () => {
+      it('uses the stored agent when the origin resolves only a conversation id', async () => {
         resolveConversation.mockResolvedValueOnce({ conversationId: 'investigation-1' });
         conversationClient.get.mockResolvedValueOnce(boundConversation);
 
-        await converse({ conversationId: undefined, origin });
+        await converse({ conversationId: undefined, origin, agentId: undefined });
 
         const [{ agentId, agentParams }] = mockExecutionClient.create.mock.calls[0];
-        expect(agentId).toBe('agent-1');
+        expect(agentId).toBe('investigation-agent');
         expect(agentParams).toMatchObject({
-          agentId: 'agent-1',
+          agentId: 'investigation-agent',
           conversationId: 'investigation-1',
           conversationOperation: 'UPDATE',
         });
@@ -2232,14 +2268,17 @@ describe('AgentExecutionService', () => {
         expect(agentParams).toMatchObject({ agentId: 'agent-1', conversationOperation: 'CREATE' });
       });
 
-      it('does not resolve the origin when the request names its conversation, and keeps the requested agent', async () => {
+      it('checks the named conversation’s agent without resolving the origin', async () => {
         conversationClient.get.mockResolvedValueOnce(boundConversation);
 
-        await converse({ conversationId: 'investigation-1', origin });
+        await expect(converse({ conversationId: 'investigation-1', origin })).rejects.toMatchObject(
+          {
+            meta: { statusCode: 400 },
+          }
+        );
 
         expect(resolveConversation).not.toHaveBeenCalled();
-        const [{ agentId }] = mockExecutionClient.create.mock.calls[0];
-        expect(agentId).toBe('agent-1');
+        expect(mockExecutionClient.create).not.toHaveBeenCalled();
       });
 
       it('propagates a resolver error', async () => {
@@ -2335,7 +2374,7 @@ describe('AgentExecutionService', () => {
         resolveConversation.mockResolvedValueOnce({ conversationId: 'investigation-1' });
         conversationClient.get.mockResolvedValueOnce(boundConversation);
 
-        await converse({ conversationId: undefined, origin });
+        await converse({ conversationId: undefined, origin, agentId: boundConversation.agent_id });
 
         expect(runOnBeforeNewConversation).not.toHaveBeenCalled();
       });

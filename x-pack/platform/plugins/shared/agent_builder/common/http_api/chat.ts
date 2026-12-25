@@ -25,6 +25,7 @@ export { ChatTriggerMode } from '@kbn/agent-builder-common';
  * Body payload for the public agent_builder converse endpoints (`/api/agent_builder/converse`, `/converse/async`).
  */
 export interface ChatRequestBodyPayload {
+  /** Must match the existing conversation's agent if specified. Defaults to Elastic AI for new conversations. */
   agent_id?: string;
   connector_id?: string | null;
   inference_id?: string | null;
@@ -76,7 +77,7 @@ export type ChatConverseResponse = ConversationWithPermissions;
 export interface ChatMessageRequestBodyPayload {
   /** The user message to send to the agent. */
   message: string;
-  /** The agent to send the message to. Defaults to the default Elastic AI agent. */
+  /** Must match the existing conversation's agent if specified. Defaults to Elastic AI for new conversations. */
   agent_id?: string;
   /** An existing conversation to continue. When omitted, a new conversation is created. */
   conversation_id?: string;
