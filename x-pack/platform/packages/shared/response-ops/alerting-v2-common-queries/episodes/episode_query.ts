@@ -59,7 +59,7 @@ export const addEpisodeSummaryStats = (query: ComposerQuery): ComposerQuery =>
                 severity         = LAST(severity, @timestamp)     WHERE status == "breached" AND severity IS NOT NULL,
                 reason           = LAST(reason, @timestamp)       WHERE reason IS NOT NULL
           BY \`episode.id\``
-    .pipe`EVAL @timestamp = last_timestamp, duration = DATE_DIFF("ms", first_timestamp, last_timestamp)`;
+    .pipe`EVAL @timestamp = last_timestamp, duration = DATE_DIFF("ms", first_timestamp, CASE(\`episode.status\` == "inactive", last_timestamp, NOW()))`;
 
 /**
  * Builds an ES|QL query that returns the single aggregated row for one
