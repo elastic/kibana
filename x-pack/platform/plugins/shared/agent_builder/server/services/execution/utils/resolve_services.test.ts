@@ -21,7 +21,7 @@ import {
 import type { BoundInferenceClient, InferenceConnector } from '@kbn/inference-common';
 import { createInferenceRequestError, InferenceConnectorType } from '@kbn/inference-common';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { ModelProvider } from '@kbn/agent-builder-server/runner';
 import {
   createAgentsServiceStartMock,
@@ -65,11 +65,10 @@ const createDeps = ({
   );
   const agentService = createAgentsServiceStartMock();
   agentService.getRegistry.mockResolvedValue(agentRegistry);
-  const getForFeature: jest.MockedFn<
-    SearchInferenceEndpointsPluginStart['endpoints']['getForFeature']
-  > = jest.fn();
+  const getForFeature: jest.MockedFn<InferenceManagementPluginStart['endpoints']['getForFeature']> =
+    jest.fn();
   getForFeature.mockResolvedValue({ endpoints: [], warnings: [], soEntryFound: false });
-  const searchInferenceEndpoints: SearchInferenceEndpointsPluginStart = {
+  const searchInferenceEndpoints: InferenceManagementPluginStart = {
     features: {
       register: jest.fn(),
       get: jest.fn(),
