@@ -21,6 +21,7 @@ import type { CaseError } from '../../common/error';
 import { mockCases } from '../../mocks';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
 import { create } from './create';
+import { ConfigSchema } from '../../config';
 import { CaseSeverity, ConnectorTypes, CustomFieldTypes } from '../../../common/types/domain';
 
 import type { CaseCustomFields } from '../../../common/types/domain';
@@ -2745,6 +2746,93 @@ describe('create', () => {
 
       const { attributes } = clientArgs.services.caseService.createCase.mock.calls[0][0];
       expect(attributes.settings.extractObservables).toBe(true);
+    });
+  });
+  describe('private cases', () => {
+    const { user: mockedUser } = createCasesClientMockArgs();
+
+    const createPrivateClientArgs = ({
+      enabled = true,
+      isEnterprise = true,
+    }: { enabled?: boolean; isEnterprise?: boolean } = {}) => {
+      const clientArgs = createCasesClientMockArgs();
+      clientArgs.config = ConfigSchema.validate({ privateCases: { enabled } });
+      clientArgs.services.licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      clientArgs.services.licensingService.isAtLeastEnterprise.mockResolvedValue(isEnterprise);
+      clientArgs.services.caseService.createCase.mockResolvedValue(caseSO);
+      return clientArgs;
+    };
+
+    it('does not store private when it is not sent, with the flag on or off', async () => {
+      for (const enabled of [true, false]) {
+        const clientArgs = createPrivateClientArgs({ enabled });
+
+        await create(theCase, clientArgs, casesClientMock);
+
+        const { attributes } = clientArgs.services.caseService.createCase.mock.calls[0][0];
+        expect(attributes).not.toHaveProperty('private');
+      }
+    });
+
+    it('rejects private with the flag off and does not write', async () => {
+      const clientArgs = createPrivateClientArgs({ enabled: false });
+
+      await expect(
+        create({ ...theCase, private: true }, clientArgs, casesClientMock)
+      ).rejects.toThrow('Private cases are not enabled');
+      expect(clientArgs.services.caseService.createCase).not.toHaveBeenCalled();
+    });
+
+    it('is forbidden without an Enterprise license and does not write', async () => {
+      const clientArgs = createPrivateClientArgs({ isEnterprise: false });
+
+      await expect(
+        create({ ...theCase, private: true }, clientArgs, casesClientMock)
+      ).rejects.toThrow(
+        'In order to make cases private, you must be subscribed to an Elastic Enterprise license'
+      );
+      expect(clientArgs.services.caseService.createCase).not.toHaveBeenCalled();
+    });
+
+    it('stores private and records it in the create_case user action', async () => {
+      const clientArgs = createPrivateClientArgs();
+
+      await create({ ...theCase, private: true }, clientArgs, casesClientMock);
+
+      const { attributes } = clientArgs.services.caseService.createCase.mock.calls[0][0];
+      expect(attributes.private).toBe(true);
+      expect(attributes.assignees).toEqual([{ uid: '1' }, { uid: mockedUser.profile_uid }]);
+      expect(
+        clientArgs.services.userActionService.creator.createUserAction.mock.calls[0][0].userAction
+          .payload
+      ).toEqual(
+        expect.objectContaining({
+          private: true,
+          assignees: [{ uid: '1' }, { uid: mockedUser.profile_uid }],
+        })
+      );
+    });
+
+    it('stores private false without touching assignees or checking the license', async () => {
+      const clientArgs = createPrivateClientArgs({ isEnterprise: false });
+
+      await create({ ...theCase, private: false }, clientArgs, casesClientMock);
+
+      const { attributes } = clientArgs.services.caseService.createCase.mock.calls[0][0];
+      expect(attributes.private).toBe(false);
+      expect(attributes.assignees).toEqual([{ uid: '1' }]);
+    });
+
+    it('makes the creator the first assignee and authorizes assigning', async () => {
+      const clientArgs = createPrivateClientArgs();
+
+      await create({ ...theCase, assignees: [], private: true }, clientArgs, casesClientMock);
+
+      const { attributes } = clientArgs.services.caseService.createCase.mock.calls[0][0];
+      expect(attributes.assignees).toEqual([{ uid: mockedUser.profile_uid }]);
+      expect(clientArgs.authorization.ensureAuthorized).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: expect.objectContaining({ name: 'assignCase' }) })
+      );
     });
   });
 });

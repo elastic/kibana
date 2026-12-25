@@ -15,6 +15,7 @@ schema:
       - connector
       - create_case
       - description
+      - private
       - pushed
       - settings
       - severity

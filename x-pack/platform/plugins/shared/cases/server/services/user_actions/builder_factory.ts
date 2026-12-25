@@ -16,6 +16,7 @@ import { StatusUserActionBuilder } from './builders/status';
 import { TagsUserActionBuilder } from './builders/tags';
 import { SettingsUserActionBuilder } from './builders/settings';
 import type { UserActionBuilder } from './abstract_builder';
+import { PrivateUserActionBuilder } from './builders/private';
 import { SeverityUserActionBuilder } from './builders/severity';
 import { AssigneesUserActionBuilder } from './builders/assignees';
 import { NoopUserActionBuilder } from './builders/noop';
@@ -39,6 +40,7 @@ const builderMap = {
   status: StatusUserActionBuilder,
   category: CategoryUserActionBuilder,
   severity: SeverityUserActionBuilder,
+  private: PrivateUserActionBuilder,
   settings: SettingsUserActionBuilder,
   delete_case: NoopUserActionBuilder,
   customFields: CustomFieldsUserActionBuilder,

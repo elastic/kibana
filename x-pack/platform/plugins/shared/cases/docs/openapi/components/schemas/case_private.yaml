@@ -1,0 +1,11 @@
+type: boolean
+x-state: Technical preview
+description: >
+  Whether the case is private. Requires the `xpack.cases.privateCases.enabled` setting; when the
+  setting is off, requests that contain this field are rejected. Making a case private also
+  requires an Enterprise license. A private case always has at least one assignee: the user who
+  makes the case private is added as an assignee, a request that would leave the case without
+  assignees is rejected, and so is removing the last assignee of a private case. This field is
+  returned only for cases that have had it set; a case without it is not private. In this release
+  a private case is still readable by every user who can read cases.
+example: true

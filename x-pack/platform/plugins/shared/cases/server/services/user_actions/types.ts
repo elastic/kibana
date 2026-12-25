@@ -72,6 +72,9 @@ export interface BuilderParameters {
   severity: {
     parameters: { payload: { severity: CaseSeverity } };
   };
+  private: {
+    parameters: { payload: { private: boolean } };
+  };
   tags: {
     parameters: { payload: { tags: string[] } };
   };

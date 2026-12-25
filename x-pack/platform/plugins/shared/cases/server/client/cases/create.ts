@@ -34,6 +34,7 @@ import {
 import type { CreateUserAction, CommonUserActionArgs } from '../../services/user_actions/types';
 import type { InlineField } from '../../../common/types/domain/template/fields';
 import { emptyCaseAssigneesSanitizer } from './sanitizers';
+import { resolvePrivateCreateAssignees } from './private_case';
 import { normalizeCreateCaseRequest, populateAssigneesIdentity } from './utils';
 import {
   buildExtendedFieldsDefaults,
@@ -281,6 +282,31 @@ export const create = async (
         );
       }
 
+      licensingService.notifyUsage(LICENSING_CASE_ASSIGNMENT_FEATURE);
+    }
+
+    /**
+     * Private cases (technical preview): the flag and the Enterprise license gate setting
+     * `private: true`, and the creator is the first assignee when nobody else is assigned.
+     * Assigning requires the assignCase operation, so it is checked before the case is written.
+     */
+    const assigneesBeforePrivateRules = query.assignees;
+    const privateAssignees = await resolvePrivateCreateAssignees({
+      isPrivate: query.private,
+      assignees: query.assignees,
+      user,
+      config: clientArgs.config,
+      licensingService,
+    });
+
+    if (privateAssignees !== assigneesBeforePrivateRules) {
+      if (!assigneesBeforePrivateRules?.length) {
+        await auth.ensureAuthorized({
+          operation: Operations.assignCase,
+          entities: [{ owner: query.owner, id: savedObjectID }],
+        });
+      }
+      query = { ...query, assignees: privateAssignees };
       licensingService.notifyUsage(LICENSING_CASE_ASSIGNMENT_FEATURE);
     }
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { UserActionTypes } from '../action/v1';
 import { AssigneesUserActionPayloadSchema } from '../assignees/v1';
 import { CategoryUserActionPayloadSchema } from '../category/v1';
@@ -19,18 +19,21 @@ import { SettingsUserActionPayloadSchema } from '../settings/v1';
 import { TagsUserActionPayloadSchema } from '../tags/v1';
 import { TitleUserActionPayloadSchema } from '../title/v1';
 
-const CommonPayloadAttributesSchema = z.object({
-  assignees: AssigneesUserActionPayloadSchema.shape.assignees,
-  description: DescriptionUserActionPayloadSchema.shape.description,
-  status: z.string(),
-  severity: z.string(),
-  tags: TagsUserActionPayloadSchema.shape.tags,
-  title: TitleUserActionPayloadSchema.shape.title,
-  settings: SettingsUserActionPayloadSchema.shape.settings,
-  owner: z.string(),
-  category: CategoryUserActionPayloadSchema.shape.category.optional(),
-  customFields: CustomFieldsUserActionPayloadSchema.shape.customFields.optional(),
-});
+const CommonPayloadAttributesSchema = lazySchema(() =>
+  z.object({
+    assignees: AssigneesUserActionPayloadSchema.shape.assignees,
+    description: DescriptionUserActionPayloadSchema.shape.description,
+    status: z.string(),
+    severity: z.string(),
+    tags: TagsUserActionPayloadSchema.shape.tags,
+    title: TitleUserActionPayloadSchema.shape.title,
+    settings: SettingsUserActionPayloadSchema.shape.settings,
+    owner: z.string(),
+    category: CategoryUserActionPayloadSchema.shape.category.optional(),
+    customFields: CustomFieldsUserActionPayloadSchema.shape.customFields.optional(),
+    private: z.boolean().optional(),
+  })
+);
 
 export const CreateCaseUserActionSchema = z.object({
   type: z.literal(UserActionTypes.create_case),
