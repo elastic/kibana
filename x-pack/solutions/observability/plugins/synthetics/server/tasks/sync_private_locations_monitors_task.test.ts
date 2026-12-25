@@ -10,6 +10,7 @@ import {
   SyncPrivateLocationMonitorsTask,
   runSynPrivateLocationMonitorsTaskSoon,
   runTaskPerPrivateLocation,
+  runTasksForPrivateLocations,
   DEFAULT_TASK_SCHEDULE,
   FAILED_RUN_RETRY_DELAY_MS,
   MAX_FAILED_RUN_RETRIES,
@@ -100,6 +101,9 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([]);
+    mockTaskManagerStart.bulkRemove.mockResolvedValue({ saved_objects: [] } as any);
     task = new SyncPrivateLocationMonitorsTask(
       mockServerSetup as any,
       mockSyntheticsMonitorClient as unknown as SyntheticsMonitorClient
@@ -1039,6 +1043,182 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       expect(result.error).toBeDefined();
       expect(scheduleOf(result)).toBeUndefined();
     });
+
+    it('prunes older duplicate idle tasks for the same location before syncing, keeping newer tasks and agent-policy moves', async () => {
+      const startedAt = new Date('2026-12-24T12:00:00.000Z');
+      const taskInstance = {
+        ...getMockTaskInstance({ privateLocationId: 'pl-1' }),
+        id: 'current-task',
+        startedAt,
+      };
+      (mockServerSetup.coreStart.savedObjects as any).createInternalRepository = jest
+        .fn()
+        .mockReturnValue(mockSoClient as any);
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+        {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        },
+      ]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+        .mockResolvedValue({ failedCreatesBySpace: [] });
+
+      mockTaskManagerStart.fetch.mockResolvedValue({
+        docs: [
+          taskManagerMock.createTask({
+            id: 'current-task',
+            scheduledAt: new Date('2026-12-23T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'dup-old-1',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'dup-old-2',
+            scheduledAt: startedAt,
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'just-claimed-sibling',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'newer-request',
+            scheduledAt: new Date('2026-12-24T12:00:01.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'move-task-keep',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'old-ap' },
+          }),
+          taskManagerMock.createTask({
+            id: 'other-location',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-2' },
+          }),
+          taskManagerMock.createTask({
+            id: 'singleton-keep',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { lastStartedAt: '2026-12-20T00:00:00.000Z' },
+          }),
+        ],
+        versionMap: new Map(),
+      });
+      mockTaskManagerStart.bulkGet.mockResolvedValue([
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'current-task',
+            status: TaskStatus.Running,
+            scheduledAt: new Date('2026-12-23T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'dup-old-1',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'dup-old-2',
+            status: TaskStatus.Idle,
+            scheduledAt: startedAt,
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'just-claimed-sibling',
+            status: TaskStatus.Running,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'newer-request',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-24T12:00:01.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'move-task-keep',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'old-ap' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'other-location',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-2' },
+          }),
+        },
+      ]);
+
+      const result = await task.runTask({ taskInstance });
+
+      expect(result.error).toBeUndefined();
+      expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledWith([
+        'current-task',
+        'dup-old-1',
+        'dup-old-2',
+        'just-claimed-sibling',
+        'newer-request',
+        'move-task-keep',
+        'other-location',
+      ]);
+      expect(mockTaskManagerStart.bulkRemove).toHaveBeenCalledWith(['dup-old-1', 'dup-old-2']);
+      expect(mockTaskManagerStart.bulkRemove.mock.invocationCallOrder[0]).toBeLessThan(
+        syncSpy.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('still syncs if pruning duplicate idle tasks fails', async () => {
+      const taskInstance = getMockTaskInstance({ privateLocationId: 'pl-1' });
+      (mockServerSetup.coreStart.savedObjects as any).createInternalRepository = jest
+        .fn()
+        .mockReturnValue(mockSoClient as any);
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+        {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        },
+      ]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+        .mockResolvedValue({ failedCreatesBySpace: [] });
+      mockTaskManagerStart.fetch.mockRejectedValueOnce(new Error('es unavailable'));
+
+      const result = await task.runTask({ taskInstance });
+
+      expect(result.error).toBeUndefined();
+      expect(mockLogger.warn).toHaveBeenCalled();
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('hasAnyDataChanged', () => {
@@ -1305,19 +1485,93 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 });
 
 describe('runTaskPerPrivateLocation', () => {
+  const mockIdleTasks = (tasks: Array<ReturnType<typeof taskManagerMock.createTask>>) => {
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: tasks, versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue(
+      tasks
+        .filter((doc) => Boolean((doc.state as any)?.privateLocationId))
+        .map((value) => ({ tag: 'ok' as const, value }))
+    );
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIdleTasks([]);
   });
 
-  it('schedules a one-shot task for the location', async () => {
+  it('schedules a one-shot task for the location when no idle task is queued', async () => {
     await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
 
+    expect(mockTaskManagerStart.fetch).toHaveBeenCalledWith({
+      size: 1000,
+      query: {
+        bool: {
+          filter: [
+            { term: { 'task.taskType': 'Synthetics:Sync-Private-Location-Monitors' } },
+            { term: { 'task.status': TaskStatus.Idle } },
+          ],
+        },
+      },
+    });
+    expect(mockTaskManagerStart.bulkGet).not.toHaveBeenCalled();
     expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
       expect.objectContaining({
         taskType: 'Synthetics:Sync-Private-Location-Monitors',
         state: { privateLocationId: 'pl-1' },
       })
     );
+  });
+
+  it('skips scheduling when an idle sync task for the same location is already queued', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        id: 'idle-1',
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-1' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledWith(['idle-1']);
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
+  });
+
+  it('still schedules when a stale search hit was already claimed or deleted in realtime bulkGet', async () => {
+    const staleTask = taskManagerMock.createTask({
+      id: 'just-claimed',
+      taskType: 'Synthetics:Sync-Private-Location-Monitors',
+      status: TaskStatus.Idle,
+      state: { privateLocationId: 'pl-1' },
+    });
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [staleTask], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([
+      { tag: 'ok', value: { ...staleTask, status: TaskStatus.Running } },
+    ]);
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('still schedules when only another location or the recurring singleton is idle', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { lastStartedAt: '2026-01-01T00:00:00.000Z' },
+      }),
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-other' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
   });
 
   it('carries the previous agent policy in the task state', async () => {
@@ -1332,6 +1586,93 @@ describe('runTaskPerPrivateLocation', () => {
         state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'policy-old' },
       })
     );
+  });
+
+  it('still schedules an agent-policy move when the queued idle task has no matching previousAgentPolicyId', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-1' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({
+      server: mockServerSetup as any,
+      privateLocationId: 'pl-1',
+      previousAgentPolicyId: 'policy-old',
+    });
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'policy-old' },
+      })
+    );
+  });
+
+  it('skips scheduling an agent-policy move when an idle task already carries the same previousAgentPolicyId', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'policy-old' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({
+      server: mockServerSetup as any,
+      privateLocationId: 'pl-1',
+      previousAgentPolicyId: 'policy-old',
+    });
+
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
+  });
+
+  it('still schedules if checking for existing idle tasks fails', async () => {
+    mockTaskManagerStart.fetch.mockRejectedValueOnce(new Error('es unavailable'));
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockLogger.warn).toHaveBeenCalled();
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runTasksForPrivateLocations', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([]);
+  });
+
+  it('fetches idle sync tasks once and skips locations that already have one queued', async () => {
+    const queuedTask = taskManagerMock.createTask({
+      id: 'idle-pl1',
+      taskType: 'Synthetics:Sync-Private-Location-Monitors',
+      status: TaskStatus.Idle,
+      state: { privateLocationId: 'pl-1' },
+    });
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [queuedTask], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([{ tag: 'ok', value: queuedTask }]);
+
+    await runTasksForPrivateLocations({
+      server: mockServerSetup as any,
+      privateLocationIds: ['pl-1', 'pl-2'],
+    });
+
+    expect(mockTaskManagerStart.fetch).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({ state: { privateLocationId: 'pl-2' } })
+    );
+  });
+
+  it('does not query task manager when given no locations', async () => {
+    await runTasksForPrivateLocations({ server: mockServerSetup as any, privateLocationIds: [] });
+
+    expect(mockTaskManagerStart.fetch).not.toHaveBeenCalled();
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
   });
 });
 

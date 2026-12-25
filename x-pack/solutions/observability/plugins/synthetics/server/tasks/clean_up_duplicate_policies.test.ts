@@ -15,6 +15,7 @@ import {
   bumpAgentPolicyRevisions,
   deletePackagePolicies,
   findLeftoverPackagePolicies,
+  partitionLeftoverPoliciesByAgentPolicy,
 } from './clean_up_duplicate_policies';
 import { getFilterForTestNowRun } from './test_now_run_filter';
 import { getPrivateLocations } from '../synthetics_service/get_private_locations';
@@ -62,6 +63,7 @@ const deleted = (id: string, policyIds: string[]) => ({ id, success: true, polic
 
 const makeServer = ({
   policyIdPages = [[]] as string[][],
+  policyItemPages = [[]] as Array<Array<{ id: string; policy_id?: string; policy_ids?: string[] }>>,
   monitorPages = [[]] as MonitorFixture[][],
   deleteMock = jest.fn().mockResolvedValue([]),
   bumpRevisionMock = jest.fn().mockResolvedValue(undefined),
@@ -83,6 +85,13 @@ const makeServer = ({
       }
     })();
   });
+  const fetchAllItems = jest.fn(async () => {
+    return (async function* () {
+      for (const page of policyItemPages) {
+        yield page;
+      }
+    })();
+  });
   const agentPolicyService = {
     bumpRevision: bumpRevisionMock,
     getByIds: jest.fn(async (_soClient: unknown, ids: Array<{ id: string }>) =>
@@ -90,7 +99,7 @@ const makeServer = ({
     ),
   };
   const fleet = {
-    packagePolicyService: { delete: deleteMock, fetchAllItemIds },
+    packagePolicyService: { delete: deleteMock, fetchAllItemIds, fetchAllItems },
     agentPolicyService,
   };
   const server = {
@@ -126,6 +135,7 @@ const makeServer = ({
     logger,
     reads,
     fetchAllItemIds,
+    fetchAllItems,
     deleteMock,
     bumpRevisionMock,
     asScopedToNamespace,
@@ -143,6 +153,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: [],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -155,6 +166,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: ['m1-loc1-default'],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -167,6 +179,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: ['m1-loc1-default'],
       missingLocationIds: ['loc1'],
+      missingPolicyIdsByLocation: { loc1: ['m1-loc1'] },
     });
   });
 
@@ -203,6 +216,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: [],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -215,6 +229,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: [],
       missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
     });
   });
 
@@ -227,6 +242,7 @@ describe('findLeftoverPackagePolicies', () => {
     await expect(findLeftoverPackagePolicies(server, soClient)).resolves.toEqual({
       leftoverIds: ['extra-a', 'extra-b'],
       missingLocationIds: ['loc2'],
+      missingPolicyIdsByLocation: { loc2: ['m2-loc2'] },
     });
   });
 
@@ -481,5 +497,90 @@ describe('bumpAgentPolicyRevisions', () => {
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('agent-a'), {
       error: expect.any(Error),
     });
+  });
+});
+
+describe('partitionLeftoverPoliciesByAgentPolicy', () => {
+  it('defers leftovers on blocked agent policies while allowing leftovers on healthy agent policies', async () => {
+    const { server, soClient, fetchAllItems } = makeServer({
+      policyItemPages: [
+        [
+          { id: 'blocked-multi', policy_ids: ['ap-blocked'] },
+          { id: 'blocked-single', policy_id: 'ap-blocked' },
+          { id: 'healthy-orphan', policy_ids: ['ap-healthy'] },
+          { id: 'unrelated-expected', policy_ids: ['ap-blocked'] },
+        ],
+      ],
+    });
+
+    const result = await partitionLeftoverPoliciesByAgentPolicy(
+      ['blocked-multi', 'blocked-single', 'healthy-orphan'],
+      new Set(['ap-blocked']),
+      server,
+      soClient
+    );
+
+    expect(result).toEqual({ deletableIds: ['healthy-orphan'], deferredCount: 2 });
+    expect(fetchAllItems).toHaveBeenCalledWith(
+      soClient,
+      expect.objectContaining({
+        kuery: getFilterForTestNowRun(true),
+        spaceIds: ['*'],
+        perPage: PACKAGE_POLICY_SCAN_PAGE_SIZE,
+        fields: ['policy_id', 'policy_ids'],
+      })
+    );
+  });
+
+  it('fails safe by deferring all leftovers when reading agent policy mappings fails', async () => {
+    const { server, soClient, logger, fetchAllItems } = makeServer();
+    fetchAllItems.mockRejectedValueOnce(new Error('es unavailable'));
+
+    const result = await partitionLeftoverPoliciesByAgentPolicy(
+      ['p-1', 'p-2'],
+      new Set(['ap-blocked']),
+      server,
+      soClient
+    );
+
+    expect(result).toEqual({ deletableIds: [], deferredCount: 2 });
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('defers legacy policies matching missing expected ids even when they sit on a previous agent policy', async () => {
+    const { server, soClient, fetchAllItems } = makeServer({
+      policyItemPages: [
+        [
+          { id: 'm1-loc1-default', policy_ids: ['ap-previous'] },
+          { id: 'healthy-orphan', policy_ids: ['ap-healthy'] },
+        ],
+      ],
+    });
+
+    const result = await partitionLeftoverPoliciesByAgentPolicy(
+      ['m1-loc1-default', 'healthy-orphan'],
+      new Set(['ap-current']),
+      server,
+      soClient,
+      ['m1-loc1']
+    );
+
+    expect(result).toEqual({ deletableIds: ['healthy-orphan'], deferredCount: 1 });
+    expect(fetchAllItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips fetching agent policies when every leftover already matches a missing legacy prefix', async () => {
+    const { server, soClient, fetchAllItems } = makeServer();
+
+    const result = await partitionLeftoverPoliciesByAgentPolicy(
+      ['m1-loc1-default', 'm1-loc1-other'],
+      new Set(['ap-current']),
+      server,
+      soClient,
+      ['m1-loc1']
+    );
+
+    expect(result).toEqual({ deletableIds: [], deferredCount: 2 });
+    expect(fetchAllItems).not.toHaveBeenCalled();
   });
 });

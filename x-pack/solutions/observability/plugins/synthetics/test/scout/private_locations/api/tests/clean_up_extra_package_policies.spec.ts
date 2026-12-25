@@ -18,7 +18,9 @@ import {
   triggerPrivateLocationCleanup,
 } from '../../../common/fixtures/monitors';
 import {
+  createLegacyPackagePolicy,
   deleteAllSyntheticsPackagePolicies,
+  deletePackagePolicyById,
   getSyntheticsPackagePolicies,
 } from '../../../common/fixtures/fleet';
 import { tryForTime } from '../../../common/fixtures/retry';
@@ -41,6 +43,24 @@ apiTest.describe(
     // the opt-out lives on the shared clean up task, so a failed test must not leave it on
     let leftoverCleanUpDisabled = false;
 
+    const deleteMonitorSavedObject = async (
+      kbnClient: {
+        savedObjects: { delete: (opts: { type: string; id: string }) => Promise<unknown> };
+      },
+      monitorId: string
+    ) => {
+      // The monitor may be stored under either monitor SO type, so try both.
+      for (const type of SYNTHETICS_MONITOR_SO_TYPES) {
+        try {
+          await kbnClient.savedObjects.delete({ type, id: monitorId });
+          return;
+        } catch {
+          // wrong type for this monitor — try the next
+        }
+      }
+      throw new Error(`Could not delete monitor saved object ${monitorId}`);
+    };
+
     apiTest.beforeAll(async ({ requestAuth, apiClient, kbnClient }) => {
       const { apiKeyHeader: editorKey } = await requestAuth.getApiKey('editor');
       editorHeaders = mergeSyntheticsApiHeaders(editorKey);
@@ -51,9 +71,10 @@ apiTest.describe(
       await deleteAllSyntheticsPackagePolicies(apiClient, adminHeaders);
     });
 
-    apiTest.afterAll(async ({ apiClient, apiServices, kbnClient }) => {
+    apiTest.afterEach(async ({ apiClient, apiServices, kbnClient }) => {
       if (leftoverCleanUpDisabled) {
         await triggerPrivateLocationCleanup(apiClient, editorHeaders);
+        leftoverCleanUpDisabled = false;
       }
       await kbnClient.savedObjects.clean({ types: SYNTHETICS_MONITOR_SO_TYPES });
       await deleteAllSyntheticsPackagePolicies(apiClient, adminHeaders);
@@ -82,18 +103,7 @@ apiTest.describe(
         expect(await getSyntheticsPackagePolicies(apiClient, adminHeaders)).toHaveLength(2);
 
         // delete only the saved object so its package policy becomes orphaned.
-        // The monitor may be stored under either monitor SO type, so try both.
-        let deleted = false;
-        for (const type of SYNTHETICS_MONITOR_SO_TYPES) {
-          try {
-            await kbnClient.savedObjects.delete({ type, id: newMonitorId });
-            deleted = true;
-            break;
-          } catch {
-            // wrong type for this monitor — try the next
-          }
-        }
-        expect(deleted).toBe(true);
+        await deleteMonitorSavedObject(kbnClient, newMonitorId);
 
         // a test-now run on the surviving monitor creates a temporary policy
         await testNowMonitor(apiClient, editorHeaders, secondMonitorId);
@@ -123,6 +133,72 @@ apiTest.describe(
           expect(
             names.filter((name) => name.includes('second-monitor-Test private location'))
           ).toHaveLength(1);
+        });
+      }
+    );
+
+    apiTest(
+      'defers deleting leftover policies until missing monitor policies are recreated',
+      async ({ apiClient, apiServices, kbnClient }) => {
+        const location = await apiServices.syntheticsPrivateLocations.addTestPrivateLocation();
+
+        const monitorRes = await saveMonitorInternal(apiClient, editorHeaders, {
+          ...httpMonitorFixture,
+          name: `legacy-monitor-${uuidv4()}`,
+          locations: [location],
+        });
+        const monitorId = (monitorRes.body as { config_id: string }).config_id;
+        const expectedPolicyId = `${monitorId}-${location.id}`;
+
+        const orphanRes = await saveMonitorInternal(apiClient, editorHeaders, {
+          ...httpMonitorFixture,
+          name: `orphan-monitor-${uuidv4()}`,
+          locations: [location],
+        });
+        const orphanMonitorId = (orphanRes.body as { config_id: string }).config_id;
+        const orphanPolicyId = `${orphanMonitorId}-${location.id}`;
+
+        const initialPolicies = await getSyntheticsPackagePolicies(apiClient, adminHeaders);
+        const createdPolicy = initialPolicies.find((policy) => policy.id === expectedPolicyId);
+        const fleetPolicyId = createdPolicy?.policy_id;
+        const packageVersion = createdPolicy?.package?.version;
+        expect(fleetPolicyId).toBeDefined();
+        expect(packageVersion).toBeDefined();
+
+        // Orphan the second monitor's policy so sync never touches it; only cleanup removes it.
+        await deleteMonitorSavedObject(kbnClient, orphanMonitorId);
+
+        // Replace the surviving monitor's expected policy with a legacy-format policy.
+        await deletePackagePolicyById(apiClient, adminHeaders, expectedPolicyId);
+        await createLegacyPackagePolicy(apiClient, adminHeaders, {
+          monitorId,
+          locationId: location.id,
+          spaceId: 'default',
+          fleetPolicyId: fleetPolicyId ?? '',
+          packageVersion: packageVersion ?? '',
+        });
+
+        // First cleanup run sees the missing expected policy: it schedules per-location sync
+        // and defers deleting leftover policies until the expected policy exists.
+        await triggerPrivateLocationCleanup(apiClient, editorHeaders);
+
+        await tryForTime(60_000, async () => {
+          const ids = (await getSyntheticsPackagePolicies(apiClient, adminHeaders)).map(
+            (policy) => policy.id
+          );
+          expect(ids).toContain(expectedPolicyId);
+          expect(ids).toContain(orphanPolicyId);
+        });
+
+        // Once the expected policy exists, the next cleanup run removes the leftover.
+        await triggerPrivateLocationCleanup(apiClient, editorHeaders);
+
+        await tryForTime(30_000, async () => {
+          const ids = (await getSyntheticsPackagePolicies(apiClient, adminHeaders)).map(
+            (policy) => policy.id
+          );
+          expect(ids).toContain(expectedPolicyId);
+          expect(ids).not.toContain(orphanPolicyId);
         });
       }
     );

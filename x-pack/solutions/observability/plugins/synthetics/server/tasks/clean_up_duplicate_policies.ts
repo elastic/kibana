@@ -29,6 +29,8 @@ export interface LeftoverPackagePolicies {
   leftoverIds: string[];
   /** Private locations where a monitor's expected policy does not exist. */
   missingLocationIds: string[];
+  /** Missing expected `{configId}-{locationId}` policy ids grouped by location id. */
+  missingPolicyIdsByLocation: Record<string, string[]>;
 }
 
 /**
@@ -80,14 +82,94 @@ export const findLeftoverPackagePolicies = async (
   }
 
   const leftoverIds = [...existingIds].filter((id) => !expectedLocationById.has(id));
-  const missingLocationIds = [
-    ...new Set(
-      [...expectedLocationById]
-        .filter(([policyId]) => !existingIds.has(policyId))
-        .map(([, locationId]) => locationId)
-    ),
-  ];
-  return { leftoverIds, missingLocationIds };
+  const missingPolicyIdsByLocation: Record<string, string[]> = {};
+  for (const [policyId, locationId] of expectedLocationById) {
+    if (!existingIds.has(policyId)) {
+      (missingPolicyIdsByLocation[locationId] ??= []).push(policyId);
+    }
+  }
+  const missingLocationIds = Object.keys(missingPolicyIdsByLocation);
+  return { leftoverIds, missingLocationIds, missingPolicyIdsByLocation };
+};
+
+/**
+ * Splits `leftoverIds` into policies safe to delete now vs. policies that may
+ * still be backing monitors missing their expected policy (either matching a
+ * missing `{configId}-{locationId}-` legacy prefix — even if the location moved
+ * to a different agent policy — or sitting on one of those locations' current
+ * agent policies). Only called when a location is missing policies so healthy
+ * daily sweeps keep using ID-only scans.
+ */
+export const partitionLeftoverPoliciesByAgentPolicy = async (
+  leftoverIds: string[],
+  blockedAgentPolicyIds: Set<string>,
+  server: SyntheticsServerSetup,
+  soClient: SavedObjectsClientContract,
+  missingExpectedPolicyIds: string[] = []
+): Promise<{ deletableIds: string[]; deferredCount: number }> => {
+  if (
+    leftoverIds.length === 0 ||
+    (blockedAgentPolicyIds.size === 0 && missingExpectedPolicyIds.length === 0)
+  ) {
+    return { deletableIds: leftoverIds, deferredCount: 0 };
+  }
+
+  const deferredIds = new Set<string>();
+  if (missingExpectedPolicyIds.length > 0) {
+    const missingExpectedSet = new Set(missingExpectedPolicyIds);
+    for (const id of leftoverIds) {
+      for (let dashIdx = id.indexOf('-'); dashIdx !== -1; dashIdx = id.indexOf('-', dashIdx + 1)) {
+        if (missingExpectedSet.has(id.slice(0, dashIdx))) {
+          deferredIds.add(id);
+          break;
+        }
+      }
+    }
+  }
+
+  const unresolvedLeftoverIds = new Set(leftoverIds.filter((id) => !deferredIds.has(id)));
+  if (unresolvedLeftoverIds.size === 0 || blockedAgentPolicyIds.size === 0) {
+    return {
+      deletableIds: leftoverIds.filter((id) => !deferredIds.has(id)),
+      deferredCount: deferredIds.size,
+    };
+  }
+
+  try {
+    const pages = await server.pluginsStart.fleet.packagePolicyService.fetchAllItems(soClient, {
+      kuery: getFilterForTestNowRun(true),
+      spaceIds: ['*'],
+      perPage: PACKAGE_POLICY_SCAN_PAGE_SIZE,
+      fields: ['policy_id', 'policy_ids'],
+    });
+    for await (const policies of pages) {
+      for (const policy of policies) {
+        if (!unresolvedLeftoverIds.has(policy.id)) {
+          continue;
+        }
+        const agentPolicyIds = [
+          ...(policy.policy_ids ?? []),
+          ...(policy.policy_id ? [policy.policy_id] : []),
+        ];
+        if (agentPolicyIds.some((id) => blockedAgentPolicyIds.has(id))) {
+          deferredIds.add(policy.id);
+        }
+      }
+    }
+  } catch (error) {
+    // Fail safe: if we cannot tell which leftovers belong to locations missing policies,
+    // defer all of them rather than risking deleting live legacy policies.
+    server.logger.warn(
+      '[PrivateLocationCleanUpTask] Failed to resolve agent policies for leftover package policies; deferring all leftover deletions until missing policies are recreated',
+      { error }
+    );
+    return { deletableIds: [], deferredCount: leftoverIds.length };
+  }
+
+  return {
+    deletableIds: leftoverIds.filter((id) => !deferredIds.has(id)),
+    deferredCount: deferredIds.size,
+  };
 };
 
 /**
