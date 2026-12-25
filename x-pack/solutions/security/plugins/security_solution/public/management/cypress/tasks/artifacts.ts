@@ -14,25 +14,11 @@ import type {
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import {
   ENDPOINT_ARTIFACT_LISTS,
-  ENDPOINT_ARTIFACT_LIST_IDS,
   EXCEPTION_LIST_ITEM_URL,
   EXCEPTION_LIST_URL,
 } from '@kbn/securitysolution-list-constants';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
-import { APP_BLOCKLIST_PATH, APP_TRUSTED_DEVICES_PATH } from '../../../../common/constants';
+import { APP_BLOCKLIST_PATH } from '../../../../common/constants';
 import { loadPage, request } from './common';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../../common/endpoint/constants';
-
-export const removeAllArtifacts = () => {
-  for (const listId of ENDPOINT_ARTIFACT_LIST_IDS) {
-    removeExceptionsList(listId);
-  }
-};
-
-export const removeAllArtifactsPromise = (): PromiseLike<number> =>
-  Cypress.Promise.all(ENDPOINT_ARTIFACT_LIST_IDS.map(removeExceptionsListPromise)).then(
-    (result) => result.filter(Boolean).length
-  );
 
 export const removeExceptionsList = (listId: string) => {
   request({
@@ -41,19 +27,6 @@ export const removeExceptionsList = (listId: string) => {
     failOnStatusCode: false,
   }).then(({ status }) => {
     expect(status).to.be.oneOf([200, 404]); // should either be success or not found
-  });
-};
-
-const removeExceptionsListPromise = (listId: string) => {
-  return new Cypress.Promise((resolve) => {
-    request({
-      method: 'DELETE',
-      url: `${EXCEPTION_LIST_URL}?list_id=${listId}&namespace_type=agnostic`,
-      failOnStatusCode: false,
-    }).then(({ status }) => {
-      expect(status).to.be.oneOf([200, 404]); // should either be success or not found
-      resolve(status === 200);
-    });
   });
 };
 
@@ -113,88 +86,6 @@ export const yieldFirstPolicyID = (): Cypress.Chainable<string> =>
     expect(body.items.length).to.be.least(1);
     return body.items[0].id;
   });
-
-export const trustedDevicesFormSelectors = {
-  selectOs: (osOption: 'Windows and Mac' | 'Windows' | 'Mac') => {
-    cy.getByTestSubj('trustedDevices-form-osSelectField').click();
-    cy.get('[role="option"]')
-      .contains(new RegExp(`^${osOption}$`))
-      .click();
-  },
-
-  selectField: (field: 'Username' | 'Host' | 'Device ID' | 'Manufacturer' | 'Product ID') => {
-    cy.getByTestSubj('trustedDevices-form-entry0fieldSelect').click();
-    cy.get('[role="option"]').contains(field).click();
-  },
-
-  selectOperator: (operator: 'is' | 'matches') => {
-    cy.getByTestSubj('trustedDevices-form-entry0operatorSelect').click();
-    cy.get('[role="option"]')
-      .contains(operator === 'is' ? 'is' : 'matches')
-      .click();
-  },
-
-  fillValue: (value: string) => {
-    cy.getByTestSubj('trustedDevices-form-entry0valueField').within(() => {
-      cy.get('input[role="combobox"]').click();
-      cy.get('input[role="combobox"]').should('be.focused');
-      cy.get('input[role="combobox"]').type(`{selectall}{backspace}`);
-      cy.get('input[role="combobox"]').should('have.value', '');
-      cy.get('input[role="combobox"]').type(`${value}{enter}`);
-    });
-  },
-
-  fillOutTrustedDevicesFlyout: (name = 'Test Trusted Device', description = 'Test Description') => {
-    cy.getByTestSubj('trustedDevices-form-nameTextField').clear();
-    cy.getByTestSubj('trustedDevices-form-nameTextField').type(name);
-    cy.getByTestSubj('trustedDevices-form-descriptionField').clear();
-    cy.getByTestSubj('trustedDevices-form-descriptionField').type(description);
-  },
-
-  submitForm: () => {
-    cy.getByTestSubj('trustedDevicesList-flyout-submitButton').click();
-  },
-
-  validateSuccessPopup: (action: 'create' | 'update' | 'delete') => {
-    const messages = {
-      create: 'has been added to your trusted devices list',
-      update: 'has been updated',
-      delete: 'has been removed from the trusted devices list',
-    };
-    cy.get('[data-test-subj="globalToastList"]').should('contain.text', messages[action]);
-  },
-
-  validateRenderedCondition: (expectedCondition: RegExp) => {
-    cy.getByTestSubj('trustedDevicesList-card')
-      .first()
-      .within(() => {
-        cy.getByTestSubj('trustedDevicesList-card-criteriaConditions-condition')
-          .invoke('text')
-          .should('match', expectedCondition);
-      });
-  },
-
-  deleteTrustedDeviceItem: () => {
-    cy.getByTestSubj('trustedDevicesList-card')
-      .first()
-      .within(() => {
-        cy.getByTestSubj('trustedDevicesList-card-header-actions-button').click();
-      });
-
-    cy.getByTestSubj('trustedDevicesList-card-cardDeleteAction').click();
-    cy.getByTestSubj('trustedDevicesList-deleteModal-submitButton').click();
-  },
-
-  openTrustedDevices: ({ create, itemId }: { create?: boolean; itemId?: string } = {}) => {
-    if (!create && !itemId) {
-      loadPage(APP_TRUSTED_DEVICES_PATH);
-    } else if (create) {
-      loadPage(`${APP_TRUSTED_DEVICES_PATH}?show=create`);
-    } else if (itemId) {
-      loadPage(`${APP_TRUSTED_DEVICES_PATH}?itemId=${itemId}&show=edit`);
-    }
-  },
-};
 
 export const blocklistFormSelectors = {
   selectSignatureField: () => {
@@ -275,11 +166,3 @@ export const blocklistFormSelectors = {
     cy.getByTestSubj('blocklistPage-deleteModal-submitButton').click();
   },
 };
-
-export const enableEndpointExceptionPerPolicyOptIn = () =>
-  request<GetEndpointExceptionsPerPolicyOptInResponse>({
-    method: 'POST',
-    url: ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
-    headers: { 'elastic-api-version': '1' },
-    failOnStatusCode: false,
-  });

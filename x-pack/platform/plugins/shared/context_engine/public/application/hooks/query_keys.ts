@@ -14,6 +14,8 @@ export const contextEngineQueryKeys = {
     list: () => ['context_engine', 'ai_index', 'list'] as const,
     detail: (aiIndexId: string) => ['context_engine', 'ai_index', aiIndexId] as const,
     dreaming: (aiIndexId: string) => ['context_engine', 'ai_index', aiIndexId, 'dreaming'] as const,
+    runSettings: (aiIndexId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'run_settings'] as const,
     sessionMemoryExists: (aiIndexId: string) =>
       ['context_engine', 'ai_index', aiIndexId, 'session_memory_exists'] as const,
     listKi: (
@@ -61,21 +63,11 @@ export const contextEngineQueryKeys = {
     // Under the `list_ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
     kiHistogram: (aiIndexId: string) =>
       ['context_engine', 'ai_index', aiIndexId, 'list_ki', '_histogram'] as const,
-    viewKi: (
-      aiIndexId: string,
-      index: string,
-      kiId: string,
-      lifecycleStatus: readonly KiLifecycleStatus[]
-    ) =>
-      [
-        'context_engine',
-        'ai_index',
-        aiIndexId,
-        'ki',
-        index,
-        kiId,
-        lifecycleStatus.join(','),
-      ] as const,
+    viewKi: (aiIndexId: string, kiId: string, lifecycleStatus: readonly KiLifecycleStatus[]) =>
+      ['context_engine', 'ai_index', aiIndexId, 'ki', kiId, lifecycleStatus.join(',')] as const,
+    // Under the `ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
+    kiConnections: (aiIndexId: string, kiId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'ki', kiId, '_connections'] as const,
   },
   dreamingTemplates: {
     list: () => ['context_engine', 'dreaming_templates', 'list'] as const,

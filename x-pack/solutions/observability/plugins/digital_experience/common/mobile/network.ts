@@ -7,7 +7,7 @@
 
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { NETWORK_TREND_COLUMNS, TIME_BUCKET_CALL } from '../network_trend_esql';
-import { SPAN_KIND_CLIENT, SPAN_STATUS_ERROR } from '../otel_data';
+import { OTEL_SPAN_ID, SPAN_KIND_CLIENT, SPAN_STATUS_ERROR } from '../otel_data';
 import {
   MOBILE_CONNECTION_ROWS,
   MOBILE_ENDPOINT_ROWS,
@@ -24,7 +24,13 @@ import {
   nonEmptyOr,
   resultColumn,
 } from './fields';
-import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
+import {
+  MOBILE_FILTER_VALUES,
+  mobilePanelQuery,
+  withEnvironment,
+  type MobilePanelFilters,
+} from './filters';
+import type { MobileFilterName } from './mobile_filters';
 
 /**
  * A path segment that is an identifier, not a name: all digits, a UUID, 16 or more hex characters,
@@ -47,6 +53,22 @@ const ENDPOINT_ID_PLACEHOLDER = '/{id}';
  */
 export const HTTP_CANCELLED_ERROR_TYPES: readonly string[] = [];
 
+/**
+ * Whether an HTTP request failed, as the Network tab classifies it: a 4xx or 5xx status, or no
+ * status with an error span status, the status 0 counting as none as no response came back. The
+ * session summaries and the session timeline read it this way too, so a request is red in one only
+ * if it is counted failed in the other. `status` is the status code as a number, and `hasNoResponse`
+ * says the span ended in error; a null counts as false, as in a filter.
+ */
+export const httpRequestFailedCondition = ({
+  status,
+  hasNoResponse,
+}: {
+  status: string;
+  hasNoResponse: string;
+}): string =>
+  `((${status} >= 400 AND ${status} < 600) OR (${hasNoResponse} AND (${status} IS NULL OR ${status} == 0)))`;
+
 /** Where the mobile HTTP requests are read, and which of them count. */
 export interface MobileRequestOptions {
   environment?: string;
@@ -56,6 +78,8 @@ export interface MobileRequestOptions {
   cancelledErrorTypes?: readonly string[];
   /** Metadata fields read with the spans, e.g. `_index`, which names the cluster of a span. */
   metadataFields?: readonly string[];
+  /** A KQL query on the spans' fields, e.g. the Network tab's in its Discover link. */
+  kuery?: string;
 }
 
 /** The `network.connection.type` of a cellular connection, as OpenTelemetry names it. */
@@ -76,33 +100,55 @@ export const mobileHttpRequests = (
     indices,
     cancelledErrorTypes = HTTP_CANCELLED_ERROR_TYPES,
     metadataFields,
+    kuery,
   }: MobileRequestOptions
 ): ComposerQuery =>
   classifyMobileHttpRequests(
-    withEnvironment(
-      mobilePanelQuery(filters, mobileDocuments({ indices, metadataFields })),
-      environment
-    ),
-    cancelledErrorTypes
+    mobileHttpRequestSpans(filters, {
+      environment,
+      indices,
+      cancelledErrorTypes,
+      metadataFields,
+      kuery,
+    })
   );
 
 /**
- * The HTTP requests among mobile `documents`, classified as `mobileHttpRequests` describes. A
- * negative duration, from a clock that went back, counts as no duration.
+ * The spans `mobileHttpRequests` counts as HTTP requests, unclassified: for a read that needs only
+ * the span's own fields, e.g. the filter options, as classifying parses every request's URL.
  */
-const classifyMobileHttpRequests = (
-  documents: ComposerQuery,
-  cancelledErrorTypes: readonly string[] = HTTP_CANCELLED_ERROR_TYPES
+export const mobileHttpRequestSpans = (
+  filters: MobilePanelFilters,
+  {
+    environment,
+    indices,
+    cancelledErrorTypes = HTTP_CANCELLED_ERROR_TYPES,
+    metadataFields,
+    kuery,
+  }: MobileRequestOptions
 ): ComposerQuery => {
-  let query = documents.pipe`WHERE COALESCE(${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT}, false)
+  const query = withEnvironment(
+    mobilePanelQuery(filters, mobileDocuments({ indices, metadataFields, kuery })),
+    environment
+  ).pipe`WHERE COALESCE(${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT}, false)
       AND TO_STRING(${mobileColumn('httpMethod')}) IS NOT NULL`;
 
-  if (cancelledErrorTypes.length > 0) {
-    query = query.pipe`WHERE NOT COALESCE(${inValues('errorType', cancelledErrorTypes)}, false)`;
-  }
+  return cancelledErrorTypes.length > 0
+    ? query.pipe`WHERE NOT COALESCE(${inValues('errorType', cancelledErrorTypes)}, false)`
+    : query;
+};
 
-  const spanIsError = esql.exp`COALESCE(${mobileColumn('spanStatus')} == ${SPAN_STATUS_ERROR}, false)`;
+/**
+ * The HTTP request spans `query` reads, classified as `mobileHttpRequests` describes.
+ */
+const classifyMobileHttpRequests = (query: ComposerQuery): ComposerQuery =>
+  classifyRequestOutcomes(classifyRequestEndpoints(query));
 
+/**
+ * The method, host and endpoint of the HTTP request spans `query` reads. It parses every request's
+ * URL, the costliest step of a read, so only the reads by endpoint take it.
+ */
+const classifyRequestEndpoints = (query: ComposerQuery): ComposerQuery => {
   // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`: an empty path
   // for a root URL, and none for a missing or unparseable one, whose endpoint stays null instead of
   // joining the host's `/`.
@@ -111,7 +157,6 @@ const classifyMobileHttpRequests = (
 
   // `URI_PARTS` is in technical preview since 9.4; this plugin ships from 9.7.
   return query.pipe`URI_PARTS url_parts = ${mobileColumn('urlFull')}`.pipe`EVAL
-      http_status = CASE(TO_LONG(${mobileColumn('httpStatusCode')}) != 0, TO_LONG(${mobileColumn('httpStatusCode')})),
       ${resultColumn('method')} = TO_STRING(${mobileColumn('httpMethod')}),
       ${resultColumn('host')} = ${host},
       endpoint_path = REPLACE(
@@ -122,7 +167,18 @@ const classifyMobileHttpRequests = (
       ${resultColumn('endpoint')} = COALESCE(
         ${nonEmpty(mobileColumn('urlTemplate'))},
         CASE(endpoint_path == "", "/", endpoint_path)
-      ),
+      )`;
+};
+
+/**
+ * The status, outcome and duration of the HTTP request spans `query` reads. A negative duration,
+ * from a clock that went back, counts as no duration.
+ */
+const classifyRequestOutcomes = (query: ComposerQuery): ComposerQuery => {
+  const spanIsError = esql.exp`COALESCE(${mobileColumn('spanStatus')} == ${SPAN_STATUS_ERROR}, false)`;
+
+  return query.pipe`EVAL
+      http_status = CASE(TO_LONG(${mobileColumn('httpStatusCode')}) != 0, TO_LONG(${mobileColumn('httpStatusCode')})),
       has_outcome = http_status IS NOT NULL OR ${spanIsError},
       is_4xx = COALESCE(http_status >= 400 AND http_status < 500, false),
       is_5xx = COALESCE(http_status >= 500 AND http_status < 600, false),
@@ -182,35 +238,61 @@ const parseSamplePayload = (
 const spanCluster = () =>
   esql.exp`CASE(LOCATE(_index, ":") > 0, SUBSTRING(_index, 1, LOCATE(_index, ":") - 1), "")`;
 
+/** Leaves out the spans at the end of Lens's range, before they are grouped per request. */
+const RANGE_END_EXCLUSIVE = 'WHERE @timestamp < TO_DATETIME(?_tend)';
+
 /**
  * The app's HTTP requests, each once by its trace and span ids, as an SDK can export a span twice:
- * its start as `@timestamp`, its classification, its connection and the cluster it was read from.
- * Spans without a span id are left out, as they can't be told apart. The carrier is kept on cellular
- * only, as an SDK can report the SIM's carrier on wifi too.
+ * its start as `@timestamp`, its outcome and its connection, and with `byEndpoint` its method, host,
+ * endpoint and the cluster it was read from. Spans without a span id are left out, as they can't be
+ * told apart. The carrier is kept on cellular only, as an SDK can report the SIM's carrier on wifi
+ * too. A Lens chart's source sets `beforeRangeEnd`, as Lens's time filter includes the range's end,
+ * where the tables' doesn't.
  */
 const requestsPerSpan = (
   filters: MobilePanelFilters,
-  options: MobileRequestOptions
-): ComposerQuery =>
-  mobileHttpRequests(filters, { ...options, metadataFields: ['_index'] })
-    .pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`.pipe`STATS
-      ${esql.col('@timestamp')} = MIN(${esql.col('@timestamp')}),
-      ${resultColumn('durationMs')} = MAX(${resultColumn('durationMs')}),
-      http_status = MAX(http_status),
-      ${resultColumn('method')} = MAX(${resultColumn('method')}),
-      ${resultColumn('host')} = MAX(${resultColumn('host')}),
-      ${resultColumn('endpoint')} = MAX(${resultColumn('endpoint')}),
-      ${resultColumn('connectionType')} = MAX(${nonEmpty(mobileColumn('networkConnectionType'))}),
-      ${resultColumn('carrier')} = MAX(
-        CASE(${mobileColumn('networkConnectionType')} == ${CELLULAR_CONNECTION_TYPE}, ${nonEmpty(mobileColumn('carrierName'))})
-      ),
-      has_outcome = MAX(has_outcome),
-      is_4xx = MAX(is_4xx),
-      is_5xx = MAX(is_5xx),
-      is_network_failure = MAX(is_network_failure),
-      is_failure = MAX(is_failure),
-      request_cluster = MAX(${spanCluster()})
+  options: MobileRequestOptions,
+  {
+    beforeRangeEnd = false,
+    byEndpoint = false,
+  }: { beforeRangeEnd?: boolean; byEndpoint?: boolean } = {}
+): ComposerQuery => {
+  const spans = mobileHttpRequestSpans(
+    filters,
+    byEndpoint ? { ...options, metadataFields: ['_index'] } : options
+  );
+  const inRange = beforeRangeEnd ? spans.pipe(RANGE_END_EXCLUSIVE) : spans;
+  const requests = classifyRequestOutcomes(byEndpoint ? classifyRequestEndpoints(inRange) : inRange)
+    .pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`;
+  const aggregates = [
+    esql.exp`${esql.col('@timestamp')} = MIN(${esql.col('@timestamp')})`,
+    esql.exp`${resultColumn('durationMs')} = MAX(${resultColumn('durationMs')})`,
+    esql.exp`http_status = MAX(http_status)`,
+    esql.exp`${resultColumn('connectionType')} = MAX(${nonEmpty(mobileColumn('networkConnectionType'))})`,
+    esql.exp`${resultColumn('carrier')} = MAX(
+      CASE(${mobileColumn('networkConnectionType')} == ${CELLULAR_CONNECTION_TYPE}, ${nonEmpty(mobileColumn('carrierName'))})
+    )`,
+    esql.exp`has_outcome = MAX(has_outcome)`,
+    esql.exp`is_4xx = MAX(is_4xx)`,
+    esql.exp`is_5xx = MAX(is_5xx)`,
+    esql.exp`is_network_failure = MAX(is_network_failure)`,
+    esql.exp`is_failure = MAX(is_failure)`,
+    ...(byEndpoint
+      ? [
+          esql.exp`${resultColumn('method')} = MAX(${resultColumn('method')})`,
+          esql.exp`${resultColumn('host')} = MAX(${resultColumn('host')})`,
+          esql.exp`${resultColumn('endpoint')} = MAX(${resultColumn('endpoint')})`,
+          esql.exp`request_cluster = MAX(${spanCluster()})`,
+        ]
+      : []),
+  ];
+  return requests.pipe`STATS ${aggregates}
       BY trace_id = ${mobileColumn('traceId')}, span_id = ${mobileColumn('spanId')}`;
+};
+
+/** The requests of a trend, per span, in the same half-open range as the tables. */
+const trendRequestsPerSpan = (filters: MobilePanelFilters, options: MobileRequestOptions) =>
+  requestsPerSpan(filters, options, { beforeRangeEnd: true });
 
 /**
  * The endpoints of the app's HTTP requests, by count, up to `MOBILE_ENDPOINT_ROWS`; the time range
@@ -232,7 +314,7 @@ export const mobileEndpointsQuery = (
   const tracedFailure = esql.exp`trace_id IS NOT NULL AND is_failure`;
 
   return (
-    requestsPerSpan(filters, options).pipe`EVAL ${sample} = CONCAT(
+    requestsPerSpan(filters, options, { byEndpoint: true }).pipe`EVAL ${sample} = CONCAT(
       TO_STRING(${esql.col('@timestamp')}),
       ${SAMPLE_SEPARATOR},
       trace_id,
@@ -255,6 +337,42 @@ export const mobileEndpointsQuery = (
       // Ties by key, so the same endpoints make the cut at the row limit on every read.
       .pipe`SORT ${count} DESC, ${method}, ${host}, ${endpoint}`.pipe`LIMIT ${MOBILE_ENDPOINT_ROWS}`
   );
+};
+
+/**
+ * The most trace and host pairs the coverage reads. An ES|QL query has no cursor to page with, and
+ * returns 10,000 rows at most, whatever its `LIMIT`: one more than this is asked for, which stays
+ * under that cap and tells whether there are more.
+ */
+export const MOBILE_HOST_TRACES_ROWS = 9_999;
+
+/** One row of `mobileHostTracesQuery`: a trace, a host it called, and the time of its requests. */
+export interface MobileHostTraceRow {
+  trace_id: string;
+  [RESULT_COLUMNS.host]: string;
+  /** The remote cluster the spans were read from; empty for this cluster's. */
+  request_cluster?: string | null;
+  first_seen: string;
+  last_seen: string;
+}
+
+/**
+ * The app's HTTP requests by trace and host, with the time of each trace's requests there, to look
+ * for the backend spans of the traces, in the order of the trace so that the same traces make the
+ * cut at the row limit on every read. Each request counts once (`requestsPerSpan`), with the page's
+ * filters, the environment and the tab's KQL query.
+ */
+export const mobileHostTracesQuery = (
+  filters: MobilePanelFilters,
+  options: MobileRequestOptions
+): ComposerQuery => {
+  const host = resultColumn('host');
+  const timestamp = esql.col('@timestamp');
+  return requestsPerSpan(filters, options, { byEndpoint: true })
+    .pipe`WHERE trace_id IS NOT NULL AND ${host} IS NOT NULL`
+    .pipe`STATS first_seen = MIN(${timestamp}), last_seen = MAX(${timestamp})
+      BY trace_id, ${host}, request_cluster`.pipe`SORT trace_id, ${host}, request_cluster`
+    .pipe`LIMIT ${MOBILE_HOST_TRACES_ROWS + 1}`;
 };
 
 /** The request of a `TOP` sample payload and its duration. */
@@ -285,7 +403,7 @@ export const toMobileEndpoint = (row: MobileEndpointRow): MobileEndpoint => {
     withOutcome,
     p95Ms: row[RESULT_COLUMNS.p95] ?? null,
     avgMs: row[RESULT_COLUMNS.average] ?? null,
-    timeSpentMs: row[RESULT_COLUMNS.timeSpent] ?? 0,
+    timeSpentMs: row[RESULT_COLUMNS.timeSpent] ?? null,
     clientErrors,
     serverErrors,
     networkFailures,
@@ -372,7 +490,7 @@ export const mobileRequestLatencyTrendQuery = (
 ): string => {
   const durationMs = resultColumn('durationMs');
   return printTrend(
-    requestsPerSpan(filters, options).pipe`STATS
+    trendRequestsPerSpan(filters, options).pipe`STATS
       ${esql.col(p50)} = PERCENTILE(${durationMs}, 50),
       ${esql.col(p95)} = PERCENTILE(${durationMs}, 95),
       ${esql.col(average)} = AVG(${durationMs})
@@ -389,7 +507,7 @@ export const mobileRequestFailureRateTrendQuery = (
   options: MobileRequestOptions
 ): string =>
   printTrend(
-    requestsPerSpan(filters, options).pipe`STATS
+    trendRequestsPerSpan(filters, options).pipe`STATS
       failed = COUNT(*) WHERE is_failure,
       with_outcome = COUNT(*) WHERE has_outcome
       BY ${esql.col(time)} = ${timeBucket()}`.pipe`EVAL
@@ -406,7 +524,7 @@ export const mobileRequestStatusTrendQuery = (
   options: MobileRequestOptions
 ): string =>
   printTrend(
-    requestsPerSpan(filters, options).pipe`STATS
+    trendRequestsPerSpan(filters, options).pipe`STATS
       ${esql.col(success)} = COUNT(*) WHERE http_status >= 200 AND http_status < 300,
       ${esql.col(redirect)} = COUNT(*) WHERE http_status >= 300 AND http_status < 400,
       ${esql.col(clientError)} = COUNT(*) WHERE is_4xx,
@@ -414,3 +532,58 @@ export const mobileRequestStatusTrendQuery = (
       ${esql.col(noResponse)} = COUNT(*) WHERE is_network_failure
       BY ${esql.col(time)} = ${timeBucket()}`
   );
+
+/**
+ * The column of `mobileRequestFilterSource` each page filter's options are read from, named as the
+ * session summaries' filter fields are mapped.
+ */
+export const MOBILE_REQUEST_FILTER_COLUMNS: Readonly<Record<MobileFilterName, string>> = {
+  release: 'request_release',
+  os: 'request_os',
+  osVersion: 'request_os_version',
+  device: 'request_device',
+  network: 'request_network',
+  country: 'request_country',
+  screen: 'request_screen',
+};
+
+/**
+ * The app's HTTP request spans with the values the page's filters match on each: the source of the
+ * Network tab's filter options, so a value is listed when a request has it, not when a session
+ * ended on it. The OS version is the raw one, which the options query reads its major from. Spans
+ * aren't grouped per request, as that grouping costs a read per span id; the options count them
+ * with `MOBILE_REQUEST_FILTER_COUNT` instead.
+ */
+export const mobileRequestFilterSource = (
+  filters: MobilePanelFilters,
+  options: MobileRequestOptions
+): ComposerQuery => {
+  const { release, os, osVersion, device, network, country, screen } =
+    MOBILE_REQUEST_FILTER_COLUMNS;
+  return mobileHttpRequestSpans(filters, options).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
+    .pipe`EVAL
+      ${esql.col(release)} = ${MOBILE_FILTER_VALUES.release()},
+      ${esql.col(os)} = ${MOBILE_FILTER_VALUES.os()},
+      ${esql.col(osVersion)} = ${mobileColumn('osVersion')},
+      ${esql.col(device)} = ${MOBILE_FILTER_VALUES.device()},
+      ${esql.col(network)} = ${MOBILE_FILTER_VALUES.network()},
+      ${esql.col(country)} = ${MOBILE_FILTER_VALUES.country()},
+      ${esql.col(screen)} = ${MOBILE_FILTER_VALUES.screen()}`;
+};
+
+/**
+ * Each filter option's requests: its distinct span ids, so a span exported twice counts once as on
+ * the tables, approximately past a few thousand, which is enough to rank the options.
+ */
+export const MOBILE_REQUEST_FILTER_COUNT = `COUNT_DISTINCT(\`${OTEL_SPAN_ID}\`)`;
+
+/**
+ * The app's HTTP request spans with their two environment fields: the source of the Network tab's
+ * environment picker, which lists where requests were made, most first.
+ */
+export const mobileRequestEnvironmentSource = (
+  serviceName: string,
+  { indices }: Pick<MobileRequestOptions, 'indices'>
+): ComposerQuery =>
+  mobileHttpRequestSpans({ serviceName }, { indices })
+    .pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`;

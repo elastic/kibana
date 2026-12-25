@@ -6,10 +6,12 @@
  */
 
 import type { FacetBucket } from '../sessions';
+import type { MobileFilterOptions } from './mobile';
 import type { NetworkFilterName } from '../tab_facets';
 
 /** One request of a group, to follow into its trace. */
 export interface SampleRequest {
+  statusCode?: number;
   /** The trace the request is in, which backend services may have continued. */
   traceId: string;
   /** When the request started, as an ISO 8601 string. */
@@ -67,8 +69,11 @@ export interface MobileEndpoint {
   /** 95th percentile of the duration in milliseconds, `null` without a timed request. */
   p95Ms: number | null;
   avgMs: number | null;
-  /** The sum of the durations in milliseconds: what the endpoint costs the app. */
-  timeSpentMs: number;
+  /**
+   * The sum of the durations in milliseconds: what the endpoint costs the app; `null` without a
+   * timed request, as a missing or negative duration counts as none.
+   */
+  timeSpentMs: number | null;
   clientErrors: number;
   serverErrors: number;
   /** Requests with no status and an error span status. */
@@ -104,6 +109,24 @@ export interface MobileNetworkResponse {
   isPartial: boolean;
 }
 
+/** The traces of a mobile application's requests with backend spans, by request host. */
+export interface MobileHostCoverageResponse {
+  hosts: HostTraceCoverage[];
+  /** Whether the application has more traces and hosts than the count reads, which are cut short. */
+  isTruncated: boolean;
+}
+
+/** The filter options of a mobile application's Network tab, counted in requests. */
+export interface MobileRequestFilterOptionsResponse {
+  options: MobileFilterOptions;
+}
+
+/** The environments of a mobile application's Network tab picker. */
+export interface MobileRequestEnvironmentsResponse {
+  /** The environments the application's requests were made in over the time range. */
+  environments: string[];
+}
+
 /** The most endpoints the Network tab of a mobile application lists. */
 export const MOBILE_ENDPOINT_ROWS = 50;
 
@@ -133,4 +156,11 @@ export interface ApplicationNetworkResponse {
   slowestResources: SlowResource[];
   /** The environments with browser data, whatever the `environment` filter, for the picker. */
   environments: string[];
+}
+
+export interface HostTraceCoverage {
+  host: string;
+  checked: number;
+  reached: number;
+  unchecked: number;
 }

@@ -39,9 +39,12 @@ const baseParams = {
   spaceId: 'default',
   context: { spaceId: 'default' },
   defaultTriggeredBy: 'manual',
-  authenticatedUser: {
-    executedBy: 'user-1',
-    user: { name: 'User One', username: 'user-1-name', profileUid: 'user-1' },
+  starter: {
+    type: 'user' as const,
+    identity: {
+      executedBy: 'user-1',
+      user: { name: 'User One', username: 'user-1-name', profileUid: 'user-1' },
+    },
   },
   now: new Date('2024-06-01T12:00:00.000Z'),
   maxEventChainDepth: 10,
@@ -146,7 +149,7 @@ describe('buildWorkflowExecutionDocument', () => {
   });
 
   it.each([undefined, 'child-account'])(
-    'persists inherited identity instead of child identity (%s), without modifying its definition',
+    'persists the inherited identity it is given, without modifying a definition with run_as %s',
     (childAccount) => {
       const inheritedIdentity = {
         type: 'service_account' as const,
@@ -169,7 +172,7 @@ describe('buildWorkflowExecutionDocument', () => {
       const execution = buildWorkflowExecutionDocument({
         ...baseParams,
         workflow,
-        inheritedIdentity,
+        effectiveIdentity: inheritedIdentity,
         context: { parentWorkflowId: 'parent', parentWorkflowExecutionId: 'parent-run' },
       });
       expect(execution.effectiveIdentity).toEqual(inheritedIdentity);
@@ -268,10 +271,73 @@ describe('buildWorkflowExecutionDocument', () => {
     expect(workflowExecution.id).toBeDefined();
   });
 
+  describe('identity', () => {
+    it('stores the profile that passed the start-time access check', () => {
+      const execution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        starter: {
+          type: 'user',
+          identity: {
+            executedBy: 'api-key-user',
+            user: { name: 'api-key-user', username: 'api-key-user' },
+          },
+        },
+        admittedProfileUid: 'u_alice',
+      });
+
+      expect(execution.admittedProfileUid).toBe('u_alice');
+      expect(execution.executedByUser).not.toHaveProperty('profileUid');
+    });
+
+    it('omits the admitted profile when the check resolved none', () => {
+      expect(buildWorkflowExecutionDocument(baseParams)).not.toHaveProperty('admittedProfileUid');
+    });
+
+    it('stores the identity resolveRunRequest gave it', () => {
+      const execution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        effectiveIdentity: { type: 'service_account', id: 'kibana/runner' },
+      });
+
+      expect(execution.effectiveIdentity).toEqual({ type: 'service_account', id: 'kibana/runner' });
+    });
+
+    it('records no identity when it is given none, whatever settings.run_as says', () => {
+      const execution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        workflow: {
+          ...baseWorkflow,
+          definition: { ...baseWorkflow.definition, settings: { run_as: 'kibana/runner' } },
+        },
+      });
+
+      expect(execution).not.toHaveProperty('effectiveIdentity');
+    });
+  });
+
+  describe('a run started by the schedule', () => {
+    const execution = buildWorkflowExecutionDocument({
+      ...baseParams,
+      defaultTriggeredBy: 'scheduled',
+      starter: { type: 'schedule' },
+    });
+
+    it('is pending, not failed for a missing identity', () => {
+      expect(execution.status).toBe(ExecutionStatus.PENDING);
+      expect(execution.error).toBeUndefined();
+    });
+
+    it('records no user as its starter', () => {
+      expect(execution).not.toHaveProperty('executedBy');
+      expect(execution).not.toHaveProperty('executedByUser');
+      expect(execution.triggeredBy).toBe('scheduled');
+    });
+  });
+
   it('fails the execution immediately when no identity is attached', () => {
     const workflowExecution = buildWorkflowExecutionDocument({
       ...baseParams,
-      authenticatedUser: undefined,
+      starter: undefined,
     });
 
     expect(workflowExecution).toMatchObject({
@@ -289,7 +355,10 @@ describe('buildWorkflowExecutionDocument', () => {
   it('does not treat a real principal named unknown as a missing identity', () => {
     const workflowExecution = buildWorkflowExecutionDocument({
       ...baseParams,
-      authenticatedUser: { executedBy: 'unknown', user: { name: 'unknown', username: 'unknown' } },
+      starter: {
+        type: 'user',
+        identity: { executedBy: 'unknown', user: { name: 'unknown', username: 'unknown' } },
+      },
     });
 
     expect(workflowExecution).toMatchObject({

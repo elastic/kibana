@@ -13,7 +13,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { useDeleteKi, useRestoreKi, useUpdateKi } from './use_ki_mutations';
 
-const scope = { aiIndexId: 'sample-ki', kiId: 'ki-1', index: 'ai-index-idx-sample-ki' };
+const scope = { aiIndexId: 'sample-ki', kiId: 'ki-1' };
 
 const renderWithQueryClient = <T,>(core: CoreStart, useHook: () => T) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -30,7 +30,7 @@ const renderWithQueryClient = <T,>(core: CoreStart, useHook: () => T) => {
 };
 
 describe('useUpdateKi', () => {
-  it('PATCHes the KI content and invalidates the list and single-KI queries', async () => {
+  it('PATCHes the KI content and invalidates the list and every single-KI query', async () => {
     const core = coreMock.createStart();
     (core.http.patch as jest.Mock).mockResolvedValue({ id: 'ki-1', result: 'updated' });
 
@@ -46,7 +46,6 @@ describe('useUpdateKi', () => {
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1',
       expect.objectContaining({
         version: '1',
-        query: { index: 'ai-index-idx-sample-ki' },
         body: JSON.stringify({ ki: { content: 'Updated content' } }),
       })
     );
@@ -54,13 +53,13 @@ describe('useUpdateKi', () => {
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki', 'ai-index-idx-sample-ki', 'ki-1'],
+      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki'],
     });
   });
 });
 
 describe('useDeleteKi', () => {
-  it('DELETEs the KI and invalidates the list and single-KI queries', async () => {
+  it('DELETEs the KI and invalidates the list and every single-KI query', async () => {
     const core = coreMock.createStart();
     (core.http.delete as jest.Mock).mockResolvedValue({ id: 'ki-1' });
 
@@ -74,19 +73,19 @@ describe('useDeleteKi', () => {
 
     expect(core.http.delete).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1',
-      expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
+      expect.objectContaining({ version: '1' })
     );
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki', 'ai-index-idx-sample-ki', 'ki-1'],
+      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki'],
     });
   });
 });
 
 describe('useRestoreKi', () => {
-  it('POSTs to the restore endpoint and invalidates the list and single-KI queries', async () => {
+  it('POSTs to the restore endpoint and invalidates the list and every single-KI query', async () => {
     const core = coreMock.createStart();
     (core.http.post as jest.Mock).mockResolvedValue({ id: 'ki-1' });
 
@@ -100,13 +99,13 @@ describe('useRestoreKi', () => {
 
     expect(core.http.post).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_restore',
-      expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
+      expect.objectContaining({ version: '1' })
     );
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki', 'ai-index-idx-sample-ki', 'ki-1'],
+      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki'],
     });
   });
 });

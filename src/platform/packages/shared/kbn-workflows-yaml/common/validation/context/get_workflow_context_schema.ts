@@ -10,7 +10,7 @@
 import type { Document } from 'yaml';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { DynamicWorkflowContextSchema, EventTimestampSchema, isTriggerType } from '@kbn/workflows';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { buildFieldsZodShape } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   extractNormalizedInputsFromYaml,
   normalizeFieldsToJsonSchema,
@@ -18,7 +18,7 @@ import {
 import { BaseEventSchema } from '@kbn/workflows/spec/schema/common/base_event';
 import { AlertEventSchema } from '@kbn/workflows/spec/schema/triggers/alert_trigger_schema';
 import { isManualTrigger } from '@kbn/workflows/spec/schema/triggers/manual_trigger_schema';
-import { isPageTrigger } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import { isFormTrigger } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { z } from '@kbn/zod/v4';
 import { inferZodType } from '../../zod/infer_zod_type';
 import type { WorkflowContextRegistry } from './registry';
@@ -107,20 +107,19 @@ export function getWorkflowContextSchema(
   const outputs = extractFieldFromYaml(definition.outputs, yamlDocument, 'outputs');
 
   const normalizedInputs = normalizeFieldsToJsonSchema(inputs);
-  const inputsZodSchema: z.ZodType<Record<string, unknown>> =
-    buildFieldsZodValidator(normalizedInputs);
+  const inputsZodSchema: z.ZodType<Record<string, unknown>> = buildFieldsZodShape(normalizedInputs);
   const normalizedOutputs = normalizeFieldsToJsonSchema(outputs);
 
   const eventSchema = buildEventSchemaFromTriggers(registry, triggers ?? [], inputsZodSchema);
-  const pageTrigger = (triggers ?? []).find(isPageTrigger);
+  const formTrigger = (triggers ?? []).find(isFormTrigger);
 
   return DynamicWorkflowContextSchema.extend({
     inputs: inputsZodSchema,
-    // Page submissions are untrusted, so they get their own `page.inputs` key, apart from `inputs`.
-    ...(pageTrigger && {
-      page: z.object({ inputs: buildFieldsZodValidator(pageTrigger.inputs) }),
+    // Form submissions are untrusted, so they get their own `form.inputs` key, apart from `inputs`.
+    ...(formTrigger && {
+      form: z.object({ inputs: buildFieldsZodShape(formTrigger.inputs) }),
     }),
-    output: buildFieldsZodValidator(normalizedOutputs),
+    output: buildFieldsZodShape(normalizedOutputs),
     consts: z.object({
       ...Object.fromEntries(
         Object.entries(definition.consts ?? {}).map(([key, value]) => [

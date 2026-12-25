@@ -122,6 +122,30 @@ if (doc['task.runAt'].size()!=0) {
 };
 export const SortByRunAtAndRetryAt = SortByRunAtAndRetryAtScript as estypes.SortCombinations;
 
+const MINUTE_IN_MS = 60_000;
+
+/**
+ * How long a tier sits overdue before claim sorting lifts it into the aged band.
+ * Claim-time only: the stored priority is never rewritten. Tiers not listed never age.
+ */
+const AGING_AFTER_MS_BY_PRIORITY: ReadonlyMap<number, number> = new Map([
+  [TaskPriority.Standard, 3 * MINUTE_IN_MS],
+  [TaskPriority.Deferrable, 10 * MINUTE_IN_MS],
+  [TaskPriority.Maintenance, 30 * MINUTE_IN_MS],
+]);
+
+/** Just below UserInteractive, and above every task that has not aged. */
+const AGED_CLAIM_PRIORITY = TaskPriority.UserInteractive - 1;
+
+const dueAtMs = (task: Pick<ConcreteTaskInstance, 'retryAt' | 'runAt'>): number =>
+  (task.retryAt ?? task.runAt).valueOf();
+
+const withPriorityAging = (priority: number, dueAt: number, now: number): number => {
+  const agingAfterMs = AGING_AFTER_MS_BY_PRIORITY.get(priority);
+  const hasAged = agingAfterMs !== undefined && now - dueAt >= agingAfterMs;
+  return hasAged ? AGED_CLAIM_PRIORITY : priority;
+};
+
 function getSortByPriority(definitions: TaskTypeDictionary): estypes.SortCombinations | undefined {
   if (definitions.size() === 0) return;
 
@@ -131,19 +155,40 @@ function getSortByPriority(definitions: TaskTypeDictionary): estypes.SortCombina
       order: 'desc',
       script: {
         lang: 'painless',
-        // Use priority if explicitly specified in task definition, otherwise default to 50 (Standard)
-        // TODO: we could do this locally as well, but they may starve
+        // Instance priority wins, then the task definition, then Standard.
+        // A task overdue past its tier's threshold returns the aged band; see withPriorityAging().
         source: `
           String taskType = doc['task.taskType'].value;
+          long priority;
           if (doc['task.priority'].size() != 0) {
-            return doc['task.priority'].value;
+            priority = (long) doc['task.priority'].value;
           } else if (params.priority_map.containsKey(taskType)) {
-            return params.priority_map[taskType];
+            priority = (long) params.priority_map[taskType];
           } else {
-            return ${TaskPriority.Standard};
+            priority = ${TaskPriority.Standard}L;
           }
+
+          long dueAt;
+          if (doc['task.retryAt'].size() != 0) {
+            dueAt = doc['task.retryAt'].value.toInstant().toEpochMilli();
+          } else if (doc['task.runAt'].size() != 0) {
+            dueAt = doc['task.runAt'].value.toInstant().toEpochMilli();
+          } else {
+            return priority;
+          }
+
+          String priorityKey = String.valueOf(priority);
+          if (params.aging_after_ms.containsKey(priorityKey)) {
+            long overdue = (long) params.now - dueAt;
+            if (overdue >= (long) params.aging_after_ms[priorityKey]) {
+              return ${AGED_CLAIM_PRIORITY}L;
+            }
+          }
+          return priority;
         `,
         params: {
+          now: Date.now(),
+          aging_after_ms: Object.fromEntries(AGING_AFTER_MS_BY_PRIORITY),
           priority_map: definitions
             .getAllDefinitions()
             .reduce<Record<string, TaskPriority>>((acc, taskDefinition) => {
@@ -158,21 +203,18 @@ function getSortByPriority(definitions: TaskTypeDictionary): estypes.SortCombina
   };
 }
 
-// getClaimSort() is used to generate sort bits for the ES query
-// should align with claimSort() below
+// Priority descending, then due time ascending. Overdue tasks join a band just below UserInteractive.
+// Aligns with claimSort().
 export function getClaimSort(definitions: TaskTypeDictionary): estypes.SortCombinations[] {
   const sortByPriority = getSortByPriority(definitions);
   if (!sortByPriority) return [SortByRunAtAndRetryAt];
   return [sortByPriority, SortByRunAtAndRetryAt];
 }
 
-// claimSort() is used to sort tasks returned from a claimer by priority and date.
-// Kept here so it should align with getClaimSort() above.
-// Returns a copy of the tasks passed in.
+// Sorts claim candidates with the same aging rules as getClaimSort(). Returns a copy.
 export function claimSort<
   T extends Pick<ConcreteTaskInstance, 'taskType' | 'priority' | 'retryAt' | 'runAt'>,
 >(definitions: TaskTypeDictionary, tasks: T[]): T[] {
-  // get the task definition priority
   const priorityMap: Record<string, TaskPriority> = {};
   tasks.forEach((task) => {
     const taskType = task.taskType;
@@ -180,22 +222,30 @@ export function claimSort<
     priorityMap[taskType] = priority;
   });
 
+  const now = Date.now();
   return tasks.slice().sort(compare);
 
   function compare(a: T, b: T) {
-    // sort by priority, descending — task instance priority overrides task definition priority, and defaults to Standard
-    const priorityA = a.priority ?? priorityMap[a.taskType] ?? TaskPriority.Standard;
-    const priorityB = b.priority ?? priorityMap[b.taskType] ?? TaskPriority.Standard;
+    const dueA = dueAtMs(a);
+    const dueB = dueAtMs(b);
+
+    // Instance priority overrides the task definition, and defaults to Standard.
+    const priorityA = withPriorityAging(
+      a.priority ?? priorityMap[a.taskType] ?? TaskPriority.Standard,
+      dueA,
+      now
+    );
+    const priorityB = withPriorityAging(
+      b.priority ?? priorityMap[b.taskType] ?? TaskPriority.Standard,
+      dueB,
+      now
+    );
 
     if (priorityA > priorityB) return -1;
     if (priorityA < priorityB) return 1;
 
-    // then sort by retry/runAt, ascending
-    const runA = a.retryAt?.valueOf() ?? a.runAt.valueOf() ?? 0;
-    const runB = b.retryAt?.valueOf() ?? b.runAt.valueOf() ?? 0;
-
-    if (runA < runB) return -1;
-    if (runA > runB) return 1;
+    if (dueA < dueB) return -1;
+    if (dueA > dueB) return 1;
 
     return 0;
   }

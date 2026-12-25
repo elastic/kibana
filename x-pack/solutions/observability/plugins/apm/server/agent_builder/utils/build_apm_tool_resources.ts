@@ -112,8 +112,9 @@ export async function buildApmToolResources({
     request,
   });
 
-  // SLO client degrades gracefully to undefined when the SLO plugin is absent.
+  // SLO client degrades gracefully to undefined when the SLO plugin is absent or the license is below platinum.
   const sloClientPromise = getApmSloClient({
+    context: contextAdapter,
     plugins: pluginsAdapter,
     request,
   }).catch(() => undefined);

@@ -10,6 +10,7 @@ import './use_workflow_change_history_preview_validation.test_mocks';
 import { act, renderHook, type RenderHookResult, waitFor } from '@testing-library/react';
 import type { MutableRefObject } from 'react';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import { z } from '@kbn/zod/v4';
 import {
   applyValidationHighlightsToEditor,
   applyWorkflowYamlValidationToEditor,
@@ -62,6 +63,7 @@ const stableConnectorsData = { connectorTypes: {} };
 const createValidationContextRef = (): MutableRefObject<WorkflowYamlValidationContext> => ({
   current: {
     registry: emptyRegistry,
+    workflowZodSchema: z.object({}),
     isManaged: false,
     connectorTypes: { status: 'ready', value: {} },
     connectorsManagementUrl: 'http://test/connectors',

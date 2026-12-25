@@ -52,8 +52,17 @@ export const OTEL_SHOP_SAFARI_PAGE_LOADS = '1';
 export const STAGING_ENVIRONMENT = 'staging';
 
 // The vitals and errors of the fixture carry no route or URL, as from an app that reports no
-// routes, so no page has any.
-const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+// routes, so no page has any. Nor are there route changes.
+const NO_SIGNALS = {
+  routeChanges: 0,
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: null,
+  inpSamples: null,
+  clsSamples: null,
+  jsErrors: null,
+};
 
 // Nor do they carry a browser, system, device or country, so no segment has any.
 const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
@@ -64,17 +73,30 @@ const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
  */
 export const OTEL_SHOP_USAGE = {
   topPages: [
-    { url: 'https://otel-shop.example.com/', pageLoads: 3, loadTimeP75Ms: null, ...NO_SIGNALS },
+    {
+      url: 'https://otel-shop.example.com/',
+      pageLoads: 3,
+      loadTimeP75Ms: null,
+      apdex: null,
+      apdexSamples: 0,
+      ...NO_SIGNALS,
+    },
     {
       url: 'https://otel-shop.example.com/products',
       pageLoads: 2,
       loadTimeP75Ms: 1200,
+      // Under the default T of 3 s; only one of the two page loads has a load time.
+      apdex: 1,
+      apdexSamples: 1,
       ...NO_SIGNALS,
     },
   ],
   // A page load without browser attributes and a click without a selector sit in no row.
   breakdowns: {
     pageLoads: 5,
+    // No region or city: the fixture's visitors have no GeoIP subdivisions
+    regions: [],
+    cities: [],
     browsers: [
       { name: 'Chrome', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
       { name: 'Safari', pageLoads: 1, ...NO_SEGMENT_SIGNALS },

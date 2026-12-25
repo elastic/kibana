@@ -52,6 +52,10 @@ import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
 import { upgradeManagedWorkflows } from './dreaming/upgrade_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
+import { createPausedAutomationsChangeHandler } from './run_settings/paused_automations_change_handler';
+import { createPausedSnapshotRecorder } from './run_settings/paused_snapshot';
+import { createRunSettingsService, type RunSettingsService } from './run_settings/service';
+import { registerRunSettingsRoutes } from './routes/run_settings';
 import {
   createSourceAutomationsChangeHandler,
   type AutomationWorkflowsApi,
@@ -106,6 +110,7 @@ export class ContextEnginePlugin implements Plugin<
   private esClient?: ElasticsearchClient;
   private scheduleService?: FeedbackAnalysisScheduleService;
   private dreamingScheduleService?: DreamingScheduleService;
+  private runSettingsService?: RunSettingsService;
   /** Captured at setup because the schedule service, built at start, enables workflows with it. */
   private workflowsManagement?: WorkflowEnablementApi;
   private isFeedbackLoopEnabled: () => Promise<boolean> = async () => false;
@@ -288,34 +293,53 @@ export class ContextEnginePlugin implements Plugin<
     const isDreamingAvailable = async (spaceId: string) =>
       (await isContextEngineEnabled(spaceId)) && (await this.isGlobalMemoryEnabled());
 
-    this.aiIndexChanges.register(createFeedbackAnalysisChangeHandler(getScheduleService));
+    const recordCreatedWhilePaused = createPausedSnapshotRecorder(getAiIndexService);
     this.aiIndexChanges.register(
-      createDreamingChangeHandler(() => {
-        if (!this.dreamingScheduleService) {
-          throw new Error('Dreaming schedule service not available — plugin has not started');
-        }
-        return this.dreamingScheduleService;
-      }, isDreamingAvailable)
+      createFeedbackAnalysisChangeHandler(getScheduleService, recordCreatedWhilePaused)
+    );
+    this.aiIndexChanges.register(
+      createDreamingChangeHandler(
+        () => {
+          if (!this.dreamingScheduleService) {
+            throw new Error('Dreaming schedule service not available — plugin has not started');
+          }
+          return this.dreamingScheduleService;
+        },
+        isDreamingAvailable,
+        recordCreatedWhilePaused
+      )
+    );
+    const canManageWorkflows = async (
+      request: KibanaRequest,
+      spaceId: string,
+      operation: 'create' | 'update' | 'delete'
+    ) => {
+      const [, { security }] = await coreSetup.getStartServices();
+      if (!security) {
+        return true;
+      }
+      const { hasAllRequested } = await security.authz
+        .checkPrivilegesWithRequest(request)
+        .atSpace(spaceId, {
+          kibana: WorkflowsManagementOperationPrivileges[operation].map((privilege) =>
+            security.authz.actions.api.get(privilege)
+          ),
+        });
+      return hasAllRequested;
+    };
+    this.aiIndexChanges.register(
+      createPausedAutomationsChangeHandler({
+        getAiIndexService,
+        getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+        canUpdateWorkflows: (request, spaceId) => canManageWorkflows(request, spaceId, 'update'),
+      })
     );
     this.aiIndexChanges.register(
       createSourceAutomationsChangeHandler({
         logger: this.logger.get('source_automations'),
         getAiIndexService,
         getWorkflowsManagement: () => this.workflowsManagementApiPromise,
-        canManageWorkflows: async (request, spaceId, operation) => {
-          const [, { security }] = await coreSetup.getStartServices();
-          if (!security) {
-            return true;
-          }
-          const { hasAllRequested } = await security.authz
-            .checkPrivilegesWithRequest(request)
-            .atSpace(spaceId, {
-              kibana: WorkflowsManagementOperationPrivileges[operation].map((privilege) =>
-                security.authz.actions.api.get(privilege)
-              ),
-            });
-          return hasAllRequested;
-        },
+        canManageWorkflows,
         getScopedEsClient: async (request) => {
           const [coreStart] = await coreSetup.getStartServices();
           return coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
@@ -361,6 +385,18 @@ export class ContextEnginePlugin implements Plugin<
       getWorkflowsManagementApi: () => this.workflowsManagementApiPromise,
       getDreamingScheduleService,
       analyticsService,
+    });
+
+    registerRunSettingsRoutes({
+      router,
+      logger: this.logger.get('run_settings_routes'),
+      getRunSettingsService: () => {
+        if (!this.runSettingsService) {
+          throw new Error('Run settings service not available; plugin has not started');
+        }
+        return this.runSettingsService;
+      },
+      isMemoryEnabled,
     });
 
     const checkContextEnginePrivilege =
@@ -635,6 +671,21 @@ export class ContextEnginePlugin implements Plugin<
       getAiIndexService: () => aiIndexService,
     });
     this.dreamingScheduleService = dreamingScheduleService;
+    this.runSettingsService = createRunSettingsService({
+      logger: this.logger,
+      getAiIndexService: () => aiIndexService,
+      getDreamingScheduleService: () => dreamingScheduleService,
+      getFeedbackAnalysisScheduleService: () => {
+        if (!this.scheduleService) {
+          throw new Error('Schedule service not available — plugin has not started');
+        }
+        return this.scheduleService;
+      },
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+      recordCreatedWhilePaused: createPausedSnapshotRecorder(() => aiIndexService),
+    });
 
     // Not awaited: it backfills the batch workflows, then upgrades the stored workflows, and logs
     // its own failures.

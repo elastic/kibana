@@ -9,8 +9,12 @@ import { useState } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import type { BoostProfileInput, BoostRuleInput } from '../../../common/types';
 import { useSearchBoostServices } from '../../services_context';
-import type { SaveOutcome } from './save_actions';
-import { saveProfileWithToasts, saveRuleWithToasts } from './save_actions';
+import type { ProjectDefaultChange, SaveOutcome, SaveProfileOptions } from './save_actions';
+import {
+  saveProfileWithToasts,
+  saveProjectDefaultWithToasts,
+  saveRuleWithToasts,
+} from './save_actions';
 
 const getRejectedCode = (outcome: SaveOutcome) =>
   outcome.status === 'rejected' ? outcome.attributes.code : undefined;
@@ -23,10 +27,13 @@ export const useProfileSave = () => {
   const [isNameTaken, setIsNameTaken] = useState(false);
 
   /** Resolves with whether the profile was saved. */
-  const save = async (profile: BoostProfileInput, isNew: boolean): Promise<boolean> => {
+  const save = async (
+    profile: BoostProfileInput,
+    options: SaveProfileOptions
+  ): Promise<boolean> => {
     setIsSaving(true);
     setIsNameTaken(false);
-    const outcome = await saveProfileWithToasts({ services, queryClient }, profile, isNew);
+    const outcome = await saveProfileWithToasts({ services, queryClient }, profile, options);
     setIsSaving(false);
     setIsNameTaken(getRejectedCode(outcome) === 'name_in_use');
     return outcome.status === 'saved';
@@ -59,4 +66,21 @@ export const useRuleSave = () => {
   };
 
   return { isSaving, isNameTaken, tiedRuleName, save };
+};
+
+/** Saves the profile of a default rule from a flyout, keeping whether it's saving. */
+export const useProjectDefaultSave = () => {
+  const services = useSearchBoostServices();
+  const queryClient = useQueryClient();
+  const [isSaving, setIsSaving] = useState(false);
+
+  /** Resolves with whether the project default was saved. */
+  const save = async (change: ProjectDefaultChange): Promise<boolean> => {
+    setIsSaving(true);
+    const outcome = await saveProjectDefaultWithToasts({ services, queryClient }, change);
+    setIsSaving(false);
+    return outcome.status === 'saved';
+  };
+
+  return { isSaving, save };
 };
