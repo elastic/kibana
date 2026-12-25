@@ -111,6 +111,12 @@ export const durationAnomalyAlertFactory: UptimeAlertTypeFactory<ActionGroupIds>
   validate: {
     params: uptimeDurationAnomalyRuleParamsSchema,
   },
+  schemas: {
+    params: {
+      type: 'config-schema',
+      schema: uptimeDurationAnomalyRuleParamsSchema,
+    },
+  },
   defaultActionGroupId: DURATION_ANOMALY.id,
   actionGroups: [
     {
