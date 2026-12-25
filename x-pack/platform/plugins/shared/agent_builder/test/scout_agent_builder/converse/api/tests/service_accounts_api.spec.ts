@@ -49,6 +49,7 @@ const STATEFUL_ONLY = tags.stateful.classic;
 
 const CONVERSATIONS_PATH = `${API_AGENT_BUILDER}/conversations`;
 const CONVERSATION_PATH = (id: string) => `${CONVERSATIONS_PATH}/${encodeURIComponent(id)}`;
+const ACCESS_CONTROL_PATH = (id: string) => `${CONVERSATION_PATH(id)}/access_control`;
 const ADD_EVENTS_PATH = (id: string) => `${CONVERSATION_PATH(id)}/_add_events`;
 const CHAT_CONVERSE = `${chatApiPath}/converse`;
 const EXECUTION_MODES: ExecutionMode[] = ['local', 'task_manager'];
@@ -333,6 +334,70 @@ apiTest.describe('Agent Builder — service accounts', { tag: STATEFUL_ONLY }, (
 
     expect(fetched).toHaveStatusCode(404);
   });
+
+  apiTest(
+    'reaches a private conversation only while the owner grants it access',
+    async ({ apiClient, asAdmin }) => {
+      const created = await asAdmin.post(CONVERSATIONS_PATH, {
+        body: { access_control: { access_mode: ConversationAccessControlMode.Private } },
+        responseType: 'json',
+      });
+      const { id } = created.body as CreateConversationResponse;
+      const setEntries = (entries: Array<{ type: string; id: string }>) =>
+        asAdmin.put(ACCESS_CONTROL_PATH(id), {
+          body: {
+            access_mode: ConversationAccessControlMode.Private,
+            entries: entries.map((entry) => ({ ...entry, role: 'member' })),
+          },
+          responseType: 'json',
+        });
+      const fetchAsServiceAccount = () =>
+        apiClient.get(CONVERSATION_PATH(id), { headers: asServiceAccount, responseType: 'json' });
+
+      // A `user` entry never grants a service account access, whichever of its ids it carries.
+      const asUser = await setEntries([
+        { type: 'user', id: serviceAccount.id },
+        { type: 'user', id: principalId() },
+      ]);
+      expect(asUser).toHaveStatusCode(200);
+      expect(await fetchAsServiceAccount()).toHaveStatusCode(404);
+
+      const granted = await setEntries([{ type: 'service_account', id: serviceAccount.id }]);
+      expect(granted).toHaveStatusCode(200);
+      expect(granted.body).toMatchObject({
+        access_mode: ConversationAccessControlMode.Private,
+        entries: [{ type: 'service_account', id: serviceAccount.id, role: 'member' }],
+      });
+
+      const fetched = await fetchAsServiceAccount();
+      expect(fetched).toHaveStatusCode(200);
+      // Access does not make the account the owner: it may not re-share the conversation.
+      expect((fetched.body as CreateConversationResponse).user.type).not.toBe('service_account');
+      const reshared = await apiClient.put(ACCESS_CONTROL_PATH(id), {
+        headers: { ...asServiceAccount, 'elastic-api-version': ELASTIC_API_VERSION },
+        body: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+        responseType: 'json',
+      });
+      expect(reshared).toHaveStatusCode(404);
+
+      const listed = await apiClient.get(CONVERSATIONS_PATH, {
+        headers: asServiceAccount,
+        responseType: 'json',
+      });
+      const { results } = listed.body as { results: Array<{ id: string }> };
+      expect(results.map((conversation) => conversation.id)).toContain(id);
+
+      const noted = await apiClient.post(ADD_EVENTS_PATH(id), {
+        headers: { ...asServiceAccount, 'elastic-api-version': ELASTIC_API_VERSION },
+        body: { events: [NOTE_EVENT] },
+        responseType: 'json',
+      });
+      expect(noted).toHaveStatusCode(200);
+
+      expect(await setEntries([])).toHaveStatusCode(200);
+      expect(await fetchAsServiceAccount()).toHaveStatusCode(404);
+    }
+  );
 
   apiTest(
     'refuses a service account without Agent Builder privileges',

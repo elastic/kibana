@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { SERVICE_ACCOUNT_ID_PREFIX, type UserPrincipalType } from '../../base/users';
+
 export enum ConversationAccessControlMode {
   Private = 'private',
   Public = 'public',
@@ -14,7 +16,7 @@ export enum ConversationAccessControlRole {
   Member = 'member',
 }
 
-export type ConversationAccessControlPrincipalType = 'user';
+export type ConversationAccessControlPrincipalType = UserPrincipalType;
 
 export interface ConversationAccessControlEntry {
   type: ConversationAccessControlPrincipalType;
@@ -64,6 +66,17 @@ export const isPrivatelySharedConversation = (
 export const isSharedConversation = (
   accessControl: Partial<ConversationAccessControl> | undefined
 ): boolean => isPublicConversation(accessControl) || isPrivatelySharedConversation(accessControl);
+
+/**
+ * Turns the caller's id into the entry `type` and `id` to look for in a conversation's member
+ * list. An id starting with `service_account:` is a service account; any other id is a user.
+ */
+export const toConversationPrincipal = (
+  userId: string
+): Pick<ConversationAccessControlEntry, 'type' | 'id'> =>
+  userId.startsWith(SERVICE_ACCOUNT_ID_PREFIX)
+    ? { type: 'service_account', id: userId.slice(SERVICE_ACCOUNT_ID_PREFIX.length) }
+    : { type: 'user', id: userId };
 
 /** An access-control entry without the server-assigned `added_at` timestamp, for write operations. */
 export type ConversationAccessControlEntryInput = Omit<ConversationAccessControlEntry, 'added_at'>;
