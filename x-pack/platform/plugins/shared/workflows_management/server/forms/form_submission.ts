@@ -431,7 +431,7 @@ export const submitForm = async (
   }
 
   try {
-    const { workflowExecutionId } = await deps.executeWorkflowAsServiceAccount(
+    const { workflowExecutionId, status } = await deps.executeWorkflowAsServiceAccount(
       toWorkflowExecutionEngineModel({ ...form.workflow, id: ref.workflowId }),
       {
         spaceId: ref.spaceId,
@@ -442,6 +442,10 @@ export const submitForm = async (
         metadata: { formId: ref.formId },
       }
     );
+    if (status === 'failed') {
+      const error = new Error(`Workflow execution ${workflowExecutionId} failed before it started`);
+      return { ...formNotFound('run_failed', error), ref };
+    }
     return { status: 'submitted', outcome: 'submitted', executionId: workflowExecutionId, ref };
   } catch (error) {
     return { ...formNotFound('run_failed', error), ref };
