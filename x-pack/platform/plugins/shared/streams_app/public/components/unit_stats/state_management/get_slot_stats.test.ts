@@ -57,11 +57,12 @@ describe('getSlotStats', () => {
       error: { code: 'unavailable', reason },
     });
 
-    it('is an error with the reason, and no numbers', () => {
+    it('is an error with the code and the reason, and no numbers', () => {
       expect(getSlotStats(SLOT, [failed('Elasticsearch is unavailable')])).toEqual({
         status: 'error',
         eventsRate: null,
         durationAverage: null,
+        errorCode: 'unavailable',
         errorReason: 'Elasticsearch is unavailable',
       });
     });

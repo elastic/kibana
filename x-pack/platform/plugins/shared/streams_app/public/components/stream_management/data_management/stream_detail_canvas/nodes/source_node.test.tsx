@@ -18,6 +18,10 @@ jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useSourceStats: (id: string | undefined) => mockUseSourceStats(id),
 }));
 
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: () => false,
+}));
+
 const OTLP_NODE_DATA: SourceNodeData = {
   title: 'otlp-input',
   subtitle: 'OTLP',
@@ -51,21 +55,15 @@ describe('SourceNode', () => {
 
     expect(mockUseSourceStats).toHaveBeenCalledWith('otlp-input');
     expect(isShown('streamsCanvasSourceStats')).toBe(true);
-    expect(screen.getByTestId('streamsCanvasSourceLive').textContent).toBe('Live');
     expect(screen.getByTestId('streamsCanvasSourceRate').textContent).toBe('3.7k/s');
   });
 
-  it('shows Waiting for data... for a source with no data', () => {
-    mockUseSourceStats.mockReturnValue({
-      status: 'noData',
-      stats: EMPTY_SOURCE_STATS,
-    });
+  it('shows 0/s for a source with no data', () => {
+    mockUseSourceStats.mockReturnValue({ status: 'noData', stats: EMPTY_SOURCE_STATS });
 
     renderNode(OTLP_NODE_DATA);
 
-    expect(screen.getByTestId('streamsCanvasSourceWaiting').textContent).toBe(
-      'Waiting for data...'
-    );
+    expect(screen.getByTestId('streamsCanvasSourceRate').textContent).toBe('0/s');
   });
 
   it('still shows the title and the signals', () => {

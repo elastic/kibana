@@ -8,14 +8,23 @@
 import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem, EuiText, useEuiTheme } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
-import { getSlotProcessorIds, type ProcessingNodeRef } from '../../../../../services/unit_graph';
+import {
+  getSlotProcessorIds,
+  processingNodeId,
+  type ProcessingNodeRef,
+} from '../../../../../services/unit_graph';
 import { isSlotSaved } from '../../../../../services/unit_processing';
 import {
   formatDuration,
   formatEventsRate,
 } from '../../../../../services/unit_stats_client/format_stats';
+import { SLOT_STATS_STATUS } from '../../../../unit_stats/state_management/get_slot_stats';
 import { useSlotStats } from '../../../../unit_stats/state_management/use_stats_manager';
+import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
+import { NoDataRate } from '../activity/no_data_rate';
+import { getSlotActivityState } from '../activity/node_activity_state';
+import { useNodeActivity } from '../activity/use_node_activity';
 import { useCanvasPersistedUnit, useCanvasUnitDefinition } from '../state_management';
 import { StatsProblemIcon } from './stats_problem_icon';
 
@@ -24,13 +33,12 @@ interface ProcessingNodeStatsProps {
 }
 
 /**
- * The stats of a processing node, on two lines: the records per second that reach the slot, and
- * the time a record spends in it. It is its own component, so a stats update re-renders only
- * this part. It reads the saved unit, because the stats describe what is deployed. A route that
- * unsaved edits moved to another position shows nothing until the unit is saved, because the
- * saved unit has another route there. Until the first result arrives it keeps its space and shows
- * nothing, so a load or a failure never looks like a measured zero. A result with neither a rate
- * nor a time shows `No data` instead of two dashes; one missing value still shows a dash.
+ * The stats of a processing node. Running shows two lines: the records per second that reach the
+ * slot, and the time a record spends in it. No data shows `0/s` and no time. Loading, Waiting and
+ * Something went wrong show a short status in place of the numbers. It is its own component, so a
+ * stats update re-renders only this part. It reads the saved unit, because the stats describe what
+ * is deployed. A slot with no saved processors, such as a route that unsaved edits moved to another
+ * position, shows nothing until the unit is saved, because there is nothing to measure.
  */
 export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
@@ -41,9 +49,12 @@ export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
     [savedUnit, stagedUnit, slot]
   );
   const stats = useSlotStats({ ref: slot, processorIds });
-  const hasResult = stats.status === 'ready' || stats.status === 'stale';
-  const hasNoData = hasResult && stats.eventsRate === null && stats.durationAverage === null;
-  const staleIcon = stats.status === 'stale' && (
+  const { status, error, isRunning, isNoData } = useNodeActivity({
+    componentKind: COMPONENT_WITH_ACTIVITY_KIND.processing,
+    id: processingNodeId(slot),
+    activity: getSlotActivityState(stats, processorIds.length > 0),
+  });
+  const staleIcon = stats.status === SLOT_STATS_STATUS.stale && (
     <EuiFlexItem grow={false}>
       <StatsProblemIcon problem="stale" dataTestSubj="streamsCanvasProcessingNodeStale" />
     </EuiFlexItem>
@@ -59,26 +70,21 @@ export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
         min-height: ${euiTheme.size.xl};
       `}
     >
-      {stats.status === 'error' && (
-        <StatsProblemIcon
-          problem="error"
-          reason={stats.errorReason}
-          dataTestSubj="streamsCanvasProcessingNodeError"
-        />
-      )}
-      {hasNoData && (
+      <ActivityStatusLine
+        status={status}
+        variant={ACTIVITY_LINE_VARIANT.compact}
+        error={error}
+        dataTestSubj="streamsCanvasProcessingNodeStatus"
+      />
+      {isNoData && (
         <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued" data-test-subj="streamsCanvasProcessingNodeNoData">
-              {i18n.translate('xpack.streams.canvas.processingNode.noDataStatus', {
-                defaultMessage: 'No data',
-              })}
-            </EuiText>
+            <NoDataRate dataTestSubj="streamsCanvasProcessingNodeRate" />
           </EuiFlexItem>
           {staleIcon}
         </EuiFlexGroup>
       )}
-      {hasResult && !hasNoData && (
+      {isRunning && (
         <>
           <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
             <EuiFlexItem grow={false}>
