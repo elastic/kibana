@@ -323,6 +323,20 @@ export const AZURE_SHARED_KEY_ACCOUNT_KEY_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const PAGERDUTY_INTEGRATION_KEY_LABEL = i18n.translate(
+  'connectorSpecs.pagerdutyIntegrationKeyAuth.label',
+  {
+    defaultMessage: 'Integration key',
+  }
+);
+
+export const PAGERDUTY_INTEGRATION_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.pagerdutyIntegrationKeyAuth.requiredMessage',
+  {
+    defaultMessage: 'Enter the integration key.',
+  }
+);
+
 export const CORTEX_XDR_ADVANCED_KEY_AUTH_LABEL = i18n.translate(
   'connectorSpecs.cortexXdrAdvancedKeyAuth.label',
   {

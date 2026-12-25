@@ -28,6 +28,7 @@ export { OAuthAuthorizationCode } from './auth_types/oauth_authorization_code';
 export { OAuthClientCredentialsPrivateKeyJwt } from './auth_types/oauth_client_credentials_private_key_jwt';
 export { WebhookAuth } from './auth_types/webhook';
 export { Ears } from './auth_types/ears';
+export { PagerdutyIntegrationKeyAuth } from './auth_types/pagerduty_integration_key';
 export { RelayAuth } from './auth_types/relay';
 export { KubernetesGkeAuth } from './auth_types/kubernetes_gke';
 export { KubernetesEksAuth } from './auth_types/kubernetes_eks';
