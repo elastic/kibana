@@ -32,6 +32,7 @@ export const CaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
     isStatusLoading,
     changeStatus,
     handleUserActivityParamsChanged,
+    showAllActivities,
   } = useCaseViewActivity({ caseData });
 
   const { permissions } = useCasesContext();
@@ -106,6 +107,7 @@ export const CaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
               }
               userActivityQueryParams={userActivityQueryParams}
               userActionsStats={userActionsStats}
+              onShowAllActivities={showAllActivities}
             />
           </EuiFlexItem>
         </EuiFlexGroup>

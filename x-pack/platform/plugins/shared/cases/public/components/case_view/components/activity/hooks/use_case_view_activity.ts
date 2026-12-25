@@ -16,7 +16,7 @@ import type {
 } from '../../../../user_actions_activity_bar/types';
 import { useStatusAction } from '../../../../actions/status/use_status_action';
 import { useRefreshCaseViewPage } from '../../../use_on_refresh_case_view_page';
-import { LOCAL_STORAGE_KEYS } from '../../../../../../common/constants';
+import { LOCAL_STORAGE_KEYS, MAX_USER_ACTIONS_PER_PAGE } from '../../../../../../common/constants';
 
 /**
  * Local-storage-backed activity filters/pagination, plus status and
@@ -74,6 +74,15 @@ export const useCaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
     [setPersistedFilters, setUserActivityQueryParams]
   );
 
+  const showAllActivities = useCallback(() => {
+    setUserActivityQueryParams((params) => ({
+      ...params,
+      page: 1,
+      perPage: MAX_USER_ACTIONS_PER_PAGE,
+      showAll: true,
+    }));
+  }, []);
+
   const isLoadingDescription = isLoading && loadingKey === 'description';
   const isStatusLoading = (isLoading && loadingKey === 'status') || statusAction.isUpdatingStatus;
 
@@ -85,6 +94,7 @@ export const useCaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
       isStatusLoading,
       changeStatus,
       handleUserActivityParamsChanged,
+      showAllActivities,
     }),
     [
       userActivityQueryParams,
@@ -93,6 +103,7 @@ export const useCaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
       isStatusLoading,
       changeStatus,
       handleUserActivityParamsChanged,
+      showAllActivities,
     ]
   );
 };
