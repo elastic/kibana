@@ -13,12 +13,18 @@ import { monaco } from '@kbn/code-editor';
 import { ReasonField, validateReasonTemplate } from './reason_field';
 import { createFormWrapper } from '../../test_utils';
 import { formatReasonTemplateError, parseReasonTemplate } from './parse_reason_template';
+import { useQueryColumns } from '../hooks/use_query_columns';
+
+jest.mock('../hooks/use_query_columns');
+const mockUseQueryColumns = jest.mocked(useQueryColumns);
 
 const mockContentListener = { dispose: jest.fn() };
+const mockDecorations = { set: jest.fn(), clear: jest.fn() };
 const mockEditor = {
   getModel: jest.fn(),
   onDidDispose: jest.fn(),
   onDidChangeModelContent: jest.fn(() => mockContentListener),
+  createDecorationsCollection: jest.fn(() => mockDecorations),
 };
 
 // A single-line model, enough to convert the offsets of a template into editor positions.
@@ -69,6 +75,9 @@ describe('ReasonField', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseQueryColumns.mockReturnValue({ data: [] } as unknown as ReturnType<
+      typeof useQueryColumns
+    >);
     mockEditor.getModel.mockReturnValue(createModel(''));
     setModelMarkers = jest.spyOn(monaco.editor, 'setModelMarkers').mockImplementation();
     registerProvider = jest
@@ -153,82 +162,66 @@ describe('ReasonField', () => {
     onDispose();
 
     expect(dispose).toHaveBeenCalledTimes(1);
+    expect(mockDecorations.clear).toHaveBeenCalled();
   });
 
-  describe('syntax markers', () => {
-    it('underlines the part of the template that does not parse', () => {
-      const model = createModel('hello {{ data.x');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
+  describe('markers', () => {
+    const OWNER = 'alertingV2ReasonTemplate';
+    const mockColumns = (names: string[]) =>
+      mockUseQueryColumns.mockReturnValue({
+        data: names.map((name) => ({ name, type: 'keyword' })),
+      } as unknown as ReturnType<typeof useQueryColumns>);
 
-      expect(setModelMarkers).toHaveBeenCalledWith(model, 'alertingV2ReasonTemplate', [
+    const renderWithTemplate = (template: string) => {
+      const model = createModel(template);
+      mockEditor.getModel.mockReturnValue(model);
+      const view = render(<ReasonField />, {
+        wrapper: createFormWrapper({ reason: { template } }),
+      });
+      return { model, ...view };
+    };
+
+    it('attaches the markers to the editor and detaches them when it is disposed', () => {
+      renderWithTemplate('CPU on {{ data.host.name }}');
+
+      expect(mockEditor.createDecorationsCollection).toHaveBeenCalledTimes(1);
+      expect(mockEditor.onDidChangeModelContent).toHaveBeenCalledTimes(1);
+
+      const [onDispose] = mockEditor.onDidDispose.mock.calls[0];
+      onDispose();
+
+      expect(mockContentListener.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not make the field invalid', () => {
+      mockColumns(['host.name']);
+      renderWithTemplate('{{ data.p95 }}');
+
+      expect(screen.getByTestId('ruleReasonInput')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('refreshes the markers when the columns of the query change', () => {
+      mockColumns([]);
+      const { model, rerender } = renderWithTemplate('{{ data.p95 }}');
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, []);
+
+      mockColumns(['host.name']);
+      rerender(<ReasonField />);
+
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
         expect.objectContaining({
-          severity: monaco.MarkerSeverity.Error,
-          message: expect.stringContaining('not closed'),
-          startLineNumber: 1,
-          startColumn: 7,
-          endLineNumber: 1,
-          endColumn: 16,
+          severity: monaco.MarkerSeverity.Warning,
+          message: expect.stringContaining('data.p95'),
         }),
       ]);
     });
 
-    it('clears the markers when the template is valid or empty', () => {
-      const model = createModel('CPU on {{ data.host.name }}');
-      mockEditor.getModel.mockReturnValue(model);
+    it('reads the columns without dropping the ones with no values', () => {
       render(<ReasonField />, { wrapper: createFormWrapper() });
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
 
-      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void,
-      ];
-      jest.useFakeTimers();
-      model.value = '   ';
-      onChange();
-      jest.advanceTimersByTime(300);
-
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
-    });
-
-    it('updates the markers after the user stops typing', () => {
-      const model = createModel('CPU on {{ data.host.name }}');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
-      setModelMarkers.mockClear();
-
-      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void,
-      ];
-      jest.useFakeTimers();
-      model.value = 'CPU on {{ data.host.name';
-      onChange();
-      jest.advanceTimersByTime(299);
-      expect(setModelMarkers).not.toHaveBeenCalled();
-
-      jest.advanceTimersByTime(1);
-      expect(setModelMarkers).toHaveBeenCalledWith(model, 'alertingV2ReasonTemplate', [
-        expect.objectContaining({ message: expect.stringContaining('not closed') }),
-      ]);
-    });
-
-    it('stops listening and cancels a pending update when the editor is disposed', () => {
-      const model = createModel('CPU on {{ data.host.name }}');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
-      setModelMarkers.mockClear();
-
-      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void,
-      ];
-      jest.useFakeTimers();
-      model.value = '{{ data.x';
-      onChange();
-      const [onDispose] = mockEditor.onDidDispose.mock.calls[0];
-      onDispose();
-      jest.advanceTimersByTime(1000);
-
-      expect(mockContentListener.dispose).toHaveBeenCalledTimes(1);
-      expect(setModelMarkers).not.toHaveBeenCalled();
+      expect(mockUseQueryColumns).toHaveBeenCalledWith(
+        expect.objectContaining({ dropNullColumns: false })
+      );
     });
   });
 });
