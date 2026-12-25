@@ -9,7 +9,7 @@
 
 import { FilterStateStore } from '@kbn/es-query-constants';
 import type { Filter } from '../build_filters';
-import { buildQueryFilter } from '../build_filters';
+import { buildQueryFilter, getFilterParams } from '../build_filters';
 import { updateFilter } from './update_filter';
 
 describe('updateFilter', () => {
@@ -109,6 +109,35 @@ describe('updateFilter', () => {
         value: undefined,
       },
       query: { match_phrase: { 'test-field': 10 } },
+    });
+  });
+
+  test('preserves an empty string as a phrase filter value', () => {
+    const filter = buildQueryFilter({ query_string: { query: 'apache' } }, 'index1', '', {
+      key: 'test-field',
+    });
+    const operator = { message: 'is', type: 'phrase', negate: false };
+
+    const updatedFilter = updateFilter(filter, 'test-field', operator, '', 'string');
+
+    expect(getFilterParams(updatedFilter)).toBe('');
+    expect(updatedFilter.query).toEqual({ match_phrase: { 'test-field': '' } });
+  });
+
+  test('preserves an empty string among phrase filter values', () => {
+    const filter = buildQueryFilter({ query_string: { query: 'apache' } }, 'index1', '', {
+      key: 'test-field',
+    });
+    const operator = { message: 'is one of', type: 'phrases', negate: false };
+
+    const updatedFilter = updateFilter(filter, 'test-field', operator, ['', 'css'], 'string');
+
+    expect(getFilterParams(updatedFilter)).toEqual(['', 'css']);
+    expect(updatedFilter.query).toEqual({
+      bool: {
+        minimum_should_match: 1,
+        should: [{ match_phrase: { 'test-field': '' } }, { match_phrase: { 'test-field': 'css' } }],
+      },
     });
   });
 

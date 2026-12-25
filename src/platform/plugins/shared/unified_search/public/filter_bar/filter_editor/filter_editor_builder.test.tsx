@@ -9,6 +9,9 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
+import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
+import { UI_SETTINGS } from '@kbn/data-plugin/common';
+import { EMPTY_LABEL } from '@kbn/field-formats-common';
 import type { Filter } from '@kbn/es-query';
 import { FilterStateStore, buildCombinedFilter, BooleanRelation } from '@kbn/es-query';
 import type { FilterEditorProps } from './filter_editor';
@@ -323,6 +326,53 @@ const chooseOperator = async (operator: string) => {
 // Apple Silicon due to EUI + DnD + Suspense init). The default 5s timeout has
 // no headroom on CI under load, so bump it for the whole file.
 jest.setTimeout(15000);
+
+it('distinguishes a selected empty string, a cleared input, and a typed blank label', async () => {
+  const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const onSubmit = jest.fn();
+  const testServices = {
+    ...services,
+    uiSettings: {
+      ...services.uiSettings,
+      get: (key: string) =>
+        key === UI_SETTINGS.FILTERS_EDITOR_SUGGEST_VALUES ? true : services.uiSettings.get(key),
+    },
+    kql: { autocomplete: { getValueSuggestions: jest.fn().mockResolvedValue(['']) } },
+  };
+
+  render(
+    <FilterEditor
+      {...defaultProps}
+      filter={filterPhrase('extension', 'css')}
+      onSubmit={onSubmit}
+    />,
+    {
+      wrapper: ({ children }) => (
+        <I18nProvider>
+          <KibanaContextProvider services={testServices}>{children}</KibanaContextProvider>
+        </I18nProvider>
+      ),
+    }
+  );
+
+  const input = await screen.findByRole('combobox', { name: 'Select a value' });
+  await user.click(input);
+  await user.click(await screen.findByRole('option', { name: EMPTY_LABEL }));
+  expect(input).toHaveValue(EMPTY_LABEL);
+  expect(screen.getByTestId('saveFilter')).toBeEnabled();
+
+  await user.keyboard('{Backspace}');
+  expect(screen.getByTestId('saveFilter')).toBeDisabled();
+  await user.clear(input);
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', 'Select a value');
+
+  await user.type(input, `${EMPTY_LABEL}{Enter}`);
+  await user.click(screen.getByTestId('saveFilter'));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ query: { match_phrase: { extension: EMPTY_LABEL } } })
+  );
+});
 
 describe('Preserving or clearing value on operator change', () => {
   describe('preserves value with no change', () => {
