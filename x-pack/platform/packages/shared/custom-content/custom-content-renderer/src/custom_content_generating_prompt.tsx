@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiLoadingElastic, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiLoadingDots, EuiLoadingText, EuiSpacer, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 
@@ -31,17 +31,19 @@ export const CustomContentGeneratingPrompt = () => {
       role="status"
       aria-live="polite"
     >
-      <EuiLoadingElastic size="xxl" />
+      <EuiLoadingDots size="l" isIndeterminate />
       <EuiSpacer size="m" />
-      <EuiTitle size="xs">
-        <h3>
-          {i18n.translate('xpack.customContent.generating.title', {
-            defaultMessage: 'Generating your panel...',
-          })}
-        </h3>
-      </EuiTitle>
+      <EuiText size="s">
+        <p css={css({ fontWeight: euiTheme.font.weight.semiBold })}>
+          <EuiLoadingText disableScreenReaderOutput>
+            {i18n.translate('xpack.customContent.generating.title', {
+              defaultMessage: 'Generating your panel...',
+            })}
+          </EuiLoadingText>
+        </p>
+      </EuiText>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued">
+      <EuiText size="xs" color="subdued">
         <p>
           {i18n.translate('xpack.customContent.generating.body', {
             defaultMessage: 'This may take a few moments while the agent builds your panel.',
