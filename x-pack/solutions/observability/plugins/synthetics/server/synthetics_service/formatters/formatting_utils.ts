@@ -28,7 +28,7 @@ export type FormatterFn<T = number> = (
 
 export const replaceStringWithParams = (
   value: string | boolean | {} | [],
-  params: Record<string, string>,
+  params: Record<string, unknown>,
   logger?: Logger
 ) => {
   if (!value || typeof value === 'boolean' || isEmpty(params)) {
@@ -103,7 +103,7 @@ export const resolveHttpAuthParams = <T extends Partial<MonitorFields>>(
   return next;
 };
 
-const allParamsAreMissing = (parsedVars: ParsedVars, params: Record<string, string>) => {
+const allParamsAreMissing = (parsedVars: ParsedVars, params: Record<string, unknown>) => {
   const hasDefault = parsedVars.some(
     (parsedVar) => parsedVar.type === 'var' && parsedVar.content.default
   );
@@ -113,7 +113,7 @@ const allParamsAreMissing = (parsedVars: ParsedVars, params: Record<string, stri
   const varKeys = parsedVars
     .filter((parsedVar) => parsedVar.type === 'var')
     .map((v) => (typeof v.content === 'string' ? v.content : v.content.name));
-  return varKeys.every((v) => !params[v]);
+  return varKeys.every((v) => params[v] === undefined || params[v] === null || params[v] === '');
 };
 
 export const secondsToCronFormatter: FormatterFn<string> = (fields, key) => {
