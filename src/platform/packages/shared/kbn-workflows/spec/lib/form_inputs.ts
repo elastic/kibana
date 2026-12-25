@@ -8,6 +8,7 @@
  */
 
 import { buildFieldsZodValidator } from './build_fields_zod_validator';
+import { getAllConditionalFields, resolveConditionalSchema } from './conditional_inputs';
 import type { FormInputs } from '../schema/triggers/form_trigger_schema';
 
 export interface FormInputIssue {
@@ -43,23 +44,27 @@ const getEmptyRequiredLists = (schema: FormInputs | undefined, values: Record<st
   });
 
 /**
- * Validates form values against the form inputs. The values of fields that the inputs do not
- * declare are dropped. The server and the form both use it, so they report the same issues.
+ * Validates form values against the form inputs, with the `if`/`then`/`else` rules applied. The
+ * values of fields that the inputs do not declare, or that only an inactive branch declares, are
+ * dropped. The server and the form both use it, so they report the same issues.
  */
 export const validateFormInputs = (
   schema: FormInputs | undefined,
   values: unknown
 ): FormInputValidation => {
   const input = isRecord(values) ? values : {};
+  // The fields of every branch: the validator drops the values of the inactive branches.
   const picked = Object.fromEntries(
-    Object.keys(schema?.properties ?? {})
+    Object.keys(getAllConditionalFields(schema)?.properties ?? {})
       // `hasOwn`, so a field named like an object method (`toString`) never reads the prototype.
       .filter((name) => Object.hasOwn(input, name) && input[name] !== undefined)
       .map((name) => [name, input[name]])
   );
   const result = buildFieldsZodValidator(schema).safeParse(picked);
-  // Checked on the parsed values too, so a `default: []` does not fill a required list.
-  const emptyLists = getEmptyRequiredLists(schema, result.success ? result.data : picked);
+  // Checked on the parsed values too, so a `default: []` does not fill a required list. The
+  // branches come from the parsed values: a default that the check fills can pick another branch.
+  const checked = result.success ? result.data : picked;
+  const emptyLists = getEmptyRequiredLists(resolveConditionalSchema(schema, checked), checked);
   if (result.success && emptyLists.length === 0) {
     return { success: true, data: result.data };
   }

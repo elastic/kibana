@@ -11,11 +11,13 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { ConnectorTypeInfo, WorkflowYaml } from '@kbn/workflows';
 import type { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowContextRegistry, YamlValidationResult } from '@kbn/workflows-yaml';
+import type { z } from '@kbn/zod/v4';
 import { collectAllConnectorIds } from './collect_all_connector_ids';
 import { collectAllStepPropertyItems } from './collect_all_step_property_items';
 import { runWorkflowYamlValidations } from './run_workflow_yaml_validations';
 import { validateConnectorIds } from './validate_connector_ids';
 import { validateGraphBuild } from './validate_graph_build';
+import { validateSchemaRefinements } from './validate_schema_refinements';
 import { validateSecrets } from './validate_secrets';
 import { validateStepExposure } from './validate_step_exposure';
 import { validateStepProperties } from './validate_step_properties';
@@ -37,6 +39,7 @@ export type ConnectorTypesValidationState =
 
 export interface WorkflowYamlValidationContext {
   registry: WorkflowContextRegistry;
+  workflowZodSchema: z.ZodType;
   connectorTypes: ConnectorTypesValidationState;
   connectorsManagementUrl: string;
   modelSettingsUrl?: string;
@@ -124,7 +127,10 @@ export async function collectFullWorkflowYamlValidationResults({
       )
     );
   }
-  results.push(...validateGraphBuild(graphBuildError, workflowLookup, lineCounter));
+  results.push(
+    ...validateGraphBuild(graphBuildError, workflowLookup, lineCounter),
+    ...validateSchemaRefinements(yamlString, lineCounter, context.workflowZodSchema)
+  );
 
   if (context.lookupServiceAccount) {
     asyncValidations.push(

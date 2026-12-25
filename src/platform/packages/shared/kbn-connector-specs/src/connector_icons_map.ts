@@ -625,6 +625,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
+    '.f5_big_ip',
+    lazy(() => import(/* webpackChunkName: "connectorIconf5bigip" */ './specs/f5_big_ip/icon')),
+  ],
+  [
     '.cisco_ftd',
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFtd" */ './specs/cisco_ftd/icon')),
   ],
@@ -645,6 +649,10 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.tenable_sc',
+    lazy(() => import(/* webpackChunkName: "connectorIcontenablesc" */ './specs/tenable_sc/icon')),
+  ],
   [
     '.tenable_vm',
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
@@ -675,6 +683,15 @@ export const ConnectorIconsMap: Map<
       () =>
         import(
           /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
+        )
+    ),
+  ],
+  [
+    '.microsoft_exchange_online',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconmicrosoftexchangeonline" */ './specs/microsoft_exchange_online/icon'
         )
     ),
   ],

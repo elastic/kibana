@@ -71,12 +71,12 @@ jest.mock('@kbn/workflows', () => {
 
 const mockConcurrencyCheckConcurrency = jest.fn();
 const mockEvaluateConcurrencyKey = jest.fn();
-const mockGetOverflowSkip = jest.fn();
+const mockGetAdmissionOverflow = jest.fn();
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: mockConcurrencyCheckConcurrency,
     evaluateConcurrencyKey: mockEvaluateConcurrencyKey,
-    getOverflowSkip: mockGetOverflowSkip,
+    getAdmissionOverflow: mockGetAdmissionOverflow,
   })),
 }));
 const overflowSkip = (cancellationReason: string) => ({
@@ -87,9 +87,15 @@ const overflowSkip = (cancellationReason: string) => ({
   cancelledBy: 'system',
 });
 const mockWithConcurrencyGroupLock = jest.fn(
-  (_lock: unknown, _spaceId: string, _key: string | null | undefined, fn: () => Promise<unknown>) =>
-    fn()
+  (
+    _lock: unknown,
+    _spaceId: string,
+    _key: string | null | undefined,
+    fn: () => Promise<unknown>,
+    _options?: { contended?: boolean }
+  ) => fn()
 );
+const mockGetConcurrencyGroupWriteRefresh = jest.fn();
 jest.mock('./concurrency/concurrency_group_lock', () => ({
   setConcurrencyGroupLock: jest.fn(),
   getConcurrencyGroupLock: jest.fn(),
@@ -97,8 +103,11 @@ jest.mock('./concurrency/concurrency_group_lock', () => ({
     lock: unknown,
     spaceId: string,
     key: string | null | undefined,
-    fn: () => Promise<unknown>
-  ) => mockWithConcurrencyGroupLock(lock, spaceId, key, fn),
+    fn: () => Promise<unknown>,
+    options?: { contended?: boolean }
+  ) => mockWithConcurrencyGroupLock(lock, spaceId, key, fn, options),
+  getConcurrencyGroupWriteRefresh: (...args: unknown[]) =>
+    mockGetConcurrencyGroupWriteRefresh(...args),
 }));
 
 import { checkLicense } from './lib/check_license';
@@ -154,7 +163,8 @@ describe('bulkScheduleWorkflow', () => {
     jest.clearAllMocks();
     mockConcurrencyCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue(null);
-    mockGetOverflowSkip.mockResolvedValue(undefined);
+    mockGetAdmissionOverflow.mockResolvedValue(undefined);
+    mockGetConcurrencyGroupWriteRefresh.mockReturnValue('wait_for');
     mockWithConcurrencyGroupLock.mockImplementation((_lock, _spaceId, _key, fn) => fn());
     mockGetWorkflowExecutionStates.mockResolvedValue(new Map());
     mockGetWorkflowsSubscribedToTrigger.mockResolvedValue([]);
@@ -346,7 +356,7 @@ describe('bulkScheduleWorkflow', () => {
       },
     });
     mockEvaluateConcurrencyKey.mockReturnValue('same-group');
-    mockGetOverflowSkip.mockResolvedValue(
+    mockGetAdmissionOverflow.mockResolvedValue(
       overflowSkip('Dropped due to concurrency limit (max: 1)')
     );
 
@@ -358,6 +368,111 @@ describe('bulkScheduleWorkflow', () => {
     );
     expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
     expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('leaves the decision to the normal concurrency check when the check before the write fails', async () => {
+    const workflow = createWorkflow('wf-a', {
+      definition: {
+        name: 'wf-a',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'alert' }],
+        steps: [],
+        settings: { concurrency: { key: 'same-group', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockGetAdmissionOverflow.mockRejectedValue(new Error('search failed'));
+    mockConcurrencyCheckConcurrency.mockResolvedValue(true);
+
+    await expect(
+      pluginStart.scheduleWorkflow(workflow, { spaceId: 'default' }, request)
+    ).resolves.toEqual({ workflowExecutionId: expect.any(String) });
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.PENDING }),
+      { refresh: 'wait_for' }
+    );
+    expect(mockConcurrencyCheckConcurrency).toHaveBeenCalledTimes(1);
+    expect(taskManager.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { method: 'executeWorkflow', contendedRefresh: 'wait_for', refresh: true },
+    { method: 'scheduleWorkflow', contendedRefresh: 'wait_for', refresh: 'wait_for' },
+    { method: 'scheduleWorkflow', contendedRefresh: true, refresh: true },
+    { method: 'bulkScheduleWorkflow', contendedRefresh: 'wait_for', refresh: 'wait_for' },
+    { method: 'bulkScheduleWorkflow', contendedRefresh: true, refresh: true },
+  ] as const)(
+    '$method writes a run that has to wait once, as queued, with refresh $refresh',
+    async ({ method, contendedRefresh, refresh }) => {
+      const workflow = createWorkflow('wf-a', {
+        definition: {
+          name: 'wf-a',
+          enabled: true,
+          version: '1',
+          triggers: [{ type: 'manual' }],
+          steps: [],
+          settings: { concurrency: { key: 'same-group', strategy: 'queue', max: 1 } },
+        },
+      });
+      mockGetWorkflowExecutionStates.mockResolvedValue(
+        new Map([['default:wf-a', { enabled: true }]])
+      );
+      mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+      mockGetAdmissionOverflow.mockResolvedValue({ status: ExecutionStatus.QUEUED });
+      mockGetConcurrencyGroupWriteRefresh.mockReturnValue(contendedRefresh);
+      mockGetWorkflowExecutionById.mockImplementation(
+        async () => mockCreateWorkflowExecution.mock.calls[0][0]
+      );
+
+      if (method === 'bulkScheduleWorkflow') {
+        await pluginStart[method]([{ workflow, context: { spaceId: 'default' } }], request);
+      } else {
+        await pluginStart[method](workflow, { spaceId: 'default' }, request);
+      }
+
+      expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ExecutionStatus.QUEUED }),
+        { refresh }
+      );
+      expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+      expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
+      // Only the task that waits for promotion.
+      expect(taskManager.schedule).toHaveBeenCalledTimes(1);
+      expect(taskManager.schedule).toHaveBeenCalledWith(
+        expect.objectContaining({ runAt: expect.any(Date) }),
+        expect.anything()
+      );
+    }
+  );
+
+  it('marks the group contended while more items of a bulk request need it', async () => {
+    const workflow = createWorkflow('wf-a', {
+      definition: {
+        name: 'wf-a',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'manual' }],
+        steps: [],
+        settings: { concurrency: { key: 'same-group', strategy: 'queue', max: 3 } },
+      },
+    });
+    mockGetWorkflowExecutionStates.mockResolvedValue(
+      new Map([['default:wf-a', { enabled: true }]])
+    );
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockConcurrencyCheckConcurrency.mockResolvedValue(true);
+    const item = { workflow, context: { spaceId: 'default' } };
+
+    await pluginStart.bulkScheduleWorkflow([item, item, item], request);
+
+    // The queue drain inside each admission reuses the held lock and passes no options.
+    const admissions = mockWithConcurrencyGroupLock.mock.calls.flatMap(([, , , , options]) =>
+      options ? [options] : []
+    );
+    expect(admissions).toEqual([{ contended: true }, { contended: true }, { contended: false }]);
   });
 
   it('executeWorkflow wakes the waiting parent when its child is skipped for a full group', async () => {
@@ -372,7 +487,7 @@ describe('bulkScheduleWorkflow', () => {
       },
     });
     mockEvaluateConcurrencyKey.mockReturnValue('same-group');
-    mockGetOverflowSkip.mockResolvedValue(
+    mockGetAdmissionOverflow.mockResolvedValue(
       overflowSkip('Dropped due to concurrency limit (max: 1)')
     );
     taskManager.runSoon.mockResolvedValue({ id: 'parent-task', conflict: false } as any);
@@ -409,7 +524,7 @@ describe('bulkScheduleWorkflow', () => {
       concurrency: { key: 'same-group', strategy: 'drop', max: 1 },
     };
     mockEvaluateConcurrencyKey.mockReturnValue('same-group');
-    mockGetOverflowSkip.mockResolvedValue(
+    mockGetAdmissionOverflow.mockResolvedValue(
       overflowSkip('Dropped due to concurrency limit (max: 1)')
     );
 
@@ -972,14 +1087,14 @@ describe('bulkScheduleWorkflow', () => {
       new Map([['default:wf-a', { enabled: true }]])
     );
     mockEvaluateConcurrencyKey.mockReturnValue('same-group');
-    mockGetOverflowSkip.mockResolvedValue(overflowSkip('Queue full (queue-size: 1)'));
+    mockGetAdmissionOverflow.mockResolvedValue(overflowSkip('Queue full (queue-size: 1)'));
 
     const result = await pluginStart.bulkScheduleWorkflow(
       [{ workflow, context: { spaceId: 'default' } }],
       request
     );
 
-    expect(mockGetOverflowSkip).toHaveBeenCalledWith(
+    expect(mockGetAdmissionOverflow).toHaveBeenCalledWith(
       workflow.definition?.settings?.concurrency,
       'same-group',
       'default'

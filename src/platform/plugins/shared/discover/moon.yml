@@ -68,7 +68,6 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/discover-utils'
   - '@kbn/search-response-warnings'
-  - '@kbn/content-management-plugin'
   - '@kbn/unified-doc-viewer'
   - '@kbn/unified-doc-viewer-plugin'
   - '@kbn/react-kibana-mount'
