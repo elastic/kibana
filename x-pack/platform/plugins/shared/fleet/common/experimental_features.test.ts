@@ -125,7 +125,6 @@ describe('allowedExperimentalValues', () => {
     'enableEsqlViewInstall',
     'enableSloTemplates',
     'enableVersionSpecificPolicies',
-    'enableIntegrationInactivityAlerting',
     'enableOpAMP',
     'enableOTelVerifier',
     'enableResolveDependencies',
