@@ -38,7 +38,7 @@ import {
   scheduleRuleSearchSyncTask,
 } from './rule_search_sync_task';
 import { RuleSearchWaker } from './rule_search_wake';
-import { searchRulesWithAi } from './search_rules_with_ai';
+import { searchPrebuiltRuleAssetsWithAi, searchRulesWithAi } from './search_rules_with_ai';
 import type { SearchRulesWithAiParams } from './search_rules_with_ai';
 
 // "Use AI features: off" writes a different value on each settings page.
@@ -72,6 +72,7 @@ const buildStatus = (
     enabled_by: task.userScope?.userName,
     state: syncStateOf(state),
     first_sync_complete: firstSyncComplete,
+    catalog_sync_complete: state.catalogSyncComplete,
     first_sync_failed: !firstSyncComplete && lastRun?.error !== undefined,
     sync_in_progress: isRunning,
     last_run: lastRun && {
@@ -251,15 +252,45 @@ export class RuleAiSearchService {
     await deleteRuleSearchDocumentsNotIn(this.esClient, spaceId, []);
   }
 
-  public async search({ request, ...params }: RuleAiSearchParams): Promise<RuleAlertType[]> {
+  private async assertSearchable(
+    request: KibanaRequest,
+    spaceId: string,
+    syncField: 'firstSyncComplete' | 'catalogSyncComplete'
+  ): Promise<void> {
     await this.assertAvailable(request, { checkModels: false });
-    const task = await this.getTask(params.spaceId);
-    if (!(task?.state as RuleSearchSyncState | undefined)?.firstSyncComplete) {
+    const task = await this.getTask(spaceId);
+    if (!(task?.state as RuleSearchSyncState | undefined)?.[syncField]) {
       throw new RuleAiSearchError(
         'unavailable',
-        'AI search is off in this space or its first sync has not finished yet.'
+        syncField === 'catalogSyncComplete'
+          ? 'The first sync of AI search for the Elastic rules has not finished yet.'
+          : 'AI search is off in this space or its first sync has not finished yet.'
       );
     }
+  }
+
+  public async search({ request, ...params }: RuleAiSearchParams): Promise<RuleAlertType[]> {
+    await this.assertSearchable(request, params.spaceId, 'firstSyncComplete');
     return searchRulesWithAi({ ...params, esClient: this.esClient, logger: this.setupDeps.logger });
+  }
+
+  public async searchPrebuiltRuleAssets({
+    request,
+    spaceId,
+    term,
+    ruleIds,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    term: string;
+    ruleIds: string[];
+  }): Promise<string[]> {
+    await this.assertSearchable(request, spaceId, 'catalogSyncComplete');
+    return searchPrebuiltRuleAssetsWithAi({
+      esClient: this.esClient,
+      term,
+      ruleIds,
+      logger: this.setupDeps.logger,
+    });
   }
 }

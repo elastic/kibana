@@ -148,6 +148,13 @@ export const GetRuleAiSearchStatusResponse = lazySchema(() =>
        */
       state: RuleAiSearchSyncState.optional().describe('Set only when AI search is on.'),
       /**
+       * The first catalog sync of the space ended.
+       */
+      catalog_sync_complete: z
+        .boolean()
+        .optional()
+        .describe('The first catalog sync of the space ended.'),
+      /**
        * The first full sync of the space ended.
        */
       first_sync_complete: z.boolean().describe('The first full sync of the space ended.'),

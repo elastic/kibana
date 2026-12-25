@@ -99,6 +99,10 @@ jest.mock(
   })
 );
 
+jest.mock('../../../../rule_management/api/hooks/use_rule_ai_search_status_query', () => ({
+  useIsRuleAiSearchAvailable: () => false,
+}));
+
 jest.mock('../../../../../common/components/user_privileges');
 
 const installReviewResponse = {

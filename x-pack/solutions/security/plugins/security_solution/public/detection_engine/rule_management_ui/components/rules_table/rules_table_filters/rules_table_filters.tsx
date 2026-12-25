@@ -5,14 +5,7 @@
  * 2.0.
  */
 
-import {
-  EuiButtonIcon,
-  EuiFilterButton,
-  EuiFilterGroup,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiFilterButton, EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { isEqual } from 'lodash/fp';
 import React, { useCallback } from 'react';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common';
@@ -27,6 +20,7 @@ import { TagsFilterPopover } from './tags_filter_popover';
 import { RuleExecutionStatusSelector } from './rule_execution_status_selector';
 import { useIsRuleAiSearchAvailable } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
 import * as aiSearchI18n from '../ai_search/translations';
+import { AiSearchButton } from '../ai_search/ai_search_button';
 import { RuleSearchField } from './rule_search_field';
 import type { RuleExecutionStatus } from '../../../../../../common/api/detection_engine';
 import { GapFillStatusSelector } from './gap_fill_status_selector';
@@ -134,23 +128,10 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
         placeholder={isAiSearchOn ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : undefined}
         append={
           showAiSearch ? (
-            <EuiToolTip
-              content={
-                isAiSearchOn
-                  ? aiSearchI18n.AI_SEARCH_ON_TOOLTIP
-                  : aiSearchI18n.AI_SEARCH_OFF_TOOLTIP
-              }
-            >
-              <EuiButtonIcon
-                iconType="sparkles"
-                aria-label={aiSearchI18n.AI_SEARCH_BUTTON}
-                isSelected={isAiSearchOn}
-                display={isAiSearchOn ? 'fill' : 'empty'}
-                color={isAiSearchOn ? 'primary' : 'text'}
-                onClick={() => setFilterOptions({ aiSearch: !isAiSearchOn })}
-                data-test-subj="rulesAiSearchButton"
-              />
-            </EuiToolTip>
+            <AiSearchButton
+              isOn={isAiSearchOn}
+              onToggle={() => setFilterOptions({ aiSearch: !isAiSearchOn })}
+            />
           ) : undefined
         }
       />

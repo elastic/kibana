@@ -13,6 +13,8 @@ import * as i18n from './translations';
 import { TagsFilterPopover } from '../rules_table_filters/tags_filter_popover';
 import { RuleSearchField } from '../rules_table_filters/rule_search_field';
 import { useAddPrebuiltRulesTableContext } from './add_prebuilt_rules_table_context';
+import { AiSearchButton } from '../ai_search/ai_search_button';
+import * as aiSearchI18n from '../ai_search/translations';
 
 const FilterWrapper = styled(EuiFlexGroup)`
   margin-bottom: ${({ theme }) => theme.eui.euiSizeM};
@@ -24,11 +26,12 @@ const FilterWrapper = styled(EuiFlexGroup)`
  */
 const AddPrebuiltRulesTableFiltersComponent = () => {
   const {
-    state: { filterOptions, tags },
+    state: { filterOptions, tags, isAiSearchAvailable },
     actions: { setFilterOptions },
   } = useAddPrebuiltRulesTableContext();
 
   const { tags: selectedTags } = filterOptions;
+  const isAiSearchOn = isAiSearchAvailable && filterOptions.aiSearch;
 
   const handleOnSearch = useCallback(
     (nameFilter: string) => {
@@ -57,7 +60,17 @@ const AddPrebuiltRulesTableFiltersComponent = () => {
       <RuleSearchField
         initialValue={filterOptions.name}
         onSearch={handleOnSearch}
-        placeholder={i18n.SEARCH_PLACEHOLDER}
+        placeholder={isAiSearchOn ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : i18n.SEARCH_PLACEHOLDER}
+        append={
+          isAiSearchAvailable ? (
+            <AiSearchButton
+              isOn={isAiSearchOn}
+              onToggle={() =>
+                setFilterOptions((filters) => ({ ...filters, aiSearch: !isAiSearchOn }))
+              }
+            />
+          ) : undefined
+        }
       />
       <EuiFlexItem grow={false}>
         <EuiFilterGroup>

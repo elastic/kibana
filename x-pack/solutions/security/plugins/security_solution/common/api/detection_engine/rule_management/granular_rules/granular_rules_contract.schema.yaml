@@ -9,10 +9,13 @@ components:
     GranularRulesSearchMode:
       type: string
       description: |
-        Search mode for free-text search combined with `filter`.
+        Search mode for free-text search combined with `filter`. `legacy` is the keyword search.
+        `ai` is AI search: it returns at most 20 rules, best first, and ignores `page`, `per_page`
+        and `sort`. When it cannot run, the response is a 400 or 503 error with a `reason`.
+        The default is `legacy`.
       enum:
         - legacy
-      default: legacy
+        - ai
 
     GranularRulesSearch:
       type: object

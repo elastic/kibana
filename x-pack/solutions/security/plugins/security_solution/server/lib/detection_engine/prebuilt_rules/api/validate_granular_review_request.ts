@@ -18,7 +18,10 @@ interface GranularReviewRequestBody {
   aggregations?: { counts?: string[] };
 }
 
-export const validateGranularReviewRequestBody = (body: GranularReviewRequestBody): string[] => {
+export const validateGranularReviewRequestBody = (
+  body: GranularReviewRequestBody,
+  aiSearchEnabled = false
+): string[] => {
   const errors: string[] = [];
 
   if (body.search != null && body.search.term.length > MAX_SEARCH_RULES_SEARCH_TERM_LENGTH) {
@@ -29,7 +32,7 @@ export const validateGranularReviewRequestBody = (body: GranularReviewRequestBod
   errors.push(...validateAggregationsCountsUnique(body.aggregations));
 
   const searchMode = body.search?.mode;
-  if (searchMode != null && searchMode !== 'legacy') {
+  if (searchMode != null && searchMode !== 'legacy' && !(aiSearchEnabled && searchMode === 'ai')) {
     errors.push(`unsupported search.mode "${searchMode}"`);
   }
 

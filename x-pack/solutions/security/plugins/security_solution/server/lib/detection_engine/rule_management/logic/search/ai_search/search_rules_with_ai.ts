@@ -26,29 +26,27 @@ const MIN_BEST_SCORE = 0.1;
 const MAX_RESULTS = 20;
 const CANDIDATES = 50;
 
-type Candidate = Pick<RuleSearchRuleDocument, 'rule_uuid' | 'text'>;
+interface Candidate {
+  id: string;
+  text: string;
+}
 
 const findCandidates = async ({
   esClient,
-  spaceId,
+  scope,
+  idField,
   term,
-  filteredRuleIds,
 }: {
   esClient: ElasticsearchClient;
-  spaceId: string;
+  scope: QueryDslQueryContainer[];
+  idField: 'rule_uuid' | 'rule_id';
   term: string;
-  filteredRuleIds?: string[];
 }): Promise<Candidate[]> => {
-  const scope: QueryDslQueryContainer[] = [
-    { term: { type: 'rule' } },
-    { term: { space_id: spaceId } },
-    ...(filteredRuleIds ? [{ terms: { rule_uuid: filteredRuleIds } }] : []),
-  ];
-  const result = await esClient.search<Candidate>(
+  const result = await esClient.search<Pick<RuleSearchRuleDocument, typeof idField | 'text'>>(
     {
       index: RULE_SEARCH_INDEX,
       size: CANDIDATES,
-      _source: ['rule_uuid', 'text'],
+      _source: [idField, 'text'],
       timeout: `${RULE_AI_SEARCH_TIMEOUT_MS}ms`,
       retriever: {
         rrf: {
@@ -78,7 +76,9 @@ const findCandidates = async ({
   if (result.timed_out) {
     throw new Error(`The rule search request took more than ${RULE_AI_SEARCH_TIMEOUT_MS} ms`);
   }
-  return result.hits.hits.flatMap(({ _source: source }) => source ?? []);
+  return result.hits.hits.flatMap(({ _source: source }) =>
+    source ? [{ id: source[idField], text: source.text }] : []
+  );
 };
 
 const rerank = async (
@@ -99,7 +99,7 @@ const rerank = async (
   if (scored.length === 0 || scored[0].relevance_score < MIN_BEST_SCORE) {
     return [];
   }
-  return scored.slice(0, MAX_RESULTS).map(({ index }) => candidates[index].rule_uuid);
+  return scored.slice(0, MAX_RESULTS).map(({ index }) => candidates[index].id);
 };
 
 export interface SearchRulesWithAiParams {
@@ -156,9 +156,16 @@ export const searchRulesWithAi = async ({
     }
   }
 
-  const candidates = await findCandidates({ esClient, spaceId, term, filteredRuleIds }).catch(
-    (error) => fail(`the index request failed: ${error.message}`)
-  );
+  const candidates = await findCandidates({
+    esClient,
+    scope: [
+      { term: { type: 'rule' } },
+      { term: { space_id: spaceId } },
+      ...(filteredRuleIds ? [{ terms: { rule_uuid: filteredRuleIds } }] : []),
+    ],
+    idField: 'rule_uuid',
+    term,
+  }).catch((error) => fail(`the index request failed: ${error.message}`));
   if (candidates.length === 0) {
     return [];
   }
@@ -168,7 +175,7 @@ export const searchRulesWithAi = async ({
   const found = await findRules({
     rulesClient,
     filter,
-    ruleIds: candidates.map(({ rule_uuid: ruleUuid }) => ruleUuid),
+    ruleIds: candidates.map(({ id }) => id),
     fields,
     page: 1,
     perPage: candidates.length,
@@ -176,7 +183,7 @@ export const searchRulesWithAi = async ({
     sortOrder: undefined,
   });
   const rulesById = new Map(found.data.map((rule) => [rule.id, rule]));
-  const existing = candidates.filter(({ rule_uuid: ruleUuid }) => rulesById.has(ruleUuid));
+  const existing = candidates.filter(({ id }) => rulesById.has(id));
   if (existing.length === 0) {
     return [];
   }
@@ -185,4 +192,40 @@ export const searchRulesWithAi = async ({
     fail(`the reranker failed: ${error.message}`)
   );
   return ruleIds.flatMap((ruleId) => rulesById.get(ruleId) ?? []);
+};
+
+export interface SearchPrebuiltRuleAssetsWithAiParams {
+  esClient: ElasticsearchClient;
+  term: string;
+  ruleIds: string[];
+  logger: Logger;
+}
+
+export const searchPrebuiltRuleAssetsWithAi = async ({
+  esClient,
+  term,
+  ruleIds,
+  logger,
+}: SearchPrebuiltRuleAssetsWithAiParams): Promise<string[]> => {
+  const fail = (cause: string): never => {
+    logger.warn(`AI search of the Elastic rules failed: ${cause}`);
+    throw new RuleAiSearchError('unavailable', cause);
+  };
+
+  if (ruleIds.length === 0) {
+    return [];
+  }
+
+  const candidates = await findCandidates({
+    esClient,
+    scope: [{ term: { type: 'prebuilt_asset' } }, { terms: { rule_id: ruleIds } }],
+    idField: 'rule_id',
+    term,
+  }).catch((error) => fail(`the index request failed: ${error.message}`));
+  if (candidates.length === 0) {
+    return [];
+  }
+  return rerank(esClient, term, candidates).catch((error) =>
+    fail(`the reranker failed: ${error.message}`)
+  );
 };

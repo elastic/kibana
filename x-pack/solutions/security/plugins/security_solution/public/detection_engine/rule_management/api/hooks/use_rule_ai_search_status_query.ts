@@ -37,20 +37,22 @@ export const useRuleAiSearchStatusQuery = ({ enabled }: { enabled: boolean }) =>
   });
 };
 
-export const useIsRuleAiSearchAvailable = (): boolean => {
+export const useIsRuleAiSearchAvailable = (
+  syncField: 'first_sync_complete' | 'catalog_sync_complete' = 'first_sync_complete'
+): boolean => {
   const isFeatureEnabled = useIsExperimentalFeatureEnabled('rulesAiSearchEnabled');
   const { data } = useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {
     enabled: isFeatureEnabled,
     retry: false,
     refetchInterval: (status) =>
-      status?.enabled && !status.first_sync_complete && !status.first_sync_failed
+      status?.enabled && !status[syncField] && !status.first_sync_failed
         ? SYNC_POLL_INTERVAL_MS
         : false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  return data != null && !data.unavailable_reason && data.enabled && data.first_sync_complete;
+  return data != null && !data.unavailable_reason && data.enabled && data[syncField] === true;
 };
 
 export const useInvalidateRuleAiSearchStatusQuery = () => {
