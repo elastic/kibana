@@ -1,0 +1,36 @@
+{
+  "sha1": "48f75ae41ea495fbc8c7bb7b2b7dbc3797bdf0fe",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "1b4c95c1c082e1b-36935df75e3403c",
+      "title": "Custom integrations returns the integrations that can be appended",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/custom_integrations/test/scout/api/tests/custom_integrations.spec.ts",
+        "line": 27,
+        "column": 11
+      }
+    },
+    {
+      "id": "1b4c95c1c082e1b-93278b42bdeb034",
+      "title": "Custom integrations returns the integrations that replace EPR packages",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/custom_integrations/test/scout/api/tests/custom_integrations.spec.ts",
+        "line": 40,
+        "column": 12
+      }
+    }
+  ]
+}
