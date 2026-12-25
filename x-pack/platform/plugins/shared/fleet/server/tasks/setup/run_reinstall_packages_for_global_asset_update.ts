@@ -11,7 +11,9 @@ import pMap from 'p-map';
 
 import { appContextService } from '../../services';
 import { MAX_CONCURRENT_EPM_PACKAGES_INSTALLATIONS } from '../../constants';
+import type { Installation } from '../../types';
 import { getInstallations, reinstallPackageForInstallation } from '../../services/epm/packages';
+import { isInstallationInProgress } from '../../services/epm/packages/install_state_machine/steps/step_create_restart_installation';
 
 interface RunReinstallPackagesParams {
   signal: AbortSignal;
@@ -40,7 +42,23 @@ export async function runReinstallPackagesForGlobalAssetUpdate({
   logger.info('Starting package reinstallation after global Fleet asset update');
 
   const installedPackages = await getInstallations(soClient);
-  const installations = installedPackages.saved_objects.map((so) => so.attributes);
+  const installations: Installation[] = [];
+  const inProgressNames: string[] = [];
+  for (const so of installedPackages.saved_objects) {
+    if (isInstallationInProgress(so)) {
+      inProgressNames.push(so.attributes.name);
+    } else {
+      installations.push(so.attributes);
+    }
+  }
+
+  if (inProgressNames.length > 0) {
+    logger.debug(
+      `Skipping reinstallation of packages with an installation in progress: ${inProgressNames.join(
+        ', '
+      )}`
+    );
+  }
 
   if (installations.length === 0) {
     logger.debug('No packages installed, skipping reinstallation');
