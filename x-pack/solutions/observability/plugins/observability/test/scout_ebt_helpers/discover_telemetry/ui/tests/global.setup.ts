@@ -6,7 +6,12 @@
  */
 
 import { globalSetupHook } from '@kbn/scout-oblt';
-import { DISCOVER_KBN_ARCHIVES, DISCOVER_TIME_DEFAULTS, ES_ARCHIVES } from '../fixtures/setup';
+import {
+  DISCOVER_DEFAULT_DATA_VIEW_ID,
+  DISCOVER_KBN_ARCHIVES,
+  DISCOVER_TIME_DEFAULTS,
+  ES_ARCHIVES,
+} from '../fixtures/setup';
 
 globalSetupHook(
   'Load Discover telemetry data',
@@ -18,6 +23,9 @@ globalSetupHook(
     for (const archive of DISCOVER_KBN_ARCHIVES) {
       await kbnClient.importExport.load(archive);
     }
-    await kbnClient.uiSettings.update({ 'timepicker:timeDefaults': DISCOVER_TIME_DEFAULTS });
+    await kbnClient.uiSettings.update({
+      'timepicker:timeDefaults': DISCOVER_TIME_DEFAULTS,
+      defaultIndex: DISCOVER_DEFAULT_DATA_VIEW_ID,
+    });
   }
 );
