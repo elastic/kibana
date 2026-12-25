@@ -15,3 +15,21 @@ export type {
   PubSubStartDeps,
 } from './src/internal_contracts';
 export { EVENTS_CONCRETE_INDEX, EVENTS_INDEX } from './src/durable/events_index';
+export {
+  createEventReader,
+  DEFAULT_READ_PAGE_SIZE,
+  MAX_READ_PAGE_SIZE,
+} from './src/durable/event_reader';
+export type {
+  EventReader,
+  ReadEventsRequest,
+  ReadEventsResult,
+  StoredEvent,
+} from './src/durable/event_reader';
+export type { Action, ExpectedFailure } from './src/durable/action';
+export { createCheckpointActions } from './src/durable/checkpoint_actions';
+export type {
+  CheckpointActions,
+  ReadCheckpointResult,
+  WaitForChangeResult,
+} from './src/durable/checkpoint_actions';

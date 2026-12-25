@@ -11,7 +11,12 @@ import type { Client } from '@elastic/elasticsearch';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
-import { EVENTS_INDEX, PubSubService } from '@kbn/core-pubsub-server-internal';
+import {
+  createCheckpointActions,
+  createEventReader,
+  EVENTS_INDEX,
+  PubSubService,
+} from '@kbn/core-pubsub-server-internal';
 import type {
   TestServerlessESUtils,
   TestServerlessKibanaUtils,
@@ -64,4 +69,49 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
 
     service.stop();
   });
+
+  it('sees the checkpoint advance, and reads the stored events up to it', async () => {
+    const client = serverlessKibana.coreStart.elasticsearch.client.asInternalUser;
+    const service = new PubSubService(mockCoreContext.create());
+    service.setup().registerTopic('ordersPlugin', ordersTopic, { durable: true });
+    const { publish } = await service.start({
+      elasticsearchClient: client,
+      esCapabilities: serverlessKibana.coreStart.elasticsearch.getCapabilities(),
+    });
+    const globalCheckpoints = jest.spyOn(client.fleet, 'globalCheckpoints');
+    const { readCheckpoint, waitForChange } = createCheckpointActions(client);
+    const machine = new AbortController();
+    try {
+      const read = await readCheckpoint(machine.signal);
+      if (read.type !== 'checkpoint') {
+        throw new Error(`Unexpected ${read.type}`);
+      }
+      const after = read.checkpoint;
+      const pending = waitForChange(after)(machine.signal);
+      while (!globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      await publish('ordersPlugin', ordersTopic, { id: 'order-2', data: { amount: 5 } });
+      const change = await pending;
+      if (change.type !== 'changed') {
+        throw new Error(`Unexpected ${change.type}`);
+      }
+      const upTo = change.checkpoint;
+      const result = await createEventReader(client).read({ topic: ordersTopic.name, after, upTo })(
+        machine.signal
+      );
+
+      expect(upTo).toBeGreaterThan(after);
+      expect(result).toEqual({
+        type: 'events',
+        events: [expect.objectContaining({ id: 'order-2', topic: 'orders.created' })],
+        nextAfter: upTo,
+      });
+    } finally {
+      machine.abort();
+      globalCheckpoints.mockRestore();
+      service.stop();
+    }
+  }, 30_000);
 });
