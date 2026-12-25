@@ -27,6 +27,7 @@ import {
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
+import { useIsSendLockedByRun } from '../../../hooks/use_is_send_locked_by_run';
 import { useCurrentUser } from '../../../hooks/use_current_user';
 import { useUiPrivileges } from '../../../hooks/use_ui_privileges';
 import { labels } from '../../../utils/i18n';
@@ -384,6 +385,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { services } = useKibana();
   const hasActiveConversation = useHasActiveConversation();
   const isAwaitingPrompt = useIsAwaitingPrompt();
+  const isSendLockedByRun = useIsSendLockedByRun();
   const { isReadOnly: isConversationReadOnly, isLoading: isConversationReadOnlyLoading } =
     useConversationReadOnly();
   const {
@@ -479,6 +481,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAgentModelLoading ||
     isAwaitingPrompt ||
+    // Never mode posts to the team, not to the agent, so a running agent does not matter to it.
+    (isSendLockedByRun && triggerMode !== ChatTriggerMode.Never) ||
     isUploading;
 
   const placeholder = isAgentDeleted

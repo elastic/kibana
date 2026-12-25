@@ -22,6 +22,7 @@ export const DeliveredMessageStep: React.FC<DeliveredMessageStepProps> = ({ step
       author={eventActorToRoundAuthor(step.author)}
       origin={step.author.origin}
       isPendingCurrentRound={false}
+      isSteer
     />
   </div>
 );

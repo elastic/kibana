@@ -23,6 +23,15 @@ const POLL_INTERVAL_MS = 5_000;
 // margin for claim delays and wake retries. Past that, a leftover entry or lock never clears by itself.
 const BACKGROUND_WORK_POLL_WINDOW_MS = 30 * 60 * 1000;
 
+const isFresh = (conversation: Conversation): boolean => {
+  const updatedAt = Date.parse(conversation.updated_at);
+  return Number.isNaN(updatedAt) || Date.now() - updatedAt < BACKGROUND_WORK_POLL_WINDOW_MS;
+};
+
+/** Whether the conversation's run lock is held by a run that can still be going. */
+export const hasActiveRun = (conversation?: Conversation): boolean =>
+  conversation !== undefined && Boolean(conversation.active_execution) && isFresh(conversation);
+
 const hasBackgroundWork = (conversation?: Conversation): boolean => {
   if (!conversation) {
     return false;
@@ -30,11 +39,7 @@ const hasBackgroundWork = (conversation?: Conversation): boolean => {
   const pending =
     Boolean(conversation.active_execution) ||
     Object.keys(conversation.state?.background_executions ?? {}).length > 0;
-  if (!pending) {
-    return false;
-  }
-  const updatedAt = Date.parse(conversation.updated_at);
-  return Number.isNaN(updatedAt) || Date.now() - updatedAt < BACKGROUND_WORK_POLL_WINDOW_MS;
+  return pending && isFresh(conversation);
 };
 
 export const useConversation = () => {

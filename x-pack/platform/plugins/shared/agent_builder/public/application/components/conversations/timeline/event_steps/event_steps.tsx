@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { ConversationRoundStep } from '@kbn/agent-builder-common/chat/conversation';
 import {
   isBackgroundAgentCompleteStep,
@@ -37,8 +38,16 @@ export const EventSteps: React.FC<EventStepsProps> = ({
   conversationId,
   isAborted = false,
 }) => {
+  const { euiTheme } = useEuiTheme();
   const displayItems = groupSteps(steps);
   if (displayItems.length === 0) return null;
+
+  // The steps sit size.base apart. A steer gets size.xl above it and nothing below, where its own
+  // footer row is the space, like a person's message before an agent reply.
+  const steerItemStyles = css`
+    margin-block-start: calc(${euiTheme.size.xl} - ${euiTheme.size.base});
+    margin-block-end: calc(-1 * ${euiTheme.size.base});
+  `;
 
   return (
     <EuiFlexGroup direction="column" data-test-subj="agentBuilderThinkingPanel">
@@ -57,7 +66,11 @@ export const EventSteps: React.FC<EventStepsProps> = ({
               );
             }
             return (
-              <EuiFlexItem grow={false} key={getStepKey(item.step, item.index)}>
+              <EuiFlexItem
+                grow={false}
+                key={getStepKey(item.step, item.index)}
+                css={isDeliveredMessageStep(item.step) ? steerItemStyles : undefined}
+              >
                 <StepItem
                   step={item.step}
                   steps={steps}

@@ -10,10 +10,16 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import {
+  createDeliveredMessageStep,
   createSubstitutionStep,
   createToolCallStep,
 } from '@kbn/agent-builder-common/chat/conversation';
+import { EventActorType } from '@kbn/agent-builder-common';
 import { EventSteps } from './event_steps';
+
+jest.mock('./steps/delivered_message_step', () => ({
+  DeliveredMessageStep: () => <div data-test-subj="mockDeliveredMessageStep" />,
+}));
 
 const renderWithProviders = (ui: React.ReactElement) =>
   render(
@@ -54,6 +60,34 @@ describe('EventSteps — single vs grouped tool calls', () => {
       />
     );
     expect(screen.queryByTestId('agentBuilderThinkingPanel')).not.toBeInTheDocument();
+  });
+});
+
+describe('EventSteps — steers', () => {
+  it('keeps size.xl above a steer and nothing below it, where its footer row is the space', () => {
+    renderWithProviders(
+      <EventSteps
+        steps={[
+          toolStep('tc-1', 'search'),
+          createDeliveredMessageStep({
+            event_id: 'steer-1',
+            author: { type: EventActorType.user, id: 'u1' },
+            is_run_owner: true,
+            message: 'Make it shorter',
+            delivered_at: '2026-01-01T00:00:00.000Z',
+            cycle: 1,
+          }),
+        ]}
+      />
+    );
+
+    const steerItem = screen.getByTestId('mockDeliveredMessageStep').parentElement;
+    expect(steerItem).toHaveStyleRule('margin-block-start', 'calc(32px - 16px)');
+    expect(steerItem).toHaveStyleRule('margin-block-end', 'calc(-1 * 16px)');
+    expect(screen.getByTestId('agentBuilderToolCallStep').parentElement).not.toHaveStyleRule(
+      'margin-block-start',
+      expect.anything()
+    );
   });
 });
 

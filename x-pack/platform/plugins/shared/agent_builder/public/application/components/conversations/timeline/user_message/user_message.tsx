@@ -57,6 +57,9 @@ interface UserMessageProps {
   attachmentRefs?: AttachmentVersionRef[];
   conversationAttachments?: VersionedAttachment[];
   fallbackAttachments?: Attachment[];
+  isSteer?: boolean;
+  /** A steer the agent has not read yet: what happens to it, shown in place of the time. */
+  steerStatus?: string;
 }
 /** A person's bubble is as wide as its text, up to this share of the conversation column. */
 const BUBBLE_MAX_WIDTH = '80%';
@@ -72,6 +75,8 @@ export const UserMessage = ({
   attachmentRefs: eventAttachmentRefs,
   conversationAttachments,
   fallbackAttachments,
+  isSteer = false,
+  steerStatus,
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
@@ -125,12 +130,28 @@ export const UserMessage = ({
   const avatarColumnWidth = euiTheme.size.l;
   const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
 
+  // A steer reaches back to the agent's avatar once read, and sits in line with the agent's text
+  // until then. The current user's, on the right, never moves.
+  const steerInsetStart = isCurrentUser
+    ? undefined
+    : isSteer
+      ? `calc(-1 * ${textInset})`
+      : steerStatus
+        ? textInset
+        : undefined;
+
   const layoutStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-${side};
     row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
+    ${
+      // The width follows the shift, so the right edge stays on the column's.
+      steerInsetStart
+        ? `margin-inline-start: ${steerInsetStart}; inline-size: calc(100% - ${steerInsetStart});`
+        : ''
+    }
   `;
 
   const headerStyles = css`
@@ -155,6 +176,9 @@ export const UserMessage = ({
     padding-inline-${side}: calc(
       ${textInset} + ${euiTheme.border.width.thin} - ${euiTheme.size.xs}
     );
+  `;
+
+  const hoverStyles = css`
     opacity: ${isActive ? 1 : 0};
     transition: opacity 0.2s ease;
     @media (hover: none) {
@@ -214,10 +238,22 @@ export const UserMessage = ({
       )}
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
-        {hasText && (
-          <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
+        {/* A steer's status sits at the bubble's edge, so the hidden copy action leaves no gap. */}
+        {steerStatus && (
+          <EuiText size="xs" color="subdued" data-test-subj="agentBuilderUserMessageSteerStatus">
+            {steerStatus}
+          </EuiText>
         )}
-        <MessageTime startedAt={startedAt} />
+        {hasText && (
+          <span css={hoverStyles}>
+            <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
+          </span>
+        )}
+        {!steerStatus && (
+          <span css={hoverStyles}>
+            <MessageTime startedAt={startedAt} />
+          </span>
+        )}
       </div>
     </div>
   );
