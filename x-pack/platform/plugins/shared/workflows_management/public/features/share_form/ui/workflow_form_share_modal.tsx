@@ -40,6 +40,7 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
 import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { useKibana } from '../../../hooks/use_kibana';
+import { FormsTechnicalPreviewBadge } from '../../../shared/ui/forms_technical_preview_badge';
 import {
   FORM_OFFLINE_REASON_TEXT,
   getFormShareStatusView,
@@ -487,6 +488,9 @@ export const WorkflowFormShareModal = ({
               </EuiModalHeaderTitle>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>{statusBadge}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <FormsTechnicalPreviewBadge />
+            </EuiFlexItem>
           </EuiFlexGroup>
         </EuiModalHeader>
         <EuiModalBody>

@@ -78,6 +78,22 @@ describe('TriggerConfigPanel form trigger', () => {
       expect(screen.queryByTestId('workflowTriggerConfigPanelAlertInfo')).not.toBeInTheDocument();
     });
 
+    it('marks the panel as technical preview, after the close button in focus order', () => {
+      renderPanel();
+
+      expect(screen.getByTestId('workflowFormsTechnicalPreviewBadge')).toHaveTextContent(
+        'Technical preview'
+      );
+      // The panel focuses its first tabbable element on open: that stays the close button.
+      const order = screen
+        .getAllByTestId(/^workflow(TriggerConfigPanelClose|FormsTechnicalPreviewBadge)$/)
+        .map((element) => element.getAttribute('data-test-subj'));
+      expect(order).toEqual([
+        'workflowTriggerConfigPanelClose',
+        'workflowFormsTechnicalPreviewBadge',
+      ]);
+    });
+
     it('writes the title and the description as they are typed, and drops an emptied description', () => {
       const { written } = renderPanel();
 
@@ -164,5 +180,6 @@ describe('TriggerConfigPanel form trigger', () => {
     renderPanel();
 
     expect(screen.queryByTestId('workflowTriggerConfigPanelPage')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workflowFormsTechnicalPreviewBadge')).not.toBeInTheDocument();
   });
 });
