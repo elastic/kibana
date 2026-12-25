@@ -26836,7 +26836,6 @@
     "xpack.dataFederation.createDatasetForm.settingsFormatTsvDescription": "ヘッダー行を含むタブ区切り値。",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse": "いいえ",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue": "はい",
-    "xpack.dataFederation.createDatasetForm.settingsPartitionPathRequired": "パーティションパスは必須です。",
     "xpack.dataFederation.createDatasetForm.settingsQuoteInvalidCharacterOrNone": "1文字、\\t、\\\\、または 'none' でなければなりません。",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWins": "最初のファイルを優先",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWinsDescription": "最初に一致するファイルのスキーマを使用してください。",

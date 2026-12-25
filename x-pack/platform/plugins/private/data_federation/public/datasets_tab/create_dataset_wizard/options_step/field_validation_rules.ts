@@ -13,7 +13,7 @@ import {
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateNumberConstraints,
-  validatePartitionPath,
+  validateRequiredField,
   validateQuoteCharacter,
   type CreateDatasetFormValues,
 } from '../create_dataset_form_state';
@@ -41,7 +41,6 @@ export const FIELD_VALIDATION_RULES: {
   readonly escape: FieldValidationRules;
   readonly mode: FieldValidationRules;
   readonly delimiter: FieldValidationRules;
-  readonly partitionPath: FieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -67,26 +66,23 @@ export const FIELD_VALIDATION_RULES: {
     },
     deps: ['quote', 'escape'],
   },
-  partitionPath: {
-    validate: { required: validatePartitionPath },
-  },
 };
 
 /**
- * The form rules of a field definition: those of its `validator`, plus a range check for a number
- * field with a `min`, `max` or `step`. `undefined` when the field has neither.
+ * The form rules of a field definition: those of its `validator`, plus a check that a `required`
+ * field has a value while shown and a range check for a number field with a `min`, `max` or a step
+ * of 1. `undefined` when the field has none of them.
  */
-export const getFieldFormRules = (
-  definition: Pick<FieldDefinition, 'valueType' | 'validator' | 'min' | 'max' | 'step'>
-): FieldFormRules | undefined => {
-  const { valueType, validator } = definition;
+export const getFieldFormRules = (definition: FieldDefinition): FieldFormRules | undefined => {
+  const { valueType, validator, required } = definition;
   const rules = validator ? FIELD_VALIDATION_RULES[validator] : undefined;
+  const requiredRule = required ? { required: validateRequiredField(definition) } : undefined;
   const range =
     valueType === 'number' && hasNumberConstraints(definition)
       ? { range: validateNumberConstraints(definition) }
       : undefined;
-  if (!rules && !range) return undefined;
-  const validate = { ...rules?.validate, ...range };
+  if (!rules && !requiredRule && !range) return undefined;
+  const validate = { ...rules?.validate, ...requiredRule, ...range };
   return {
     validate: Object.keys(validate).length > 0 ? validate : undefined,
     deps: rules?.deps?.map(getFieldValueFormName),

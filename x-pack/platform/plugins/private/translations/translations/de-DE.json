@@ -26780,7 +26780,6 @@
     "xpack.dataFederation.createDatasetForm.settingsFormatTsvDescription": "Durch Tabulatoren getrennte Werte mit einer Kopfzeile.",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse": "Nein",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue": "Ja",
-    "xpack.dataFederation.createDatasetForm.settingsPartitionPathRequired": "Ein Partitionspfad ist erforderlich.",
     "xpack.dataFederation.createDatasetForm.settingsQuoteInvalidCharacterOrNone": "Muss ein einzelnes Zeichen, \\t, \\\\ oder „none“ sein.",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWins": "Die erste Datei gewinnt",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWinsDescription": "Verwenden Sie das Schema aus der ersten passenden Datei.",

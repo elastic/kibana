@@ -48,7 +48,7 @@
     "label": "Partition path template",
     "infoText": "Only used when partition detection is Template. If your partition path is not available, create a custom one.",
     "placeholder": "Select or enter a partition path",
-    "validator": "partitionPath",
+    "required": true,
     "visibleWhen": { "field": "partition_detection", "equals": "template" }
   },
   {

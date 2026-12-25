@@ -54,6 +54,7 @@ export class DatasetField implements FieldDefinition {
   public readonly defaultValue?: string;
   public readonly defaultValues?: readonly string[];
   public readonly visibleWhen?: FieldVisibilityCondition;
+  public readonly required?: boolean;
   public readonly maxLength?: number;
   public readonly min?: number;
   public readonly max?: number;
@@ -76,6 +77,7 @@ export class DatasetField implements FieldDefinition {
     this.defaultValue = definition.defaultValue;
     this.defaultValues = definition.defaultValues;
     this.visibleWhen = definition.visibleWhen;
+    this.required = definition.required;
     this.maxLength = definition.maxLength;
     this.min = definition.min;
     this.max = definition.max;

@@ -485,10 +485,10 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsPartitionPathRequired: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionPathRequired',
+  settingsFieldRequired: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFieldRequired',
     {
-      defaultMessage: 'Partition path is required.',
+      defaultMessage: 'A value is required.',
     }
   ),
 

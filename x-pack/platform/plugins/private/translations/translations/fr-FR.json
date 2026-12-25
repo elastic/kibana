@@ -26745,7 +26745,6 @@
     "xpack.dataFederation.createDatasetForm.settingsFormatTsvDescription": "Valeurs séparées par des tabulations avec une ligne d’en-tête.",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse": "Non",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue": "Oui",
-    "xpack.dataFederation.createDatasetForm.settingsPartitionPathRequired": "Le chemin de partition est requis.",
     "xpack.dataFederation.createDatasetForm.settingsQuoteInvalidCharacterOrNone": "Doit être un caractère unique, \\t, \\\\, ou \"none\".",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWins": "Le premier fichier l'emporte",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWinsDescription": "Utilisez le schéma du premier fichier correspondant.",

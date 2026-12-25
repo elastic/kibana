@@ -17,7 +17,7 @@ import {
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
-  validatePartitionPath,
+  validateRequiredField,
   validateNumberConstraints,
   type CreateDatasetSettingsFormValues,
   type DatasetFormatFormValue,
@@ -50,29 +50,29 @@ const build = (settings: CreateDatasetSettingsFormValues) =>
   );
 
 describe('create_dataset_form_state', () => {
-  describe('validatePartitionPath', () => {
-    const formWith = (partitionDetection: '' | 'hive' | 'template', partitionPath = '') => {
+  describe('validateRequiredField', () => {
+    const partitionPath = allFieldDefinitions.find(({ id }) => id === 'partition_path');
+    if (!partitionPath) throw new Error('partition_path definition not found');
+    const validate = validateRequiredField(partitionPath);
+    const formWith = (partitionDetection: '' | 'hive' | 'template') => {
       const values = emptyDatasetFormValues(allFieldDefinitions);
       values.settings.fieldValues.partition_detection = partitionDetection;
-      values.settings.fieldValues.partition_path = partitionPath;
       return values;
     };
 
-    it('requires a non-empty path when partition detection is template', () => {
-      expect(validatePartitionPath('', formWith('template'))).toBe(
-        createDatasetWizardStrings.settingsPartitionPathRequired
+    it('requires a non-blank value while the field is shown', () => {
+      expect(validate('', formWith('template'))).toBe(
+        createDatasetWizardStrings.settingsFieldRequired
       );
-      expect(validatePartitionPath('   ', formWith('template'))).toBe(
-        createDatasetWizardStrings.settingsPartitionPathRequired
+      expect(validate('   ', formWith('template'))).toBe(
+        createDatasetWizardStrings.settingsFieldRequired
       );
-      expect(validatePartitionPath('/year={year}/', formWith('template', '/year={year}/'))).toBe(
-        true
-      );
+      expect(validate('/year={year}/', formWith('template'))).toBe(true);
     });
 
-    it('allows an empty path when partition detection is not template', () => {
-      expect(validatePartitionPath('', formWith(''))).toBe(true);
-      expect(validatePartitionPath('', formWith('hive'))).toBe(true);
+    it('allows an empty value while the field is hidden', () => {
+      expect(validate('', formWith(''))).toBe(true);
+      expect(validate('', formWith('hive'))).toBe(true);
     });
   });
 

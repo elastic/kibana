@@ -536,9 +536,7 @@ describe('CreateDatasetAdditionalSettings', () => {
       fireEvent.click(getByTestId('validateSettings'));
     });
 
-    expect(
-      await findByText(createDatasetWizardStrings.settingsPartitionPathRequired)
-    ).toBeInTheDocument();
+    expect(await findByText(createDatasetWizardStrings.settingsFieldRequired)).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsPartitionPath')).toHaveAttribute(
       'aria-invalid',
       'true'

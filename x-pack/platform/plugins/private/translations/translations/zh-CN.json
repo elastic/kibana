@@ -26834,7 +26834,6 @@
     "xpack.dataFederation.createDatasetForm.settingsFormatTsvDescription": "带表头行的制表符分隔值。",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse": "否",
     "xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue": "是",
-    "xpack.dataFederation.createDatasetForm.settingsPartitionPathRequired": "“分区路径”必填。",
     "xpack.dataFederation.createDatasetForm.settingsQuoteInvalidCharacterOrNone": "必须是单个字符、\\t、\\\\，或 'none'。",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWins": "第一个文件获胜",
     "xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWinsDescription": "使用第一个匹配文件中的架构。",

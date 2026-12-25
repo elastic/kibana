@@ -56,6 +56,8 @@ export interface FieldDefinition {
   readonly defaultValues?: readonly string[];
   /** Omitted for fields that are always shown. Hidden fields are not validated or sent. */
   readonly visibleWhen?: FieldVisibilityCondition;
+  /** Whether a value must be entered while the field is shown; defaults to false. */
+  readonly required?: boolean;
   readonly maxLength?: number;
   /** Bounds and increment of a number field's input. */
   readonly min?: number;

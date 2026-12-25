@@ -126,13 +126,13 @@ const parseBooleanFormValue = (value: string): boolean | undefined => {
   return undefined;
 };
 
-export const validatePartitionPath = (
-  value: string,
-  formValues: CreateDatasetFormValues
-): true | string => {
-  if (formValues.settings.fieldValues.partition_detection !== 'template') return true;
-  return value?.trim() ? true : createDatasetWizardStrings.settingsPartitionPathRequired;
-};
+/** Builds a validator that requires a non-blank value while the field definition is shown. */
+export const validateRequiredField =
+  (definition: FieldDefinition) =>
+  (value: string, { settings }: CreateDatasetFormValues): true | string => {
+    if (!isFieldDefinitionVisible(definition, settings.fieldValues) || value?.trim()) return true;
+    return createDatasetWizardStrings.settingsFieldRequired;
+  };
 
 export const validateDelimiter = (value: string): true | string => {
   if (!value) return true;
