@@ -16,7 +16,10 @@ import {
 } from './create_dataset_form_state';
 import type { FieldDefinition } from './types';
 
-// todo this should eventually be removed
+/*
+ * Logic for handling unmanaged settings and format-specific settings.
+ * It should eventually be removed or refactored once the mainfest contains all fields.
+ */
 const CSV_TSV_SETTING_KEYS: readonly string[] = [
   'comment',
   'max_field_size',
@@ -45,6 +48,7 @@ const isSettingSupportedForFormat = (key: string, format: DatasetFormat | undefi
   !ALL_FORMAT_SPECIFIC_SETTING_KEYS.has(key) ||
   (format !== undefined && FORMAT_SPECIFIC_SETTING_KEYS[format].includes(key));
 
+/** Checks whether an unmanaged setting is compatible with the applied settings. */
 const isUnmanagedSettingCompatible = (
   key: string,
   value: SerializableRecord[string],
