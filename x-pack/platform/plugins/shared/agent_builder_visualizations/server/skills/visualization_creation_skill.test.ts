@@ -36,6 +36,13 @@ describe('visualizationCreationSkill', () => {
     ]);
   });
 
+  it('leaves default styling to the chart author for standalone visualizations', () => {
+    const { content } = visualizationCreationSkill;
+    expect(content).toContain('A threshold alone is not a styling request');
+    expect(content).toContain('Do not prescribe additional styling in `query`');
+    expect(content).toContain('Do not send a follow-up edit to remove colors or decorations');
+  });
+
   it('finds unnamed data in one broad index search without probing it', () => {
     const { content } = visualizationCreationSkill;
     expect(content).toContain(

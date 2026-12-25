@@ -20,12 +20,20 @@ const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardD
 
 const severityColor = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
 
+// ROW supplies the capacity measures missing from the sample logs. Memory comes first
+// and has the highest value, but disk determines the sort.
+const HOST_CAPACITY_QUERY = `ROW host = ["web-01", "web-02"]
+| MV_EXPAND host
+| EVAL \`Memory used %\` = CASE(host == "web-01", 92.5, 44.0),
+       \`Disk used %\` = CASE(host == "web-01", 23.5, 71.0)
+| SORT \`Disk used %\` DESC`;
+
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
  * the non-ES|QL panel kinds, controls, data the cluster does not have,
  * visualizations from earlier in the conversation, section renames, panel
- * display settings and time ranges, and dashboard settings (tagged
- * `settings_edit`). Each example combines several asks, so one run covers
+ * display settings and time ranges, table decorations, and dashboard settings
+ * (tagged `settings_edit`). Most examples combine several asks, so one run covers
  * more than one gap. The section rename must also leave every dashboard
  * setting alone.
  */
@@ -194,6 +202,42 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
                 ],
                 unassigned: severityColor(5),
               },
+            },
+          ],
+        },
+      },
+    ],
+  }),
+  editScenario({
+    question: `add a table of memory and disk usage per host to the Traffic section, using this ES|QL query: ${HOST_CAPACITY_QUERY}`,
+    layoutEdit: {
+      changes: ['traffic'],
+      placements: [{ item: { added: 'data_table' }, in: 'traffic' }],
+    },
+    structure: {
+      sections: [{ titleIncludesAny: ['traffic'], queries: [HOST_CAPACITY_QUERY] }],
+    },
+    panelEdits: [
+      {
+        // Both measures qualify, but only the one the query sorts by gets a bar.
+        panel: { added: 'data_table' },
+        decoratedTableColumns: ['Disk used %'],
+        config: {
+          rows: [{ column: 'host', visible: true }],
+          metrics: [
+            {
+              column: 'Memory used %',
+              visible: true,
+              format: { type: 'number', suffix: '%' },
+            },
+            {
+              column: 'Disk used %',
+              visible: true,
+              format: { type: 'number', suffix: '%' },
+              apply_color_to: 'progress_bar',
+              color: { type: 'auto' },
+              value_range: { type: 'custom', min: 0, max: 100 },
+              fill_mode: 'gradient',
             },
           ],
         },
