@@ -29,6 +29,13 @@ export type NightshiftTriggerRow =
       severities?: AlertSeverity[];
       alertSources?: string[];
       alertSourceMode?: AlertSourceMode;
+      /** Classic rule type ids, for example `slo.rules.burnRate`. Classic alerts only. */
+      ruleTypeIds?: string[];
+      /** Action group ids of the rule types, for example `slo.burnRate.alert`. Classic alerts only. */
+      actionGroups?: string[];
+      /** Matched against the alert reason (`kibana.alert.reason`). Classic alerts only. */
+      messageFilter?: string;
+      messageFilterMatchMode?: MessageFilterMatchMode;
     }
   | (PresetSchedule & { kind: 'schedule' })
   | {

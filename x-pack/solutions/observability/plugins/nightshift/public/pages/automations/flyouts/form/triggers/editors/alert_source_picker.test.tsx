@@ -21,6 +21,10 @@ const alertTrigger = (overrides: Partial<AlertTrigger> = {}): AlertTrigger => ({
   severities: [],
   alertSources: [],
   alertSourceMode: 'include',
+  ruleTypeIds: [],
+  actionGroups: [],
+  messageFilter: '',
+  messageFilterRegex: false,
   ...overrides,
 });
 

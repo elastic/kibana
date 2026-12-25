@@ -49,7 +49,19 @@ const getSkipReasonDescription = ({ skipReason, dailyLimit }: Run) => {
   if (skipReason === 'message_filter') {
     return i18n.translate('xpack.nightshift.automations.detail.messageFilterReason', {
       defaultMessage:
-        'The Slack message did not match the regex message filter, so this trigger did not start a run.',
+        'The Slack message or alert reason did not match the message filter, so this trigger did not start a run.',
+    });
+  }
+  if (skipReason === 'alert_not_found') {
+    return i18n.translate('xpack.nightshift.automations.detail.alertNotFoundReason', {
+      defaultMessage:
+        "The automations service account couldn't find this alert, so its reason could not be checked against the reason filter and this trigger did not start a run. The account may not have read access to this rule type's alerts.",
+    });
+  }
+  if (skipReason === 'alert_unreadable') {
+    return i18n.translate('xpack.nightshift.automations.detail.alertUnreadableReason', {
+      defaultMessage:
+        "The automations service account can't read this alert, so its reason could not be checked against the reason filter and this trigger did not start a run.",
     });
   }
   if (skipReason === 'no_open_investigation') {

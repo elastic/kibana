@@ -14,12 +14,14 @@ export const PillPopover = ({
   children,
   testSubject,
   isInvalid = false,
+  isDisabled = false,
 }: {
   label: string;
   ariaLabel: string;
   children: (close: () => void) => React.ReactNode;
   testSubject: string;
   isInvalid?: boolean;
+  isDisabled?: boolean;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -34,6 +36,7 @@ export const PillPopover = ({
           compressed
           fullWidth={false}
           isInvalid={isInvalid}
+          isDisabled={isDisabled}
           aria-invalid={isInvalid}
           value={label}
           aria-label={ariaLabel}

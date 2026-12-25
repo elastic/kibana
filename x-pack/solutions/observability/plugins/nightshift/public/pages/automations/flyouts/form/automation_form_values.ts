@@ -39,6 +39,10 @@ export type TriggerFormValues =
       severities: AlertSeverity[];
       alertSources: string[];
       alertSourceMode: AlertSourceMode;
+      ruleTypeIds: string[];
+      actionGroups: string[];
+      messageFilter: string;
+      messageFilterRegex: boolean;
     }
   | {
       kind: 'every';
@@ -105,6 +109,10 @@ export const createTriggerFormValues = (kind: TriggerFormValues['kind']): Trigge
       severities: [],
       alertSources: [],
       alertSourceMode: 'include',
+      ruleTypeIds: [],
+      actionGroups: [],
+      messageFilter: '',
+      messageFilterRegex: false,
     };
   }
   return {
@@ -176,6 +184,10 @@ export const toAutomationFormValues = (automation: Automation): AutomationFormVa
           severities: row.severities ?? [],
           alertSources: row.alertSources ?? [],
           alertSourceMode: row.alertSourceMode ?? 'include',
+          ruleTypeIds: row.ruleTypeIds ?? [],
+          actionGroups: row.actionGroups ?? [],
+          messageFilter: row.messageFilter ?? '',
+          messageFilterRegex: row.messageFilterMatchMode === 'regex',
         }
       : row?.kind === 'slack'
         ? {

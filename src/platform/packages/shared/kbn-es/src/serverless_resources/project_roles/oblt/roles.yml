@@ -168,6 +168,13 @@ _nightshift_automations:
     _reserved: true
   cluster:
   - "monitor_inference"
+  indices:
+  - names:
+    - ".slo-observability.*"
+    privileges:
+    - "read"
+    - "view_index_metadata"
+    allow_restricted_indices: false
   applications:
   - application: "kibana-.kibana"
     privileges:
@@ -175,6 +182,7 @@ _nightshift_automations:
     - "feature_agenticInvestigations.investigations_all"
     - "feature_alerting_v2_rules.read"
     - "feature_alerting_v2_alerts.read"
+    - "feature_slo.read"
     - "feature_agentBuilder.minimal_all"
     - "feature_agentBuilder.invoke_bound_agents"
     - "feature_actions.read"

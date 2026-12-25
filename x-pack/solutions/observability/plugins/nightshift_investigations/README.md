@@ -41,6 +41,40 @@ Legacy combined Slack messages retain their existing interpretation. New formatt
 on create or the next save; no bulk workflow regeneration or historical rewrite is performed.
 The stored `reasoningMode` remains compatible but is not exposed as an Investigate / Ask control.
 
+## Alert trigger filters
+
+Alert trigger rows can narrow which alerts start an investigation, besides rule names, tags,
+severities and alert sources:
+
+- `ruleTypeIds`: rule type ids, for example `slo.rules.burnRate`. Part of the workflow trigger
+  condition (`event.rule.ruleTypeId`).
+- `actionGroups`: action group ids the alert must be in when it becomes active, for example
+  `slo.burnRate.alert` for a critical SLO burn rate alert. Part of the trigger condition
+  (`event.alert.actionGroup`). Recoveries always pass, so they still reach the open investigation.
+- `messageFilter` with `messageFilterMatchMode` (`substring`, the default, or `regex`): matched
+  against the alert reason (`kibana.alert.reason`), case sensitive. The alert event has no reason,
+  so the trigger step reads the alert and checks it, as it does for a Slack regex filter. Regex
+  filters use RE2, so they have no lookarounds, and are capped at 1,000 compiled instructions. A
+  miss is a skipped run with `skip_reason: message_filter`.
+
+  The step reads the alert as the automations service account, so a reason filter only applies to
+  rule types whose alerts that account can read: `MESSAGE_FILTER_RULE_TYPE_IDS` in
+  `common/automation_limits.ts`, today SLO burn rate (`feature_slo.read`, on stateful and
+  Serverless). A row with a reason filter must set `ruleTypeIds`, all from that list, or saving it
+  fails. At run time, an alert of another rule type is a non-match (`skip_reason: message_filter`).
+  An alert the lookup cannot find is skipped with `skip_reason: alert_not_found`, and a lookup the
+  account is denied with `skip_reason: alert_unreadable`. Both log a warning with the rule type and
+  alert id, and neither fails nor retries the workflow. Missing read access usually shows as
+  `alert_not_found`, since the alerts client leaves out alerts the account cannot read.
+
+These three filters need fields only classic (Kibana rule) alerts carry, so a row that sets any of
+them matches classic alerts only, and is rejected when its alert sources exclude classic alerts.
+
+For SLO burn rate alerts, filter by action group rather than by reason where you can: the action
+group is a stable id, while the reason is translated text. Both are set when the alert becomes
+active. The trigger fires on status changes only, so an alert that escalates from high to critical
+while it stays active does not start another run.
+
 ## Scheduled automations
 
 Hourly, daily and weekly automation presets generate calendar-based workflow triggers. Daily and
