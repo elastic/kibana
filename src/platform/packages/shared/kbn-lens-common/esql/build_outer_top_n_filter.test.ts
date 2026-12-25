@@ -14,7 +14,7 @@ describe('buildOuterTopNFilter', () => {
     expect(
       buildOuterTopNFilter({
         source: 'kibana_sample_data_logs',
-        timeFilter: 'WHERE timestamp >= ?_tstart AND timestamp <= ?_tend',
+        sourceFilters: ['WHERE timestamp >= ?_tstart AND timestamp <= ?_tend'],
         groupExpr: 'geo.src',
         scoreFragment: 'AVG(bytes)',
         sortClause: '`AVG(bytes)` DESC',

@@ -228,8 +228,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
 
     expect(result).toBeDefined();
     expect(result?.state.datasourceStates.textBased).toBeDefined();
-    // The ES|QL query lives exclusively on the converted text-based layer;
-    // the top-level slot keeps only the chart-scoped KQL/Lucene filter
+    // Chart-scoped KQL/Lucene is inlined into layer ES|QL before conversion; clear the slot
     expect(result?.state.query).toEqual({ query: '', language: 'kuery' });
     const convertedLayers = Object.values(
       (result?.state.datasourceStates.textBased as TextBasedPersistedState).layers
@@ -238,6 +237,66 @@ describe('convertFormBasedToTextBasedLayer', () => {
     expect(convertedLayers[0]?.query).toEqual({
       esql: esql(defaultConvertibleLayers[0].query).print('wrapping'),
     });
+  });
+
+  it('keeps ignoring global filters on the converted layer', () => {
+    const formBasedState = {
+      ...mockFormBasedState,
+      layers: { [layerId]: { ...mockFormBasedLayer, ignoreGlobalFilters: true } },
+    } as unknown as FormBasedPrivateState;
+
+    const result = convertFormBasedToTextBasedLayer({
+      layersToConvert: defaultConvertibleLayers,
+      attributes: mockAttributes,
+      visualizationState: mockVisualizationState,
+      datasourceStates: { formBased: { state: formBasedState, isLoading: false } },
+      framePublicAPI: createFrameAPI(),
+    });
+
+    const [convertedLayer] = Object.values(
+      (result?.state.datasourceStates.textBased as TextBasedPersistedState).layers
+    );
+    expect(convertedLayer.ignoreGlobalFilters).toBe(true);
+  });
+
+  it('clears the chart-scoped query and keeps panel filter pills after conversion', () => {
+    const panelFilters = [
+      {
+        meta: { index: 'test-index-pattern', key: 'host.name', type: 'phrase', disabled: false },
+        query: { match_phrase: { 'host.name': 'web-1' } },
+      },
+    ];
+    const attributesWithPanelQuery = {
+      ...mockAttributes,
+      state: {
+        ...mockAttributes.state,
+        query: { query: 'host.name : "web-1"', language: 'kuery' },
+        filters: panelFilters,
+      },
+    } as TypedLensSerializedState['attributes'];
+    const injectedQuery = defaultConvertibleLayers[0].query.replace(
+      'FROM test-index',
+      'FROM test-index\n| WHERE KQL("""host.name : "web-1"""")'
+    );
+    const layersWithInjectedQuery = [
+      createConvertibleLayer(injectedQuery, defaultConvertibleLayers[0].conversionData.esAggsIdMap),
+    ];
+
+    const result = convertFormBasedToTextBasedLayer({
+      layersToConvert: layersWithInjectedQuery,
+      attributes: attributesWithPanelQuery,
+      visualizationState: mockVisualizationState,
+      datasourceStates: mockDatasourceStates,
+      framePublicAPI: createFrameAPI(),
+    });
+
+    expect(result?.state.query).toEqual({ query: '', language: 'kuery' });
+    // Pills are not inlined, so they must keep applying as request filters
+    expect(result?.state.filters).toEqual(panelFilters);
+    const convertedLayers = Object.values(
+      (result?.state.datasourceStates.textBased as TextBasedPersistedState).layers
+    );
+    expect(convertedLayers[0]?.query?.esql).toContain('WHERE KQL(');
   });
 
   it('preserves non-convertible annotation layers in the form-based datasource', () => {

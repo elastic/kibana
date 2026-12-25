@@ -132,13 +132,26 @@ describe('useEsqlConversionCheck', () => {
 
   const framePublicAPI = {
     dataViews: {
-      indexPatterns: { dv1: { id: 'dv1', title: 'index', name: 'index' } },
+      indexPatterns: {
+        dv1: {
+          id: 'dv1',
+          title: 'index',
+          name: 'index',
+          fields: [],
+          getFieldByName: () => undefined,
+        },
+      },
     },
     dateRange: { fromDate: '2024-01-01', toDate: '2024-01-02' },
   } as unknown as FramePublicAPI;
 
+  const attributesWithState = (state: Record<string, unknown>) =>
+    ({ state }) as unknown as TypedLensSerializedState['attributes'];
+
   const hookParams = {
-    attributes: { state: {} } as TypedLensSerializedState['attributes'],
+    attributes: {
+      state: { query: { query: '', language: 'kuery' } },
+    } as TypedLensSerializedState['attributes'],
     datasourceId: 'formBased' as const,
     layerIds: ['layer1', 'layer2'],
     visualization: { state: { layers: [] }, activeId: 'lnsXY', selectedLayerId: null },
@@ -151,6 +164,28 @@ describe('useEsqlConversionCheck', () => {
     startDependencies: {
       data: { nowProvider: { get: () => new Date('2024-01-02') } },
     } as unknown as LensPluginStartDependencies,
+  };
+
+  const servicesWithRuntimeField = () => {
+    const runtimeField = { name: 'runtime_host', type: 'string', runtime: true };
+    return {
+      ...hookServices,
+      framePublicAPI: {
+        ...framePublicAPI,
+        dataViews: {
+          indexPatterns: {
+            dv1: {
+              id: 'dv1',
+              title: 'index',
+              name: 'index',
+              fields: [runtimeField],
+              getFieldByName: (name: string) =>
+                name === 'runtime_host' ? runtimeField : undefined,
+            },
+          },
+        },
+      } as unknown as FramePublicAPI,
+    };
   };
 
   beforeEach(() => {
@@ -194,6 +229,101 @@ describe('useEsqlConversionCheck', () => {
         ],
       })
     );
+  });
+
+  it('passes the chart-scoped panel query condition to the ES|QL generation of each layer', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    const attributes = attributesWithState({
+      query: { query: 'host.name : "web-1"', language: 'kuery' },
+      filters: [],
+    });
+
+    renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
+
+    expect(generateEsqlQueryMock).toHaveBeenCalledTimes(2);
+    generateEsqlQueryMock.mock.calls.forEach((args) => {
+      expect(args[args.length - 1]).toBe('KQL("""host.name : "web-1"""")');
+    });
+    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled();
+  });
+
+  it('does not pass a panel query condition when the panel has no query', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+
+    renderHook(() => useEsqlConversionCheck(true, hookParams, hookServices));
+
+    generateEsqlQueryMock.mock.calls.forEach((args) => {
+      expect(args[args.length - 1]).toBeUndefined();
+    });
+  });
+
+  it('does not apply the panel query to layers that ignore global filters', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    mockStoreState = {
+      lens: {
+        datasourceStates: {
+          formBased: {
+            state: {
+              layers: {
+                layer1: { ...makeFormBasedLayer(), ignoreGlobalFilters: true },
+                layer2: makeFormBasedLayer(),
+              },
+            },
+          },
+        },
+        persistedDoc: undefined,
+      },
+    };
+    const attributes = attributesWithState({
+      query: { query: 'host.name : "web-1"', language: 'kuery' },
+      filters: [],
+    });
+
+    renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
+
+    const conditions = generateEsqlQueryMock.mock.calls.map((args) => args[args.length - 1]);
+    expect(conditions).toEqual([undefined, 'KQL("""host.name : "web-1"""")']);
+  });
+
+  it('disables conversion when the panel query references a runtime field', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    const attributes = attributesWithState({
+      query: { query: 'runtime_host : "web-1"', language: 'kuery' },
+      filters: [],
+    });
+    const services = servicesWithRuntimeField();
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, services)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+    expect(result.current.convertToEsqlButtonTooltip).toBe(
+      getFailureTooltipText('panel_query_data_view_only_field_not_supported')
+    );
+    expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+  });
+
+  it('disables conversion instead of throwing when a layer data view is missing and the panel has a query', () => {
+    const attributes = attributesWithState({
+      query: { query: 'extension : "css"', language: 'kuery' },
+      filters: [],
+    });
+    const services = {
+      ...hookServices,
+      framePublicAPI: {
+        ...framePublicAPI,
+        dataViews: { indexPatterns: {} },
+      } as unknown as FramePublicAPI,
+    };
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, services)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+    expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText('unknown'));
+    expect(generateEsqlQueryMock).not.toHaveBeenCalled();
   });
 
   it.each([
