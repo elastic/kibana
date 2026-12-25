@@ -8,6 +8,10 @@
 import { escapeStringValue } from '@kbn/esql-utils';
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
 import { getUnmappedLatestFieldPlaceholders } from '@kbn/entity-store/common/domain/latest_index_added_fields';
+import {
+  CRITICALITY_LEVELS,
+  getCriticalityRank,
+} from '../../../../../../common/entity_analytics/entity_store/resolution_group_values';
 import { ALLOWED_ENTITY_TYPES, ENTITY_TYPE_FIELD } from '../common';
 
 /**
@@ -34,3 +38,20 @@ export const buildLookupJoinClause = (concreteEntityIndexName: string): string =
   ].join('\n');
 
 export const ENTITY_TYPE_FILTER = `${ENTITY_TYPE_FIELD} IN (${toList(ALLOWED_ENTITY_TYPES)})`;
+
+/** ES|QL returns at most this many rows whatever the LIMIT (`esql.query.result_truncation_max_size`). */
+export const ESQL_MAX_RESULT_ROWS = 10_000;
+
+export const buildCriticalityRankExpression = (field: string): string =>
+  `CASE(${CRITICALITY_LEVELS.map(
+    (level) => `${field} == ${escapeStringValue(level)}, ${getCriticalityRank(level)}`
+  ).join(', ')})`;
+
+export const buildCriticalityLevelExpression = (rankField: string): string =>
+  `CASE(${CRITICALITY_LEVELS.map(
+    (level) => `${rankField} == ${getCriticalityRank(level)}, ${escapeStringValue(level)}`
+  ).join(', ')})`;
+
+/** `GREATEST` or `LEAST` of two values, either of which may be missing. */
+export const buildExtreme = (fn: 'GREATEST' | 'LEAST', a: string, b: string): string =>
+  `${fn}(COALESCE(${a}, ${b}), COALESCE(${b}, ${a}))`;
