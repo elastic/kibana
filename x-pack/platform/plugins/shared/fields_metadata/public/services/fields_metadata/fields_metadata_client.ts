@@ -24,12 +24,23 @@ import {
 import { decodeOrThrow } from '../../../common/runtime_types';
 import type { IFieldsMetadataClient } from './types';
 import { createProxiedPlainFields } from '../../../common/fields_metadata/utils/create_proxied_fields_map';
+import {
+  SEMANTIC_CATALOG_URL,
+  type SemanticCatalogResponse,
+} from '../../../common/semantic_catalog';
 
 export class FieldsMetadataClient implements IFieldsMetadataClient {
   private cache: HashedCache<FindFieldsMetadataRequestQuery, FindFieldsMetadataResponsePayload>;
 
   constructor(private readonly http: HttpStart) {
     this.cache = new HashedCache();
+  }
+
+  public async findSemanticDefinitions(fieldNames: string[]): Promise<SemanticCatalogResponse> {
+    return this.http.post<SemanticCatalogResponse>(SEMANTIC_CATALOG_URL, {
+      version: '1',
+      body: JSON.stringify({ fieldNames }),
+    });
   }
 
   public async find(

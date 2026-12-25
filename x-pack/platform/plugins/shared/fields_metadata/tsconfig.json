@@ -8,10 +8,12 @@
     "common/**/*",
     "public/**/*",
     "server/**/*",
+    "server/services/fields_metadata/otel_registry.json",
     "types/**/*"
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/config-schema",
     "@kbn/core",
     "@kbn/io-ts-utils",
     "@kbn/logging",
@@ -20,5 +22,6 @@
     "@kbn/logging-mocks",
     "@kbn/otel-semantic-conventions",
     "@kbn/std",
+    "@kbn/zod",
   ]
 }

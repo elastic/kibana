@@ -10,6 +10,7 @@ import type {
   FindFieldsMetadataRequestQuery,
   FindFieldsMetadataResponsePayload,
 } from '../../../common/latest';
+import type { SemanticCatalogResponse } from '../../../common/semantic_catalog';
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface FieldsMetadataServiceSetup {}
@@ -24,4 +25,5 @@ export interface FieldsMetadataServiceStartDeps {
 
 export interface IFieldsMetadataClient {
   find(params: FindFieldsMetadataRequestQuery): Promise<FindFieldsMetadataResponsePayload>;
+  findSemanticDefinitions(fieldNames: string[]): Promise<SemanticCatalogResponse>;
 }

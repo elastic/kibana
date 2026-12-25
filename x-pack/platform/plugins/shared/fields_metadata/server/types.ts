@@ -11,6 +11,7 @@ import type {
   FieldsMetadataServiceSetup,
   FieldsMetadataServiceStart,
 } from './services/fields_metadata/types';
+import type { SemanticCatalogResponse } from '../common/semantic_catalog';
 
 export type FieldsMetadataPluginCoreSetup = CoreSetup<
   FieldsMetadataServerPluginStartDeps,
@@ -27,6 +28,7 @@ export interface FieldsMetadataServerSetup {
 
 export interface FieldsMetadataServerStart {
   getClient: FieldsMetadataServiceStart['getClient'];
+  findSemanticDefinitions(fieldNames: string[]): SemanticCatalogResponse;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
