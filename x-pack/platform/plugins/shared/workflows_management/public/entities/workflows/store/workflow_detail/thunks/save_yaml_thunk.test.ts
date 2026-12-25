@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { WorkflowDetailDto } from '@kbn/workflows/types/latest';
+import type { UpdatedWorkflowResponseDto, WorkflowDetailDto } from '@kbn/workflows/types/latest';
 import { createMockWorkflowApi } from '@kbn/workflows-ui/mocks';
 
 import { loadWorkflowThunk } from './load_workflow_thunk';
@@ -76,6 +76,15 @@ const mockWorkflow: WorkflowDetailDto = {
   valid: true,
 };
 
+const validUpdateResponse: UpdatedWorkflowResponseDto = {
+  id: 'test-workflow-1',
+  lastUpdatedAt: '2023-01-02T00:00:00Z',
+  lastUpdatedBy: 'user1',
+  enabled: true,
+  valid: true,
+  validationErrors: [],
+};
+
 describe('saveYamlThunk', () => {
   let store: MockStore;
   let mockServices: MockServices;
@@ -94,7 +103,7 @@ describe('saveYamlThunk', () => {
     });
 
     it('should save updated workflow successfully', async () => {
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation(((arg: any) => {
         return async (dispatch: any) => {
           dispatch(setWorkflow(mockWorkflow));
@@ -135,8 +144,47 @@ describe('saveYamlThunk', () => {
       expect(result.payload).toBe('Update failed');
     });
 
+    it('warns with the validation errors when the workflow is saved as not valid', async () => {
+      mockWorkflowApi.updateWorkflow.mockResolvedValue({
+        ...validUpdateResponse,
+        enabled: false,
+        valid: false,
+        validationErrors: ['Set exactly one of agent_ids or agent_policy_ids at steps.0.with'],
+      });
+      mockLoadWorkflowThunk.mockImplementation((() => async () => {}) as any);
+
+      const result = await store.dispatch(saveYamlThunk());
+
+      expect(mockServices.notifications.toasts.addSuccess).not.toHaveBeenCalled();
+      expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Workflow saved with validation errors',
+        text: '1 validation error. Fix it to run the workflow.',
+      });
+      expect(mockServices.workflowsManagement.telemetry.reportEvent).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ hasValidationErrors: true, validationErrorCount: 1 })
+      );
+      expect(result.type).toBe('detail/saveYamlThunk/fulfilled');
+    });
+
+    it('counts several validation errors in the warning', async () => {
+      mockWorkflowApi.updateWorkflow.mockResolvedValue({
+        ...validUpdateResponse,
+        valid: false,
+        validationErrors: ['First error', 'Second error'],
+      });
+      mockLoadWorkflowThunk.mockImplementation((() => async () => {}) as any);
+
+      await store.dispatch(saveYamlThunk());
+
+      expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Workflow saved with validation errors',
+        text: '2 validation errors. Fix them to run the workflow.',
+      });
+    });
+
     it('saves the given YAML to the given workflow', async () => {
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation((() => async () => {}) as any);
 
       await store.dispatch(
@@ -194,6 +242,18 @@ describe('saveYamlThunk', () => {
       );
       expect(mockServices.notifications.toasts.addSuccess).toHaveBeenCalled();
       expect(result.type).toBe('detail/saveYamlThunk/fulfilled');
+    });
+
+    it('warns when the new workflow is saved as not valid', async () => {
+      mockWorkflowApi.createWorkflow.mockResolvedValue({ ...mockWorkflow, valid: false });
+
+      await store.dispatch(saveYamlThunk());
+
+      expect(mockServices.notifications.toasts.addSuccess).not.toHaveBeenCalled();
+      expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Workflow saved with validation errors',
+        text: undefined,
+      });
     });
 
     it('should handle HTTP error when creating', async () => {
@@ -288,7 +348,7 @@ describe('saveYamlThunk', () => {
       mockIsSidebarOpen.mockReturnValue(true);
       store.dispatch(setWorkflow(mockWorkflow));
       store.dispatch(setYamlString('name: Updated Workflow\nsteps: []'));
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation(((_arg: any) => async () => {}) as any);
 
       await store.dispatch(saveYamlThunk());
@@ -328,7 +388,7 @@ describe('saveYamlThunk', () => {
     it('accepts pending AI diff decorations before persisting on update', async () => {
       store.dispatch(setWorkflow(mockWorkflow));
       store.dispatch(setYamlString('name: With Pending Diff\nsteps: []'));
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation(((_arg: any) => {
         return async () => {};
       }) as any);

@@ -26,6 +26,8 @@ export interface MobileSessionDocument {
   end_time: string;
   duration_ms: number;
   event_count: number;
+  /** Whether the session has at least one `elastic.replay.start` record. */
+  has_replay: boolean;
   /** `app.crash` events, or `crash` from EDOT iOS with legacy names. */
   crash_count: number;
   /** Records with an `exception.type`, crashes included. */
@@ -53,13 +55,19 @@ export interface MobileSessionDocument {
    * one).
    */
   screen_names: string[];
-  /** `app.widget.click` events, from any SDK or app that records them. */
+  /** `app.widget.click` and `app.screen.click` events, from any SDK or app that records them. */
   tap_count: number;
   /** HTTP requests the app made with a known outcome, and the failed ones, as the Network tab classifies them. */
   http_request_count: number;
   http_failed_request_count: number;
   /** The duration of the HTTP request spans that report one, each span once, as `app_start.<type>` holds starts. */
   http_request_duration: { sum_ms: number; count: number };
+  /**
+   * True when the session only recorded background lifecycle or non-perceived ANR signals with no
+   * foreground/user activity. Mapped without a `MOBILE_SESSIONS_VERSION` bump so existing weekly
+   * indices treat it as absent (false).
+   */
+  background_only: boolean;
   /** From the OS name, which both SDKs send. */
   platform: MobilePlatform | null;
   environment: string | null;
@@ -83,6 +91,7 @@ export const mobileSessionsIndexMappings = {
     end_time: { type: 'date' },
     duration_ms: count,
     event_count: count,
+    has_replay: { type: 'boolean' },
     crash_count: count,
     exception_count: count,
     native_crash_count: count,
@@ -105,6 +114,7 @@ export const mobileSessionsIndexMappings = {
     http_request_count: count,
     http_failed_request_count: count,
     http_request_duration: { properties: { sum_ms: { type: 'double' }, count } },
+    background_only: { type: 'boolean' },
     platform: keyword,
     environment: keyword,
     kibana_url: keyword,

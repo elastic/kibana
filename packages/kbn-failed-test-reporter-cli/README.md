@@ -11,11 +11,14 @@ broke, by the Scout test events, in `elastic/kibana` or the `--failing-suites-re
 given: after 20 passing builds, they failed every attempt of one build and failed in another
 within 5 builds, whether that one passed on retry or not.
 A suite that already has an issue of its own, flaky
-or failing, gets a comment on it instead, with the builds the tests failed in and the commits
-since they last passed: at most once a day for each pipeline, branch and run scope while the break
-lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
-updated in the last 30 days, which reopens it. Each post also adds the break's tests, branch and
-pipeline to the issue's `flaky-test-suite` metadata, so `/skip` skips the suite on that branch too.
+or failing, gets a comment on it instead: at most once a day for each pipeline, branch and run scope
+while the break lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is
+closed and was updated in the last 30 days, which reopens it. The comment opens with how many tests
+are failing, where and for how long ("🔴 **2 tests still failing on `main`** for 3 days (4 builds)
+since 20 Dec", "still" once the break was posted on the issue before), then has the failures table
+of the issue (below), with the last build the tests passed in as its last row, and the tests. Each
+post also adds the break's tests, branch and pipeline to the issue's `flaky-test-suite` metadata, so
+`/skip` skips the suite on that branch too.
 A build has failed every attempt once the job's retry reported the test too, and counts as the
 other failing build until then; on a pipeline whose jobs aren't retried, like the Elastic Cloud
 ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
@@ -29,11 +32,12 @@ A `Failing … suite` issue reads top to bottom as a flaky suite issue does (bel
   apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
 - the failing tests, a row each: a button to the test's history dashboard and its title;
 - the owners and the issues it replaces ("Previously tracked in #N"), on one line;
-- the failures, in a table with a row per failing build, dated and oldest first, and a column per
-  Scout target ("Serverless Search · MKI"). A cell says what the build's runs did on the target,
-  "🟥 Failed in #N", "🟨 Passed on retry in #N" or "⏳ Retry pending in #N", and links to the job
-  they failed in. A framework that records no target has one column, named after the pipeline.
-  Of more than 5 failing builds, the first and the latest 4 are named;
+- the failures, in a table with a row per failing build, dated and newest first, the first marked
+  "(latest)", and a column per Scout target ("Serverless Search · MKI"). A cell says what the
+  build's runs did on the target, "🟥 Failed in #N", "🟨 Passed on retry in #N" or "⏳ Retry pending
+  in #N", and links to the job they failed in. A framework that records no target has one column,
+  named after the pipeline. Of more than 5 failing builds, the latest 4 and the first are named,
+  with the number of those in between;
 - the errors of those failures under "Errors", as in a flaky suite issue: each with its share of
   the failed runs and its latest job, the most common in full and the rest collapsed, so it shows
   whether every failure is the same one. An error names the tests that hit it and the targets it
@@ -48,10 +52,10 @@ to the failure report but touches no issue, not even a per-test issue about the 
 issue comes from `report_flaky_test_issues` below once it qualifies as flaky, or from
 `--report-failing-suites` once it breaks. Both replace the per-test issues with the
 suite issue (see "Which issues count as tracking a test"): the consistent failure check of such a
-job, and the daily report with `--replace-per-test-issues`. Unset or `true` (the default) is the
+job, and the flaky report with `--replace-per-test-issues`. Unset or `true` (the default) is the
 legacy behaviour, where every failure opens or updates a per-test issue. It only disables the
 per-test issues: `--report-failing-suites` still files `Failing … suite` issues. Set it in the pipeline env
-next to `REPORT_FAILED_TESTS_TO_GITHUB`, only on pipelines the daily flaky report reads
+next to `REPORT_FAILED_TESTS_TO_GITHUB`, only on pipelines the flaky report reads
 (`FLAKY_TESTS_PIPELINES` of `kibana-report-flaky-tests`) and together with `REPORT_FAILING_SUITES`,
 anywhere else a new failure would never get an issue. Flip it back to fall back to the legacy
 reporting at any time.
@@ -66,17 +70,18 @@ Tests without an exact file path get no link.
 For every failure the reporter asks ci-stats which `failed-test` issue tracks the test, by name,
 file or Scout test id, and links it from the failure's HTML report, the Buildkite annotation and
 the Slack message. If that issue is a suite issue, flaky or failing (see below), only its count
-goes up, without a comment or a reopen: the daily report posts where the suite is still flaky and
+goes up, without a comment or a reopen: the flaky report posts where the suite is still flaky and
 reopens it, and `--report-failing-suites` posts breaks. A job that doesn't run that check on the
 same repository, `elastic/kibana`, reopens the issue and comments on it as on a per-test issue,
 naming the test, as nothing else would post its breaks. The count is kept in the issue's
-`failed-test` metadata; the daily report's body and `flaky-test-suite` metadata are left alone.
+`failed-test` metadata; the flaky report's body and `flaky-test-suite` metadata are left alone.
 
 ## `node scripts/report_flaky_test_issues`
 
 Files one `failed-test` issue per flaky test suite, from the report written by
 `node scripts/scout discover-flaky-tests`, and keeps those issues up to date while the suite stays
-flaky. The `kibana-report-flaky-tests` pipeline runs it every day, after the report is generated.
+flaky. The `kibana-report-flaky-tests` pipeline runs it every 2 hours, after the report is
+generated.
 
 ```bash
 node scripts/scout discover-flaky-tests --pipelines kibana-on-merge --lookbackDays 7 --classifications flaky
@@ -97,6 +102,11 @@ builds (default 10), failed in at least `minFailedBuilds` of them (default 2) an
 the window. Thresholds are checked per branch, so a clean branch cannot hide a flaky one; the
 branch a test qualified on is recorded as `flakiestBranch`. Tests that never passed in the window
 are consistently failing, not flaky, and are not reported.
+
+A test is also flaky on a branch when it failed in at least `minRecentFailedBuilds` (default 3) of
+its newest `recentBuilds` builds there (default 15), whatever its rate over the window: a test that
+just started failing often is reported before its failures add up to `minFailRate`. The branch
+still needs `minBuilds` builds, and the issue shows "**3** of the last 15" for such a test.
 
 With `--judgedTogether` (`FLAKY_TESTS_JUDGED_TOGETHER` in the pipeline: `kibana-on-merge`,
 `kibana-security-solution-on-merge` and `kibana-batch-testing`, which run the same tests in the
@@ -150,7 +160,10 @@ Flaky tests are grouped into suites: one per framework, file and `describe` bloc
 a suite title in the report form one suite per file.
 
 A suite gets an issue when at least one of its tests is not tracked yet (below), worst suites
-first and at most `--max-new-issues` per run (default 10). The issue is titled
+first and at most `--max-new-issues` per run (default 10, a later run files the rest). The suite
+must also have failed in the
+last `--recent-failure-hours` of the report window (default 24, 0 disables), or it gets its issue
+once it fails again (`no-recent-failure`). The issue is titled
 `Flaky <Framework> [UI|API] suite: <suite title>` (`Flaky Scout API suite: …`,
 `Flaky Jest integration suite: …`) and labelled `failed-test` plus the owning teams' labels (in
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
@@ -234,7 +247,7 @@ A suite is high impact when, within the report window:
   test itself, a hundred that fail on it don't.
 
 Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
-other `failed-test` issues: when the issue is filed, or by the first daily report that finds the
+other `failed-test` issues: when the issue is filed, or by the first report that finds the
 suite high impact after that. That report comments right away, even when no comment is due, as a
 label alone notifies nobody.
 
@@ -285,7 +298,7 @@ itself). That repository is only read, never written to, and its closed issues a
 
 ### Keeping suite issues up to date
 
-When the daily report finds a suite flaky again, its own issue (one about that `describe` block,
+When a report finds a suite flaky again, its own issue (one about that `describe` block,
 flaky or consistently failing, not a per-test one) is refreshed. Without one, an open issue about
 the suite's whole file is, such as a consistently failing issue for tests in several blocks: CI
 failures of the suite's tests are already counted on it. The suites of a file that share such an
@@ -294,7 +307,8 @@ whole file. A closed one isn't reopened for a block: the block gets an issue of 
 `--no-update-issues` turns this off.
 
 - The body text stays as filed. Only the hidden metadata is updated (report count, history, last
-  report); the test ids and branches recorded before are kept, so `/skip` still covers a branch
+  report), once a day (UTC) and whenever a comment is posted: other runs leave the issue as it
+  is. The test ids and branches recorded before are kept, so `/skip` still covers a branch
   the suite stopped failing on this week.
 - A short comment on where the suite is still flaky is posted when the suite failed since the
   last one, or since the issue was filed, and at least `--comment-cooldown-days` later (default
@@ -329,7 +343,8 @@ refreshes them any more.
 The body ends with `flaky-test-suite` metadata (`<!-- kibanaCiData = … -->`): the suite's file,
 title, framework and test ids, the branches its tests failed on (`suite.branches`, pull requests
 left out), the pipelines its file failed on (`suite.pipelines`), and the reports that found it
-flaky (`report.count`, `report.generatedAt`, the last 30 in `report.history`,
+flaky (`report.count` and `report.history`, one entry a day and the last 30 kept,
+`report.generatedAt`,
 `report.commentedAt` once a comment was posted, in `report.shownTestIds` the tests the body
 and the comments have shown, and `report.highImpactAt` once it was labelled `impact:high`). This
 command uses it to recognise its own issues;

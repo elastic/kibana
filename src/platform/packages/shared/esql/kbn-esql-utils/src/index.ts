@@ -65,8 +65,11 @@ export {
   getSourceCommandFromESQLQuery,
   getSourceCommandQueryFromESQLQuery,
   getAnySourceCommandFromESQLQuery,
+  getSourceTreeFromESQLQuery,
+  flattenESQLSourceTree,
+  PROMQL_DEFAULT_INDEX_PATTERN,
 } from './utils/get_index_pattern_from_query';
-export type { ESQLIndexPatterns } from './utils/get_index_pattern_from_query';
+export type { ESQLIndexPatterns, ESQLSourceTree } from './utils/get_index_pattern_from_query';
 export { formatEsqlSources } from './utils/format_esql_sources';
 export { classifyESQLSource, isSingleSource } from './utils/classify_esql_source';
 export type { ESQLSourceKind } from './utils/classify_esql_source';
@@ -124,7 +127,18 @@ export {
   getStatsGroupFieldType,
   getFieldParamDefinition,
 } from './utils/cascaded_documents_helpers/utils';
-export { getProjectRoutingFromEsqlQuery } from './utils/set_instructions_helpers';
+export {
+  getProjectRoutingFromEsqlQuery,
+  hasProjectRoutingInstruction,
+  setProjectRoutingInEsqlQuery,
+} from './utils/set_instructions_helpers';
+export {
+  validateQueryTarget,
+  type ValidateQueryTargetParams,
+  checkQuerySources,
+  type CheckQuerySourcesParams,
+  type QuerySourcesCheck,
+} from './utils/validate_query_target';
 export {
   isComputedColumn,
   getQuerySummary,

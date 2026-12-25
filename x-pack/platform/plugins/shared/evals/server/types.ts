@@ -18,6 +18,8 @@ import type { EvalsMode } from './config';
 import type { DatasetService } from './storage/datasets/dataset_service';
 import type { EvaluatorDefinitionService } from './storage/evaluators/evaluator_definition_service';
 import type { EvaluationScoreService } from './storage/scores/evaluation_score_service';
+import type { TurnScoreService } from './storage/turn_scores/turn_score_service';
+import type { TranscriptService } from './storage/transcripts/transcript_service';
 import type {
   EvaluatorOrigin,
   EvaluatorRegistry,
@@ -98,6 +100,8 @@ export interface EvalsRouteHandlerContext {
   datasetService: DatasetService;
   evaluationScoreService: EvaluationScoreService;
   onlineScoreService: OnlineScoreService;
+  turnScoreService: TurnScoreService;
+  transcriptService: TranscriptService;
   evaluatorDefinitionService: EvaluatorDefinitionService;
   evaluatorRegistry: EvaluatorRegistry;
 }

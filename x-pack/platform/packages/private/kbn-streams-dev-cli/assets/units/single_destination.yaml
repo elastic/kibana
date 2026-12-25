@@ -1,0 +1,24 @@
+# The smallest useful unit: one managed OTLP source, written unchanged to one data stream.
+sources:
+  - id: shop-logs
+    type: otlp
+    supported_telemetry: [logs]
+destinations:
+  - id: es-shop
+    description: Every log record, unmodified.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-default
+      - name: api_key
+        value: { credential: es-shop-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [shop-logs]
+      - name: routes
+        value:
+          - destinations: [es-shop]

@@ -20,7 +20,7 @@ import {
   createScoutEndpointPolicy,
   deleteScoutEndpointPolicy,
   getCreatedPackagePolicy,
-} from './endpoint_policy';
+} from '../../../edr_response_actions/common/endpoint_policy';
 import { extendPageObjects } from './page_objects';
 import type { ArtifactTabPageObjects } from './page_objects';
 

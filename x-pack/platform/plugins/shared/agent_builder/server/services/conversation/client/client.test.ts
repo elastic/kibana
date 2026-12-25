@@ -466,6 +466,9 @@ describe('ConversationClient', () => {
       );
 
       expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
+      expect(thread.events?.[0].data).toEqual({
+        cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
+      });
       expect(thread.rounds).toEqual([]);
       expect(thread.permissions).toEqual({
         rename: true,
@@ -490,9 +493,10 @@ describe('ConversationClient', () => {
         { source: 'http_api' }
       );
 
-      const types = indexedDocument(THREAD_ID)?.events?.map(({ type }) => type);
+      const threadEvents = indexedDocument(THREAD_ID)?.events;
 
-      expect(types).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.map(({ type }) => type)).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.[0].data).toEqual({});
     });
 
     it('records thread_created on the parent', async () => {
@@ -658,6 +662,87 @@ describe('ConversationClient', () => {
       );
 
       expect(threadCreatedEvents).toHaveLength(1);
+    });
+
+    describe('telemetry', () => {
+      const reportThreadCreated = jest.fn();
+
+      const createReportingClient = () =>
+        createClient({
+          space: testSpace,
+          logger: loggerMock.create(),
+          esClient: mockRawEsClient as unknown as ElasticsearchClient,
+          executionClient: mockExecutionClient as unknown as AgentExecutionClient,
+          agentRegistry: agentRegistry as unknown as AgentRegistry,
+          conversationEvents: mockConversationEvents,
+          user: { id: 'user-1', username: 'test-user', isAdmin: false },
+          reportThreadCreated,
+        });
+
+      beforeEach(() => {
+        reportThreadCreated.mockReset();
+      });
+
+      it('reports the thread with its entry point and the rounds it copied', async () => {
+        serveParentAndIndexed(parentDocument());
+
+        await createReportingClient().createThread(
+          {
+            parentConversationId: PARENT_ID,
+            threadId: THREAD_ID,
+            cutEventId: 'r1::execution_terminated',
+            entryPoint: 'message',
+          },
+          { source: 'http_api' }
+        );
+
+        expect(reportThreadCreated).toHaveBeenCalledTimes(1);
+        expect(reportThreadCreated).toHaveBeenCalledWith({
+          threadId: THREAD_ID,
+          parentConversationId: PARENT_ID,
+          agentId: 'agent-1',
+          entryPoint: 'message',
+          cutRoundNumber: 1,
+        });
+      });
+
+      it('reports api as the entry point when none is given', async () => {
+        serveParentAndIndexed(parentDocument());
+
+        await createReportingClient().createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'workflow' }
+        );
+
+        expect(reportThreadCreated).toHaveBeenCalledWith(
+          expect.objectContaining({ entryPoint: 'api', cutRoundNumber: 2 })
+        );
+      });
+
+      it('reports nothing when the thread cannot be recorded on the parent', async () => {
+        serveParentAndIndexed(parentDocument());
+
+        const indexStored = mockEsClient.index.getMockImplementation();
+
+        mockEsClient.index.mockImplementation(async (params: { id: string }) => {
+          if (params.id === PARENT_ID) {
+            throw new Error('parent write failed');
+          }
+
+          return indexStored?.(params);
+        });
+        mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+        mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+        await expect(
+          createReportingClient().createThread(
+            { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+            { source: 'http_api' }
+          )
+        ).rejects.toThrow('parent write failed');
+
+        expect(reportThreadCreated).not.toHaveBeenCalled();
+      });
     });
 
     it('deletes the thread when it cannot be recorded on the parent', async () => {
