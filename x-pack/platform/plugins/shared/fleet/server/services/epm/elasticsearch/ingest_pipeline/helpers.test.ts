@@ -112,6 +112,89 @@ test('a yml-format pipeline with no pipeline references stays unchanged', () => 
   expect(rewriteIngestPipeline(input, substitutions)).toBe(input);
 });
 
+describe('rewriteIngestPipeline with a pipeline named more than once', () => {
+  const substitutions = [
+    {
+      source: 'sub',
+      target: 'logs-x.y-1.0.0-sub',
+      templateFunction: 'IngestPipeline',
+    },
+  ];
+
+  it('rewrites every standard style reference in a yml-format pipeline', () => {
+    const input = [
+      'processors:',
+      '  - pipeline:',
+      `      name: '{{ IngestPipeline "sub" }}'`,
+      '  - foreach:',
+      '      field: items',
+      '      processor:',
+      '        pipeline:',
+      `          name: '{{IngestPipeline 'sub'}}'`,
+      '',
+    ].join('\n');
+
+    expect(rewriteIngestPipeline(input, substitutions)).toBe(
+      [
+        'processors:',
+        '  - pipeline:',
+        `      name: 'logs-x.y-1.0.0-sub'`,
+        '  - foreach:',
+        '      field: items',
+        '      processor:',
+        '        pipeline:',
+        `          name: 'logs-x.y-1.0.0-sub'`,
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('rewrites every reference in a json-format pipeline', () => {
+    const input = JSON.stringify({
+      processors: [
+        { pipeline: { name: "{{ IngestPipeline 'sub' }}" } },
+        { pipeline: { name: "{{ IngestPipeline 'sub' }}" } },
+      ],
+    });
+
+    expect(JSON.parse(rewriteIngestPipeline(input, substitutions))).toEqual({
+      processors: [
+        { pipeline: { name: 'logs-x.y-1.0.0-sub' } },
+        { pipeline: { name: 'logs-x.y-1.0.0-sub' } },
+      ],
+    });
+  });
+
+  it('rewrites references of both styles in the same pipeline', () => {
+    const input = [
+      `name: '{{ IngestPipeline "sub" }}'`,
+      `name: '{< IngestPipeline "sub" >}'`,
+      `name: '{{ IngestPipeline "sub" }}'`,
+      `name: '{< IngestPipeline "sub" >}'`,
+    ].join('\n');
+
+    expect(rewriteIngestPipeline(input, substitutions)).toBe(
+      Array(4).fill(`name: 'logs-x.y-1.0.0-sub'`).join('\n')
+    );
+  });
+
+  it('rewrites repeated references of every substitution', () => {
+    const input = [
+      `a: '{{ IngestPipeline "one" }}'`,
+      `b: '{{ IngestPipeline "two" }}'`,
+      `c: '{{ IngestPipeline "one" }}'`,
+      `d: '{{ IngestPipeline "two" }}'`,
+    ].join('\n');
+
+    expect(
+      rewriteIngestPipeline(input, [
+        { source: 'one', target: 'new-one', templateFunction: 'IngestPipeline' },
+        { source: 'two', target: 'new-two', templateFunction: 'IngestPipeline' },
+      ])
+    ).toBe([`a: 'new-one'`, `b: 'new-two'`, `c: 'new-one'`, `d: 'new-two'`].join('\n'));
+  });
+});
+
 test('getPipelineNameForInstallation gets correct name', () => {
   const dataStream: RegistryDataStream = {
     dataset: 'coredns.log',
