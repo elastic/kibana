@@ -18,8 +18,11 @@ import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { PluginInitializerContext } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
+import type { SavedObjectsManagementPluginSetup } from '@kbn/saved-objects-management-plugin/server';
+import { SavedSearchType } from '@kbn/saved-search-plugin/common';
 import { SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
 import { registerRoutes } from './api/register_routes';
+import { createDiscoverSessionApiBodyEntry } from './api/api_body_entry';
 import { startChangeHistoryClient } from './change_history/change_history_service';
 import { changePointGridEmbeddableSchema } from './embeddable/change_point_grid_schema';
 import { getChangePointGridTransforms } from './embeddable/change_point_grid_transforms';
@@ -74,6 +77,7 @@ export class DiscoverServerPlugin implements Plugin<
       data: DataPluginSetup;
       embeddable: EmbeddableSetup;
       home?: HomeServerPluginSetup;
+      savedObjectsManagement: SavedObjectsManagementPluginSetup;
       share?: SharePluginSetup;
       usageCollection?: UsageCollectionSetup;
     }
@@ -86,6 +90,10 @@ export class DiscoverServerPlugin implements Plugin<
       core.userActivity,
       this.logger,
       plugins.usageCollection?.createUsageCounter('discover_sessions_api')
+    );
+    plugins.savedObjectsManagement.registerApiBodyEntry(
+      SavedSearchType,
+      createDiscoverSessionApiBodyEntry()
     );
 
     if (plugins.home) {
