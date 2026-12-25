@@ -29,7 +29,7 @@ export const DeploymentDetailsEsInput: FC<{ elasticsearchUrl: string }> = ({
       })}
       fullWidth
     >
-      <EuiFlexGroup gutterSize="s">
+      <EuiFlexGroup gutterSize="s" responsive={false}>
         <EuiFlexItem>
           <EuiFieldText
             value={elasticsearchUrl}
