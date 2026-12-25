@@ -7,6 +7,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
+import type { ListExternalSourceTypesResponse } from '@kbn/alerting-v2-schemas';
 import { createTestQueryClient, ListPageTestProviders } from '../../test_utils/test_providers';
 import { ExternalSourcesPage } from './external_sources_page';
 
@@ -15,6 +16,46 @@ jest.mock('../../hooks/use_fetch_external_sources', () => ({
 }));
 
 const mockPrivileges = { canWriteAlerts: true, canCreateConnectors: true };
+
+const availableTypes: ListExternalSourceTypesResponse = {
+  inbound_events_enabled: true,
+  types: [
+    {
+      type: 'datadog',
+      connector_type_id: '.datadog',
+      available: true,
+      minimum_license_required: 'enterprise',
+      checks: {
+        connector_type_registered: true,
+        enabled_in_config: true,
+        enabled_in_license: true,
+      },
+    },
+  ],
+};
+
+const unavailableTypes: ListExternalSourceTypesResponse = {
+  inbound_events_enabled: true,
+  types: [
+    {
+      ...availableTypes.types[0],
+      available: false,
+      checks: {
+        connector_type_registered: true,
+        enabled_in_config: true,
+        enabled_in_license: false,
+      },
+    },
+  ],
+};
+
+const mockTypeAvailability: { data: ListExternalSourceTypesResponse | undefined } = {
+  data: availableTypes,
+};
+
+jest.mock('../../hooks/use_fetch_external_source_types', () => ({
+  useFetchExternalSourceTypes: () => mockTypeAvailability,
+}));
 
 jest.mock('../../hooks/use_can_create_external_source', () => ({
   ...jest.requireActual('../../hooks/use_can_create_external_source'),
@@ -47,6 +88,10 @@ const renderPage = () => {
 };
 
 describe('ExternalSourcesPage', () => {
+  afterEach(() => {
+    mockTypeAvailability.data = availableTypes;
+  });
+
   // `AppHeader` renders its menu behind a `React.lazy` boundary: resolve it once here so every test can query the menu synchronously.
   beforeAll(async () => {
     renderPage();
@@ -88,6 +133,32 @@ describe('ExternalSourcesPage', () => {
     fireEvent.click(screen.getByTestId('mockFlyoutDone'));
 
     expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
+  });
+
+  describe('when no external source type is available', () => {
+    it('disables Connect source and does not open the flyout', async () => {
+      mockTypeAvailability.data = unavailableTypes;
+      renderPage();
+
+      const button = screen.getByTestId('connectExternalSourceButton');
+      expect(button).toBeDisabled();
+
+      fireEvent.click(button);
+      expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
+
+      fireEvent.mouseOver(button);
+      expect(await screen.findByText('No external source type is available')).toBeInTheDocument();
+      expect(
+        screen.getByText('None of the external source types can be created on this cluster.')
+      ).toBeInTheDocument();
+    });
+
+    it('leaves Connect source enabled while availability is unknown', () => {
+      mockTypeAvailability.data = undefined;
+      renderPage();
+
+      expect(screen.getByTestId('connectExternalSourceButton')).toBeEnabled();
+    });
   });
 
   describe('without the privileges to connect a source', () => {
