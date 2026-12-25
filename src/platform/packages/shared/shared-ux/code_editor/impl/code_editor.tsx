@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react';
 import {
   htmlIdGenerator,
   EuiToolTip,
@@ -334,6 +334,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const hoverContentPersistenceSubscription = useRef<monaco.IDisposable | undefined>(undefined);
 
   const [isHintActive, setIsHintActive] = useState(true);
+  const [focusHintCount, setFocusHintCount] = useState(0);
 
   const startEditing = useCallback(() => {
     setIsHintActive(false);
@@ -344,6 +345,14 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const stopEditing = useCallback(() => {
     setIsHintActive(true);
   }, []);
+
+  // Under createRoot, stopEditing() batches removing `display: none` from editorHint,
+  // so focus must wait until the hint commits as visible.
+  useLayoutEffect(() => {
+    if (focusHintCount > 0) {
+      editorHint.current?.focus();
+    }
+  }, [focusHintCount]);
 
   const onKeyDownHint = useCallback(
     (ev: React.KeyboardEvent) => {
@@ -370,7 +379,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           ev.preventDefault();
           ev.stopPropagation();
           stopEditing();
-          editorHint.current?.focus();
+          setFocusHintCount((count) => count + 1);
         }
         setIsFullScreen(false);
       }
