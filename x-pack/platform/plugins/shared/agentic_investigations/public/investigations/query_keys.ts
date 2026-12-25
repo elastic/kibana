@@ -5,9 +5,13 @@
  * 2.0.
  */
 
+import type { InvestigationsHeatmapFilters } from './heatmap/use_severity_buckets';
+
 export const investigationQueryKeys = {
   all: ['agenticInvestigations', 'investigations'] as const,
   detail: (id: string) => [...investigationQueryKeys.all, 'detail', id] as const,
   card: (id: string) => [...investigationQueryKeys.all, 'card', id] as const,
   privileges: () => [...investigationQueryKeys.all, 'privileges'] as const,
+  severityBuckets: (filters: InvestigationsHeatmapFilters) =>
+    [...investigationQueryKeys.all, 'severityBuckets', filters] as const,
 };

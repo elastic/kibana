@@ -10,6 +10,7 @@ import { registerAssignInvestigationRoute } from './assign_investigation';
 import { registerSetInvestigationStatusRoute } from './set_investigation_status';
 import { registerSetInvestigationSeverityRoute } from './set_investigation_severity';
 import { registerGetInvestigationClosePreviewRoute } from './get_investigation_close_preview';
+import { registerGetSeverityBucketsRoute } from './get_severity_buckets';
 import { registerGetSeverityCountsRoute } from './get_severity_counts';
 import { registerGetInvestigationRoute } from './get_investigation';
 import { registerListInvestigationsRoute } from './list_investigations';
@@ -20,8 +21,9 @@ export const registerInvestigationRoutes = (deps: InvestigationRouteDependencies
   registerSetInvestigationStatusRoute(deps);
   registerSetInvestigationSeverityRoute(deps);
   registerGetInvestigationClosePreviewRoute(deps);
-  // Before `{id}`, so `_severity_counts` is never read as an investigation id.
+  // Before `{id}`, so `_severity_counts` and `_severity_buckets` are never read as investigation ids.
   registerGetSeverityCountsRoute(deps);
+  registerGetSeverityBucketsRoute(deps);
   registerListInvestigationsRoute(deps);
   registerGetInvestigationRoute(deps);
   registerGetInvestigationsPrivilegesRoute(deps);

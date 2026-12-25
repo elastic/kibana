@@ -11,8 +11,10 @@ import {
   apiTest,
   AB_CONVERSATIONS_PATH,
   INTERNAL_HEADERS,
+  INVESTIGATION_ASSIGNEES_PATH,
   INVESTIGATION_BY_ID_PATH,
   INVESTIGATIONS_PATH,
+  INVESTIGATIONS_SEVERITY_BUCKETS_PATH,
   INVESTIGATIONS_SEVERITY_COUNTS_PATH,
   PUBLIC_HEADERS,
   cleanupSubjects,
@@ -30,6 +32,19 @@ interface InvestigationSummaryBody {
   subjects: Array<{ type: string; id: string; summary?: string }>;
   impact?: { entities: Array<{ id: string; name?: string }> };
 }
+
+interface SeverityCounts {
+  low: number;
+  medium: number;
+  high: number;
+  critical: number;
+}
+
+interface BucketsBody {
+  buckets: Array<{ start: string; counts: SeverityCounts }>;
+}
+
+const HOUR_MS = 3600 * 1000;
 
 interface ListBody {
   results: InvestigationSummaryBody[];
@@ -320,6 +335,51 @@ apiTest.describe(
       expect(response.body).toStrictEqual({ low: 1, medium: 0, high: 1, critical: 1 });
     });
 
+    const severityBuckets = async (apiClient: ApiClientFixture, query: string, hours = 3) => {
+      const now = Date.now();
+      const range = `created_after=${new Date(now - (hours - 1) * HOUR_MS).toISOString()}&created_before=${new Date(now + HOUR_MS).toISOString()}`;
+      return apiClient.get(
+        `${INVESTIGATIONS_SEVERITY_BUCKETS_PATH}?${range}&bucket_size_seconds=3600&${query}`,
+        { headers: { ...INTERNAL_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+    };
+
+    const sumCounts = ({ buckets }: BucketsBody): SeverityCounts =>
+      buckets.reduce(
+        (sum, { counts }) => ({
+          low: sum.low + counts.low,
+          medium: sum.medium + counts.medium,
+          high: sum.high + counts.high,
+          critical: sum.critical + counts.critical,
+        }),
+        { low: 0, medium: 0, high: 0, critical: 0 }
+      );
+
+    apiTest(
+      'counts the filtered investigations per time bucket and severity',
+      async ({ apiClient }) => {
+        const response = await severityBuckets(apiClient, `query=${RUN}`);
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.buckets).toHaveLength(3);
+        expect(sumCounts(response.body)).toStrictEqual({ low: 1, medium: 0, high: 1, critical: 1 });
+
+        const open = await severityBuckets(apiClient, `query=${RUN}&status=open`);
+        expect(sumCounts(open.body)).toStrictEqual({
+          low: 1,
+          medium: 0,
+          high: 1,
+          critical: 0,
+        });
+      }
+    );
+
+    apiTest('returns 400 for a range of more than 200 buckets', async ({ apiClient }) => {
+      const response = await severityBuckets(apiClient, `query=${RUN}`, 201);
+
+      expect(response).toHaveStatusCode(400);
+    });
+
     apiTest('reads the requested ids', async ({ apiClient }) => {
       const response = await list(apiClient, `id=${highId}&id=${lowId}&per_page=100`);
 
@@ -349,6 +409,50 @@ apiTest.describe(
         }
       }
     );
+
+    apiTest('filters by assignee and sorts by title', async ({ apiClient }) => {
+      const query = `${RUN}-assigned`;
+      const [alphaId, betaId, charlieId] = await Promise.all(
+        ['Alpha', 'beta', 'Charlie'].map((name) =>
+          seedInvestigation(apiClient, cookieHeader, { title: `${query} ${name}` })
+        )
+      );
+      const assign = async (id: string, uid: string) => {
+        const response = await apiClient.put(INVESTIGATION_ASSIGNEES_PATH(id), {
+          headers: { ...INTERNAL_HEADERS, ...cookieHeader },
+          body: { assignees: [uid] },
+          responseType: 'json',
+        });
+        expect(response).toHaveStatusCode(200);
+      };
+      const listIds = async (params: string) => {
+        const response = await list(apiClient, `query=${query}&${params}`);
+        expect(response).toHaveStatusCode(200);
+        const { results }: ListBody = response.body;
+        return results.map(({ id }) => id);
+      };
+      try {
+        await assign(alphaId, `${RUN}-user-a`);
+        await assign(betaId, `${RUN}-user-b`);
+
+        expect(await listIds(`assignee=${RUN}-user-a`)).toStrictEqual([alphaId]);
+        expect(
+          await listIds(`assignee=${RUN}-user-a&assignee=${RUN}-user-b&sort_field=title`)
+        ).toStrictEqual([betaId, alphaId]);
+        expect(await listIds('sort_field=title&sort_order=asc')).toStrictEqual([
+          alphaId,
+          betaId,
+          charlieId,
+        ]);
+        expect(await listIds('sort_field=title&sort_order=desc')).toStrictEqual([
+          charlieId,
+          betaId,
+          alphaId,
+        ]);
+      } finally {
+        await deleteConversations(apiClient, [alphaId, betaId, charlieId], cookieHeader);
+      }
+    });
 
     apiTest('returns 400 for an out-of-range page size', async ({ apiClient }) => {
       const response = await list(apiClient, 'per_page=101');
