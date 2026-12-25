@@ -31,7 +31,7 @@ import {
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isHttpFetchError } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -39,7 +39,9 @@ import { useQueryClient } from '@kbn/react-query';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
 import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
+import type { WorkflowFormResponse } from '../../../../common/forms';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useTelemetry } from '../../../hooks/use_telemetry';
 import {
   FORM_OFFLINE_REASON_TEXT,
   getFormShareStatusView,
@@ -187,14 +189,46 @@ export const WorkflowFormShareModal = ({
 
   const { data: form, error: loadError, refetch } = useWorkflowForm(workflowId, formId);
 
+  const telemetry = useTelemetry();
+  const sharingViewedReported = useRef(false);
+  useEffect(() => {
+    if (!form || sharingViewedReported.current) return;
+    sharingViewedReported.current = true;
+    telemetry.reportWorkflowFormSharingViewed({ workflowId, location: 'share_modal', form });
+  }, [form, telemetry, workflowId]);
+
   const run = useCallback(
     async (action: Action, request: () => Promise<unknown>) => {
       setPending(action);
       setActionError(undefined);
       try {
         await request();
+        if (action === 'unpublish' || action === 'disable') {
+          telemetry.reportWorkflowFormUnpublished({
+            workflowId,
+            location: 'share_modal',
+            reason: action === 'disable' ? 'disabled' : 'access_removed',
+          });
+        }
+        if (action === 'rotate') {
+          telemetry.reportWorkflowFormLinkRotated({ workflowId, location: 'share_modal' });
+        }
         // Wait for the new link, so Copy and Open never hand out the revoked one.
         await queryClient.invalidateQueries({ queryKey });
+        // The PUT response has no offline reasons, so report the form as loaded again.
+        // A failed reload keeps the status from before the change: report nothing then.
+        const reloaded = queryClient.getQueryState<WorkflowFormResponse>(queryKey);
+        if (
+          (action === 'publish' || action === 'enable') &&
+          reloaded?.status === 'success' &&
+          reloaded.data
+        ) {
+          telemetry.reportWorkflowFormPublished({
+            workflowId,
+            location: 'share_modal',
+            status: reloaded.data.status,
+          });
+        }
         if (action === 'rotate') {
           notifications.toasts.addSuccess({
             title: i18n.translate('workflows.formShare.rotatedToastTitle', {
@@ -213,7 +247,7 @@ export const WorkflowFormShareModal = ({
         setConfirming(undefined);
       }
     },
-    [notifications.toasts, queryClient, queryKey]
+    [notifications.toasts, queryClient, queryKey, telemetry, workflowId]
   );
 
   const cancelConfirm = () => {
@@ -369,7 +403,13 @@ export const WorkflowFormShareModal = ({
                     icon={{
                       type: 'copy',
                       side: 'right',
-                      onClick: copy,
+                      onClick: () => {
+                        copy();
+                        telemetry.reportWorkflowFormLinkCopied({
+                          workflowId,
+                          location: 'share_modal',
+                        });
+                      },
                       'aria-label': COPY_LINK,
                       'data-test-subj': 'workflowFormShareCopy',
                     }}

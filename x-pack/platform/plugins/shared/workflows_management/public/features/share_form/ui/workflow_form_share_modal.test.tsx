@@ -14,6 +14,15 @@ import type { WorkflowFormResponse } from '../../../../common/forms';
 import { createStartServicesMock } from '../../../mocks';
 import { TestProvider } from '../../../shared/mocks/test_providers';
 
+const mockTelemetry = {
+  reportWorkflowFormSharingViewed: jest.fn(),
+  reportWorkflowFormPublished: jest.fn(),
+  reportWorkflowFormLinkCopied: jest.fn(),
+  reportWorkflowFormUnpublished: jest.fn(),
+  reportWorkflowFormLinkRotated: jest.fn(),
+};
+jest.mock('../../../hooks/use_telemetry', () => ({ useTelemetry: () => mockTelemetry }));
+
 const FORM_PATH = '/internal/workflows/workflow/wf-1/forms/default';
 
 const liveForm: WorkflowFormResponse = {
@@ -23,6 +32,15 @@ const liveForm: WorkflowFormResponse = {
   enabled: true,
   url: '/s/team/forms/the-form-link-id',
   status: { online: true, reasons: [] },
+};
+
+/** The PUT routes return the stored form: no `status` and no `url`. */
+const storedForm = {
+  workflowId: 'wf-1',
+  formId: 'default',
+  access: { level: 'secret_link' },
+  enabled: true,
+  online: true,
 };
 
 const setup = (
@@ -54,6 +72,8 @@ const setup = (
 };
 
 describe('WorkflowFormShareModal', () => {
+  beforeEach(() => jest.clearAllMocks());
+
   it('shows the link and who submissions run as when the form is live', async () => {
     setup();
 
@@ -127,6 +147,156 @@ describe('WorkflowFormShareModal', () => {
       })
     );
     expect(await screen.findByTestId('workflowFormShareUrl')).toBeInTheDocument();
+  });
+
+  describe('telemetry', () => {
+    it('reports the sharing controls once, with the form status', async () => {
+      setup({ status: { online: false, reasons: ['workflow_disabled'] } });
+
+      await screen.findByTestId('workflowFormShareStatus');
+
+      expect(mockTelemetry.reportWorkflowFormSharingViewed).toHaveBeenCalledTimes(1);
+      expect(mockTelemetry.reportWorkflowFormSharingViewed).toHaveBeenCalledWith({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+        form: expect.objectContaining({
+          status: { online: false, reasons: ['workflow_disabled'] },
+        }),
+      });
+    });
+
+    it('reports a publish with the status of the form loaded again', async () => {
+      const { services } = setup({
+        access: null,
+        status: { online: false, reasons: ['no_access_level'] },
+      });
+      const blockedStatus = { online: false, reasons: ['workflow_disabled'] };
+      services.http.get.mockResolvedValue({ ...liveForm, status: blockedStatus });
+
+      fireEvent.click(await screen.findByTestId('workflowFormSharePublish'));
+
+      await waitFor(() =>
+        expect(mockTelemetry.reportWorkflowFormPublished).toHaveBeenCalledWith({
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          status: blockedStatus,
+        })
+      );
+    });
+
+    it('reports an unpublish as access removed, and no publish', async () => {
+      const { services } = setup();
+      services.http.put.mockResolvedValue({ ...storedForm, access: null, online: false });
+      fireEvent.click(await screen.findByTestId('workflowFormShareUnpublish'));
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      await waitFor(() =>
+        expect(mockTelemetry.reportWorkflowFormUnpublished).toHaveBeenCalledWith({
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          reason: 'access_removed',
+        })
+      );
+      expect(mockTelemetry.reportWorkflowFormUnpublished).toHaveBeenCalledTimes(1);
+      expect(mockTelemetry.reportWorkflowFormPublished).not.toHaveBeenCalled();
+    });
+
+    it('reports the accept-submissions switch turned off as disabled', async () => {
+      const { services } = setup();
+      services.http.put.mockResolvedValue({ ...storedForm, enabled: false, online: false });
+      fireEvent.click(await screen.findByTestId('workflowFormShareEnabled'));
+
+      await waitFor(() =>
+        expect(mockTelemetry.reportWorkflowFormUnpublished).toHaveBeenCalledWith({
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          reason: 'disabled',
+        })
+      );
+      expect(mockTelemetry.reportWorkflowFormUnpublished).toHaveBeenCalledTimes(1);
+      expect(mockTelemetry.reportWorkflowFormPublished).not.toHaveBeenCalled();
+    });
+
+    it('reports the accept-submissions switch turned on as a publish', async () => {
+      const { services } = setup({
+        enabled: false,
+        status: { online: false, reasons: ['form_disabled'] },
+      });
+      services.http.put.mockResolvedValue(storedForm);
+      const toggle = await screen.findByTestId('workflowFormShareEnabled');
+      services.http.get.mockResolvedValue(liveForm);
+      fireEvent.click(toggle);
+
+      await waitFor(() =>
+        expect(mockTelemetry.reportWorkflowFormPublished).toHaveBeenCalledWith({
+          workflowId: 'wf-1',
+          location: 'share_modal',
+          status: { online: true, reasons: [] },
+        })
+      );
+      expect(mockTelemetry.reportWorkflowFormUnpublished).not.toHaveBeenCalled();
+    });
+
+    it('reports no publish when the form does not load again', async () => {
+      const { services } = setup({
+        enabled: false,
+        status: { online: false, reasons: ['form_disabled'] },
+      });
+      services.http.put.mockResolvedValue(storedForm);
+      const toggle = await screen.findByTestId('workflowFormShareEnabled');
+      services.http.get.mockRejectedValue(new Error('Reload failed'));
+      fireEvent.click(toggle);
+
+      expect(await screen.findByText('Unable to load the form')).toBeInTheDocument();
+      // The change is settled: the modal has no pending action left to report from.
+      await waitFor(() => expect(screen.getByTestId('workflowFormShareDone')).toBeEnabled());
+      expect(mockTelemetry.reportWorkflowFormPublished).not.toHaveBeenCalled();
+    });
+
+    it('reports a rotation of the link', async () => {
+      const { services } = setup();
+      services.http.post.mockResolvedValue({ url: '/s/team/forms/the-new-link-id' });
+      fireEvent.click(await screen.findByTestId('workflowFormShareRotate'));
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      await waitFor(() =>
+        expect(mockTelemetry.reportWorkflowFormLinkRotated).toHaveBeenCalledWith({
+          workflowId: 'wf-1',
+          location: 'share_modal',
+        })
+      );
+      expect(mockTelemetry.reportWorkflowFormLinkRotated).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['unpublish', 'workflowFormShareUnpublish', true],
+      ['switch', 'workflowFormShareEnabled', false],
+      ['rotation', 'workflowFormShareRotate', true],
+    ])('reports nothing for a failed %s', async (_name, testSubj, needsConfirm) => {
+      const { services } = setup();
+      services.http.put.mockRejectedValue(new Error('No privilege'));
+      services.http.post.mockRejectedValue(new Error('No privilege'));
+      fireEvent.click(await screen.findByTestId(testSubj));
+      if (needsConfirm) fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      expect(await screen.findByTestId('workflowFormShareActionError')).toBeInTheDocument();
+      expect(mockTelemetry.reportWorkflowFormUnpublished).not.toHaveBeenCalled();
+      expect(mockTelemetry.reportWorkflowFormLinkRotated).not.toHaveBeenCalled();
+      expect(mockTelemetry.reportWorkflowFormPublished).not.toHaveBeenCalled();
+    });
+
+    it('reports a copy of the link', async () => {
+      // jsdom has no clipboard command for EuiCopy to call.
+      document.execCommand = jest.fn(() => true);
+      setup();
+
+      fireEvent.click(await screen.findByTestId('workflowFormShareCopy'));
+
+      expect(mockTelemetry.reportWorkflowFormLinkCopied).toHaveBeenCalledWith({
+        workflowId: 'wf-1',
+        location: 'share_modal',
+      });
+    });
   });
 
   it('asks before it rotates the link', async () => {

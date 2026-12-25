@@ -7,9 +7,11 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
+import { Provider } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
 import { I18nProvider } from '@kbn/i18n-react';
 import { TriggerConfigPanel } from './trigger_config_panel';
+import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import { triggerSchemas } from '../../../trigger_schemas';
 
 jest.mock('@kbn/code-editor', () => ({
@@ -40,17 +42,19 @@ const FRAGMENT = [
 const renderPanel = (initialFragment = FRAGMENT) => {
   const onFragmentChange = jest.fn();
   render(
-    <I18nProvider>
-      <TriggerConfigPanel
-        mode="edit"
-        triggerType="form"
-        triggerLabel="Form"
-        initialFragment={initialFragment}
-        onFragmentChange={onFragmentChange}
-        onClose={jest.fn()}
-        onRevert={jest.fn()}
-      />
-    </I18nProvider>
+    <Provider store={createMockStore()}>
+      <I18nProvider>
+        <TriggerConfigPanel
+          mode="edit"
+          triggerType="form"
+          triggerLabel="Form"
+          initialFragment={initialFragment}
+          onFragmentChange={onFragmentChange}
+          onClose={jest.fn()}
+          onRevert={jest.fn()}
+        />
+      </I18nProvider>
+    </Provider>
   );
   return {
     written: (): Record<string, unknown> =>

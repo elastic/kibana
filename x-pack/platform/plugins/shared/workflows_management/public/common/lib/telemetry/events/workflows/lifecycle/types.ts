@@ -167,6 +167,10 @@ export interface ReportWorkflowUpdatedActionParams
    * Fields that were updated in this operation
    */
   updatedFields?: string[];
+  /**
+   * Trigger types in the saved workflow. Only present when the update carries the workflow definition.
+   */
+  triggerTypes?: string[];
 }
 
 /**

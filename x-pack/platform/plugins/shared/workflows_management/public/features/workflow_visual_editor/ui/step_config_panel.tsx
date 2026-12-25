@@ -954,6 +954,7 @@ export function StepConfigPanel({
               ui={parsed.read(formUiFieldOf(formField).path)}
               intro={formPreviewIntro}
               note={formPreviewNote}
+              location="wait_for_input_step"
               onClose={() => setPreviewOpen(false)}
             />
           ) : null}

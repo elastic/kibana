@@ -18,8 +18,9 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux-v7';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { normalizeFieldsToJsonSchema } from '@kbn/workflows/spec/lib/field_conversion';
@@ -30,6 +31,9 @@ import {
 import { WorkflowForm } from '@kbn/workflows-ui';
 import { useCanvasAsideHost } from './canvas_config_panel_shell';
 import { MessageWithReferences } from './message_with_references';
+import type { WorkflowFormLocation } from '../../../common/lib/telemetry/events/workflows';
+import { selectWorkflowId } from '../../../entities/workflows/store';
+import { useTelemetry } from '../../../hooks/use_telemetry';
 
 /** The panel's header button: shows or hides the preview, whichever mode the editor is in. */
 export const FormPreviewButton = ({
@@ -61,6 +65,8 @@ export interface FormPreviewPanelProps {
   readonly note?: string;
   /** Under the preview panel, where a form shows what its author cannot change. */
   readonly footer?: React.ReactNode;
+  /** The panel that opened the preview, for telemetry. */
+  readonly location: Extract<WorkflowFormLocation, 'trigger_panel' | 'wait_for_input_step'>;
   readonly onClose: () => void;
 }
 
@@ -74,9 +80,19 @@ export const FormPreviewPanel = ({
   intro,
   note,
   footer,
+  location,
   onClose,
 }: FormPreviewPanelProps) => {
   const { euiTheme } = useEuiTheme();
+  const telemetry = useTelemetry();
+  const workflowId = useSelector(selectWorkflowId);
+  // Once per opening: a first save gives the workflow an ID while the preview stays open.
+  const previewViewedReported = useRef(false);
+  useEffect(() => {
+    if (previewViewedReported.current) return;
+    previewViewedReported.current = true;
+    telemetry.reportWorkflowFormPreviewViewed({ workflowId, location });
+  }, [location, telemetry, workflowId]);
   const host = useCanvasAsideHost();
   const titleId = useGeneratedHtmlId({ prefix: 'workflowFormPreviewTitle' });
   const [previewData, setPreviewData] = useState<Record<string, unknown>>({});

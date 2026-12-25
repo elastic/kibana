@@ -807,6 +807,7 @@ export function TriggerConfigPanel({
               <FormPreviewHeader title={parsed.js?.title} description={parsed.js?.description} />
             }
             footer={<FormPreviewFooter />}
+            location="trigger_panel"
             onClose={() => setPreviewOpen(false)}
           />
         ) : null}
