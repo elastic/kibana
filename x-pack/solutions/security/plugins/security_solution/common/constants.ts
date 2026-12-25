@@ -180,6 +180,9 @@ export const USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG =
 /** Turns Entity analytics into a navigation group (Overview, All entities). */
 export const ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG =
   'securitySolution.entityAnalyticsNewNavigation' as const;
+/** Shows the "open in graph" actions of the Entity analytics Overview page. */
+export const ENTITY_ANALYTICS_OVERVIEW_GRAPH_FLAG =
+  'securitySolution.entityAnalyticsOverviewGraphEnabled' as const;
 export const APP_ALERTS_PATH = `${APP_PATH}${ALERTS_PATH}` as const;
 export const APP_CASES_PATH = `${APP_PATH}${CASES_PATH}` as const;
 export const APP_ENDPOINTS_PATH = `${APP_PATH}${ENDPOINTS_PATH}` as const;

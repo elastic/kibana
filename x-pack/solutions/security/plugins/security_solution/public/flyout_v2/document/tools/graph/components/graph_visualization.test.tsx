@@ -106,7 +106,7 @@ const EVENT_PROPS = {
 const ENTITY_PROPS = {
   mode: 'entity' as const,
   scopeId: 'test-scope',
-  entityId: 'entity-1',
+  entityIds: ['entity-1'],
   entryPoint: 'entity_flyout' as const,
   ...callbacks,
 };
@@ -300,6 +300,20 @@ describe('GraphVisualization', () => {
       expect(initialState.originEventIds).toBeUndefined();
     });
 
+    it('makes every given entity an origin of the graph', async () => {
+      render(<GraphVisualization {...ENTITY_PROPS} entityIds={['entity-1', 'entity-2']} />);
+
+      await waitFor(() => {
+        expect(GraphInvestigation).toHaveBeenCalledTimes(1);
+      });
+
+      const { initialState } = jest.mocked(GraphInvestigation).mock.calls[0][0];
+      expect(initialState.entityIds).toEqual([
+        { id: 'entity-1', isOrigin: true },
+        { id: 'entity-2', isOrigin: true },
+      ]);
+    });
+
     it('passes a rolling 30-day timeRange', async () => {
       render(<GraphVisualization {...ENTITY_PROPS} />);
 
@@ -330,7 +344,7 @@ describe('GraphVisualization', () => {
       render(
         <>
           <GraphVisualization {...ENTITY_PROPS} />
-          <GraphVisualization {...ENTITY_PROPS} entityId="entity-2" />
+          <GraphVisualization {...ENTITY_PROPS} entityIds={['entity-2']} />
         </>
       );
 
@@ -372,7 +386,7 @@ describe('GraphVisualization', () => {
         expect(GraphInvestigation).toHaveBeenCalledTimes(1);
       });
 
-      rerender(<GraphVisualization {...ENTITY_PROPS} entityId="entity-2" />);
+      rerender(<GraphVisualization {...ENTITY_PROPS} entityIds={['entity-2']} />);
 
       await waitFor(() => {
         expect(GraphInvestigation).toHaveBeenCalledTimes(2);

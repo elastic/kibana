@@ -398,9 +398,9 @@ export const User: FC<UserProps> = memo(function User({
         case EntityDetailsLeftPanelTab.GRAPH_VIEW:
           if (!entityStoreEntityId) return;
           return openEntityGraphView({
-            entityId: entityStoreEntityId,
+            entityIds: [entityStoreEntityId],
             scopeId,
-            entityName: userName,
+            label: userName,
             onShowEntity: onShowRelatedEntityFromGraph,
             onShowOriginatingEntity: onOpenUser,
             title: userName,

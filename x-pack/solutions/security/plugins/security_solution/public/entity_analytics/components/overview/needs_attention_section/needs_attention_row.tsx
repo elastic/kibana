@@ -7,6 +7,7 @@
 
 import React from 'react';
 import {
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -21,7 +22,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { LinkProps } from '@kbn/security-solution-navigation/links';
 
-import { aboveStretchedLinkCss, stretchedLinkCss } from '../overview_row_styles';
+import { aboveStretchedLinkCss, hoverActionCss, stretchedLinkCss } from '../overview_row_styles';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
 import type { SignalCardData, TileCountIssue } from '../../home/needs_attention_tiles/data';
 import {
@@ -38,6 +39,11 @@ import {
   COUNT_SKELETON_LABEL,
   NOT_AVAILABLE,
 } from '../../needs_attention/translations';
+
+const INVESTIGATE_IN_GRAPH = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.needsAttention.investigateInGraph',
+  { defaultMessage: 'Investigate in risk graph' }
+);
 
 export type SignalStatus = 'pending' | 'unavailable' | 'ready';
 
@@ -74,6 +80,7 @@ interface NeedsAttentionRowProps {
   hasEntities: boolean;
   timeRange: TimeRange;
   linkProps: LinkProps;
+  onInvestigateInGraph?: () => void;
 }
 
 const IssueIndicator: React.FC<{ issue: NonNullable<SignalCardData['countIssue']> }> = ({
@@ -175,6 +182,7 @@ export const NeedsAttentionRow: React.FC<NeedsAttentionRowProps> = ({
   hasEntities,
   timeRange,
   linkProps,
+  onInvestigateInGraph,
 }) => {
   const { euiTheme } = useEuiTheme();
   const { onClick, href } = linkProps;
@@ -201,6 +209,19 @@ export const NeedsAttentionRow: React.FC<NeedsAttentionRowProps> = ({
             {card.description}
           </EuiText>
         </EuiFlexItem>
+        {hasEntities && onInvestigateInGraph && (
+          <EuiFlexItem grow={false} css={hoverActionCss}>
+            <EuiToolTip content={INVESTIGATE_IN_GRAPH} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="graphApp"
+                size="xs"
+                color="text"
+                aria-label={INVESTIGATE_IN_GRAPH}
+                onClick={onInvestigateInGraph}
+              />
+            </EuiToolTip>
+          </EuiFlexItem>
+        )}
         {status === 'ready' && (
           <EuiFlexItem
             grow={false}

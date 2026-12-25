@@ -370,9 +370,9 @@ export const Service: FC<ServiceProps> = memo(function Service({
         case EntityDetailsLeftPanelTab.GRAPH_VIEW:
           if (!entityStoreEntityId) return;
           return openEntityGraphView({
-            entityId: entityStoreEntityId,
+            entityIds: [entityStoreEntityId],
             scopeId,
-            entityName: serviceName,
+            label: serviceName,
             onShowEntity: onShowRelatedEntityFromGraph,
             onShowOriginatingEntity: onShowService,
             title: serviceName,
