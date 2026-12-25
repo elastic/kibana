@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import type { Logger } from '@kbn/core/server';
 import type { SyntheticsEventMap, SyntheticsTelemetry } from './synthetics_telemetry';
 import type {
+  PrivateLocationRebalanceErrorStage,
   PrivateLocationRebalanceEvent,
   PrivateLocationRebalanceReason,
   PrivateLocationShardingSnapshotEvent,
@@ -52,25 +53,88 @@ export const diffHealthyAgents = ({
   };
 };
 
+/** Agents whose healthy streak crossed `stabilityMs` since the previous run. */
+export const countNewlyRecoveryEligible = ({
+  priorHealthySince,
+  agentPolicyId,
+  recoveryAgentIds,
+  priorRunAt,
+  stabilityMs,
+}: {
+  priorHealthySince: Readonly<Record<string, number>>;
+  agentPolicyId: string;
+  recoveryAgentIds: readonly string[];
+  priorRunAt?: number;
+  stabilityMs: number;
+}): number => {
+  if (priorRunAt === undefined) {
+    return 0;
+  }
+  const prefix = `${agentPolicyId}:`;
+  return recoveryAgentIds.filter((agentId) => {
+    const since = priorHealthySince[`${prefix}${agentId}`];
+    return since !== undefined && priorRunAt - since < stabilityMs;
+  }).length;
+};
+
 /** `undefined` means the run changed nothing worth reporting. */
 export const getRebalanceReason = ({
-  evicted,
   recovered,
+  newlyRecoveryEligible = 0,
+  recoveredFromNoHealthyAgents = false,
   monitorsFailedOver,
   monitorsMoved,
   moveFailures,
 }: {
-  evicted: number;
   recovered: number;
+  newlyRecoveryEligible?: number;
+  recoveredFromNoHealthyAgents?: boolean;
   monitorsFailedOver: number;
   monitorsMoved: number;
   moveFailures: number;
 }): PrivateLocationRebalanceReason | undefined => {
-  if (evicted > 0 || monitorsFailedOver > 0) return 'failover';
-  if (recovered > 0) return 'recovery';
+  if (monitorsFailedOver > 0) return 'failover';
+  if (
+    recoveredFromNoHealthyAgents ||
+    ((recovered > 0 || newlyRecoveryEligible > 0) && monitorsMoved > 0)
+  ) {
+    return 'recovery';
+  }
   if (monitorsMoved > 0) return 'rebalance';
   if (moveFailures > 0) return 'move_failed';
   return undefined;
+};
+
+const SAFE_ERROR_CODE_RE = /^[a-zA-Z0-9_.-]{1,64}$/;
+
+/** Low-cardinality error identifier safe for EBT (no raw messages or hostnames). */
+export const classifyShardingError = (error: unknown): string => {
+  if (typeof error !== 'object' || error === null) {
+    return 'unknown';
+  }
+  const err = error as {
+    meta?: { body?: { error?: { type?: unknown } } };
+    output?: { statusCode?: unknown };
+    statusCode?: unknown;
+    status?: unknown;
+    code?: unknown;
+    name?: unknown;
+  };
+  const esType = err.meta?.body?.error?.type;
+  if (typeof esType === 'string' && SAFE_ERROR_CODE_RE.test(esType)) {
+    return esType;
+  }
+  const status = err.output?.statusCode ?? err.statusCode ?? err.status;
+  if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status < 600) {
+    return `http_${status}`;
+  }
+  if (typeof err.code === 'string' && SAFE_ERROR_CODE_RE.test(err.code)) {
+    return err.code;
+  }
+  if (typeof err.name === 'string' && SAFE_ERROR_CODE_RE.test(err.name)) {
+    return err.name;
+  }
+  return 'unknown';
 };
 
 const median = (sortedValues: number[]): number => {
@@ -101,13 +165,19 @@ export const summarizeDistribution = (
     monitorsPerAgentMin: counts[0],
     monitorsPerAgentMedian: median(counts),
     monitorsPerAgentMax: max,
-    skewRatio: mean === 0 ? 0 : Math.round((max / mean) * 100) / 100,
+    skewRatio: mean === 0 ? 0 : Math.round((max / Math.max(mean, 1)) * 100) / 100,
   };
 };
 
 type RebalanceCounts = Omit<
   PrivateLocationRebalanceEvent,
-  'locationHash' | 'reason' | 'durationMs' | 'stackVersion' | 'issuedTo'
+  | 'locationHash'
+  | 'reason'
+  | 'errorStage'
+  | 'errorCode'
+  | 'durationMs'
+  | 'stackVersion'
+  | 'issuedTo'
 >;
 
 const ZERO_COUNTS: RebalanceCounts = {
@@ -128,12 +198,16 @@ const ZERO_COUNTS: RebalanceCounts = {
 export const buildRebalanceEvent = ({
   locationId,
   reason,
+  errorStage,
+  errorCode,
   stackVersion,
   durationMs,
   counts,
 }: {
   locationId: string;
   reason: PrivateLocationRebalanceReason;
+  errorStage?: PrivateLocationRebalanceErrorStage;
+  errorCode?: string;
   stackVersion: string;
   durationMs: number;
   counts?: Partial<RebalanceCounts>;
@@ -142,6 +216,8 @@ export const buildRebalanceEvent = ({
   ...counts,
   locationHash: hashLocationId(locationId),
   reason,
+  ...(errorStage ? { errorStage } : {}),
+  ...(errorCode ? { errorCode } : {}),
   durationMs,
   stackVersion,
 });
