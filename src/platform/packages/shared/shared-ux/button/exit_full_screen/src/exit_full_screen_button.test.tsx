@@ -57,6 +57,36 @@ describe('<ExitFullScreenButton />', () => {
       expect(componentServices.setIsFullscreen).toHaveBeenCalledTimes(0);
     });
 
+    test('announces entering and leaving full screen mode', () => {
+      const component = componentMount(<ExitFullScreenButton onExit={jest.fn()} />);
+      expect(componentServices.announceToScreenReader).toHaveBeenCalledTimes(1);
+      expect(componentServices.announceToScreenReader).toHaveBeenCalledWith(
+        'Opened full screen mode. Press ESC to exit.'
+      );
+
+      component.unmount();
+      expect(componentServices.announceToScreenReader).toHaveBeenCalledTimes(2);
+      expect(componentServices.announceToScreenReader).toHaveBeenLastCalledWith(
+        'Exited full screen mode'
+      );
+    });
+
+    test('passing `false` to toggleChrome still announces full screen mode', () => {
+      const component = componentMount(
+        <ExitFullScreenButton onExit={jest.fn()} toggleChrome={false} />
+      );
+      component.unmount();
+
+      expect(componentServices.announceToScreenReader).toHaveBeenNthCalledWith(
+        1,
+        'Opened full screen mode. Press ESC to exit.'
+      );
+      expect(componentServices.announceToScreenReader).toHaveBeenNthCalledWith(
+        2,
+        'Exited full screen mode'
+      );
+    });
+
     describe('onExit', () => {
       const onExitHandler = jest.fn();
       let component: ReactWrapper;
@@ -104,6 +134,17 @@ describe('<ExitFullScreenButton />', () => {
 
       component.unmount();
       expect(kibanaServices.coreStart.chrome.setIsVisible).toHaveBeenCalledTimes(0);
+    });
+
+    test('announces full screen mode through the screen reader service', () => {
+      const { notify } = kibanaServices.coreStart.notifications.screenReader;
+      const component = kibanaMount(<ExitFullScreenButton onExit={jest.fn()} />);
+      expect(notify).toHaveBeenCalledWith('Opened full screen mode. Press ESC to exit.', {
+        key: 'fullScreenMode',
+      });
+
+      component.unmount();
+      expect(notify).toHaveBeenLastCalledWith('Exited full screen mode', { key: 'fullScreenMode' });
     });
 
     test('renders custom logo', () => {

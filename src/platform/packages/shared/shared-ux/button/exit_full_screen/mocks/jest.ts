@@ -20,6 +20,7 @@ export const getServicesMock = (): ExitFullScreenButtonServices => {
   return {
     setIsFullscreen: jest.fn(),
     customBranding$: of({}),
+    announceToScreenReader: jest.fn(),
   };
 };
 
@@ -34,6 +35,11 @@ export const getKibanaDependenciesMock = (): ExitFullScreenButtonKibanaDependenc
       },
       customBranding: {
         customBranding$: of({}),
+      },
+      notifications: {
+        screenReader: {
+          notify: jest.fn(),
+        },
       },
     },
   };
