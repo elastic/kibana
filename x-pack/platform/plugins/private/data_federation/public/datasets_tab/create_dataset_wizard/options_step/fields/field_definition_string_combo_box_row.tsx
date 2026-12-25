@@ -14,7 +14,7 @@ import {
   type ComboBoxPresetOption,
 } from '../../components/eui_combo_box_with_custom_option';
 import type { DatasetField } from '../dataset_field';
-import { CUSTOM_VALUE_VALIDATORS, getFieldFormRules } from '../field_validation_rules';
+import { getCustomValueValidator, getFieldFormRules } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 const assertStringField = ({ id, valueType }: DatasetField): void => {
@@ -25,12 +25,12 @@ const assertStringField = ({ id, valueType }: DatasetField): void => {
 
 /**
  * Combo box row for a string field definition whose options are presets; any other
- * value its validator's custom value check accepts (by default, any non-blank value) can be
+ * value its custom value check accepts (by default, any non-blank value) can be
  * entered as a custom option.
  */
 export function FieldDefinitionStringComboBoxRow({ definition }: { definition: DatasetField }) {
   assertStringField(definition);
-  const { defaultValue, validator, trim = true } = definition;
+  const { defaultValue, trim = true } = definition;
   const { field, fieldState } = useController({
     name: definition.getFormName(),
     rules: getFieldFormRules(definition),
@@ -38,7 +38,7 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: D
   const { value, onChange, onBlur } = field;
   const error = fieldState.error?.message;
   const testSubj = definition.getTestSubj();
-  const isValidCustomValue = validator ? CUSTOM_VALUE_VALIDATORS[validator] : undefined;
+  const isValidCustomValue = getCustomValueValidator(definition.id);
 
   const presetOptions = useMemo(
     (): readonly ComboBoxPresetOption[] =>

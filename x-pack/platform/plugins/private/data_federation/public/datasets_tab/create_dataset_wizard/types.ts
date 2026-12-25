@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import type { FieldValidatorKey } from './options_step/field_validation_rules';
-
 export type DatasetWizardStepId = 'dataset' | 'settings' | 'mapping' | 'review';
 
 export interface DatasetWizardContent {
@@ -34,6 +32,19 @@ export type FieldVisibilityCondition =
   | { readonly field: string; readonly equals: string }
   | { readonly field: string; readonly oneOf: readonly string[] };
 
+/** Constraints on a field's value, checked as the form validates it. */
+export interface FieldValidation {
+  /** Bounds of a number field. */
+  readonly min?: number;
+  readonly max?: number;
+  /** Increment of a number field's input; a step of 1 limits it to whole numbers. */
+  readonly step?: number;
+  /** Whether a value must be entered while the field is shown; defaults to false. */
+  readonly required?: boolean;
+  /** Ids of the fields this field's rules depend on; it is revalidated when any of them changes. */
+  readonly field_dependencies?: readonly string[];
+}
+
 export interface FieldDefinition {
   readonly id: string;
   readonly valueType: FieldValueType;
@@ -56,14 +67,8 @@ export interface FieldDefinition {
   readonly defaultValues?: readonly string[];
   /** Omitted for fields that are always shown. Hidden fields are not validated or sent. */
   readonly visibleWhen?: FieldVisibilityCondition;
-  /** Whether a value must be entered while the field is shown; defaults to false. */
-  readonly required?: boolean;
   readonly maxLength?: number;
-  /** Bounds and increment of a number field's input. */
-  readonly min?: number;
-  readonly max?: number;
-  readonly step?: number;
-  readonly validator?: FieldValidatorKey;
+  readonly validation?: FieldValidation;
   readonly options?: readonly FieldOptionDefinition[];
   /** Whether a string field only accepts its options rather than also custom values. */
   readonly restrictToOptions?: boolean;

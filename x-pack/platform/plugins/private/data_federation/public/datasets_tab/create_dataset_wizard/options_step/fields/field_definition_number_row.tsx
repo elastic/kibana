@@ -25,7 +25,7 @@ const assertNumberField = ({ id, valueType }: DatasetField): void => {
  */
 export function FieldDefinitionNumberRow({ definition }: { definition: DatasetField }) {
   assertNumberField(definition);
-  const { defaultValue, min, max, step } = definition;
+  const { defaultValue, validation: { min, max, step } = {} } = definition;
   const formName = definition.getFormName();
   const { trigger } = useFormContext();
   const { field, fieldState } = useController({

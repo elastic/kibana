@@ -8,7 +8,6 @@
 import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import type { FieldDefinition, FieldSet, FieldValueType } from '../types';
 import { DatasetField } from './dataset_field';
-import { isFieldValidatorKey } from './field_validation_rules';
 import csvFields from './field_definitions/csv_fields.json';
 import tsvFields from './field_definitions/tsv_fields.json';
 import ndjsonFields from './field_definitions/ndjson_fields.json';
@@ -30,10 +29,9 @@ const isFieldSet = (value: string): value is FieldSet => Object.hasOwn(FIELD_SET
 
 /** Field definitions as written in a JSON file, before their string enums are checked. */
 export type FieldDefinitionJson = ReadonlyArray<
-  Omit<FieldDefinition, 'valueType' | 'fieldSet' | 'validator'> & {
+  Omit<FieldDefinition, 'valueType' | 'fieldSet'> & {
     valueType: string;
     fieldSet?: string;
-    validator?: string;
   }
 >;
 
@@ -41,21 +39,26 @@ export type FieldDefinitionJson = ReadonlyArray<
 export type FileTypeFieldsJson = Readonly<Record<'csv' | 'tsv' | 'ndjson', FieldDefinitionJson>>;
 
 const toDatasetFields = (fields: FieldDefinitionJson): readonly DatasetField[] =>
-  fields.map(({ valueType, fieldSet, validator, ...definition }) => {
+  fields.map(({ valueType, fieldSet, ...definition }) => {
     if (!isFieldValueType(valueType)) {
       throw new Error(`Field definition ${definition.id} has unknown value type ${valueType}`);
     }
     if (fieldSet !== undefined && !isFieldSet(fieldSet)) {
       throw new Error(`Field definition ${definition.id} has unknown field set ${fieldSet}`);
     }
-    if (validator === undefined) {
-      return new DatasetField({ ...definition, valueType, fieldSet });
-    }
-    if (!isFieldValidatorKey(validator)) {
-      throw new Error(`Field definition ${definition.id} has unknown validator ${validator}`);
-    }
-    return new DatasetField({ ...definition, valueType, fieldSet, validator });
+    return new DatasetField({ ...definition, valueType, fieldSet });
   });
+
+/** Throws when a field depends on a field that isn't defined alongside it for a file type. */
+const assertFieldDependenciesExist = (fileType: string, fields: readonly DatasetField[]): void => {
+  const ids = new Set(fields.map(({ id }) => id));
+  for (const { id, validation } of fields) {
+    const missing = validation?.field_dependencies?.find((dependency) => !ids.has(dependency));
+    if (missing !== undefined) {
+      throw new Error(`Field definition ${id} depends on unknown ${fileType} field ${missing}`);
+    }
+  }
+};
 
 /** Loads the field definition JSON files and serves their field lists by file type. */
 export class DatasetFieldsService {
@@ -89,6 +92,9 @@ export class DatasetFieldsService {
       parquet: this.universalFields,
       '': this.universalFields,
     };
+    Object.entries(this.fieldsByFileType).forEach(([fileType, fields]) =>
+      assertFieldDependenciesExist(fileType, fields)
+    );
     // One definition per field id across file types; the first file type defining an id provides it.
     this.allFields = [...csv, ...tsv, ...ndjson, ...this.universalFields].filter(
       (definition, index, definitions) =>

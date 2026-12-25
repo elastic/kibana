@@ -22,7 +22,7 @@ import {
 
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
-import type { FieldDefinition, FieldVisibilityCondition } from './types';
+import type { FieldDefinition, FieldValidation, FieldVisibilityCondition } from './types';
 
 export type DatasetFormatFormValue = '' | DatasetFormat;
 export type DatasetSchemaResolutionFormValue = '' | DatasetSchemaResolution;
@@ -174,7 +174,7 @@ export const validateEscapeCharacter = (value: string): true | string => {
   return true;
 };
 
-type NumberConstraints = Pick<FieldDefinition, 'min' | 'max' | 'step'>;
+type NumberConstraints = Pick<FieldValidation, 'min' | 'max' | 'step'>;
 
 /** A step of 1 limits a number field to whole numbers; any other step allows decimals. */
 const isWholeNumberStep = ({ step }: NumberConstraints): boolean => step === 1;
@@ -232,7 +232,7 @@ const fieldValueToSetting = (
     case 'boolean':
       return parseBooleanFormValue(value);
     case 'number':
-      return parseNumberFormValue(definition, value);
+      return parseNumberFormValue(definition.validation ?? {}, value);
     case 'string':
       return value || undefined;
     case 'stringList': {

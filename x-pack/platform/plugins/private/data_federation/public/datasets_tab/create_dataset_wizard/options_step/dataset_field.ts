@@ -17,10 +17,10 @@ import type {
   FieldDefinition,
   FieldOptionDefinition,
   FieldSet,
+  FieldValidation,
   FieldValueType,
   FieldVisibilityCondition,
 } from '../types';
-import type { FieldValidatorKey } from './field_validation_rules';
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
@@ -54,12 +54,8 @@ export class DatasetField implements FieldDefinition {
   public readonly defaultValue?: string;
   public readonly defaultValues?: readonly string[];
   public readonly visibleWhen?: FieldVisibilityCondition;
-  public readonly required?: boolean;
   public readonly maxLength?: number;
-  public readonly min?: number;
-  public readonly max?: number;
-  public readonly step?: number;
-  public readonly validator?: FieldValidatorKey;
+  public readonly validation?: FieldValidation;
   public readonly options?: readonly FieldOptionDefinition[];
   public readonly restrictToOptions?: boolean;
   public readonly trim?: boolean;
@@ -77,12 +73,8 @@ export class DatasetField implements FieldDefinition {
     this.defaultValue = definition.defaultValue;
     this.defaultValues = definition.defaultValues;
     this.visibleWhen = definition.visibleWhen;
-    this.required = definition.required;
     this.maxLength = definition.maxLength;
-    this.min = definition.min;
-    this.max = definition.max;
-    this.step = definition.step;
-    this.validator = definition.validator;
+    this.validation = definition.validation;
     this.options = definition.options;
     this.restrictToOptions = definition.restrictToOptions;
     this.trim = definition.trim;

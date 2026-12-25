@@ -48,7 +48,7 @@
     "label": "Partition path template",
     "infoText": "Only used when partition detection is Template. If your partition path is not available, create a custom one.",
     "placeholder": "Select or enter a partition path",
-    "required": true,
+    "validation": { "required": true },
     "visibleWhen": { "field": "partition_detection", "equals": "template" }
   },
   {
@@ -86,8 +86,7 @@
     "label": "Maximum errors",
     "infoText": "Maximum number of row errors before failing. If left blank, there is no limit.",
     "placeholder": "Enter a number of errors",
-    "min": 0,
-    "step": 1,
+    "validation": { "min": 0, "step": 1 },
     "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
   },
   {
@@ -99,9 +98,7 @@
     "infoText": "Maximum ratio of row errors before failing (0 to 1).",
     "placeholder": "Enter a ratio between 0 and 1",
     "defaultValue": "0.0",
-    "min": 0,
-    "max": 1,
-    "step": 0.01,
+    "validation": { "min": 0, "max": 1, "step": 0.01 },
     "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
   },
   {

@@ -8,7 +8,7 @@
     "infoText": "The character that separates fields. If your delimiter is not available, create a custom one.",
     "placeholder": "Select or enter a delimiter",
     "defaultValue": ",",
-    "validator": "delimiter",
+    "validation": { "field_dependencies": ["quote", "escape"] },
     "escapeCharacter": true,
     "trim": false,
     "options": [
@@ -43,7 +43,7 @@
     "infoText": "How quoting and escaping are handled while reading fields.",
     "placeholder": "Select quote mode",
     "defaultValue": "quoted",
-    "validator": "mode",
+    "validation": { "field_dependencies": ["delimiter", "quote", "escape"] },
     "restrictToOptions": true,
     "options": [
       {
@@ -92,9 +92,7 @@
     "infoText": "Number of leading rows to skip before reading data. Blank and comment lines do not count.",
     "placeholder": "e.g. 0",
     "defaultValue": "0",
-    "min": 0,
-    "max": 1000,
-    "step": 1
+    "validation": { "min": 0, "max": 1000, "step": 1 }
   },
   {
     "id": "datetime_format",
@@ -177,7 +175,7 @@
     "placeholder": "Enter a quote character",
     "defaultValue": "\"",
     "maxLength": 4,
-    "validator": "quote",
+    "validation": { "field_dependencies": ["delimiter", "escape"] },
     "escapeCharacter": true
   },
   {
@@ -190,7 +188,7 @@
     "placeholder": "Enter an escape character",
     "defaultValue": "\\",
     "maxLength": 4,
-    "validator": "escape",
+    "validation": { "field_dependencies": ["delimiter", "quote"] },
     "escapeCharacter": true
   },
   {

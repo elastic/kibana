@@ -89,14 +89,32 @@ describe('DatasetFieldsService', () => {
     ).toThrow('Field definition delimiter has unknown value type date');
   });
 
-  it('throws when a field has an unknown validator', () => {
+  it('throws when a field depends on a field not defined for its file type', () => {
     expect(
       () =>
         new DatasetFieldsService(
-          { csv: [{ ...field('delimiter'), validator: 'unknown' }], tsv: [], ndjson: [] },
+          {
+            csv: [{ ...field('quote'), validation: { field_dependencies: ['delimiter'] } }],
+            tsv: [],
+            ndjson: [],
+          },
           []
         )
-    ).toThrow('Field definition delimiter has unknown validator unknown');
+    ).toThrow('Field definition quote depends on unknown csv field delimiter');
+  });
+
+  it('accepts a dependency on a universal field', () => {
+    expect(
+      () =>
+        new DatasetFieldsService(
+          {
+            csv: [{ ...field('quote'), validation: { field_dependencies: ['delimiter'] } }],
+            tsv: [],
+            ndjson: [],
+          },
+          [field('delimiter')]
+        )
+    ).not.toThrow();
   });
 
   it('loads a field without a label or info text, labeled by its id', () => {
