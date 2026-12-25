@@ -26,6 +26,20 @@ const isRelativePath = (value: unknown): value is string =>
   !value.includes('\\') &&
   !value.split('/').includes('..');
 
+/** Reads the icon of a `typeMetadata` entry. Returns undefined when it is missing or invalid. */
+export const parseManifestIcon = (
+  metadata: unknown
+): { path: string; sha256: string } | undefined => {
+  const icon = isRecord(metadata) ? metadata.icon : undefined;
+  const { path, contentHash } = isRecord(icon) ? icon : {};
+  const sha256 =
+    typeof contentHash === 'string' ? SHA256_PATTERN.exec(contentHash)?.[1] : undefined;
+  if (!isRelativePath(path) || !sha256) {
+    return undefined;
+  }
+  return { path, sha256: sha256.toLowerCase() };
+};
+
 export const parseCatalogManifest = (
   raw: string,
   { maxEntries, logger }: { maxEntries: number; logger: Logger }
@@ -77,17 +91,14 @@ export const parseCatalogManifest = (
     if (isRecord(metadata) && !('icon' in metadata)) {
       continue;
     }
-    const icon = isRecord(metadata) ? metadata.icon : undefined;
-    const { path, contentHash } = isRecord(icon) ? icon : {};
-    const sha256 = typeof contentHash === 'string' && SHA256_PATTERN.exec(contentHash)?.[1];
-    if (!isRelativePath(path) || !sha256) {
+    const icon = parseManifestIcon(metadata);
+    if (!icon) {
       hasSkippedEntries = true;
       logger.warn(`Skipping invalid connector catalog icon for "${id}"`);
       continue;
     }
-    const hash = sha256.toLowerCase();
-    if (!assets.has(hash)) {
-      assets.set(hash, { path, sha256: hash });
+    if (!assets.has(icon.sha256)) {
+      assets.set(icon.sha256, icon);
     }
   }
 

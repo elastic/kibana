@@ -55,6 +55,7 @@ describe('syncConnectorCatalog', () => {
     storage = {
       getManifest: jest.fn().mockResolvedValue(undefined),
       getDefinitions: jest.fn(),
+      getAssets: jest.fn(),
       getMissingDefinitions: jest.fn().mockImplementation(async (refs) => refs),
       getMissingAssets: jest.fn().mockImplementation(async (hashes) => hashes),
       createDefinition: jest.fn().mockResolvedValue({ created: true }),

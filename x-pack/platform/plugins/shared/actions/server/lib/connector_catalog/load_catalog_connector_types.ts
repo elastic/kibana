@@ -7,9 +7,11 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
+import type { CatalogIconStore } from './catalog_icon_store';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
+import { parseManifestIcon } from './parse_catalog_manifest';
 import type {
   CatalogActionType,
   CatalogDefinitionRef,
@@ -26,24 +28,44 @@ export type CatalogActionTypeRegistry = Pick<
 const INVALID_VERSION_REASON =
   'version is not a valid "major.minor" version with a major of 1 or higher';
 
+interface ParsedManifest {
+  rows: CatalogDefinitionRef[];
+  /** Icon asset hash per connector id, from `typeMetadata[id].icon.contentHash`. */
+  iconHashes: Map<string, string>;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] => {
+const parseIconHashes = (typeMetadata: unknown): Map<string, string> => {
+  const hashes = new Map<string, string>();
+  if (!isRecord(typeMetadata)) {
+    return hashes;
+  }
+  for (const [id, metadata] of Object.entries(typeMetadata)) {
+    const icon = parseManifestIcon(metadata);
+    if (icon) {
+      hashes.set(id, icon.sha256);
+    }
+  }
+  return hashes;
+};
+
+const parseManifest = (raw: string, logger: Logger): ParsedManifest => {
   let manifest: unknown;
   try {
     manifest = JSON.parse(raw);
   } catch (error) {
     logger.warn(`Connector catalog manifest is not valid JSON: ${getErrorMessage(error)}`);
-    return [];
+    return { rows: [], iconHashes: new Map() };
   }
 
-  const rows = isRecord(manifest) ? manifest.connectors : undefined;
-  if (!Array.isArray(rows)) {
-    return [];
+  const connectors = isRecord(manifest) ? manifest.connectors : undefined;
+  if (!Array.isArray(connectors)) {
+    return { rows: [], iconHashes: new Map() };
   }
 
-  return rows.flatMap((row: unknown) => {
+  const rows = connectors.flatMap((row: unknown) => {
     if (!isRecord(row)) {
       return [];
     }
@@ -57,6 +79,53 @@ const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] 
     }
     return [{ id, version }];
   });
+  return {
+    rows,
+    iconHashes: parseIconHashes(isRecord(manifest) ? manifest.typeMetadata : undefined),
+  };
+};
+
+const readIcons = async ({
+  storage,
+  iconHashes,
+  connectorIds,
+  logger,
+  signal,
+}: {
+  storage: Pick<ConnectorCatalogStorage, 'getAssets'>;
+  iconHashes: Map<string, string>;
+  connectorIds: Set<string>;
+  logger: Logger;
+  signal: AbortSignal;
+}): Promise<Map<string, Buffer>> => {
+  const icons = new Map<string, Buffer>();
+  const wanted = [...iconHashes].filter(([id]) => connectorIds.has(id));
+  if (wanted.length === 0) {
+    return icons;
+  }
+
+  const assets = await storage.getAssets([...new Set(wanted.map(([, sha256]) => sha256))], {
+    signal,
+  });
+  const bytesByHash = new Map<string, Buffer>();
+  for (const { sha256, content } of assets) {
+    const bytes = typeof content === 'string' ? Buffer.from(content, 'base64') : undefined;
+    if (bytes && bytes.length > 0) {
+      bytesByHash.set(sha256, bytes);
+    }
+  }
+
+  for (const [id, sha256] of wanted) {
+    const bytes = bytesByHash.get(sha256);
+    if (bytes) {
+      icons.set(id, bytes);
+    } else {
+      logger.warn(
+        `Skipping icon of catalog connector "${id}": asset "${sha256}" is missing or empty.`
+      );
+    }
+  }
+  return icons;
 };
 
 /**
@@ -66,12 +135,14 @@ const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] 
 export const loadCatalogConnectorTypes = async ({
   storage,
   actionTypeRegistry,
+  iconStore,
   buildType,
   logger,
   signal,
 }: {
-  storage: Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>;
+  storage: Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions' | 'getAssets'>;
   actionTypeRegistry: CatalogActionTypeRegistry;
+  iconStore: CatalogIconStore;
   buildType: (definition: StoredCatalogDefinition) => CatalogActionType;
   logger: Logger;
   signal: AbortSignal;
@@ -88,12 +159,30 @@ export const loadCatalogConnectorTypes = async ({
     return 0;
   }
 
-  const rows = parseManifestRows(manifest.raw, logger);
+  const { rows, iconHashes } = parseManifest(manifest.raw, logger);
   if (rows.length === 0) {
     return 0;
   }
 
   const definitions = await storage.getDefinitions(rows, { signal });
+
+  // Icons are optional: a failed read must not stop the types from loading.
+  try {
+    const icons = await readIcons({
+      storage,
+      iconHashes,
+      connectorIds: new Set(rows.map(({ id }) => id)),
+      logger,
+      signal,
+    });
+    if (!signal.aborted) {
+      iconStore.replaceAll(icons);
+    }
+  } catch (error) {
+    if (!signal.aborted) {
+      logger.warn(`Failed to load connector catalog icons: ${getErrorMessage(error)}`);
+    }
+  }
 
   let registered = 0;
   for (const definition of definitions) {

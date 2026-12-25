@@ -9,6 +9,7 @@ import { httpServiceMock, loggingSystemMock, coreMock } from '@kbn/core/server/m
 import { licenseStateMock } from '../lib/license_state.mock';
 import { actionsConfigMock } from '../actions_config.mock';
 import { OAuthRateLimiter } from '../lib/oauth_rate_limiter';
+import { createCatalogIconStore } from '../lib/connector_catalog/catalog_icon_store';
 import { defineRoutes } from '.';
 import { inboundEventsRoute } from './inbound_events';
 import { rotateInboundIngressRoute } from './connector/rotate_inbound_ingress';
@@ -17,6 +18,7 @@ import { getConnectorRoute } from './connector/get';
 import { getAllConnectorsRoute } from './connector/get_all';
 import { updateConnectorRoute } from './connector/update';
 import { getAllConnectorsIncludingSystemRoute } from './connector/get_all_system';
+import { getConnectorIconRoute } from './connector/get_icon';
 
 jest.mock('./inbound_events', () => ({
   inboundEventsRoute: jest.fn(),
@@ -48,6 +50,7 @@ jest.mock('./connector/get_all_system', () => ({
 jest.mock('./connector/auth_status', () => ({ connectorAuthStatusRoute: jest.fn() }));
 jest.mock('./connector/list_types_system', () => ({ listTypesWithSystemRoute: jest.fn() }));
 jest.mock('./connector/get_spec', () => ({ getConnectorSpecRoute: jest.fn() }));
+jest.mock('./connector/get_icon', () => ({ getConnectorIconRoute: jest.fn() }));
 
 const inboundEventsRouteMock = inboundEventsRoute as jest.MockedFunction<typeof inboundEventsRoute>;
 const rotateInboundIngressRouteMock = rotateInboundIngressRoute as jest.MockedFunction<
@@ -61,6 +64,8 @@ describe('defineRoutes', () => {
     actionsConfigUtils: actionsConfigMock.create(),
     logger: loggingSystemMock.createLogger(),
     core: coreMock.createSetup(),
+    catalogIconStore: createCatalogIconStore(),
+    whenCatalogReady: jest.fn().mockResolvedValue(undefined),
     oauthRateLimiter: new OAuthRateLimiter({
       config: {
         authorize: { lookbackWindow: '1h', limit: 100 },
@@ -71,6 +76,19 @@ describe('defineRoutes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('registers the connector icon route with the license state, catalog store, and readiness callback', () => {
+    const opts = baseOpts();
+
+    defineRoutes(opts);
+
+    expect(getConnectorIconRoute).toHaveBeenCalledWith(
+      opts.router,
+      opts.licenseState,
+      opts.catalogIconStore,
+      opts.whenCatalogReady
+    );
   });
 
   it('registers inbound events when inboundEvents opts are provided', () => {
