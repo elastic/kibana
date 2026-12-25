@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import numeral from '@elastic/numeral';
 import { i18n } from '@kbn/i18n';
 import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
 import { assertNever } from '@kbn/std';
@@ -147,4 +148,53 @@ export function toDurationAdverbLabel(durationStr: string): string {
         defaultMessage: 'Monthly',
       });
   }
+}
+
+export function toBudgetingMethodLabel(
+  {
+    budgetingMethod,
+    indicator,
+    objective: { timesliceTarget, timesliceWindow },
+  }: Pick<SLOWithSummaryResponse, 'budgetingMethod' | 'indicator' | 'objective'>,
+  percentFormat: string
+): string {
+  if (budgetingMethod === 'occurrences') {
+    return BUDGETING_METHOD_OCCURRENCES;
+  }
+
+  if (timesliceWindow === undefined) {
+    return BUDGETING_METHOD_TIMESLICES;
+  }
+
+  const duration = toDurationLabel(timesliceWindow);
+  const details =
+    indicator.type === 'sli.metric.timeslice' || timesliceTarget === undefined
+      ? i18n.translate(
+          'xpack.slo.sloDetails.overview.timeslicesBudgetingMethodDetailsForTimesliceMetric',
+          { defaultMessage: '{duration} slices', values: { duration } }
+        )
+      : i18n.translate('xpack.slo.sloDetails.overview.timeslicesBudgetingMethodDetails', {
+          defaultMessage: '{duration} slices, {target} target',
+          values: { duration, target: numeral(timesliceTarget).format(percentFormat) },
+        });
+
+  return `${BUDGETING_METHOD_TIMESLICES} (${details})`;
+}
+
+export function toTimeWindowLabel(timeWindow: SLOWithSummaryResponse['timeWindow']): string {
+  if (timeWindow.type === 'rolling') {
+    return i18n.translate('xpack.slo.sloDetails.overview.rollingTimeWindow', {
+      defaultMessage: '{duration} rolling',
+      values: {
+        duration: toDurationLabel(timeWindow.duration),
+      },
+    });
+  }
+
+  return i18n.translate('xpack.slo.sloDetails.overview.calendarAlignedTimeWindow', {
+    defaultMessage: '{duration} calendar aligned',
+    values: {
+      duration: toDurationAdverbLabel(timeWindow.duration),
+    },
+  });
 }

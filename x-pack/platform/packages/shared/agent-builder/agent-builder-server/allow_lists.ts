@@ -450,6 +450,7 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'observability.log',
   'observability.service',
   'observability.slo',
+  'observability.slo_definition',
   'observability.host',
   'observability.transaction',
   'observability.synthetics_monitor',

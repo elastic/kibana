@@ -23,10 +23,9 @@ import type { SLOWithSummaryResponse } from '@kbn/slo-schema';
 import React from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import {
-  BUDGETING_METHOD_OCCURRENCES,
-  BUDGETING_METHOD_TIMESLICES,
-  toDurationAdverbLabel,
+  toBudgetingMethodLabel,
   toDurationLabel,
+  toTimeWindowLabel,
 } from '../../../../utils/slo/labels';
 import { ProjectScopeRow } from './project_scope_row';
 
@@ -74,33 +73,7 @@ export function SettingsPanel({ slo }: Props) {
           })}
         </EuiDescriptionListTitle>
         <EuiDescriptionListDescription>
-          {slo.budgetingMethod === 'occurrences' ? (
-            <EuiText size="s">{BUDGETING_METHOD_OCCURRENCES}</EuiText>
-          ) : (
-            <EuiText size="s">
-              {BUDGETING_METHOD_TIMESLICES}
-              {slo.indicator.type === 'sli.metric.timeslice'
-                ? ` (${i18n.translate(
-                    'xpack.slo.sloDetails.overview.timeslicesBudgetingMethodDetailsForTimesliceMetric',
-                    {
-                      defaultMessage: '{duration} slices',
-                      values: {
-                        duration: toDurationLabel(slo.objective.timesliceWindow!),
-                      },
-                    }
-                  )})`
-                : ` (${i18n.translate(
-                    'xpack.slo.sloDetails.overview.timeslicesBudgetingMethodDetails',
-                    {
-                      defaultMessage: '{duration} slices, {target} target',
-                      values: {
-                        duration: toDurationLabel(slo.objective.timesliceWindow!),
-                        target: numeral(slo.objective.timesliceTarget!).format(percentFormat),
-                      },
-                    }
-                  )})`}
-            </EuiText>
-          )}
+          <EuiText size="s">{toBudgetingMethodLabel(slo, percentFormat)}</EuiText>
         </EuiDescriptionListDescription>
 
         <EuiDescriptionListTitle>
@@ -173,22 +146,4 @@ export function SettingsPanel({ slo }: Props) {
       </EuiDescriptionList>
     </EuiPanel>
   );
-}
-
-function toTimeWindowLabel(timeWindow: SLOWithSummaryResponse['timeWindow']): string {
-  if (timeWindow.type === 'rolling') {
-    return i18n.translate('xpack.slo.sloDetails.overview.rollingTimeWindow', {
-      defaultMessage: '{duration} rolling',
-      values: {
-        duration: toDurationLabel(timeWindow.duration),
-      },
-    });
-  }
-
-  return i18n.translate('xpack.slo.sloDetails.overview.calendarAlignedTimeWindow', {
-    defaultMessage: '{duration} calendar aligned',
-    values: {
-      duration: toDurationAdverbLabel(timeWindow.duration),
-    },
-  });
 }

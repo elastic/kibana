@@ -6,5 +6,6 @@
  */
 
 import { EuiThemeProviderDecorator } from '@kbn/kibana-react-plugin/common';
+import '@elastic/charts/dist/theme_only_light.css';
 
 export const decorators = [EuiThemeProviderDecorator];
