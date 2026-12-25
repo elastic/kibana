@@ -10,7 +10,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { isIndexPattern } from '../../common/ai_index_dest';
-import { MAX_AI_INDEX_QUERY_LIMIT } from '../../common/constants';
+import { MAX_AI_INDEX_QUERY_LIMIT, MAX_SEARCHABLE_AI_INDICES } from '../../common/constants';
 import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
 import { isKiJsonObject } from '../../common/ki_lifecycle_status';
 import { AiIndexThrottledError } from './errors';
@@ -126,8 +126,13 @@ export const searchAiIndices = async ({
 
   const registry =
     aiIndexIds === undefined
-      ? await aiIndexService.list(spaceId)
+      ? await aiIndexService.list(spaceId, { size: MAX_SEARCHABLE_AI_INDICES })
       : await aiIndexService.listByIds(aiIndexIds, spaceId);
+  if (aiIndexIds === undefined && registry.length >= MAX_SEARCHABLE_AI_INDICES) {
+    logger.warn(
+      `Space '${spaceId}' reached the limit of ${MAX_SEARCHABLE_AI_INDICES} searchable AI indices. A search over all of them skips any beyond the limit.`
+    );
+  }
   const selected = registry.filter(({ dest }) => !isIndexPattern(dest.value));
   if (selected.length === 0) {
     return [];

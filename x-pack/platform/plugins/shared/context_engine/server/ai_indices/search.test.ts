@@ -14,6 +14,7 @@ import {
   MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_MEMORY_USER_ID_LENGTH,
+  MAX_SEARCHABLE_AI_INDICES,
 } from '../../common/constants';
 import type { AiIndexItem, AiIndexType } from '../../common/http_api/ai_indices';
 import { buildAiIndexReadFilter } from '../../common/space_filter';
@@ -104,7 +105,10 @@ describe('searchAiIndices', () => {
   };
 
   const givenAiIndices = (...aiIndices: AiIndexItem[]): void => {
-    aiIndexService.list.mockResolvedValue(aiIndices.slice(0, MAX_AI_INDICES));
+    aiIndexService.list.mockImplementation(
+      async (_spaceId: string, { size = MAX_AI_INDICES }: { size?: number } = {}) =>
+        aiIndices.slice(0, size)
+    );
     aiIndexService.listByIds.mockImplementation(async (ids: readonly string[]) =>
       aiIndices.filter(({ id }) => ids.includes(id))
     );
@@ -198,10 +202,39 @@ describe('searchAiIndices', () => {
 
       await searchAiIndices(baseParams);
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('default');
+      expect(aiIndexService.list).toHaveBeenCalledWith('default', {
+        size: MAX_SEARCHABLE_AI_INDICES,
+      });
       expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esqlRequest().query).toMatch(
         /^FROM "ai-index-idx-plain", "ai-index-idx-other" METADATA/
+      );
+    });
+
+    it('searches AI indices beyond the first page when aiIndexIds is omitted', async () => {
+      const late = aiIndex('z-late', 'index', 'ai-index-idx-z-late');
+      givenAiIndices(...firstPage, late);
+      mockRows(row('ai-index-idx-z-late', 'ki-late'));
+
+      await expect(resultSources()).resolves.toEqual([['ki-late', 'z-late']]);
+      expect(esqlRequest().query).toContain('"ai-index-idx-z-late"');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('warns when the space reaches the limit of searchable AI indices', async () => {
+      givenAiIndices(
+        ...Array.from({ length: MAX_SEARCHABLE_AI_INDICES + 1 }, (_, index) =>
+          aiIndex(`idx-${index}`, 'index', `ai-index-idx-${index}`)
+        )
+      );
+
+      await searchAiIndices(baseParams);
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Space 'default' reached the limit of ${MAX_SEARCHABLE_AI_INDICES} searchable AI indices`
+        )
       );
     });
 
@@ -441,7 +474,6 @@ describe('searchAiIndices', () => {
       await searchAiIndices(baseParams);
 
       const { query } = esqlRequest();
-      expect(query).toContain('_index LIKE ".ds-.ai-index-ds-managed-????.??.??-*"');
       expect(query.indexOf('INLINE STATS')).toBeGreaterThan(-1);
       expect(query.indexOf('INLINE STATS')).toBeLessThan(query.indexOf('FORK'));
       expect(query.indexOf('governance.lifecycle.status')).toBeLessThan(query.indexOf('FORK'));

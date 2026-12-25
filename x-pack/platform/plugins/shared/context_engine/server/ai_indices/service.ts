@@ -827,9 +827,12 @@ export class AiIndexService {
     );
   }
 
-  async list(spaceId: string): Promise<AiIndexItem[]> {
+  async list(
+    spaceId: string,
+    { size = MAX_AI_INDICES }: { size?: number } = {}
+  ): Promise<AiIndexItem[]> {
     const query = createSpaceDslFilter(spaceId);
-    const items = await this.searchRegistry(query, MAX_AI_INDICES);
+    const items = await this.searchRegistry(query, size);
     const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
     if (managedIds.length === 0) {
       return items;
@@ -838,7 +841,7 @@ export class AiIndexService {
     // A full window means `searchRegistry` may have cut off managed ids that sort past the cap, so
     // their absence from it says nothing about whether they exist.
     const presentIds =
-      items.length < MAX_AI_INDICES
+      items.length < size
         ? new Set(items.map(({ id }) => id))
         : await this.findExistingManagedIds(managedIds, spaceId);
     const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
@@ -847,7 +850,7 @@ export class AiIndexService {
     }
 
     await this.bootstrapManaged(missingManagedIds, spaceId);
-    return this.searchRegistry(query, MAX_AI_INDICES);
+    return this.searchRegistry(query, size);
   }
 
   /**

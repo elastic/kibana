@@ -1954,6 +1954,20 @@ describe('AiIndexService', () => {
       });
     });
 
+    it('reads up to the requested size, treating a window of 100 as incomplete', async () => {
+      const managedDocument: AiIndexDocument = { ...aiIndexDocument, id: 'elastic', managed: true };
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce(...fullWindowHits(), storedHit(managedDocument));
+      service = createServiceWithManaged({ ensure });
+
+      const items = await service.list(DEFAULT_SPACE, { size: 250 });
+
+      expect(items).toHaveLength(MAX_AI_INDICES + 1);
+      expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
+      expect(storageClient.search.mock.calls.map(([{ size }]) => size)).toEqual([250, 250]);
+    });
+
     it("derives elastic_agent trace queries from the document's own stored space", async () => {
       const otherSpaceDocument: AiIndexDocument = {
         ...aiIndexDocument,
