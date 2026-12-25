@@ -140,6 +140,16 @@ describe('corpusHistoryDetailLinesOf', () => {
     expect(now.join('\n')).not.toContain('twelve');
   });
 
+  it('drops an alert older than 30 days even when the limit would leave room for it', () => {
+    const lines = corpusHistoryDetailLinesOf(
+      [at('now', 0), at('d2', 2), at('d12', 12), at('old', 40, { 'event.action': 'old' })],
+      5
+    );
+    const text = JSON.stringify(lines.get('now'));
+    expect(lines.get('now')).toHaveLength(2);
+    expect(text).not.toContain('event.action=old');
+  });
+
   it('shows no earlier alert to the first alert, never lists an alert from its own future, and never shows a verdict', () => {
     const lines = corpusHistoryDetailLinesOf([at('first', 5), at('second', 1)], 5);
     expect(lines.get('first')).toEqual([]);
