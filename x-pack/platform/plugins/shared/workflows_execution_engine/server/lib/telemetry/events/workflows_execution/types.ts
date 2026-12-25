@@ -190,6 +190,54 @@ export enum WorkflowExecutionTelemetryEventTypes {
    * When a trigger event is dispatched (emitEvent called) and workflows are resolved/scheduled.
    */
   TriggerEventDispatched = 'workflows_trigger_event_dispatched',
+  /**
+   * Step IO / memory performance for one Task Manager task invocation (run or resume).
+   * One event per task, not one per workflow execution lifetime.
+   */
+  WorkflowExecutionTaskPerformance = 'workflows_execution_task_performance',
+}
+
+/** Which workflow task entrypoint owned this Step IO metrics lifetime. */
+export type WorkflowExecutionTaskType = 'run' | 'resume';
+
+/**
+ * Per-task Step IO performance metrics. Identity fields are execution/task context;
+ * the rest are Step IO report scalars (limits flattened, unbounded omitted).
+ */
+export interface WorkflowExecutionTaskPerformanceParams {
+  eventName: string;
+  workflowExecutionId: string;
+  workflowId: string;
+  spaceId: string;
+  isTestRun: boolean;
+  taskType: WorkflowExecutionTaskType;
+  /** Execution status when the task ended. */
+  executionStatus: string;
+  writes: number;
+  reads: number;
+  liveHits: number;
+  cacheHits: number;
+  hitRate: number;
+  esFetches: number;
+  esFetchCalls: number;
+  esFetchTotalMs: number;
+  esFetchMaxMs: number;
+  esFetchAverageMs: number;
+  /** Milliseconds the task spent blocked on step IO rehydration. */
+  rehydrationTotalMs: number;
+  cacheEvictions: number;
+  admitRejected: number;
+  largestPayloadBytes: number;
+  cachePeakBytes: number;
+  cachePeakEntries: number;
+  livePeakBytes: number;
+  livePeakEntries: number;
+  residentPeakBytes: number;
+  residentPeakEntries: number;
+  /** Configured LRU byte budget; omitted when unbounded. */
+  limitMaxCacheBytes?: number;
+  /** Configured per-entry admit ceiling; omitted when unbounded. */
+  limitMaxAdmitBytes?: number;
 }
 
 /**
@@ -644,7 +692,8 @@ export type WorkflowExecutionTelemetryEventParams =
   | WorkflowExecutionFailedParams
   | WorkflowExecutionCancelledParams
   | EventDrivenExecutionSuppressedParams
-  | TriggerEventDispatchedParams;
+  | TriggerEventDispatchedParams
+  | WorkflowExecutionTaskPerformanceParams;
 
 /**
  * Maps each workflow execution event type to its corresponding params type.
@@ -656,4 +705,5 @@ export interface WorkflowExecutionTelemetryEventsMap {
   [WorkflowExecutionTelemetryEventTypes.WorkflowExecutionCancelled]: WorkflowExecutionCancelledParams;
   [WorkflowExecutionTelemetryEventTypes.EventDrivenExecutionSuppressed]: EventDrivenExecutionSuppressedParams;
   [WorkflowExecutionTelemetryEventTypes.TriggerEventDispatched]: TriggerEventDispatchedParams;
+  [WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance]: WorkflowExecutionTaskPerformanceParams;
 }

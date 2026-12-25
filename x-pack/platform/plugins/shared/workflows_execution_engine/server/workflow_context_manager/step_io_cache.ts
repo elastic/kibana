@@ -21,6 +21,8 @@ const toValidSize = (bytes: number | null | undefined): number =>
  */
 export class StepIoCache {
   private readonly lru: LRUCache<string, EsExecutionIo>;
+  /** Entries removed by LRU pressure (`dispose` reason `evict`), not explicit deletes. */
+  private evictionCount = 0;
 
   /**
    * @param maxBytes Byte budget. `Infinity` means no eviction. `0` (or less) keeps
@@ -38,15 +40,15 @@ export class StepIoCache {
       // Fallback size used when the caller does not supply an explicit byte count.
       sizeCalculation: (entry: EsExecutionIo) =>
         entry.size ?? toValidSize(safeOutputSize(entry.value)),
-      dispose: cacheLogger
-        ? (_entry, key, reason) => {
-            if (reason === 'evict') {
-              cacheLogger.debug(
-                `evicted step output [key=${key}] [cacheBytes=${this.lru.calculatedSize}]`
-              );
-            }
-          }
-        : undefined,
+      dispose: (_entry, key, reason) => {
+        if (reason !== 'evict') {
+          return;
+        }
+        this.evictionCount += 1;
+        cacheLogger?.debug(
+          `evicted step output [key=${key}] [cacheBytes=${this.lru.calculatedSize}]`
+        );
+      },
     });
   }
 
@@ -71,11 +73,23 @@ export class StepIoCache {
     this.lru.delete(key);
   }
 
+  /** Iterates resident entries (used for unique-resident memory accounting). */
+  public forEach(fn: (entry: EsExecutionIo, key: string) => void): void {
+    this.lru.forEach((entry, key) => {
+      fn(entry, key);
+    });
+  }
+
   public get totalBytes(): number {
     return this.lru.calculatedSize;
   }
 
   public get size(): number {
     return this.lru.size;
+  }
+
+  /** Count of entries removed because the byte budget could not hold them. */
+  public get evictions(): number {
+    return this.evictionCount;
   }
 }

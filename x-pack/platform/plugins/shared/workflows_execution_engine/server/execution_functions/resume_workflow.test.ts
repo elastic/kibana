@@ -16,6 +16,7 @@ import {
   createFakeKibanaRequest,
   createMockLogger,
   createMockStepExecutionRepository,
+  createMockTelemetryClient,
   createMockWorkflowExecutionEngineConfig,
   createMockWorkflowExecutionRepository,
   createMockWorkflowRuntime,
@@ -687,6 +688,26 @@ describe('resumeWorkflow', () => {
             dependencies,
             fakeRequest,
             signal: taskAbortController.signal,
+          })
+        );
+      });
+
+      it('reports task performance metrics after the execution loop', async () => {
+        const telemetryClient = createMockTelemetryClient();
+        mockSetupDependencies.mockResolvedValue(
+          buildMockSetupDependenciesReturn({
+            workflowRuntime,
+            workflowExecutionRepository,
+            telemetryClient,
+          })
+        );
+
+        await resumeWorkflowWithDefaults();
+
+        expect(telemetryClient.reportWorkflowExecutionTaskPerformance).toHaveBeenCalledWith(
+          expect.objectContaining({
+            taskType: 'resume',
+            metrics: expect.objectContaining({ writes: 0 }),
           })
         );
       });

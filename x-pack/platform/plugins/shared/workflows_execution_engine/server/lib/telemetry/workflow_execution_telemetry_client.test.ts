@@ -802,6 +802,99 @@ describe('WorkflowExecutionTelemetryClient', () => {
     });
   });
 
+  describe('reportWorkflowExecutionTaskPerformance', () => {
+    it('reports flattened Step IO metrics for a task and omits unbounded limits', () => {
+      const workflowExecution = createMockWorkflowExecution({
+        status: ExecutionStatus.WAITING,
+      });
+
+      client.reportWorkflowExecutionTaskPerformance({
+        workflowExecution,
+        taskType: 'run',
+        metrics: {
+          writes: 10,
+          reads: 4,
+          liveHits: 2,
+          cacheHits: 1,
+          hitRate: 0.75,
+          esFetches: 3,
+          esFetchCalls: 2,
+          esFetchTotalMs: 12.4,
+          esFetchMaxMs: 8.2,
+          esFetchAverageMs: 6.2,
+          rehydrationTotalMs: 15.6,
+          cacheEvictions: 1,
+          admitRejected: 0,
+          largestPayloadBytes: 4096,
+          cachePeakBytes: 8192,
+          cachePeakEntries: 2,
+          livePeakBytes: 1024,
+          livePeakEntries: 1,
+          residentPeakBytes: 8192,
+          residentPeakEntries: 2,
+          limits: { maxCacheBytes: 10 * 1024 * 1024, maxAdmitBytes: Infinity },
+        },
+      });
+
+      expect(telemetry.reportEvent).toHaveBeenCalledTimes(1);
+      const [eventType, eventData] = telemetry.reportEvent.mock.calls[0];
+      expect(eventType).toBe(WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance);
+      expect(eventData).toMatchObject({
+        workflowExecutionId: 'test-execution-id',
+        workflowId: 'test-workflow-id',
+        spaceId: 'default',
+        isTestRun: false,
+        taskType: 'run',
+        executionStatus: ExecutionStatus.WAITING,
+        writes: 10,
+        reads: 4,
+        hitRate: 0.75,
+        esFetchTotalMs: 12,
+        esFetchMaxMs: 8,
+        esFetchAverageMs: 6.2,
+        rehydrationTotalMs: 16,
+        limitMaxCacheBytes: 10 * 1024 * 1024,
+      });
+      expect(eventData).not.toHaveProperty('limitMaxAdmitBytes');
+    });
+
+    it('reports isTestRun false when the execution document omits it', () => {
+      const workflowExecution = createMockWorkflowExecution();
+      delete workflowExecution.isTestRun;
+
+      client.reportWorkflowExecutionTaskPerformance({
+        workflowExecution,
+        taskType: 'run',
+        metrics: {
+          writes: 1,
+          reads: 0,
+          liveHits: 0,
+          cacheHits: 0,
+          hitRate: 0,
+          esFetches: 0,
+          esFetchCalls: 0,
+          esFetchTotalMs: 0,
+          esFetchMaxMs: 0,
+          esFetchAverageMs: 0,
+          rehydrationTotalMs: 0,
+          cacheEvictions: 0,
+          admitRejected: 0,
+          largestPayloadBytes: 0,
+          cachePeakBytes: 0,
+          cachePeakEntries: 0,
+          livePeakBytes: 0,
+          livePeakEntries: 0,
+          residentPeakBytes: 0,
+          residentPeakEntries: 0,
+          limits: { maxCacheBytes: Infinity, maxAdmitBytes: Infinity },
+        },
+      });
+
+      const [, eventData] = telemetry.reportEvent.mock.calls[0];
+      expect(eventData).toMatchObject({ isTestRun: false });
+    });
+  });
+
   describe('reportEventDrivenExecutionSuppressed', () => {
     it('should report suppression with event trigger fields', () => {
       const workflowExecution = createMockWorkflowExecution({

@@ -30,6 +30,8 @@ import {
   type WorkflowExecutionCancelledParams,
   type WorkflowExecutionCompletedParams,
   type WorkflowExecutionFailedParams,
+  type WorkflowExecutionTaskPerformanceParams,
+  type WorkflowExecutionTaskType,
   type WorkflowExecutionTelemetryEventsMap,
   WorkflowExecutionTelemetryEventTypes,
 } from './events/workflows_execution/types';
@@ -44,6 +46,7 @@ import type {
   TriggerEventScheduleStats,
   TriggerResolutionStats,
 } from '../../trigger_events/trigger_event_stats';
+import type { StepIoMetricsReport } from '../../workflow_context_manager/step_io_metrics_collector';
 
 /** Picks the output-size telemetry fields from execution metadata, omitting undefined entries. */
 const pickOutputSizeFields = (
@@ -413,6 +416,61 @@ export class WorkflowExecutionTelemetryClient {
     };
 
     this.reportEvent(WorkflowExecutionTelemetryEventTypes.WorkflowExecutionCancelled, eventData);
+  }
+
+  /**
+   * Reports Step IO performance for one Task Manager task invocation (run or resume).
+   * Call once when the task ends — not only when the workflow reaches a terminal status.
+   */
+  reportWorkflowExecutionTaskPerformance(params: {
+    workflowExecution: EsWorkflowExecution;
+    taskType: WorkflowExecutionTaskType;
+    metrics: StepIoMetricsReport;
+  }): void {
+    const { workflowExecution, taskType, metrics } = params;
+    const eventData: WorkflowExecutionTaskPerformanceParams = {
+      eventName:
+        workflowExecutionEventNames[
+          WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance
+        ],
+      workflowExecutionId: workflowExecution.id,
+      workflowId: workflowExecution.workflowId,
+      spaceId: workflowExecution.spaceId,
+      isTestRun: workflowExecution.isTestRun || false,
+      taskType,
+      executionStatus: workflowExecution.status,
+      writes: metrics.writes,
+      reads: metrics.reads,
+      liveHits: metrics.liveHits,
+      cacheHits: metrics.cacheHits,
+      hitRate: metrics.hitRate,
+      esFetches: metrics.esFetches,
+      esFetchCalls: metrics.esFetchCalls,
+      esFetchTotalMs: Math.round(metrics.esFetchTotalMs),
+      esFetchMaxMs: Math.round(metrics.esFetchMaxMs),
+      esFetchAverageMs: metrics.esFetchAverageMs,
+      rehydrationTotalMs: Math.round(metrics.rehydrationTotalMs),
+      cacheEvictions: metrics.cacheEvictions,
+      admitRejected: metrics.admitRejected,
+      largestPayloadBytes: metrics.largestPayloadBytes,
+      cachePeakBytes: metrics.cachePeakBytes,
+      cachePeakEntries: metrics.cachePeakEntries,
+      livePeakBytes: metrics.livePeakBytes,
+      livePeakEntries: metrics.livePeakEntries,
+      residentPeakBytes: metrics.residentPeakBytes,
+      residentPeakEntries: metrics.residentPeakEntries,
+      ...(Number.isFinite(metrics.limits.maxCacheBytes) && {
+        limitMaxCacheBytes: metrics.limits.maxCacheBytes,
+      }),
+      ...(Number.isFinite(metrics.limits.maxAdmitBytes) && {
+        limitMaxAdmitBytes: metrics.limits.maxAdmitBytes,
+      }),
+    };
+
+    this.reportEvent(
+      WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance,
+      eventData
+    );
   }
 
   /**

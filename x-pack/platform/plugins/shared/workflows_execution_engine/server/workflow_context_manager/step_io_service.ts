@@ -9,12 +9,15 @@ import type { Logger } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
 import { executionIoId } from '@kbn/workflows/server';
 import { StepIoCache } from './step_io_cache';
+import { StepIoMetricsCollector, type StepIoMetricsReport } from './step_io_metrics_collector';
 import type { OutputSizeStats } from '../lib/telemetry/events/workflows_execution/types';
 import type { ExecutionsIoClient } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { BulkItemResponse } from '../repositories/data_access_layer/types';
 import { safeOutputSize } from '../step/errors';
+
+export type { StepIoMetricsReport } from './step_io_metrics_collector';
 
 export type StepIoBatchValue = JsonValue | null | undefined;
 
@@ -74,6 +77,8 @@ export interface StepIoWriter extends StepIoReader {
  */
 export interface StepIoLifecycle {
   getOutputSizeStats(): OutputSizeStats;
+  /** Stops sampling, logs the profiling report, and returns it. */
+  finishMetrics(): StepIoMetricsReport;
   /** Writes every queued payload to the executions IO stream. Throws when a create fails. */
   flush(): Promise<void>;
 }
@@ -86,6 +91,10 @@ export const composeStepIoCacheKey = (
   type: 'input' | 'output' | 'error',
   contextId: string
 ): string => `${type}:${contextId}`;
+
+/** Matches LRU sizing: unmeasured entries still contribute at least 1 byte. */
+const entrySizeBytes = (size: number | null | undefined): number =>
+  size != null && Number.isFinite(size) ? Math.max(1, Math.ceil(size)) : 1;
 
 /**
  * Owns the read cache for step inputs and outputs and routes IO reads/writes
@@ -103,6 +112,7 @@ export const composeStepIoCacheKey = (
 export class StepIoService implements StepIoWriter, StepIoLifecycle {
   private readonly ioClient: ExecutionsIoClient;
   private readonly cache: StepIoCache;
+  private readonly metrics: StepIoMetricsCollector;
   /** Payloads waiting for the executions IO stream. The step record is flushed separately. */
   private pendingIo = new Map<string, EsExecutionIo>();
   /** Batch currently in `bulkCreate`. Kept for reads until the create settles. */
@@ -129,6 +139,10 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     this.maxEntryBytes = maxEntryBytes;
     this.logger = logger;
     this.cache = new StepIoCache(maxBytes, logger);
+    this.metrics = new StepIoMetricsCollector(() => this.memorySnapshot(), {
+      maxCacheBytes: maxBytes,
+      maxAdmitBytes: maxEntryBytes,
+    });
   }
 
   /**
@@ -148,14 +162,17 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     // Pending write, then a data.set output kept after flush, then the LRU.
     // An unflushed write wins over both.
     for (const { executionId, contextId, type } of uniqueRefs) {
+      this.metrics.recordRead();
       const ioId = executionIoId(type, executionId);
       const live = this.liveIo(ioId);
       const kept = live ?? this.keptOutputs.get(ioId);
       if (kept !== undefined) {
+        this.metrics.recordLiveHit();
         result.set(ioId, kept.value);
       } else {
         const cached = this.cache.get(composeStepIoCacheKey(type, contextId));
         if (cached !== undefined && cached.executionId === executionId) {
+          this.metrics.recordCacheHit();
           result.set(ioId, cached.value);
         } else {
           missing.push({ executionId, contextId, type });
@@ -166,7 +183,9 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       return result;
     }
 
+    const rehydrationStarted = performance.now();
     const missingResult = await this.fetchAndCacheMissing(missing);
+    this.metrics.recordRehydration(performance.now() - rehydrationStarted);
     missingResult.entries().forEach(([key, value]) => {
       result.set(key, value);
     });
@@ -194,12 +213,16 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
           result.set(ioId, doc.value);
           this.recordFetchedOutputSize(executionId, doc);
           const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
+          this.metrics.recordPayloadSize(size);
           if (this.entryFitsCache(size)) {
             this.cache.set(composeStepIoCacheKey(type, contextId), doc);
+          } else if (size !== undefined) {
+            this.metrics.recordAdmitRejected();
           }
         }
       }
     }
+    this.metrics.observeMemory();
     return result;
   }
 
@@ -277,6 +300,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         }
       }
     }
+    this.metrics.observeMemory();
   }
 
   /** Unflushed write first, then the document currently in `bulkCreate`. */
@@ -297,6 +321,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         ? sizeBytes
         : undefined;
     const sizeForCache = measuredBytes ?? safeOutputSize(value) ?? undefined;
+    this.metrics.recordWrite(sizeForCache);
     const ioEntry: EsExecutionIo = {
       id: executionIoId(type, executionId),
       executionId,
@@ -320,7 +345,11 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       // Drop a prior resident entry for this key when the new value cannot fit
       // (oversized replace must not leave a stale smaller payload).
       this.cache.delete(cacheKey);
+      if (sizeForCache !== undefined) {
+        this.metrics.recordAdmitRejected();
+      }
     }
+    this.metrics.observeMemory();
 
     return ioEntry;
   }
@@ -366,6 +395,13 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     };
   }
 
+  /** Stops cache sampling, logs the profiling report, and returns it. */
+  public finishMetrics(): StepIoMetricsReport {
+    const report = this.metrics.finish();
+    this.logger.info(`Step IO metrics ${JSON.stringify(report)}`);
+    return report;
+  }
+
   /** Resident LRU entries (used by memory gauges). */
   public getResidentOutputStats(): {
     cacheEntries: number;
@@ -374,6 +410,56 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     return {
       cacheEntries: this.cache.size,
       cacheBytes: this.cache.totalBytes,
+    };
+  }
+
+  /** Live write-pipeline + LRU sizes for metrics sampling. */
+  private memorySnapshot(): {
+    cacheBytes: number;
+    cacheEntries: number;
+    liveBytes: number;
+    liveEntries: number;
+    residentBytes: number;
+    residentEntries: number;
+    evictions: number;
+  } {
+    const residentSizes = new Map<string, number>();
+    let liveBytes = 0;
+    let liveEntries = 0;
+    for (const entry of this.pendingIo.values()) {
+      const bytes = entrySizeBytes(entry.size);
+      liveEntries += 1;
+      liveBytes += bytes;
+      residentSizes.set(entry.id, bytes);
+    }
+    for (const entry of this.inFlightIo.values()) {
+      const bytes = entrySizeBytes(entry.size);
+      liveEntries += 1;
+      liveBytes += bytes;
+      residentSizes.set(entry.id, bytes);
+    }
+    for (const entry of this.keptOutputs.values()) {
+      if (!residentSizes.has(entry.id)) {
+        residentSizes.set(entry.id, entrySizeBytes(entry.size));
+      }
+    }
+    this.cache.forEach((entry) => {
+      if (!residentSizes.has(entry.id)) {
+        residentSizes.set(entry.id, entrySizeBytes(entry.size));
+      }
+    });
+    let residentBytes = 0;
+    for (const bytes of residentSizes.values()) {
+      residentBytes += bytes;
+    }
+    return {
+      cacheBytes: this.cache.totalBytes,
+      cacheEntries: this.cache.size,
+      liveBytes,
+      liveEntries,
+      residentBytes,
+      residentEntries: residentSizes.size,
+      evictions: this.cache.evictions,
     };
   }
 
@@ -391,7 +477,9 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
   /** Reads stored payloads from the executions IO client. */
   private async fetchStoredValues(ids: string[]): Promise<Array<EsExecutionIo>> {
+    const started = performance.now();
     const resp = await this.ioClient.getByIds(ids);
+    this.metrics.recordEsFetch(ids.length, performance.now() - started);
     const items = resp.items;
     const found = new Map<string, EsExecutionIo>();
     for (const item of items) {

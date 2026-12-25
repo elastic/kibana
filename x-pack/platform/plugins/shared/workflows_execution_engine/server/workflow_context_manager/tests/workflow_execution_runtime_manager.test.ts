@@ -177,6 +177,30 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
     stepIoService = {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
+      finishMetrics: jest
+        .fn()
+        .mockReturnValue({
+          writes: 0,
+          reads: 0,
+          liveHits: 0,
+          cacheHits: 0,
+          hitRate: 0,
+          esFetches: 0,
+          esFetchCalls: 0,
+          esFetchTotalMs: 0,
+          esFetchMaxMs: 0,
+          esFetchAverageMs: 0,
+          cacheEvictions: 0,
+          admitRejected: 0,
+          largestPayloadBytes: 0,
+          cachePeakBytes: 0,
+          cachePeakEntries: 0,
+          livePeakBytes: 0,
+          livePeakEntries: 0,
+          residentPeakBytes: 0,
+          residentPeakEntries: 0,
+          limits: { maxCacheBytes: Infinity, maxAdmitBytes: Infinity },
+        }),
       flush: jest.fn().mockResolvedValue(undefined),
     } as unknown as StepIoService;
 

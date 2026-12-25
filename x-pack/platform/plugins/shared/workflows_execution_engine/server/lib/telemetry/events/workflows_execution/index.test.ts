@@ -155,6 +155,44 @@ describe('workflowExecutionEventSchemas', () => {
       ).toThrow(/excess key 'spaceId' found/);
     });
 
+    it('accepts a task performance event with Step IO metrics', () => {
+      const reportEventSpy = jest.spyOn(analytics, 'reportEvent');
+
+      analytics.reportEvent(WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance, {
+        eventName: 'Workflow execution task performance',
+        workflowExecutionId: 'exec-id',
+        workflowId: 'wf-id',
+        spaceId: 'default',
+        isTestRun: false,
+        taskType: 'resume',
+        executionStatus: ExecutionStatus.WAITING,
+        writes: 1,
+        reads: 1,
+        liveHits: 1,
+        cacheHits: 0,
+        hitRate: 1,
+        esFetches: 0,
+        esFetchCalls: 0,
+        esFetchTotalMs: 0,
+        esFetchMaxMs: 0,
+        esFetchAverageMs: 0,
+        rehydrationTotalMs: 0,
+        cacheEvictions: 0,
+        admitRejected: 0,
+        largestPayloadBytes: 100,
+        cachePeakBytes: 100,
+        cachePeakEntries: 1,
+        livePeakBytes: 100,
+        livePeakEntries: 1,
+        residentPeakBytes: 100,
+        residentPeakEntries: 1,
+        limitMaxCacheBytes: 10485760,
+        limitMaxAdmitBytes: 10240,
+      });
+
+      expect(reportEventSpy).toHaveBeenCalledTimes(1);
+    });
+
     it.each([ExecutionStatus.COMPLETED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED])(
       'accepts the %s event of a top-level execution carrying no lineage fields',
       (finalStatus) => {

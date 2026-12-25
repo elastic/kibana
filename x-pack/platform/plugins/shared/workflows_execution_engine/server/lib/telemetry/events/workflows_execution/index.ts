@@ -14,6 +14,7 @@ import {
   type WorkflowExecutionCompletedParams,
   type WorkflowExecutionFailedParams,
   type WorkflowExecutionRunAs,
+  type WorkflowExecutionTaskPerformanceParams,
   WorkflowExecutionTelemetryEventTypes,
 } from './types';
 
@@ -43,6 +44,8 @@ export const workflowExecutionEventNames = {
   [WorkflowExecutionTelemetryEventTypes.EventDrivenExecutionSuppressed]:
     'Event-driven workflow execution suppressed at runtime',
   [WorkflowExecutionTelemetryEventTypes.TriggerEventDispatched]: 'Trigger event dispatched',
+  [WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance]:
+    'Workflow execution task performance',
 };
 
 const baseWorkflowExecutionSchema: RootSchema<{
@@ -1191,6 +1194,173 @@ const triggerEventDispatchedSchema: RootSchema<TriggerEventDispatchedParams> = {
   },
 };
 
+const workflowExecutionTaskPerformanceSchema: RootSchema<WorkflowExecutionTaskPerformanceParams> = {
+  ...eventNameSchema,
+  workflowExecutionId: {
+    type: 'keyword',
+    _meta: { description: 'The workflow execution ID', optional: false },
+  },
+  workflowId: {
+    type: 'keyword',
+    _meta: { description: 'The workflow ID', optional: false },
+  },
+  spaceId: {
+    type: 'keyword',
+    _meta: { description: 'The space ID', optional: false },
+  },
+  isTestRun: {
+    type: 'boolean',
+    _meta: { description: 'Whether this is a test run', optional: false },
+  },
+  taskType: {
+    type: 'keyword',
+    _meta: {
+      description: 'Task entrypoint that owned this metrics lifetime: run or resume',
+      optional: false,
+    },
+  },
+  executionStatus: {
+    type: 'keyword',
+    _meta: { description: 'Execution status when the task ended', optional: false },
+  },
+  writes: {
+    type: 'long',
+    _meta: { description: 'Number of step IO writes in this task', optional: false },
+  },
+  reads: {
+    type: 'long',
+    _meta: { description: 'Number of step IO reads in this task', optional: false },
+  },
+  liveHits: {
+    type: 'long',
+    _meta: {
+      description: 'Reads satisfied from pending/in-flight IO (not yet left the write pipeline)',
+      optional: false,
+    },
+  },
+  cacheHits: {
+    type: 'long',
+    _meta: { description: 'Reads satisfied from the step IO LRU', optional: false },
+  },
+  hitRate: {
+    type: 'float',
+    _meta: {
+      description: 'Memory hit rate: (liveHits + cacheHits) / reads; 0 when no reads',
+      optional: false,
+    },
+  },
+  esFetches: {
+    type: 'long',
+    _meta: {
+      description: 'IO document ids requested from Elasticsearch while rehydrating',
+      optional: false,
+    },
+  },
+  esFetchCalls: {
+    type: 'long',
+    _meta: { description: 'getByIds round trips used for rehydration', optional: false },
+  },
+  esFetchTotalMs: {
+    type: 'long',
+    _meta: { description: 'Sum of getByIds wall times in milliseconds', optional: false },
+  },
+  esFetchMaxMs: {
+    type: 'long',
+    _meta: {
+      description: 'Slowest getByIds wall time in milliseconds; 0 when none ran',
+      optional: false,
+    },
+  },
+  esFetchAverageMs: {
+    type: 'float',
+    _meta: {
+      description: 'Mean getByIds wall time in milliseconds; 0 when none ran',
+      optional: false,
+    },
+  },
+  rehydrationTotalMs: {
+    type: 'long',
+    _meta: {
+      description:
+        'Milliseconds the task spent blocked on step IO rehydration. Sum of each synchronous rehydration.',
+      optional: false,
+    },
+  },
+  cacheEvictions: {
+    type: 'long',
+    _meta: {
+      description: 'LRU entries removed by byte-budget pressure during this task',
+      optional: false,
+    },
+  },
+  admitRejected: {
+    type: 'long',
+    _meta: {
+      description:
+        'Sized payloads refused by the admit ceiling or cache budget (never entered the LRU)',
+      optional: false,
+    },
+  },
+  largestPayloadBytes: {
+    type: 'long',
+    _meta: {
+      description: 'Largest single input/output payload observed in this task; 0 when none sized',
+      optional: false,
+    },
+  },
+  cachePeakBytes: {
+    type: 'long',
+    _meta: { description: 'Peak LRU resident bytes during this task', optional: false },
+  },
+  cachePeakEntries: {
+    type: 'long',
+    _meta: { description: 'Peak LRU entry count during this task', optional: false },
+  },
+  livePeakBytes: {
+    type: 'long',
+    _meta: {
+      description: 'Peak pending + in-flight write-pipeline bytes during this task',
+      optional: false,
+    },
+  },
+  livePeakEntries: {
+    type: 'long',
+    _meta: {
+      description: 'Peak pending + in-flight write-pipeline entry count during this task',
+      optional: false,
+    },
+  },
+  residentPeakBytes: {
+    type: 'long',
+    _meta: {
+      description: 'Peak unique payload bytes across live + cache (by IO document id)',
+      optional: false,
+    },
+  },
+  residentPeakEntries: {
+    type: 'long',
+    _meta: {
+      description: 'Peak unique payload count across live + cache (by IO document id)',
+      optional: false,
+    },
+  },
+  limitMaxCacheBytes: {
+    type: 'long',
+    _meta: {
+      description: 'Configured LRU byte budget (eviction.maxCacheSize); omitted when unbounded',
+      optional: true,
+    },
+  },
+  limitMaxAdmitBytes: {
+    type: 'long',
+    _meta: {
+      description:
+        'Configured per-entry admit ceiling (eviction.minPayloadSize); omitted when unbounded',
+      optional: true,
+    },
+  },
+};
+
 export const workflowExecutionEventSchemas = {
   [WorkflowExecutionTelemetryEventTypes.WorkflowExecutionCompleted]:
     workflowExecutionCompletedSchema,
@@ -1200,4 +1370,6 @@ export const workflowExecutionEventSchemas = {
   [WorkflowExecutionTelemetryEventTypes.EventDrivenExecutionSuppressed]:
     eventDrivenExecutionSuppressedSchema,
   [WorkflowExecutionTelemetryEventTypes.TriggerEventDispatched]: triggerEventDispatchedSchema,
+  [WorkflowExecutionTelemetryEventTypes.WorkflowExecutionTaskPerformance]:
+    workflowExecutionTaskPerformanceSchema,
 };

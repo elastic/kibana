@@ -85,10 +85,12 @@ export const createMockStepExecutionRepository = (): jest.Mocked<StepExecutionRe
 
 export interface MockTelemetryClient {
   reportEventDrivenExecutionSuppressed: jest.Mock;
+  reportWorkflowExecutionTaskPerformance: jest.Mock;
 }
 
 export const createMockTelemetryClient = (): MockTelemetryClient => ({
   reportEventDrivenExecutionSuppressed: jest.fn(),
+  reportWorkflowExecutionTaskPerformance: jest.fn(),
 });
 
 export const buildMockSetupDependenciesReturn = (options: {
@@ -101,8 +103,38 @@ export const buildMockSetupDependenciesReturn = (options: {
     workflowRuntime: options.workflowRuntime,
     stepExecutionRuntimeFactory: {},
     workflowExecutionState: {
-      getWorkflowExecution: jest.fn().mockReturnValue({ status: ExecutionStatus.WAITING }),
+      getWorkflowExecution: jest.fn().mockReturnValue({
+        id: 'exec-1',
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        isTestRun: false,
+        status: ExecutionStatus.WAITING,
+      }),
       getLastFailedStepContext: jest.fn(),
+    },
+    stepIoService: {
+      finishMetrics: jest.fn().mockReturnValue({
+        writes: 0,
+        reads: 0,
+        liveHits: 0,
+        cacheHits: 0,
+        hitRate: 0,
+        esFetches: 0,
+        esFetchCalls: 0,
+        esFetchTotalMs: 0,
+        esFetchMaxMs: 0,
+        esFetchAverageMs: 0,
+        cacheEvictions: 0,
+        admitRejected: 0,
+        largestPayloadBytes: 0,
+        cachePeakBytes: 0,
+        cachePeakEntries: 0,
+        livePeakBytes: 0,
+        livePeakEntries: 0,
+        residentPeakBytes: 0,
+        residentPeakEntries: 0,
+        limits: { maxCacheBytes: Infinity, maxAdmitBytes: Infinity },
+      }),
     },
     workflowLogger: {},
     nodesFactory: {},
@@ -125,6 +157,7 @@ export const getExpectedWorkflowExecutionLoopCallArgs = (options: {
   workflowRuntime: options.workflowRuntime,
   stepExecutionRuntimeFactory: {},
   workflowExecutionState: expect.any(Object),
+  stepIoService: expect.any(Object),
   workflowExecutionRepository: options.workflowExecutionRepository,
   workflowLogger: {},
   eventQueue: undefined,
