@@ -46,14 +46,26 @@ export const listSpaceRules = async ({
   return response.body.data;
 };
 
-/** Why the review's rule creation proposed nothing: its skip reason, or its error. */
-export const readCreationOutcome = (
+/** What the review reports when it ends: why rule creation proposed nothing, and what it did with an installed rule. */
+export const readReviewOutcome = (
   review: WorkflowExecutionDto
-): { skipReason: string; error: string } => {
+): {
+  creationSkipReason: string;
+  creationError: string;
+  coverageConfirmed?: boolean;
+  ruleEnabled?: boolean;
+  ruleInstalled?: boolean;
+} => {
   const output = findStepOutputObject(review, 'emit_result');
+  // Undefined when the review did not report it, so a check for false cannot pass on a missing field.
+  const flag = (value: unknown): boolean | undefined =>
+    typeof value === 'boolean' ? value : undefined;
   return {
-    skipReason: String(output?.creation_skip_reason ?? ''),
-    error: String(output?.creation_error ?? ''),
+    creationSkipReason: String(output?.creation_skip_reason ?? ''),
+    creationError: String(output?.creation_error ?? ''),
+    coverageConfirmed: flag(output?.coverage_confirmed),
+    ruleEnabled: flag(output?.rule_enabled),
+    ruleInstalled: flag(output?.rule_installed),
   };
 };
 
