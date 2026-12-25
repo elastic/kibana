@@ -12,8 +12,8 @@ import {
   ELASTIC_SERVERLESS_SUPERUSER_PASSWORD,
   LINKED_CLUSTER_PORT_OFFSET,
 } from '@kbn/es';
-import { servers as uiamConfig } from '../../uiam_local/serverless/observability_complete.serverless.config';
 import type { ScoutServerConfig } from '../../../../../types';
+import { servers as uiamConfig } from '../../uiam_local/serverless/observability_complete.serverless.config';
 import { withoutSecurityTestEndpoints } from './utils';
 
 export const servers: ScoutServerConfig = {
@@ -50,6 +50,7 @@ export const servers: ScoutServerConfig = {
       // feature flags to enable CPS compatibility for anomaly detection jobs and transforms
       'es.transform_cross_project_feature_flag_enabled=true',
       'es.ml_cross_project_feature_flag_enabled=true',
+      'es.esql_datafeeds_feature_flag_enabled=true',
     ],
   },
 };
