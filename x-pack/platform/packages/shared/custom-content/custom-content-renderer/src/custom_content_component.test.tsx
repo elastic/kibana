@@ -300,6 +300,47 @@ describe('CustomContentComponent', () => {
     });
   });
 
+  // A browser can keep showing a frame's first document when its `srcdoc` changes before it loads,
+  // as when the first query's render is followed within milliseconds by the final one.
+  describe('a new document', () => {
+    const renderHtml = (html: string, view?: ReturnType<typeof render>) => {
+      mockUseCustomContentHtml.mockReturnValue({
+        html,
+        columns: new Map(),
+        interactionNonce: NONCE,
+        listensToClicks: false,
+        isLoading: false,
+        error: undefined,
+        noContent: false,
+      });
+      if (!view) return render(<CustomContentComponent {...defaultProps} />);
+      view.rerender(<CustomContentComponent {...defaultProps} />);
+      return view;
+    };
+
+    it('gets a new frame when the current document has not loaded yet', () => {
+      const view = renderHtml('<p>first</p>');
+      const first = view.container.querySelector('iframe')!;
+
+      renderHtml('<p>final</p>', view);
+
+      const next = view.container.querySelector('iframe')!;
+      expect(first.isConnected).toBe(false);
+      expect(next.getAttribute('srcdoc')).toBe('<p>final</p>');
+    });
+
+    it('replaces the document in the same frame once the current one has loaded', () => {
+      const view = renderHtml('<p>first</p>');
+      const first = view.container.querySelector('iframe')!;
+      fireEvent.load(first);
+
+      renderHtml('<p>final</p>', view);
+
+      expect(view.container.querySelector('iframe')).toBe(first);
+      expect(first.getAttribute('srcdoc')).toBe('<p>final</p>');
+    });
+  });
+
   it('blocks all navigation from the iframe in a non-interactive view', () => {
     const { container } = render(
       <CustomContentComponent {...defaultProps} isInteractive={false} />

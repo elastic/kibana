@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import useLatest from 'react-use/lib/useLatest';
 import type { EuiThemeColorModeStandard, EuiThemeComputed } from '@elastic/eui';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -13,7 +14,7 @@ import type { RequestAdapter } from '@kbn/inspector-plugin/common';
 import { stripMarkdownFences } from '@kbn/custom-content-common';
 import { i18n } from '@kbn/i18n';
 import { fetchEsqlDatasets } from './fetch_esql_datasets';
-import { fillTemplateDatasets, type TemplateDataset } from './fill_template';
+import { fillTemplateDatasets, hasLoadingStates, type TemplateDataset } from './fill_template';
 import { sanitizeHtml, applyHtmlTheme } from './prepare_html';
 import type { CustomContentRendererServices } from './types';
 import { getLinkBasePath } from './internal_link';
@@ -116,6 +117,8 @@ export function useCustomContentHtml({
   setApproximationApplied,
 }: UseCustomContentHtmlParams): UseCustomContentHtmlResult {
   const [filledHtml, setFilledHtml] = useState('');
+  // Read when a fetch starts, without making each render a reason to fetch again.
+  const latestFilledHtml = useLatest(filledHtml);
   const [columns, setColumns] = useState<ResultColumns>(NO_COLUMNS);
   // Once for each panel shown: a new one on every fetch would reload the frame on every refresh.
   const [interactionNonce] = useState(createInteractionNonce);
@@ -154,20 +157,44 @@ export function useCustomContentHtml({
         interactionNonce
       );
 
+      let hasAllData = false;
+      // Shows the first query's data while the others load. A failure is left to the final render.
+      const showPartial = (datasets: TemplateDataset[]) => {
+        fillTemplateDatasets(template, datasets)
+          .then((rawHtml) => {
+            if (controller.signal.aborted || hasAllData) return;
+            setColumns(getResultColumns(stableEsqlQueries, datasets));
+            setFilledHtml(rawHtml);
+          })
+          .catch(() => {});
+      };
+
+      const fetchDatasets = (onPartial?: (datasets: TemplateDataset[]) => void) =>
+        fetchEsqlDatasets(search, http, stableEsqlQueries, timeRange, controller.signal, {
+          isApproximate,
+          projectRouting,
+          searchSessionId,
+          // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
+          now: getNow?.(),
+          query,
+          filters,
+          esqlVariables,
+          requestAdapter,
+          onPartial,
+        });
+
       setIsLoading(true);
       setError(undefined);
-      fetchEsqlDatasets(search, http, stableEsqlQueries, timeRange, controller.signal, {
-        isApproximate,
-        projectRouting,
-        searchSessionId,
-        // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
-        now: getNow?.(),
-        query,
-        filters,
-        esqlVariables,
-        requestAdapter,
-      })
+      // Only a panel that shows nothing yet, with a template that shows its pending sections as
+      // loading, is rendered before every query returns: a refetch keeps the data on screen until then.
+      (stableEsqlQueries.length > 1 && !latestFilledHtml.current
+        ? hasLoadingStates(template).then((isProgressive) =>
+            fetchDatasets(isProgressive ? showPartial : undefined)
+          )
+        : fetchDatasets()
+      )
         .then(({ datasets, approximationApplied }) => {
+          hasAllData = true;
           if (!controller.signal.aborted) {
             setApproximationApplied?.(approximationApplied);
             setColumns(getResultColumns(stableEsqlQueries, datasets));
@@ -215,6 +242,7 @@ export function useCustomContentHtml({
     search,
     getNow,
     setApproximationApplied,
+    latestFilledHtml,
   ]);
 
   const listensToClicks = useMemo(

@@ -62,6 +62,8 @@ describe('applyHtmlTheme', () => {
       warning: '#fc0',
       danger: '#b00',
       borderBasePlain: '#ccc',
+      backgroundBaseSkeletonEdge: '#ddd',
+      backgroundBaseSkeletonMiddle: '#f5f5f5',
     },
     size: { xs: '4px', s: '8px', m: '12px', base: '16px', l: '24px' },
     border: { radius: { medium: '6px', small: '4px' } },
@@ -119,6 +121,16 @@ describe('applyHtmlTheme', () => {
 
     expect(result).toContain('--cc-motion-fast:150ms');
     expect(result).toContain('--cc-ease:cubic-bezier(.32,.72,0,1)');
+  });
+
+  it("draws the skeleton in EUI's skeleton colors, without its shine for reduced motion", () => {
+    const result = applyHtmlTheme('<p>hello</p>', 'LIGHT', euiTheme);
+
+    expect(result).toContain('--cc-skeleton:#ddd');
+    expect(result).toContain('--cc-skeleton-shine:#f5f5f5');
+    expect(result).toContain(
+      '@media screen and (prefers-reduced-motion:reduce){.cc-skeleton>*::after{display:none}}'
+    );
   });
 
   it('places the CSP meta before the injected theme style tag', () => {

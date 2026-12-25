@@ -47,6 +47,10 @@ export function injectStyleTag(html: string, style: string): string {
  * point here is only that a panel with no CSS of its own does not render as a bare browser
  * document. Everything is a token, so it tracks the theme without reading it.
  *
+ * The one component is `cc-skeleton`, the placeholder for a query that has not returned: one 30px
+ * row (the row height the height guidance counts) per child, drawn as EUI's skeleton shimmer.
+ * The frame cannot load EUI, so its theme colors are passed in and only the shape is repeated here.
+ *
  * Two rules are `!important`, both because they are ours rather than the template's: the body
  * background and the reduced-motion guard.
  * Both stay escapable on purpose — redefining the token, or an author `!important`, wins. These
@@ -63,6 +67,14 @@ html,body{height:100%}
 body{margin:0;padding:var(--cc-space-l);box-sizing:border-box;font-family:var(--cc-font-family);color:var(--cc-color-text)}
 *,*::before,*::after{box-sizing:inherit}
 body{background:var(--cc-color-background)!important}
+.cc-skeleton{display:flex;flex-direction:column}
+.cc-skeleton>*{display:block;width:88%;height:10px;margin:10px 0;border-radius:999px;background:var(--cc-skeleton);overflow:hidden;isolation:isolate}
+.cc-skeleton>:nth-child(4n+2){width:72%}
+.cc-skeleton>:nth-child(4n+3){width:80%}
+.cc-skeleton>:nth-child(4n){width:60%}
+.cc-skeleton>*::after{content:'';display:block;width:220%;height:100%;background:linear-gradient(137deg,var(--cc-skeleton) 45%,var(--cc-skeleton-shine) 50%,var(--cc-skeleton) 55%);animation:cc-skeleton 1.5s var(--cc-ease) infinite}
+@keyframes cc-skeleton{0%{transform:translateX(-53%)}100%{transform:translateX(0)}}
+@media screen and (prefers-reduced-motion:reduce){.cc-skeleton>*::after{display:none}}
 @media screen and (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
@@ -85,6 +97,8 @@ export function buildThemeCss(
     ['--cc-color-warning', c.warning],
     ['--cc-color-danger', c.danger],
     ['--cc-color-border', c.borderBasePlain],
+    ['--cc-skeleton', c.backgroundBaseSkeletonEdge],
+    ['--cc-skeleton-shine', c.backgroundBaseSkeletonMiddle],
   ];
   // Spacing, radius and type come from the same theme as the colors so generated markup can match
   // EUI's rhythm without the prompt hardcoding pixel values that drift when EUI changes.

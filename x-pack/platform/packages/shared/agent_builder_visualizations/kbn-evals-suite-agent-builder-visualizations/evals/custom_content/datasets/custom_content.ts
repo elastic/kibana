@@ -99,6 +99,13 @@ export const CUSTOM_CONTENT_MULTI_QUERY_EXAMPLES: CustomContentDatasetExample[] 
     output: { data: 'query', queryCount: { min: 2 }, limit: 5, storedIn: 'dashboard' },
     metadata: { useCase: 'multi-query-dashboard', dataSource: 'logs' },
   },
+  {
+    input: {
+      question: `${CREATE_PANEL} for ${LOGS} with three tabs. The first tab, shown by default, has headline numbers: total requests, unique hosts and average bytes. The second tab has a table of the top 5 hosts by request count. The third tab has a table of the 5 most common HTTP status codes with their counts.`,
+    },
+    output: { data: 'query', queryCount: 3, limit: [5, 5], groupsBy: ['host', 'response'] },
+    metadata: { useCase: 'multi-query-tabs', dataSource: 'logs' },
+  },
 ];
 
 /** Panels with no data. A static panel must not get a query. */
