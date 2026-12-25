@@ -12,6 +12,7 @@ import { registerConnectorEventTopics } from './register_connector_event_topics'
 
 const CONNECTOR_EVENT_IDS = [
   'datadog.alert',
+  'dynatrace.alert',
   'github.check_run',
   'github.deployment_status',
   'github.issue_comment',
