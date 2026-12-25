@@ -12,9 +12,12 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import userEventLib from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import copy from 'copy-to-clipboard';
 import { ApprovalContent, type ApprovalContentProps } from './approval_content';
 import { DATE_TIME_FORMAT } from './proposal_helpers';
 import type { ApprovalProposal } from './types';
+
+jest.mock('copy-to-clipboard', () => jest.fn());
 
 const userEvent = userEventLib.setup();
 
@@ -1070,6 +1073,47 @@ describe('ApprovalContent', () => {
 
         expect(document.body).toHaveFocus();
       });
+    });
+  });
+
+  describe('Copy', () => {
+    it('copies the whole proposal as HTML and as text, and confirms it', async () => {
+      jest.mocked(copy).mockReturnValue(true);
+      renderContent({ proposal: { ...baseProposal, comment: 'Run:\n\n```\nblock 10.0.0.4\n```' } });
+
+      // Enabled once the formatter has loaded, then copies within the click itself.
+      await waitFor(() => expect(screen.getByTestId('approvalContent-copy')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('approvalContent-copy'));
+
+      expect(copy).toHaveBeenCalledTimes(1);
+      const [html, options] = jest.mocked(copy).mock.calls[0];
+      expect(options?.format).toBe('text/html');
+      expect(html).toContain('<strong>Block IP 10.0.0.4</strong>');
+      expect(html).toContain('<pre><code>block 10.0.0.4\n</code></pre>');
+
+      const setData = jest.fn();
+      options?.onCopy?.({ setData });
+      expect(setData).toHaveBeenCalledWith(
+        'text/plain',
+        expect.stringContaining('Block IP 10.0.0.4\n\nStatus: Needs review')
+      );
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Copied to clipboard');
+    });
+
+    it('says so when the browser refuses the copy', async () => {
+      jest.mocked(copy).mockReturnValue(false);
+      renderContent();
+
+      await waitFor(() => expect(screen.getByTestId('approvalContent-copy')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('approvalContent-copy'));
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Could not copy');
+    });
+
+    it('stays available once the proposal is decided', () => {
+      renderContent({ proposal: { ...baseProposal, status: 'expired' } });
+
+      expect(screen.getByTestId('approvalContent-copy')).toBeInTheDocument();
     });
   });
 });
