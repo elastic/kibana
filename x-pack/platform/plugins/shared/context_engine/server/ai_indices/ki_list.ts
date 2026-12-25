@@ -294,15 +294,12 @@ export interface LatestRevisionOptions {
 
 /**
  * Keeps only the latest revision by `@timestamp` for each logical id.
- * On an index dest the same id may exist in several backing indices, so those are distinct KIs.
  * Documents without a timestamp sort first, and `_id` breaks timestamp ties.
  */
 export const latestRevisionPipeline = (
-  dest: AiIndexDest,
   has: (field: 'id' | '@timestamp') => boolean,
   { firstSeen = false }: LatestRevisionOptions = {}
 ): string[] => {
-  const key = dest.type === 'data_stream' ? 'id' : '_index, id';
   // `@timestamp`, not `revision_time`: one revision without a timestamp must not make it 1970.
   const firstSeenStat = firstSeen ? ', first_seen = MIN(@timestamp)' : '';
   return [
@@ -310,9 +307,9 @@ export const latestRevisionPipeline = (
     ...(has('@timestamp')
       ? [
           'EVAL revision_time = COALESCE(@timestamp, TO_DATETIME("1970-01-01T00:00:00Z"))',
-          `INLINE STATS latest = MAX(revision_time)${firstSeenStat} BY ${key}`,
+          `INLINE STATS latest = MAX(revision_time)${firstSeenStat} BY id`,
           'WHERE revision_time == latest',
-          `INLINE STATS latest_doc = MAX(_id) BY ${key}`,
+          `INLINE STATS latest_doc = MAX(_id) BY id`,
           'WHERE _id == latest_doc',
         ]
       : []),
@@ -341,7 +338,7 @@ const currentKisQuery = (
     `FROM ${fromSources(sources)} ${
       query !== undefined ? 'METADATA _id, _index, _score' : 'METADATA _id, _index'
     }`,
-    ...latestRevisionPipeline(dest, has, revisionOptions),
+    ...latestRevisionPipeline(has, revisionOptions),
     lifecycleStatusEvalClause(has),
     kiStatusEvalClause(has),
     ...statusFilterClause(statuses),

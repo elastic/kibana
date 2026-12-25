@@ -14,6 +14,7 @@ import {
 } from '../../../../common/otel_source_fields';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import { p75Of } from '../../../lib/helpers/aggregations';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import {
   BROWSER_CSS_SELECTOR,
   BROWSER_TAG_NAME,
@@ -27,12 +28,15 @@ import {
   WEB_VITAL_VALUE,
 } from '../../../../common/otel_data';
 import {
+  CITY_FIELD,
   documentFilters,
   filterFieldOf,
-  PAGE_PATH_FIELD,
-  pagePathRuntimeMapping,
   filterRuntimeMappings,
+  geoSubdivisionRuntimeMappings,
+  PAGE_PATH_FIELD,
   pageLoadFilters,
+  pagePathRuntimeMapping,
+  REGION_FIELD,
 } from '../../../lib/otel/overview_filters';
 import {
   applicationDocuments,
@@ -41,7 +45,11 @@ import {
   otelSearchDefaults,
   webVitalNameFilter,
 } from '../../../lib/otel/queries';
-import type { OverviewFilterName } from '../../../../common/overview_filters';
+import {
+  SESSION_WEIGHT_FIELD,
+  sessionWeightRuntimeMappings,
+  sessionWeightSum,
+} from '../../../lib/otel/session_weight';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /**
@@ -72,19 +80,37 @@ const pageVital = (vital: CoreWebVital) => ({
 /** The segments with vitals and errors read per row: the rows of a breakdown and some candidates more. */
 const SEGMENT_CANDIDATES_PER_ROW = 3;
 
-/** The vitals and JS errors of the web vital and exception events of each value of a filter. */
-const segmentSignalsAgg = (name: OverviewFilterName) => ({
-  terms: { field: filterFieldOf(name), size: TOP_ROWS * SEGMENT_CANDIDATES_PER_ROW },
+/** The vitals and JS errors of the web vital and exception events of each value of a field. */
+const segmentSignalsAgg = (field: string) => ({
+  terms: { field, size: TOP_ROWS * SEGMENT_CANDIDATES_PER_ROW },
   aggs: {
     lcp: pageVital(CORE_WEB_VITAL.lcp),
     inp: pageVital(CORE_WEB_VITAL.inp),
-    jsErrors: { filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } } },
+    jsErrors: {
+      filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } },
+      aggs: { weight: sessionWeightSum() },
+    },
   },
 });
 
+const breakdownTermsAgg = (field: string, size: number) => ({
+  terms: { field, size, order: { weight: 'desc' as const } },
+  aggs: { weight: sessionWeightSum() },
+});
+
 const frustrationAggs = {
-  byType: { terms: { field: OTEL_EVENT_NAME, size: FRUSTRATION_EVENTS.length } },
-  sessions: { cardinality: { field: SESSION_ID } },
+  weight: sessionWeightSum(),
+  byType: {
+    terms: { field: OTEL_EVENT_NAME, size: FRUSTRATION_EVENTS.length },
+    aggs: { weight: sessionWeightSum() },
+  },
+  // Group distinct session counts by sampling weight so mixed-rate sessions extrapolate cleanly.
+  // An app sets one rate, or a few with its versions, so the groups are few and the size is no
+  // limit in practice; it is large so that a session at a rate beyond it is never left out.
+  sessionsByWeight: {
+    terms: { field: SESSION_WEIGHT_FIELD, size: 1000 },
+    aggs: { sessions: { cardinality: { field: SESSION_ID } } },
+  },
 };
 
 export interface UsageSearchOptions {
@@ -95,6 +121,8 @@ export interface UsageSearchOptions {
   withSegments?: boolean;
   /** Read the breakdowns and their segments, which the session summaries can give instead. */
   withBreakdowns?: boolean;
+  /** The application's Apdex target T in milliseconds, which each top page is scored at. */
+  apdexThresholdMs: number;
 }
 
 /**
@@ -111,12 +139,18 @@ export const usageSearch = ({
   filters = {},
   withSegments = false,
   withBreakdowns = true,
+  apdexThresholdMs,
   indices,
   ...application
 }: ApplicationSearchParams & UsageSearchOptions) => {
   return {
     ...otelSearchDefaults(indices.logs),
-    runtime_mappings: { ...filterRuntimeMappings(), ...pagePathRuntimeMapping() },
+    runtime_mappings: {
+      ...filterRuntimeMappings(),
+      ...pagePathRuntimeMapping(),
+      ...sessionWeightRuntimeMappings(),
+      ...(withSegments && withBreakdowns ? geoSubdivisionRuntimeMappings() : {}),
+    },
     query: {
       bool: {
         filter: [
@@ -145,15 +179,20 @@ export const usageSearch = ({
             },
           },
           aggs: {
+            weight: sessionWeightSum(),
             ...(withBreakdowns
               ? {
-                  browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
-                  operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
-                  devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
+                  browsers: breakdownTermsAgg(filterFieldOf('browser'), TOP_ROWS),
+                  operatingSystems: breakdownTermsAgg(filterFieldOf('os'), TOP_ROWS),
+                  devices: breakdownTermsAgg(filterFieldOf('device'), TOP_ROWS),
                 }
               : {}),
             ...(withSegments && withBreakdowns
-              ? { countries: { terms: { field: filterFieldOf('country'), size: PAGE_LIST_ROWS } } }
+              ? {
+                  countries: breakdownTermsAgg(filterFieldOf('country'), PAGE_LIST_ROWS),
+                  regions: breakdownTermsAgg(REGION_FIELD, PAGE_LIST_ROWS),
+                  cities: breakdownTermsAgg(CITY_FIELD, PAGE_LIST_ROWS),
+                }
               : {}),
           },
         },
@@ -170,13 +209,23 @@ export const usageSearch = ({
           },
           aggs: {
             pages: {
-              terms: { field: filterFieldOf('pageUrl'), size: PAGE_LIST_ROWS },
+              // Ranked by the views the sessions stand for, so a sampled session counts for more
+              terms: {
+                field: filterFieldOf('pageUrl'),
+                size: PAGE_LIST_ROWS,
+                order: { weight: 'desc' as const },
+              },
               aggs: {
+                weight: sessionWeightSum(),
                 pageLoads: {
                   filter: PAGE_LOAD,
-                  aggs: { loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END) },
+                  aggs: {
+                    weight: sessionWeightSum(),
+                    loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END),
+                    apdex: apdexAggregation(NAVIGATION_TIMING_LOAD_EVENT_END, apdexThresholdMs),
+                  },
                 },
-                routeChanges: { filter: ROUTE_CHANGE },
+                routeChanges: { filter: ROUTE_CHANGE, aggs: { weight: sessionWeightSum() } },
                 // Named by its route, which its web vitals and JS errors are joined on
                 routed: { filter: { exists: { field: SOURCE_URL_TEMPLATE_FIELD } } },
               },
@@ -200,7 +249,10 @@ export const usageSearch = ({
                 lcp: pageVital(CORE_WEB_VITAL.lcp),
                 inp: pageVital(CORE_WEB_VITAL.inp),
                 cls: pageVital(CORE_WEB_VITAL.cls),
-                jsErrors: { filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } } },
+                jsErrors: {
+                  filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } },
+                  aggs: { weight: sessionWeightSum() },
+                },
               },
             },
           },
@@ -215,10 +267,12 @@ export const usageSearch = ({
                   bool: { filter: termsQuery(OTEL_EVENT_NAME, [EVENT_WEB_VITAL, EVENT_EXCEPTION]) },
                 },
                 aggs: {
-                  browsers: segmentSignalsAgg('browser'),
-                  operatingSystems: segmentSignalsAgg('os'),
-                  devices: segmentSignalsAgg('device'),
-                  countries: segmentSignalsAgg('country'),
+                  browsers: segmentSignalsAgg(filterFieldOf('browser')),
+                  operatingSystems: segmentSignalsAgg(filterFieldOf('os')),
+                  devices: segmentSignalsAgg(filterFieldOf('device')),
+                  countries: segmentSignalsAgg(filterFieldOf('country')),
+                  regions: segmentSignalsAgg(REGION_FIELD),
+                  cities: segmentSignalsAgg(CITY_FIELD),
                 },
               },
             }
@@ -226,9 +280,17 @@ export const usageSearch = ({
         clicks: {
           ...eventCount(EVENT_USER_ACTION_CLICK),
           aggs: {
+            weight: sessionWeightSum(),
             selectors: {
-              terms: { field: BROWSER_CSS_SELECTOR, size: TOP_ROWS },
-              aggs: { tagName: { terms: { field: BROWSER_TAG_NAME, size: 1 } } },
+              terms: {
+                field: BROWSER_CSS_SELECTOR,
+                size: TOP_ROWS,
+                order: { weight: 'desc' as const },
+              },
+              aggs: {
+                weight: sessionWeightSum(),
+                tagName: { terms: { field: BROWSER_TAG_NAME, size: 1 } },
+              },
             },
           },
         },
@@ -244,7 +306,11 @@ export const usageSearch = ({
           aggs: {
             ...frustrationAggs,
             elements: {
-              terms: { field: BROWSER_CSS_SELECTOR, size: TOP_ROWS },
+              terms: {
+                field: BROWSER_CSS_SELECTOR,
+                size: TOP_ROWS,
+                order: { weight: 'desc' as const },
+              },
               aggs: {
                 ...frustrationAggs,
                 tagName: { terms: { field: BROWSER_TAG_NAME, size: 1 } },
@@ -254,7 +320,11 @@ export const usageSearch = ({
             pages: {
               // The URL without its query string, so a page spread over many query strings is
               // ranked as one.
-              terms: { field: PAGE_PATH_FIELD, size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
+              terms: {
+                field: PAGE_PATH_FIELD,
+                size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW,
+                order: { weight: 'desc' as const },
+              },
               aggs: frustrationAggs,
             },
           },

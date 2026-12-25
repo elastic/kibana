@@ -75,7 +75,7 @@
   "sources": {
     "blob": {
       "apiVersion": "2021-04-10",
-      "fetchedAt": "2026-11-01T09:58:57.192Z",
+      "fetchedAt": "2026-12-21T11:20:22.494Z",
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})",

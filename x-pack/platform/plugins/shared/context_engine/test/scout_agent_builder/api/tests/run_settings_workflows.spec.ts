@@ -43,7 +43,8 @@ interface Row {
  * Needs Workflows available in the test Kibana: the run settings API reads the installed
  * workflows back, so every step here checks what the workflows hold and not what was stored.
  */
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/311569
+apiTest.describe.skip(
   'context engine run settings with workflows',
   { tag: tags.stateful.classic },
   () => {

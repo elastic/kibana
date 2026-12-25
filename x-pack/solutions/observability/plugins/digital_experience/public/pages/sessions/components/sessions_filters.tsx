@@ -6,10 +6,20 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { EuiBadge, EuiFieldSearch, EuiFilterButton, EuiFlexItem, EuiText } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFieldSearch,
+  EuiFilterButton,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import { OVERVIEW_FILTER_LABELS } from '../../../../common/describe_overview_filters';
+import { WebRatingInfo } from '../../../components/experience_info';
+import { EXPERIENCE_LABEL, EXPERIENCE_OPTIONS } from '../../../utils/experience_ratings';
 import type { FilterValue } from '../../../../common/filter_values';
 import {
   SESSION_FACET_NAMES,
@@ -42,6 +52,7 @@ import type { SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 import {
   DURATION_LABEL,
   DURATION_OPTIONS,
+  EXPERIENCE_FILTER_OPTIONS,
   REPLAY_LABEL,
   SessionsFiltersFlyout,
   exceedsFacetLimit,
@@ -63,6 +74,7 @@ const CONFIG: FacetConfig<SessionFacetName> = {
   elements: {
     browser: SESSIONS_EBT_ELEMENTS.BROWSER_FILTER,
     os: SESSIONS_EBT_ELEMENTS.OS_FILTER,
+    device: SESSIONS_EBT_ELEMENTS.DEVICE_FILTER,
     country: SESSIONS_EBT_ELEMENTS.COUNTRY_FILTER,
     appVersion: SESSIONS_EBT_ELEMENTS.APP_VERSION_FILTER,
     entryPage: SESSIONS_EBT_ELEMENTS.ENTRY_PAGE_FILTER,
@@ -75,12 +87,17 @@ const FILTER_BADGES: ReadonlyArray<{
     | 'frustrationTarget'
     | 'frustrationPage'
     | 'visitedPage'
+    | 'sessionIds'
     | 'duration'
+    | 'experience'
     | 'withReplay'
     | 'withoutUser';
   dataTestSubj: string;
   ebtElement: string;
-  label: (value: string) => string;
+  /** Its text, from its value and the sessions the list found, once it found them. */
+  label: (value: string, found?: number) => string;
+  /** A hint beyond its text, when there is one. */
+  hint?: (value: string, found?: number) => string | undefined;
 }> = [
   {
     param: 'duration',
@@ -91,6 +108,18 @@ const FILTER_BADGES: ReadonlyArray<{
         defaultMessage: 'Duration: {duration}',
         values: {
           duration: DURATION_OPTIONS.find(({ value }) => value === duration)?.label ?? duration,
+        },
+      }),
+  },
+  {
+    param: 'experience',
+    dataTestSubj: 'digitalExperienceSessionsPill-experience',
+    ebtElement: SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER,
+    label: (rating) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.experiencePillLabel', {
+        defaultMessage: 'Experience: {rating}',
+        values: {
+          rating: EXPERIENCE_OPTIONS.find(({ value }) => value === rating)?.label ?? rating,
         },
       }),
   },
@@ -136,6 +165,32 @@ const FILTER_BADGES: ReadonlyArray<{
         values: { page },
       }),
   },
+  {
+    param: 'sessionIds',
+    dataTestSubj: 'digitalExperienceSessionsPill-sessionIds',
+    ebtElement: SESSIONS_EBT_ELEMENTS.SESSION_IDS_FILTER,
+    // The list finds a session once it is summarized, so the newest of a journey's can be missing.
+    label: (ids, found) => {
+      const count = ids.split(',').length;
+      return found !== undefined && found < count
+        ? i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillPartialLabel', {
+            defaultMessage:
+              'From a journey: {found} of {count, plural, one {# session} other {# sessions}}',
+            values: { found, count },
+          })
+        : i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillLabel', {
+            defaultMessage: 'From a journey: {count, plural, one {# session} other {# sessions}}',
+            values: { count },
+          });
+    },
+    hint: (ids, found) =>
+      found !== undefined && found < ids.split(',').length
+        ? i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillPartialHint', {
+            defaultMessage:
+              'The list shows the sessions that are summarized, in its time range and filters: a session the journey read can still be waiting to be summarized.',
+          })
+        : undefined,
+  },
 ];
 
 export function SessionsFilters({
@@ -145,6 +200,7 @@ export function SessionsFilters({
   hasActiveFilters,
   isLoading,
   formatters,
+  apdexThreshold,
   onChange,
   onSearch,
   onClear,
@@ -157,6 +213,8 @@ export function SessionsFilters({
   hasActiveFilters: boolean;
   isLoading: boolean;
   formatters: Formatters;
+  /** The application's T, which the web rating rule in the Experience filter's info uses. */
+  apdexThreshold?: ApdexThreshold;
   onChange: (patch: Partial<Record<keyof SessionsListUrlQuery, string | undefined>>) => void;
   onSearch: (search: string) => void;
   onClear: () => void;
@@ -173,7 +231,7 @@ export function SessionsFilters({
   const pinned = CONFIG.pinned.filter(
     (name) => !options || options[name].length || filters[name]?.length
   );
-  const controls = ['duration', 'withReplay', ...pinned] as const;
+  const controls = ['duration', 'experience', 'withReplay', ...pinned] as const;
   const { count, containerRef, isWrapped } = useFittingCount({
     total: flyout.showQuickFilters ? controls.length : 0,
     wrapBelow: 2,
@@ -182,13 +240,19 @@ export function SessionsFilters({
       filters,
       environment,
       state.duration,
+      state.experience,
       state.withReplay,
       Boolean(actions),
     ]),
   });
   const shown = limitFilters(
     controls,
-    { ...filters, duration: Boolean(state.duration), withReplay: state.withReplay },
+    {
+      ...filters,
+      duration: Boolean(state.duration),
+      experience: Boolean(state.experience),
+      withReplay: state.withReplay,
+    },
     count
   );
   const setFilter = (name: SessionFacetName, values: FilterValue[]) => {
@@ -241,7 +305,11 @@ export function SessionsFilters({
             <FacetButtons
               {...shared}
               names={pinned.filter((name) => shown.includes(name))}
-              additionalCount={Number(Boolean(state.duration)) + Number(state.withReplay)}
+              additionalCount={
+                Number(Boolean(state.duration)) +
+                Number(Boolean(state.experience)) +
+                Number(state.withReplay)
+              }
               setFilter={setFilter}
               onOpenAllFilters={() => {
                 setTooLong(false);
@@ -259,6 +327,26 @@ export function SessionsFilters({
                   isActive={state.duration !== undefined}
                   onChange={(value) => onChange({ duration: value || undefined })}
                 />
+              )}
+              {shown.includes('experience') && (
+                <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+                  <EuiFlexItem grow={false}>
+                    <SingleSelectFilter
+                      data-test-subj="digitalExperienceSessionsExperienceFilter"
+                      ebtElement={SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER}
+                      label={EXPERIENCE_LABEL}
+                      options={EXPERIENCE_FILTER_OPTIONS}
+                      selected={state.experience ?? ''}
+                      isActive={state.experience !== undefined}
+                      onChange={(value) => onChange({ experience: value || undefined })}
+                    />
+                  </EuiFlexItem>
+                  {apdexThreshold && (
+                    <EuiFlexItem grow={false}>
+                      <WebRatingInfo thresholdMs={apdexThreshold.thresholdMs} />
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
               )}
               {shown.includes('withReplay') && (
                 <EuiFilterButton
@@ -291,12 +379,15 @@ export function SessionsFilters({
             }}
             showClear
           >
-            {FILTER_BADGES.map(({ param, dataTestSubj, ebtElement, label }) => {
+            {FILTER_BADGES.map(({ param, dataTestSubj, ebtElement, label, hint }) => {
               const value = state[param];
               if (!value) {
                 return null;
               }
-              const text = label(String(value));
+              // While the list loads, a badge does not know what it found.
+              const found = isLoading ? undefined : response?.total;
+              const text = label(String(value), found);
+              const hintText = hint?.(String(value), found);
               return (
                 <EuiFlexItem grow={false} key={param} css={{ maxInlineSize: '100%' }}>
                   <EuiBadge
@@ -309,7 +400,7 @@ export function SessionsFilters({
                       'xpack.digitalExperience.sessions.filters.removeFilterBadgeLabel',
                       { defaultMessage: 'Remove {filter}', values: { filter: text } }
                     )}
-                    title={text}
+                    title={hintText ? `${text}. ${hintText}` : text}
                     css={{ maxInlineSize: 'min(28em, 100%)' }}
                     {...getEbtProps({
                       action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,

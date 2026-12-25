@@ -8,6 +8,7 @@
  */
 
 import { ScoutTestLimit, testLimits } from './test_limit';
+import { testSubsets } from './test_subset';
 import { testTargets } from './test_target';
 
 export const SCOUT_PERFORMANCE_PLAYWRIGHT_TAG = '@perf';
@@ -15,6 +16,7 @@ export const SCOUT_PERFORMANCE_PLAYWRIGHT_TAG = '@perf';
 export type ScoutTestTagIssueKind =
   | 'unsupported-tag'
   | 'invalid-limit-tag'
+  | 'invalid-subset-tag'
   | 'missing-selection-tag'
   | 'conflicting-limit-tags';
 
@@ -38,8 +40,25 @@ export const testTags = {
     return testLimits.all.map((limit) => limit.playwrightTag);
   },
 
+  /**
+   * Tags that let a run pick a named slice of the suite on top of its test target.
+   * Deliberately not part of `selection`: a subset narrows a target selection, so a suite
+   * carrying one still needs a target tag to be discovered.
+   */
+  get subset(): string[] {
+    return testSubsets.allPlaywrightTags;
+  },
+
   get supported(): string[] {
-    return [...this.selection, ...this.limit];
+    return [...this.selection, ...this.limit, ...this.subset];
+  },
+
+  /**
+   * Whether a tag narrows a selection instead of being one. Callers that read a tag list as
+   * test targets must skip these, or they will try to parse them as a target and throw.
+   */
+  isNonSelectionTag(playwrightTag: string): boolean {
+    return testLimits.isPlaywrightTag(playwrightTag) || testSubsets.isPlaywrightTag(playwrightTag);
   },
 
   /**
@@ -49,11 +68,13 @@ export const testTags = {
     const issues: ScoutTestTagIssue[] = [];
     const selectionTags = this.selection;
     const limitTags = this.limit;
-    const supportedTags = [...selectionTags, ...limitTags];
+    const subsetTags = this.subset;
+    const supportedTags = [...selectionTags, ...limitTags, ...subsetTags];
 
     const unsupportedTags = playwrightTags.filter((tag) => !supportedTags.includes(tag));
-    const invalidLimitTags = unsupportedTags.filter(testLimits.isPlaywrightTag);
-    const otherUnsupportedTags = unsupportedTags.filter((tag) => !testLimits.isPlaywrightTag(tag));
+    const invalidLimitTags = unsupportedTags.filter((tag) => testLimits.isPlaywrightTag(tag));
+    const invalidSubsetTags = unsupportedTags.filter((tag) => testSubsets.isPlaywrightTag(tag));
+    const otherUnsupportedTags = unsupportedTags.filter((tag) => !this.isNonSelectionTag(tag));
 
     if (invalidLimitTags.length > 0) {
       issues.push({
@@ -61,6 +82,15 @@ export const testTags = {
         message:
           `Invalid limit tag(s): ${invalidLimitTags.join(', ')}. ` +
           `Valid limit tags are: ${limitTags.join(', ')}.`,
+      });
+    }
+
+    if (invalidSubsetTags.length > 0) {
+      issues.push({
+        kind: 'invalid-subset-tag',
+        message:
+          `Invalid subset tag(s): ${invalidSubsetTags.join(', ')}. ` +
+          `Valid subset tags are: ${subsetTags.join(', ')}.`,
       });
     }
 
