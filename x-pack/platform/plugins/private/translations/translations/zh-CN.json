@@ -20422,7 +20422,6 @@
     "xpack.apm.helpMenu.upgradeAssistantLink": "升级助手",
     "xpack.apm.helpPopover.ariaLabel": "帮助",
     "xpack.apm.helpPopover.popoverAriaLabel": "帮助",
-    "xpack.apm.home.actionsMenu.actions": "操作",
     "xpack.apm.home.alertsMenu.alerts": "告警",
     "xpack.apm.home.alertsMenu.createAnomalyAlert": "创建异常规则",
     "xpack.apm.home.alertsMenu.createThresholdAlert": "创建阈值规则",

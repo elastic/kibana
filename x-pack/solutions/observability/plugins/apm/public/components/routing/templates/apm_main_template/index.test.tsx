@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
@@ -15,34 +16,29 @@ import { Router } from '@kbn/shared-ux-router';
 import { ApmMainTemplate } from '.';
 
 const mockUseApmAppMenuConfig = jest.fn((): AppMenuConfig | undefined => undefined);
-const mockRegisterAppMenu = jest.fn(({ config }: { config: AppMenuConfig }) => null);
-
-jest.mock('@kbn/core-chrome-browser-hooks', () => ({
-  ...jest.requireActual('@kbn/core-chrome-browser-hooks'),
-  RegisterAppMenu: (props: { config: AppMenuConfig }) => mockRegisterAppMenu(props),
-}));
+const mockUseHasApmData = jest.fn();
 
 jest.mock('../../app_root/apm_app_menu/apm_app_menu_context', () => ({
   useApmAppMenuConfig: () => mockUseApmAppMenuConfig(),
 }));
 
 const mockPageTemplate = jest.fn(
-  ({ children, pageHeader }: { children: React.ReactNode; pageHeader?: unknown }) => (
-    <div data-test-subj="mockObservabilityPageTemplate">
-      {pageHeader ? <div data-test-subj="legacyPageHeader" /> : null}
-      {children}
-    </div>
+  // Like the real template, `noDataConfig` replaces the children
+  ({ children, noDataConfig }: { children: React.ReactNode; noDataConfig?: unknown }) => (
+    <div data-test-subj="mockObservabilityPageTemplate">{noDataConfig ? null : children}</div>
   )
 );
 
+jest.mock('@kbn/shared-ux-page-no-data', () => ({
+  NoDataPage: () => <div data-test-subj="kbnNoDataPage" />,
+}));
+
+jest.mock('./use_has_apm_data', () => ({
+  useHasApmData: () => mockUseHasApmData(),
+}));
+
 jest.mock('../../../../hooks/use_fetcher', () => ({
-  FETCH_STATUS: {
-    LOADING: 'loading',
-    SUCCESS: 'success',
-    FAILURE: 'failure',
-    NOT_INITIATED: 'not_initiated',
-  },
-  useFetcher: () => ({ data: { hasData: true }, status: 'success' }),
+  useFetcher: () => ({ data: undefined, status: 'success' }),
 }));
 
 jest.mock('../../../../hooks/use_default_ai_assistant_starter_prompts_for_apm', () => ({
@@ -65,11 +61,19 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 const registeredMenu: AppMenuConfig = {
   items: [
     {
+      id: 'alerts',
+      label: 'Alerts',
+      href: '/alerts',
+      iconType: 'bell',
+      testId: 'apmAlertAndRulesHeaderLink',
+    },
+    {
       id: 'settings',
       label: 'Settings',
       href: '/app/apm/settings',
       iconType: 'gear',
       testId: 'apmSettingsHeaderLink',
+      overflow: true,
     },
   ],
   primaryActionItem: {
@@ -81,8 +85,8 @@ const registeredMenu: AppMenuConfig = {
   },
 };
 
-function renderTemplate(ui: React.ReactElement) {
-  const history = createMemoryHistory({ initialEntries: ['/services'] });
+function renderTemplate(ui: React.ReactElement, path = '/services') {
+  const history = createMemoryHistory({ initialEntries: [path] });
   return render(
     <MockAppHeaderProvider>
       <Router history={history}>{ui}</Router>
@@ -93,11 +97,11 @@ function renderTemplate(ui: React.ReactElement) {
 describe('ApmMainTemplate', () => {
   beforeEach(() => {
     mockPageTemplate.mockClear();
-    mockRegisterAppMenu.mockClear();
+    mockUseHasApmData.mockReturnValue({ hasApmData: true, isCheckingApmData: false });
     mockUseApmAppMenuConfig.mockReturnValue(undefined);
   });
 
-  it('renders AppHeader without a legacy pageHeader when header prop is set', () => {
+  it('renders AppHeader, the search bar and the children', () => {
     renderTemplate(
       <ApmMainTemplate header={{ title: 'Service inventory' }} searchBar={<div>search</div>}>
         <div>body</div>
@@ -109,7 +113,7 @@ describe('ApmMainTemplate', () => {
     );
     expect(screen.getByText('search')).toBeInTheDocument();
     expect(screen.getByText('body')).toBeInTheDocument();
-    expect(screen.queryByTestId('legacyPageHeader')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('kbnNoDataPage')).not.toBeInTheDocument();
 
     expect(mockPageTemplate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -119,18 +123,7 @@ describe('ApmMainTemplate', () => {
     );
   });
 
-  it('keeps the legacy pageHeader path when header prop is omitted', () => {
-    renderTemplate(
-      <ApmMainTemplate pageTitle="Legacy title">
-        <div>body</div>
-      </ApmMainTemplate>
-    );
-
-    expect(screen.getByTestId('legacyPageHeader')).toBeInTheDocument();
-    expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.title)).not.toBeInTheDocument();
-  });
-
-  it('merges the registered app menu into AppHeader on migrated pages', async () => {
+  it('merges the registered app menu into AppHeader', async () => {
     mockUseApmAppMenuConfig.mockReturnValue(registeredMenu);
 
     renderTemplate(
@@ -142,8 +135,6 @@ describe('ApmMainTemplate', () => {
     expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Dependencies');
     // primaryActionItem stays outside the overflow limit and is always visible on the title row
     expect(await screen.findByTestId('apmAddDataHeaderLink')).toBeInTheDocument();
-    // Migrated pages must not register chrome.setAppMenu (avoids classic breadcrumb-bar duplicate)
-    expect(mockRegisterAppMenu).not.toHaveBeenCalled();
   });
 
   it('composes page-local menu items with the registered app menu', async () => {
@@ -173,7 +164,6 @@ describe('ApmMainTemplate', () => {
     expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('opbeans-java');
     // Global primary is preserved when the page only adds items
     expect(await screen.findByTestId('apmAddDataHeaderLink')).toBeInTheDocument();
-    expect(mockRegisterAppMenu).not.toHaveBeenCalled();
   });
 
   it('lets Explore data as primaryActionItem replace Add data on the title row', async () => {
@@ -228,18 +218,89 @@ describe('ApmMainTemplate', () => {
     expect(screen.queryByTestId('apmAddDataHeaderLink')).not.toBeInTheDocument();
   });
 
-  it('registers the app menu with chrome on the legacy pageHeader path', () => {
-    mockUseApmAppMenuConfig.mockReturnValue(registeredMenu);
-
-    renderTemplate(
-      <ApmMainTemplate pageTitle="Legacy title">
+  describe('when there is no APM data', () => {
+    const header = {
+      title: 'Traces',
+      tabs: [{ id: 'inventory', label: 'Inventory', href: '/inventory' }],
+      menu: {
+        primaryActionItem: {
+          id: 'exploreTraces',
+          label: 'Explore traces',
+          href: '/explore',
+          iconType: 'productDiscover',
+          testId: 'apmTracesExploreInDiscoverButton',
+        },
+      },
+    };
+    const template = (
+      <ApmMainTemplate header={header} searchBar={<div>search</div>}>
         <div>body</div>
       </ApmMainTemplate>
     );
 
-    expect(screen.getByTestId('legacyPageHeader')).toBeInTheDocument();
-    expect(mockRegisterAppMenu).toHaveBeenCalledWith(
-      expect.objectContaining({ config: registeredMenu })
-    );
+    beforeEach(() => {
+      mockUseApmAppMenuConfig.mockReturnValue(registeredMenu);
+      mockUseHasApmData.mockReturnValue({ hasApmData: false, isCheckingApmData: false });
+    });
+
+    it('keeps the header title above the no data card and hides the page content', () => {
+      renderTemplate(template);
+
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Traces');
+      expect(screen.getByTestId('kbnNoDataPage')).toBeInTheDocument();
+      expect(screen.queryByText('Inventory')).not.toBeInTheDocument();
+      expect(screen.queryByText('search')).not.toBeInTheDocument();
+      expect(screen.queryByText('body')).not.toBeInTheDocument();
+    });
+
+    it('only shows the Settings and Add data actions', async () => {
+      renderTemplate(template);
+
+      expect(await screen.findByTestId('apmAddDataHeaderLink')).toBeInTheDocument();
+      // The jsdom container is narrow, so the menu collapses every other item into "More"
+      await userEvent.click(screen.getByTestId('app-menu-overflow-button'));
+
+      expect(await screen.findByTestId('apmSettingsHeaderLink')).toBeInTheDocument();
+      expect(screen.queryByTestId('apmAlertAndRulesHeaderLink')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('apmTracesExploreInDiscoverButton')).not.toBeInTheDocument();
+    });
+
+    it('only shows the header title while checking, with the page content mounted but hidden', () => {
+      mockUseHasApmData.mockReturnValue({ hasApmData: false, isCheckingApmData: true });
+
+      renderTemplate(template);
+
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Traces');
+      expect(screen.queryByTestId('kbnNoDataPage')).not.toBeInTheDocument();
+      expect(screen.queryByText('Inventory')).not.toBeInTheDocument();
+      expect(screen.getByText('search')).not.toBeVisible();
+      expect(screen.getByText('body')).not.toBeVisible();
+    });
+
+    describe.each(['/settings/general-settings', '/diagnostics'])('on %s', (path) => {
+      it.each([true, false])(
+        'renders the page tabs and content when isCheckingApmData is %s',
+        (isCheckingApmData) => {
+          mockUseHasApmData.mockReturnValue({ hasApmData: false, isCheckingApmData });
+
+          renderTemplate(template, path);
+
+          expect(screen.queryByTestId('kbnNoDataPage')).not.toBeInTheDocument();
+          expect(screen.getByText('Inventory')).toBeInTheDocument();
+          expect(screen.getByText('body')).toBeVisible();
+        }
+      );
+
+      it('keeps the page action and only the Settings and Add data global actions', async () => {
+        renderTemplate(template, path);
+
+        expect(await screen.findByTestId('apmTracesExploreInDiscoverButton')).toBeInTheDocument();
+        await userEvent.click(screen.getByTestId('app-menu-overflow-button'));
+
+        expect(await screen.findByTestId('apmSettingsHeaderLink')).toBeInTheDocument();
+        expect(screen.getByTestId('apmAddDataHeaderLink')).toBeInTheDocument();
+        expect(screen.queryByTestId('apmAlertAndRulesHeaderLink')).not.toBeInTheDocument();
+      });
+    });
   });
 });

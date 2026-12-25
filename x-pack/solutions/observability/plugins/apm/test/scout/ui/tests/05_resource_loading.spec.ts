@@ -56,10 +56,8 @@ test.describe(
         });
       });
 
-      // Waiting for the tabs to render signals the main template has mounted and
-      // issued the three shared-resource requests. The counters increment on send,
-      // so we can't await their responses: has_apm_policies is aborted once
-      // has_data reports hasData:true, and would never resolve.
+      // The tabs only render once has_data reports hasData:true, so by then the main
+      // template has issued its requests. has_apm_policies is only needed without APM data.
       await test.step('wait for other tabs to load', async () => {
         await expect(page.getByTestId('transactionsTab')).toBeVisible({
           timeout: EXTENDED_TIMEOUT,
@@ -72,7 +70,7 @@ test.describe(
       await test.step('shared resources loaded once', async () => {
         expect(hasDataRequests()).toBe(1);
         expect(serviceIconsRequests()).toBe(1);
-        expect(apmPoliciesRequests()).toBe(1);
+        expect(apmPoliciesRequests()).toBe(0);
       });
 
       await test.step('navigate to the errors tab', async () => {
@@ -89,7 +87,7 @@ test.describe(
       await test.step('shared resources are not reloaded', async () => {
         expect(hasDataRequests()).toBe(1);
         expect(serviceIconsRequests()).toBe(1);
-        expect(apmPoliciesRequests()).toBe(1);
+        expect(apmPoliciesRequests()).toBe(0);
       });
     });
   }
