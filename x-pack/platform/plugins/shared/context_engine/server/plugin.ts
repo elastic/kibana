@@ -17,7 +17,11 @@ import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
 import { schema } from '@kbn/config-schema';
 import { i18n } from '@kbn/i18n';
-import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
+import {
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID,
+} from '@kbn/management-settings-ids';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { CONTEXT_ENGINE_FEEDBACK_LOOP_ENABLED_SETTING_ID } from '../common/constants';
 import { apiPrivileges } from '../common/features';
@@ -198,6 +202,42 @@ export class ContextEnginePlugin implements Plugin<
     setupDeps.workflowsExtensions.registerStepDefinition(
       createVerifyKiStepDefinition(coreSetup, verifyKi)
     );
+
+    coreSetup.uiSettings.register({
+      [CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID]: {
+        name: i18n.translate('xpack.contextEngine.uiSettings.recallRerankerEnabled.name', {
+          defaultMessage: 'Context Engine recall reranker',
+        }),
+        description: i18n.translate(
+          'xpack.contextEngine.uiSettings.recallRerankerEnabled.description',
+          {
+            defaultMessage: 'Reranks recalled context with a rerank inference endpoint.',
+          }
+        ),
+        schema: schema.boolean(),
+        value: true,
+        experimental: true,
+        requiresPageReload: false,
+        readonly: false,
+      },
+      [CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID]: {
+        name: i18n.translate('xpack.contextEngine.uiSettings.recallRerankerInferenceId.name', {
+          defaultMessage: 'Context Engine recall reranker inference ID',
+        }),
+        description: i18n.translate(
+          'xpack.contextEngine.uiSettings.recallRerankerInferenceId.description',
+          {
+            defaultMessage:
+              'The rerank inference endpoint that recall uses. Leave blank to use the default Elastic Inference Service reranker.',
+          }
+        ),
+        schema: schema.string({ maxLength: 256 }),
+        value: '',
+        experimental: true,
+        requiresPageReload: false,
+        readonly: false,
+      },
+    });
 
     coreSetup.uiSettings.registerGlobal({
       [CONTEXT_ENGINE_FEEDBACK_LOOP_ENABLED_SETTING_ID]: {
