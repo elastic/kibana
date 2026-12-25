@@ -9,6 +9,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { clientTypes } from '@kbn/connector-specs/server';
 import { McpError, McpErrorCode } from '@kbn/mcp-client';
 import {
+  createRetryableError,
   getErrorSource,
   isRetryableError,
   TaskErrorSource,
@@ -232,6 +233,19 @@ describe('McpCircuitBreaker', () => {
 
       expect(results.map((result) => result.status)).toEqual(Array(4).fill('rejected'));
       await expectClosed(breaker);
+    });
+
+    it('counts distinct retry wrappers for one failed build exactly once', async () => {
+      const breaker = createBreaker();
+      const cause = await connectError();
+      for (let i = 0; i < 3; i++) {
+        const wrapper = createRetryableError(new Error('closed', { cause }), false);
+        await expect(breaker.run(ctx(), () => Promise.reject(wrapper))).rejects.toBe(wrapper);
+      }
+
+      await failConnect(breaker);
+      await failConnect(breaker);
+      await expect(breaker.run(ctx(), async () => 'ok')).rejects.toThrow('is unavailable');
     });
 
     it('does not count user errors and resets an existing failure count', async () => {
