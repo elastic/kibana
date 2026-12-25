@@ -798,6 +798,104 @@
       ],
       "stepTimeoutInMinutes": 240,
       "serverConfigSet": "evals_automatic_import"
+    },
+    {
+      "id": "memory-longmemeval-dreaming-events-30",
+      "name": "Memory LongMemEval-S Dreaming Events (30)",
+      "slackChannel": "#context-engine-alerts-poc",
+      "configPath": "x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory/longmemeval_dreaming_events_30.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "defaultJudge": "eis-zai-glm-5-2",
+      "description": "30 LongMemEval-S histories, stratified by question type, each saved as session events, dreamed with a real model and asked its question, scoring the answer and what dreaming and answering cost (search-team#17382).",
+      "tags": [
+        "platform",
+        "context-engine",
+        "memory"
+      ],
+      "ciLabels": [
+        "evals:memory-longmemeval-dreaming-events-30"
+      ],
+      "weeklyEisModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ],
+      "stepTimeoutInMinutes": 120,
+      "excludeFromEvalsAll": true,
+      "defaultModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ]
+    },
+    {
+      "id": "memory-longmemeval-dreaming-events-100",
+      "name": "Memory LongMemEval-S Dreaming Events (100)",
+      "slackChannel": "#context-engine-alerts-poc",
+      "configPath": "x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory/longmemeval_dreaming_events_100.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "defaultJudge": "eis-zai-glm-5-2",
+      "description": "100 LongMemEval-S histories, stratified by question type, each saved as session events, dreamed with a real model and asked its question, scoring the answer and what dreaming and answering cost (search-team#17382).",
+      "tags": [
+        "platform",
+        "context-engine",
+        "memory"
+      ],
+      "ciLabels": [
+        "evals:memory-longmemeval-dreaming-events-100"
+      ],
+      "weeklyEisModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ],
+      "stepTimeoutInMinutes": 300,
+      "excludeFromEvalsAll": true,
+      "defaultModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ]
+    },
+    {
+      "id": "memory-longmemeval-direct-index-30",
+      "name": "Memory LongMemEval-S Direct Index (30)",
+      "configPath": "x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory/longmemeval_direct_index_30.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "defaultJudge": "eis-zai-glm-5-2",
+      "description": "Agent Builder baseline, not a memory score: the same 30 questions as the dreaming events suite, with full histories indexed one session per document and answered by the default Agent Builder agent, no Context Engine involved. Runs weekly without alerts (search-team#17382).",
+      "tags": [
+        "platform",
+        "context-engine",
+        "memory"
+      ],
+      "ciLabels": [
+        "evals:memory-longmemeval-direct-index-30"
+      ],
+      "weeklyEisModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ],
+      "stepTimeoutInMinutes": 60,
+      "excludeFromEvalsAll": true,
+      "defaultModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ]
+    },
+    {
+      "id": "memory-longmemeval-direct-index-100",
+      "name": "Memory LongMemEval-S Direct Index (100)",
+      "configPath": "x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory/longmemeval_direct_index_100.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "defaultJudge": "eis-zai-glm-5-2",
+      "description": "Agent Builder baseline, not a memory score: the same 100 questions as the dreaming events suite, with full histories indexed one session per document and answered by the default Agent Builder agent, no Context Engine involved. Runs weekly without alerts (search-team#17382).",
+      "tags": [
+        "platform",
+        "context-engine",
+        "memory"
+      ],
+      "ciLabels": [
+        "evals:memory-longmemeval-direct-index-100"
+      ],
+      "weeklyEisModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ],
+      "stepTimeoutInMinutes": 130,
+      "excludeFromEvalsAll": true,
+      "defaultModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ]
     }
   ]
 }
