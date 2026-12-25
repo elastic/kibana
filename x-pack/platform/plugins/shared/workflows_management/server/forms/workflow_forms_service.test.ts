@@ -145,6 +145,42 @@ describe('WorkflowFormsService', () => {
     });
 
     it.each([
+      ['with', true],
+      ['without', false],
+    ])('tells a user %s manage_security whether they may publish', async (_, hasAll) => {
+      const { authz } = createAuthz([
+        WorkflowsManagementApiActions.execute,
+        WorkflowsManagementApiActions.manageForms,
+      ]);
+      const { start, core } = setup({ authz });
+      const scoped = elasticsearchServiceMock.createScopedClusterClient();
+      jest.spyOn(core.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
+      scoped.asCurrentUser.security.hasPrivileges.mockResolvedValue({
+        has_all_requested: hasAll,
+      } as never);
+      const client = await start.getClient({ request: httpServerMock.createKibanaRequest() });
+
+      await expect(client.canPublish()).resolves.toEqual(
+        hasAll
+          ? { canPublish: true }
+          : { canPublish: false, cannotPublishReason: 'missing_privilege' }
+      );
+    });
+
+    it.each([
+      ['security is off', undefined],
+      ['the request does not use RBAC', createAuthz([], false).authz],
+    ])('tells every user that publishing needs security when %s', async (_, authz) => {
+      const { start } = setup({ authz });
+      const client = await start.getClient({ request: httpServerMock.createKibanaRequest() });
+
+      await expect(client.canPublish()).resolves.toEqual({
+        canPublish: false,
+        cannotPublishReason: 'security_disabled',
+      });
+    });
+
+    it.each([
       ['security is off', undefined],
       ['the request does not use RBAC', createAuthz([], false).authz],
     ])('grants every form operation when %s', async (_, authz) => {

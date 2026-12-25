@@ -39,9 +39,12 @@ import { useQueryClient } from '@kbn/react-query';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
 import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
+import type { WorkflowFormOfflineReason } from '../../../../common/forms';
 import { useKibana } from '../../../hooks/use_kibana';
 import {
   FORM_OFFLINE_REASON_TEXT,
+  getFormFixPrivilegeText,
+  getFormPublishBlockText,
   getFormShareStatusView,
   isBlockingFormReason,
   WORKFLOW_FORM_API_VERSION,
@@ -154,6 +157,90 @@ const ExposureWarning = ({ serviceAccountId }: { serviceAccountId?: string }) =>
   />
 );
 
+/** Hints as a list, then the sentence about who can follow them. */
+const HintList = ({
+  lines,
+  note,
+  noteTestSubj,
+}: {
+  lines: string[];
+  note?: string;
+  noteTestSubj: string;
+}) => (
+  <>
+    <ul>
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+    {note && <p data-test-subj={noteTestSubj}>{note}</p>}
+  </>
+);
+
+/** The blockers, then who can fix them when the current user cannot. */
+const BlockersCallout = ({
+  serviceAccountId,
+  blockers,
+  note,
+}: {
+  serviceAccountId?: string;
+  blockers: WorkflowFormOfflineReason[];
+  note?: string;
+}) => (
+  <KbnDangerCallout
+    title={i18n.translate('workflows.formShare.blockedTitle', {
+      defaultMessage: "This form can't run yet",
+    })}
+    data-test-subj="workflowFormShareBlockers"
+    text={
+      serviceAccountId && (
+        <p>
+          <FormattedMessage
+            id="workflows.formShare.configuredAccount"
+            defaultMessage="settings.run_as is {account}."
+            values={{ account: <EuiCode>{serviceAccountId}</EuiCode> }}
+          />
+        </p>
+      )
+    }
+  >
+    <HintList
+      lines={blockers.map((reason) => FORM_OFFLINE_REASON_TEXT[reason])}
+      note={note}
+      noteTestSubj="workflowFormShareBlockersPrivilege"
+    />
+  </KbnDangerCallout>
+);
+
+const OFFLINE_NOTE_TEST_SUBJ = 'workflowFormShareOfflinePrivilege';
+
+/** Why a published form is offline. One reason reads as a sentence, more as a list. */
+const OfflineCallout = ({ lines, note }: { lines: string[]; note?: string }) => {
+  const [onlyLine] = lines;
+  // A small callout puts its text on the title line, so the note stays inline.
+  const sentence = note ? (
+    <>
+      {onlyLine} <span data-test-subj={OFFLINE_NOTE_TEST_SUBJ}>{note}</span>
+    </>
+  ) : (
+    onlyLine
+  );
+  return (
+    <KbnWarningCallout
+      title={i18n.translate('workflows.formShare.offlineTitle', {
+        defaultMessage: 'This form is offline',
+      })}
+      text={lines.length === 1 ? sentence : undefined}
+      size="s"
+      data-test-subj="workflowFormShareOfflineReasons"
+    >
+      {lines.length > 1 ? (
+        <HintList lines={lines} note={note} noteTestSubj={OFFLINE_NOTE_TEST_SUBJ} />
+      ) : null}
+    </KbnWarningCallout>
+  );
+};
+
 export interface WorkflowFormShareModalProps {
   workflowId: string;
   formId: string;
@@ -241,12 +328,11 @@ export const WorkflowFormShareModal = ({
   const reasons = form?.status.reasons ?? [];
   const blockers = reasons.filter(isBlockingFormReason);
   const submissionsPaused = reasons.includes('form_disabled');
-  const offlineExplanations = reasons
-    .filter(
-      (reason) =>
-        reason !== 'no_access_level' && reason !== 'form_disabled' && !isBlockingFormReason(reason)
-    )
-    .map((reason) => FORM_OFFLINE_REASON_TEXT[reason]);
+  const offlineReasons = reasons.filter(
+    (reason) =>
+      reason !== 'no_access_level' && reason !== 'form_disabled' && !isBlockingFormReason(reason)
+  );
+  const offlineExplanations = offlineReasons.map((reason) => FORM_OFFLINE_REASON_TEXT[reason]);
   // The link is for people outside Kibana, so prefer the public address over the browser's.
   const absoluteUrl = form?.url
     ? new URL(form.url, http.basePath.publicBaseUrl ?? window.location.origin).href
@@ -259,6 +345,16 @@ export const WorkflowFormShareModal = ({
     ) : (
       <EuiToolTip content={NO_MANAGE_PRIVILEGE}>{button}</EuiToolTip>
     );
+  // The server refuses these users, so the reason shows before the click instead of after it.
+  const publishBlockText =
+    canManageWorkflowForms && form ? getFormPublishBlockText(form) : undefined;
+  const publishDisabled =
+    !canManageWorkflowForms || publishBlockText !== undefined || pending !== undefined;
+  // One sentence per modal: with the blockers when they need a save, else with the offline hints.
+  const fixPrivilegeText = (hintReasons: typeof reasons) =>
+    canManageWorkflowForms && form ? getFormFixPrivilegeText(form, hintReasons) : undefined;
+  const blockersFixText = fixPrivilegeText(blockers);
+  const offlineFixText = blockersFixText ? undefined : fixPrivilegeText(offlineReasons);
 
   const renderBody = () => {
     if (loadError) {
@@ -280,31 +376,16 @@ export const WorkflowFormShareModal = ({
     if (!form) {
       return <EuiSkeletonText lines={4} />;
     }
+    // A form that was never published has no other place for the reason Publish is missing.
+    const blockersNote =
+      blockersFixText ?? (form.access == null ? publishBlockText?.publish : undefined);
     // A published form keeps its controls under the blockers, so a leaked link can be revoked.
     const blockersCallout = blockers.length > 0 && (
-      <KbnDangerCallout
-        title={i18n.translate('workflows.formShare.blockedTitle', {
-          defaultMessage: "This form can't run yet",
-        })}
-        data-test-subj="workflowFormShareBlockers"
-        text={
-          serviceAccountId && (
-            <p>
-              <FormattedMessage
-                id="workflows.formShare.configuredAccount"
-                defaultMessage="settings.run_as is {account}."
-                values={{ account: <EuiCode>{serviceAccountId}</EuiCode> }}
-              />
-            </p>
-          )
-        }
-      >
-        <ul>
-          {blockers.map((reason) => (
-            <li key={reason}>{FORM_OFFLINE_REASON_TEXT[reason]}</li>
-          ))}
-        </ul>
-      </KbnDangerCallout>
+      <BlockersCallout
+        serviceAccountId={serviceAccountId}
+        blockers={blockers}
+        note={blockersNote}
+      />
     );
     if (blockersCallout && form.access == null) {
       return blockersCallout;
@@ -314,10 +395,16 @@ export const WorkflowFormShareModal = ({
         <>
           <EuiText size="s">
             <p>
-              <FormattedMessage
-                id="workflows.formShare.notPublished"
-                defaultMessage="Publish the form to get a link."
-              />{' '}
+              {publishBlockText ? (
+                <span data-test-subj="workflowFormSharePublishPrivilege">
+                  {publishBlockText.publish}
+                </span>
+              ) : (
+                <FormattedMessage
+                  id="workflows.formShare.notPublished"
+                  defaultMessage="Publish the form to get a link."
+                />
+              )}{' '}
               <ExposureWarning serviceAccountId={serviceAccountId} />
             </p>
           </EuiText>
@@ -408,22 +495,7 @@ export const WorkflowFormShareModal = ({
         {offlineExplanations.length > 0 && (
           <>
             <EuiSpacer size="m" />
-            <KbnWarningCallout
-              title={i18n.translate('workflows.formShare.offlineTitle', {
-                defaultMessage: 'This form is offline',
-              })}
-              text={offlineExplanations.length === 1 ? offlineExplanations[0] : undefined}
-              size="s"
-              data-test-subj="workflowFormShareOfflineReasons"
-            >
-              {offlineExplanations.length > 1 ? (
-                <ul>
-                  {offlineExplanations.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </KbnWarningCallout>
+            <OfflineCallout lines={offlineExplanations} note={offlineFixText} />
           </>
         )}
         <EuiSpacer size="m" />
@@ -451,14 +523,15 @@ export const WorkflowFormShareModal = ({
           )}
           <ShareActionRow
             title={UNPUBLISH_TITLE}
-            description={UNPUBLISH_DESCRIPTION}
+            description={publishBlockText ? publishBlockText.unpublish : UNPUBLISH_DESCRIPTION}
+            data-test-subj="workflowFormShareUnpublishRow"
             actions={withManageTooltip(
               <EuiButton
                 size="s"
                 color="danger"
                 iconType="linkSlash"
                 onClick={() => setConfirming('unpublish')}
-                isDisabled={!canManageWorkflowForms || pending !== undefined}
+                isDisabled={publishDisabled}
                 data-test-subj="workflowFormShareUnpublish"
               >
                 {UNPUBLISH}
@@ -514,7 +587,7 @@ export const WorkflowFormShareModal = ({
                   fill
                   onClick={() => setAccess(true)}
                   isLoading={pending === 'publish'}
-                  isDisabled={!canManageWorkflowForms || pending !== undefined}
+                  isDisabled={publishDisabled}
                   data-test-subj="workflowFormSharePublish"
                 >
                   {PUBLISH}
