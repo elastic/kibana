@@ -45,6 +45,7 @@ dependsOn:
   - '@kbn/kibana-utils-browser'
   - '@kbn/esql-controls-utils'
   - '@kbn/presentation-publishing'
+  - '@kbn/expressions-plugin'
 tags:
   - shared-common
   - package

@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DataView } from '@kbn/data-views-plugin/common';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { isEqual } from 'lodash';
 import { useMemo } from 'react';
@@ -18,8 +17,7 @@ import { SOURCE_COLUMN } from '../../../utils/columns';
 export const MAX_COMPARISON_FIELDS = 250;
 
 export interface UseComparisonFieldsProps {
-  dataView: DataView;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   selectedFieldNames: string[];
   selectedDocIds: string[];
   showAllFields: boolean;
@@ -28,7 +26,6 @@ export interface UseComparisonFieldsProps {
 }
 
 export const useComparisonFields = ({
-  dataView,
   dataSource,
   selectedFieldNames,
   selectedDocIds,
@@ -52,17 +49,11 @@ export const useComparisonFields = ({
     let comparisonFields = selectedFieldNames.filter((fieldName) => fieldName !== SOURCE_COLUMN);
 
     if (showAllFields) {
-      const dataViewFieldNames = dataView.fields.map((field) => field.name);
-      const esqlFieldNames =
-        dataSource?.kind === 'esql' ? dataSource.getColumns().map(({ name }) => name) : [];
-      const fieldNames =
-        esqlFieldNames.length > 0
-          ? [...new Set([...dataViewFieldNames, ...esqlFieldNames])]
-          : dataViewFieldNames;
-
-      const sortedFields = fieldNames
+      const sortedFields = dataSource
+        .getColumns()
+        .map(({ name }) => name)
         .filter((fieldName) => {
-          if (fieldName === dataView.timeFieldName) {
+          if (fieldName === dataSource.timeFieldName) {
             return false;
           }
 
@@ -73,9 +64,10 @@ export const useComparisonFields = ({
         })
         .sort((a, b) => a.localeCompare(b));
 
-      comparisonFields = dataView.isTimeBased()
-        ? [dataView.timeFieldName, ...sortedFields]
-        : sortedFields;
+      comparisonFields =
+        dataSource.isTimeBased() && dataSource.timeFieldName
+          ? [dataSource.timeFieldName, ...sortedFields]
+          : sortedFields;
     }
 
     if (baseDoc && !showMatchingValues) {
@@ -93,13 +85,5 @@ export const useComparisonFields = ({
     }
 
     return { comparisonFields, totalFields };
-  }, [
-    baseDoc,
-    comparisonDocs,
-    dataSource,
-    dataView,
-    selectedFieldNames,
-    showAllFields,
-    showMatchingValues,
-  ]);
+  }, [baseDoc, comparisonDocs, dataSource, selectedFieldNames, showAllFields, showMatchingValues]);
 };

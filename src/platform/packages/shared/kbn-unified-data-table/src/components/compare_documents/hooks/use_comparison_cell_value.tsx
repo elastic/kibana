@@ -9,7 +9,7 @@
 
 import type { EuiDataGridCellValueElementProps } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
+import type { DataViewField } from '@kbn/data-views-plugin/common';
 import { getDataViewFieldFromDataSource } from '@kbn/discover-utils';
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
@@ -36,8 +36,7 @@ import {
 } from './use_comparison_css';
 
 export interface UseComparisonCellValueProps {
-  dataView: DataView;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   comparisonFields: string[];
   fieldColumnId: string;
   selectedDocIds: string[];
@@ -47,7 +46,6 @@ export interface UseComparisonCellValueProps {
 }
 
 export const useComparisonCellValue = ({
-  dataView,
   dataSource,
   comparisonFields,
   fieldColumnId,
@@ -64,7 +62,6 @@ export const useComparisonCellValue = ({
     (props: EuiDataGridCellValueElementProps) => (
       <DiffProvider value={calculateDiffMemoized}>
         <CellValue
-          dataView={dataView}
           dataSource={dataSource}
           comparisonFields={comparisonFields}
           fieldColumnId={fieldColumnId}
@@ -82,7 +79,6 @@ export const useComparisonCellValue = ({
       baseDocId,
       calculateDiffMemoized,
       comparisonFields,
-      dataView,
       dataSource,
       diffMode,
       fieldColumnId,
@@ -101,12 +97,11 @@ type CellValueProps = Omit<UseComparisonCellValueProps, 'selectedDocIds'> &
 const EMPTY_VALUE = '-';
 
 const CellValue = (props: CellValueProps) => {
-  const { dataView, comparisonFields, fieldColumnId, rowIndex, columnId, docMap, dataSource } =
-    props;
+  const { comparisonFields, fieldColumnId, rowIndex, columnId, docMap, dataSource } = props;
   const fieldName = comparisonFields[rowIndex];
   const field = useMemo(
-    () => getDataViewFieldFromDataSource({ dataView, dataSource, fieldName }),
-    [dataView, fieldName, dataSource]
+    () => getDataViewFieldFromDataSource(dataSource, fieldName),
+    [fieldName, dataSource]
   );
   const comparisonDoc = useMemo(() => docMap.get(columnId)?.doc, [columnId, docMap]);
 
@@ -158,7 +153,7 @@ type DiffCellValueProps = CellValueProps &
   };
 
 const DiffCellValue = ({
-  dataView,
+  dataSource,
   field,
   fieldName,
   baseDocId,
@@ -196,7 +191,7 @@ const DiffCellValue = ({
           value: comparisonValue,
           hit: comparisonDoc.raw,
           fieldFormats,
-          dataView,
+          dataSource,
           field,
         })}
       </span>

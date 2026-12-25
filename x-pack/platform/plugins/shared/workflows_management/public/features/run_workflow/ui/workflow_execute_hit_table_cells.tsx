@@ -15,7 +15,6 @@ import {
   EuiToken,
 } from '@elastic/eui';
 import React from 'react';
-import type { DataView } from '@kbn/data-views-plugin/public';
 import { formatHitReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
@@ -47,30 +46,21 @@ export function createAlertMessageCellRenderer(): CustomCellRenderer {
 }
 
 export function createDocumentSummaryCellRenderer(options: {
-  dataView: DataView | null;
   fieldFormats: FieldFormatsStart;
   maxEntries?: number;
 }): CustomCellRenderer {
-  const { dataView, fieldFormats, maxEntries = 10 } = options;
+  const { fieldFormats, maxEntries = 10 } = options;
 
   return {
-    document: ({ row }) => {
+    document: ({ row, dataSource }) => {
       const source = (row.raw._source ?? {}) as Record<string, unknown>;
       if (!source || Object.keys(source).length === 0) {
         return <EuiText size="s">{EMPTY_CELL_PLACEHOLDER}</EuiText>;
       }
 
-      const formattedPairs =
-        dataView && typeof dataView.getFieldByName === 'function'
-          ? formatHitReact(
-              row as DataTableRecord,
-              dataView,
-              () => true,
-              maxEntries,
-              fieldFormats,
-              undefined
-            )
-          : [];
+      const formattedPairs = dataSource
+        ? formatHitReact(row as DataTableRecord, dataSource, () => true, maxEntries, fieldFormats)
+        : [];
 
       return (
         <EuiFlexGroup alignItems="center" gutterSize="s">

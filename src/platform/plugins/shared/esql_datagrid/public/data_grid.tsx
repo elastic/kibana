@@ -80,7 +80,10 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
   const [esqlSource, setEsqlSource] = useState<EsqlSource>();
   useEffect(() => {
     let cancelled = false;
-    EsqlSource.create({ query: props.query.esql }).then((source) => {
+    EsqlSource.create({
+      query: props.query.esql,
+      timeFieldName: props.dataView.timeFieldName,
+    }).then((source) => {
       if (!cancelled) {
         setEsqlSource(source);
       }
@@ -88,11 +91,12 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
     return () => {
       cancelled = true;
     };
-  }, [props.query.esql]);
+  }, [props.query.esql, props.dataView.timeFieldName]);
   const dataSource = useMemo(
     () => esqlSource?.withColumns(props.columns),
     [esqlSource, props.columns]
   );
+  const queryContext = useMemo(() => ({ query: props.query }), [props.query]);
 
   const renderDocumentView = useCallback(
     (hit: DataTableRecord, displayedRows: DataTableRecord[], displayedColumns: string[]) => (
@@ -240,6 +244,7 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
       isSortEnabled={false}
       loadingState={DataLoadingState.loaded}
       dataView={props.dataView}
+      queryContext={queryContext}
       sampleSizeState={rows.length}
       rowsPerPageState={rowsPerPage}
       rowsPerPageOptions={ROWS_PER_PAGE_OPTIONS}

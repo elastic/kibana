@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DataView } from '@kbn/data-views-plugin/public';
+import type { DataSource } from '@kbn/data-source';
+import { getDataViewFieldFromDataSource } from '@kbn/discover-utils';
 import type {
   DataTableRecord,
   EsHitRecord,
@@ -29,7 +30,7 @@ interface ValueBudget {
 }
 
 interface FormatContext {
-  dataView: DataView;
+  dataSource: DataSource;
   shouldShowFieldHandler: ShouldShowFieldInTableHandler;
   hideNulls: boolean;
 }
@@ -63,13 +64,13 @@ const documentTreeCache = new WeakMap<EsHitRecord, Map<string, NestedDocument>>(
  */
 export const flattenedToNestedDocument = ({
   row,
-  dataView,
+  dataSource,
   shouldShowFieldHandler,
   hideNulls = false,
   selectedColumns,
 }: {
   row: DataTableRecord;
-  dataView: DataView;
+  dataSource: DataSource;
   shouldShowFieldHandler: ShouldShowFieldInTableHandler;
   hideNulls?: boolean;
   selectedColumns?: string[];
@@ -82,12 +83,13 @@ export const flattenedToNestedDocument = ({
   if (cached) return cached;
 
   const ctx: FormatContext = {
-    dataView,
+    dataSource,
     shouldShowFieldHandler,
     hideNulls,
   };
   const budget: ValueBudget = { remaining: MAX_TREE_VALUES, truncated: false };
-  const metaFields = new Set(dataView.metaFields);
+  // An ES|QL result has no meta fields: every column is what the query returned.
+  const metaFields = new Set(dataSource.kind === 'esql' ? [] : dataSource.getDataView().metaFields);
   const documentFlat = emptyObject();
 
   // Step 1. Process field values. Nested fields / unwrap scalar values / expand JSON strings.
@@ -134,7 +136,7 @@ export const flattenedToNestedDocument = ({
 export const sourceDocumentToJsonString = (
   params: {
     row: DataTableRecord;
-    dataView: DataView;
+    dataSource: DataSource;
     shouldShowFieldHandler: ShouldShowFieldInTableHandler;
     selectedColumns?: string[];
   },
@@ -155,7 +157,7 @@ const processFieldValue = (
 
   // CASE 1: a `nested` field. We need to recurse into the sub-objects.
   // The container may be absent from the data view (`!field`). ES|QL do not support them.
-  const field = ctx.dataView.fields.getByName(fieldName);
+  const field = getDataViewFieldFromDataSource(ctx.dataSource, fieldName);
   const isNestedContainer = !field || field.type === 'nested';
   const objects = values.filter(isPlainObject);
   if (isNestedContainer && objects.length > 0 && objects.length === values.length) {

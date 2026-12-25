@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import { MISSING_TOKEN } from '@kbn/field-formats-common';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import { convertValueToString, serializeCell } from './convert_value_to_string';
@@ -54,7 +55,7 @@ describe('convertValueToString', () => {
   describe('when the data view field type is _source', () => {
     it('should stringify the flattened value', () => {
       const result = convertValueToString({
-        dataView: dataViewComplexMock,
+        dataSource: new DataViewSource(dataViewComplexMock),
         dataViewField: mockSourceField,
         flattenedValue: 'test',
         dataTableRecord: {
@@ -79,7 +80,7 @@ describe('convertValueToString', () => {
         mockFormatFieldValueText.mockReturnValueOnce('value1').mockReturnValueOnce('value2');
 
         const result = convertValueToString({
-          dataView: dataViewComplexMock,
+          dataSource: new DataViewSource(dataViewComplexMock),
           dataViewField: mockStringField,
           flattenedValue: ['value1', 'value2'],
           dataTableRecord: {
@@ -103,7 +104,7 @@ describe('convertValueToString', () => {
         mockFormatFieldValueText.mockReturnValue('formattedValue');
 
         const result = convertValueToString({
-          dataView: dataViewComplexMock,
+          dataSource: new DataViewSource(dataViewComplexMock),
           dataViewField: mockStringField,
           flattenedValue: 'value',
           dataTableRecord: {
@@ -133,7 +134,7 @@ describe('convertValueToString', () => {
         ['a missing bucket', MISSING_TOKEN],
       ])('should return the dash the grid renders for %s', (_name, flattenedValue) => {
         const result = convertValueToString({
-          dataView: dataViewComplexMock,
+          dataSource: new DataViewSource(dataViewComplexMock),
           dataViewField: mockStringField,
           flattenedValue,
           dataTableRecord: {
@@ -158,7 +159,7 @@ describe('convertValueToString', () => {
         mockFormatFieldValueText.mockReturnValueOnce('value2');
 
         const result = convertValueToString({
-          dataView: dataViewComplexMock,
+          dataSource: new DataViewSource(dataViewComplexMock),
           dataViewField: mockStringField,
           flattenedValue: [null, 'value2'],
           dataTableRecord: {

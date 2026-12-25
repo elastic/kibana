@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { EuiDataGridProps, EuiDataGridRefProps } from '@elastic/eui';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { generateEsHits } from '@kbn/discover-utils/src/__mocks__';
@@ -73,7 +74,7 @@ const renderCompareDocuments = ({
       consumer="test"
       ariaDescribedBy="test"
       ariaLabelledBy="test"
-      dataView={dataViewWithTimefieldMock}
+      dataSource={new DataViewSource(dataViewWithTimefieldMock)}
       selectedFieldNames={['message', 'extension', 'bytes']}
       selectedDocIds={['0', '1', '2']}
       schemaDetectors={[]}

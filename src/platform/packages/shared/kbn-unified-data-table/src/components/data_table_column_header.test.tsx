@@ -60,7 +60,7 @@ describe('DataTableColumnHeader', () => {
       <DataTableColumnHeader
         columnDisplayName="bytesDisplayName"
         columnName="bytes"
-        dataView={stubLogstashDataView}
+        dataSource={new DataViewSource(stubLogstashDataView)}
         showColumnTokens
       />
     );
@@ -77,7 +77,6 @@ describe('DataTableColumnHeader', () => {
           { name: 'bytes', type: 'string', esType: 'keyword', source: 'index' },
         ])}
         columnName="bytes"
-        dataView={stubLogstashDataView}
         showColumnTokens
       />
     );
@@ -94,7 +93,6 @@ describe('DataTableColumnHeader', () => {
           { name: 'requests', type: 'number', esType: 'counter_long', source: 'index' },
         ])}
         columnName="requests"
-        dataView={stubLogstashDataView}
         showColumnTokens
       />
     );
@@ -108,7 +106,6 @@ describe('DataTableColumnHeader', () => {
         columnDisplayName="bytesDisplayName"
         dataSource={new DataViewSource(stubLogstashDataView)}
         columnName="bytes"
-        dataView={stubLogstashDataView}
         showColumnTokens
       />
     );
@@ -121,7 +118,7 @@ describe('DataTableColumnHeader', () => {
       <DataTableColumnHeader
         columnDisplayName="Document"
         columnName="_source"
-        dataView={stubLogstashDataView}
+        dataSource={new DataViewSource(stubLogstashDataView)}
         showColumnTokens
       />
     );
@@ -137,7 +134,7 @@ describe('DataTableColumnHeader', () => {
       <DataTableColumnHeader
         columnDisplayName="Nested User"
         columnName="nested_user"
-        dataView={stubDataViewWithNested}
+        dataSource={new DataViewSource(stubDataViewWithNested)}
         showColumnTokens
       />
     );

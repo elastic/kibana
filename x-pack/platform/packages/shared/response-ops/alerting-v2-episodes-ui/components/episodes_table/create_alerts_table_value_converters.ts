@@ -67,7 +67,10 @@ export const createAlertsTableValueConverters = ({
     const ids = row.flattened.maintenance_window_ids;
     return Array.isArray(ids) && ids.length > 0 ? i18n.SUPPRESSED_BY_MAINTENANCE_WINDOW : undefined;
   },
-  duration: ({ row, columnId, dataView }) => formatAlertDuration(row, columnId, dataView),
+  duration: ({ row, columnId, dataSource }) =>
+    dataSource.kind === 'esql'
+      ? undefined
+      : formatAlertDuration(row, columnId, dataSource.getDataView()),
   reason: ({ row }) => {
     const reason = row.flattened.reason;
     return typeof reason === 'string' && reason.length > 0 ? reason : undefined;

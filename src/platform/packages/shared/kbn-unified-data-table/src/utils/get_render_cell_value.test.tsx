@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { CodeEditorProps } from '@kbn/code-editor';
 import type { CustomCellRenderer } from '../types';
 import type { DataView } from '@kbn/data-views-plugin/public';
@@ -140,7 +141,6 @@ const getCustomEsqlDataTableCellValue = () => {
       { name: 'var0', type: 'number', esType: 'long', source: 'index' },
       { name: 'bytes', type: 'string', esType: 'keyword', source: 'index' },
     ]),
-    dataView: dataViewMock,
     fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
     maxEntries: 100,
     rows: rows.map(build),
@@ -167,8 +167,7 @@ const getUnmappedFieldDataTableCellValue = () => {
   return getRenderCellValueFn({
     documentsDisplayMode: 'table',
     closePopover: jest.fn(),
-    dataSource: undefined,
-    dataView: dataViewMock,
+    dataSource: new DataViewSource(dataViewMock),
     fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
     maxEntries: 100,
     rows: rowsFieldsUnmapped.map(build),
@@ -186,8 +185,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsSource.map(build),
@@ -226,8 +224,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsWithLongValue.map(build),
@@ -270,8 +267,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsSource.map(build),
@@ -302,8 +298,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsSource.map(build),
@@ -330,8 +325,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: closePopoverMockFn,
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsFields.map(build),
@@ -363,8 +357,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows,
@@ -395,8 +388,7 @@ describe('Unified data table cell rendering', () => {
       {
         isInteractive: true,
         columnId: '_source',
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         fieldFormats: mockServices.fieldFormats,
         isCompressed: true,
         maxEntries: 100,
@@ -415,8 +407,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'json',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       externalCustomRenderers: {
         _source: CustomSourceRenderer,
       },
@@ -464,8 +455,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewWithoutSource,
+      dataSource: new DataViewSource(dataViewWithoutSource),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rows.map(build),
@@ -501,8 +491,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsSource.map(build),
@@ -529,8 +518,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows,
@@ -559,8 +547,7 @@ describe('Unified data table cell rendering', () => {
       {
         isInteractive: true,
         columnId: '_source',
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         fieldFormats: mockServices.fieldFormats,
         isCompressed: true,
         maxEntries: 100,
@@ -579,8 +566,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows,
@@ -611,8 +597,7 @@ describe('Unified data table cell rendering', () => {
       {
         isInteractive: true,
         columnId: '_source',
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         fieldFormats: mockServices.fieldFormats,
         isCompressed: true,
         maxEntries: 100,
@@ -631,8 +616,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       // this is the number of rendered items
       maxEntries: 1,
@@ -661,8 +645,7 @@ describe('Unified data table cell rendering', () => {
       {
         isInteractive: true,
         columnId: '_source',
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         fieldFormats: mockServices.fieldFormats,
         isCompressed: true,
         maxEntries: 1,
@@ -678,8 +661,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsFields.map(build),
@@ -707,8 +689,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows,
@@ -735,8 +716,7 @@ describe('Unified data table cell rendering', () => {
       {
         isInteractive: true,
         columnId: 'object',
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         fieldFormats: mockServices.fieldFormats,
         isCompressed: true,
         maxEntries: 100,
@@ -757,8 +737,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows,
@@ -785,8 +764,7 @@ describe('Unified data table cell rendering', () => {
       {
         isInteractive: true,
         columnId: 'object',
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         fieldFormats: mockServices.fieldFormats,
         isCompressed: true,
         maxEntries: 100,
@@ -804,8 +782,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: closePopoverMockFn,
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsFieldsWithTopLevelObject.map(build),
@@ -832,8 +809,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: closePopoverMockFn,
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsFieldsWithTopLevelObject.map(build),
@@ -866,8 +842,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsFieldsWithTopLevelObject.map(build),
@@ -895,8 +870,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsSource.map(build),
@@ -924,8 +898,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rowsSource.map(build),
@@ -1004,8 +977,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rows.map(build),
@@ -1043,8 +1015,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rows.map(build),
@@ -1082,8 +1053,7 @@ describe('Unified data table cell rendering', () => {
     const DataTableCellValue = getRenderCellValueFn({
       documentsDisplayMode: 'table',
       closePopover: jest.fn(),
-      dataSource: undefined,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
       maxEntries: 100,
       rows: rows.map(build),
@@ -1128,8 +1098,6 @@ describe('Unified data table cell rendering', () => {
   });
 
   it('renders custom ES|QL fields correctly', () => {
-    const fieldsCreateSpy = jest.spyOn(dataViewMock.fields, 'create');
-    fieldsCreateSpy.mockClear();
     const DataTableCellValue = getCustomEsqlDataTableCellValue();
 
     renderWithI18n(
@@ -1147,22 +1115,9 @@ describe('Unified data table cell rendering', () => {
     const element2 = screen.getByText('350');
     expect(element2).toBeVisible();
     expect(element2).toHaveClass('unifiedDataTable__cellValue');
-
-    expect(fieldsCreateSpy).toHaveBeenCalledTimes(1);
-    expect(fieldsCreateSpy).toHaveBeenCalledWith({
-      aggregatable: false,
-      esTypes: ['long'],
-      isComputedColumn: false,
-      isNull: false,
-      name: 'var0',
-      searchable: true,
-      type: 'number',
-    });
   });
 
   it('renders ES|QL fields with type overrides correctly', () => {
-    const fieldsCreateSpy = jest.spyOn(dataViewMock.fields, 'create');
-    fieldsCreateSpy.mockClear();
     const DataTableCellValue = getCustomEsqlDataTableCellValue();
 
     renderWithI18n(
@@ -1180,17 +1135,6 @@ describe('Unified data table cell rendering', () => {
     const element3 = screen.getByText('100');
     expect(element3).toBeVisible();
     expect(element3).toHaveClass('unifiedDataTable__cellValue');
-
-    expect(fieldsCreateSpy).toHaveBeenCalledTimes(1);
-    expect(fieldsCreateSpy).toHaveBeenCalledWith({
-      aggregatable: false,
-      esTypes: ['keyword'],
-      isComputedColumn: false,
-      isNull: false,
-      name: 'bytes',
-      searchable: true,
-      type: 'string',
-    });
   });
 
   describe('ES|QL columns for _source column', () => {
@@ -1213,8 +1157,7 @@ describe('Unified data table cell rendering', () => {
       const DataTableCellValue = getRenderCellValueFn({
         documentsDisplayMode: 'table',
         closePopover: jest.fn(),
-        dataSource: undefined,
-        dataView: testDataView,
+        dataSource: new DataViewSource(testDataView),
         fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
         maxEntries: 100,
         rows,
@@ -1263,7 +1206,6 @@ describe('Unified data table cell rendering', () => {
         documentsDisplayMode: 'table',
         closePopover: jest.fn(),
         dataSource: esqlSourceOverridingBytesType,
-        dataView: testDataView,
         fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
         maxEntries: 100,
         rows,
@@ -1317,8 +1259,7 @@ describe('Unified data table cell rendering', () => {
       getRenderCellValueFn({
         documentsDisplayMode: 'table',
         closePopover: jest.fn(),
-        dataSource: undefined,
-        dataView: urlDataView,
+        dataSource: new DataViewSource(urlDataView),
         fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
         maxEntries: 100,
         rows,
@@ -1418,8 +1359,7 @@ describe('Unified data table cell rendering', () => {
       getRenderCellValueFn({
         documentsDisplayMode: 'table',
         closePopover: jest.fn(),
-        dataSource: undefined,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         externalCustomRenderers,
         fieldFormats: mockServices.fieldFormats as unknown as FieldFormatsStart,
         maxEntries: 100,

@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataSource } from '@kbn/data-source';
 import { cellHasFormulas, createEscapeValue } from '@kbn/data-plugin/common';
 import { isMissingValue, NULL_PLACEHOLDER } from '@kbn/field-formats-common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
@@ -65,14 +66,14 @@ export const convertSourceToString = ({
 });
 
 export const convertValueToString = ({
-  dataView,
+  dataSource,
   dataViewField,
   flattenedValue,
   dataTableRecord,
   fieldFormats,
   options,
 }: {
-  dataView: DataView;
+  dataSource: DataSource;
   dataViewField?: DataViewField;
   flattenedValue: unknown;
   dataTableRecord: DataTableRecord;
@@ -100,7 +101,7 @@ export const convertValueToString = ({
       const formattedValue = formatFieldValueText({
         value: subValue,
         fieldFormats,
-        dataView,
+        dataSource,
         field: dataViewField,
         options: { skipFormattingInStringifiedJSON: disableMultiline },
       });

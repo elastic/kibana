@@ -14,7 +14,6 @@ import type {
   FormattedHit,
   ShouldShowFieldInTableHandler,
 } from '@kbn/discover-utils/src/types';
-import type { DataView } from '@kbn/data-views-plugin/common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import {
   canTruncateFieldValue,
@@ -42,7 +41,6 @@ export function SourceDocument({
   useTopLevelObjectColumns,
   row,
   columnId,
-  dataView,
   shouldShowFieldHandler,
   maxEntries,
   fieldFormats,
@@ -55,23 +53,21 @@ export function SourceDocument({
   useTopLevelObjectColumns: boolean;
   row: DataTableRecord;
   columnId: string;
-  dataView: DataView;
   shouldShowFieldHandler: ShouldShowFieldInTableHandler;
   maxEntries: number;
   fieldFormats: FieldFormatsStart;
   dataTestSubj?: string;
   className?: string;
   isCompressed?: boolean;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   isInteractive?: boolean;
 }) {
   const styles = useMemoCss(componentStyles);
-  const isEsql = dataSource?.kind === 'esql';
+  const isEsql = dataSource.kind === 'esql';
   const pairs: FormattedHit = useTopLevelObjectColumns
     ? getTopLevelObjectPairsReact(
         row,
         columnId,
-        dataView,
         shouldShowFieldHandler,
         fieldFormats,
         dataSource,
@@ -79,7 +75,7 @@ export function SourceDocument({
         isInteractive,
         maxEntries
       )
-    : formatHitReact(row, dataView, shouldShowFieldHandler, maxEntries, fieldFormats, dataSource, {
+    : formatHitReact(row, dataSource, shouldShowFieldHandler, maxEntries, fieldFormats, {
         ...(isEsql ? SKIP_NULLISH_VALUES_FORMAT_OPTIONS : undefined),
         isInteractive,
       });
@@ -129,10 +125,9 @@ type UnformattedTopLevelObjectPair = [
 function getTopLevelObjectPairsReact(
   row: DataTableRecord,
   columnId: string,
-  dataView: DataView,
   shouldShowFieldHandler: ShouldShowFieldInTableHandler,
   fieldFormats: FieldFormatsStart,
-  dataSource: DataSource | undefined,
+  dataSource: DataSource,
   skipNullishValues: boolean,
   isInteractive: boolean,
   maxEntries: number
@@ -147,9 +142,7 @@ function getTopLevelObjectPairsReact(
       return;
     }
 
-    const displayKey = dataView.fields.getByName
-      ? dataView.fields.getByName(key)?.displayName
-      : undefined;
+    const displayKey = getDataViewFieldFromDataSource(dataSource, key)?.displayName;
     const pairs = highlights[key] ? highlightPairs : sourcePairs;
     if (displayKey) {
       if (shouldShowFieldHandler(displayKey)) {
@@ -164,11 +157,11 @@ function getTopLevelObjectPairsReact(
   return [...highlightPairs, ...sourcePairs]
     .slice(0, maxEntries)
     .map(([displayKey, values, key]): FormattedHit[number] => {
-      const subField = getDataViewFieldFromDataSource({ dataView, dataSource, fieldName: key });
+      const subField = getDataViewFieldFromDataSource(dataSource, key);
       // All values of a pair share one length budget, the cut value is formatted from its original to keep highlights
       const { value: truncatedValues } = truncateFieldValue(
         values,
-        canTruncateFieldValue({ fieldFormats, dataView, field: subField })
+        canTruncateFieldValue({ fieldFormats, dataSource, field: subField })
           ? MAX_RENDERED_FIELD_VALUE_LENGTH
           : undefined
       );
@@ -184,7 +177,7 @@ function getTopLevelObjectPairsReact(
             value: values[idx],
             hit: row.raw,
             fieldFormats,
-            dataView,
+            dataSource,
             field: subField,
             options: { isInteractive },
             maxDisplayLength:

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import React, { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import { EuiText, useEuiTheme, useResizeObserver } from '@elastic/eui';
@@ -80,6 +81,8 @@ export function ContentFrameworkTable({
     fieldNames,
   });
 
+  const dataSource = useMemo(() => new DataViewSource(dataView), [dataView]);
+
   const { formattedHit, flattenedHit } = useMemo(
     () => ({
       formattedHit: getFormattedFields(hit, fieldNames, { dataView, fieldFormats }),
@@ -123,10 +126,9 @@ export function ContentFrameworkTable({
               displayNameOverride: fieldName,
               flattenedValue: value,
               hit,
-              dataView,
               fieldFormats,
               isPinned: false,
-              dataSource: undefined,
+              dataSource,
             })
           );
 
@@ -134,7 +136,7 @@ export function ContentFrameworkTable({
         },
         { fields: {} as Record<string, TableFieldConfiguration>, rows: [] as FieldRow[] }
       ),
-    [dataView, fieldConfigurations, fieldFormats, fieldNames, flattenedHit, formattedHit, hit]
+    [dataSource, fieldConfigurations, fieldFormats, fieldNames, flattenedHit, formattedHit, hit]
   );
 
   const enrichedFields = useMemo(

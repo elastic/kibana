@@ -12,19 +12,20 @@ import type { DataSource } from '@kbn/data-source';
 
 export function canPrependTimeFieldColumn(
   columns: string[] | undefined,
-  dataView: DataView,
-  dataSource: DataSource | undefined,
+  dataSource: DataSource,
   showTimeCol: boolean // based on Advanced Settings `doc_table:hideTimeColumn`
 ) {
-  const { timeFieldName } = dataView;
+  const { timeFieldName } = dataSource;
 
   if (!showTimeCol || !timeFieldName) {
     return false;
   }
 
-  if (dataSource?.kind === 'esql') {
+  if (dataSource.kind === 'esql') {
     return !!columns && Boolean(dataSource.getColumn(timeFieldName));
   }
+
+  const dataView = dataSource.getDataView();
 
   return !dataView.fields || Boolean(dataView.getFieldByName(timeFieldName));
 }
