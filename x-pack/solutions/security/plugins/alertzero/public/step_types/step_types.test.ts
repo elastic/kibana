@@ -7,19 +7,8 @@
 
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { ReportWorkerOutcomeStepId } from '../../common/step_types';
-import {
-  TRIAGE_GROUP_FP_CANDIDATES_STEP_ID,
-  TRIAGE_HEADROOM_STEP_ID,
-  TRIAGE_JOIN_PROPOSAL_STEP_ID,
-  TRIAGE_LOAD_ALERTS_STEP_ID,
-  TRIAGE_MATCH_FP_DECISIONS_STEP_ID,
-  TRIAGE_PLAN_SWEEP_STEP_ID,
-  TRIAGE_RETAG_PROPOSAL_ALERTS_STEP_ID,
-  TRIAGE_REVOKE_FP_DECISION_STEP_ID,
-  TRIAGE_STORE_FP_DECISIONS_STEP_ID,
-  TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
-} from '../../common/workers/alert_triage/step_types';
-import { PACKAGE_REPORT_STEP_ID } from '../../common/step_types/package_report';
+import { alertTriagePublicStepDefinitions } from '../workers/alert_triage/step_definitions';
+import { continuousThreatHuntPublicStepDefinitions } from '../workers/continuous_threat_hunt/step_definitions';
 import { REMOTE_INDEX_TARGETS_STEP_ID } from '../../common/step_types/remote_index_targets';
 import { RESOLVE_PROPOSALS_STEP_ID } from '../../common/step_types/resolve_proposals';
 import { RESOLVE_WORKER_RUN_VERDICT_STEP_ID } from '../../common/step_types/resolve_worker_run_verdict';
@@ -52,19 +41,10 @@ describe('AlertZero public step definitions', () => {
 
     expect(resolved.map(({ id }) => id)).toEqual([
       ReportWorkerOutcomeStepId,
-      TRIAGE_STORE_FP_DECISIONS_STEP_ID,
-      TRIAGE_MATCH_FP_DECISIONS_STEP_ID,
-      TRIAGE_REVOKE_FP_DECISION_STEP_ID,
-      TRIAGE_HEADROOM_STEP_ID,
-      TRIAGE_PLAN_SWEEP_STEP_ID,
-      TRIAGE_LOAD_ALERTS_STEP_ID,
-      TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
-      TRIAGE_GROUP_FP_CANDIDATES_STEP_ID,
-      TRIAGE_JOIN_PROPOSAL_STEP_ID,
-      TRIAGE_RETAG_PROPOSAL_ALERTS_STEP_ID,
+      ...alertTriagePublicStepDefinitions.map(({ id }) => id),
       RESOLVE_PROPOSALS_STEP_ID,
       SUMMARIZE_INVESTIGATION_STEP_ID,
-      PACKAGE_REPORT_STEP_ID,
+      ...continuousThreatHuntPublicStepDefinitions.map(({ id }) => id),
       REMOTE_INDEX_TARGETS_STEP_ID,
       RESOLVE_WORKER_RUN_VERDICT_STEP_ID,
     ]);

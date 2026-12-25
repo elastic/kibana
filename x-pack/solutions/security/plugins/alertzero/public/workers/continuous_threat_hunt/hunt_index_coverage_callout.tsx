@@ -10,8 +10,8 @@ import { EuiCode, EuiSpacer, EuiToolTip } from '@elastic/eui';
 import { FormattedDate, FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { HuntWorkerIndexCoverageResponse } from '@kbn/alertzero-common';
-import { splitRemoteCluster } from '../../../../common/remote_cluster';
-import * as settingsI18n from '../settings_translations';
+import { splitRemoteCluster } from '../../../common/remote_cluster';
+import * as i18n from './translations';
 
 interface HuntIndexCoverageCalloutProps {
   coverage: HuntWorkerIndexCoverageResponse | undefined;
@@ -39,7 +39,7 @@ export const HuntIndexCoverageCallout = ({ coverage }: HuntIndexCoverageCalloutP
       <KbnWarningCallout
         announceOnMount
         size="s"
-        title={settingsI18n.HUNT_INDEX_COVERAGE_TITLE}
+        title={i18n.HUNT_INDEX_COVERAGE_TITLE}
         data-test-subj="alertZeroHuntIndexCoverageCallout"
         text={
           <>
@@ -82,10 +82,10 @@ export const HuntIndexCoverageCallout = ({ coverage }: HuntIndexCoverageCalloutP
             </p>
             <p>
               {isServerless
-                ? settingsI18n.HUNT_INDEX_COVERAGE_GUIDANCE_SERVERLESS
-                : settingsI18n.HUNT_INDEX_COVERAGE_GUIDANCE_STATEFUL}
+                ? i18n.HUNT_INDEX_COVERAGE_GUIDANCE_SERVERLESS
+                : i18n.HUNT_INDEX_COVERAGE_GUIDANCE_STATEFUL}
               {!isServerless && hasRemotePattern
-                ? ` ${settingsI18n.HUNT_INDEX_COVERAGE_GUIDANCE_STATEFUL_REMOTE}`
+                ? ` ${i18n.HUNT_INDEX_COVERAGE_GUIDANCE_STATEFUL_REMOTE}`
                 : null}
             </p>
           </>

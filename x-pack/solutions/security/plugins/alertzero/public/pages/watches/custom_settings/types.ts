@@ -9,7 +9,7 @@ import type { FC } from 'react';
 import type { Worker, WorkerSettings, WorkerSettingsExtras } from '@kbn/alertzero-common';
 
 /**
- * Contract for a Watch-owned Worker settings component. It renders real controls for the Worker's
+ * Contract for a settings component owned by a Worker's team. It renders real controls for the Worker's
  * `extras`, feeds edits into the shared page draft through `onExtrasChange` with the complete
  * replacement object, and never calls an API itself.
  */

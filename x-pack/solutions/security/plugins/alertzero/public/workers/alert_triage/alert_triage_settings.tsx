@@ -15,9 +15,9 @@ import {
   AlertTriageWorkerExtras,
   type WorkerSettings,
 } from '@kbn/alertzero-common';
-import { MinimumConfidenceScoreField } from '../../pages/watches/components/minimum_confidence_score_field';
+import { MinimumConfidenceScoreField } from './minimum_confidence_score_field';
 import { SettingRow } from '../../pages/watches/components/setting_row';
-import * as i18n from '../../pages/watches/settings_translations';
+import * as i18n from './translations';
 import type { WorkerCustomSettingsComponent } from '../../pages/watches/custom_settings/types';
 
 /**

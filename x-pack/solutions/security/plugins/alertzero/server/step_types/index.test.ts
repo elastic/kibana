@@ -9,10 +9,12 @@ import {
   SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
 } from '@kbn/alertzero-common';
+import { loggerMock } from '@kbn/logging-mocks';
+import { alertZeroStepDefinitions } from '../../public/step_types/step_definitions';
 import { createWorkerServerContextMock } from '../workers/worker_server_context.mock';
 import type { WorkerServerDefinition, WorkerStepDefinition } from '../workers';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
-import { registerStepDefinitions } from '.';
+import { registerAlertZeroStepDefinitions, registerStepDefinitions } from '.';
 
 jest.mock('./resolve_proposals', () => {
   const actual = jest.requireActual('./resolve_proposals');
@@ -72,6 +74,34 @@ describe('registerStepDefinitions', () => {
 
     const ids = registeredIds(registerStepDefinition);
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  });
+
+  // The workflow editor rejects a step type that the server registers but the browser does not.
+  it('has a browser definition for every step the server registers', () => {
+    const registerStepDefinition = jest.fn();
+    const workflowsExtensions = { registerStepDefinition } as never;
+
+    registerAlertZeroStepDefinitions({
+      workflowsExtensions,
+      analytics: { reportEvent: jest.fn() },
+      areServiceAccountsEnabled: jest.fn(),
+      getManagedWorkflowState: jest.fn(),
+      getWorkflowsManagement: jest.fn(),
+      isTelemetryOptedIn: jest.fn(),
+      logger: loggerMock.create(),
+    });
+    registerStepDefinitions({
+      workflowsExtensions,
+      context: createWorkerServerContextMock(),
+      resolveChatModel: jest.fn(),
+      readProposals: jest.fn(),
+      readDefaultIndex: jest.fn(),
+    });
+
+    const browserIds = alertZeroStepDefinitions.map(({ id }) => id);
+    expect(registeredIds(registerStepDefinition).filter((id) => !browserIds.includes(id))).toEqual(
+      []
+    );
   });
 
   it('keeps resolve_proposals off the proposals plugin until AlertZero has finished starting', () => {

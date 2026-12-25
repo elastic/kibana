@@ -14,7 +14,7 @@ import {
   MAX_SUMMARY_PROPOSAL_BULLETS,
   type PackageReportBehavior,
   type PackageReportInput,
-} from '../../../../../common/step_types/package_report';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
   buildMatchReviewComment,

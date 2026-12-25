@@ -9,8 +9,8 @@
  * Rule Tuning Worker settings. Adding a setting means: add the field to `RuleTuningWorkerExtras`
  * in `settings.schema.yaml`, add its default to `RULE_TUNING_WORKER_SETTINGS_DEFAULTS`
  * in `kbn-workflows/managed/definitions/alertzero/worker_settings_defaults.ts`, forward it in the
- * Rule Tuning workflow template, and build its control under the Watch page's
- * `custom_settings/rule_tuning/`.
+ * Rule Tuning workflow template, and build its control in the AlertZero plugin under
+ * `public/workers/rule_tuning/`.
  */
 
 import { RULE_TUNING_WORKER_SETTINGS_DEFAULTS } from '@kbn/workflows/managed/definitions/alertzero/worker_settings_defaults';
