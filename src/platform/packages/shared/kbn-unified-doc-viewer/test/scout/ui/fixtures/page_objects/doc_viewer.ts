@@ -250,6 +250,28 @@ export class DocViewer {
   async getFieldNameCount(): Promise<number> {
     const flyout = this.page.testSubj.locator('docViewerFlyout');
     await flyout.waitFor({ state: 'visible' });
+    // EuiDataGrid measures auto-height rows via ResizeObserver + setTimeout(0).
+    // Wait until every mounted virtualized row fits its cell content so the count
+    // reflects the settled viewport window rather than the unmeasured default-height pass.
+    await this.page.waitForFunction(() => {
+      const container = document.querySelector('[data-test-subj="docViewerFlyout"]');
+      const virtualized = container?.querySelector(
+        '[data-test-subj="UnifiedDocViewerTableGrid"] .euiDataGrid__virtualized'
+      );
+      if (!virtualized) {
+        return true;
+      }
+      const rows = Array.from(virtualized.querySelectorAll('.euiDataGridRow'));
+      if (rows.length === 0) {
+        return false;
+      }
+      return rows.every((row) => {
+        const rowHeight = row.getBoundingClientRect().height;
+        return Array.from(row.querySelectorAll('.euiDataGridRowCell__content')).every(
+          (cellContent) => cellContent.getBoundingClientRect().height <= rowHeight + 2
+        );
+      });
+    });
     return flyout.locator('.kbnDocViewer__fieldName').count();
   }
 

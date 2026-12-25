@@ -87,6 +87,7 @@ export interface DataMsg {
 
 export interface DataMainMsg extends DataMsg {
   foundDocuments?: boolean;
+  interceptedWarnings?: SearchResponseWarning[];
 }
 
 export interface DataDocumentsMsg extends DataMsg {

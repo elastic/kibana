@@ -352,6 +352,11 @@ export const useDiscoverHistogram = (
     }
   );
 
+  const [pendingFetch, setPendingFetch] = useState<{
+    details: DiscoverLatestFetchDetails;
+  } | null>(null);
+  const lastHandledFetchRef = useRef<{ details: DiscoverLatestFetchDetails } | null>(null);
+
   /**
    * Data fetching
    */
@@ -362,16 +367,27 @@ export const useDiscoverHistogram = (
 
     const subscription = dataStateContainer.fetchChart$.subscribe((latestFetchDetails) => {
       if (latestFetchDetails) {
-        triggerUnifiedHistogramFetch.current(latestFetchDetails);
+        // Queue through React state so the fetch runs after batched Redux/state updates commit
+        setPendingFetch({ details: latestFetchDetails });
       }
     });
 
     return () => {
       subscription.unsubscribe();
     };
-  }, [dataStateContainer.fetchChart$, triggerUnifiedHistogramFetch, unifiedHistogramApi]);
+  }, [dataStateContainer.fetchChart$, unifiedHistogramApi]);
 
   useEffect(() => {
+    if (!unifiedHistogramApi) {
+      return;
+    }
+
+    if (pendingFetch && pendingFetch !== lastHandledFetchRef.current) {
+      lastHandledFetchRef.current = pendingFetch;
+      triggerUnifiedHistogramFetch.current(pendingFetch.details);
+      return;
+    }
+
     const previousFetchParams = previousFetchParamsRef.current;
     if (!collectedFetchParams || !previousFetchParams) {
       return;
@@ -393,7 +409,7 @@ export const useDiscoverHistogram = (
       // as we know that for these attributes we don't refetch documents (hence no fetchChart$ emission will happen)
       triggerUnifiedHistogramFetch.current(undefined);
     }
-  }, [collectedFetchParams, triggerUnifiedHistogramFetch]);
+  }, [collectedFetchParams, pendingFetch, triggerUnifiedHistogramFetch, unifiedHistogramApi]);
 
   const updateAttributes = useCurrentTabAction(internalStateActions.updateAttributes);
   const setOverriddenVisContextAfterInvalidation = useCurrentTabAction(
