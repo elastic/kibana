@@ -6,7 +6,8 @@
           "error": {
             "$ref": "#/components/schemas/ErrorResponse"
           }
-        }
+        },
+        "type": "object"
       },
       "ErrorAdditionalInfo": {
         "properties": {
@@ -50,32 +51,21 @@
             "type": "string"
           }
         },
-        "title": "Error Response",
         "type": "object"
       },
-      "ResourceGroup": {
+      "Resource": {
         "properties": {
           "id": {
             "readOnly": true,
-            "type": "string"
-          },
-          "location": {
-            "type": "string"
-          },
-          "managedBy": {
             "type": "string"
           },
           "name": {
             "readOnly": true,
             "type": "string"
           },
-          "properties": {
-            "$ref": "#/components/schemas/ResourceGroupProperties"
-          },
-          "tags": {
-            "additionalProperties": {
-              "type": "string"
-            },
+          "systemData": {
+            "$ref": "#/components/schemas/systemData",
+            "readOnly": true,
             "type": "object"
           },
           "type": {
@@ -83,14 +73,29 @@
             "type": "string"
           }
         },
-        "required": [
-          "location"
-        ]
+        "title": "Resource",
+        "type": "object"
+      },
+      "ResourceGroup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TrackedResource"
+          }
+        ],
+        "properties": {
+          "managedBy": {
+            "type": "string"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/ResourceGroupProperties"
+          }
+        },
+        "type": "object"
       },
       "ResourceGroupListResult": {
         "properties": {
           "nextLink": {
-            "readOnly": true,
+            "format": "uri",
             "type": "string"
           },
           "value": {
@@ -99,7 +104,11 @@
             },
             "type": "array"
           }
-        }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
       },
       "ResourceGroupProperties": {
         "properties": {
@@ -107,7 +116,69 @@
             "readOnly": true,
             "type": "string"
           }
-        }
+        },
+        "type": "object"
+      },
+      "TrackedResource": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Resource"
+          }
+        ],
+        "properties": {
+          "location": {
+            "type": "string"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "title": "Tracked Resource",
+        "type": "object"
+      },
+      "systemData": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByType": {
+            "enum": [
+              "User",
+              "Application",
+              "ManagedIdentity",
+              "Key"
+            ],
+            "type": "string"
+          },
+          "lastModifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastModifiedBy": {
+            "type": "string"
+          },
+          "lastModifiedByType": {
+            "enum": [
+              "User",
+              "Application",
+              "ManagedIdentity",
+              "Key"
+            ],
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -135,6 +206,24 @@
         "parameters": [
           {
             "in": "query",
+            "name": "api-version",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subscriptionId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "$filter",
             "required": false,
             "schema": {
@@ -148,22 +237,6 @@
             "schema": {
               "format": "int32",
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "api-version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "subscriptionId",
-            "required": true,
-            "schema": {
-              "type": "string"
             }
           }
         ],
