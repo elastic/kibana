@@ -15,9 +15,10 @@
  *
  * Each scenario is written the way an investigating agent leaves it:
  *
- * - An Agent Builder conversation on the `investigation` template, run by the default Agent
- *   Builder agent, public, owned by the --auth user, with the `status` / `severity` / `summary` /
- *   `verdict` metadata. Its id is derived from the scenario, so a re-run replaces it.
+ * - An Agent Builder conversation on the `investigation` template, on Nightshift's investigation
+ *   agent (set on the stored conversation; it never runs here), public, owned by the --auth user,
+ *   with the `status` / `severity` / `summary` / `verdict` metadata. Its id is derived from the
+ *   scenario, so a re-run replaces it.
  * - Its subject, impact, and hypotheses documents in the agentic investigations side indexes,
  *   each attached to the conversation by reference (hidden, `origin` = document id).
  * - Its proposed actions, created by the proposals gate workflow that `proposals.create` runs.
@@ -35,12 +36,18 @@ import { types } from '@kbn/storage-adapter';
 import type { StorageSchema } from '@kbn/storage-adapter';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import {
+  PROPOSAL_APPROVE_URL,
   PROPOSAL_CATEGORY_TODO,
+  PROPOSAL_DISMISS_URL,
   PROPOSALS_API_VERSION,
   PROPOSALS_INDEX_NAME,
   PROPOSALS_INTERNAL_URL,
 } from '@kbn/proposals-common';
-import type { ListProposalsResponse, ProposalConfidence } from '@kbn/proposals-common';
+import type {
+  DismissReason,
+  ListProposalsResponse,
+  ProposalConfidence,
+} from '@kbn/proposals-common';
 import {
   AGENTIC_INVESTIGATIONS_API_VERSION,
   HYPOTHESES_ATTACHMENT_TYPE,
@@ -77,6 +84,16 @@ const SEED_ID_NAMESPACE = '0c3b8a52-7f0e-4d2a-9a3e-5d1f2b7c9e41';
 /** Space the investigations are seeded in. */
 const SPACE_ID = 'default';
 
+/**
+ * Nightshift's investigation agent (`NIGHTSHIFT_INVESTIGATION_AGENT_ID`, which a platform plugin
+ * cannot import), as Nightshift creates its investigations with. It never runs here, but its
+ * conversations are the ones a decision on a proposed action is noted in. Written straight to
+ * the conversation, since the API refuses an agent that is not available (Nightshift not set
+ * up, no AI connector), so seeding needs neither. Viewing the seeds in Kibana does: Agent Builder
+ * reads a conversation on an unavailable agent as not found.
+ */
+const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
+
 /** The proposals gate workflow (`CREATE_PROPOSAL_WORKFLOW_ID` in `@kbn/workflows/managed`). */
 const CREATE_PROPOSAL_WORKFLOW_ID = 'system-create-proposal';
 
@@ -96,12 +113,18 @@ type ChartUnit = NonNullable<EvidenceChart['y_axis']['unit']>;
 type SeedSubject = Omit<InvestigationSubjectInput, 'triggerType'>;
 type SeedImpact = Pick<Impact, 'summary' | 'evidence' | 'entities'>;
 
-/** A proposed action, created like `proposals.create` creates one (`origin: agent_builder`). */
+/** A proposed action, created through the gate workflow `proposals.create` runs. */
 interface SeedProposal {
   title: string;
   comment: string;
   confidence: ProposalConfidence;
+  /** Decided by the seed user once created, which also notes the decision in the chat. */
+  decision?: SeedDecision;
 }
+
+type SeedDecision =
+  | { approved: true }
+  | { approved: false; dismissReason: DismissReason; rationale?: string };
 
 interface Scenario {
   /** Omitted to show how an investigation reads before Agent Builder titles it. */
@@ -685,17 +708,27 @@ const SCENARIOS: Scenario[] = [
       ),
     ],
     recommendations: [
-      recommendation(
-        'Raise the checkout-frontend memory limit to 1.5Gi',
-        0.6,
-        'Stops the occasional `OOMKilled` restarts seen during the incident.'
-      ),
-      recommendation(
-        'Roll back edge-proxy to v2026.10.08-3',
-        0.93,
-        'Restores the 60s upstream keep-alive timeout. 502s should stop within a minute.',
-        'kubectl -n edge rollout undo deployment/edge-proxy'
-      ),
+      {
+        ...recommendation(
+          'Raise the checkout-frontend memory limit to 1.5Gi',
+          0.6,
+          'Stops the occasional `OOMKilled` restarts seen during the incident.'
+        ),
+        decision: {
+          approved: false,
+          dismissReason: 'handled_elsewhere',
+          rationale: 'The platform team is resizing checkout-frontend this week.',
+        },
+      },
+      {
+        ...recommendation(
+          'Roll back edge-proxy to v2026.10.08-3',
+          0.93,
+          'Restores the 60s upstream keep-alive timeout. 502s should stop within a minute.',
+          'kubectl -n edge rollout undo deployment/edge-proxy'
+        ),
+        decision: { approved: true },
+      },
       recommendation(
         'Set the upstream keep-alive timeout above the backend idle timeout',
         0.8,
@@ -1117,6 +1150,14 @@ const cleanSeeds = async (client: SeedClient, log: ToolingLog): Promise<void> =>
           : undefined;
       });
     }
+    // Back on the default agent first: Agent Builder reads a conversation on an unavailable agent
+    // (Nightshift's, when Nightshift is not set up) as not found, and would not delete it.
+    await client.es(
+      'POST',
+      `/${CONVERSATIONS_INDEX}/_update/${conversationId}?refresh=wait_for`,
+      { doc: { agent_id: agentBuilderDefaultAgentId } },
+      [404]
+    );
     await client.publicApi(
       'DELETE',
       `/api/agent_builder/conversations/${conversationId}`,
@@ -1191,7 +1232,8 @@ const createProposals = async (
         conversationId,
         title,
         comment,
-        origin: 'agent_builder',
+        // As Nightshift's findings recorder creates them, so they reach its queue.
+        origin: 'nightshift',
         confidence,
         // As the Nightshift investigator proposes them: the analyst carries them out.
         category: PROPOSAL_CATEGORY_TODO,
@@ -1227,6 +1269,42 @@ const createProposals = async (
   });
 };
 
+/**
+ * Applies or declines the proposed actions a scenario decides, through the same routes the chat
+ * uses, so each decision is noted in the conversation as it is for an analyst.
+ */
+const decideProposals = async (
+  client: SeedClient,
+  conversationId: string,
+  proposals: SeedProposal[]
+): Promise<void> => {
+  const listed = await listProposals(client, conversationId);
+  for (const { title, decision } of proposals) {
+    if (!decision) {
+      continue;
+    }
+    const id = listed.find((proposal) => proposal.title === title)?.id;
+    if (!id) {
+      throw new Error(`Seeded proposal "${title}" was not found in ${conversationId}`);
+    }
+    const { approved, ...body } = decision;
+    await client.internalApi(
+      'POST',
+      (approved ? PROPOSAL_APPROVE_URL : PROPOSAL_DISMISS_URL).replace('{id}', id),
+      PROPOSALS_API_VERSION,
+      body
+    );
+    // The gate workflow writes the decision once it resumes.
+    await waitFor(`the decision on proposal "${title}"`, async () =>
+      (await listProposals(client, conversationId)).some(
+        (proposal) => proposal.id === id && proposal.decision !== undefined
+      )
+        ? true
+        : undefined
+    );
+  }
+};
+
 const seedScenario = async (
   client: SeedClient,
   scenario: Scenario,
@@ -1251,6 +1329,11 @@ const seedScenario = async (
       ...(scenario.summary && { summary: scenario.summary }),
       ...(scenario.verdict && { verdict: scenario.verdict }),
     },
+  });
+  // Created on the default agent, which the API accepts without Nightshift set up, then moved to
+  // Nightshift's investigation agent, whose conversations note decisions on proposed actions.
+  await client.es('POST', `/${CONVERSATIONS_INDEX}/_update/${conversationId}?refresh=wait_for`, {
+    doc: { agent_id: NIGHTSHIFT_INVESTIGATION_AGENT_ID },
   });
 
   const { subject } = scenario;
@@ -1298,6 +1381,7 @@ const seedScenario = async (
   }
 
   await createProposals(client, conversationId, scenario.proposals);
+  await decideProposals(client, conversationId, scenario.proposals);
 
   if (scenario.status === 'closed') {
     await client.internalApi(

@@ -106,6 +106,15 @@ export type {
   ProposalWithMetadata,
 } from './src/proposal';
 
+export {
+  PROPOSAL_DECIDED_EVENT_TYPE,
+  getProposalDecisionOutcome,
+  proposalDecidedEventSchema,
+  toProposalDecidedEventData,
+} from './src/decision_event';
+
+export type { ProposalDecidedEventData, ProposalDecisionOutcome } from './src/decision_event';
+
 export { reviseProposalRequestSchema, reviseProposalResponseSchema } from './src/revision';
 
 export type { ReviseProposalRequest, ReviseProposalResponse } from './src/revision';

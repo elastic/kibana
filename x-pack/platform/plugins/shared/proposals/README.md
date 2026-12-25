@@ -179,6 +179,36 @@ The agent receives the replaced proposal as historical and non-actionable, with
 the successor ID when available. Queue views continue to show only the latest
 proposal.
 
+#### Decision entries (opt-in)
+
+A solution can have each decision on a proposal noted in its conversation, as a
+`platform.proposal_decided` conversation event: applied (a to-do marked as
+applied), approved, declined (with the reason and rationale), or reopened (a
+to-do marked as not applied). The chat shows it like a message from the person
+who decided, and the agent reads it as a status note, so it does not propose
+the action again.
+
+It is off by default. A solution opts in the agent its conversations run on,
+from its plugin `setup()`:
+
+```ts
+plugins.proposals?.noteDecisionsInAgentConversations('nightshift.investigation');
+```
+
+The opt-in is keyed on the conversation's agent rather than the proposal's
+`origin`, because an agent chooses the origin itself when it calls
+`proposals.create`. Nightshift opts in its investigation agent; AlertZero does
+not. To check the agent, the service reads only the conversation's `agent_id`
+as the internal user, once per conversation per Kibana node, and reads nothing
+when no agent opted in.
+
+- The entry is written after the decision, as the deciding user, and is
+  best-effort: a failure logs a warning without failing the decision.
+- Only decisions get an entry. An action's result (`succeeded` / `failed`), an
+  expiry, and an abort do not.
+- The chat shows the entry on its next poll, which Agent Builder runs for
+  shared and public conversations.
+
 ### The revision chain
 
 A proposal that is still undecided can be corrected rather than dismissed and

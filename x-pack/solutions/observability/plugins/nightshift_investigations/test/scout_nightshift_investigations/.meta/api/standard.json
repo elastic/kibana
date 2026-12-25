@@ -1,5 +1,5 @@
 {
-  "sha1": "9b332411b736b5e2b06915a60de4b349fc9bf4b7",
+  "sha1": "2f4e54b96322c0c51370f511e7139463c87b2d5b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -606,6 +606,62 @@
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/online_evals.spec.ts",
         "line": 192,
         "column": 71
+      }
+    },
+    {
+      "id": "367297e0fccd2f5-84a301100d67cb5",
+      "title": "Proposed action decisions in a Nightshift investigation chat applying a to-do notes it, attributed to who applied it, whatever its origin",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/proposal_decisions_in_chat.spec.ts",
+        "line": 51,
+        "column": 55
+      }
+    },
+    {
+      "id": "367297e0fccd2f5-4ba503fbf7b5ef7",
+      "title": "Proposed action decisions in a Nightshift investigation chat notes a decision made by someone other than the investigation's owner, as that person",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/proposal_decisions_in_chat.spec.ts",
+        "line": 78,
+        "column": 29
+      }
+    },
+    {
+      "id": "367297e0fccd2f5-98662eacefe4d30",
+      "title": "Proposed action decisions in a Nightshift investigation chat declining notes it with the reason and rationale",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/proposal_decisions_in_chat.spec.ts",
+        "line": 101,
+        "column": 5
+      }
+    },
+    {
+      "id": "367297e0fccd2f5-97cb947f7562ea1",
+      "title": "Proposed action decisions in a Nightshift investigation chat marking an applied to-do as not applied notes it after the applied note",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/proposal_decisions_in_chat.spec.ts",
+        "line": 119,
+        "column": 21
       }
     },
     {

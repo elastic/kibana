@@ -22,3 +22,9 @@ export const PROPOSALS_READ_ONLY_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },
   kibana: [{ base: [], feature: { proposals: ['read'] }, spaces: ['*'] }],
 };
+
+/** Decides proposals and writes to the conversations they belong to. */
+export const PROPOSALS_IN_CHAT_ROLE: KibanaRole = {
+  elasticsearch: { cluster: [], indices: [] },
+  kibana: [{ base: [], feature: { proposals: ['all'], agentBuilder: ['all'] }, spaces: ['*'] }],
+};

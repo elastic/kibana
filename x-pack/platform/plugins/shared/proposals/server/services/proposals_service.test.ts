@@ -13,6 +13,7 @@ import {
   DEFAULT_PROPOSAL_TITLE,
   OPEN_PROPOSAL_STATUSES,
   PROPOSAL_ATTACHMENT_TYPE,
+  PROPOSAL_DECIDED_EVENT_TYPE,
   SETTLED_PROPOSAL_STATUSES,
   type ListProposalsQuery,
   PROPOSALS_INDEX_NAME,
@@ -151,6 +152,9 @@ const createWorkflowsApi = () => ({
   getChildWorkflowExecutions: jest.fn().mockResolvedValue([]),
 });
 
+/** The agent whose conversations the tests opt in to decision notes. */
+const NOTED_AGENT_ID = 'nightshift.investigation';
+
 /** A deadline that has already passed, independent of the clock the suite runs at. */
 const PAST_DEADLINE = '2000-01-01T00:00:00.000Z';
 
@@ -177,6 +181,11 @@ const createService = (
     bulkCreate: jest.fn(),
   };
   const getAttachmentsClient = jest.fn().mockResolvedValue(attachmentsClient);
+  const conversationClient = { addEvents: jest.fn().mockResolvedValue(undefined) };
+  const getConversationClient = jest.fn().mockResolvedValue(conversationClient);
+  const decisionNoteAgentIds = new Set([NOTED_AGENT_ID]);
+  // Every conversation runs on an agent that opted in, unless a test says otherwise.
+  const getConversationAgentId = jest.fn().mockResolvedValue(NOTED_AGENT_ID);
   const conversationExists = jest.fn().mockResolvedValue(true);
   const resolveUser = jest.fn().mockResolvedValue(analyst('decider'));
   return {
@@ -191,9 +200,16 @@ const createService = (
       analytics,
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
+      getConversationClient: getConversationClient as never,
+      decisionNoteAgentIds,
+      getConversationAgentId,
       conversationExists,
       resolveUser,
     }),
+    conversationClient,
+    getConversationClient,
+    decisionNoteAgentIds,
+    getConversationAgentId,
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
     attachmentsClient,
     logger,
@@ -1840,6 +1856,55 @@ describe('ProposalsService', () => {
       expect(proposal.decisionMode).toBe('manual');
       // Stamped by the service, so the recorded moment is the moment written.
       expect(proposal.decidedAt).toEqual(expect.any(String));
+    });
+
+    describe('the note in the conversation', () => {
+      it('notes a gate decision as the human who answered, not the workflow writing it', async () => {
+        const storage = createStorage(baseDocument());
+        const { service, conversationClient, getConversationClient } = createService(storage);
+
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'approved',
+            status: 'executing',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(getConversationClient).toHaveBeenCalledWith(request);
+        expect(conversationClient.addEvents).toHaveBeenCalledTimes(1);
+        expect(conversationClient.addEvents).toHaveBeenCalledWith({
+          conversationId: 'conv-1',
+          events: [
+            {
+              type: PROPOSAL_DECIDED_EVENT_TYPE,
+              data: {
+                proposalId: 'proposal-1',
+                title: 'Tune the noisy rule',
+                outcome: 'approved',
+                runsAction: true,
+                decisionMode: 'manual',
+                decidedBy: { username: 'analyst', fullName: null, profileUid: 'analyst-uid' },
+              },
+            },
+          ],
+        });
+      });
+
+      it('notes nothing for a write that settles without deciding', async () => {
+        const storage = createStorage(
+          baseDocument({ decision: 'approved', status: 'executing', decidedBy: analyst('ava') })
+        );
+        const { service, conversationClient } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(conversationClient.addEvents).not.toHaveBeenCalled();
+      });
     });
 
     describe('index refresh', () => {
@@ -5265,6 +5330,30 @@ describe('ProposalsService.reopen', () => {
     return { storage, documents };
   };
 
+  it('notes the to-do as not applied, attributed to whoever took the mark back', async () => {
+    const { storage } = createChainStorage(manual());
+    const { service, conversationClient } = createService(storage);
+
+    await service.reopen('proposal-1', SPACE_ID, request);
+
+    expect(conversationClient.addEvents).toHaveBeenCalledWith({
+      conversationId: 'conv-1',
+      events: [
+        {
+          type: PROPOSAL_DECIDED_EVENT_TYPE,
+          data: {
+            proposalId: 'proposal-1',
+            title: 'Tune the noisy rule',
+            outcome: 'reopened',
+            runsAction: false,
+            decisionMode: 'manual',
+            decidedBy: { username: 'decider', fullName: null, profileUid: 'decider-uid' },
+          },
+        },
+      ],
+    });
+  });
+
   it('appends a gateless successor and links the two, without starting a workflow', async () => {
     const { storage, documents } = createChainStorage(manual());
     const { service, workflowsApi, attachmentsClient } = createService(storage);
@@ -6142,6 +6231,116 @@ describe('ProposalsService — gateless proposals', () => {
       );
 
       expect(analytics.reportEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the note in the conversation', () => {
+    it('notes a to-do marked as applied, attributed to the person who applied it', async () => {
+      const storage = createStorage(gateless());
+      const { service, conversationClient } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(conversationClient.addEvents).toHaveBeenCalledWith({
+        conversationId: 'conv-1',
+        events: [
+          {
+            type: PROPOSAL_DECIDED_EVENT_TYPE,
+            data: {
+              proposalId: 'proposal-1',
+              title: 'Tune the noisy rule',
+              outcome: 'applied',
+              runsAction: false,
+              decisionMode: 'manual',
+              decidedBy: { username: 'decider', fullName: null, profileUid: 'decider-uid' },
+            },
+          },
+        ],
+      });
+    });
+
+    it('notes a decline with its reason and rationale', async () => {
+      const storage = createStorage(gateless());
+      const { service, conversationClient } = createService(storage);
+
+      await service.releaseGate(
+        'proposal-1',
+        releaseParams({ approved: false, dismissReason: 'duplicate', rationale: 'Already done' })
+      );
+
+      expect(conversationClient.addEvents.mock.calls[0][0].events[0].data).toMatchObject({
+        outcome: 'declined',
+        dismissReason: 'duplicate',
+        rationale: 'Already done',
+      });
+    });
+
+    it('notes an approved action only once its run writes the decision, not when it starts', async () => {
+      const storage = createStorage(
+        gateless({ actionWorkflowId: 'system-alertzero-action-create-rule', category: 'tune' })
+      );
+      const { service, conversationClient } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(conversationClient.addEvents).not.toHaveBeenCalled();
+    });
+
+    it('keeps the decision when the note cannot be written', async () => {
+      const storage = createStorage(gateless());
+      const { service, conversationClient, logger } = createService(storage);
+      conversationClient.addEvents.mockRejectedValueOnce(new Error('no converse access'));
+
+      const decided = await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(decided).toMatchObject({ decision: 'approved', status: 'no_action' });
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no converse access'));
+    });
+
+    it('notes nothing in a conversation whose agent did not opt in', async () => {
+      const storage = createStorage(gateless());
+      const { service, getConversationClient, getConversationAgentId } = createService(storage);
+      getConversationAgentId.mockResolvedValueOnce('alertzero.worker');
+
+      const decided = await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(decided).toMatchObject({ decision: 'approved' });
+      expect(getConversationAgentId).toHaveBeenCalledWith('conv-1');
+      expect(getConversationClient).not.toHaveBeenCalled();
+    });
+
+    it('notes nothing, and looks up no agent, when no agent opted in', async () => {
+      const storage = createStorage(gateless());
+      const { service, getConversationClient, getConversationAgentId, decisionNoteAgentIds } =
+        createService(storage);
+      decisionNoteAgentIds.clear();
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(getConversationAgentId).not.toHaveBeenCalled();
+      expect(getConversationClient).not.toHaveBeenCalled();
+    });
+
+    it('notes nothing in a conversation whose agent cannot be read', async () => {
+      const storage = createStorage(gateless());
+      const { service, getConversationClient, getConversationAgentId } = createService(storage);
+      getConversationAgentId.mockResolvedValueOnce(undefined);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(getConversationClient).not.toHaveBeenCalled();
+    });
+
+    it('notes nothing for a proposal outside any conversation, and says so in the debug log', async () => {
+      const storage = createStorage(gateless({ conversationId: '' }));
+      const { service, getConversationClient, logger } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true }));
+
+      expect(getConversationClient).not.toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('belongs to no conversation')
+      );
     });
   });
 
