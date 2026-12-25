@@ -48,10 +48,13 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
-import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
+import {
+  type CascadedDocumentsContext,
+  MAX_AGGREGATE_FILTER_VALUES,
+} from '../cascaded_documents_provider';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
 import type { ESQLDataGroupNode } from './types';
-import type { internalStateActions } from '../../../../state_management/redux';
+import { getFindPatternsRowQuery } from '../../../find_patterns/find_patterns_query';
 import { useDiscoverServices } from '../../../../../../hooks/use_discover_services';
 
 interface RowContext {
@@ -67,7 +70,7 @@ interface RowClickActionContext {
   esqlVariables: ESQLControlVariable[] | undefined;
   rowContext: RowContext;
   closeActionMenu: () => void;
-  openInNewTab: (...args: Parameters<typeof internalStateActions.openInNewTab>) => Promise<void>;
+  openInNewTab: CascadedDocumentsContext['openInNewTab'];
   updateESQLQuery: UpdateESQLQueryFn;
 }
 
@@ -157,15 +160,22 @@ const contextRowActions: Array<
     onClick(this: RowClickActionContext, e) {
       e.preventDefault();
 
+      const args = {
+        query: this.editorQuery,
+        nodeType: 'leaf' as const,
+        nodePath: [this.rowContext.groupId],
+        nodePathMap: { [this.rowContext.groupId]: this.rowContext.groupValue },
+      };
+      const matchingQuery = getFindPatternsRowQuery(args);
+      if (matchingQuery) {
+        return this.openInNewTab({ appState: { query: matchingQuery }, inheritEsqlSettings: true });
+      }
       return this.openInNewTab({
         appState: {
           query: constructCascadeQuery({
-            query: this.editorQuery,
+            ...args,
             dataView: this.dataView,
             esqlVariables: this.esqlVariables,
-            nodeType: 'leaf',
-            nodePath: [this.rowContext.groupId],
-            nodePathMap: { [this.rowContext.groupId]: this.rowContext.groupValue },
             nodeAggregatedValues: this.rowContext.aggregatedValues,
             operationConfiguration: {
               maxAggregateFilterValues: MAX_AGGREGATE_FILTER_VALUES,

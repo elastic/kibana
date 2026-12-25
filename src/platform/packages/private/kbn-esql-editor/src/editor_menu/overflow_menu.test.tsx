@@ -41,7 +41,11 @@ jest.mock('../editor_actions/context', () => ({
 const startMock = coreMock.createStart();
 startMock.chrome.getActiveSolutionNavId$.mockReturnValue(new BehaviorSubject('oblt'));
 
-const services = { core: startMock, data: { dataViews: {} } };
+const services = {
+  esql: { getLicense: async () => ({ isActive: true, hasAtLeast: () => true }) },
+  core: startMock,
+  data: { dataViews: {} },
+};
 
 const logstashSource = {
   title: 'logstash-*',

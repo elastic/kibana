@@ -147,6 +147,21 @@ export const filterFunctionDefinitions = (
   );
 };
 
+/** Checks whether the editor would offer a named function at the specified location. */
+export const isFunctionAvailableAtLocation = (
+  name: string,
+  location: FunctionFilterPredicates['location'],
+  hasMinimumLicenseRequired: (minimumLicenseRequired: LicenseType) => boolean,
+  activeProduct?: PricingProduct
+): boolean => {
+  const definition = getFunctionDefinition(name);
+  return (
+    !!definition &&
+    filterFunctionDefinitions([definition], { location }, hasMinimumLicenseRequired, activeProduct)
+      .length > 0
+  );
+};
+
 const uniqueFunctionsByLookup = new WeakMap<
   Map<string, FunctionDefinition>,
   FunctionDefinition[]

@@ -23,6 +23,7 @@ import {
   useEsqlDataCascadeRowHeaderComponents,
   useEsqlDataCascadeRowActionHelpers,
 } from './use_row_header_components';
+import { findPatterns } from '../../../find_patterns/find_patterns_query';
 import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 
 jest.mock('@elastic/eui', () => ({
@@ -365,6 +366,30 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
       'FROM logstash-* | WHERE clientip != "192.168.1.1" | STATS count = COUNT(bytes) BY ??field'
     );
     expect(screen.queryByTestId('dscCascadeRowContextActionMenu')).not.toBeInTheDocument();
+  });
+
+  it('opens a Find patterns row with ordered matching and the source tab settings', async () => {
+    const source = 'FROM logs | WHERE service == "api" | LIMIT 20';
+    const openInNewTab = jest.fn();
+    render(
+      <RowActionsTestComponent
+        editorQuery={{ esql: findPatterns(source, 'message', '@timestamp', true) }}
+        openInNewTab={openInNewTab}
+        updateESQLQuery={jest.fn()}
+        groupId="pattern"
+        groupValue=".*?connection.+?failed.*?"
+      />,
+      { wrapper: TestProvider }
+    );
+
+    await openRowActionsMenu();
+    await userEvent.click(screen.getByTestId('dscCascadeRowContextActionOpenInNewTab'));
+
+    const [{ appState, inheritEsqlSettings }] = openInNewTab.mock.calls[0];
+    expect(inheritEsqlSettings).toBe(true);
+    expect(appState.query.esql).toContain(source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message))');
+    expect(appState.query.esql).toContain('LIKE TO_LOWER(TOP_SNIPPETS("*connection*failed*"');
+    expect(appState.query.esql).not.toContain('SET approximation');
   });
 
   it('opens a new tab with a rewritten MATCH query when "Open in new tab" is clicked for a CATEGORIZE grouping', async () => {
