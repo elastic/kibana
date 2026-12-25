@@ -5,15 +5,17 @@
  * 2.0.
  */
 
-import { v5 } from 'uuid';
 import pRetry from 'p-retry';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { getStatusCode } from './retry_utils';
 import type { EvalConnector, StackConnectorDefinition } from './eval_connector';
+import { deterministicUuid } from './deterministic_uuid';
+
+const CONNECTOR_UUID_NAMESPACE = 'ff2e620c-cb17-4556-855b-74b692beaad5';
 
 export function getConnectorIdAsUuid(connectorId: string): string {
-  return v5(connectorId, v5.DNS);
+  return deterministicUuid(connectorId, CONNECTOR_UUID_NAMESPACE);
 }
 
 export async function createStackConnectorFixture({
