@@ -22,7 +22,8 @@
       "share"
     ],
     "optionalPlugins": [
-      "cloud"
+      "cloud",
+      "usageCollection"
     ],
     "requiredBundles": [
       "kibanaReact"
