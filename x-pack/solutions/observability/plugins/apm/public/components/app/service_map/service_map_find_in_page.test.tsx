@@ -9,7 +9,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ServiceMapNode } from '../../../../common/service_map';
-import { MOCK_EUI_THEME_FOR_USE_THEME, NODE_HEIGHT, NODE_WIDTH } from './constants';
+import { NODE_HEIGHT, NODE_WIDTH } from '../../../../common/service_map/constants';
+import { MOCK_EUI_THEME_FOR_USE_THEME } from './constants';
 import { ServiceMapFindInPage } from './service_map_find_in_page';
 
 const mockSetCenter = jest.fn();
