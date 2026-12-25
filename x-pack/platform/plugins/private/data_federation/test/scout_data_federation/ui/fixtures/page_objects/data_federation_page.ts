@@ -176,26 +176,9 @@ export class DataFederationPage {
     resource: string;
     format: string;
   }): Promise<void> {
-    await this.createDataSetButton.click();
-    await this.createDatasetWizard.waitFor({ state: 'visible' });
-
-    await this.createDataSetDataSource.selectOptionByValue(dataSourceName);
-    await this.createDataSetName.fill(name);
-    await this.createDataSetResource.fill(resource);
-    await this.createDataSetSettingsFormat.selectOptionByValue(format);
-
-    await this.wizardNextButton.click();
-    await this.createDatasetWizardAdditionalStep.waitFor({ state: 'visible' });
-    await this.wizardNextButton.click();
-    await this.createDatasetWizardMappingStep.waitFor({ state: 'visible' });
-
-    // Mapping step defaults to "Timeseries data" enabled (requires @timestamp source field path).
-    await this.page.testSubj.locator('createDatasetWizardTimestampPath').fill('timestamp');
-
-    await this.wizardNextButton.click();
-    await this.createDatasetWizardReviewStep.waitFor({ state: 'visible' });
-    await this.wizardNextButton.click();
-    await this.createDatasetWizard.waitFor({ state: 'hidden' });
+    await this.openCreateDatasetWizardAtMapping({ dataSourceName, name, resource, format });
+    await this.goToDatasetReviewStep();
+    await this.submitDatasetWizard();
   }
 
   async editDataSetResource({
@@ -208,14 +191,17 @@ export class DataFederationPage {
     await this.openEditDataSetWizard(dataSetName);
 
     await this.createDataSetResource.fill(resource);
+    await this.saveDatasetWizardFromDetailsStep();
+  }
+
+  /** From the wizard's first step, goes through every step without changes and saves. */
+  async saveDatasetWizardFromDetailsStep(): Promise<void> {
     await this.wizardNextButton.click();
     await this.createDatasetWizardAdditionalStep.waitFor({ state: 'visible' });
     await this.wizardNextButton.click();
     await this.createDatasetWizardMappingStep.waitFor({ state: 'visible' });
-    await this.wizardNextButton.click();
-    await this.createDatasetWizardReviewStep.waitFor({ state: 'visible' });
-    await this.wizardNextButton.click();
-    await this.createDatasetWizard.waitFor({ state: 'hidden' });
+    await this.goToDatasetReviewStep();
+    await this.submitDatasetWizard();
   }
 
   getMappingFieldRow(fieldName: string) {
@@ -262,6 +248,12 @@ export class DataFederationPage {
   async goToDatasetReviewStep(): Promise<void> {
     await this.wizardNextButton.click();
     await this.createDatasetWizardReviewStep.waitFor({ state: 'visible' });
+  }
+
+  /** Saves from the review step and waits for the wizard to close. */
+  async submitDatasetWizard(): Promise<void> {
+    await this.wizardNextButton.click();
+    await this.createDatasetWizard.waitFor({ state: 'hidden' });
   }
 
   async goBackToDatasetMappingStep(): Promise<void> {

@@ -5,35 +5,25 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
-import { getDataSourceByIdApiPath } from '../fixtures/api_paths';
 import { test, CUSTOM_ROLES } from '../fixtures';
-
-const S3_ACCESS_KEY = 'AKIAIOSFODNN7EXAMPLE';
-const S3_SECRET_KEY = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+import {
+  deleteDataFederationResources,
+  getUniqueName,
+  S3_ACCESS_KEY,
+  S3_SECRET_KEY,
+} from '../../shared/data_federation_api';
 
 test.describe('ES|QL Data Federation — data sources CRUD', { tag: tags.deploymentAgnostic }, () => {
   let dataSourceName: string | undefined;
 
   test.afterAll(async ({ kbnClient }) => {
-    if (!dataSourceName) {
-      return;
-    }
-
-    try {
-      await kbnClient.request({
-        method: 'DELETE',
-        path: getDataSourceByIdApiPath(dataSourceName),
-      });
-    } catch {
-      // ignore cleanup errors
-    }
+    await deleteDataFederationResources(kbnClient, { dataSourceNames: [dataSourceName] });
   });
 
   test('creates, edits, and deletes a data source', async ({ browserAuth, page, pageObjects }) => {
-    const createdDataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
+    const createdDataSourceName = getUniqueName('scout-data-source');
     dataSourceName = createdDataSourceName;
     const initialDescription = 'Scout data source (initial)';
     const updatedDescription = 'Scout data source (updated)';

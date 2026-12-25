@@ -5,12 +5,16 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
 import type { ScoutPage } from '@kbn/scout';
-import { getDataSetByIdApiPath, getDataSourceByIdApiPath } from '../fixtures/api_paths';
 import { test, CUSTOM_ROLES } from '../fixtures';
+import {
+  createS3DataSource,
+  deleteDataFederationResources,
+  getDataSet,
+  getUniqueName,
+} from '../../shared/data_federation_api';
 
 interface DatasetMappingProperty {
   type: string;
@@ -18,18 +22,13 @@ interface DatasetMappingProperty {
   format?: string;
 }
 
-interface GetDataSetResponse {
-  datasets: Array<{
-    description?: string;
-    mappings?: {
-      dynamic?: string;
-      properties: Record<string, DatasetMappingProperty>;
-    };
-  }>;
+interface SavedDataSet {
+  description?: string;
+  mappings?: {
+    dynamic?: string;
+    properties: Record<string, DatasetMappingProperty>;
+  };
 }
-
-const S3_ACCESS_KEY = 'AKIAIOSFODNN7EXAMPLE';
-const S3_SECRET_KEY = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
 
 const openComboBox = async ({
   page,
@@ -118,24 +117,10 @@ test.describe(
     let dataSetName: string | undefined;
 
     test.afterAll(async ({ kbnClient }) => {
-      if (dataSetName) {
-        try {
-          await kbnClient.request({ method: 'DELETE', path: getDataSetByIdApiPath(dataSetName) });
-        } catch {
-          // ignore cleanup errors
-        }
-      }
-
-      if (dataSourceName) {
-        try {
-          await kbnClient.request({
-            method: 'DELETE',
-            path: getDataSourceByIdApiPath(dataSourceName),
-          });
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+      await deleteDataFederationResources(kbnClient, {
+        dataSetNames: [dataSetName],
+        dataSourceNames: [dataSourceName],
+      });
     });
 
     test('creates a CSV dataset, validates preview, and saves', async ({
@@ -144,8 +129,8 @@ test.describe(
       page,
       pageObjects,
     }) => {
-      const createdDataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
-      const createdDataSetName = `scout-dataset-csv-${randomUUID().slice(0, 8)}`;
+      const createdDataSourceName = getUniqueName('scout-data-source');
+      const createdDataSetName = getUniqueName('scout-dataset-csv');
       dataSourceName = createdDataSourceName;
       dataSetName = createdDataSetName;
 
@@ -200,18 +185,11 @@ test.describe(
       await browserAuth.loginWithCustomRole(CUSTOM_ROLES.data_federation_manager);
 
       await test.step('ensure a data source exists (setup)', async () => {
-        await kbnClient.request({
-          method: 'PUT',
-          path: getDataSourceByIdApiPath(createdDataSourceName),
-          body: {
-            type: 's3',
-            description: 'Scout CSV dataset wizard source',
-            settings: {
-              access_key: S3_ACCESS_KEY,
-              secret_key: S3_SECRET_KEY,
-            },
-          },
-        });
+        await createS3DataSource(
+          kbnClient,
+          createdDataSourceName,
+          'Scout CSV dataset wizard source'
+        );
       });
 
       await test.step('navigate to Data Federation > Datasets', async () => {
@@ -449,8 +427,7 @@ test.describe(
         );
 
         // Save and ensure we land back on the datasets table.
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizard.waitFor({ state: 'hidden' });
+        await pageObjects.dataFederation.submitDatasetWizard();
 
         const row = pageObjects.dataFederation.getDataSetRow(createdDataSetName);
         await expect(row).toBeVisible();
@@ -465,14 +442,7 @@ test.describe(
         ),
       };
 
-      const getSavedDataSet = async () => {
-        const { data } = await kbnClient.request<GetDataSetResponse>({
-          method: 'GET',
-          path: getDataSetByIdApiPath(createdDataSetName),
-        });
-        const [savedDataSet] = data.datasets;
-        return savedDataSet;
-      };
+      const getSavedDataSet = () => getDataSet<SavedDataSet>(kbnClient, createdDataSetName);
 
       await test.step('the created dataset has the declared mappings', async () => {
         const savedDataSet = await getSavedDataSet();
@@ -483,20 +453,7 @@ test.describe(
         await pageObjects.dataFederation.openEditDataSetWizard(createdDataSetName);
 
         await page.getByTestId('createDatasetDescription').fill(updatedDescription);
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizardAdditionalStep.waitFor({
-          state: 'visible',
-        });
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizardMappingStep.waitFor({
-          state: 'visible',
-        });
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizardReviewStep.waitFor({
-          state: 'visible',
-        });
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizard.waitFor({ state: 'hidden' });
+        await pageObjects.dataFederation.saveDatasetWizardFromDetailsStep();
       });
 
       await test.step('the edited dataset keeps the original mappings', async () => {

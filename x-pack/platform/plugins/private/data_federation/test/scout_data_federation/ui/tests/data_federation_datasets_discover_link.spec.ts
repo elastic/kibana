@@ -5,11 +5,15 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
-import { getDataSetByIdApiPath, getDataSourceByIdApiPath } from '../fixtures/api_paths';
 import { test, CUSTOM_ROLES } from '../fixtures';
+import {
+  createS3DataSource,
+  deleteDataFederationResources,
+  getUniqueName,
+  putDataSet,
+} from '../../shared/data_federation_api';
 
 const DISCOVER_BUTTON_NAME = 'Open in Discover';
 
@@ -17,36 +21,23 @@ test.describe(
   'ES|QL Data Federation — dataset Discover link',
   { tag: tags.deploymentAgnostic },
   () => {
-    const dataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
-    const dataSetName = `scout-dataset-discover-${randomUUID().slice(0, 8)}`;
+    const dataSourceName = getUniqueName('scout-data-source');
+    const dataSetName = getUniqueName('scout-dataset-discover');
 
     test.beforeAll(async ({ kbnClient }) => {
-      await kbnClient.request({
-        method: 'PUT',
-        path: getDataSourceByIdApiPath(dataSourceName),
-        body: {
-          type: 's3',
-          description: 'Scout Discover link source',
-          settings: {
-            access_key: 'AKIAIOSFODNN7EXAMPLE',
-            secret_key: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-          },
-        },
-      });
-      await kbnClient.request({
-        method: 'PUT',
-        path: getDataSetByIdApiPath(dataSetName),
-        body: {
-          data_source: dataSourceName,
-          resource: 's3://scout-bucket/path/**/*.parquet',
-          settings: { format: 'parquet' },
-        },
+      await createS3DataSource(kbnClient, dataSourceName, 'Scout Discover link source');
+      await putDataSet(kbnClient, dataSetName, {
+        data_source: dataSourceName,
+        resource: 's3://scout-bucket/path/**/*.parquet',
+        settings: { format: 'parquet' },
       });
     });
 
     test.afterAll(async ({ kbnClient }) => {
-      await kbnClient.request({ method: 'DELETE', path: getDataSetByIdApiPath(dataSetName) });
-      await kbnClient.request({ method: 'DELETE', path: getDataSourceByIdApiPath(dataSourceName) });
+      await deleteDataFederationResources(kbnClient, {
+        dataSetNames: [dataSetName],
+        dataSourceNames: [dataSourceName],
+      });
     });
 
     test('opens the dataset in Discover with an ES|QL query', async ({

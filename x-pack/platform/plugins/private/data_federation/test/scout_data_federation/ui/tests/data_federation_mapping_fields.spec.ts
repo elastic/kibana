@@ -5,11 +5,14 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
-import { getDataSourceByIdApiPath } from '../fixtures/api_paths';
 import { test, CUSTOM_ROLES } from '../fixtures';
+import {
+  createS3DataSource,
+  deleteDataFederationResources,
+  getUniqueName,
+} from '../../shared/data_federation_api';
 
 const REMOVED_FIELD = 'order_id';
 const KEPT_FIELD = 'customer_id';
@@ -18,16 +21,7 @@ test.describe('ES|QL Data Federation — mapping fields', { tag: tags.deployment
   let dataSourceName: string | undefined;
 
   test.afterAll(async ({ kbnClient }) => {
-    if (!dataSourceName) return;
-
-    try {
-      await kbnClient.request({
-        method: 'DELETE',
-        path: getDataSourceByIdApiPath(dataSourceName),
-      });
-    } catch {
-      // ignore cleanup errors
-    }
+    await deleteDataFederationResources(kbnClient, { dataSourceNames: [dataSourceName] });
   });
 
   test('preserves mapping fields across preview navigation and deletes only the chosen field', async ({
@@ -36,26 +30,19 @@ test.describe('ES|QL Data Federation — mapping fields', { tag: tags.deployment
     page,
     pageObjects,
   }) => {
-    const createdDataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
-    const createdDataSetName = `scout-dataset-${randomUUID().slice(0, 8)}`;
+    const createdDataSourceName = getUniqueName('scout-data-source');
+    const createdDataSetName = getUniqueName('scout-dataset');
     dataSourceName = createdDataSourceName;
     const { dataFederation } = pageObjects;
 
     await browserAuth.loginWithCustomRole(CUSTOM_ROLES.data_federation_manager);
 
     await test.step('ensure a data source exists (setup)', async () => {
-      await kbnClient.request({
-        method: 'PUT',
-        path: getDataSourceByIdApiPath(createdDataSourceName),
-        body: {
-          type: 's3',
-          description: 'Scout mapping field navigation source',
-          settings: {
-            access_key: 'AKIAIOSFODNN7EXAMPLE',
-            secret_key: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-          },
-        },
-      });
+      await createS3DataSource(
+        kbnClient,
+        createdDataSourceName,
+        'Scout mapping field navigation source'
+      );
     });
 
     await test.step('open the create dataset wizard on the mapping step', async () => {

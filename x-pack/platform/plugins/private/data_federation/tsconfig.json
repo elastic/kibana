@@ -9,7 +9,7 @@
     "public/**/*.json",
     "server/**/*",
     ".storybook/**/*",
-    "test/scout_data_federation/api/**/*",
+    "test/scout_data_federation/**/*",
     "../../../../../typings/**/*"
   ],
   "kbn_references": [

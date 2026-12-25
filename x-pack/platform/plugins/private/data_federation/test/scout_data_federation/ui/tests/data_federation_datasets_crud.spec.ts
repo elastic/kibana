@@ -5,35 +5,24 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
-import { getDataSetByIdApiPath, getDataSourceByIdApiPath } from '../fixtures/api_paths';
 import { test, CUSTOM_ROLES } from '../fixtures';
+import {
+  createS3DataSource,
+  deleteDataFederationResources,
+  getUniqueName,
+} from '../../shared/data_federation_api';
 
 test.describe('ES|QL Data Federation — datasets CRUD', { tag: tags.deploymentAgnostic }, () => {
   let dataSourceName: string | undefined;
   let dataSetName: string | undefined;
 
   test.afterAll(async ({ kbnClient }) => {
-    if (dataSetName) {
-      try {
-        await kbnClient.request({ method: 'DELETE', path: getDataSetByIdApiPath(dataSetName) });
-      } catch {
-        // ignore cleanup errors
-      }
-    }
-
-    if (dataSourceName) {
-      try {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: getDataSourceByIdApiPath(dataSourceName),
-        });
-      } catch {
-        // ignore cleanup errors
-      }
-    }
+    await deleteDataFederationResources(kbnClient, {
+      dataSetNames: [dataSetName],
+      dataSourceNames: [dataSourceName],
+    });
   });
 
   test('creates, edits, and deletes a data set', async ({
@@ -42,8 +31,8 @@ test.describe('ES|QL Data Federation — datasets CRUD', { tag: tags.deploymentA
     page,
     pageObjects,
   }) => {
-    const createdDataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
-    const createdDataSetName = `scout-dataset-${randomUUID().slice(0, 8)}`;
+    const createdDataSourceName = getUniqueName('scout-data-source');
+    const createdDataSetName = getUniqueName('scout-dataset');
     dataSourceName = createdDataSourceName;
     dataSetName = createdDataSetName;
     const initialResource = 's3://scout-bucket/path/**/*.parquet';
@@ -52,18 +41,7 @@ test.describe('ES|QL Data Federation — datasets CRUD', { tag: tags.deploymentA
     await browserAuth.loginWithCustomRole(CUSTOM_ROLES.data_federation_manager);
 
     await test.step('ensure a data source exists (setup)', async () => {
-      await kbnClient.request({
-        method: 'PUT',
-        path: getDataSourceByIdApiPath(createdDataSourceName),
-        body: {
-          type: 's3',
-          description: 'Scout dataset CRUD source',
-          settings: {
-            access_key: 'AKIAIOSFODNN7EXAMPLE',
-            secret_key: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-          },
-        },
-      });
+      await createS3DataSource(kbnClient, createdDataSourceName, 'Scout dataset CRUD source');
     });
 
     await test.step('navigate to the Data Federation management app and ensure the data sets tab is selected', async () => {
