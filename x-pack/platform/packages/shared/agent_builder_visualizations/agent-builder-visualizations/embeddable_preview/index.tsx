@@ -54,8 +54,7 @@ export function EmbeddablePreview({
 
   return (
     <VisualizationPreviewShell
-      unifiedSearch={services.unifiedSearch}
-      searchBarProps={searchBarProps}
+      searchBar={{ unifiedSearch: services.unifiedSearch, searchBarProps }}
       actionButtons={NO_ACTION_BUTTONS}
       registerActionButtons={registerActionButtons}
       dataTestSubj="agentBuilderEmbeddableVisualization"

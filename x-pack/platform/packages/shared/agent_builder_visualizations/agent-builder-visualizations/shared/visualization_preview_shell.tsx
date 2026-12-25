@@ -17,32 +17,33 @@ import { DEFAULT_VISUALIZATION_HEIGHT } from './get_visualization_dimensions';
 import {
   visualizationEmbeddableStyles,
   visualizationHeaderStyles,
+  visualizationNoHeaderStyles,
   visualizationTimePickerContainerClassName,
   visualizationWrapperStyles,
 } from './styles';
 import { FallbackVisualizationActions } from './visualization_actions';
 
 export interface VisualizationPreviewShellProps {
-  unifiedSearch: UnifiedSearchPublicPluginStart;
-  searchBarProps: StatefulSearchBarProps<Query>;
   actionButtons: ActionButton[];
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
   height?: number;
   dataTestSubj?: string;
   children: React.ReactNode;
+  searchBar?: {
+    unifiedSearch: UnifiedSearchPublicPluginStart;
+    searchBarProps: StatefulSearchBarProps<Query>;
+  };
 }
 
-/** Shared time-picker chrome and action-button registration for inline visualizations. */
+/** Shared preview frame and action-button registration for inline visualizations. */
 export function VisualizationPreviewShell({
-  unifiedSearch,
-  searchBarProps,
   actionButtons,
   registerActionButtons,
   height = DEFAULT_VISUALIZATION_HEIGHT,
   dataTestSubj,
+  searchBar,
   children,
 }: VisualizationPreviewShellProps) {
-  const SearchBar = unifiedSearch.ui.SearchBar;
   const [localActionButtons, setLocalActionButtons] = useState<ActionButton[]>([]);
   const registerLocalActionButtons = useCallback((buttons: ActionButton[]) => {
     setLocalActionButtons(buttons);
@@ -60,10 +61,20 @@ export function VisualizationPreviewShell({
       {shouldRenderLocalActionButtons && (
         <FallbackVisualizationActions buttons={localActionButtons} />
       )}
-      <div css={visualizationHeaderStyles} className={visualizationTimePickerContainerClassName}>
-        <SearchBar {...searchBarProps} />
+      {searchBar ? (
+        <div css={visualizationHeaderStyles} className={visualizationTimePickerContainerClassName}>
+          <searchBar.unifiedSearch.ui.SearchBar {...searchBar.searchBarProps} />
+        </div>
+      ) : null}
+      <div
+        css={[
+          visualizationEmbeddableStyles(height),
+          css({ width: '100%' }),
+          !searchBar && visualizationNoHeaderStyles,
+        ]}
+      >
+        {children}
       </div>
-      <div css={[visualizationEmbeddableStyles(height), css({ width: '100%' })]}>{children}</div>
     </div>
   );
 }
