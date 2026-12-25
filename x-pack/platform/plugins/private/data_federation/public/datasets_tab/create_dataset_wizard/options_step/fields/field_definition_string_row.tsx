@@ -10,7 +10,7 @@ import { EuiFieldText } from '@elastic/eui';
 import { useController } from 'react-hook-form';
 
 import type { DatasetField } from '../dataset_field';
-import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
+import { getFieldFormRules } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 const assertStringField = ({ id, valueType }: DatasetField): void => {
@@ -25,7 +25,7 @@ export function FieldDefinitionStringRow({ definition }: { definition: DatasetFi
   const { defaultValue, maxLength, validator } = definition;
   const { field, fieldState } = useController({
     name: definition.getFormName(),
-    rules: validator ? FIELD_VALIDATION_RULES[validator] : undefined,
+    rules: getFieldFormRules(validator),
   });
   const { value, onChange, name, ref } = field;
   const error = fieldState.error?.message;

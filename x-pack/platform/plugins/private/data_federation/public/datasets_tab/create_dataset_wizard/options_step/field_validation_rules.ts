@@ -25,7 +25,13 @@ export type FieldValueValidator = (value: string, values: CreateDatasetFormValue
 /** Rules for any field configured by a definition, so a rule set can be applied by name to whichever field references it. */
 interface FieldValidationRules {
   readonly validate?: Readonly<Record<string, FieldValueValidator>>;
-  /** Form fields revalidated when the field changes. */
+  /** Ids of the fields revalidated when the field changes. */
+  readonly deps?: readonly string[];
+}
+
+/** Rules a field registers with the form, with `deps` naming form fields rather than field ids. */
+export interface FieldFormRules {
+  readonly validate?: Readonly<Record<string, FieldValueValidator>>;
   readonly deps?: Array<`settings.fieldValues.${string}`>;
 }
 
@@ -45,31 +51,27 @@ export const FIELD_VALIDATION_RULES: {
       format: validateQuoteCharacter,
       distinct: validateDistinctCsvCharacter('quote'),
     },
-    deps: [getFieldValueFormName('delimiter'), getFieldValueFormName('escape')],
+    deps: ['delimiter', 'escape'],
   },
   escape: {
     validate: {
       format: validateEscapeCharacter,
       distinct: validateDistinctCsvCharacter('escape'),
     },
-    deps: [getFieldValueFormName('delimiter'), getFieldValueFormName('quote')],
+    deps: ['delimiter', 'quote'],
   },
   skipRows: {
     validate: { range: validateSkipRows },
   },
   mode: {
-    deps: [
-      getFieldValueFormName('delimiter'),
-      getFieldValueFormName('quote'),
-      getFieldValueFormName('escape'),
-    ],
+    deps: ['delimiter', 'quote', 'escape'],
   },
   delimiter: {
     validate: {
       format: validateDelimiter,
       distinct: validateDistinctCsvCharacter('delimiter'),
     },
-    deps: [getFieldValueFormName('quote'), getFieldValueFormName('escape')],
+    deps: ['quote', 'escape'],
   },
   partitionPath: {
     validate: { required: validatePartitionPath },
@@ -80,6 +82,15 @@ export const FIELD_VALIDATION_RULES: {
   maxErrorRatio: {
     validate: { range: validateMaxErrorRatio },
   },
+};
+
+/** The form rules of a field definition's `validator`, or `undefined` for a field without one. */
+export const getFieldFormRules = (
+  validator: FieldValidatorKey | undefined
+): FieldFormRules | undefined => {
+  if (!validator) return undefined;
+  const { validate, deps } = FIELD_VALIDATION_RULES[validator];
+  return { validate, deps: deps?.map(getFieldValueFormName) };
 };
 
 /**

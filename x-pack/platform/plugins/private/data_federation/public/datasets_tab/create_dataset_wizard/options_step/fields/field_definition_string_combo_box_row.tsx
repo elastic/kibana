@@ -14,7 +14,7 @@ import {
   type ComboBoxPresetOption,
 } from '../../components/eui_combo_box_with_custom_option';
 import type { DatasetField } from '../dataset_field';
-import { CUSTOM_VALUE_VALIDATORS, FIELD_VALIDATION_RULES } from '../field_validation_rules';
+import { CUSTOM_VALUE_VALIDATORS, getFieldFormRules } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 const assertStringField = ({ id, valueType }: DatasetField): void => {
@@ -33,7 +33,7 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: D
   const { defaultValue, validator, trim = true } = definition;
   const { field, fieldState } = useController({
     name: definition.getFormName(),
-    rules: validator ? FIELD_VALIDATION_RULES[validator] : undefined,
+    rules: getFieldFormRules(validator),
   });
   const { value, onChange, onBlur } = field;
   const error = fieldState.error?.message;

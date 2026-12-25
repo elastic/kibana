@@ -13,7 +13,7 @@ import {
   type EuiComboBoxNoCustomOptionOption,
 } from '../../components/eui_combo_box_no_custom_option';
 import type { DatasetField } from '../dataset_field';
-import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
+import { getFieldFormRules } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 /**
@@ -37,7 +37,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
   const { validator } = definition;
   const { field, fieldState, onChange } = useComboBoxSelectionValidity({
     ...definition.getFormBinding(),
-    deps: validator ? FIELD_VALIDATION_RULES[validator]?.deps : undefined,
+    deps: getFieldFormRules(validator)?.deps,
   });
   const testSubj = definition.getTestSubj();
   const { value: fieldValue, onBlur } = field;
