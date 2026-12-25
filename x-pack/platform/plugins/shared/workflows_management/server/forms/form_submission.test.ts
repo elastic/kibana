@@ -273,6 +273,143 @@ describe('toFormDefinition', () => {
     expect(definition.inputs?.required).toEqual(['pin']);
   });
 
+  it('never sends a password default that an `if`/`then`/`else` rule holds or sets', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string' },
+          token: { type: 'string', default: 'root-secret' },
+          key: { type: 'string', format: 'password' },
+          name: { type: 'string', default: 'Ada' },
+        },
+        required: ['token'],
+        allOf: [
+          {
+            if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+            then: {
+              properties: { pin: { type: 'string', format: 'password', default: 'branch-secret' } },
+            },
+            else: {
+              properties: { token: { format: 'password' }, key: { default: 'else-secret' } },
+            },
+          },
+        ],
+      },
+    } as unknown as FormTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('branch-secret');
+    expect(json).not.toContain('root-secret');
+    expect(json).not.toContain('else-secret');
+    expect(definition.inputs?.properties?.name).toEqual({ type: 'string', default: 'Ada' });
+    expect(definition.inputs?.required).toEqual([]);
+  });
+
+  it('never sends a nested or referenced default of a field that a branch makes a password', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        definitions: { Key: { type: 'string', default: 'ref-secret' } },
+        properties: {
+          kind: { type: 'string' },
+          config: {
+            type: 'object',
+            properties: { token: { type: 'string', default: 'nested-secret' } },
+          },
+          key: { $ref: '#/definitions/Key' },
+        },
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: {
+          properties: {
+            config: { properties: { token: { format: 'password' } } },
+            key: { format: 'password' },
+          },
+        },
+      },
+    } as unknown as FormTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('nested-secret');
+    expect(json).not.toContain('ref-secret');
+  });
+
+  it('makes a required password optional when a branch gives its default', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: { kind: { type: 'string' }, pin: { type: 'string', format: 'password' } },
+        required: ['pin'],
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: { properties: { pin: { format: 'password', default: 'branch-secret' } } },
+      },
+    } as unknown as FormTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('branch-secret');
+    expect(definition.inputs?.required).toEqual([]);
+  });
+
+  it('removes a nested `required` key whose default a branch password hides', () => {
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string' },
+          config: {
+            type: 'object',
+            properties: { token: { type: 'string', default: 'nested-secret' } },
+            required: ['token'],
+          },
+        },
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: { properties: { config: { properties: { token: { format: 'password' } } } } },
+      },
+    } as unknown as FormTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('nested-secret');
+    expect(definition.inputs?.properties?.config).toHaveProperty('required', []);
+  });
+
+  it('visits shared definitions once', () => {
+    // Each level refers to the one before it twice: a walk per path would take 2^40 steps.
+    const definitions: Record<string, unknown> = { L0: { type: 'string', default: 'leaf' } };
+    for (let i = 1; i <= 40; i++) {
+      definitions[`L${i}`] = {
+        type: 'object',
+        properties: {
+          a: { $ref: `#/definitions/L${i - 1}` },
+          b: { $ref: `#/definitions/L${i - 1}` },
+        },
+      };
+    }
+    const definition = toFormDefinition({
+      type: 'form',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        definitions,
+        properties: { kind: { type: 'string' }, deep: { $ref: '#/definitions/L40' } },
+        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
+        then: { properties: { deep: { format: 'password' } } },
+      },
+    } as unknown as FormTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('leaf');
+  });
+
   it('leaves out the optional keys the trigger does not set', () => {
     expect(toFormDefinition({ type: 'form', id: 'default', title: 'Only a title' })).toEqual({
       title: 'Only a title',

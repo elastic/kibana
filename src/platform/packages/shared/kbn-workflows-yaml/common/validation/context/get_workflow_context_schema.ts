@@ -10,7 +10,7 @@
 import type { Document } from 'yaml';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { DynamicWorkflowContextSchema, EventTimestampSchema, isTriggerType } from '@kbn/workflows';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { buildFieldsZodShape } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   extractNormalizedInputsFromYaml,
   normalizeFieldsToJsonSchema,
@@ -107,7 +107,7 @@ export function getWorkflowContextSchema(
   const outputs = extractFieldFromYaml(definition.outputs, yamlDocument, 'outputs');
 
   const normalizedInputs = normalizeFieldsToJsonSchema(inputs);
-  const inputsZodSchema: z.ZodType<Record<string, unknown>> = buildFieldsZodValidator(
+  const inputsZodSchema: z.ZodType<Record<string, unknown>> = buildFieldsZodShape(
     normalizedInputs,
     { unsupportedPattern: 'native' }
   );
@@ -121,10 +121,10 @@ export function getWorkflowContextSchema(
     // Form submissions are untrusted, so they get their own `form.inputs` key, apart from `inputs`.
     ...(formTrigger && {
       form: z.object({
-        inputs: buildFieldsZodValidator(formTrigger.inputs, { unsupportedPattern: 'native' }),
+        inputs: buildFieldsZodShape(formTrigger.inputs, { unsupportedPattern: 'native' }),
       }),
     }),
-    output: buildFieldsZodValidator(normalizedOutputs, { unsupportedPattern: 'native' }),
+    output: buildFieldsZodShape(normalizedOutputs, { unsupportedPattern: 'native' }),
     consts: z.object({
       ...Object.fromEntries(
         Object.entries(definition.consts ?? {}).map(([key, value]) => [
