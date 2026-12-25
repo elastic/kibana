@@ -40,7 +40,6 @@ import {
 import type { HeatmapConfigESQL, HeatmapConfigNoESQL } from '../../../schema/charts/heatmap';
 import { fromMetricAPItoLensState } from '../../columns/metric';
 import { fromBucketLensApiToLensState } from '../../columns/buckets';
-import type { LensApiBucketOperations } from '../../../schema/bucket_ops';
 import { getValueColumn } from '../../columns/esql_column';
 import { axisLabelOrientationCompat } from '../common';
 import { getColumnTypeFromScaleType } from '../utils';
@@ -112,22 +111,17 @@ function buildFormBasedLayer(layer: HeatmapConfigNoESQL): FormBasedPersistedStat
 
   addLayerColumn(defaultLayer, getAccessorName('value'), metricColumns);
 
-  if (layer.x) {
-    const columnName = getAccessorName('x');
-    const xColumn = fromBucketLensApiToLensState(
-      layer.x as LensApiBucketOperations,
-      metricColumns.map((col) => ({ column: col, id: getAccessorName('value') }))
-    );
-    addLayerColumn(defaultLayer, columnName, xColumn, true);
-  }
+  // addLayerColumn prepends buckets, so insert the inner dimension first.
+  const axes = layer.x?.aggregate_first ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  for (const axis of axes) {
+    const bucket = layer[axis];
+    if (!bucket) continue;
 
-  if (layer.y) {
-    const columnName = getAccessorName('y');
-    const yColumn = fromBucketLensApiToLensState(
-      layer.y as LensApiBucketOperations,
+    const column = fromBucketLensApiToLensState(
+      bucket,
       metricColumns.map((col) => ({ column: col, id: getAccessorName('value') }))
     );
-    addLayerColumn(defaultLayer, columnName, yColumn, true);
+    addLayerColumn(defaultLayer, getAccessorName(axis), column, true);
   }
 
   return layers;

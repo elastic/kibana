@@ -7,11 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
+import {
+  AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+  AS_CODE_DATA_VIEW_SPEC_TYPE,
+} from '@kbn/as-code-data-views-schema';
 import type { HeatmapVisualizationState } from '@kbn/lens-common';
 
+import { DEFAULT_LAYER_ID } from '../../constants';
 import { validator } from '../utils/validator';
-import type { HeatmapConfig } from '../../schema/charts/heatmap';
+import { heatmapConfigSchemaNoESQL, type HeatmapConfig } from '../../schema/charts/heatmap';
 import { AUTO_COLOR } from '../../schema/color';
 import { LensConfigBuilder } from '../../config_builder';
 import * as dslMocks from './dsl.mocks';
@@ -31,6 +35,7 @@ describe('Heatmap', () => {
       });
 
       it('should convert a heatmap with x and y axes', () => {
+        expect(toAPI(dslMocks.withXAndYAxes).x).toHaveProperty('aggregate_first', true);
         validator.heatmap.fromState(dslMocks.withXAndYAxes);
       });
 
@@ -72,7 +77,50 @@ describe('Heatmap', () => {
 
   describe('api transform validation', () => {
     describe('DSL', () => {
-      it.todo('should convert various dsl heatmap configs');
+      const config = {
+        type: 'heatmap',
+        data_source: {
+          type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+          ref_id: 'test-index',
+        },
+        metric: { operation: 'count', empty_as_null: true },
+        x: { operation: 'terms', fields: ['machine.os.keyword'], limit: 2 },
+        y: { operation: 'terms', fields: ['clientip'], limit: 9 },
+        sampling: 1,
+        ignore_global_filters: false,
+      } satisfies HeatmapConfig;
+
+      it('should aggregate the top two X values across all Y values when requested', () => {
+        const api = { ...config, x: { ...config.x, aggregate_first: true } };
+        const parsed = heatmapConfigSchemaNoESQL.parse(api);
+        const { state } = new LensConfigBuilder().fromAPIFormat(parsed);
+        const { xAccessor, yAccessor, valueAccessor } =
+          state.visualization as HeatmapVisualizationState;
+
+        expect(state.datasourceStates.formBased?.layers[DEFAULT_LAYER_ID].columnOrder).toEqual([
+          xAccessor,
+          yAccessor,
+          valueAccessor,
+        ]);
+        validator.heatmap.fromApi(api);
+      });
+
+      it.each([config.x, { ...config.x, aggregate_first: false }])(
+        'should keep Y first for %j',
+        (x) => {
+          const attributes = new LensConfigBuilder().fromAPIFormat({ ...config, x });
+          const { datasourceStates, visualization } = attributes.state;
+          const { xAccessor, yAccessor, valueAccessor } =
+            visualization as HeatmapVisualizationState;
+
+          expect(datasourceStates.formBased?.layers[DEFAULT_LAYER_ID].columnOrder).toEqual([
+            yAccessor,
+            xAccessor,
+            valueAccessor,
+          ]);
+          expect(toAPI(attributes).x).not.toHaveProperty('aggregate_first');
+        }
+      );
     });
 
     describe('ESQL', () => {
@@ -115,6 +163,7 @@ describe('Heatmap', () => {
   describe('axis.y omission when no yAccessor', () => {
     it('should omit axis.y for a DSL heatmap without yAccessor', () => {
       const apiOutput = toAPI(dslMocks.simple);
+      expect(apiOutput.x).not.toHaveProperty('aggregate_first');
       expect(apiOutput.axis).not.toHaveProperty('y');
     });
 
