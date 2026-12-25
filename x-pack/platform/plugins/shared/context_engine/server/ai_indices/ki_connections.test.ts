@@ -46,11 +46,11 @@ const relationship = ({
   id,
   type: 'relationship',
   title: `${from} ${relation} ${to}`,
-  attributes: { 'relationship.relation': relation },
-  references: [
-    { uri: `ki://${from}`, relation: 'relates_to' },
-    { uri: `ki://${to}`, relation: 'relates_to' },
-  ],
+  attributes: {
+    'relationship.from': from,
+    'relationship.relation': relation,
+    'relationship.to': to,
+  },
   ...rest,
 });
 
@@ -140,7 +140,15 @@ describe('findKiConnections', () => {
           bool: {
             filter: [
               { term: { type: 'relationship' } },
-              { term: { 'references.uri': 'ki://entity-a' } },
+              {
+                bool: {
+                  should: [
+                    { terms: { 'attributes.relationship.from': ['entity-a'] } },
+                    { terms: { 'attributes.relationship.to': ['entity-a'] } },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
             ],
           },
         },
@@ -153,6 +161,7 @@ describe('findKiConnections', () => {
         {
           relationship: { id: 'rel-1', title: 'entity-a supplies entity-b' },
           relation: 'supplies',
+          direction: 'outgoing',
           ki: {
             id: 'entity-b',
             index: BACKING_INDEX,
@@ -164,6 +173,7 @@ describe('findKiConnections', () => {
         {
           relationship: { id: 'rel-2', title: 'entity-c hosts entity-a' },
           relation: 'hosts',
+          direction: 'incoming',
           ki: { id: 'entity-c', index: BACKING_INDEX, status: 'active', title: 'C' },
         },
       ],
@@ -188,20 +198,12 @@ describe('findKiConnections', () => {
     expect(connections.map(({ relationship: { id } }) => id)).toEqual(['rel-3']);
   });
 
-  it('skips documents that are not relationships or do not link the KI at a relates_to end', async () => {
+  it('skips documents that are not relationships or do not go from or to the KI', async () => {
     queue([
       single(supplies(1, { type: 'memory.fact' })),
-      single({ ...supplies(2), attributes: {} }),
-      single({ ...supplies(3), references: [{ uri: 'ki://entity-a', relation: 'relates_to' }] }),
-      single({ ...supplies(4), references: [{ uri: 'ki://entity-4', relation: 'derived_from' }] }),
-      single({
-        ...relationship({ id: 'rel-5', from: 'entity-b', relation: 'supplies', to: 'entity-c' }),
-        references: [
-          { uri: 'ki://entity-b', relation: 'relates_to' },
-          { uri: 'ki://entity-c', relation: 'relates_to' },
-          { uri: 'ki://entity-a', relation: 'derived_from' },
-        ],
-      }),
+      single({ ...supplies(2), attributes: { 'relationship.from': 'entity-a' } }),
+      single({ ...supplies(3), attributes: { 'relationship.relation': 'supplies' } }),
+      single(relationship({ id: 'rel-4', from: 'entity-b', relation: 'supplies', to: 'entity-c' })),
     ]);
 
     expect(await find()).toEqual({ connections: [], truncated: false });
