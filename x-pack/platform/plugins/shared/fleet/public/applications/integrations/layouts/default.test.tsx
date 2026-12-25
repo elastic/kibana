@@ -74,6 +74,7 @@ describe('DefaultLayout return params', () => {
 describe('DefaultLayout Add integration button', () => {
   const createModalStart = (isEnabled: boolean): AddIntegrationModalStart => ({
     useIsEnabled: () => isEnabled,
+    navigateToSelection: jest.fn(),
     Component: ({ onSelect, onClose }) => (
       <div data-test-subj="mockAddIntegrationModal">
         <button
@@ -156,6 +157,9 @@ describe('DefaultLayout Add integration button', () => {
       })
     );
     const { renderer, result } = renderWithModal(createModalStart(true));
+    jest
+      .mocked(renderer.startServices.application.getUrlForApp)
+      .mockImplementation((appId, options) => `/mock/app/${appId}${options?.path ?? ''}`);
 
     fireEvent.click(result.getByTestId('integrationsHeaderAddIntegrationButton'));
     fireEvent.click(result.getByText('select'));
@@ -168,7 +172,7 @@ describe('DefaultLayout Add integration button', () => {
           path: '/detail/apache-1.0.0/add-integration/logs',
           // Only Cancel is routed, so Save follows the deployment mode picked on the page.
           state: {
-            onCancelUrl: '/mock/installed',
+            onCancelUrl: '/mock/app/integrations/installed',
             onCancelNavigateTo: ['integrations', { path: '/installed' }],
           },
         }

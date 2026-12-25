@@ -19,7 +19,7 @@ export interface AddIntegrationModalSelection {
 export interface AddIntegrationModalProps {
   /** Search the catalogue starts with. */
   initialSearch?: string;
-  /** Restricts the catalogue to integrations in at least one of these categories. */
+  /** Restricts the catalogue to integrations in all of these categories. */
   presetFilters?: { categories?: readonly string[] };
   /** Restricts the catalogue to integrations that can be deployed in at least one of these modes. */
   allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
@@ -27,6 +27,12 @@ export interface AddIntegrationModalProps {
   onSelect: (selection: AddIntegrationModalSelection) => void;
   /** Called when the user closes the modal. */
   onClose: () => void;
+}
+
+/** Where Cancel on the add integration page goes back to. */
+export interface AddIntegrationModalReturnTo {
+  appId: string;
+  path?: string;
 }
 
 /** The Add integration modal on Fleet's start contract. */
@@ -38,4 +44,14 @@ export interface AddIntegrationModalStart {
   useIsEnabled: () => boolean;
   /** The modal. Its content loads on first render; it renders nothing while disabled. */
   Component: React.FC<AddIntegrationModalProps>;
+  /**
+   * Opens the page that adds the selected integration, or its overview page when it has no add
+   * integration flow. Cancel on the add integration page goes back to `returnTo`. For hosts that
+   * don't handle the selection themselves. It resolves once the navigation is done, and shows an
+   * error toast instead of rejecting.
+   */
+  navigateToSelection: (
+    selection: AddIntegrationModalSelection,
+    returnTo: AddIntegrationModalReturnTo
+  ) => Promise<void>;
 }

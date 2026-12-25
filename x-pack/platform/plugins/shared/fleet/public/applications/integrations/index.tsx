@@ -21,7 +21,7 @@ import type { AddIntegrationModalStart } from './add_integration_modal/types';
 import { AppRoutes, IntegrationsAppContext } from './app';
 
 // Loaded by Fleet's start contract from this chunk, so the modal shares the Integrations app chunk.
-export { AddIntegrationModalBody } from './add_integration_modal';
+export { AddIntegrationModalBody, navigateToSelection } from './add_integration_modal';
 
 export interface ProtectedRouteProps extends RouteProps {
   isAllowed?: boolean;
