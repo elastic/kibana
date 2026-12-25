@@ -22,6 +22,7 @@ import { INVESTIGATION_TEMPLATE_ID } from '../../../common/escalations/constants
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
 import type { Impact } from '../../../common/impact/impact';
 import {
+  INVESTIGATION_SEVERITIES,
   INVESTIGATION_SEVERITY_NONE,
   MAX_INVESTIGATION_CANDIDATES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
@@ -33,11 +34,13 @@ import type {
   InvestigationMetadata,
   InvestigationProposalSummary,
   InvestigationSeverity,
+  InvestigationSeverityBucketsResponse,
   InvestigationSeverityCounts,
   InvestigationSubjectResponse,
   InvestigationSummary,
   ListInvestigationsQuery,
   ListInvestigationsResponse,
+  SeverityBucketsQuery,
 } from '../../../common/investigations/investigation';
 import { countPendingProposals } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
@@ -193,7 +196,7 @@ export class InvestigationsQueryService {
       compare: compareConversations('updated_at', 'desc'),
     });
 
-    const counts: InvestigationSeverityCounts = { low: 0, medium: 0, high: 0, critical: 0 };
+    const counts = emptySeverityCounts();
     for (const conversation of candidates) {
       const { severity } = toMetadata(conversation.metadata);
       if (severity) {
@@ -201,6 +204,54 @@ export class InvestigationsQueryService {
       }
     }
     return counts;
+  }
+
+  /**
+   * Counts per `bucket_size_seconds` bucket from `created_after`, by `created_at`. The last bucket
+   * ends at `created_before`. Counts read at most {@link MAX_INVESTIGATION_CANDIDATES} rated
+   * investigations, the newest by `created_at` (by `updated_at` when `in_progress` is true), so a
+   * wider range undercounts its oldest buckets.
+   */
+  async severityBuckets(
+    request: KibanaRequest,
+    query: SeverityBucketsQuery
+  ): Promise<InvestigationSeverityBucketsResponse> {
+    const start = Date.parse(query.created_after);
+    const sizeMs = query.bucket_size_seconds * 1000;
+    const count = Math.ceil((Date.parse(query.created_before) - start) / sizeMs);
+    const buckets = Array.from({ length: count }, (_, index) => ({
+      start: new Date(start + index * sizeMs).toISOString(),
+      counts: emptySeverityCounts(),
+    }));
+
+    // Unrated investigations are not counted, so they must not take candidate slots.
+    const ratedSeverities = (query.severity ?? INVESTIGATION_SEVERITIES).filter(
+      isInvestigationSeverity
+    );
+    if (ratedSeverities.length === 0) {
+      return { buckets };
+    }
+
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const sortField = query.in_progress === true ? 'updated_at' : 'created_at';
+    const { candidates } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: { ...query, severity: ratedSeverities },
+      searchSort: { field: sortField, order: 'desc' },
+      compare: compareConversations(sortField, 'desc'),
+    });
+
+    for (const conversation of candidates) {
+      const { severity } = toMetadata(conversation.metadata);
+      if (severity) {
+        const index = Math.floor((Date.parse(conversation.created_at) - start) / sizeMs);
+        buckets[Math.min(index, count - 1)].counts[severity] += 1;
+      }
+    }
+    return { buckets };
   }
 
   /**
@@ -613,6 +664,13 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       )
     );
   }
+  if (filters.assignee) {
+    clauses.push(
+      nodeBuilder.or(
+        [...new Set(filters.assignee)].map((uid) => nodeBuilder.is('metadata.assignees', uid))
+      )
+    );
+  }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
   }
@@ -649,6 +707,9 @@ const matchesFilters = (
   ) {
     return false;
   }
+  if (filters.assignee && !filters.assignee.some((uid) => metadata.assignees?.includes(uid))) {
+    return false;
+  }
   const createdAt = Date.parse(conversation.created_at);
   if (filters.created_after && !(createdAt >= Date.parse(filters.created_after))) {
     return false;
@@ -679,13 +740,17 @@ const matchesFilters = (
   return true;
 };
 
+const emptySeverityCounts = (): InvestigationSeverityCounts => ({
+  low: 0,
+  medium: 0,
+  high: 0,
+  critical: 0,
+});
+
 const compareConversations =
   (field: ListInvestigationsQuery['sort_field'], order: ListInvestigationsQuery['sort_order']) =>
   (a: ConversationSummary, b: ConversationSummary): number => {
-    const primary =
-      field === 'severity'
-        ? severityRank(a) - severityRank(b)
-        : Date.parse(a[field]) - Date.parse(b[field]);
+    const primary = comparePrimary(field, a, b);
     const ordered = order === 'asc' ? primary : -primary;
     if (ordered !== 0) {
       return ordered;
@@ -693,6 +758,20 @@ const compareConversations =
     // Stable across pages: most recently updated first, then by id.
     return Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id);
   };
+
+const comparePrimary = (
+  field: ListInvestigationsQuery['sort_field'],
+  a: ConversationSummary,
+  b: ConversationSummary
+): number => {
+  if (field === 'severity') {
+    return severityRank(a) - severityRank(b);
+  }
+  if (field === 'title') {
+    return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
+  }
+  return Date.parse(a[field]) - Date.parse(b[field]);
+};
 
 const severityRank = (conversation: ConversationSummary): number => {
   const { severity } = toMetadata(conversation.metadata);
