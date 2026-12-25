@@ -242,6 +242,77 @@ describe('MCP sources', () => {
     );
   });
 
+  it('accepts an authenticated source, which is fetched, so it cannot also be captured', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
+    const authenticated = { secret: 'box', scheme: 'Token' };
+
+    expect(parseManifest(withSource({ ...openapi, authenticated })).sources.mcp).toMatchObject({
+      authenticated,
+    });
+    expect(() =>
+      parseManifest(withSource({ ...openapi, authenticated: { secret: 'Box Key' } }))
+    ).toThrow(/lowercase snake_case/);
+    expect(() =>
+      parseManifest(
+        withSource({ ...openapi, authenticated, captured: true, note: 'Captured by hand.' })
+      )
+    ).toThrow(/captured or authenticated, not both/);
+  });
+
+  it('takes an OAuth client only with an https token URL', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
+    const oauth = { grant: 'client_credentials', tokenUrl: 'https://vendor.example.com/token' };
+
+    expect(() =>
+      parseManifest(withSource({ ...openapi, authenticated: { secret: 'x', oauth } }))
+    ).not.toThrow();
+    expect(() =>
+      parseManifest(
+        withSource({
+          ...openapi,
+          authenticated: {
+            secret: 'x',
+            oauth: { ...oauth, tokenUrl: 'http://vendor.example.com/t' },
+          },
+        })
+      )
+    ).toThrow(/has to be https/);
+    expect(() =>
+      parseManifest(
+        withSource({
+          ...openapi,
+          authenticated: { secret: 'x', oauth: { ...oauth, grant: 'password' } },
+        })
+      )
+    ).toThrow();
+  });
+
+  it('takes a fetch kind only where it fits the format', () => {
+    const graphql = {
+      format: 'graphql',
+      url: 'https://x.com/graphql',
+      endpoints: ['https://x.com/graphql'],
+    };
+
+    expect(() =>
+      parseManifest(
+        withSource({ ...graphql, authenticated: { secret: 'x', fetch: 'introspection' } })
+      )
+    ).not.toThrow();
+    expect(() =>
+      parseManifest(withSource({ ...graphql, authenticated: { secret: 'x', fetch: 'tools_list' } }))
+    ).toThrow(/introspection is for GraphQL/);
+    expect(() =>
+      parseManifest(
+        withSource({
+          ...mcp,
+          tools: ['a.json'],
+          authenticated: { secret: 'x', fetch: 'tools_list' },
+        })
+      )
+    ).toThrow(/tools_list for MCP sources without/);
+  });
+
   it('accepts a pinned source, which needs a note saying why it cannot follow the vendor', () => {
     const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
     const note = 'The vendor publishes a file per release and no URL for the latest.';

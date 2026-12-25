@@ -123,6 +123,57 @@ const sourceSchema = lazySchema(() =>
        */
       captured: z.literal(true).optional(),
       /**
+       * Set when the vendor only serves this spec to a request carrying credentials that Elastic
+       * holds for the purpose (a free-tier account, used for nothing else). Unlike a `captured`
+       * source it is fetched like any other, so `--drift` follows it. `secret` names the Vault
+       * secret, which the pipeline hands to the run as the environment variable
+       * `CONNECTOR_VENDOR_API_SECRET_<SECRET>`; the credential is only ever sent to the source's own
+       * origin, as the `header` (`authorization` by default) with the `scheme` in front of it
+       * (`Bearer` by default; `none` sends the secret as it is). A 401 or 403 means the credential
+       * lapsed, which the drift report names as such rather than as a change of the vendor's API.
+       */
+      authenticated: z
+        .object({
+          secret: z.string().regex(/^[a-z][a-z0-9_]*$/, 'lowercase snake_case, such as box'),
+          header: z
+            .string()
+            .regex(/^[a-z][a-z0-9-]*$/, 'a lowercase header name')
+            .optional(),
+          scheme: z.string().min(1).optional(),
+          /**
+           * How the spec is fetched. `get` (the default) reads the document at `url`. `introspection`
+           * (GraphQL) sends an introspection query to `url`, the server's endpoint, and
+           * `tools_list` (MCP, without `tools`) starts a session with the server at `url` and lists
+           * its tools.
+           */
+          fetch: z.enum(['get', 'introspection', 'tools_list']).optional(),
+          /**
+           * Set when the credential is an OAuth client, not a token: the check exchanges it for an
+           * access token at `tokenUrl` once per run and sends that, as the `header` and `scheme`
+           * say. The Vault fields are then `<secret>_client_id` and, for `client_credentials`,
+           * `<secret>_client_secret`; for `refresh_token`, `<secret>_refresh_token`, and
+           * `<secret>_client_secret` where the app has one. A refresh token the vendor rotates
+           * can't be kept up to date, so it needs one that stays valid. `params` are extra form
+           * fields the vendor's token request needs and that aren't secret, such as Box's
+           * `box_subject_type` and `box_subject_id`.
+           */
+          oauth: z
+            .object({
+              grant: z.enum(['client_credentials', 'refresh_token']),
+              tokenUrl: z.url().refine((url) => url.startsWith('https://'), {
+                message: 'The token URL has to be https, as the client secret goes to it',
+              }),
+              scope: z.string().min(1).optional(),
+              params: z.record(z.string().min(1), z.string()).optional(),
+              /** Where the client ID and secret go: the form body (default) or a Basic header. */
+              clientAuth: z.enum(['body', 'basic']).optional(),
+            })
+            .strict()
+            .optional(),
+        })
+        .strict()
+        .optional(),
+      /**
        * Set when the vendor publishes no way to follow its spec: the URL names a version, a commit
        * or a dated file, and a newer one lives at another URL. The source is fetched as any other,
        * so a vendor that removes it still raises an issue. Drift copies the mark into its report, as
@@ -207,6 +258,25 @@ const sourceSchema = lazySchema(() =>
       {
         message: '"latest" needs a pattern with a capture group that finds a version in "url"',
         path: ['latest'],
+      }
+    )
+    .refine(
+      ({ authenticated, format, tools }) =>
+        authenticated?.fetch === undefined ||
+        authenticated.fetch === 'get' ||
+        (authenticated.fetch === 'introspection' && format === 'graphql') ||
+        (authenticated.fetch === 'tools_list' && format === 'mcp' && tools === undefined),
+      {
+        message:
+          'authenticated.fetch introspection is for GraphQL sources, and tools_list for MCP sources without "tools"',
+        path: ['authenticated', 'fetch'],
+      }
+    )
+    .refine(
+      ({ authenticated, captured }) => authenticated === undefined || captured === undefined,
+      {
+        message: 'A source is captured or authenticated, not both: a captured one is never fetched',
+        path: ['authenticated'],
       }
     )
     .refine(({ pinned, captured }) => pinned === undefined || captured === undefined, {

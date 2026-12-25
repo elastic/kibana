@@ -19,6 +19,13 @@ set -euo pipefail
 #   - a sandbox repository: issues are filed there, no PR is opened;
 #   - elastic/kibana: live, issues and the refresh PR.
 # GITHUB_TOKEN (kibanamachine) comes from Vault via .buildkite/scripts/common/setup_job_env.sh.
+# Sources a manifest marks `authenticated` are fetched with a credential from Vault: the secret each
+# names is read from the field of that name in CONNECTOR_VENDOR_API_VAULT_PATH, and handed to the
+# check as CONNECTOR_VENDOR_API_SECRET_<NAME>. (A source whose credential is an OAuth client names
+# several fields: <secret>_client_id, <secret>_client_secret and <secret>_refresh_token.) A field
+# that can't be read is left unset, which, when it is required, the
+# drift report names as a missing credential and opens the connector's issue for, instead of
+# failing the step. Values are registered with the log redactor before they are exported.
 
 source .buildkite/scripts/common/util.sh
 
@@ -27,7 +34,10 @@ cd "${KIBANA_DIR:-$(pwd)}"
 CONNECTOR="${CONNECTOR_VENDOR_API_CONNECTOR:-}"
 TARGET_REPO="${CONNECTOR_VENDOR_API_GITHUB_REPO:-}"
 
+VAULT_PATH="${CONNECTOR_VENDOR_API_VAULT_PATH:-connector-vendor-api-spec-credentials}"
+
 REPORT_DIR="target/connector_vendor_api"
+SECRETS_PATH="$REPORT_DIR/secrets.txt"
 REPORT_PATH="$REPORT_DIR/drift.json"
 SUMMARY_PATH="$REPORT_DIR/drift_summary.json"
 COVERAGE_PATH="$REPORT_DIR/coverage.json"
@@ -85,6 +95,33 @@ export KBN_BOOTSTRAP_NO_PREBUILT=true
 # at about 5.5 GB, above the 4 GB CI sets for every job. The agent has 16 GB. The last
 # --max-old-space-size wins, so this overrides the CI default without dropping other options.
 export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=8192"
+
+# The credentials of the authenticated sources, from Vault. The names come from the manifests, so
+# adding such a source needs no change here; only the field in Vault.
+echo "--- Read the spec credentials"
+secret_args=(--secrets --report "$SECRETS_PATH")
+if [[ -n "$CONNECTOR" ]]; then
+  secret_args+=(--connector "$CONNECTOR")
+fi
+node scripts/connector_vendor_api "${secret_args[@]}"
+while IFS= read -r secret; do
+  [[ -z "$secret" ]] && continue
+  variable="CONNECTOR_VENDOR_API_SECRET_$(tr '[:lower:]' '[:upper:]' <<< "$secret")"
+  if ! value="$(vault_get "$VAULT_PATH" "$secret" 2> /dev/null)" || [[ -z "$value" ]]; then
+    # Some fields are optional (an OAuth app without a client secret); a required one that is
+    # missing is reported by the check as a missing credential
+    echo "No value for $secret in Vault ($VAULT_PATH)"
+    continue
+  fi
+  # Never export what the redactor didn't take, as the logs would show it
+  if ! printf '%s' "$value" | buildkite-agent redactor add > /dev/null 2>&1; then
+    echo "Couldn't register the credential for $secret with the log redactor, so it is not used"
+    continue
+  fi
+  export "$variable=$value"
+  echo "Read the credential for $secret"
+done < "$SECRETS_PATH"
+unset value
 
 # Coverage reads the committed artifacts only: no vendor is fetched and no spec is loaded, so
 # it costs seconds and cannot fail on a vendor being down. It runs before the drift check so

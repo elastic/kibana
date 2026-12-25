@@ -342,6 +342,8 @@ export const buildSources = async ({
       // with one that is never fetched, which can't also be pinned or follow a release page.
       ...(!isCaptured(name) && known?.pinned ? { pinned: true as const } : {}),
       ...(!isCaptured(name) && known?.latest ? { latest: known.latest } : {}),
+      // Which secret fetches a source is a decision about credentials, so a refresh keeps it.
+      ...(!isCaptured(name) && known?.authenticated ? { authenticated: known.authenticated } : {}),
       ...(pages === undefined ? {} : { pages: [...pages] }),
       ...(apiVersion === undefined ? {} : { apiVersion }),
       fetchedAt: fetchedAt ?? now().toISOString(),

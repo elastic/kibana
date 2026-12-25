@@ -39,8 +39,11 @@ import {
 } from '../src/drift_checking/handle_detected_drift/surface_drift';
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
-import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
+import { hasManifest, MANIFEST, readManifest } from '../src/shared/common/vendor_api_files';
+import { secretsOf } from '../src/shared/spec/source_credentials';
+import { JSON_HEADERS } from '../src/emulator/contract/json_headers';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
+import type { PostForm, PostJson, PostResponse } from '../src/shared/spec/live_protocol_sources';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -51,6 +54,7 @@ const COVERAGE_JSON_REPORT = path.join(
   'connector_vendor_api',
   'coverage.json'
 );
+const SECRETS_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'secrets.txt');
 const DRIFT_SUMMARY = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift_summary.json');
 // A vendor that doesn't answer fails its own fetch, not the whole run.
 const FETCH_TIMEOUT_MS = 120_000;
@@ -82,7 +86,9 @@ const readBounded = async (response: Response, url: string): Promise<string> => 
 const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline, headers });
+    // A redirect would carry a credential's header to wherever it points, so one is an error.
+    const redirect = Object.keys(headers).length > 0 ? 'error' : 'follow';
+    const response = await fetch(url, { signal: deadline, headers, redirect });
     if (!response.ok) {
       throw new HttpStatusError(response.status, response.statusText);
     }
@@ -91,6 +97,43 @@ const fetchWith = async (url: string, headers: Record<string, string>): Promise<
     deadline.dispose();
   }
 };
+
+const send = async (
+  url: string,
+  headers: Record<string, string>,
+  body: string
+): Promise<PostResponse> => {
+  const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      signal: deadline,
+      redirect: 'error',
+      headers,
+      body,
+    });
+    if (!response.ok) {
+      throw new HttpStatusError(response.status, response.statusText);
+    }
+    return {
+      text: await readBounded(response, url),
+      contentType: response.headers.get('content-type'),
+      header: (name) => response.headers.get(name),
+    };
+  } finally {
+    deadline.dispose();
+  }
+};
+
+const postJson: PostJson = (url, headers, body) =>
+  send(url, { ...headers, ...JSON_HEADERS }, JSON.stringify(body));
+
+const postForm: PostForm = (url, headers, form) =>
+  send(
+    url,
+    { ...headers, 'content-type': 'application/x-www-form-urlencoded' },
+    new URLSearchParams(form).toString()
+  );
 
 // Specs choose the URLs this reads, through their `$ref`s, so it sends no credentials.
 const fetchText = (url: string): Promise<string> => fetchWith(url, {});
@@ -235,6 +278,42 @@ run(
       return;
     }
 
+    if (flagsReader.boolean('secrets')) {
+      if (
+        check ||
+        refresh ||
+        flagsReader.boolean('inspect') ||
+        flagsReader.boolean('drift') ||
+        flagsReader.boolean('surface') ||
+        flagsReader.boolean('coverage')
+      ) {
+        throw createFlagError('--secrets only lists the secrets the manifests name');
+      }
+      const wanted = flagsReader.string('connector');
+      const connectors = wanted
+        ? [await findConnector(wanted)]
+        : (await listConnectors()).filter(({ directory }) => hasManifest(directory));
+      const names = new Set<string>();
+      for (const { directory } of connectors) {
+        const manifest = await readManifest(directory);
+        for (const secret of manifest ? secretsOf(manifest) : []) {
+          names.add(secret);
+        }
+      }
+      // One name per line, for the pipeline to read each secret from Vault. Never a value.
+      const secretsPath = path.resolve(flagsReader.string('report') ?? SECRETS_REPORT);
+      await fs.mkdir(path.dirname(secretsPath), { recursive: true });
+      await fs.writeFile(
+        secretsPath,
+        [...names]
+          .sort()
+          .map((name) => `${name}\n`)
+          .join('')
+      );
+      log.success(`Wrote ${names.size} secret names to ${secretsPath}`);
+      return;
+    }
+
     if (flagsReader.boolean('drift')) {
       const sourceFlagsGiven = [sources, formats, pages, endpoints, tools].some(
         (flags) => Object.keys(flags).length > 0
@@ -262,6 +341,9 @@ run(
             connector,
             directory,
             fetchText,
+            fetchWithHeaders: fetchWith,
+            postJson,
+            postForm,
             fetchLatestPage,
             now,
             log,
@@ -410,7 +492,17 @@ run(
         'not-moved',
         'left-out',
       ],
-      boolean: ['refresh', 'check', 'inspect', 'drift', 'surface', 'coverage', 'json', 'dry-run'],
+      boolean: [
+        'refresh',
+        'check',
+        'inspect',
+        'drift',
+        'surface',
+        'coverage',
+        'secrets',
+        'json',
+        'dry-run',
+      ],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
                      --drift, --surface, --coverage or --refresh-pr-body)
@@ -453,6 +545,9 @@ run(
                      (default target/connector_vendor_api/drift.json). With --coverage, where to
                      write it (default target/connector_vendor_api/coverage.ndjson, or coverage.json
                      with --json)
+        --secrets    Write the names of the Vault secrets that the authenticated sources of
+                     --connector, or of every connector with a manifest, name, one per line, to
+                     --report (default target/connector_vendor_api/secrets.txt)
         --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
                      and how much of every connector the check covers
