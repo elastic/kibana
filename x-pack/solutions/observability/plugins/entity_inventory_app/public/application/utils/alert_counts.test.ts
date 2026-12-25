@@ -11,6 +11,7 @@ import {
   areAlertCountsIncomplete,
   areAlertCountsKnown,
   getAlertCountsProblem,
+  getEntitiesWithAlertsCount,
   withAlertCounts,
 } from './alert_counts';
 
@@ -157,5 +158,73 @@ describe('areAlertCountsKnown', () => {
 
   it('is false when the counts have no errors list', () => {
     expect(areAlertCountsKnown(withoutErrorsList(counts()))).toBe(false);
+  });
+});
+
+describe('getEntitiesWithAlertsCount', () => {
+  const rows = [
+    { 'entity.id': 'host:a', 'host.name': 'a' },
+    { 'entity.id': 'host:b', 'host.name': 'b' },
+    { 'entity.id': 'host:c', 'host.name': 'c' },
+    { 'entity.id': null, 'host.name': 'no id' },
+  ];
+  const countsWith = (
+    byEntityId: Record<string, number>,
+    errors: AlertCountsError[] = []
+  ): CombinedAlertCounts => ({ byEntityId, inMaintenanceByEntityId: {}, errors });
+
+  it('counts the rows whose entity has at least one active alert', () => {
+    expect(
+      getEntitiesWithAlertsCount({
+        rows,
+        alertCounts: countsWith({ 'host:a': 3, 'host:b': 0, 'host:other': 7 }),
+        truncated: false,
+      })
+    ).toEqual({ count: 1, truncated: false });
+  });
+
+  it('is 0 when no listed entity has an alert', () => {
+    expect(
+      getEntitiesWithAlertsCount({ rows, alertCounts: countsWith({}), truncated: false })
+    ).toEqual({ count: 0, truncated: false });
+  });
+
+  it('is a lower bound when the list is truncated', () => {
+    expect(
+      getEntitiesWithAlertsCount({
+        rows,
+        alertCounts: countsWith({ 'host:a': 1, 'host:c': 2 }),
+        truncated: true,
+      })
+    ).toEqual({ count: 2, truncated: true });
+  });
+
+  it.each(['partial', 'limitReached'] as const)(
+    'is a lower bound when the counts are %s',
+    (kind) => {
+      expect(
+        getEntitiesWithAlertsCount({
+          rows,
+          alertCounts: countsWith({ 'host:a': 1 }, [countError(kind)]),
+          truncated: false,
+        })
+      ).toEqual({ count: 1, truncated: true });
+    }
+  );
+
+  it.each(['failed', 'unusable'] as const)('is undefined when the counts %s', (kind) => {
+    expect(
+      getEntitiesWithAlertsCount({
+        rows,
+        alertCounts: countsWith({ 'host:a': 1 }, [countError(kind)]),
+        truncated: false,
+      })
+    ).toBeUndefined();
+  });
+
+  it('is undefined when there are no counts', () => {
+    expect(
+      getEntitiesWithAlertsCount({ rows, alertCounts: undefined, truncated: false })
+    ).toBeUndefined();
   });
 });

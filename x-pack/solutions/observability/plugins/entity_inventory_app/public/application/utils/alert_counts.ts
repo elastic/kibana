@@ -9,6 +9,7 @@ import type {
   AlertCountsError,
   CombinedAlertCounts,
   InventoryRow,
+  ListResponse,
 } from '@kbn/entity-inventory-plugin/common';
 
 /**
@@ -76,4 +77,26 @@ export const withAlertCounts = (
     const count = Object.hasOwn(byEntityId, entityId) ? byEntityId[entityId] : missingCount;
     return { ...row, [ALERT_COUNT_COLUMN_ID]: count };
   });
+};
+
+/**
+ * How many listed entities have at least one active alert, for the section header, or `undefined`
+ * when the counts are unknown. It covers the returned rows only, so it is a lower bound
+ * (`truncated`) when the list is truncated or the counts may be incomplete.
+ */
+export const getEntitiesWithAlertsCount = ({
+  rows,
+  alertCounts,
+  truncated,
+}: Pick<ListResponse, 'rows' | 'alertCounts' | 'truncated'>):
+  | { count: number; truncated: boolean }
+  | undefined => {
+  if (!areAlertCountsKnown(alertCounts)) {
+    return undefined;
+  }
+  const count = withAlertCounts(rows, alertCounts).filter((row) => {
+    const alertCount = row[ALERT_COUNT_COLUMN_ID];
+    return typeof alertCount === 'number' && alertCount > 0;
+  }).length;
+  return { count, truncated: truncated || areAlertCountsIncomplete(alertCounts) };
 };

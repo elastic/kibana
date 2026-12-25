@@ -35,6 +35,7 @@ import { EntityTablePreferencesProvider } from '../../context/entity_table_prefe
 import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
 import { getActiveAlertsBadgeLabel } from '../entity_table/translations';
 import { EntitySection } from './entity_section';
+import { ENTITIES_WITH_ALERTS_COUNT_LABEL, getEntityCountValue } from './translations';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -201,6 +202,95 @@ describe('EntitySection', () => {
       expect(getCell(1, 'host.name')).toHaveTextContent(String(first['host.name']));
       expect(getCell(2, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(0));
     });
+
+    describe('entities with alerts count in the header', () => {
+      const countError = (kind: 'partial' | 'failed') => ({
+        indexPattern: '.alerts-*',
+        kind,
+        status: null,
+        reason: kind,
+      });
+
+      const findAlertCountBadge = () => screen.findByTestId('entityInventoryTypeSectionAlertCount');
+
+      it('counts the listed entities that have at least one active alert', async () => {
+        renderWithCounts(list, counts({ [firstId]: 5, [secondId]: 0, 'host:not-listed': 2 }));
+
+        expect(await findAlertCountBadge()).toHaveTextContent(
+          getEntityCountValue({ count: 1, truncated: false })
+        );
+        expect(screen.getByText(ENTITIES_WITH_ALERTS_COUNT_LABEL)).toBeInTheDocument();
+      });
+
+      it('shows the count in a danger badge when an entity has alerts', async () => {
+        renderWithCounts(list, counts({ [firstId]: 2 }));
+        expect((await findAlertCountBadge()).className).toContain('euiBadge-danger');
+      });
+
+      it('shows a hollow badge when no listed entity has an alert', async () => {
+        renderWithCounts(list, counts({ [firstId]: 0, [secondId]: 0 }));
+        expect((await findAlertCountBadge()).className).toContain('euiBadge-hollow');
+      });
+
+      it('separates the entity count from the count with alerts', async () => {
+        renderWithCounts(list, counts({ [firstId]: 1 }));
+        await findAlertCountBadge();
+
+        expect(screen.getByTestId('entityInventoryTypeSectionCountDivider')).toBeInTheDocument();
+      });
+
+      it('shows no divider when the count with alerts is left out', async () => {
+        renderWithCounts(list, { ...counts({ [firstId]: 1 }), errors: [countError('failed')] });
+        await screen.findByTestId('entityInventoryTypeSectionCount');
+
+        expect(
+          screen.queryByTestId('entityInventoryTypeSectionCountDivider')
+        ).not.toBeInTheDocument();
+      });
+
+      it('marks the count as a lower bound when the list is truncated', async () => {
+        renderWithCounts({ ...list, truncated: true }, counts({ [firstId]: 1, [secondId]: 3 }));
+
+        expect(await findAlertCountBadge()).toHaveTextContent(
+          getEntityCountValue({ count: 2, truncated: true })
+        );
+      });
+
+      it('marks the count as a lower bound when the alert counts may be incomplete', async () => {
+        renderWithCounts(list, {
+          ...counts({ [firstId]: 1 }),
+          errors: [countError('partial')],
+        });
+
+        expect(await findAlertCountBadge()).toHaveTextContent(
+          getEntityCountValue({ count: 1, truncated: true })
+        );
+      });
+
+      it('shows no count when the alert counts failed', async () => {
+        renderWithCounts(list, { ...counts({ [firstId]: 1 }), errors: [countError('failed')] });
+
+        expect(await screen.findByTestId('entityInventoryTypeSectionCount')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('entityInventoryTypeSectionAlertCount')
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText(ENTITIES_WITH_ALERTS_COUNT_LABEL)).not.toBeInTheDocument();
+      });
+
+      it('shows no count when the response has no alert counts', async () => {
+        renderSection({
+          scenario: 'normal',
+          onTruncatedChange: jest.fn(),
+          getEntities: async () => ({ ...list, alertCounts: undefined }),
+        });
+
+        expect(await screen.findByTestId('entityInventoryTypeSectionCount')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('entityInventoryTypeSectionAlertCount')
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText(ENTITIES_WITH_ALERTS_COUNT_LABEL)).not.toBeInTheDocument();
+      });
+    });
   });
 
   describe('missing alert counts reporting', () => {
@@ -320,6 +410,7 @@ describe('EntitySection', () => {
       expect(getEntities).not.toHaveBeenCalled();
       expect(await screen.findByTestId('entityInventoryTableSkeleton')).toBeInTheDocument();
       expect(screen.queryByTestId('entityInventoryTypeSectionCount')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('entityInventoryTypeSectionAlertCount')).not.toBeInTheDocument();
       expect(getEntities).not.toHaveBeenCalled();
     });
 
@@ -331,6 +422,7 @@ describe('EntitySection', () => {
 
       expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
       expect(screen.getByTestId('entityInventoryTypeSectionCount')).toBeInTheDocument();
+      expect(screen.getByTestId('entityInventoryTypeSectionAlertCount')).toBeInTheDocument();
       expect(getEntities).toHaveBeenCalledTimes(1);
     });
 
