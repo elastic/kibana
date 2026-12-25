@@ -10,7 +10,10 @@ import { isCollection, isMap, isScalar, isSeq, visit } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import type { UnsupportedJsonSchemaPattern } from '@kbn/zod/v4/from_json_schema';
-import { getUnsupportedJsonSchemaPatterns } from '@kbn/zod/v4/from_json_schema';
+import {
+  getUnsupportedJsonSchemaPatterns,
+  MAX_PATTERN_PROGRAM_SIZE,
+} from '@kbn/zod/v4/from_json_schema';
 
 const WAIT_FOR_INPUT_STEP_TYPE = 'waitForInput';
 
@@ -56,9 +59,23 @@ const getUnsupportedPatterns = (
   }
 };
 
+const getMessage = ({ error, programSize }: UnsupportedJsonSchemaPattern): string =>
+  programSize === undefined
+    ? i18n.translate('workflows.validateUnsupportedPatterns.unsupportedPattern', {
+        defaultMessage:
+          "A public form rejects every value for this field, because the RE2 regex engine can't compile the pattern: {reason}. Rewrite the pattern without lookarounds or backreferences.",
+        values: { reason: error },
+      })
+    : i18n.translate('workflows.validateUnsupportedPatterns.tooLargePattern', {
+        defaultMessage:
+          'A public form rejects every value for this field, because the pattern is too large for the RE2 regex engine: the compiled program size {programSize} is over the limit of {limit}. Shorten the pattern or use smaller repeat counts.',
+        values: { programSize, limit: MAX_PATTERN_PROGRAM_SIZE },
+      });
+
 /**
- * Warns about a field `pattern` that the RE2 regex engine can't compile. A public form matches
- * patterns with RE2 only, so it rejects every value of such a field. The workflow still saves.
+ * Warns about a field `pattern` that the RE2 regex engine can't compile, or compiles to a program
+ * over the size limit. A public form matches patterns with RE2 only, so it rejects every value of
+ * such a field. The workflow still saves.
  */
 export function validateUnsupportedPatterns(
   yamlDocument: Document,
@@ -67,8 +84,8 @@ export function validateUnsupportedPatterns(
   const results: YamlValidationResult[] = [];
 
   for (const schemaNode of collectFieldSchemaNodes(yamlDocument)) {
-    for (const { path, error } of getUnsupportedPatterns(schemaNode, yamlDocument)) {
-      const patternNode = schemaNode.getIn([...path, 'pattern'], true);
+    for (const unsupported of getUnsupportedPatterns(schemaNode, yamlDocument)) {
+      const patternNode = schemaNode.getIn([...unsupported.path, 'pattern'], true);
       if (isScalar(patternNode) && patternNode.range) {
         const [startOffset, endOffset] = patternNode.range;
         const startPos = lineCounter.linePos(startOffset);
@@ -79,11 +96,7 @@ export function validateUnsupportedPatterns(
           owner: 'json-schema-pattern-validation',
           ruleId: 'unsupportedPattern',
           severity: 'warning',
-          message: i18n.translate('workflows.validateUnsupportedPatterns.unsupportedPattern', {
-            defaultMessage:
-              "A public form rejects every value for this field, because the RE2 regex engine can't compile the pattern: {reason}. Rewrite the pattern without lookarounds or backreferences.",
-            values: { reason: error },
-          }),
+          message: getMessage(unsupported),
           hoverMessage: null,
           startLineNumber: startPos.line,
           startColumn: startPos.col,

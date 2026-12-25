@@ -28,7 +28,7 @@ import { inlineRootJsonSchemaRef, normalizeJsonSchemaTypeArrays } from '../json_
 
 export type { JsonSchema } from './types';
 export { extractMeta as extractUiMeta } from './meta_utils';
-export { getUnsupportedJsonSchemaPatterns } from './re2_pattern';
+export { getUnsupportedJsonSchemaPatterns, MAX_PATTERN_PROGRAM_SIZE } from './re2_pattern';
 export type { UnsupportedJsonSchemaPattern, UnsupportedPatternMode } from './re2_pattern';
 
 export interface FromJSONSchemaOptions {
@@ -41,8 +41,8 @@ export interface FromJSONSchemaOptions {
   preserveMeta?: boolean;
   /**
    * What to do with a `pattern` that RE2 can't compile (lookarounds, backreferences, repeat
-   * counts over 1000). `reject` fails every value of the field; `native` matches with JavaScript
-   * `RegExp`, which can backtrack.
+   * counts over 1000) or compiles to a program over `MAX_PATTERN_PROGRAM_SIZE`. `reject` fails
+   * every value of the field; `native` matches with JavaScript `RegExp`, which can backtrack.
    *
    * Defaults to `reject`, so a caller that validates untrusted input is safe without the option.
    * Pass `native` only where the caller is authenticated.

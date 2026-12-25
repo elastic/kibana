@@ -28,12 +28,31 @@ class Re2RegExp extends RegExp {
   }
 }
 
-const compileRe2 = (pattern: string): { re2: CompiledRe2 } | { error: string } => {
+/**
+ * RE2 matching time grows with the compiled program size times the value length, so a large
+ * program blocks the event loop even in linear time. The limit is the one of the Cases observable
+ * value patterns (`MAX_VALUE_PATTERN_PROGRAM_SIZE`).
+ */
+export const MAX_PATTERN_PROGRAM_SIZE = 2500;
+
+// `programSize` is set only for a pattern that RE2 compiles to a program over the limit.
+type Re2Compilation = { re2: CompiledRe2 } | { error: string; programSize?: number };
+
+const compileRe2 = (pattern: string): Re2Compilation => {
+  let re2: CompiledRe2;
   try {
-    return { re2: RE2JS.compile(pattern) };
+    re2 = RE2JS.compile(pattern);
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
+  const programSize = re2.programSize();
+  if (programSize > MAX_PATTERN_PROGRAM_SIZE) {
+    return {
+      error: `the compiled program size ${programSize} is over the limit of ${MAX_PATTERN_PROGRAM_SIZE}`,
+      programSize,
+    };
+  }
+  return { re2 };
 };
 
 const isValidJsRegExp = (pattern: string): boolean => {
@@ -47,8 +66,12 @@ const isValidJsRegExp = (pattern: string): boolean => {
 const unsupportedPatternMessage = (pattern: string) =>
   `Pattern "${pattern}" is not supported by the RE2 regex engine (for example lookarounds, backreferences, or repeat counts over 1000)`;
 
+const tooLargePatternMessage = (pattern: string, programSize: number) =>
+  `Pattern "${pattern}" is too large for the RE2 regex engine: the compiled program size ${programSize} is over the limit of ${MAX_PATTERN_PROGRAM_SIZE}. Shorten the pattern or use smaller repeat counts`;
+
 /**
- * What to do with a `pattern` that is valid JavaScript but that RE2 can't compile.
+ * What to do with a `pattern` that is valid JavaScript but that RE2 can't run: RE2 can't compile
+ * it, or it compiles to a program over `MAX_PATTERN_PROGRAM_SIZE`.
  *
  * - `reject`: the field fails every value. Use it where the value comes from an untrusted caller.
  * - `native`: the pattern matches with JavaScript `RegExp`, which can backtrack. Use it only where
@@ -57,8 +80,9 @@ const unsupportedPatternMessage = (pattern: string) =>
 export type UnsupportedPatternMode = 'reject' | 'native';
 
 /**
- * Adds a JSON Schema `pattern` check to a string schema. A pattern that RE2 can compile always
- * matches with RE2. `unsupportedPattern` selects what happens to the rest.
+ * Adds a JSON Schema `pattern` check to a string schema. A pattern that RE2 can compile to a
+ * program within `MAX_PATTERN_PROGRAM_SIZE` always matches with RE2. `unsupportedPattern` selects
+ * what happens to the rest. An RE2 program over the limit never runs.
  */
 export const applyPattern = <T extends z._ZodString>(
   schema: T,
@@ -67,16 +91,24 @@ export const applyPattern = <T extends z._ZodString>(
 ): T => {
   const compiled = compileRe2(pattern);
   if ('error' in compiled) {
-    // A pattern that is invalid in JavaScript too throws, as before.
-    if (!isValidJsRegExp(pattern)) {
+    const { programSize } = compiled;
+    const isTooLarge = programSize !== undefined;
+    // A pattern that is invalid in JavaScript too throws, as before. A pattern with RE2-only
+    // syntax and a program over the limit has no engine to run on in `native` mode, so it throws
+    // too: `RegExp` did not compile it before either.
+    if (!isValidJsRegExp(pattern) && (!isTooLarge || unsupportedPattern === 'native')) {
       throw new Error(`Invalid pattern "${pattern}": ${compiled.error}`);
     }
     if (unsupportedPattern === 'native') {
       return schema.regex(new RegExp(pattern)) as T;
     }
-    // Valid JavaScript that RE2 rejects fails closed. Throwing would make `fromJSONSchema`
-    // return `undefined`, and most consumers then skip validation entirely.
-    return schema.refine(() => false, { message: unsupportedPatternMessage(pattern) }) as T;
+    // A pattern that RE2 can't run fails closed. Throwing would make `fromJSONSchema` return
+    // `undefined`, and most consumers then skip validation entirely.
+    return schema.refine(() => false, {
+      message: isTooLarge
+        ? tooLargePatternMessage(pattern, programSize)
+        : unsupportedPatternMessage(pattern),
+    }) as T;
   }
 
   let regExp: RegExp;
@@ -96,6 +128,8 @@ export interface UnsupportedJsonSchemaPattern {
   path: string[];
   pattern: string;
   error: string;
+  /** Set when RE2 compiles the pattern to a program over `MAX_PATTERN_PROGRAM_SIZE`. */
+  programSize?: number;
 }
 
 /** Keywords that hold values, not schemas. A `pattern` key inside them is data. */
@@ -103,7 +137,10 @@ const DATA_KEYWORDS = new Set(['default', 'examples', 'enum', 'const']);
 /** Keywords that hold a map from a name to a schema. */
 const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties', 'definitions', '$defs']);
 
-/** Lists `pattern` values that RE2 can't compile; call it when the author saves a schema. */
+/**
+ * Lists `pattern` values that RE2 can't compile, or compiles to a program over
+ * `MAX_PATTERN_PROGRAM_SIZE`; call it when the author saves a schema.
+ */
 export const getUnsupportedJsonSchemaPatterns = (
   jsonSchema: unknown
 ): UnsupportedJsonSchemaPattern[] => {
@@ -124,7 +161,7 @@ export const getUnsupportedJsonSchemaPatterns = (
       } else if (key === 'pattern' && typeof value === 'string') {
         const compiled = compileRe2(value);
         if ('error' in compiled) {
-          result.push({ path, pattern: value, error: compiled.error });
+          result.push({ path, pattern: value, ...compiled });
         }
       } else if (!DATA_KEYWORDS.has(key)) {
         visit(value, [...path, key], SCHEMA_MAP_KEYWORDS.has(key));

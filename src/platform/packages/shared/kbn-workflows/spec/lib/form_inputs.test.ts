@@ -113,6 +113,20 @@ describe('validateFormInputs', () => {
     });
   });
 
+  it('rejects every value of a field whose pattern compiles to a too large RE2 program', () => {
+    const schema = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^[a-z]{1,1000}[a-z]{1,1000}$' } },
+    } as FormInputs;
+
+    const result = validateFormInputs(schema, { code: 'abc' });
+
+    expect(result).toEqual({
+      success: false,
+      issues: [{ path: ['code'], message: expect.stringContaining('is too large') }],
+    });
+  });
+
   it('matches a pattern with nested quantifiers without backtracking', () => {
     const schema = {
       type: 'object',

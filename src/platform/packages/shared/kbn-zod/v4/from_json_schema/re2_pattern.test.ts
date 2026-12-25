@@ -8,7 +8,8 @@
  */
 
 import { z } from '..';
-import { fromJSONSchema, getUnsupportedJsonSchemaPatterns } from '.';
+import { RE2JS } from 're2js';
+import { fromJSONSchema, getUnsupportedJsonSchemaPatterns, MAX_PATTERN_PROGRAM_SIZE } from '.';
 import type { FromJSONSchemaOptions } from '.';
 
 const stringSchema = (props: Record<string, unknown>, options?: FromJSONSchemaOptions) => {
@@ -105,6 +106,91 @@ describe('from_json_schema string patterns (RE2)', () => {
     expect(
       fromJSONSchema({ type: 'string', pattern: '[' }, { unsupportedPattern: 'native' })
     ).toBeUndefined();
+  });
+
+  describe('compiled program size limit', () => {
+    const UNDER_LIMIT = '^[a-z]{1,1000}$';
+    const OVER_LIMIT = '^[a-z]{1,1000}[a-z]{1,1000}$';
+    // `(?P<name>...)` is RE2-only syntax: JavaScript `RegExp` can't compile it.
+    const OVER_LIMIT_RE2_ONLY = '^(?P<word>[a-z]{1,1000}[a-z]{1,1000})$';
+
+    it('uses patterns on both sides of the limit', () => {
+      expect(RE2JS.compile(UNDER_LIMIT).programSize()).toBeLessThanOrEqual(
+        MAX_PATTERN_PROGRAM_SIZE
+      );
+      expect(RE2JS.compile(OVER_LIMIT).programSize()).toBeGreaterThan(MAX_PATTERN_PROGRAM_SIZE);
+      expect(RE2JS.compile(OVER_LIMIT_RE2_ONLY).programSize()).toBeGreaterThan(
+        MAX_PATTERN_PROGRAM_SIZE
+      );
+    });
+
+    describe.each(['reject', 'native'] as const)('unsupportedPattern: %s', (unsupportedPattern) => {
+      it('matches a pattern under the limit', () => {
+        const schema = stringSchema({ pattern: UNDER_LIMIT }, { unsupportedPattern });
+        expect(schema.safeParse('abc').success).toBe(true);
+        expect(schema.safeParse('ABC').success).toBe(false);
+      });
+    });
+
+    it('rejects every value of a pattern over the limit by default and in reject mode', () => {
+      for (const options of [undefined, { unsupportedPattern: 'reject' } as const]) {
+        const result = stringSchema({ pattern: OVER_LIMIT }, options).safeParse('abc');
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0].message).toContain('is too large for the RE2 regex engine');
+        expect(result.error?.issues[0].message).toContain(
+          `over the limit of ${MAX_PATTERN_PROGRAM_SIZE}`
+        );
+      }
+    });
+
+    it('matches a pattern over the limit with JavaScript RegExp in native mode, not with RE2', () => {
+      const matcher = jest.spyOn(RE2JS.prototype, 'matcher');
+      const schema = stringSchema({ pattern: OVER_LIMIT }, { unsupportedPattern: 'native' });
+      expect(schema.safeParse('abc').success).toBe(true);
+      expect(schema.safeParse('ABC').success).toBe(false);
+      expect(matcher).not.toHaveBeenCalled();
+      expect(z.toJSONSchema(schema)).toMatchObject({ type: 'string', pattern: OVER_LIMIT });
+      matcher.mockRestore();
+    });
+
+    it('rejects every value of an RE2-only pattern over the limit in reject mode', () => {
+      const result = stringSchema({ pattern: OVER_LIMIT_RE2_ONLY }).safeParse('abc');
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toContain('is too large for the RE2 regex engine');
+    });
+
+    it('fails the conversion of an RE2-only pattern over the limit in native mode', () => {
+      expect(
+        fromJSONSchema(
+          { type: 'string', pattern: OVER_LIMIT_RE2_ONLY },
+          { unsupportedPattern: 'native' }
+        )
+      ).toBeUndefined();
+    });
+
+    it('is reported by getUnsupportedJsonSchemaPatterns with the program size', () => {
+      const result = getUnsupportedJsonSchemaPatterns({
+        type: 'object',
+        properties: {
+          under: { type: 'string', pattern: UNDER_LIMIT },
+          over: { type: 'string', pattern: OVER_LIMIT },
+          lookahead: { type: 'string', pattern: '^(?=a)a$' },
+        },
+      });
+      expect(result).toEqual([
+        {
+          path: ['properties', 'over'],
+          pattern: OVER_LIMIT,
+          error: expect.stringContaining(`over the limit of ${MAX_PATTERN_PROGRAM_SIZE}`),
+          programSize: RE2JS.compile(OVER_LIMIT).programSize(),
+        },
+        {
+          path: ['properties', 'lookahead'],
+          pattern: '^(?=a)a$',
+          error: expect.stringContaining('error parsing regexp'),
+        },
+      ]);
+    });
   });
 
   it('skips the pattern check when the value exceeds maxLength', () => {

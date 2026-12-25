@@ -73,6 +73,34 @@ describe('validateUnsupportedPatterns', () => {
     ]);
   });
 
+  it('warns about a pattern that compiles to an RE2 program over the size limit', () => {
+    const results = run([
+      'name: large-pattern',
+      'triggers:',
+      '  - type: form',
+      '    inputs:',
+      '      properties:',
+      '        code:',
+      '          type: string',
+      "          pattern: '^[a-z]{1,1000}[a-z]{1,1000}$'",
+      '        name:',
+      '          type: string',
+      "          pattern: '^[a-z]{1,1000}$'",
+      ...STEPS,
+    ]);
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        ruleId: 'unsupportedPattern',
+        severity: 'warning',
+        startLineNumber: 8,
+      }),
+    ]);
+    expect(results[0].message).toContain('A public form rejects every value for this field');
+    expect(results[0].message).toContain('is over the limit of 2500');
+    expect(results[0].message).not.toContain('lookarounds');
+  });
+
   it('returns no warnings for a pattern that RE2 can compile', () => {
     expect(
       run([
