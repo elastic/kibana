@@ -19,7 +19,7 @@ import { inventoryTitle } from '../../../translations';
 import { SnapshotContainer } from './components/snapshot_container';
 import { WaffleTimeProvider } from './hooks/use_waffle_time';
 import { WaffleFiltersProvider } from './hooks/use_waffle_filters';
-import { InventoryViewsProvider } from './hooks/use_inventory_views';
+import { InventoryViewInitializer } from './inventory_view_initializer';
 import { WaffleOptionsProvider } from './hooks/use_waffle_options';
 import { InventoryTimeRangeMetadataProvider } from './providers/inventory_timerange_metadata_provider';
 import { useMetricsAppHeaderMenu } from '../header/use_metrics_app_header_menu';
@@ -38,7 +38,7 @@ export const SnapshotPage = (): React.ReactElement => {
   const { showOnboarding } = useInfraHasData();
 
   return (
-    <InventoryViewsProvider>
+    <InventoryViewInitializer>
       <WaffleOptionsProvider>
         <WaffleTimeProvider>
           <WaffleFiltersProvider>
@@ -111,6 +111,6 @@ export const SnapshotPage = (): React.ReactElement => {
           </WaffleFiltersProvider>
         </WaffleTimeProvider>
       </WaffleOptionsProvider>
-    </InventoryViewsProvider>
+    </InventoryViewInitializer>
   );
 };

@@ -102,8 +102,8 @@ jest.mock('./hooks/use_waffle_options', () => ({
   WaffleOptionsProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-jest.mock('./hooks/use_inventory_views', () => ({
-  InventoryViewsProvider: ({ children }: { children: React.ReactNode }) => children,
+jest.mock('./inventory_view_initializer', () => ({
+  InventoryViewInitializer: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 jest.mock('./providers/inventory_timerange_metadata_provider', () => ({
