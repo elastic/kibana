@@ -339,8 +339,8 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       '@atlaskit/pragmatic-drag-and-drop':
-        specifier: 4.0.0
-        version: 4.0.0
+        specifier: 4.0.1
+        version: 4.0.1
       '@atlaskit/pragmatic-drag-and-drop-hitbox':
         specifier: 3.0.0
         version: 3.0.0
@@ -10305,8 +10305,8 @@ packages:
   '@atlaskit/pragmatic-drag-and-drop-hitbox@3.0.0':
     resolution: {integrity: sha512-AGLp1ewjm07eRN2NL62awllSM19FrWVZMQYfZA/jugQlpaeoTr5ah2DE7zfiEt7yrg34htoKQVM+y6SGIQYs2A==}
 
-  '@atlaskit/pragmatic-drag-and-drop@4.0.0':
-    resolution: {integrity: sha512-pyDo2B5NiaExoKGmgeXKGNUL4aR4UzzSZm8QWWjYTEyBLVqSqKyKUwtVxMw2YEkakagOGFONUdHM32LAH2nPug==}
+  '@atlaskit/pragmatic-drag-and-drop@4.0.1':
+    resolution: {integrity: sha512-vDy5GW9XvwE8ponhrGFMgDb1DmsiHlbspmpE9B38uIIrhZ8YKVy6IvwKYgdDNnm8Sh4pMwdTIvBZT0lu0MC3JQ==}
 
   '@aws-sdk/client-bedrock-agent-runtime@3.1168.0':
     resolution: {integrity: sha512-Ie0iJFAlGRnWmBluf7WwWYN4axg3s8LcWnyzHVnFWaJs6E2+BDoNg6sFDxm26BA3NBVTOaERMx+niqOgKAzwdQ==}
@@ -25618,10 +25618,10 @@ snapshots:
 
   '@atlaskit/pragmatic-drag-and-drop-hitbox@3.0.0':
     dependencies:
-      '@atlaskit/pragmatic-drag-and-drop': 4.0.0
+      '@atlaskit/pragmatic-drag-and-drop': 4.0.1
       '@babel/runtime': 7.29.7
 
-  '@atlaskit/pragmatic-drag-and-drop@4.0.0':
+  '@atlaskit/pragmatic-drag-and-drop@4.0.1':
     dependencies:
       '@babel/runtime': 7.29.7
       bind-event-listener: 3.0.0
