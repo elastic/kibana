@@ -16,6 +16,7 @@ import {
 import { buildSiemResponse } from '../../../routes/utils';
 import { routeLimitedConcurrencyTag } from '../../../../../utils/route_limited_concurrency_tag';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
+import type { RuleAiSearchService } from '../../../rule_management/logic/search/ai_search';
 import {
   PREBUILT_RULES_OPERATION_SOCKET_TIMEOUT_MS,
   PREBUILT_RULES_UPGRADE_REVIEW_CONCURRENCY,
@@ -23,7 +24,11 @@ import {
 import { reviewRuleUpgradeHandler } from './review_rule_upgrade_handler';
 import { validateGranularReviewRequestBody } from '../validate_granular_review_request';
 
-export const reviewRuleUpgradeRoute = (router: SecuritySolutionPluginRouter, logger: Logger) => {
+export const reviewRuleUpgradeRoute = (
+  router: SecuritySolutionPluginRouter,
+  logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
+) => {
   router.versioned
     .post({
       access: 'internal',
@@ -54,12 +59,15 @@ export const reviewRuleUpgradeRoute = (router: SecuritySolutionPluginRouter, log
         },
       },
       (context, request, response) => {
-        const validationErrors = validateGranularReviewRequestBody(request.body);
+        const validationErrors = validateGranularReviewRequestBody(
+          request.body,
+          Boolean(ruleAiSearch)
+        );
         if (validationErrors.length) {
           const siemResponse = buildSiemResponse(response);
           return siemResponse.error({ statusCode: 400, body: validationErrors });
         }
-        return reviewRuleUpgradeHandler(context, request, response, logger);
+        return reviewRuleUpgradeHandler(context, request, response, logger, ruleAiSearch);
       }
     );
 };

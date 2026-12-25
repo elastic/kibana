@@ -25,6 +25,7 @@ import type { UpgradePrebuiltRulesSortingOptions } from './upgrade_prebuilt_rule
 import { useUpgradePrebuiltRulesTableContext } from './upgrade_prebuilt_rules_table_context';
 import { UpgradePrebuiltRulesTableFilters } from './upgrade_prebuilt_rules_table_filters';
 import { useUpgradePrebuiltRulesTableColumns } from './use_upgrade_prebuilt_rules_table_columns';
+import { AiSearchErrorCallout } from '../ai_search/ai_search_error_callout';
 
 const NO_ITEMS_MESSAGE = (
   <EuiEmptyPrompt
@@ -49,8 +50,10 @@ export const UpgradePrebuiltRulesTable = React.memo(() => {
       isInitializingPrebuiltRulesPackage,
       pagination,
       sortingOptions,
+      isAiSearch,
+      aiSearchError,
     },
-    actions: { setPagination, setSortingOptions },
+    actions: { setPagination, setSortingOptions, setAiSearch },
   } = useUpgradePrebuiltRulesTableContext();
   const [selected, setSelected] = useState<RuleUpgradeState[]>([]);
 
@@ -120,28 +123,48 @@ export const UpgradePrebuiltRulesTable = React.memo(() => {
                 </EuiFlexItem>
               </EuiFlexGroup>
 
+              {aiSearchError && (
+                <AiSearchErrorCallout
+                  error={aiSearchError}
+                  onSearchWithoutAi={() => setAiSearch(false)}
+                />
+              )}
+
               <EuiBasicTable
                 loading={isFetching}
                 tableCaption={i18n.UPGRADE_PREBUILT_RULES_TABLE_CAPTION}
                 items={ruleUpgradeStates}
-                pagination={{
-                  totalItemCount: pagination.total,
-                  pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
-                  pageIndex: pagination.page - 1,
-                  pageSize: pagination.perPage,
-                }}
+                pagination={
+                  isAiSearch
+                    ? {
+                        pageIndex: 0,
+                        pageSize: Math.max(ruleUpgradeStates.length, 1),
+                        totalItemCount: ruleUpgradeStates.length,
+                        showPerPageOptions: false,
+                      }
+                    : {
+                        totalItemCount: pagination.total,
+                        pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
+                        pageIndex: pagination.page - 1,
+                        pageSize: pagination.perPage,
+                      }
+                }
                 selection={{
                   selectable: () => true,
                   onSelectionChange: setSelected,
                   initialSelected: selected,
                 }}
-                sorting={{
-                  sort: {
-                    // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
-                    field: sortingOptions.field as keyof RuleUpgradeState,
-                    direction: sortingOptions.order,
-                  },
-                }}
+                sorting={
+                  isAiSearch
+                    ? undefined
+                    : {
+                        sort: {
+                          // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
+                          field: sortingOptions.field as keyof RuleUpgradeState,
+                          direction: sortingOptions.order,
+                        },
+                      }
+                }
                 itemId="rule_id"
                 data-test-subj="rules-upgrades-table"
                 columns={rulesColumns}

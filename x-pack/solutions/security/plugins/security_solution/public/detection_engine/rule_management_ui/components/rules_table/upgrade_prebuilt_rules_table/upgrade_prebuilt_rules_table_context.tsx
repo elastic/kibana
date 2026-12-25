@@ -6,7 +6,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react';
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type {
   FindRulesSortField,
   PrebuiltRulesFilter,
@@ -22,6 +22,8 @@ import { RULES_TABLE_INITIAL_PAGE_SIZE } from '../constants';
 import type { PaginationOptions } from '../../../../rule_management/logic';
 import { usePrebuiltRulesStatus } from '../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_status';
 import { usePrebuiltRulesUpgrade } from '../../../../rule_management/hooks/use_prebuilt_rules_upgrade';
+import { useIsRuleAiSearchAvailable } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
+import type { RuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
 
 export interface UpgradePrebuiltRulesSortingOptions {
   field:
@@ -87,6 +89,16 @@ export interface UpgradePrebuiltRulesTableState {
    * Currently selected table sorting
    */
   sortingOptions: UpgradePrebuiltRulesSortingOptions;
+  isAiSearchAvailable: boolean;
+  /**
+   * The AI search button is on.
+   */
+  isAiSearchOn: boolean;
+  /**
+   * The table shows the rules of an AI search: one page, best first.
+   */
+  isAiSearch: boolean;
+  aiSearchError?: RuleAiSearchErrorInfo;
 }
 
 export interface UpgradePrebuiltRulesTableActions {
@@ -105,6 +117,7 @@ export interface UpgradePrebuiltRulesTableActions {
   setFilterOptions: Dispatch<SetStateAction<PrebuiltRulesFilter>>;
   setPagination: Dispatch<SetStateAction<{ page: number; perPage: number }>>;
   setSortingOptions: Dispatch<SetStateAction<UpgradePrebuiltRulesSortingOptions>>;
+  setAiSearch: (isOn: boolean) => void;
   openRulePreview: (ruleId: string) => void;
 }
 
@@ -148,6 +161,15 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
     order: 'asc',
   });
 
+  const isAiSearchAvailable = useIsRuleAiSearchAvailable();
+  const [aiSearch, setAiSearchState] = useState(false);
+  const isAiSearchOn = isAiSearchAvailable && aiSearch;
+  const isAiSearch = isAiSearchOn && Boolean(filterOptions.name?.trim());
+  const setAiSearch = useCallback((isOn: boolean) => {
+    setAiSearchState(isOn);
+    setPagination((prev) => ({ ...prev, page: 1 }));
+  }, []);
+
   const findRulesSortField = useMemo<FindRulesSortField>(
     () =>
       (
@@ -165,6 +187,7 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
   const {
     ruleUpgradeStates,
     upgradeReviewResponse,
+    aiSearchError,
     isFetched,
     isLoading,
     isFetching,
@@ -195,6 +218,7 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
       customizationStatus: filterOptions.customization_status,
     },
     searchTerm: filterOptions.name,
+    aiSearch: isAiSearch,
     withCustomizationCounts: true,
   });
 
@@ -211,8 +235,10 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
       openRulePreview,
       setPagination,
       setSortingOptions,
+      setAiSearch,
     }),
     [
+      setAiSearch,
       reFetchRules,
       upgradeRules,
       upgradeAllRules,
@@ -243,10 +269,18 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
           total: upgradeReviewResponse?.total ?? 0,
         },
         sortingOptions,
+        isAiSearchAvailable,
+        isAiSearchOn,
+        isAiSearch,
+        aiSearchError,
       },
       actions,
     }),
     [
+      isAiSearchAvailable,
+      isAiSearchOn,
+      isAiSearch,
+      aiSearchError,
       ruleUpgradeStates,
       hasRulesToUpgrade,
       filterOptions,

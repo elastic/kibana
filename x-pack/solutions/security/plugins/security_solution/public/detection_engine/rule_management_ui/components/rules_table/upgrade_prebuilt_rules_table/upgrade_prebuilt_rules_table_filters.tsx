@@ -17,6 +17,8 @@ import * as i18n from './translations';
 import { ENABLED_RULES, DISABLED_RULES } from '../../../../common/translations';
 import { useUpgradePrebuiltRulesTableContext } from './upgrade_prebuilt_rules_table_context';
 import { RuleCustomizationFilterPopover } from './upgrade_rule_customization_filter_popover';
+import { AiSearchButton } from '../ai_search/ai_search_button';
+import * as aiSearchI18n from '../ai_search/translations';
 
 const FilterWrapper = styled(EuiFlexGroup)`
   margin-bottom: ${({ theme }) => theme.eui.euiSizeM};
@@ -28,8 +30,8 @@ const FilterWrapper = styled(EuiFlexGroup)`
  */
 const UpgradePrebuiltRulesTableFiltersComponent = () => {
   const {
-    state: { filterOptions, tags },
-    actions: { setFilterOptions, setPagination },
+    state: { filterOptions, tags, isAiSearchAvailable, isAiSearchOn },
+    actions: { setFilterOptions, setAiSearch, setPagination },
   } = useUpgradePrebuiltRulesTableContext();
 
   const { isRulesCustomizationEnabled } = usePrebuiltRulesCustomizationStatus();
@@ -84,7 +86,12 @@ const UpgradePrebuiltRulesTableFiltersComponent = () => {
       <RuleSearchField
         initialValue={filterOptions.name ?? ''}
         onSearch={handleOnSearch}
-        placeholder={i18n.SEARCH_PLACEHOLDER}
+        placeholder={isAiSearchOn ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : i18n.SEARCH_PLACEHOLDER}
+        append={
+          isAiSearchAvailable ? (
+            <AiSearchButton isOn={isAiSearchOn} onToggle={() => setAiSearch(!isAiSearchOn)} />
+          ) : undefined
+        }
       />
       <EuiFlexItem grow={false}>
         <EuiFlexGroup gutterSize="s">
