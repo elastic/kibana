@@ -6,11 +6,13 @@
  */
 
 import type { KibanaRequest, KibanaResponseFactory, RouteMethod } from '@kbn/core/server';
+import { coreMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import type { AccessPolicy } from '@kbn/ols';
 
 import { scopedOlsServiceMock } from '../../../authorization/ols/scoped_ols_service.mock';
 import type { SecurityRequestHandlerContext, SecurityRouter } from '../../../types';
-import { routeDefinitionParamsMock, securityRequestHandlerContextMock } from '../../index.mock';
+import { routeDefinitionParamsMock } from '../../index.mock';
 
 /**
  * The access policy that the OLS route tests use for each type.
@@ -42,7 +44,8 @@ export const olsRoutesMock = {
    * {@link OLS_ROUTES_POLICY} for each type, has OLS enabled, and works in the space `space-a`. It
    * needs the action `level:<access>` for each access, and `operation:<name>` for each operation.
    *
-   * @returns The route parameters, the scoped OLS service mock, and a request handler context.
+   * @returns The route parameters, the scoped OLS service mock, and a request handler context whose
+   *   Saved Objects client is `savedObjectsClient`.
    */
   create: () => {
     const routeParams = routeDefinitionParamsMock.create();
@@ -57,7 +60,16 @@ export const olsRoutesMock = {
     });
     routeParams.getSpaceId.mockReturnValue('space-a');
 
-    return { routeParams, olsService, context: securityRequestHandlerContextMock.create() };
+    const savedObjectsClient = savedObjectsClientMock.create();
+    const core = coreMock.createRequestHandlerContext();
+    const getSavedObjectsClient = jest.fn().mockReturnValue(savedObjectsClient);
+    core.savedObjects.getClient = getSavedObjectsClient;
+    const context: SecurityRequestHandlerContext = coreMock.createCustomRequestHandlerContext({
+      core,
+      licensing: licensingMock.createRequestHandlerContext(),
+    });
+
+    return { routeParams, olsService, savedObjectsClient, getSavedObjectsClient, context };
   },
 
   /**
@@ -71,7 +83,7 @@ export const olsRoutesMock = {
    */
   getHandler: (
     router: jest.Mocked<SecurityRouter>,
-    method: Extract<RouteMethod, 'get' | 'post'>,
+    method: Extract<RouteMethod, 'get' | 'post' | 'put'>,
     path: string
   ) => {
     // Each method has its own handler type, so each one is looked up apart.
@@ -81,7 +93,10 @@ export const olsRoutesMock = {
     const postRoute = router.post.mock.calls.find(
       ([config]) => method === 'post' && config.path === path
     );
-    if (!getRoute && !postRoute) {
+    const putRoute = router.put.mock.calls.find(
+      ([config]) => method === 'put' && config.path === path
+    );
+    if (!getRoute && !postRoute && !putRoute) {
       throw new Error(`No route for ${method} ${path}.`);
     }
 
@@ -95,6 +110,9 @@ export const olsRoutesMock = {
       }
       if (postRoute) {
         return postRoute[1](context, request, response);
+      }
+      if (putRoute) {
+        return putRoute[1](context, request, response);
       }
       throw new Error(`No route for ${method} ${path}.`);
     };

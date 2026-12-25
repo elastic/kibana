@@ -150,10 +150,9 @@ export interface SavedObjectsRawDocParseOptions {
   migrationVersionCompatibility?: 'compatible' | 'raw';
 
   /**
-   * Whether the result includes the object's stored ACL (`acl`). Off by default. A caller that
-   * writes the converted object back must set it, or the write drops the ACL.
-   *
-   * @default false
+   * Whether the result includes the object's stored ACL (`acl`). By default, only a type with an
+   * access policy includes it (PoC). A caller that writes the converted object back must set it, or
+   * the write drops the ACL.
    */
   includeAcl?: boolean;
 }

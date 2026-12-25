@@ -15,6 +15,10 @@ import { olsRoutesMock } from './index.mock';
 const ROUTES = [
   ['get', '/internal/security/ols/{type}/_policy'],
   ['post', '/internal/security/ols/{type}/_suggest_principals'],
+  ['get', '/internal/security/ols/{type}/{id}'],
+  ['put', '/internal/security/ols/{type}/{id}'],
+  ['post', '/internal/security/ols/{type}/{id}/_claim'],
+  ['post', '/internal/security/ols/{type}/{id}/_transfer'],
 ] as const;
 
 describe('OLS routes', () => {
@@ -28,7 +32,7 @@ describe('OLS routes', () => {
     olsRoutesMock.getHandler(mocks.routeParams.router, method, path)(
       mocks.context,
       httpServerMock.createKibanaRequest({
-        params: { type: 'unknown' },
+        params: { type: 'unknown', id: '1' },
         body: { name: 'ali', size: 20 },
       }),
       kibanaResponseFactory
@@ -43,15 +47,20 @@ describe('OLS routes', () => {
     expect(mocks.olsService.getPolicy).toHaveBeenCalledWith('unknown');
   });
 
-  it('returns 400 for principal suggestions while OLS is disabled', async () => {
-    mocks.olsService.isEnabled.mockReturnValue(false);
+  it.each(ROUTES.filter(([, path]) => !path.endsWith('_policy')))(
+    '%s %s returns 400 while OLS is disabled',
+    async (method, path) => {
+      mocks.olsService.isEnabled.mockReturnValue(false);
 
-    const response = await callRoute('post', '/internal/security/ols/{type}/_suggest_principals');
+      const response = await callRoute(method, path);
 
-    expect(response.status).toBe(400);
-    expect(response.payload).toEqual({ message: 'Object-level security (OLS) is disabled.' });
-    expect(mocks.routeParams.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(400);
+      expect(response.payload).toEqual({ message: 'Object-level security (OLS) is disabled.' });
+      expect(mocks.routeParams.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+      expect(mocks.savedObjectsClient.get).not.toHaveBeenCalled();
+      expect(mocks.savedObjectsClient.changeAcl).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(ROUTES)('%s %s delegates authorization to the OLS service', (method, path) => {
     const route = mocks.routeParams.router[method].mock.calls.find(

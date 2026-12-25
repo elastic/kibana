@@ -8,7 +8,7 @@
 import { savedObjectType, schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { AuthzDisabled } from '@kbn/core-security-server';
-import type { AccessPolicy } from '@kbn/ols';
+import { type AccessPolicy, AclChangeError, MAX_ACL_ENTRIES } from '@kbn/ols';
 
 import type { RouteDefinitionParams } from '../..';
 import type { ScopedOlsServiceContract } from '../../../authorization/ols/scoped_ols_service';
@@ -27,10 +27,43 @@ export const OLS_ROUTE_SECURITY = { authz: AuthzDisabled.delegateToOls } as cons
  */
 export const typeParamsSchema = schema.object({ type: savedObjectType() });
 
+const idSchema = schema.string({ minLength: 1, maxLength: 1024 });
+
+export const objectParamsSchema = schema.object({ type: savedObjectType(), id: idSchema });
+
+export const principalSchema = schema.object({
+  type: schema.oneOf([schema.literal('user'), schema.literal('service_account')]),
+  id: idSchema,
+});
+
+// The type's policy narrows the levels further.
+export const generalAccessSchema = schema.oneOf([
+  schema.literal('none'),
+  schema.literal('view'),
+  schema.literal('use'),
+  schema.literal('edit'),
+]);
+
+export const entriesSchema = schema.arrayOf(
+  schema.object({
+    type: schema.oneOf([schema.literal('user'), schema.literal('service_account')]),
+    id: idSchema,
+    access: schema.oneOf([
+      schema.literal('view'),
+      schema.literal('use'),
+      schema.literal('edit'),
+      schema.literal('manage'),
+    ]),
+  }),
+  { maxSize: MAX_ACL_ENTRIES }
+);
+
 /**
  * What {@link createOlsHandler} gives an OLS route handler.
  */
 export interface OlsHandlerContext<P, B> {
+  /** The request handler context. */
+  context: SecurityRequestHandlerContext;
   /** The request, with its validated path parameters and body. */
   request: KibanaRequest<P, unknown, B>;
   /** The factory for the response. */
@@ -63,7 +96,7 @@ export const createOlsHandler = <P extends { type: string }, B>(
 ) =>
   createLicensedRouteHandler(
     async (
-      _context: SecurityRequestHandlerContext,
+      context: SecurityRequestHandlerContext,
       request: KibanaRequest<P, unknown, B>,
       response: KibanaResponseFactory
     ) => {
@@ -81,6 +114,7 @@ export const createOlsHandler = <P extends { type: string }, B>(
 
       try {
         return await handler({
+          context,
           request,
           response,
           olsService,
@@ -88,7 +122,15 @@ export const createOlsHandler = <P extends { type: string }, B>(
           spaceId: getSpaceId(request),
         });
       } catch (error) {
-        return response.customError(wrapIntoCustomErrorResponse(error));
+        // An ACL change error message never includes another principal's data.
+        return error instanceof AclChangeError
+          ? response.customError({
+              statusCode: STATUS_CODES[error.code],
+              body: { message: error.message },
+            })
+          : response.customError(wrapIntoCustomErrorResponse(error));
       }
     }
   );
+
+const STATUS_CODES = { bad_request: 400, forbidden: 403, not_found: 404, conflict: 409 } as const;

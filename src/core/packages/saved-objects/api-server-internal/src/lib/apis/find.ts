@@ -204,7 +204,13 @@ export const performFind = async <T = unknown, A = unknown>(
     index: pit ? undefined : commonHelper.getIndicesForTypes(allowedTypes),
     // If `searchAfter` is provided, we drop `from` as it will not be used for pagination.
     from: searchAfter ? undefined : perPage * (page - 1),
-    _source: includedFields(allowedTypes, fields, internalOptions.includeAcl),
+    // A type with an access policy includes its ACL by default (PoC).
+    _source: includedFields(
+      allowedTypes,
+      fields,
+      internalOptions.includeAcl ??
+        allowedTypes.some((allowedType) => registry.getAccessPolicy(allowedType) !== undefined)
+    ),
     preference,
     rest_total_hits_as_int: true,
     size: perPage,
@@ -297,8 +303,8 @@ export const performFind = async <T = unknown, A = unknown>(
         );
       } else if (disableExtensions) {
         const document = migrationHelper.migrateStorageDocument(rawObject);
-        migrated =
-          internalOptions.includeAcl || !('acl' in document) ? document : omit(document, 'acl');
+        const includeAcl = internalOptions.includeAcl ?? 'acl' in rawObject;
+        migrated = includeAcl || !('acl' in document) ? document : omit(document, 'acl');
       } else {
         migrated = await migrationHelper.migrateAndDecryptStorageDocument({
           document: rawObject,

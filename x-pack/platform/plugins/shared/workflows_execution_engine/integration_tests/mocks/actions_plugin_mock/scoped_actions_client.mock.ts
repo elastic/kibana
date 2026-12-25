@@ -14,6 +14,21 @@ export class ScopedActionsClientMock implements Partial<ActionsClient> {
   getAll = jest
     .fn()
     .mockResolvedValue(Object.values(FakeConnectors) as ConnectorWithExtraFindData[]);
+  // Like the Actions client, it prefers a connector of the expected type when names repeat.
+  resolveConnectorName = jest
+    .fn()
+    .mockImplementation(async (name: string, actionTypeId?: string) => {
+      const withoutLeadingDot = (type: string) => type.replace(/^\./, '');
+      const named = Object.values(FakeConnectors).filter((connector) => connector.name === name);
+      const ofType = actionTypeId
+        ? named.filter(
+            (connector) =>
+              withoutLeadingDot(connector.actionTypeId) === withoutLeadingDot(actionTypeId)
+          )
+        : [];
+      const [connector] = ofType.length > 0 ? ofType : named;
+      return connector && { id: connector.id, actionTypeId: connector.actionTypeId };
+    });
   execute = jest.fn().mockImplementation((options) => this.returnMockedConnectorResult(options));
   bulkEnqueueExecution = jest.fn().mockResolvedValue(undefined);
 
