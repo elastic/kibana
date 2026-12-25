@@ -39,7 +39,7 @@ export const initGetLogAlertsChartPreviewDataRoute = ({
       },
       framework.router.handleLegacyErrors(async (requestContext, request, response) => {
         const {
-          data: { logView, buckets, alertParams, executionTimeRange },
+          data: { logView, buckets, alertParams, executionTimeRange, groupSort },
         } = request.body;
 
         const [, { logsShared }] = await getStartServices();
@@ -48,18 +48,19 @@ export const initGetLogAlertsChartPreviewDataRoute = ({
           .getResolvedLogView(logView);
 
         try {
-          const { series } = await getChartPreviewData(
+          const { series, totalGroups } = await getChartPreviewData(
             requestContext,
             resolvedLogView,
             framework.callWithRequest,
             alertParams,
             buckets,
-            executionTimeRange
+            executionTimeRange,
+            groupSort
           );
 
           return response.ok({
             body: logAlertsV1.getLogAlertsChartPreviewDataSuccessResponsePayloadRT.encode({
-              data: { series },
+              data: { series, totalGroups },
             }),
           });
         } catch (error) {

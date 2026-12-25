@@ -47,11 +47,12 @@ import type {
 import { Comparator } from '../../../../../common/alerting/logs/log_threshold/types';
 import { Color, colorTransformer } from '../../../../../common/color_palette';
 import type { GetLogAlertsChartPreviewDataAlertParamsSubset } from '../../../../../common/http_api';
-import { getLogAlertsChartPreviewDataAlertParamsSubsetRT } from '../../../../../common/http_api';
+import {
+  getLogAlertsChartPreviewDataAlertParamsSubsetRT,
+  LOG_ALERTS_CHART_PREVIEW_GROUP_LIMIT,
+} from '../../../../../common/http_api';
 import { useChartPreviewData } from './hooks/use_chart_preview_data';
 import { useKibanaTimeZoneSetting } from '../../../../hooks/use_kibana_time_zone_setting';
-
-const GROUP_LIMIT = 5;
 
 interface Props {
   ruleParams: PartialRuleParams;
@@ -147,16 +148,29 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
   const chartTheme = useTimelineChartTheme();
   const timezone = useKibanaTimeZoneSetting();
 
+  const isAbove =
+    showThreshold && threshold && threshold.comparator
+      ? [Comparator.GT, Comparator.GT_OR_EQ].includes(threshold.comparator)
+      : false;
+
+  const isBelow =
+    showThreshold && threshold && threshold.comparator
+      ? [Comparator.LT, Comparator.LT_OR_EQ].includes(threshold.comparator)
+      : false;
+
   const {
     getChartPreviewData,
     isLoading,
     hasError,
     chartPreviewData: series,
+    totalGroups,
   } = useChartPreviewData({
     logViewReference,
     ruleParams: chartAlertParams,
     buckets,
     executionTimeRange,
+    // The server returns only the groups that will be displayed, so it needs to know which ones.
+    groupSort: isBelow ? 'lowest' : 'highest',
   });
 
   useDebounce(
@@ -172,16 +186,6 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
   const { timeSize, timeUnit, groupBy } = chartAlertParams;
 
   const isGrouped = groupBy && groupBy.length > 0 ? true : false;
-
-  const isAbove =
-    showThreshold && threshold && threshold.comparator
-      ? [Comparator.GT, Comparator.GT_OR_EQ].includes(threshold.comparator)
-      : false;
-
-  const isBelow =
-    showThreshold && threshold && threshold.comparator
-      ? [Comparator.LT, Comparator.LT_OR_EQ].includes(threshold.comparator)
-      : false;
 
   // For grouped scenarios we want to limit the groups displayed, for "isAbove" thresholds we'll show
   // groups with the highest doc counts. And for "isBelow" thresholds we'll show groups with the lowest doc counts.
@@ -199,7 +203,7 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
       return bMax - aMax;
     });
     const sortedSeries = (!isAbove && !isBelow) || isAbove ? sortedByMax : sortedByMax.reverse();
-    return sortedSeries.slice(0, GROUP_LIMIT);
+    return sortedSeries.slice(0, LOG_ALERTS_CHART_PREVIEW_GROUP_LIMIT);
   }, [isGrouped, filterSeriesByGroupName, series, isAbove, isBelow]);
 
   const barSeries = useMemo(() => {
@@ -347,13 +351,13 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
             <EuiText size="xs" color="subdued">
               <FormattedMessage
                 id="xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping"
-                defaultMessage="Last {lookback} {timeLabel} of data, grouped by {groupByLabel} (showing {displayedGroups}/{totalGroups} groups)"
+                defaultMessage="Last {lookback} {timeLabel} of data, grouped by {groupByLabel}. Showing {displayedGroups, number} of {totalGroups, number} groups."
                 values={{
                   groupByLabel,
                   timeLabel,
                   lookback,
                   displayedGroups: filteredSeries.length,
-                  totalGroups: series.length,
+                  totalGroups: totalGroups ?? series.length,
                 }}
               />
             </EuiText>
