@@ -7,6 +7,7 @@
 
 import {
   OBSERVABILITY_APM_ENABLE_TRANSACTION_PROFILING_ID,
+  OBSERVABILITY_ENABLE_LEGACY_METRICS_TABS_ID,
   OBSERVABILITY_PROFILING_AWS_COST_DISCOUNT_RATE_ID,
   OBSERVABILITY_PROFILING_AZURE_COST_DISCOUNT_RATE_ID,
   OBSERVABILITY_PROFILING_CO2_PER_KWH_ID,
@@ -18,6 +19,7 @@ import {
 } from '@kbn/management-settings-ids';
 
 export const enableInspectEsQueries = 'observability:enableInspectEsQueries';
+export const enableLegacyMetricsTabs = OBSERVABILITY_ENABLE_LEGACY_METRICS_TABS_ID;
 export const maxSuggestions = 'observability:maxSuggestions';
 export const enableComparisonByDefault = 'observability:enableComparisonByDefault';
 export const defaultApmServiceEnvironment = 'observability:apmDefaultServiceEnvironment';

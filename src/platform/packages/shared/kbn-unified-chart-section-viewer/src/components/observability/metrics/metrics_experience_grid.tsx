@@ -168,6 +168,7 @@ export const MetricsExperienceGrid = ({
   ]);
 
   const { toggleActions, leftSideActions, rightSideActions, searchInput } = useToolbarActions({
+    actions,
     allDimensions,
     metricItems,
     renderToggleActions,
