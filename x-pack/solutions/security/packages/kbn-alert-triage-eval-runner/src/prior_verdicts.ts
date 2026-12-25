@@ -61,7 +61,7 @@ const textOf = (value: unknown): string | undefined => {
   return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}...` : text;
 };
 
-const shownValues = (record: CorpusRecord): Map<string, string> =>
+export const shownValues = (record: CorpusRecord): Map<string, string> =>
   new Map(
     Object.keys(record.alert)
       .filter(isShownField)

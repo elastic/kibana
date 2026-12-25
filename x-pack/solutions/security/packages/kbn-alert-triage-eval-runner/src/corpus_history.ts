@@ -6,6 +6,7 @@
  */
 
 import type { CorpusRecord } from '@kbn/alert-triage-testbed';
+import { shownValues } from './prior_verdicts';
 
 export type HistoryLine = readonly [field: string, text: string];
 
@@ -85,5 +86,44 @@ export const corpusHistoryLinesOf = (corpus: CorpusRecord[]): Map<string, Histor
           : []),
       ],
     ])
+  );
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FIELDS_PER_EARLIER_ALERT = 6;
+
+export const corpusHistoryDetailLinesOf = (
+  corpus: CorpusRecord[],
+  most: number
+): Map<string, HistoryLine[]> => {
+  const keyOf = (record: CorpusRecord): string | undefined => {
+    const entity = valueOf(record.alert, ENTITY_FIELDS);
+    return entity === undefined ? undefined : `${record.rule.uuid}|${entity}`;
+  };
+  const byKey = new Map<string, CorpusRecord[]>();
+  for (const record of corpus) {
+    const key = keyOf(record);
+    if (key !== undefined) byKey.set(key, [...(byKey.get(key) ?? []), record]);
+  }
+  return new Map(
+    corpus.map((record): [string, HistoryLine[]] => {
+      const key = keyOf(record);
+      const at = stampOf(record);
+      const earlier = (key === undefined ? [] : (byKey.get(key) ?? []))
+        .filter((other) => stampOf(other) < at && stampOf(other) >= at - WINDOW_MS)
+        .sort((a, b) => stampOf(b) - stampOf(a))
+        .slice(0, most);
+      return [
+        record.id,
+        earlier.map((other, index): HistoryLine => {
+          const shown = [...shownValues(other)]
+            .slice(0, FIELDS_PER_EARLIER_ALERT)
+            .map(([field, text]) => `${field}=${text}`)
+            .join('; ');
+          const days = Math.floor((at - stampOf(other)) / DAY_MS);
+          return [`history.earlier_alert_${index + 1}`, `${days} days before: ${shown}`];
+        }),
+      ];
+    })
   );
 };

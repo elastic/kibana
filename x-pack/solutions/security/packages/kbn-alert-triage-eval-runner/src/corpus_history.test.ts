@@ -6,7 +6,7 @@
  */
 
 import type { CorpusRecord } from '@kbn/alert-triage-testbed';
-import { corpusHistoryLinesOf } from './corpus_history';
+import { corpusHistoryDetailLinesOf, corpusHistoryLinesOf } from './corpus_history';
 import { buildDecisionRequest } from './decision_input';
 import { buildPlan } from './plan';
 import { attackRecord } from './test_helpers';
@@ -114,5 +114,63 @@ describe('--corpus-history in the plan', () => {
       buildDecisionRequest([corpus[0]], { fields: 'analysis', redact: false, context: 'name' })
         .input
     ).not.toContain('history.');
+  });
+});
+
+describe('corpusHistoryDetailLinesOf', () => {
+  it('lists the earlier alerts of the same rule and user, most recent first, within 30 days and the limit', () => {
+    const lines = corpusHistoryDetailLinesOf(
+      [
+        at('now', 0),
+        at('d2', 2, { 'event.action': 'two' }),
+        at('d7', 7, { 'event.action': 'seven' }),
+        at('d12', 12, { 'event.action': 'twelve' }),
+        at('old', 40, { 'event.action': 'old' }),
+        at('other-user', 1, { 'user.name': 'bob' }),
+        at('later', -3),
+      ],
+      2
+    );
+    const now = (lines.get('now') ?? []).map(([field, text]) => `${field}|${text}`);
+    expect(now).toHaveLength(2);
+    expect(now[0]).toContain('history.earlier_alert_1|2 days before');
+    expect(now[0]).toContain('event.action=two');
+    expect(now[1]).toContain('history.earlier_alert_2|7 days before');
+    expect(now.join('\n')).not.toContain('old');
+    expect(now.join('\n')).not.toContain('twelve');
+  });
+
+  it('shows no earlier alert to the first alert, never lists an alert from its own future, and never shows a verdict', () => {
+    const lines = corpusHistoryDetailLinesOf([at('first', 5), at('second', 1)], 5);
+    expect(lines.get('first')).toEqual([]);
+    const text = JSON.stringify(lines.get('second'));
+    expect(text).not.toMatch(/attack|benign|true_positive|false_positive/);
+  });
+});
+
+describe('--history-detail in the plan', () => {
+  it('adds the earlier alerts to the text and names the design in the variant key', () => {
+    const corpus = [at('a', 0), at('b', 1), at('c', 2)].map((record) => ({
+      ...record,
+      split: 'dev' as const,
+    }));
+    const plan = buildPlan(corpus, {
+      target: 'decision',
+      split: 'dev',
+      seed: 's',
+      includeMiddle: false,
+      batchSize: 1,
+      repeats: 1,
+      fields: ['analysis'],
+      contexts: ['name'],
+      redact: [false],
+      arms: [],
+      esql: [false],
+      historyDetail: 5,
+    });
+    expect(plan.variants[0].variantKey).toContain('history_detail=5');
+    expect(plan.requests.find((entry) => entry.recordIds.includes('a'))?.input).toContain(
+      'history.earlier_alert_2'
+    );
   });
 });

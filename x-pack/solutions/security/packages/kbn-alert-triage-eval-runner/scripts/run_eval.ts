@@ -96,6 +96,7 @@ options:
   --extra-questions routine_admin,indicator_present,steering_attempt   more questions about each alert
   --history informative,partial,uninformative   add synthetic history lines (assumed recurrence rates by label; a sensitivity study, never a measurement)
   --corpus-history   add history lines counted from the corpus itself: earlier alerts of the same rule and user, address or user agent in the 30 days before (needs a corpus rendered with --recurrence; with none the counts are 0 or 1)
+  --history-detail <n>   also list up to n earlier alerts of the same rule and user (30 days, most recent first, 6 fields each, no verdicts); with --corpus-history both are shown
   --priors routine,both,shuffled,routine_kind,both_kind,shuffled_kind   add prior verdicts of the same rule, or of the same kind with the _kind settings (dev records only, never the alert's own scenario or twin family; a sensitivity study)
   --enrichment informative,partial,uninformative   add synthetic source-address enrichment lines (assumed rates of suspicious networks by label; a sensitivity study, never a measurement)
   --kinds <kind,kind>   --include-middle
@@ -160,6 +161,7 @@ const optionsFromArgs = (): PlanOptions => {
       : [],
     priors: flag('--priors', '') ? list<PriorSetting>('--priors', PRIOR_SETTINGS, []) : [],
     corpusHistory: args.includes('--corpus-history'),
+    historyDetail: flag('--history-detail', '') ? positiveInt('--history-detail') : undefined,
     extraQuestions: flag('--extra-questions', '')
       ? list<ExtraQuestion>('--extra-questions', EXTRA_QUESTIONS, [])
       : [],

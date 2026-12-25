@@ -19,7 +19,7 @@ import type {
 } from './decision_input';
 import type { EnrichmentSetting } from './enrichment';
 import type { HistorySetting } from './history';
-import { corpusHistoryLinesOf } from './corpus_history';
+import { corpusHistoryDetailLinesOf, corpusHistoryLinesOf } from './corpus_history';
 import { priorLinesOf } from './prior_verdicts';
 import type { PriorSetting } from './prior_verdicts';
 import { buildPrompt } from './product_prompt';
@@ -51,6 +51,7 @@ export interface PlanOptions {
   enrichments?: EnrichmentSetting[];
   priors?: PriorSetting[];
   corpusHistory?: boolean;
+  historyDetail?: number;
 }
 
 export interface PlannedRequest {
@@ -152,6 +153,7 @@ const designSuffixOf = (
     options.extraQuestions?.length ? `q=${options.extraQuestions.join('+')}` : '',
     history ? `history=${history}` : '',
     options.corpusHistory ? 'history=corpus' : '',
+    options.historyDetail ? `history_detail=${options.historyDetail}` : '',
     enrichment ? `enrichment=${enrichment}` : '',
     prior ? `priors=${prior}` : '',
   ]
@@ -192,7 +194,19 @@ const variantsOf = (
   const priors: Array<PriorSetting | undefined> = options.priors?.length
     ? options.priors
     : [undefined];
-  const corpusHistoryLines = options.corpusHistory ? corpusHistoryLinesOf(corpus) : undefined;
+  const counts = options.corpusHistory ? corpusHistoryLinesOf(corpus) : undefined;
+  const detail = options.historyDetail
+    ? corpusHistoryDetailLinesOf(corpus, options.historyDetail)
+    : undefined;
+  const corpusHistoryLines =
+    counts || detail
+      ? new Map(
+          corpus.map((record) => [
+            record.id,
+            [...(counts?.get(record.id) ?? []), ...(detail?.get(record.id) ?? [])],
+          ])
+        )
+      : undefined;
   return priors.flatMap((prior) => {
     const priorLines = prior
       ? new Map(scored.map((record) => [record.id, priorLinesOf(record, corpus, prior)]))
