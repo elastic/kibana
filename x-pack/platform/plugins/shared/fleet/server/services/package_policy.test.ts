@@ -14784,10 +14784,9 @@ describe('Package policy service', () => {
       });
     });
 
-    describe('when a var has scope migrate_from (same-input-type)', () => {
+    describe('when a var has scope migrate_from on a matched input', () => {
       // Base policy: a single httpjson input with both input-level and stream-level vars set
-      // by the user. The package-version-bump under test keeps the input type as httpjson but
-      // shuffles where particular vars live.
+      // by the user.
       const makeBasePolicy = (
         inputOverrides?: Partial<NewPackagePolicyInput>
       ): NewPackagePolicy => ({
@@ -14826,7 +14825,8 @@ describe('Package policy service', () => {
       // declare exactly which vars live at which scope (and any migrate_from declarations).
       const makePackageInfo = (
         inputVars: RegistryVarsEntry[],
-        streamVars: RegistryVarsEntry[]
+        streamVars: RegistryVarsEntry[],
+        inputName?: string
       ): PackageInfo =>
         ({
           name: 'test-package',
@@ -14845,6 +14845,7 @@ describe('Package policy service', () => {
               inputs: [
                 {
                   type: 'httpjson',
+                  name: inputName,
                   title: 'HTTP JSON',
                   description: 'HTTP JSON input',
                   vars: inputVars,
@@ -14863,7 +14864,7 @@ describe('Package policy service', () => {
               package: 'test-package',
               streams: [
                 {
-                  input: 'httpjson',
+                  input: inputName ?? 'httpjson',
                   title: 'Logs',
                   description: 'Logs',
                   vars: streamVars,
@@ -14892,6 +14893,39 @@ describe('Package policy service', () => {
           ],
         } as unknown as InputsOverride,
       ];
+
+      it('adopts the new type and resolves stream vars by the stable input name', () => {
+        const basePolicy = makeBasePolicy({ name: 'events', type: 'cel' });
+        const packageInfo = makePackageInfo(
+          [{ name: 'region', type: 'text' }],
+          [
+            { name: 'tags', type: 'text' },
+            { name: 'api_token', type: 'password', migrate_from: { scope: 'input' } },
+          ],
+          'events'
+        );
+
+        const result = updatePackageInputs(
+          basePolicy,
+          packageInfo,
+          packageToPackagePolicyInputs(packageInfo) as InputsOverride[]
+        );
+
+        expect(basePolicy.inputs[0].type).toBe('cel');
+        expect(result.inputs).toMatchObject([
+          {
+            name: 'events',
+            type: 'httpjson',
+            vars: { region: { value: 'us-east-1' } },
+            streams: [
+              {
+                data_stream: { dataset: 'test_package.logs' },
+                vars: { tags: { value: 'log-tag' }, api_token: { value: 'secret-token' } },
+              },
+            ],
+          },
+        ]);
+      });
 
       it('carries an input-level value into the new stream-level var (input → stream)', () => {
         // New schema: api_token moves from input to stream.
