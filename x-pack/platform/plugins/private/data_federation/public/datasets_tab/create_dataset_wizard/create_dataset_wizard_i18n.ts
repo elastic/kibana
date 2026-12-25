@@ -390,19 +390,26 @@ export const createDatasetWizardStrings = {
     defaultMessage: 'Default',
   }),
 
-  settingsMaxErrorsInvalid: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsMaxErrorsInvalidNonNegative',
-    {
-      defaultMessage: 'Must be a whole number of 0 or more, or empty.',
-    }
-  ),
+  settingsNumberBetween: (min: number, max: number, isWholeNumber: boolean) =>
+    i18n.translate('xpack.dataFederation.createDatasetForm.settingsNumberBetween', {
+      defaultMessage:
+        'Must be a {isWholeNumber, select, true {whole number} other {number}} between {min} and {max}.',
+      values: { min: String(min), max: String(max), isWholeNumber: String(isWholeNumber) },
+    }),
 
-  settingsMaxErrorRatioInvalid: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsMaxErrorRatioInvalid',
-    {
-      defaultMessage: 'Must be a number between 0 and 1.',
-    }
-  ),
+  settingsNumberAtLeast: (min: number, isWholeNumber: boolean) =>
+    i18n.translate('xpack.dataFederation.createDatasetForm.settingsNumberAtLeast', {
+      defaultMessage:
+        'Must be a {isWholeNumber, select, true {whole number} other {number}} of {min} or more.',
+      values: { min: String(min), isWholeNumber: String(isWholeNumber) },
+    }),
+
+  settingsNumberAtMost: (max: number, isWholeNumber: boolean) =>
+    i18n.translate('xpack.dataFederation.createDatasetForm.settingsNumberAtMost', {
+      defaultMessage:
+        'Must be a {isWholeNumber, select, true {whole number} other {number}} of {max} or less.',
+      values: { max: String(max), isWholeNumber: String(isWholeNumber) },
+    }),
 
   settingsSchemaResolutionLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionLabel',
@@ -503,13 +510,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse',
     {
       defaultMessage: 'No',
-    }
-  ),
-
-  settingsSkipRowsInvalid: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsSkipRowsInvalid',
-    {
-      defaultMessage: 'Must be a whole number between 0 and 1000 or empty.',
     }
   ),
 

@@ -8,16 +8,16 @@
 import { isValidDelimiter } from '../../../../common';
 import {
   getFieldValueFormName,
+  hasNumberBounds,
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
-  validateMaxErrorRatio,
-  validateMaxErrors,
+  validateNumberWithinBounds,
   validatePartitionPath,
   validateQuoteCharacter,
-  validateSkipRows,
   type CreateDatasetFormValues,
 } from '../create_dataset_form_state';
+import type { FieldDefinition } from '../types';
 
 /** Checks a field's form value, returning `true` when it is valid or else the error message. */
 export type FieldValueValidator = (value: string, values: CreateDatasetFormValues) => true | string;
@@ -39,12 +39,9 @@ export interface FieldFormRules {
 export const FIELD_VALIDATION_RULES: {
   readonly quote: FieldValidationRules;
   readonly escape: FieldValidationRules;
-  readonly skipRows: FieldValidationRules;
   readonly mode: FieldValidationRules;
   readonly delimiter: FieldValidationRules;
   readonly partitionPath: FieldValidationRules;
-  readonly maxErrors: FieldValidationRules;
-  readonly maxErrorRatio: FieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -60,9 +57,6 @@ export const FIELD_VALIDATION_RULES: {
     },
     deps: ['delimiter', 'quote'],
   },
-  skipRows: {
-    validate: { range: validateSkipRows },
-  },
   mode: {
     deps: ['delimiter', 'quote', 'escape'],
   },
@@ -76,21 +70,27 @@ export const FIELD_VALIDATION_RULES: {
   partitionPath: {
     validate: { required: validatePartitionPath },
   },
-  maxErrors: {
-    validate: { range: validateMaxErrors },
-  },
-  maxErrorRatio: {
-    validate: { range: validateMaxErrorRatio },
-  },
 };
 
-/** The form rules of a field definition's `validator`, or `undefined` for a field without one. */
+/**
+ * The form rules of a field definition: those of its `validator`, plus a range check for a number
+ * field with a `min` or `max`. `undefined` when the field has neither.
+ */
 export const getFieldFormRules = (
-  validator: FieldValidatorKey | undefined
+  definition: Pick<FieldDefinition, 'valueType' | 'validator' | 'min' | 'max' | 'step'>
 ): FieldFormRules | undefined => {
-  if (!validator) return undefined;
-  const { validate, deps } = FIELD_VALIDATION_RULES[validator];
-  return { validate, deps: deps?.map(getFieldValueFormName) };
+  const { valueType, validator } = definition;
+  const rules = validator ? FIELD_VALIDATION_RULES[validator] : undefined;
+  const range =
+    valueType === 'number' && hasNumberBounds(definition)
+      ? { range: validateNumberWithinBounds(definition) }
+      : undefined;
+  if (!rules && !range) return undefined;
+  const validate = { ...rules?.validate, ...range };
+  return {
+    validate: Object.keys(validate).length > 0 ? validate : undefined,
+    deps: rules?.deps?.map(getFieldValueFormName),
+  };
 };
 
 /**

@@ -88,7 +88,6 @@
     "placeholder": "Enter a number of errors",
     "min": 0,
     "step": 1,
-    "validator": "maxErrors",
     "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
   },
   {
@@ -103,7 +102,6 @@
     "min": 0,
     "max": 1,
     "step": 0.01,
-    "validator": "maxErrorRatio",
     "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
   },
   {

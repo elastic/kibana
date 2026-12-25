@@ -34,10 +34,9 @@ export function FieldDefinitionComboBoxRow<T extends string>({
   /** Used instead of the definition's options. */
   options?: ReadonlyArray<EuiComboBoxNoCustomOptionOption<T>>;
 }) {
-  const { validator } = definition;
   const { field, fieldState, onChange } = useComboBoxSelectionValidity({
     ...definition.getFormBinding(),
-    deps: getFieldFormRules(validator)?.deps,
+    deps: getFieldFormRules(definition)?.deps,
   });
   const testSubj = definition.getTestSubj();
   const { value: fieldValue, onBlur } = field;

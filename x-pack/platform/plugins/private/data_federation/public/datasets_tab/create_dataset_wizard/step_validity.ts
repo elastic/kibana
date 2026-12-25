@@ -12,7 +12,7 @@ import {
 } from './create_dataset_form_state';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
 import type { DatasetWizardStepId, FieldDefinition } from './types';
-import { FIELD_VALIDATION_RULES } from './options_step/field_validation_rules';
+import { getFieldFormRules } from './options_step/field_validation_rules';
 
 type MappingField = MappingEditorValue['fields'][number];
 
@@ -36,9 +36,9 @@ const getFieldDefinitionResults = (
 ): Array<true | string> => {
   const { fieldValues } = values.settings;
   return fieldDefinitions.flatMap((definition) => {
-    const { id, validator } = definition;
     if (!isFieldDefinitionVisible(definition, fieldValues)) return [];
-    const validate = validator ? FIELD_VALIDATION_RULES[validator].validate : undefined;
+    const { id } = definition;
+    const validate = getFieldFormRules(definition)?.validate;
     return Object.values(validate ?? {}).map((rule) => rule(fieldValues[id] ?? '', values));
   });
 };

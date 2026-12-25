@@ -120,22 +120,6 @@ export interface CreateDatasetFormValues {
   mappings: MappingEditorValue;
 }
 
-const parseNonNegativeInteger = (value: string): number | undefined => {
-  const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) return undefined;
-  return parsed;
-};
-
-const parseRatio = (value: string): number | undefined => {
-  const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  const parsed = Number(trimmed);
-  if (isNaN(parsed) || parsed < 0 || parsed > 1) return undefined;
-  return parsed;
-};
-
 const parseBooleanFormValue = (value: string): boolean | undefined => {
   if (value === 'true') return true;
   if (value === 'false') return false;
@@ -150,36 +134,9 @@ export const validatePartitionPath = (
   return value?.trim() ? true : createDatasetWizardStrings.settingsPartitionPathRequired;
 };
 
-export const validateMaxErrors = (value: string): true | string => {
-  if (!value?.trim()) return true;
-  if (parseNonNegativeInteger(value) === undefined) {
-    return createDatasetWizardStrings.settingsMaxErrorsInvalid;
-  }
-  return true;
-};
-
-export const validateMaxErrorRatio = (value: string): true | string => {
-  if (!value?.trim()) return true;
-  const parsed = parseRatio(value);
-  if (parsed === undefined) return createDatasetWizardStrings.settingsMaxErrorRatioInvalid;
-  return true;
-};
-
-const parseSkipRows = (value: string): number | undefined => {
-  const parsed = parseNonNegativeInteger(value);
-  if (parsed === undefined || parsed > 1000) return undefined;
-  return parsed;
-};
-
 export const validateDelimiter = (value: string): true | string => {
   if (!value) return true;
   if (!isValidDelimiter(value)) return createDatasetWizardStrings.settingsDelimiterInvalid;
-  return true;
-};
-
-export const validateSkipRows = (value: string): true | string => {
-  if (!value?.trim()) return true;
-  if (parseSkipRows(value) === undefined) return createDatasetWizardStrings.settingsSkipRowsInvalid;
   return true;
 };
 
@@ -217,8 +174,10 @@ export const validateEscapeCharacter = (value: string): true | string => {
   return true;
 };
 
+type NumberBounds = Pick<FieldDefinition, 'min' | 'max' | 'step'>;
+
 const parseNumberFormValue = (
-  { min, max, step }: FieldDefinition,
+  { min, max, step }: NumberBounds,
   value: string
 ): number | undefined => {
   const trimmed = value.trim();
@@ -230,6 +189,30 @@ const parseNumberFormValue = (
   if (Number.isInteger(step) && !Number.isInteger(parsed)) return undefined;
   return parsed;
 };
+
+/** Whether a number field definition bounds its value, so the form checks it against `min` and `max`. */
+export const hasNumberBounds = ({ min, max }: NumberBounds): boolean =>
+  min !== undefined || max !== undefined;
+
+/**
+ * Builds a validator that accepts an empty value or a number within the definition's `min` and
+ * `max`, and a whole number when its `step` is one.
+ */
+export const validateNumberWithinBounds =
+  (bounds: NumberBounds) =>
+  (value: string): true | string => {
+    if (!value?.trim() || parseNumberFormValue(bounds, value) !== undefined) return true;
+    const { min, max, step } = bounds;
+    const isWholeNumber = Number.isInteger(step);
+    if (min !== undefined && max !== undefined) {
+      return createDatasetWizardStrings.settingsNumberBetween(min, max, isWholeNumber);
+    }
+    if (min !== undefined)
+      return createDatasetWizardStrings.settingsNumberAtLeast(min, isWholeNumber);
+    if (max !== undefined)
+      return createDatasetWizardStrings.settingsNumberAtMost(max, isWholeNumber);
+    return true;
+  };
 
 const fieldValueToSetting = (
   definition: FieldDefinition,

@@ -5,24 +5,47 @@
  * 2.0.
  */
 
+import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { FIELD_VALIDATION_RULES, getFieldFormRules } from './field_validation_rules';
 
+const formValues = {} as CreateDatasetFormValues;
+
 describe('getFieldFormRules', () => {
-  it('returns undefined for a field without a validator', () => {
-    expect(getFieldFormRules(undefined)).toBeUndefined();
+  it('returns undefined for a field without a validator or bounds', () => {
+    expect(getFieldFormRules({ valueType: 'string' })).toBeUndefined();
+    expect(getFieldFormRules({ valueType: 'number' })).toBeUndefined();
   });
 
   it('resolves the field ids in deps to the form fields they bind to', () => {
-    expect(getFieldFormRules('quote')).toEqual({
+    expect(getFieldFormRules({ valueType: 'string', validator: 'quote' })).toEqual({
       validate: FIELD_VALIDATION_RULES.quote.validate,
       deps: ['settings.fieldValues.delimiter', 'settings.fieldValues.escape'],
     });
   });
 
-  it('leaves deps unset for rules without them', () => {
-    expect(getFieldFormRules('skipRows')).toEqual({
-      validate: FIELD_VALIDATION_RULES.skipRows.validate,
-      deps: undefined,
+  it('leaves validate unset for rules with only deps', () => {
+    expect(getFieldFormRules({ valueType: 'string', validator: 'mode' })).toEqual({
+      validate: undefined,
+      deps: [
+        'settings.fieldValues.delimiter',
+        'settings.fieldValues.quote',
+        'settings.fieldValues.escape',
+      ],
     });
+  });
+
+  it('checks a number field with a min or max against its bounds', () => {
+    const rules = getFieldFormRules({ valueType: 'number', min: 0, max: 1000, step: 1 });
+
+    expect(rules?.deps).toBeUndefined();
+    expect(rules?.validate?.range('500', formValues)).toBe(true);
+    expect(rules?.validate?.range('1001', formValues)).toBe(
+      createDatasetWizardStrings.settingsNumberBetween(0, 1000, true)
+    );
+  });
+
+  it('does not add a range check to a string field with bounds', () => {
+    expect(getFieldFormRules({ valueType: 'string', min: 0 })).toBeUndefined();
   });
 });

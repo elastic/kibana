@@ -33,7 +33,7 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: D
   const { defaultValue, validator, trim = true } = definition;
   const { field, fieldState } = useController({
     name: definition.getFormName(),
-    rules: getFieldFormRules(validator),
+    rules: getFieldFormRules(definition),
   });
   const { value, onChange, onBlur } = field;
   const error = fieldState.error?.message;

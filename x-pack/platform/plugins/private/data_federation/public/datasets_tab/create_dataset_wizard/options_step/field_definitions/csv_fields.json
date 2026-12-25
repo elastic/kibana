@@ -94,8 +94,7 @@
     "defaultValue": "0",
     "min": 0,
     "max": 1000,
-    "step": 1,
-    "validator": "skipRows"
+    "step": 1
   },
   {
     "id": "datetime_format",

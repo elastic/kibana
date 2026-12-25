@@ -22,10 +22,10 @@ const assertStringField = ({ id, valueType }: DatasetField): void => {
 /** Text input row for a string field definition, bound to the form field its id names. */
 export function FieldDefinitionStringRow({ definition }: { definition: DatasetField }) {
   assertStringField(definition);
-  const { defaultValue, maxLength, validator } = definition;
+  const { defaultValue, maxLength } = definition;
   const { field, fieldState } = useController({
     name: definition.getFormName(),
-    rules: getFieldFormRules(validator),
+    rules: getFieldFormRules(definition),
   });
   const { value, onChange, name, ref } = field;
   const error = fieldState.error?.message;

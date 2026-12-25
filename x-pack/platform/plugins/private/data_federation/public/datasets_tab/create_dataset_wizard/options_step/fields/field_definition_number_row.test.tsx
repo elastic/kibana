@@ -69,7 +69,7 @@ describe('FieldDefinitionNumberRow', () => {
     it('SHOULD allow empty and enforce a whole number between 0 and 1000', async () => {
       const { getByTestId, queryByText, getByText } = renderField();
       const input = getByTestId('createDatasetSettingsSkipRows');
-      const invalidMessage = createDatasetWizardStrings.settingsSkipRowsInvalid;
+      const invalidMessage = createDatasetWizardStrings.settingsNumberBetween(0, 1000, true);
 
       expect(queryByText(invalidMessage)).toBeNull();
 

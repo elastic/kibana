@@ -573,7 +573,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     });
 
     expect(
-      await findByText(createDatasetWizardStrings.settingsSkipRowsInvalid)
+      await findByText(createDatasetWizardStrings.settingsNumberBetween(0, 1000, true))
     ).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsSkipRows')).toHaveAttribute('aria-invalid', 'true');
   });
@@ -586,7 +586,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     });
 
     expect(
-      await findByText(createDatasetWizardStrings.settingsMaxErrorsInvalid)
+      await findByText(createDatasetWizardStrings.settingsNumberAtLeast(0, true))
     ).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsMaxErrors')).toHaveAttribute('aria-invalid', 'true');
   });
