@@ -11,6 +11,7 @@ import type {
   ActionsNode,
   CodeNode,
   ContextNode,
+  DisclosureNode,
   DividerNode,
   FieldsNode,
   HeaderNode,
@@ -26,6 +27,7 @@ import {
   actions,
   code,
   context,
+  disclosure,
   divider,
   fields,
   header,
@@ -45,6 +47,7 @@ export const componentsPrimitives = [
   header,
   section,
   panel,
+  disclosure,
   context,
   divider,
   quote,
@@ -62,6 +65,7 @@ export type ComponentsNode =
   | HeaderNode
   | SectionNode
   | PanelNode
+  | DisclosureNode
   | ContextNode
   | DividerNode
   | QuoteNode
@@ -83,7 +87,17 @@ export const componentsPack = definePrimitivePack({
       { title: 'Narrative and content', types: ['markdown'] },
       {
         title: 'Message layout',
-        types: ['header', 'section', 'panel', 'context', 'divider', 'quote', 'actions', 'link'],
+        types: [
+          'header',
+          'section',
+          'panel',
+          'disclosure',
+          'context',
+          'divider',
+          'quote',
+          'actions',
+          'link',
+        ],
       },
       { title: 'Data', types: ['fields', 'tags', 'code', 'table'] },
     ],

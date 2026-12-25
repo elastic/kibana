@@ -47,9 +47,8 @@ const section = (title: string, ...body: ComponentsNode[]): ComponentsNode => ({
 });
 
 const collapsibleSection = (title: string, ...body: ComponentsNode[]): ComponentsNode => ({
-  type: 'section',
+  type: 'disclosure',
   title,
-  collapsible: true,
   body,
 });
 
