@@ -28,16 +28,13 @@ import { createThresholdAlertType } from './create_threshold_alert_type';
 
 // The gap notice is logged by the rule type wrapper, so the rule type is driven through the real
 // wrapper below; these mocks let the wrapper reach the executor without a real cluster.
-jest.mock('@kbn/data-views-plugin/server', () => ({
-  ...jest.requireActual('@kbn/data-views-plugin/server'),
-  IndexPatternsFetcher: jest.fn().mockImplementation(() => ({
-    getIndexPatternMatches: jest.fn().mockResolvedValue({ matchedIndexPatterns: ['some-index'] }),
-  })),
+jest.mock('../validation/resolve_index_patterns', () => ({
+  resolveIndexPatterns: jest.fn().mockResolvedValue({ matchedIndices: ['some-index'], fields: {} }),
 }));
 jest.mock('../utils/utils', () => ({
   ...jest.requireActual('../utils/utils'),
   getExceptions: () => [],
-  hasTimestampFields: jest.fn(async () => ({ foundNoIndices: false, warningMessage: undefined })),
+  hasTimestampFields: jest.fn(() => ({ foundNoIndices: false, warningMessage: undefined })),
   checkForFrozenIndices: jest.fn(async () => []),
 }));
 jest.mock('@kbn/alerting-plugin/server', () => ({
