@@ -8,7 +8,20 @@ source .buildkite/scripts/common/util.sh
 
 echo --- Check API Contracts
 
-export OASDIFF_BIN="${OASDIFF_BIN:-oasdiff}"
+# Pin branch matching semantics independently of the oasdiff version on the agent image.
+if [[ -z "${OASDIFF_BIN:-}" ]]; then
+  OASDIFF_RELEASE="1.46.0"
+  OASDIFF_SHA256="f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9"
+  oasdiff_dir="$(mktemp -d)"
+  trap 'rm -rf "$oasdiff_dir"' EXIT
+  curl --retry 8 -fsSL -o "$oasdiff_dir/oasdiff.tar.gz" \
+    "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_RELEASE}/oasdiff_${OASDIFF_RELEASE}_linux_amd64.tar.gz"
+  echo "$OASDIFF_SHA256  $oasdiff_dir/oasdiff.tar.gz" | sha256sum -c -
+  tar -xzf "$oasdiff_dir/oasdiff.tar.gz" -C "$oasdiff_dir" oasdiff
+  OASDIFF_BIN="$oasdiff_dir/oasdiff"
+fi
+export OASDIFF_BIN
+"$OASDIFF_BIN" --version
 
 BASE_BRANCH="${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-main}"
 MERGE_BASE_ARGS=()
