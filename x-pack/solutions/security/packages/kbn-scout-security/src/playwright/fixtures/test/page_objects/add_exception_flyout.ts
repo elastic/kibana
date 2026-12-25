@@ -25,7 +25,11 @@ export class AddExceptionFlyoutPage {
    * use `expect(...).toBeEnabled()` directly on this locator. */
   public readonly bulkCloseCheckbox: Locator;
   public readonly submitButton: Locator;
+  public readonly editSubmitButton: Locator;
   public readonly flyoutTitle: Locator;
+  public readonly addToRuleOption: Locator;
+  public readonly addToSharedListsOption: Locator;
+  public readonly sharedListSwitches: Locator;
 
   private readonly entryContainers: Locator;
   private readonly addExceptionButtons: Record<AddExceptionButtonType, Locator>;
@@ -36,6 +40,12 @@ export class AddExceptionFlyoutPage {
     this.itemNameInput = this.page.testSubj.locator('exceptionFlyoutNameInput');
     this.bulkCloseCheckbox = this.page.testSubj.locator('bulkCloseAlertOnAddExceptionCheckbox');
     this.submitButton = this.page.testSubj.locator('addExceptionConfirmButton');
+    this.editSubmitButton = this.page.testSubj.locator('editExceptionConfirmButton');
+    this.addToRuleOption = this.page.getByRole('radio', { name: /Add to this rule/ });
+    this.addToSharedListsOption = this.page.getByRole('radio', {
+      name: /Add to shared exception lists/,
+    });
+    this.sharedListSwitches = this.page.testSubj.locator('addToSharedListSwitch');
 
     this.addExceptionButtons = {
       [AddExceptionButtonType.OR]: page.testSubj.locator('exceptionsOrButton'),
@@ -173,5 +183,17 @@ export class AddExceptionFlyoutPage {
 
   async submit() {
     await this.submitButton.click();
+  }
+
+  async submitEdit() {
+    await this.editSubmitButton.click();
+  }
+
+  async selectAddToRule() {
+    await this.addToRuleOption.check();
+  }
+
+  async selectAddToSharedLists() {
+    await this.addToSharedListsOption.check();
   }
 }
