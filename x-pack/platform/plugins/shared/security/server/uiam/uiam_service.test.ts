@@ -2705,6 +2705,96 @@ describe('UiamService', () => {
     });
   });
 
+  describe('#getEphemeralToken', () => {
+    it('exchanges the request credentials for an ephemeral token', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ type: 'user', token: 'essu_ephemeral-token' }),
+      });
+
+      await expect(uiamService.getEphemeralToken(createUiamRequest())).resolves.toBe(
+        'essu_ephemeral-token'
+      );
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/authentication/_authenticate?include_token=true',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'Kibana/9.0.0',
+            Authorization: 'Bearer essu_access-token',
+          },
+          signal: expect.any(AbortSignal),
+          dispatcher: AGENT_MOCK,
+        }
+      );
+    });
+
+    it('relays the inbound client authentication to UIAM', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ token: 'essu_ephemeral' }) });
+
+      await uiamService.getEphemeralToken(createUiamRequest('inbound-secret'));
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'inbound-secret',
+            Authorization: 'Bearer essu_access-token',
+          }),
+        })
+      );
+    });
+
+    it('fails without calling UIAM when the request does not carry a UIAM credential', async () => {
+      await expect(
+        uiamService.getEphemeralToken(
+          httpServerMock.createKibanaRequest({ headers: { authorization: 'Bearer es-token' } })
+        )
+      ).rejects.toThrow('Provided credential is not compatible with UIAM');
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('fails when UIAM does not return a token', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ type: 'user' }) });
+
+      await expect(uiamService.getEphemeralToken(createUiamRequest())).rejects.toThrow(
+        'UIAM did not return an ephemeral token.'
+      );
+    });
+
+    it('reproduces the UIAM status code and logs only the status', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 403,
+        headers: new Headers(),
+        json: async () => ({ error: { code: 'FORBIDDEN', message: 'essu_access-token denied' } }),
+      });
+
+      await expect(uiamService.getEphemeralToken(createUiamRequest())).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+      expect(uiamServiceLogger.error).toHaveBeenCalledWith(
+        'Failed to exchange request credentials for an ephemeral token (HTTP status: 403).'
+      );
+    });
+
+    it('logs transport errors without their message', async () => {
+      fetchSpy.mockRejectedValue(new Error('essu_access-token leaked'));
+
+      await expect(uiamService.getEphemeralToken(createUiamRequest('secret'))).rejects.toThrow();
+      for (const call of jest.mocked(uiamServiceLogger.error).mock.calls) {
+        expect(String(call[0])).not.toContain('essu_access-token');
+      }
+      expect(uiamServiceLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('HTTP status: unavailable')
+      );
+    });
+  });
+
   describe('#authenticateAsKibana', () => {
     const authenticateLogger = loggingSystemMock.createLogger();
 

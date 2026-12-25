@@ -294,6 +294,9 @@ const API_KEY_CREATOR_CACHE_TTL_MS = 5 * 60 * 1000;
 /** The lookup is optional enrichment, so it is cut off instead of holding up the request. */
 const API_KEY_CREATOR_REQUEST_TIMEOUT_MS = 5 * 1000;
 
+/** Callers wait on the exchange inside a user's request, so it is cut off instead of holding it up. */
+const EPHEMERAL_TOKEN_REQUEST_TIMEOUT_MS = 5 * 1000;
+
 /**
  * Requests that arrive together just after a session's access token expired all present the same
  * refresh token, and share one refresh. Its tokens are kept for a short while after it completes,
@@ -497,6 +500,15 @@ export interface UiamServicePublic {
    * @param signal Aborts the in-flight request.
    */
   authenticateAsKibana(signal?: AbortSignal): Promise<unknown>;
+
+  /**
+   * Exchanges the UIAM credentials of the user behind the request for a short-lived ephemeral token,
+   * for a call to another Elastic service on the user's behalf. Kibana's client authentication goes
+   * to UIAM only; the returned token is the one credential to send to the other service.
+   * @param request The request whose UIAM credentials are exchanged. Fails for any other credential.
+   * @returns The ephemeral token.
+   */
+  getEphemeralToken(request: KibanaRequest): Promise<string>;
 
   /**
    * Creates an OAuth client via the UIAM service.
@@ -1331,6 +1343,46 @@ export class UiamService implements UiamServicePublic {
   /**
    * See {@link UiamServicePublic.authenticateAsKibana}.
    */
+  async getEphemeralToken(request: KibanaRequest): Promise<string> {
+    this.#logger.debug('Attempting to exchange request credentials for an ephemeral token.');
+
+    const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
+    url.searchParams.set('include_token', 'true');
+
+    const deadline = timeoutSignal(EPHEMERAL_TOKEN_REQUEST_TIMEOUT_MS);
+    try {
+      const requestOptions: RequestInit & { dispatcher?: Agent } = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': this.#userAgentHeader,
+          ...this.#getRequestAuthenticationHeaders(request),
+        },
+        signal: deadline,
+        dispatcher: this.#dispatcher,
+      };
+      const response: { token?: unknown } | undefined = await UiamService.#parseUiamResponse(
+        await fetch(url.toString(), requestOptions)
+      );
+
+      const token = response?.token;
+      if (typeof token !== 'string' || token.length === 0) {
+        throw new Error('UIAM did not return an ephemeral token.');
+      }
+      return token;
+    } catch (err) {
+      // The failure may carry a credential in its message; log only the status.
+      this.#logger.error(
+        `Failed to exchange request credentials for an ephemeral token (HTTP status: ${
+          Boom.isBoom(err) ? err.output.statusCode : 'unavailable'
+        }).`
+      );
+      throw err;
+    } finally {
+      deadline.dispose();
+    }
+  }
+
   async authenticateAsKibana(signal?: AbortSignal): Promise<unknown> {
     this.#logger.debug('Attempting to authenticate as Kibana and obtain an ephemeral token.');
 

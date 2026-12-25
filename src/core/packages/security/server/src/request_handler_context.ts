@@ -35,6 +35,8 @@ export interface UiamAuthzRequestHandlerContext {
   canViewBillingDetails(): Promise<boolean>;
   /** See `CoreUiamAuthorizationService.canInviteOrganizationMembers`, bound to the context's request. */
   canInviteOrganizationMembers(): Promise<boolean>;
+  /** See `CoreUiamAuthorizationService.getEphemeralToken`, bound to the context's request. */
+  getEphemeralToken(): Promise<string>;
 }
 
 export interface AuditRequestHandlerContext {

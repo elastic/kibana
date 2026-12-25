@@ -32,6 +32,7 @@ export const uiamServiceMock = {
       description: 'mock-api-key-name',
     }),
     exchangeOAuthToken: jest.fn().mockResolvedValue('mock-ephemeral-token'),
+    getEphemeralToken: jest.fn().mockResolvedValue('essu_mock-ephemeral-token'),
     revokeApiKey: jest.fn().mockResolvedValue(undefined),
     convertApiKeys: jest.fn().mockResolvedValue({ results: [] }),
     exchangeServiceAccountToken: jest

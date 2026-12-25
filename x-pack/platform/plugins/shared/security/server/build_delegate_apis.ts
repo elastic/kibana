@@ -50,7 +50,7 @@ export const buildSecurityApi = ({
   getSession: () => Pick<Session, 'getSID'>;
   getServiceAccounts: () => ServiceAccountsServiceStart | null;
   getOlsService: () => Pick<OlsService, 'asScoped'>;
-  getUiam: () => Pick<UiamServicePublic, 'checkAuthorization'>;
+  getUiam: () => Pick<UiamServicePublic, 'checkAuthorization' | 'getEphemeralToken'>;
   /**
    * The Cloud organization this Kibana belongs to, which scopes UIAM's organization resources.
    * Required for the checks to run when UIAM is enabled.
@@ -197,6 +197,7 @@ export const buildSecurityApi = ({
                 UIAM_ORGANIZATION_INVITATION_CREATE_ACTION,
                 UIAM_ORGANIZATION_INVITATION_RESOURCE_TYPE
               ),
+            getEphemeralToken: (request) => getUiam().getEphemeralToken(request),
           }
         : null,
     },

@@ -12,6 +12,8 @@ import type { CloudRequestHandlerContext } from './types';
 import { setElasticsearchRoute } from './elasticsearch_route';
 import { setGetCloudSolutionDataRoute } from './get_cloud_data_route';
 import { setOrganizationAccessRoute } from './organization_access_route';
+import type { ProjectSwitcherRouteConfig } from './projects_route';
+import { setProjectsRoute } from './projects_route';
 
 export interface RouteOptions {
   logger: Logger;
@@ -19,11 +21,16 @@ export interface RouteOptions {
   elasticsearchUrl?: string;
 }
 
-export function defineRoutes(opts: RouteOptions) {
-  const { logger, elasticsearchUrl, router } = opts;
+export interface DefineRoutesOptions extends RouteOptions {
+  projectSwitcher: ProjectSwitcherRouteConfig;
+}
+
+export function defineRoutes(opts: DefineRoutesOptions) {
+  const { logger, elasticsearchUrl, router, projectSwitcher } = opts;
 
   setElasticsearchRoute({ logger, elasticsearchUrl, router });
   setGetCloudSolutionDataRoute({ logger, router });
   setPostCloudSolutionDataRoute({ logger, router });
   setOrganizationAccessRoute({ logger, router });
+  setProjectsRoute({ logger, router, projectSwitcher });
 }

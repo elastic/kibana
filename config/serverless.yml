@@ -104,6 +104,9 @@ xpack.features.overrides:
 
 # Cloud links
 xpack.cloud.base_url: 'https://cloud.elastic.co'
+# TEST ONLY, remove before review: enables GET /internal/cloud/projects on PR deployments.
+xpack.cloud.serverless.project_switcher.enabled: true
+xpack.cloud.serverless.project_switcher.api_url: 'https://console.qa.cld.elstc.co/api/v1'
 
 # Disable preboot phase for serverless
 core.lifecycle.disablePreboot: true

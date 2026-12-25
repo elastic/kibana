@@ -84,6 +84,7 @@ describe('UiamAPIKeys', () => {
       deleteOAuthConnection: jest.fn(),
       resolveUsers: jest.fn(),
       checkAuthorization: jest.fn(),
+      getEphemeralToken: jest.fn(),
     };
 
     // Defaults to a session-authenticated user, which is not an API key and therefore still needs
