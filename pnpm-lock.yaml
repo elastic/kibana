@@ -4347,11 +4347,11 @@ importers:
         specifier: 1.8.4
         version: 1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.1)
       '@launchdarkly/node-server-sdk':
-        specifier: 9.17.2
-        version: 9.17.2(supports-color@10.2.2)
+        specifier: 9.17.3
+        version: 9.17.3(supports-color@10.2.2)
       '@launchdarkly/openfeature-node-server':
-        specifier: 2.1.13
-        version: 2.1.13(@launchdarkly/node-server-sdk@9.17.2(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
+        specifier: 2.1.14
+        version: 2.1.14(@launchdarkly/node-server-sdk@9.17.3(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
       '@lezer/common':
         specifier: 1.5.5
         version: 1.5.5
@@ -12565,25 +12565,25 @@ packages:
     peerDependencies:
       '@langchain/core': 1.4.0
 
-  '@launchdarkly/eventsource@0.2.6':
-    resolution: {integrity: sha512-G9FVgQaTqrUnaS4XjXQd6rx2MxAimKX+rgoH9g1fvBsCKj2vHX0LOT5GqDOXzw3cdcxqJpWSNOpT3++hsNtWOQ==}
+  '@launchdarkly/eventsource@0.2.7':
+    resolution: {integrity: sha512-kZei8ttGbDk4mPJPNx4nZmxFi2ggtnXpqdCFk9r/C4G2qdYnSafcu68wGQZXVTCEdS8Hc3SUSVtWtoLbMc3n6Q==}
 
-  '@launchdarkly/js-sdk-common@2.32.4':
-    resolution: {integrity: sha512-0m2+UlNO7ec6+Mo2ZlrRfesmRx/+TD6bGTFlhJQ5SVac8O9UV7NebHFT5hisTAGev1RafcBc5rLsxGEl9yai5Q==}
+  '@launchdarkly/js-sdk-common@2.33.0':
+    resolution: {integrity: sha512-ov4m9nr3ITcuznvk3+arirV87jMWWPHy+6FfLKgY2ZGJ49o9JgR916wBjcxuAgu7lSCWWrUbGf2cuInkocSumA==}
 
-  '@launchdarkly/js-server-sdk-common@2.27.0':
-    resolution: {integrity: sha512-E6aZyu6qw1Vv5X+HWJ2HC1knq+FMn6ExlHsSyGp7Yq3ofRVabCwRCKPDFzeQLTy0oir+Yq+e2TuE0+V88MgY3Q==}
+  '@launchdarkly/js-server-sdk-common@2.27.1':
+    resolution: {integrity: sha512-ocf6H6qZ945naxpMvCailWCpbS9OwMfpt2zHcrfEZRjGnPnBC+Ju+r/7nPzSLjB7rwzAg2HfB6budErWkltH9A==}
 
-  '@launchdarkly/node-server-sdk@9.17.2':
-    resolution: {integrity: sha512-k3gnWgxMErc/XDA4uC2sv8tIPYoSNZ7x5EU8yY091J0OEIMOJUjQLNcgAoesV+z26B0g3VbNQh3PWo9/7tjeXw==}
+  '@launchdarkly/node-server-sdk@9.17.3':
+    resolution: {integrity: sha512-JJZaoauSUDc2yqMwZw9QnhIVDjRLnqGatyUXSwP6LWG/DMMOZu30R/lnU2RmdKHFUn7Z6YDkDgCgxhsnUOzGTg==}
 
-  '@launchdarkly/openfeature-js-server-common@2.2.5':
-    resolution: {integrity: sha512-rU/zOKSkwtxb8RYkw+hbcZvr2EtiWh9vW8RIeoWMhQlQeuRPa2oJO0DFbEiNff7Wt5Cb30ibObC+1kTuFwovJA==}
+  '@launchdarkly/openfeature-js-server-common@2.2.6':
+    resolution: {integrity: sha512-TqVCkJ2OYF6jEC2TRTI91OOMH5bVafkSmJaaKU1rISpNNAzFCBLB/yaRXBpgDJHaTnRRXxKK3J3Xx3lbGjeNgQ==}
     peerDependencies:
       '@openfeature/server-sdk': ^1.16.0
 
-  '@launchdarkly/openfeature-node-server@2.1.13':
-    resolution: {integrity: sha512-kPOy6ECiESrEv1A8/BgRPxMioP6ZSxh7zyU9MYKNcJ8CZ5eR5r1qSsWe0a/5/yL1xv957P0Hfb68gNykqtkZ/A==}
+  '@launchdarkly/openfeature-node-server@2.1.14':
+    resolution: {integrity: sha512-hQ8UrwfESAP5i7jqRhxAw1sjUMrutLnq1TqHbPHZnEQYrTEdrKz7xTJw3G3aruVb9OE+Z1lY9z7x4duGypbSww==}
     engines: {node: '>=20'}
     peerDependencies:
       '@launchdarkly/node-server-sdk': ^9.0.0
@@ -28714,32 +28714,32 @@ snapshots:
       '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
       js-tiktoken: 1.0.21
 
-  '@launchdarkly/eventsource@0.2.6': {}
+  '@launchdarkly/eventsource@0.2.7': {}
 
-  '@launchdarkly/js-sdk-common@2.32.4': {}
+  '@launchdarkly/js-sdk-common@2.33.0': {}
 
-  '@launchdarkly/js-server-sdk-common@2.27.0':
+  '@launchdarkly/js-server-sdk-common@2.27.1':
     dependencies:
-      '@launchdarkly/js-sdk-common': 2.32.4
+      '@launchdarkly/js-sdk-common': 2.33.0
       semver: 7.5.4
 
-  '@launchdarkly/node-server-sdk@9.17.2(supports-color@10.2.2)':
+  '@launchdarkly/node-server-sdk@9.17.3(supports-color@10.2.2)':
     dependencies:
-      '@launchdarkly/eventsource': 0.2.6
-      '@launchdarkly/js-server-sdk-common': 2.27.0
+      '@launchdarkly/eventsource': 0.2.7
+      '@launchdarkly/js-server-sdk-common': 2.27.1
       https-proxy-agent: 7.0.6(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
 
-  '@launchdarkly/openfeature-js-server-common@2.2.5(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
+  '@launchdarkly/openfeature-js-server-common@2.2.6(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
     dependencies:
-      '@launchdarkly/js-sdk-common': 2.32.4
+      '@launchdarkly/js-sdk-common': 2.33.0
       '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
 
-  '@launchdarkly/openfeature-node-server@2.1.13(@launchdarkly/node-server-sdk@9.17.2(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
+  '@launchdarkly/openfeature-node-server@2.1.14(@launchdarkly/node-server-sdk@9.17.3(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
     dependencies:
-      '@launchdarkly/node-server-sdk': 9.17.2(supports-color@10.2.2)
-      '@launchdarkly/openfeature-js-server-common': 2.2.5(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
+      '@launchdarkly/node-server-sdk': 9.17.3(supports-color@10.2.2)
+      '@launchdarkly/openfeature-js-server-common': 2.2.6(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
       '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
 
   '@lezer/common@1.5.5': {}
