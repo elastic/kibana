@@ -12,6 +12,7 @@ import { observabilityFeatureId, ProgressiveLoadingQuality } from '../common';
 import {
   enableComparisonByDefault,
   enableInspectEsQueries,
+  enableLegacyMetricsTabs,
   maxSuggestions,
   defaultApmServiceEnvironment,
   apmProgressiveLoading,
@@ -42,6 +43,19 @@ import {
  * uiSettings definitions for Observability.
  */
 export const uiSettings: Record<string, UiSettingsParams<boolean | number | string | object>> = {
+  [enableLegacyMetricsTabs]: {
+    category: [observabilityFeatureId],
+    name: i18n.translate('xpack.observability.enableLegacyMetricsTabsName', {
+      defaultMessage: 'Legacy metrics tabs',
+    }),
+    value: false,
+    description: i18n.translate('xpack.observability.enableLegacyMetricsTabsDescription', {
+      defaultMessage:
+        'Allow users to switch metrics tabs back to the legacy dashboards and charts.',
+    }),
+    schema: schema.boolean(),
+    solutionViews: ['classic', 'oblt'],
+  },
   [enableInspectEsQueries]: {
     category: [observabilityFeatureId],
     name: i18n.translate('xpack.observability.enableInspectEsQueriesExperimentName', {
