@@ -113,7 +113,6 @@ describe('allowedExperimentalValues', () => {
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
     'enablePackageRollback',
-    'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
     'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
