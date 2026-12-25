@@ -25,5 +25,6 @@ export { formatServiceGroupName } from './format_service_group_name';
 export {
   getServiceGroupAriaLabel,
   getServiceGroupBoxAriaLabel,
+  getServiceGroupCountLabel,
   getServiceGroupMemberCountLabel,
 } from './service_group_labels';

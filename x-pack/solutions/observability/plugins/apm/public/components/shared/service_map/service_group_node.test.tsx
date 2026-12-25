@@ -105,6 +105,30 @@ describe('ServiceGroupNode', () => {
     );
   });
 
+  it('says how many of its services match when the filters hide some', () => {
+    render(
+      <ReactFlowProvider>
+        <ServiceMapInteractivityProvider isInteractive>
+          <ServiceGroupNode
+            {...defaultNodeProps}
+            draggable={false}
+            data={createGroupData({ matchedMemberCount: 1 })}
+            selected={false}
+            type="serviceGroup"
+          />
+        </ServiceMapInteractivityProvider>
+      </ReactFlowProvider>
+    );
+
+    expect(screen.getByTestId('serviceMapNodeServiceGroupCount')).toHaveTextContent(
+      '1 of 3 services'
+    );
+    expect(screen.getByTestId('serviceMapNodeServiceGroupShape')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Service group: shop, 1 of 3 services')
+    );
+  });
+
   it('shows rolled-up stats and badges when present', () => {
     render(
       <ReactFlowProvider>
