@@ -254,7 +254,7 @@ export function initializeReduxSync({
 
 function getExecutionContext(uuid: string, savedObjectId: string | undefined) {
   const parentContext = getExecutionContextService().get();
-  const mapContext: KibanaExecutionContext = {
+  const childContext: KibanaExecutionContext = {
     type: APP_ID,
     name: APP_ID,
     id: uuid,
@@ -264,9 +264,9 @@ function getExecutionContext(uuid: string, savedObjectId: string | undefined) {
   return parentContext
     ? {
         ...parentContext,
-        child: mapContext,
+        child: childContext,
       }
-    : mapContext;
+    : childContext;
 }
 
 async function getChartsPaletteServiceGetColor(): Promise<((value: string) => string) | null> {
