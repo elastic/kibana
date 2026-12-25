@@ -37,6 +37,7 @@ import { getApiKeyManager as getApiKeyManagerPrivilegedUserMonitoring } from './
 import { monitoringEntitySourceType } from './lib/entity_analytics/privilege_monitoring/saved_objects';
 import { getSiemMigrationClients } from './lib/siem_migrations';
 import { calculateRulesAuthz } from './lib/detection_engine/rule_management/authz';
+import type { RuleAiSearchService } from './lib/detection_engine/rule_management/logic/search/ai_search';
 
 export interface IRequestContextFactory {
   create(
@@ -57,6 +58,7 @@ interface ConstructorOptions {
   kibanaBranch: string;
   buildFlavor: BuildFlavor;
   productFeaturesService: ProductFeaturesService;
+  ruleAiSearch?: RuleAiSearchService;
 }
 
 export class RequestContextFactory implements IRequestContextFactory {
@@ -79,6 +81,7 @@ export class RequestContextFactory implements IRequestContextFactory {
       ruleMonitoringService,
       siemMigrationsService,
       productFeaturesService,
+      ruleAiSearch,
     } = options;
 
     const { lists, ruleRegistry, security } = plugins;
@@ -207,6 +210,7 @@ export class RequestContextFactory implements IRequestContextFactory {
           license: licensing.license,
           analytics: core.analytics,
           logger: options.logger,
+          onRulesChanged: ruleAiSearch && (() => ruleAiSearch.notifyRulesChanged(getSpaceId())),
         });
       }),
 

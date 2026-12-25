@@ -43,7 +43,11 @@ export const registerRuleManagementRoutes = (
   deleteRuleRoute(router);
 
   // Rules bulk actions
-  performBulkActionRoute(router, ml);
+  performBulkActionRoute(
+    router,
+    ml,
+    config.experimentalFeatures.rulesAiSearchEnabled ? ruleAiSearch : undefined
+  );
 
   // Rules export/import
   exportRulesRoute(router, config, logger);
