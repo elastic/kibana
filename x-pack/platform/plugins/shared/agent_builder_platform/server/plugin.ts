@@ -36,10 +36,14 @@ export class AgentBuilderPlatformPlugin implements Plugin<
   private logger: Logger;
   private documentExtractionAvailability?: DocumentExtractionAvailability;
   private readonly isServerless: boolean;
+  private readonly config: PluginConfig;
+  private readonly kibanaVersion: string;
 
   constructor(context: PluginInitializerContext<PluginConfig>) {
     this.logger = context.logger.get();
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
+    this.config = context.config.get();
+    this.kibanaVersion = context.env.packageInfo.version;
   }
 
   setup(
@@ -50,6 +54,11 @@ export class AgentBuilderPlatformPlugin implements Plugin<
       coreSetup,
       setupDeps,
       isServerless: this.isServerless,
+      elasticDocs: {
+        config: this.config.elasticDocs,
+        logger: this.logger.get('elastic-docs'),
+        kibanaVersion: this.kibanaVersion,
+      },
     });
     const getEsClient = async () => {
       const [coreStart] = await coreSetup.getStartServices();
