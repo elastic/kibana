@@ -7,3 +7,7 @@ steps:
       provider: gcp
       machineType: n2-standard-16
     timeout_in_minutes: 90
+    # kibana-on-merge triggers a build and then a promotion for each commit. The promotion waits
+    # for the build, so that it reuses its image instead of building the same image again.
+    concurrency: 1
+    concurrency_group: 'kibana/serverless-image/${BUILDKITE_COMMIT}'
