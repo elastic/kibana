@@ -34,6 +34,10 @@ export interface Results {
 
 export type DatafeedsService = ReturnType<typeof datafeedsProvider>;
 
+// How often, and for how long, a job which can't be opened yet is opened again
+const OPEN_JOB_RETRY_MS = 1000;
+const OPEN_JOB_TIMEOUT_MS = 30 * 1000;
+
 export function datafeedsProvider(client: IScopedClusterClient, mlClient: MlClient) {
   async function forceStartDatafeeds(datafeedIds: string[], start?: number, end?: number) {
     const jobIds = await getJobIdsByDatafeedId();
@@ -92,19 +96,33 @@ export function datafeedsProvider(client: IScopedClusterClient, mlClient: MlClie
     return results;
   }
 
+  async function isJobOpen(jobId: string) {
+    const { jobs } = await mlClient.getJobStats({ job_id: jobId });
+    const state = jobs.find(({ job_id: id }) => id === jobId)?.state;
+    return state === JOB_STATE.OPENED || state === JOB_STATE.OPENING;
+  }
+
+  // A job which is open can't be opened again, and one which is closing or being reset can't be
+  // opened until that has finished. Both conflict, so the job is opened again until it is open.
   async function openJob(jobId: string) {
-    let opened = false;
-    try {
-      const body = await mlClient.openJob({ job_id: jobId });
-      opened = body.opened;
-    } catch (error) {
-      if (error.statusCode === 409) {
-        opened = true;
-      } else {
-        throw error;
+    const deadline = Date.now() + OPEN_JOB_TIMEOUT_MS;
+    for (;;) {
+      try {
+        const body = await mlClient.openJob({ job_id: jobId });
+        return body.opened;
+      } catch (error) {
+        if (error.statusCode !== 409) {
+          throw error;
+        }
+        if (await isJobOpen(jobId)) {
+          return true;
+        }
+        if (Date.now() >= deadline) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, OPEN_JOB_RETRY_MS));
       }
     }
-    return opened;
   }
 
   async function startDatafeed(datafeedId: string, start?: number, end?: number) {
