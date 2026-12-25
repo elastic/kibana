@@ -14,6 +14,7 @@ import type { ConnectorSpec, ActionContext } from '../../connector_spec';
 import { SLACK_CONNECTOR_TYPE_ID } from './constants';
 import { slackEvents } from './events';
 import { slackRelay } from './relay';
+import { buildSearchQuery } from './search_query';
 import {
   SlackAddReactionInputSchema,
   SlackAskQuestionInputSchema,
@@ -302,7 +303,11 @@ export const Slack: ConnectorSpec = {
         'Search Slack messages by keyword. Returns matching messages with channel, sender, timestamp, and permalink. Use the dedicated fromUser, inChannel, after, and before parameters for filtering — do not embed Slack search operators in the query string.',
       input: SlackSearchMessagesInputSchema,
       handler: async (ctx, input) => {
-        slackRelay.assertNotSupported(ctx, 'searchMessages');
+        const typedInput: SlackSearchMessagesInput = SlackSearchMessagesInputSchema.parse(input);
+        const relayConnection = slackRelay.getConnection(ctx);
+        if (relayConnection) {
+          return slackRelay.actions.searchMessages(relayConnection, ctx, typedInput);
+        }
 
         if (ctx.secrets?.authType === 'bearer') {
           throw new Error(
@@ -313,14 +318,7 @@ export const Slack: ConnectorSpec = {
           );
         }
 
-        const typedInput: SlackSearchMessagesInput = SlackSearchMessagesInputSchema.parse(input);
-
-        const queryParts: string[] = [typedInput.query];
-        if (typedInput.inChannel) queryParts.push(`in:${typedInput.inChannel}`);
-        if (typedInput.fromUser) queryParts.push(`from:${typedInput.fromUser}`);
-        if (typedInput.after) queryParts.push(`after:${typedInput.after}`);
-        if (typedInput.before) queryParts.push(`before:${typedInput.before}`);
-        const finalQuery = queryParts.filter(Boolean).join(' ');
+        const finalQuery = buildSearchQuery(typedInput);
 
         const count = typedInput.count ?? SLACK_SEARCH_DEFAULT_COUNT;
         const requestBody: Record<string, unknown> = {
@@ -1602,7 +1600,7 @@ export const Slack: ConnectorSpec = {
 
   skill: [
     'Use whoAmI before any write or "as me" action to confirm the authenticated workspace/user. It is also the cheapest way to translate the implicit "me" to a concrete user_id for listUserConversations or message attribution.',
-    'searchMessages requires a user token (EARS or OAuth). If this connector uses a bot token, searchMessages will fail — use getConversationHistory with a specific channel ID to read recent messages instead.',
+    'searchMessages requires a user token (EARS or OAuth). If this connector uses a bot token, searchMessages will fail — use getConversationHistory with a specific channel ID to read recent messages instead. On the Elastic Slack app, searchMessages covers public channels only and works only in a reply to an @mention in Slack.',
     'To list Slack channels or answer which channels exist, use listChannels. When the response has hasMore true, call listChannels again with the nextCursor from the previous response until you have enough context.',
     'When sending to a channel whose name you know but whose ID you do not, call resolveChannelId to get the channel ID, then pass it to sendMessage.',
     'sendMessage always posts a new message. To change a message this app already posted, call updateMessage with its channel ID and the ts sendMessage returned as messageTs; it overwrites the text (at most 4,000 characters) and, unless new blocks are passed, removes any blocks, so confirm with the user first.',
