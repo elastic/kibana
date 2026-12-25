@@ -36,6 +36,7 @@ export const getRefineNode = <T extends GraphInsightTypes>({
   llm,
   logger,
   onRefusal = 'throw',
+  onRetriesExhausted = 'countAsFailure',
   responseIsHallucinated,
   generationSchema,
   completeWithTemplate,
@@ -49,6 +50,13 @@ export const getRefineNode = <T extends GraphInsightTypes>({
    * keep their own retry handling.
    */
   onRefusal?: 'throw' | 'useUnrefined';
+  /**
+   * What to do when the refine call runs out of retries or reaches the hallucination limit, and the
+   * generate call produced results: `countAsFailure` (default) returns the unrefined results with the
+   * counters at the limit, so a caller that checks the limits after the graph finishes fails the run;
+   * `useUnrefined` returns them without counting the failed refine call, so the run keeps its results.
+   */
+  onRetriesExhausted?: 'countAsFailure' | 'useUnrefined';
   responseIsHallucinated: (response: string) => boolean;
   generationSchema: ZodType<{ insights: T[] }>;
   completeWithTemplate?: AttackDiscoveryTemplateCompletion;
@@ -73,6 +81,41 @@ export const getRefineNode = <T extends GraphInsightTypes>({
     let combinedResponse = ''; // mutable, because it must be accessed in the catch block
     let partialResponse = ''; // mutable, because it must be accessed in the catch block
     let rawResponse = ''; // mutable, because it must be accessed in the catch block
+
+    // when the retries or the hallucination limit are exhausted, the unrefined results are the answer. With
+    // `useUnrefined`, the counters go back to what they were: the invoke wrappers run `throwIfErrorCountsExceeded`
+    // after the graph finishes, and it throws once a counter reaches its limit even when there are discoveries.
+    const withUnrefinedFallback = (nextState: BaseGraphState<T>): BaseGraphState<T> => {
+      if (onRetriesExhausted !== 'useUnrefined' || !unrefinedResults?.length) {
+        return nextState;
+      }
+
+      const exhausted = getUseUnrefinedResults({
+        maxHallucinationFailuresReached: getMaxHallucinationFailuresReached({
+          hallucinationFailures: nextState.hallucinationFailures,
+          maxHallucinationFailures,
+        }),
+        maxRetriesReached: getMaxRetriesReached({
+          generationAttempts: nextState.generationAttempts,
+          maxGenerationAttempts,
+        }),
+      });
+
+      if (!exhausted) {
+        return nextState;
+      }
+
+      logger?.warn(
+        `refine node is using the unrefined results from the generate call on attempt ${generationAttempts}, because the refine call ran out of retries`
+      );
+
+      return {
+        ...nextState,
+        insights: unrefinedResults,
+        generationAttempts,
+        hallucinationFailures,
+      };
+    };
 
     try {
       const query = getCombinedRefinePrompt<T>({
@@ -116,12 +159,14 @@ export const getRefineNode = <T extends GraphInsightTypes>({
             `refine node detected a hallucination (${llmType}), on attempt ${generationAttempts}; discarding the accumulated refinements and starting over`
         );
 
-        return discardPreviousRefinements({
-          generationAttempts,
-          hallucinationFailures,
-          isHallucinationDetected: true,
-          state,
-        });
+        return withUnrefinedFallback(
+          discardPreviousRefinements({
+            generationAttempts,
+            hallucinationFailures,
+            isHallucinationDetected: true,
+            state,
+          })
+        );
       }
 
       // if the refinements are repeating, discard previous refinements and start over:
@@ -138,12 +183,14 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         );
 
         // discard the accumulated results and start over:
-        return discardPreviousRefinements({
-          generationAttempts,
-          hallucinationFailures,
-          isHallucinationDetected: false,
-          state,
-        });
+        return withUnrefinedFallback(
+          discardPreviousRefinements({
+            generationAttempts,
+            hallucinationFailures,
+            isHallucinationDetected: false,
+            state,
+          })
+        );
       }
 
       // LOCAL MUTATION:
@@ -218,14 +265,14 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         );
       }
 
-      return {
+      return withUnrefinedFallback({
         ...state,
         insights: useUnrefinedResults ? unrefinedResults : null,
         combinedRefinements: combinedResponse,
         errors: [...state.errors, parsingError],
         generationAttempts: generationAttempts + 1,
         refinements: [...refinements, partialResponse],
-      };
+      });
     }
   };
 
