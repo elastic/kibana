@@ -18,6 +18,7 @@ import type {
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SecurityPluginStart, SecurityPluginSetup } from '@kbn/security-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
+import type { CloudIacProvisionerPluginStart } from '@kbn/cloud-iac-provisioner-plugin/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SavedObjectTaggingStart } from '@kbn/saved-objects-tagging-plugin/server';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
@@ -76,6 +77,7 @@ class AppContextService {
   private kibanaBranch: FleetAppContext['kibanaBranch'] = kibanaPackageJson.branch;
   private kibanaInstanceId: FleetAppContext['kibanaInstanceId'] = '';
   private cloud?: CloudSetup;
+  private cloudIacProvisioner?: CloudIacProvisionerPluginStart;
   private logger: Logger | undefined;
   private httpSetup?: HttpServiceSetup;
   private externalCallbacks: ExternalCallbacksStorage = new Map();
@@ -110,6 +112,7 @@ class AppContextService {
     this.experimentalFeatures = appContext.experimentalFeatures;
     this.isProductionMode = appContext.isProductionMode;
     this.cloud = appContext.cloud;
+    this.cloudIacProvisioner = appContext.cloudIacProvisioner;
     this.logger = appContext.logger;
     this.kibanaVersion = appContext.kibanaVersion;
     this.kibanaBranch = appContext.kibanaBranch;
@@ -176,6 +179,13 @@ class AppContextService {
 
   public getCloud() {
     return this.cloud;
+  }
+
+  public getCloudIacProvisioner() {
+    if (!this.cloudIacProvisioner) {
+      throw new Error('cloudIacProvisioner not set.');
+    }
+    return this.cloudIacProvisioner;
   }
 
   public getLogger() {

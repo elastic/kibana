@@ -965,6 +965,9 @@ importers:
       '@kbn/cloud-full-story-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/cloud_integrations/cloud_full_story
+      '@kbn/cloud-iac-provisioner-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/cloud_iac_provisioner
       '@kbn/cloud-integration-saml-provider-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/test_plugins/cloud_integration/saml_provider
@@ -9690,6 +9693,8 @@ importers:
   x-pack/platform/plugins/shared/cloud: {}
 
   x-pack/platform/plugins/shared/cloud_connect: {}
+
+  x-pack/platform/plugins/shared/cloud_iac_provisioner: {}
 
   x-pack/platform/plugins/shared/connector_events_bridge: {}
 

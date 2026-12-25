@@ -64,16 +64,6 @@ export interface FleetConfigType {
       enabled: boolean;
     };
   };
-  iacProvisioner?: {
-    api?: {
-      url?: string;
-      tls?: {
-        certificate?: string;
-        key?: string;
-        ca?: string;
-      };
-    };
-  };
   spaceSettings?: Array<{
     space_id: string;
     allowed_namespace_prefixes: string[] | null;
