@@ -4,6 +4,11 @@
     "apiType": "no_public_spec",
     "reason": "CISA publishes only a static JSON file of the Known Exploited Vulnerabilities catalog (https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json) with a JSON Schema for the file (known_exploited_vulnerabilities_schema.json). There is no OpenAPI/Swagger description and no API: one unauthenticated GET of the file, with no parameters, is the only request the connector sends."
   },
+  ".check_point_firewall": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Check Point publishes no OpenAPI or Swagger spec for the Security Management Management API (web_api) this connector calls. The reference at sc1.checkpoint.com/documents/latest/APIs is a JavaScript app rendered from the vendor's own documentation-generator JSON (apis.json), not an OpenAPI, Swagger or Discovery document; /openapi.json and /swagger.json answer 404, and the CheckPointSW SDK repositories carry no spec for web_api. The SwaggerHub specs linked from that page cover other products (Harmony Endpoint, Smart-1 Cloud)."
+  },
   ".cisco_fmc": {
     "category": "permanent",
     "apiType": "no_public_spec",
