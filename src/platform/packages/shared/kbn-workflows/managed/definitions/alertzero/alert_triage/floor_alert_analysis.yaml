@@ -93,7 +93,7 @@ triggers:
         tagPrefix:
           type: string
           maxLength: 256
-          pattern: '^(?=.*[a-zA-Z0-9])[a-zA-Z0-9._-]+$'
+          pattern: '^[._-]*[a-zA-Z0-9][a-zA-Z0-9._-]*$'
           description: >
             Tag prefix for workflow tags. Overrides the default prefix.
             Length and pattern are bounded because the value is interpolated into

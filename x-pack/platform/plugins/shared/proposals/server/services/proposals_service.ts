@@ -2243,7 +2243,9 @@ export class ProposalsService {
       return;
     }
 
-    const parsed = convertJsonSchemaToZod(inputSchema as JSONSchema7).safeParse(actionInput ?? {});
+    const parsed = convertJsonSchemaToZod(inputSchema as JSONSchema7, {
+      unsupportedPattern: 'native',
+    }).safeParse(actionInput ?? {});
     if (!parsed.success) {
       throw new ProposalInvalidActionInputError(
         `actionInput does not satisfy action workflow [${actionWorkflowId}]: ${parsed.error.issues

@@ -161,6 +161,12 @@ describe('SECURITY_ALERT_ANALYSIS_WORKFLOW yaml', () => {
     };
 
     expect(validator.safeParse({ alerts: [alert] }).success).toBe(true);
+    // The default validator fails every value of a pattern that RE2 can't compile, so this also
+    // checks that the `tagPrefix` pattern has no lookaround.
+    expect(validator.safeParse({ alerts: [alert], tagPrefix: 'alert-analysis' }).success).toBe(
+      true
+    );
+    expect(validator.safeParse({ alerts: [alert], tagPrefix: '._-' }).success).toBe(false);
     expect(validator.safeParse({ alerts: Array.from({ length: 1001 }, () => alert) }).success).toBe(
       false
     );

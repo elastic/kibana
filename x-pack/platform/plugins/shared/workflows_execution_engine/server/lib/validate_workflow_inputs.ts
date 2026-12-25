@@ -105,10 +105,15 @@ export const validateWorkflowInputs = (
 
   let result: InputValuesResult;
   try {
-    result = resolveInputValues(normalizedSchema, renderContext.inputs, (value, source) =>
-      source === 'default'
-        ? templateEngine.render(value, renderContext)
-        : renderProvidedValue(value)
+    // The caller is authenticated, so a pattern that RE2 can't compile matches with `RegExp`.
+    result = resolveInputValues(
+      normalizedSchema,
+      renderContext.inputs,
+      (value, source) =>
+        source === 'default'
+          ? templateEngine.render(value, renderContext)
+          : renderProvidedValue(value),
+      { unsupportedPattern: 'native' }
     );
   } catch (error) {
     return failValidation(toErrorMessage(error));

@@ -121,6 +121,10 @@ interface YamlValidationResultJsonSchemaDefault extends YamlValidationDiagnostic
   owner: 'json-schema-default-validation';
 }
 
+interface YamlValidationResultJsonSchemaPattern extends YamlValidationDiagnosticBase {
+  owner: 'json-schema-pattern-validation';
+}
+
 interface YamlValidationResultStepPropertyError extends YamlValidationDiagnosticBase {
   owner: 'step-property-validation';
 }
@@ -194,6 +198,7 @@ export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'connector-id-validation',
   'service-account-validation',
   'json-schema-default-validation',
+  'json-schema-pattern-validation',
   'step-property-validation',
   'workflow-inputs-validation',
   'trigger-condition-validation',
@@ -227,6 +232,7 @@ export type YamlValidationDiagnostic =
   | YamlValidationResultConnectorIdError
   | YamlValidationResultServiceAccount
   | YamlValidationResultJsonSchemaDefault
+  | YamlValidationResultJsonSchemaPattern
   | YamlValidationResultStepPropertyError
   | YamlValidationResultWorkflowInputsError
   | YamlValidationResultTriggerConditionError
