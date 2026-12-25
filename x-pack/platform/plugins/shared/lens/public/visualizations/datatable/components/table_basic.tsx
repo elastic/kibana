@@ -238,7 +238,13 @@ export const DatatableComponent = (props: DatatableRenderProps) => {
   );
 
   const onChangeItemsPerPage = useCallback(
-    (pageSize: number) => onEditAction({ action: 'pagesize', size: pageSize }),
+    (pageSize: number) => {
+      // apply the new size locally too: embeddables with disabled triggers (e.g. Cases) drop the edit event
+      setPagination((_pagination) =>
+        _pagination && _pagination.pageSize !== pageSize ? { pageSize, pageIndex: 0 } : _pagination
+      );
+      onEditAction({ action: 'pagesize', size: pageSize });
+    },
     [onEditAction]
   );
 
