@@ -24,6 +24,7 @@ import { kibanaMigratorMock } from '../mocks';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server-internal';
 import {
   MAIN_SAVED_OBJECT_INDEX,
+  SavedObjectsErrorHelpers,
   isSavedObjectErrorResult,
   type ISavedObjectsEncryptionExtension,
   type SavedObjectsRawDocSource,
@@ -38,7 +39,9 @@ import {
   createSpySerializer,
   ENCRYPTED_TYPE,
   findSuccess,
+  getMockBulkUpdateResponse,
   getMockGetResponse,
+  getMockMgetResponse,
   mappings,
   mockTimestamp,
   mockTimestampFields,
@@ -379,7 +382,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       expect(client.index).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(nonEncryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
+      expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
       expect(mockEncryptionExt.decryptOrStripResponseAttributes).not.toHaveBeenCalled();
       expect(result).toEqual(
         expect.objectContaining({
@@ -390,8 +395,285 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
     });
 
+    const descriptor = { id: encryptedSO.id, namespace, type: ENCRYPTED_TYPE };
+    const getIndexedAttributes = () =>
+      (client.index.mock.calls[0][0] as { document: Record<string, unknown> }).document[
+        ENCRYPTED_TYPE
+      ];
+
+    describe('partial updates of an encryptable type', () => {
+      beforeEach(() => {
+        mockEncryptionExt.isEncryptableType.mockReturnValue(true);
+        mockEncryptionExt.getEncryptedAttributes.mockReturnValue(
+          new Set(['attrSecret', 'attrNotSoSecret'])
+        );
+        mockEncryptionExt.encryptAttributes.mockImplementation(async (desc, attrs) => ({
+          ...attrs,
+          encrypted: true,
+        }));
+        mockEncryptionExt.decryptOrStripResponseAttributes.mockImplementation(async (so) => so);
+      });
+
+      it('keeps the stored encrypted attributes as they are if the AAD does not change', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(true);
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          { attrThree: 'updated' },
+          { namespace }
+        );
+
+        // the stored ciphertext is not passed to encryption again
+        const { attrSecret, attrNotSoSecret, ...storedPublicAttributes } = encryptedSO.attributes;
+        const expectedMergedAttributes = { ...storedPublicAttributes, attrThree: 'updated' };
+        expect(mockEncryptionExt.hasSameAAD).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.hasSameAAD).toHaveBeenCalledWith(
+          ENCRYPTED_TYPE,
+          encryptedSO.attributes,
+          expectedMergedAttributes
+        );
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          expectedMergedAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({
+          ...encryptedSO.attributes,
+          attrThree: 'updated',
+          encrypted: true,
+        });
+      });
+
+      it('encrypts the merged attributes without decrypting if all encrypted attributes are replaced', async () => {
+        // the stored values of the replaced attributes must not survive the merge
+        const partialAttributes = { attrSecret: 'new-secret', attrNotSoSecret: null };
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          partialAttributes,
+          { namespace }
+        );
+
+        const expectedMergedAttributes = {
+          title: 'Testing',
+          attrOne: 'one',
+          attrThree: 'three',
+          attrSecret: 'new-secret',
+          attrNotSoSecret: null,
+        };
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          expectedMergedAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({ ...expectedMergedAttributes, encrypted: true });
+      });
+
+      it('encrypts only the supplied encrypted attributes if the stored attributes are not decrypted', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(true);
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          { attrOne: 'updated', attrSecret: 'new-secret' },
+          { namespace }
+        );
+
+        // the stored ciphertext of the other encrypted attribute is not passed to encryption again
+        const { attrSecret, attrNotSoSecret, ...storedPublicAttributes } = encryptedSO.attributes;
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(descriptor, {
+          ...storedPublicAttributes,
+          attrOne: 'updated',
+          attrSecret: 'new-secret',
+        });
+        expect(getIndexedAttributes()).toEqual({
+          ...storedPublicAttributes,
+          attrOne: 'updated',
+          attrSecret: 'new-secret',
+          attrNotSoSecret: encryptedSO.attributes.attrNotSoSecret,
+          encrypted: true,
+        });
+      });
+
+      it('decrypts the stored attributes and encrypts the merged attributes if required', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' },
+        }));
+        const partialAttributes = { attrOne: 'updated' };
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          partialAttributes,
+          { namespace }
+        );
+
+        const expectedMergedAttributes = {
+          ...encryptedSO.attributes,
+          attrSecret: 'secret',
+          attrNotSoSecret: 'not-so-secret',
+          attrOne: 'updated',
+        };
+        expect(mockEncryptionExt.decryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.decryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          encryptedSO.attributes
+        );
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          expectedMergedAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({ ...expectedMergedAttributes, encrypted: true });
+      });
+
+      it('does not decrypt the stored value of an encrypted attribute that is replaced', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
+        }));
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          { attrSecret: 'new-secret' },
+          { namespace }
+        );
+
+        const { attrSecret, ...storedAttributesWithoutReplacedSecret } = encryptedSO.attributes;
+        expect(mockEncryptionExt.decryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          storedAttributesWithoutReplacedSecret
+        );
+        const expectedMergedAttributes = {
+          ...encryptedSO.attributes,
+          attrSecret: 'new-secret',
+          attrNotSoSecret: 'not-so-secret',
+        };
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          expectedMergedAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({ ...expectedMergedAttributes, encrypted: true });
+      });
+
+      it('does not change the structure of a supplied encrypted attribute', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
+        }));
+        // a merge would turn an object with numeric keys into an array
+        const suppliedSecret = { 0: 'first-secret', label: 'second-secret', nested: { 0: 'x' } };
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          { attrSecret: suppliedSecret },
+          { namespace }
+        );
+
+        const expectedMergedAttributes = {
+          ...encryptedSO.attributes,
+          attrSecret: suppliedSecret,
+          attrNotSoSecret: 'not-so-secret',
+        };
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          expectedMergedAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({ ...expectedMergedAttributes, encrypted: true });
+      });
+
+      it('fails without writing if the stored encrypted attributes cannot be decrypted', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: attrs,
+          error: new Error('Failed to decrypt attributes'),
+        }));
+        client.get.mockResponseOnce(
+          getMockGetResponse(registry, { type: encryptedSO.type, id: encryptedSO.id }, namespace),
+          { statusCode: 200 }
+        );
+        client.index.mockResponseImplementation((params) => ({
+          body: { _id: params.id, ...mockVersionProps } as estypes.CreateResponse,
+        }));
+
+        const error = await repository
+          .update(encryptedSO.type, encryptedSO.id, { attrOne: 'updated' }, { namespace })
+          .catch((e) => e);
+
+        expect(SavedObjectsErrorHelpers.isBadRequestError(error)).toBe(true);
+        expect(error.message).toContain('its stored encrypted attributes cannot be decrypted');
+        expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
+        expect(client.index).not.toHaveBeenCalled();
+      });
+
+      it('fails without writing if decryption throws', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
+        mockEncryptionExt.decryptAttributes.mockRejectedValue(new Error('Unexpected failure'));
+        client.get.mockResponseOnce(
+          getMockGetResponse(registry, { type: encryptedSO.type, id: encryptedSO.id }, namespace),
+          { statusCode: 200 }
+        );
+        client.index.mockResponseImplementation((params) => ({
+          body: { _id: params.id, ...mockVersionProps } as estypes.CreateResponse,
+        }));
+
+        await expect(
+          repository.update(encryptedSO.type, encryptedSO.id, { attrOne: 'updated' }, { namespace })
+        ).rejects.toThrow('Unexpected failure');
+
+        expect(client.index).not.toHaveBeenCalled();
+      });
+
+      it('encrypts only the supplied attributes if `mergeAttributes` is false', async () => {
+        const fullAttributes = { title: 'New title', attrSecret: 'new-secret' };
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          fullAttributes,
+          { namespace, mergeAttributes: false }
+        );
+
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          fullAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({ ...fullAttributes, encrypted: true });
+      });
+    });
+
     it('encrypts attributes and strips them from response if type is encryptable', async () => {
       mockEncryptionExt.isEncryptableType.mockReturnValue(true);
+      mockEncryptionExt.getEncryptedAttributes.mockReturnValue(
+        new Set(['attrSecret', 'attrNotSoSecret'])
+      );
       mockEncryptionExt.decryptOrStripResponseAttributes.mockResolvedValue({
         ...encryptedSO,
         ...decryptedStrippedAttributes,
@@ -411,6 +693,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       expect(client.index).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         {
@@ -576,18 +859,22 @@ describe('SavedObjectsRepository Encryption Extension', () => {
   });
 
   describe('#bulkUpdate', () => {
+    beforeEach(() => {
+      mockEncryptionExt.getEncryptedAttributes.mockReturnValue(
+        new Set(['attrSecret', 'attrNotSoSecret'])
+      );
+    });
+
     it(`only attempts to encrypt and decrypt attributes for types that are encryptable`, async () => {
-      mockEncryptionExt.isEncryptableType.mockReturnValueOnce(false); // optionallyEncryptAttributes
-      mockEncryptionExt.isEncryptableType.mockReturnValueOnce(true);
-      mockEncryptionExt.isEncryptableType.mockReturnValueOnce(false); // optionallyDecryptAndRedactSingleResult
-      mockEncryptionExt.isEncryptableType.mockReturnValueOnce(true);
+      mockEncryptionExt.isEncryptableType.mockImplementation((type) => type === ENCRYPTED_TYPE);
 
       await bulkUpdateSuccess(client, repository, registry, [nonEncryptedSO, encryptedSO]);
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(4); // 2x optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(4); // 2x optionallyEncryptAttributes, 2x optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(nonEncryptedSO.type);
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         expect.objectContaining({ type: encryptedSO.type }),
@@ -612,8 +899,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // 2x optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         { id: encryptedSO.id, type: encryptedSO.type, namespace: undefined },
@@ -634,8 +922,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // 2x optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         { id: encryptedSO.id, type: encryptedSO.type, namespace: usedNamespace },
@@ -656,13 +945,173 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // 2x optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         { id: encryptedSO.id, type: encryptedSO.type, namespace: usedNamespace },
         encryptedSO.attributes
       );
+    });
+
+    describe('partial updates of an encryptable type', () => {
+      const getBulkIndexedAttributes = () => {
+        const [, document] = client.bulk.mock.calls[0][0].operations as Array<Record<string, any>>;
+        return document[ENCRYPTED_TYPE];
+      };
+
+      beforeEach(() => {
+        mockEncryptionExt.isEncryptableType.mockReturnValue(true);
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
+        mockEncryptionExt.encryptAttributes.mockImplementation(async (desc, attrs) => ({
+          ...attrs,
+          encrypted: true,
+        }));
+        mockEncryptionExt.decryptOrStripResponseAttributes.mockImplementation(async (so) => so);
+      });
+
+      it('decrypts the stored attributes and encrypts the merged attributes if required', async () => {
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' },
+        }));
+
+        await bulkUpdateSuccess(client, repository, registry, [
+          { type: encryptedSO.type, id: encryptedSO.id, attributes: { attrOne: 'updated' } },
+        ]);
+
+        expect(mockEncryptionExt.hasSameAAD).toHaveBeenCalledWith(
+          ENCRYPTED_TYPE,
+          expect.any(Object),
+          expect.objectContaining({ attrOne: 'updated' })
+        );
+        expect(mockEncryptionExt.decryptAttributes).toHaveBeenCalledTimes(1);
+        const expectedMergedAttributes = {
+          attrOne: 'updated',
+          attrSecret: 'secret',
+          attrNotSoSecret: 'not-so-secret',
+        };
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          expect.objectContaining({ type: encryptedSO.type, id: encryptedSO.id }),
+          expect.objectContaining(expectedMergedAttributes)
+        );
+        expect(getBulkIndexedAttributes()).toEqual(
+          expect.objectContaining({ ...expectedMergedAttributes, encrypted: true })
+        );
+      });
+
+      it('does not change the structure of a supplied encrypted attribute', async () => {
+        mockEncryptionExt.getEncryptedAttributes.mockReturnValue(
+          new Set(['attrSecret', 'attrNotSoSecret'])
+        );
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
+        }));
+        // a merge would turn an object with numeric keys into an array
+        const suppliedSecret = { 0: 'first-secret', label: 'second-secret', nested: { 0: 'x' } };
+
+        await bulkUpdateSuccess(client, repository, registry, [
+          {
+            type: encryptedSO.type,
+            id: encryptedSO.id,
+            attributes: { attrSecret: suppliedSecret },
+          },
+        ]);
+
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          expect.objectContaining({ type: encryptedSO.type, id: encryptedSO.id }),
+          expect.objectContaining({ attrSecret: suppliedSecret, attrNotSoSecret: 'not-so-secret' })
+        );
+        expect(getBulkIndexedAttributes().attrSecret).toEqual(suppliedSecret);
+      });
+
+      it('encrypts only the supplied encrypted attributes if the stored attributes are not decrypted', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(true);
+
+        await bulkUpdateSuccess(client, repository, registry, [
+          {
+            type: encryptedSO.type,
+            id: encryptedSO.id,
+            attributes: {
+              ...encryptedSO.attributes,
+              attrSecret: 'new-secret',
+              attrNotSoSecret: undefined,
+            },
+          },
+        ]);
+
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        const [, attributesToEncrypt] = mockEncryptionExt.encryptAttributes.mock.calls[0];
+        expect(attributesToEncrypt).toHaveProperty('attrSecret', 'new-secret');
+        // whatever is stored for the encrypted attribute that is not updated is written back as is
+        expect(attributesToEncrypt).not.toHaveProperty('attrNotSoSecret');
+        expect(getBulkIndexedAttributes()).toEqual(
+          expect.objectContaining({ attrSecret: 'new-secret', encrypted: true })
+        );
+      });
+
+      it('returns an error for an object whose stored encrypted attributes cannot be decrypted and updates the other objects', async () => {
+        const otherId = 'other-encrypted-object';
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) =>
+          desc.id === encryptedSO.id
+            ? { attributes: attrs, error: new Error('Failed to decrypt attributes') }
+            : { attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' } }
+        );
+        const objects = [
+          { type: encryptedSO.type, id: encryptedSO.id, attributes: { attrOne: 'updated' } },
+          { type: encryptedSO.type, id: otherId, attributes: { attrOne: 'updated' } },
+        ];
+        client.mget.mockResponseOnce(getMockMgetResponse(registry, objects));
+        client.bulk.mockResponseOnce(getMockBulkUpdateResponse(registry, [objects[1]]));
+
+        const result = await repository.bulkUpdate(objects);
+
+        expect(result.saved_objects).toHaveLength(2);
+        expect(result.saved_objects[0]).toEqual(
+          expect.objectContaining({
+            type: encryptedSO.type,
+            id: encryptedSO.id,
+            error: {
+              statusCode: 400,
+              error: 'Bad Request',
+              message: expect.stringContaining(
+                'its stored encrypted attributes cannot be decrypted'
+              ),
+            },
+          })
+        );
+        expect(result.saved_objects[1]).toEqual(
+          expect.objectContaining({ type: encryptedSO.type, id: otherId })
+        );
+        expect(result.saved_objects[1]).not.toHaveProperty('error');
+
+        // only the other object is encrypted and written
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          expect.objectContaining({ id: otherId }),
+          expect.anything()
+        );
+        expect(client.bulk).toHaveBeenCalledTimes(1);
+        expect(client.bulk.mock.calls[0][0].operations).toHaveLength(2);
+        expect(getBulkIndexedAttributes()).toEqual(
+          expect.objectContaining({ attrOne: 'updated', encrypted: true })
+        );
+      });
+
+      it('fails without writing if decryption throws', async () => {
+        mockEncryptionExt.decryptAttributes.mockRejectedValue(new Error('Unexpected failure'));
+        const objects = [
+          { type: encryptedSO.type, id: encryptedSO.id, attributes: { attrOne: 'updated' } },
+        ];
+        client.mget.mockResponseOnce(getMockMgetResponse(registry, objects));
+        client.bulk.mockResponseOnce(getMockBulkUpdateResponse(registry, objects));
+
+        await expect(repository.bulkUpdate(objects)).rejects.toThrow('Unexpected failure');
+
+        expect(client.bulk).not.toHaveBeenCalled();
+      });
     });
   });
 

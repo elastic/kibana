@@ -202,3 +202,96 @@ describe('#encryptAttributes', () => {
     expect(service.encryptAttributes).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('#hasSameAAD', () => {
+  test('returns what the service determines', () => {
+    const { extension, service } = setup();
+    service.hasSameAAD.mockReturnValue(false);
+
+    const attributes = { attrOne: 'stored', attrSecret: 'stored-secret' };
+    const otherAttributes = { attrOne: 'one', attrSecret: 'stored-secret' };
+    expect(extension.hasSameAAD(KNOWN_TYPE, attributes, otherAttributes)).toBe(false);
+    expect(service.hasSameAAD).toHaveBeenCalledTimes(1);
+    expect(service.hasSameAAD).toHaveBeenCalledWith(KNOWN_TYPE, attributes, otherAttributes);
+  });
+});
+
+describe('#decryptAttributes', () => {
+  const attributes = {
+    attrOne: 'one',
+    attrSecret: '*secret*',
+    attrNotSoSecret: '*not-so-secret*',
+    attrThree: 'three',
+  };
+
+  test('does not decrypt attributes if type is not registered', async () => {
+    const { extension, service } = setup();
+
+    await expect(
+      extension.decryptAttributes(
+        { type: 'unknown-type', id: 'mock-saved-object-id', namespace: undefined },
+        attributes
+      )
+    ).resolves.toEqual({ attributes });
+
+    expect(service.decryptAttributes).not.toHaveBeenCalled();
+  });
+
+  test('decrypts all encrypted attributes, without stripping, if the type is registered', async () => {
+    const { extension, service } = setup();
+
+    await expect(
+      extension.decryptAttributes(
+        { type: KNOWN_TYPE, id: 'mock-saved-object-id', namespace: 'some-namespace' },
+        attributes
+      )
+    ).resolves.toEqual({
+      attributes: {
+        attrOne: 'one',
+        attrSecret: 'secret',
+        attrNotSoSecret: 'not-so-secret',
+        attrThree: 'three',
+      },
+    });
+
+    expect(service.decryptAttributes).toHaveBeenCalledTimes(1);
+    expect(service.decryptAttributes).toHaveBeenCalledWith(
+      { type: KNOWN_TYPE, id: 'mock-saved-object-id', namespace: DESCRIPTOR_NAMESPACE },
+      attributes,
+      { user: CURRENT_USER }
+    );
+  });
+
+  test('returns the error and the attributes as they are if decryption fails', async () => {
+    const { extension, service } = setup();
+    const decryptionError = new EncryptionError(
+      'Failed to decrypt attributes',
+      'attrSecret',
+      EncryptionErrorOperation.Decryption
+    );
+    service.decryptAttributes.mockRejectedValue(decryptionError);
+
+    const result = await extension.decryptAttributes(
+      { type: KNOWN_TYPE, id: 'mock-saved-object-id', namespace: undefined },
+      attributes
+    );
+
+    expect(result.attributes).toBe(attributes);
+    expect(result.error).toBe(decryptionError);
+  });
+
+  test('throws if the service fails with another error', async () => {
+    const { extension, service } = setup();
+    const unexpectedError = new Error(
+      'Encrypted "attrSecret" attribute should be a string, but found number'
+    );
+    service.decryptAttributes.mockRejectedValue(unexpectedError);
+
+    await expect(
+      extension.decryptAttributes(
+        { type: KNOWN_TYPE, id: 'mock-saved-object-id', namespace: undefined },
+        attributes
+      )
+    ).rejects.toBe(unexpectedError);
+  });
+});

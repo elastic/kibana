@@ -7,6 +7,7 @@
 
 import type { Crypto } from '@elastic/node-crypto';
 import nodeCrypto from '@elastic/node-crypto';
+import { cloneDeep } from 'lodash';
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
@@ -2594,5 +2595,197 @@ describe('#__dangerousClone', () => {
 
     expect(clone.isRegistered('type-a')).toBe(true);
     expect(clone.getRegisteredTypes()).toEqual(['type-a']);
+  });
+});
+
+describe('#hasSameAAD', () => {
+  beforeEach(() => {
+    service.registerType({
+      type: 'known-type-1',
+      attributesToEncrypt: new Set(['secretOne', 'secretTwo']),
+      attributesToIncludeInAAD: new Set(['aadOne', 'aadTwo']),
+    });
+  });
+
+  const storedAttributes = {
+    other: 'stored-other',
+    aadOne: 'stored-one',
+    aadTwo: { kind: 'stored-kind', nested: { key: 'stored-key' } },
+    secretOne: 'stored-ciphertext-one',
+    secretTwo: 'stored-ciphertext-two',
+  };
+  const { aadOne, ...storedAttributesWithoutAadOne } = storedAttributes;
+
+  it('returns true for types that are not registered', () => {
+    expect(service.hasSameAAD('unknown-type', storedAttributes, storedAttributes)).toBe(true);
+    expect(
+      service.hasSameAAD('unknown-type', storedAttributes, { ...storedAttributes, aadOne: 'x' })
+    ).toBe(true);
+  });
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['the same object', storedAttributes, storedAttributes],
+    ['a shallow copy', storedAttributes, { ...storedAttributes }],
+    [
+      'an attribute that is neither encrypted nor in AAD',
+      storedAttributes,
+      { ...storedAttributes, other: 'x' },
+    ],
+    [
+      'the encrypted attributes',
+      storedAttributes,
+      { ...storedAttributes, secretOne: 'x', secretTwo: 'y' },
+    ],
+    [
+      'a copy of an AAD attribute',
+      storedAttributes,
+      { ...storedAttributes, aadTwo: cloneDeep(storedAttributes.aadTwo) },
+    ],
+    [
+      'the order of the keys of an AAD attribute',
+      storedAttributes,
+      { ...storedAttributes, aadTwo: { nested: { key: 'stored-key' }, kind: 'stored-kind' } },
+    ],
+    [
+      'an AAD attribute that is absent in one and `undefined` in the other',
+      storedAttributesWithoutAadOne,
+      { ...storedAttributesWithoutAadOne, aadOne: undefined },
+    ],
+  ])('returns true if the versions only differ in %s', (_, attributes, otherAttributes) => {
+    expect(service.hasSameAAD('known-type-1', attributes, otherAttributes)).toBe(true);
+  });
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['the value of an AAD attribute', storedAttributes, { ...storedAttributes, aadOne: 'x' }],
+    ['an AAD attribute that is `null`', storedAttributes, { ...storedAttributes, aadOne: null }],
+    [
+      'a nested value of an AAD attribute',
+      storedAttributes,
+      { ...storedAttributes, aadTwo: { kind: 'stored-kind', nested: { key: 'x' } } },
+    ],
+    [
+      'a new nested key of an AAD attribute',
+      storedAttributes,
+      {
+        ...storedAttributes,
+        aadTwo: { kind: 'stored-kind', nested: { key: 'stored-key', other: 'x' } },
+      },
+    ],
+    [
+      'an AAD attribute that is present in one and absent in the other',
+      storedAttributes,
+      storedAttributesWithoutAadOne,
+    ],
+  ])('returns false if the versions differ in %s', (_, attributes, otherAttributes) => {
+    expect(service.hasSameAAD('known-type-1', attributes, otherAttributes)).toBe(false);
+  });
+
+  it('does not read into the AAD attributes if both versions hold the same values', () => {
+    let reads = 0;
+    const aadTwo = Object.defineProperty({}, 'kind', {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return 'stored-kind';
+      },
+    });
+
+    expect(
+      service.hasSameAAD(
+        'known-type-1',
+        { ...storedAttributes, aadTwo },
+        { ...storedAttributes, aadTwo, other: 'x' }
+      )
+    ).toBe(true);
+    expect(reads).toBe(0);
+  });
+
+  it('compares the AAD if a value differs', () => {
+    let reads = 0;
+    const aadTwo = Object.defineProperty({}, 'kind', {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return 'stored-kind';
+      },
+    });
+
+    expect(
+      service.hasSameAAD(
+        'known-type-1',
+        { ...storedAttributes, aadTwo },
+        { ...storedAttributes, aadTwo: { kind: 'stored-kind' } }
+      )
+    ).toBe(true);
+    expect(reads).toBeGreaterThan(0);
+  });
+});
+
+describe('partial updates without a primary encryption key', () => {
+  const descriptor = { type: 'known-type-1', id: 'object-id' };
+  const decryptedAttributes = { aadOne: 'stored-one', secretOne: 'one', secretTwo: 'two' };
+  let serviceWithoutPrimaryKey: EncryptedSavedObjectsService;
+  let encryptedAttributes: Record<string, unknown>;
+
+  beforeEach(() => {
+    serviceWithoutPrimaryKey = new EncryptedSavedObjectsService({
+      decryptionOnlyCryptos: [createNodeCryptMock('old-key')],
+      logger: loggingSystemMock.create().get(),
+    });
+    serviceWithoutPrimaryKey.registerType({
+      type: 'known-type-1',
+      attributesToEncrypt: new Set(['secretOne', 'secretTwo']),
+      attributesToIncludeInAAD: new Set(['aadOne', 'aadTwo']),
+    });
+  });
+
+  beforeEach(async () => {
+    // the object was encrypted when the decryption-only key was the primary encryption key
+    const serviceWithOldPrimaryKey = new EncryptedSavedObjectsService({
+      primaryCrypto: createNodeCryptMock('old-key'),
+      logger: loggingSystemMock.create().get(),
+    });
+    serviceWithOldPrimaryKey.registerType({
+      type: 'known-type-1',
+      attributesToEncrypt: new Set(['secretOne', 'secretTwo']),
+      attributesToIncludeInAAD: new Set(['aadOne', 'aadTwo']),
+    });
+    encryptedAttributes = await serviceWithOldPrimaryKey.encryptAttributes(
+      descriptor,
+      decryptedAttributes
+    );
+  });
+
+  it('fails if the AAD has changed, although the stored attributes can be decrypted', async () => {
+    await expect(
+      serviceWithoutPrimaryKey.decryptAttributes(descriptor, encryptedAttributes)
+    ).resolves.toEqual(decryptedAttributes);
+
+    const error = await serviceWithoutPrimaryKey
+      .encryptAttributes(descriptor, { ...decryptedAttributes, aadOne: 'x' })
+      .catch((err) => err);
+
+    expect(error).toBeInstanceOf(EncryptionError);
+    expect(error.message).toBe(
+      'Unable to encrypt attribute "secretOne" of saved object "known-type-1,object-id"'
+    );
+    expect(error.cause.message).toBe('Encryption is disabled because of missing encryption key.');
+  });
+
+  it('fails if a value is supplied for an encrypted attribute', async () => {
+    await expect(
+      serviceWithoutPrimaryKey.encryptAttributes(descriptor, {
+        aadOne: 'stored-one',
+        secretOne: 'x',
+      })
+    ).rejects.toThrow(EncryptionError);
+  });
+
+  it('does not fail if no encrypted attribute has a value', async () => {
+    const attributes = { aadOne: 'x', secretOne: null };
+
+    await expect(
+      serviceWithoutPrimaryKey.encryptAttributes(descriptor, attributes)
+    ).resolves.toEqual(attributes);
   });
 });

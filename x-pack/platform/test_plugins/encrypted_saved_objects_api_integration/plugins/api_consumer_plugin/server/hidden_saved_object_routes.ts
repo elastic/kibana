@@ -240,7 +240,7 @@ export function registerHiddenSORoutes(
         }),
       },
     },
-    async (context, request, response) => {
+    router.handleLegacyErrors(async (context, request, response) => {
       const [{ savedObjects }] = await core.getStartServices();
       const { type, id } = request.params as any;
       const { attributes, version, references } = request.body as any;
@@ -250,7 +250,7 @@ export function registerHiddenSORoutes(
           .getScopedClient(request, { includedHiddenTypes: hiddenTypes })
           .update(type, id, attributes, options),
       });
-    }
+    })
   );
   router.post(
     {
@@ -316,6 +316,35 @@ export function registerHiddenSORoutes(
         body: await savedObjects
           .getScopedClient(request, { includedHiddenTypes: hiddenTypes })
           .bulkCreate(request.body as any),
+      });
+    }
+  );
+  router.put(
+    {
+      path: '/api/hidden_saved_objects/_bulk_update',
+      security: {
+        authz: {
+          enabled: false,
+          reason: 'This route is opted out from authorization',
+        },
+      },
+      validate: {
+        body: z.array(
+          z.strictObject({
+            type: z.string(),
+            id: z.string(),
+            attributes: z.record(z.string(), z.any()),
+            version: z.string().optional(),
+          })
+        ),
+      },
+    },
+    async (context, request, response) => {
+      const [{ savedObjects }] = await core.getStartServices();
+      return response.ok({
+        body: await savedObjects
+          .getScopedClient(request, { includedHiddenTypes: hiddenTypes })
+          .bulkUpdate(request.body),
       });
     }
   );
