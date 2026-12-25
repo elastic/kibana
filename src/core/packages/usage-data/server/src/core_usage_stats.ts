@@ -115,6 +115,8 @@ export interface CoreUsageStats {
   'apiCalls.savedObjectsResolveImportErrors.namespace.custom.kibanaRequest.no'?: number;
   'apiCalls.savedObjectsResolveImportErrors.createNewCopiesEnabled.yes'?: number;
   'apiCalls.savedObjectsResolveImportErrors.createNewCopiesEnabled.no'?: number;
+  'apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.yes'?: number;
+  'apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.no'?: number;
   'apiCalls.savedObjectsExport.total'?: number;
   'apiCalls.savedObjectsExport.namespace.default.total'?: number;
   'apiCalls.savedObjectsExport.namespace.default.kibanaRequest.yes'?: number;
