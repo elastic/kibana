@@ -8,7 +8,7 @@
  */
 
 import { readdirSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 import type { CodeOwnersEntry } from '@kbn/code-owners';
 import { loadKibanaModule } from '../../../pipeline-utils/load_kibana_module.ts';
 
@@ -17,6 +17,8 @@ const { getCodeOwnersEntries, getTeams } =
 
 const CONNECTOR_SPECS_ROOT_PATTERN = 'src/platform/packages/shared/kbn-connector-specs/src/specs';
 const CONNECTOR_SPECS_ROOT = resolve(process.cwd(), CONNECTOR_SPECS_ROOT_PATTERN);
+const AUTH_TYPES_ROOT_PATTERN = 'src/platform/packages/shared/kbn-connector-specs/src/auth_types';
+const AUTH_TYPES_ROOT = resolve(process.cwd(), AUTH_TYPES_ROOT_PATTERN);
 
 export interface ConnectorSpecsRootEntry {
   name: string;
@@ -99,6 +101,24 @@ export function findConnectorSpecsOwnershipIssues(
   return issues.sort();
 }
 
+export function findAuthTypesOwnershipIssues(
+  fileNames: string[],
+  codeownersEntries: CodeOwnersEntry[]
+): string[] {
+  const issues: string[] = [];
+
+  for (const fileName of fileNames) {
+    const filePath = `${AUTH_TYPES_ROOT_PATTERN}/${fileName}`;
+    const owner = codeownersEntries.find(({ matcher }) => matcher.test(filePath).ignored);
+
+    if (!owner?.teams.some((team) => team.startsWith('elastic/'))) {
+      issues.push(`${filePath} must resolve to an @elastic team`);
+    }
+  }
+
+  return issues.sort();
+}
+
 function main(): void {
   console.log('Loading teams from the @kbn/code-owners registry...');
   const registryTeams = getRegistryGithubTeams();
@@ -147,6 +167,22 @@ function main(): void {
       '\nAssign every connector directory to an @elastic team in .github/CODEOWNERS.\n' +
         'Ask @elastic/response-ops to review unexpected entries.\n'
     );
+  }
+
+  const authTypeFiles = readdirSync(AUTH_TYPES_ROOT, { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile())
+    .map((file) =>
+      relative(AUTH_TYPES_ROOT, resolve(file.parentPath, file.name)).replaceAll('\\', '/')
+    );
+  const authTypeOwnershipIssues = findAuthTypesOwnershipIssues(authTypeFiles, codeownersEntries);
+
+  if (authTypeOwnershipIssues.length > 0) {
+    hasErrors = true;
+    console.error('\nERROR: Connector auth type ownership is incomplete:');
+    for (const issue of authTypeOwnershipIssues) {
+      console.error(`  - ${issue}`);
+    }
+    console.error('\nAssign each auth type file to an @elastic team in .github/CODEOWNERS.\n');
   }
 
   if (hasErrors) {
