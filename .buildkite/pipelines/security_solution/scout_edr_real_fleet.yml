@@ -22,9 +22,9 @@ steps:
 
   - wait
 
-  - command: .buildkite/scripts/steps/test/scout_edr_real_fleet.sh stateful
-    label: Scout EDR Real Fleet - ECH
-    key: scout-edr-real-fleet-ess
+  - command: .buildkite/scripts/steps/test/scout_edr_real_fleet.sh stateful shared_host
+    label: Scout EDR Real Fleet - ECH - shared host
+    key: scout-edr-real-fleet-ech-shared-host
     agents:
       image: family/kibana-ubuntu-2404
       imageProject: elastic-images-prod
@@ -34,8 +34,50 @@ steps:
       preemptible: true
       diskType: pd-balanced
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
-    # UI stack, then API stack. Serverless is a separate step.
-    timeout_in_minutes: 120
+    # ECH runs as three parallel steps, one per group of the script, so a failure retries only its
+    # own group. Each group starts its own Elasticsearch, Kibana and Fleet Server; the slowest takes
+    # about 27 min.
+    timeout_in_minutes: 60
+    retry:
+      automatic:
+        - exit_status: '-1'
+          limit: 3
+        - exit_status: '*'
+          limit: 1
+
+  - command: .buildkite/scripts/steps/test/scout_edr_real_fleet.sh stateful tamper_uninstall
+    label: Scout EDR Real Fleet - ECH - tamper uninstall
+    key: scout-edr-real-fleet-ech-tamper-uninstall
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      enableNestedVirtualization: true
+      machineType: n2-highmem-4
+      preemptible: true
+      diskType: pd-balanced
+      spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+    timeout_in_minutes: 60
+    retry:
+      automatic:
+        - exit_status: '-1'
+          limit: 3
+        - exit_status: '*'
+          limit: 1
+
+  - command: .buildkite/scripts/steps/test/scout_edr_real_fleet.sh stateful tamper_unenroll
+    label: Scout EDR Real Fleet - ECH - tamper unenroll
+    key: scout-edr-real-fleet-ech-tamper-unenroll
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      enableNestedVirtualization: true
+      machineType: n2-highmem-4
+      preemptible: true
+      diskType: pd-balanced
+      spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+    timeout_in_minutes: 60
     retry:
       automatic:
         - exit_status: '-1'
@@ -55,8 +97,9 @@ steps:
       preemptible: true
       diskType: pd-balanced
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
-    # UI stack, then API stack. ECH is a separate step.
-    timeout_in_minutes: 120
+    # shared_host UI and API configs, one after the other against the same Elasticsearch, Kibana
+    # and Fleet Server (~23 min), like ECH - shared host.
+    timeout_in_minutes: 60
     retry:
       automatic:
         - exit_status: '-1'
