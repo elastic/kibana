@@ -96,9 +96,7 @@ const navigateToSubmenuAndWaitFor = async (
 
 describe('TableRowActions', () => {
   beforeEach(() => {
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableAgentPrivilegeLevelChange: true,
-    } as any);
+    mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
     mockedUseLicense.mockReturnValue({
       hasAtLeast: () => true,
     } as unknown as LicenseService);

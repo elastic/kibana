@@ -116,7 +116,6 @@ describe('allowedExperimentalValues', () => {
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
     'enableAgentStatusAlerting',
-    'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
     'enableFleetOrphanedPolicySweep',
     'enableAgentRollback',
