@@ -1,5 +1,5 @@
 {
-  "sha1": "dd87a43541a05e6b0eed5c86a4c96a4e43d0d30e",
+  "sha1": "e1c811f1dcb9a47339ebb60b2ffae6a49e24665f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -18,20 +18,13 @@
     {
       "id": "06fc533cda37130-a089b9a7d2f8995",
       "title": "Discover app - errors should render invalid scripted field error",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-stateful-search",
-        "@cloud-stateful-search",
-        "@local-stateful-observability_complete",
-        "@cloud-stateful-observability_complete",
-        "@local-stateful-security_complete",
-        "@cloud-stateful-security_complete"
+        "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/error_handling.spec.ts",
-        "line": 24,
+        "line": 22,
         "column": 23
       }
     },
