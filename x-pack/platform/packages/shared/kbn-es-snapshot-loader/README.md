@@ -163,6 +163,8 @@ node scripts/es_snapshot_loader restore \
 
 Local serverless Elasticsearch users should pass `index.auto_expand_replicas=0-1`. This setting creates the searchable replica. `--index-settings` is opt-in. Omitting it preserves the existing restore request and timing behavior.
 
+Restore recreates data streams when every `.ds-` backing index of the stream is included. Elasticsearch only does that when the restore request names the data stream; naming the backing indices restores them as standalone indices. A matching index template must already exist on the cluster for the restored data stream to roll over. `--rename-pattern` keeps the backing-index names, so those restores stay standalone indices. Selecting only some generations of a stream does the same, and the command logs a warning.
+
 ### Replay
 
 Restore data streams with timestamp transformation. The most recent record in the snapshot will appear as "now", with all other timestamps adjusted relative to it:
@@ -204,6 +206,30 @@ node scripts/es_snapshot_loader replay \
 
 Local serverless Elasticsearch users should pass `index.auto_expand_replicas=0-1` so each temporary restored index has a searchable replica before replay queries it. Omitting `--index-settings` preserves the existing replay request and timing behavior.
 
+Replay sets `index.look_back_time` to `7d` on a temporary index template, creates each time series data stream, then removes the template. The first backing index keeps that window. `index.look_ahead_time` stays at the cluster default. The newest document becomes now, so the rest of the stream is in the past. A data stream that already exists keeps the window it was created with; delete it and replay again to pick up the longer look-back.
+
+### Live
+
+Index the same snapshot in real time. The oldest `@timestamp` becomes now, and later documents keep their original offset from it. Each bucket is written only after that time has passed, so an alerting rule that queries up to now sees the incident unfold. The default bucket is 1 second, matching synthtrace's `liveBucketSize`.
+
+```bash
+node scripts/es_snapshot_loader live \
+  --snapshot-url file:///path/to/snapshot \
+  --es-url http://elastic:changeme@localhost:9200 \
+  --patterns "logs-*,metrics-*,traces-*"
+
+# Wider buckets
+node scripts/es_snapshot_loader live \
+  --snapshot-url file:///path/to/snapshot \
+  --es-url http://elastic:changeme@localhost:9200 \
+  --patterns "logs-*,metrics-*,traces-*" \
+  --bucket-size 5000
+```
+
+Each bucket reads every restored temporary index whose original `@timestamp` falls in that window, then bulk-writes those documents to their destination data streams. The command runs for as long as the snapshot spans. Ctrl+C stops the ingest and deletes the temporary indices, the timestamp pipeline, and the snapshot repository. Documents already written to the destination streams stay.
+
+Live leaves `index.look_back_time` at the default (2 hours) and sets `index.look_ahead_time` to `30m` the same way replay sets look-back: on a temporary index template, before the data stream's first backing index is created. A loader clock a little ahead of the cluster then does not drop the bucket. A run that falls more than 2 hours behind can still drop metrics. A data stream that already exists keeps the look-ahead it was created with.
+
 ### Common Options
 
 | Flag              | Description                                                                          |
@@ -221,7 +247,7 @@ Local serverless Elasticsearch users should pass `index.auto_expand_replicas=0-1
 | `--kibana-url`    | Kibana URL for ES requests proxied through Kibana (e.g., `http://localhost:5601`)   |
 
 Notes:
-- `--es-api-key` can be used with `create`, `restore`, and `replay`.
+- `--es-api-key` can be used with `create`, `restore`, `replay`, and `live`.
 - Auth precedence is `--es-api-key` > credentials in `--es-url` > no auth.
 - `--snapshot-url`, `--gcs-*`, and `--fs-*` repository flags are mutually exclusive.
 - `--repo-type url` requires `--snapshot-url`.
@@ -245,6 +271,14 @@ Notes:
 | `--patterns`    | Comma-separated data stream patterns to replay (required)                              |
 | `--concurrency` | Number of indices to reindex in parallel (default: all at once)                       |
 | `--index-settings` | Comma-separated `key=value` settings applied to temporary restored indices          |
+
+### Live-specific Options
+
+| Flag               | Description                                                              |
+| ------------------ | ------------------------------------------------------------------------ |
+| `--patterns`       | Comma-separated data stream patterns to ingest (required)               |
+| `--bucket-size`    | Milliseconds of original time indexed together (default: 1000)          |
+| `--index-settings` | Comma-separated `key=value` settings applied to temporary restored indices |
 
 ## Programmatic API
 
@@ -356,6 +390,7 @@ describe('my test suite', () => {
 
 ### For Restore
 
+- Data streams are restored by name. The cluster needs a matching index template with data streams enabled before a restored stream can roll over or create new backing indices. The stream and its current backing indices are still recreated from the snapshot without that template.
 - URL repositories:
   - Elasticsearch must have `path.repo` configured to allow URL-based repository registration
   - The snapshot must be accessible at the specified `file://` URL
@@ -407,11 +442,26 @@ await repository.register({ esClient, log, repoName, verify: true });
 5. Create an ingest pipeline that transforms `@timestamp` fields:
    - The latest timestamp from the data becomes "now" (read once per replay, so all documents shift equally)
    - All other timestamps are adjusted by the same offset, preserving relative timing
-6. Create each destination data stream and copy the TSDB metric field mappings (counters, gauges,
-   histograms) of its restored indices onto it, so those types survive the reindex; a stream that cannot be
-   created or updated is reported and left to the reindex
+   - `index.look_ahead_time` is left at the cluster default
+6. For each time series destination, install a temporary index template that sets `index.look_back_time`
+   to `7d` (the maximum) at a higher priority than the matching template, create the data stream so its
+   first backing index is born with that window, then remove the temporary template. Copy the TSDB metric
+   field mappings (counters, gauges, histograms) of the restored indices onto the stream. A stream that
+   cannot be created or updated is reported and left to the reindex
 7. Reindex through the pipeline to the target data streams
 8. Clean up temporary indices, pipeline, and repository
 
-Time-series (TSDB) data streams reject documents older than `index.look_back_time` (default 2h, maximum
-7d); raise it via a `@custom` component template before replaying older metrics.
+Time series indices reject documents outside the window fixed when their backing index is created. Updating `index.look_back_time` afterwards does not move that window. Replay therefore sets it on the template before creating the data stream. Documents more than 7d older than the newest replayed `@timestamp` are still rejected, and replay logs a warning when a stream's restored range is longer than that. A data stream that already exists is left as it is.
+
+## How Live Works
+
+Live uses the same restore, destination setup, and fixed timestamp shift as replay. The anchor is the oldest `@timestamp`, so that document lands at the moment pacing starts and every later document is shifted forward by the same offset.
+
+1. Register the repository, restore matching indices to `snapshot-loader-temp-*`, and read the oldest and newest `@timestamp`
+2. On each time series destination, set `index.look_ahead_time` to `30m` on a temporary index template before creating the data stream, and leave `index.look_back_time` at the default
+3. Install the timestamp pipeline with the oldest timestamp as the anchor
+4. For each bucket (default 1 second), wait until that bucket's shifted end time, then read every temporary index whose original `@timestamp` falls in the bucket and bulk-write those documents
+5. If a bulk overruns the bucket, the next write covers every fully elapsed bucket in one request
+6. On Ctrl+C or SIGTERM, stop after the current request and delete the temporary indices, pipeline, and repository. A second signal exits immediately. Destination data is kept
+
+Pressing Ctrl+C during the initial restore still deletes whatever temporary indices were created.

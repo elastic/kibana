@@ -10,6 +10,7 @@ import { getErrorMessage } from '../utils';
 import { getSnapshotMetadata, deleteRepository, generateRepoName } from '../repository';
 import {
   filterIndicesToRestore,
+  resolveRestoreTargets,
   restoreIndices,
   waitForRestoredIndicesToBeActive,
 } from './restore';
@@ -74,13 +75,37 @@ export async function restoreSnapshot(config: RestoreConfig): Promise<LoadResult
       );
     }
 
+    // Rename applies to whatever names are sent. Callers that rename pass backing
+    // index names so the result is a standalone index. Keep that behavior.
+    const hasRename = Boolean(renamePattern && renameReplacement);
+    const restoreTargets = hasRename
+      ? { targets: indicesToRestore, dataStreams: [], partialDataStreams: [] }
+      : resolveRestoreTargets({
+          snapshotIndices: snapshotInfo.indices,
+          dataStreams: snapshotInfo.dataStreams,
+          featureStateIndices: snapshotInfo.featureStateIndices,
+          selectedIndices: indicesToRestore,
+        });
+
+    if (restoreTargets.dataStreams.length > 0) {
+      log.info(
+        `Restoring ${restoreTargets.dataStreams.length} data streams: ${restoreTargets.dataStreams.join(', ')}`
+      );
+    }
+    if (restoreTargets.partialDataStreams.length > 0) {
+      log.warning(
+        `These data streams will be restored as standalone backing indices because only some of their backing indices were selected: ${restoreTargets.partialDataStreams.join(', ')}. ` +
+          `Select the data stream name, or every backing index, to recreate the data stream.`
+      );
+    }
+
     log.info('Step 3/3: Restoring indices...');
     const restoredIndices = await restoreIndices({
       esClient,
       log,
       repoName,
       snapshotName: snapshotInfo.snapshot,
-      indices: indicesToRestore,
+      indices: restoreTargets.targets,
       renamePattern,
       renameReplacement,
       indexSettings,
