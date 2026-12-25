@@ -459,6 +459,7 @@ export class FeatureFlagsService {
     // Merge the formatted context to append to the global context, and set it in the OpenFeature client.
     this.context = deepMerge(this.context, formattedContextToAppend);
     OpenFeature.setContext(this.context);
+    this.logger.info(`Feature flags evaluation context updated: ${JSON.stringify(this.context)}`);
     this.contextChanged$.next();
   }
 
