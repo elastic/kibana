@@ -34,6 +34,17 @@ export interface RenderRetryState {
   waitingSince?: number;
 }
 
+/** What a recurring task keeps between runs so that a run resumes the report it already started. */
+export interface ScheduledOccurrenceState extends RenderRetryState {
+  /** The report document of the occurrence in progress. */
+  reportId?: string;
+  reportIndex?: string;
+  /** Epoch ms of the occurrence, which a reschedule moves the task's own `runAt` away from. */
+  occurrenceRunAt?: number;
+  /** Epoch ms of the run that last handed back, to tell a wait that went on from one that stopped. */
+  lastRunAt?: number;
+}
+
 export type RenderRetryDecision =
   | {
       action: RenderRetryAction.HAND_BACK | RenderRetryAction.RESCHEDULE;
