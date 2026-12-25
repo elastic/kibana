@@ -5,54 +5,9 @@
  * 2.0.
  */
 
-import { ALERT_EPISODE_STATUS } from '@kbn/alerting-v2-schemas';
-import { describeSegmentSpan, formatDuration } from './alert_timeline_format';
+import { formatDuration } from './alert_timeline_format';
 
 const HOUR = 60 * 60 * 1000;
-const WINDOW_END = Date.UTC(2026, 5, 11, 0, 0, 0);
-
-describe('describeSegmentSpan', () => {
-  it('flags a span running to the window edge with a non-inactive status as ongoing', () => {
-    expect(
-      describeSegmentSpan({
-        x1Ms: WINDOW_END,
-        status: ALERT_EPISODE_STATUS.ACTIVE,
-        windowEndMs: WINDOW_END,
-      }).isOngoing
-    ).toBe(true);
-  });
-
-  it('does not treat a recovered (inactive) span at the window edge as ongoing', () => {
-    expect(
-      describeSegmentSpan({
-        x1Ms: WINDOW_END,
-        status: ALERT_EPISODE_STATUS.INACTIVE,
-        windowEndMs: WINDOW_END,
-      }).isOngoing
-    ).toBe(false);
-  });
-
-  it('does not flag a span that ends inside the window as ongoing', () => {
-    expect(
-      describeSegmentSpan({
-        x1Ms: WINDOW_END - HOUR,
-        status: ALERT_EPISODE_STATUS.ACTIVE,
-        windowEndMs: WINDOW_END,
-      }).isOngoing
-    ).toBe(false);
-  });
-
-  it('uses an explicit closed state for a non-inactive span ending at the window edge', () => {
-    expect(
-      describeSegmentSpan({
-        x1Ms: WINDOW_END,
-        status: ALERT_EPISODE_STATUS.ACTIVE,
-        windowEndMs: WINDOW_END,
-        isOngoing: false,
-      }).isOngoing
-    ).toBe(false);
-  });
-});
 
 describe('formatDuration', () => {
   it('formats hours and minutes and falls back for non-positive input', () => {

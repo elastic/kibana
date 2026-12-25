@@ -34,8 +34,11 @@ export interface AlertTimelineSegment {
    * its real start.
    */
   trueStartMs: number;
-  /** Explicit tail state when the source can distinguish a closed boundary from the visible window edge. */
-  isOngoing?: boolean;
+  /**
+   * Epoch ms the phase ended (next status start); may exceed `x1Ms`.
+   * `undefined` for the last bar of an episode that has not recovered.
+   */
+  trueEndMs: number | undefined;
 }
 
 /** A point marker inside a lane at a status-change timestamp. */
@@ -53,6 +56,8 @@ export interface AlertTimelineSeries {
   firstEventMs: number;
   lastEventMs: number;
   hasOpenEpisode: boolean;
+  /** Episodes in this lane that have not recovered (no `inactive` event yet). */
+  openEpisodeIds: string[];
   longestOpenDurationMs: number;
   /** Number of distinct episodes contributing to this series in the visible window. */
   episodeCount: number;

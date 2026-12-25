@@ -88,7 +88,7 @@ export const deriveAlertTimelineDataFromEvents = (
 
     const segments: AlertTimelineSegment[] = [];
     const transitions: AlertTimelineTransition[] = [];
-    let hasOpenEpisode = false;
+    const openEpisodeIds: string[] = [];
     let longestOpenDurationMs = 0;
     let seriesFirstMs = Infinity;
     let seriesLastMs = -Infinity;
@@ -99,6 +99,10 @@ export const deriveAlertTimelineDataFromEvents = (
         (event, index) => index === 0 || event.status !== episodeEvents[index - 1].status
       );
       const earliestStartMs = episodeEvents[0].timestampMs;
+      if (isOpenStatus(statusChanges[statusChanges.length - 1].status)) {
+        openEpisodeIds.push(episodeId);
+        longestOpenDurationMs = Math.max(longestOpenDurationMs, windowEndMs - earliestStartMs);
+      }
 
       for (let index = 0; index < statusChanges.length; index++) {
         const event = statusChanges[index];
@@ -112,21 +116,17 @@ export const deriveAlertTimelineDataFromEvents = (
             x0Ms: event.timestampMs,
             x1Ms: next.timestampMs,
             trueStartMs: event.timestampMs,
-            isOngoing: false,
+            trueEndMs: next.timestampMs,
           });
-        } else if (!next && isOpenStatus(event.status)) {
-          if (windowEndMs > event.timestampMs) {
-            segments.push({
-              episodeId,
-              status: event.status,
-              x0Ms: event.timestampMs,
-              x1Ms: windowEndMs,
-              trueStartMs: event.timestampMs,
-              isOngoing: true,
-            });
-          }
-          hasOpenEpisode = true;
-          longestOpenDurationMs = Math.max(longestOpenDurationMs, windowEndMs - earliestStartMs);
+        } else if (!next && isOpenStatus(event.status) && windowEndMs > event.timestampMs) {
+          segments.push({
+            episodeId,
+            status: event.status,
+            x0Ms: event.timestampMs,
+            x1Ms: windowEndMs,
+            trueStartMs: event.timestampMs,
+            trueEndMs: undefined,
+          });
         }
       }
 
@@ -148,7 +148,8 @@ export const deriveAlertTimelineDataFromEvents = (
       transitions: clippedTransitions,
       firstEventMs: seriesFirstMs,
       lastEventMs: seriesLastMs,
-      hasOpenEpisode,
+      hasOpenEpisode: openEpisodeIds.length > 0,
+      openEpisodeIds,
       longestOpenDurationMs,
       episodeCount: eventsByEpisode.size,
     });

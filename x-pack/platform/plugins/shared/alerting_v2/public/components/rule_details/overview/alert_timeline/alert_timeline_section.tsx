@@ -61,16 +61,15 @@ export const AlertTimelineSection: React.FC = () => {
     timeRange.to
   );
 
-  const { phases, groupingValuesByHash, summary, isLoading, isError, refetch } = useFetchRuleEvents(
-    {
+  const { phases, startsMs, groupingValuesByHash, summary, isLoading, isError, refetch } =
+    useFetchRuleEvents({
       ruleId: rule.id,
       windowStartMs,
       windowEndMs,
       groupingFields,
       spaceId,
       data,
-    }
-  );
+    });
 
   const timelineData = useMemo(
     () =>
@@ -80,9 +79,10 @@ export const AlertTimelineSection: React.FC = () => {
         'recently_active',
         windowStartMs,
         windowEndMs,
-        summary
+        summary,
+        startsMs
       ),
-    [phases, groupingValuesByHash, windowStartMs, windowEndMs, summary]
+    [phases, groupingValuesByHash, windowStartMs, windowEndMs, summary, startsMs]
   );
 
   const discoverHref = useMemo(
