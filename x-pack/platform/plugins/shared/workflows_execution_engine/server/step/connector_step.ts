@@ -185,6 +185,8 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
         }
       }
 
+      renderedInputs = this.withStepTimeout(rawType, renderedInputs);
+
       const connectorIdRendered =
         this.stepExecutionRuntime.contextManager.renderValueAccordingToContext(
           step['connector-id']
@@ -273,5 +275,30 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     } catch (error) {
       return this.handleFailure(withInputs, error);
     }
+  }
+
+  /**
+   * Lets the HTTP system connector wait as long as the step `timeout` says. The actions layer
+   * never goes below `xpack.actions.responseTimeout`, so this can only lengthen the wait.
+   */
+  private withStepTimeout<T extends Record<string, unknown>>(
+    rawType: string,
+    renderedInputs: T
+  ): T {
+    if (!CONNECTOR_TYPES_WITH_LAYER_1.has(rawType)) {
+      return renderedInputs;
+    }
+    const stepTimeoutMs = this.stepExecutionRuntime.getStepTimeoutMs();
+    if (stepTimeoutMs === undefined) {
+      return renderedInputs;
+    }
+    const { fetcher } = renderedInputs;
+    return {
+      ...renderedInputs,
+      fetcher: {
+        ...(typeof fetcher === 'object' && fetcher !== null ? fetcher : {}),
+        timeout: stepTimeoutMs,
+      },
+    };
   }
 }

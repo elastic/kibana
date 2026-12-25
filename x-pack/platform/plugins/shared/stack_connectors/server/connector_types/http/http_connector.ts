@@ -552,6 +552,7 @@ export async function executor(
   let sslOverrides = baseSslOverrides;
   let maxRedirects: number | undefined;
   let keepAlive: boolean | undefined;
+  let timeout: number | undefined;
 
   if (fetcher && Object.keys(fetcher).length > 0) {
     // Map skip_ssl_verification to sslOverrides
@@ -566,6 +567,7 @@ export async function executor(
     }
 
     keepAlive = fetcher.keep_alive;
+    timeout = fetcher.timeout;
   }
 
   const result: Result<AxiosResponse<ResponseBuffer>, AxiosError<unknown>> = await promiseResult(
@@ -582,6 +584,7 @@ export async function executor(
       connectorUsageCollector,
       keepAlive,
       maxRedirects,
+      ...(timeout !== undefined && { timeout }),
       secretHeaderNames: getSentSecretHeaderNames(
         normalizeSecretHeaders(execOptions.secrets.secretHeaders),
         finalHeaders

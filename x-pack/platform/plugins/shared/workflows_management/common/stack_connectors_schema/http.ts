@@ -42,6 +42,7 @@ export const HttpParamsSchema = lazySchema(() =>
         follow_redirects: z.boolean().optional(),
         max_redirects: z.number().optional(),
         keep_alive: z.boolean().optional(),
+        timeout: z.number().int().positive().finite().optional(),
       })
       .optional(),
   })

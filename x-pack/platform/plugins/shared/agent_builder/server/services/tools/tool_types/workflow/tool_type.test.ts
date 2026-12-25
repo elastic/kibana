@@ -88,6 +88,44 @@ describe('workflow tool type', () => {
     expect(getWorkflow).toHaveBeenCalledWith('private-workflow', 'default', request);
   });
 
+  describe('timeout override', () => {
+    const request = httpServerMock.createKibanaRequest();
+
+    const getOverride = async (definition: unknown) => {
+      mockWorkflowsManagement.management.getWorkflow = jest.fn().mockResolvedValue({ definition });
+      const toolType = getWorkflowToolType({
+        workflowsManagement: mockWorkflowsManagement,
+        security,
+      });
+      if (!isEnabledDefinition(toolType)) throw new Error('Expected enabled');
+      const props = await toolType.getDynamicProps(
+        { workflow_id: 'wf-1' },
+        { spaceId: 'default', request }
+      );
+      return props.getTimeoutOverride?.({ defaultTimeoutMs: 120_000 });
+    };
+
+    it('uses the workflow settings.timeout, capped at the tool timeout maximum', async () => {
+      await expect(getOverride({ settings: { timeout: '5m' } })).resolves.toEqual({
+        timeoutMs: 300_000,
+        label: 'workflow settings.timeout (5m)',
+      });
+      await expect(getOverride({ settings: { timeout: '2h' } })).resolves.toEqual({
+        timeoutMs: 300_000,
+        label: 'workflow settings.timeout (2h)',
+      });
+      await expect(getOverride({ settings: { timeout: '30s' } })).resolves.toEqual({
+        timeoutMs: 30_000,
+        label: 'workflow settings.timeout (30s)',
+      });
+    });
+
+    it('keeps the space default when the workflow sets no timeout', async () => {
+      await expect(getOverride({ settings: {} })).resolves.toBeUndefined();
+      await expect(getOverride(null)).resolves.toBeUndefined();
+    });
+  });
+
   describe('authorization', () => {
     const config = { workflow_id: 'wf-123', wait_for_completion: true };
     const request = httpServerMock.createKibanaRequest();
