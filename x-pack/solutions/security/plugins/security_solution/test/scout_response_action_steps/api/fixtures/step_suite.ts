@@ -45,6 +45,7 @@ export interface ResponseActionStepTestSpec {
   privileges: readonly ResponseActionStepPrivilegeCase[];
   /** The command the step must dispatch, so a step that dispatches the opposite operation fails. */
   command: ActionDetails['command'];
+  requiredWith?: string;
   outputSchema?: z.ZodType<ResponseActionStepOutput>;
   extraCases?: (kit: ResponseActionStepCaseKit) => ResponseActionStepCase[];
 }
@@ -123,6 +124,7 @@ const buildContext = (spec: ResponseActionStepTestSpec): ResponseActionStepSuite
       `    with:`,
       `      endpoint_ids: [${endpointIds.map((id) => JSON.stringify(id)).join(', ')}]`,
       `      comment: ${JSON.stringify(`scout ${caseTitle}`)}`,
+      ...(spec.requiredWith ? [spec.requiredWith] : []),
       ...(extra ? [extra.replace(/\n+$/, '')] : []),
       '',
     ].join('\n');

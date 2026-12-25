@@ -83,6 +83,8 @@ export interface ResultFieldsBudget {
 export interface ToResultFieldsContext {
   status: ResponseActionStepEndpointStatus;
   budget: ResultFieldsBudget;
+  actionId: string;
+  endpointId: string;
 }
 
 /** Extra per-host fields read from the agent output on the terminal poll. */
@@ -162,7 +164,15 @@ export const pollResponseAction = async (
           ? results.map((result) => {
               const content = data.outputs?.[result.endpoint_id]?.content;
               return result.status !== 'dropped' && content !== undefined
-                ? { ...toResultFields(content, { status: result.status, budget }), ...result }
+                ? {
+                    ...toResultFields(content, {
+                      status: result.status,
+                      budget,
+                      actionId: state.action_id,
+                      endpointId: result.endpoint_id,
+                    }),
+                    ...result,
+                  }
                 : result;
             })
           : results,

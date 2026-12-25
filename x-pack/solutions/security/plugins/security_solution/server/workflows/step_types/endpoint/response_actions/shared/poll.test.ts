@@ -73,7 +73,12 @@ describe('pollResponseAction result fields', () => {
     expect(toResultFields).toHaveBeenCalledTimes(1);
     expect(toResultFields).toHaveBeenCalledWith(
       { pid: 42 },
-      { status: 'failed', budget: { remainingBytes: 8 * 1024 * 1024 } }
+      {
+        actionId: state.action_id,
+        endpointId: 'a',
+        status: 'failed',
+        budget: { remainingBytes: 8 * 1024 * 1024 },
+      }
     );
   });
 
