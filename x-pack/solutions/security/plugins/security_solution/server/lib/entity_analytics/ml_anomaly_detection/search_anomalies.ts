@@ -176,7 +176,7 @@ export const searchEntityAnomalies = async ({
         },
         sort: sort.map(({ field, order }) => ({ [ANOMALY_SORT_FIELD_MAP[field]]: { order } })),
       },
-      []
+      effectiveJobIds
     );
 
     const rawTotal = resp.hits.total;
