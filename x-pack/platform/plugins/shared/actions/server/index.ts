@@ -42,6 +42,7 @@ export type {
 } from './application/connector/types';
 
 export type { PluginSetupContract, PluginStartContract } from './plugin';
+export type { UnusableConnectorErrorData } from './application/connector/methods/ensure_connectors_usable';
 export { RelayRequestError } from './lib/relay';
 export type {
   RelayBinding,
