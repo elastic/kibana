@@ -4995,8 +4995,8 @@ importers:
         specifier: 18.2.0
         version: 18.2.0(react@18.2.0)
       react-dropzone:
-        specifier: 20.1.4
-        version: 20.1.4(@types/react@18.2.79)(react@18.2.0)
+        specifier: 20.2.1
+        version: 20.2.1(@types/react@18.2.79)(react@18.2.0)
       react-fast-compare:
         specifier: 3.2.2
         version: 3.2.2
@@ -22581,8 +22581,8 @@ packages:
     peerDependencies:
       react: '>= 16.8'
 
-  react-dropzone@20.1.4:
-    resolution: {integrity: sha512-LyjT9iQySNkJGC6yL+XTlmfTRxHhPx0eSoTh+WlR0Ge+W35rLcRH/oH7w5bzijfPHeCFcLnO9G7i+hX+LINAAA==}
+  react-dropzone@20.2.1:
+    resolution: {integrity: sha512-8ldzI42a+iz6jlC5t0HoOO5ce65dU8ZGo8ZpesL2E57JByC8LBUieMrkGj97YYfgMaYKwkhpkfYxKOCKAekywA==}
     engines: {node: '>= 22'}
     peerDependencies:
       '@types/react': 18.2.79
@@ -40064,7 +40064,7 @@ snapshots:
       prop-types: 15.8.1
       react: 18.2.0
 
-  react-dropzone@20.1.4(@types/react@18.2.79)(react@18.2.0):
+  react-dropzone@20.2.1(@types/react@18.2.79)(react@18.2.0):
     dependencies:
       attr-accept: 4.0.1
       file-selector: 5.0.3
