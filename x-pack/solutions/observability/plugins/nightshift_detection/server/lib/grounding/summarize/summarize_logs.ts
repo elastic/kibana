@@ -26,12 +26,15 @@ import { createEvidenceRowReference } from '../evidence_row_reference';
 import { toSeriesDigest } from './series_digest';
 import type {
   ColumnGroup,
+  GroundingError,
   GroundingOutcome,
   LogExample,
   LogPattern,
   LogSummary,
   PatternsState,
   ResolvedScope,
+  SeriesRead,
+  SummaryOutcome,
 } from '../types';
 
 type ReadRun = Extract<GroundingRun, { result: 'read' }>;
@@ -140,7 +143,7 @@ const groupColumns = (names: string[]): ColumnGroup[] => {
   return [...groups].map(([prefix, grouped]) => ({ prefix, names: grouped }));
 };
 
-const toError = ({ message }: GroundingFailure): GroundingOutcome<LogSummary> => ({
+const toError = ({ message }: GroundingFailure): GroundingError => ({
   status: 'error',
   reason: message,
 });
@@ -163,7 +166,9 @@ export const summarizeLogs = async ({
   esClient: ElasticsearchClient;
   logger: Logger;
   abortSignal?: AbortSignal;
-}): Promise<GroundingOutcome<LogSummary>> => {
+}): Promise<SummaryOutcome> => {
+  // Started with the first lines read and awaited on every path, so a failed read keeps the series.
+  const seriesReading = readSeries({ scope, esClient, logger, abortSignal });
   const newest = await runGrounding({
     esClient,
     logger,
@@ -172,7 +177,9 @@ export const summarizeLogs = async ({
     label: 'summary newest lines',
     abortSignal,
   });
-  if (newest.result === 'error') return toError(newest);
+  if (newest.result === 'error') {
+    return { ...toError(newest), ...toSeriesRead(await seriesReading) };
+  }
   const columnNames = (newest.table.columns ?? []).map(({ name }) => name);
   const hasTimestamp = columnNames.includes('@timestamp');
   const namedField =
@@ -185,7 +192,9 @@ export const summarizeLogs = async ({
   if (namedField === undefined) {
     // The newest lines may all lack a text column that older lines carry, so ask the mapping.
     const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
-    if ('result' in mapped) return toError(mapped);
+    if ('result' in mapped) {
+      return { ...toError(mapped), ...toSeriesRead(await seriesReading) };
+    }
     mappedFields = TEXT_FIELD_FALLBACKS.filter((name) => mapped.names.includes(name));
     discoveryPartial = mapped.partial;
   }
@@ -239,17 +248,24 @@ export const summarizeLogs = async ({
     discoveryPartial ||= grouping.aggregates.partial;
     return fallback;
   };
-  const [{ textField, grouping }, series] = await Promise.all([
-    readText(),
-    readSeries({ scope, esClient, logger, abortSignal }),
-  ]);
-  if ('status' in grouping) return grouping;
+  const [{ textField, grouping }, series] = await Promise.all([readText(), seriesReading]);
+  // The series was read next to the lines: a failed lines read or an empty window keeps it.
+  const seriesRead = toSeriesRead(series);
+  if ('status' in grouping) {
+    return grouping.status === 'error' || grouping.status === 'empty'
+      ? { ...grouping, ...seriesRead }
+      : grouping;
+  }
 
   const { aggregates, state } = grouping;
   const partial = newest.partial || discoveryPartial || aggregates.partial || series.partial;
   // A projection with only null cells also has no populated columns. Use the count, not the names.
   if (aggregates.total === 0) {
-    return { status: 'empty', ...(partial ? { partial: true as const } : {}) };
+    return {
+      status: 'empty',
+      ...(partial ? { partial: true as const } : {}),
+      ...seriesRead,
+    };
   }
   // A summary of a field the agent names is another read of the item, so it gets its own refs.
   const evidenceId =
@@ -282,8 +298,7 @@ export const summarizeLogs = async ({
     ...(state === 'unavailable' ? { examples } : {}),
     columns: groupColumns(suggestions),
     columns_omitted: columnNames.length - suggestions.length,
-    ...(series.digest ? { series: { ...series.digest, buckets_omitted: 0 } } : {}),
-    ...(series.error ? { series_error: series.error } : {}),
+    ...seriesRead,
     ...(scope.origin.type === 'source' ? { query: aggregates.query } : {}),
   };
   return {
@@ -425,8 +440,8 @@ const readSeries = async ({
   error?: string;
   partial: boolean;
 }> => {
-  const { seriesQuery } = scope;
-  if (scope.kind !== 'series' || seriesQuery === undefined) return { partial: false };
+  const { seriesQuery, seriesSplitAt } = scope;
+  if (seriesQuery === undefined) return { partial: false };
   const run = await runEsqlQuery({
     esClient,
     logger,
@@ -436,8 +451,13 @@ const readSeries = async ({
     abortSignal,
   });
   if (run.result === 'error') return { error: run.message, partial: false };
-  const digest = toSeriesDigest(run.table);
+  const digest = toSeriesDigest(run.table, seriesSplitAt);
   return digest
     ? { digest, partial: run.partial }
     : { error: 'the query returned no bucket and count columns', partial: run.partial };
 };
+
+const toSeriesRead = ({ digest, error }: Awaited<ReturnType<typeof readSeries>>): SeriesRead => ({
+  ...(digest ? { series: { ...digest, buckets_omitted: 0 } } : {}),
+  ...(error ? { series_error: error } : {}),
+});

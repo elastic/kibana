@@ -50,6 +50,49 @@ describe('toSeriesDigest', () => {
     expect(toSeriesDigest(table)?.digest).toMatchObject({ buckets: 1, total: 5 });
   });
 
+  it.each([
+    [
+      'a split inside the series reads the buckets before it and from it on',
+      '2026-12-01T10:03:00.000Z',
+      { buckets: 3, lowest: 0, highest: 2, median: 1 },
+      { buckets: 1, lowest: 9, highest: 9, median: 9 },
+    ],
+    [
+      'a split at the first bucket has no level before it',
+      '2026-12-01T10:00:00.000Z',
+      undefined,
+      { buckets: 4, lowest: 0, highest: 9, median: 1.5 },
+    ],
+    [
+      'a split after the last bucket has no level from it on',
+      '2026-12-01T10:04:00.000Z',
+      {
+        buckets: 4,
+        lowest: 0,
+        highest: 9,
+        median: 1.5,
+      },
+      undefined,
+    ],
+    ['no split has neither level', undefined, undefined, undefined],
+  ])('%s', (_name, splitAt, before, after) => {
+    const table = tableOf(
+      [
+        ['errors', 'long'],
+        ['bucket', 'date'],
+      ],
+      [9, '2026-12-01T10:03:00.000Z'],
+      [1, '2026-12-01T10:02:00.000Z'],
+      [2, '2026-12-01T10:01:00.000Z'],
+      [0, '2026-12-01T10:00:00.000Z']
+    );
+
+    const digest = toSeriesDigest(table, splitAt)?.digest;
+
+    expect(digest?.before).toEqual(before);
+    expect(digest?.after).toEqual(after);
+  });
+
   it('has no first or last bucket with a match for a series of zeros', () => {
     const table = tableOf(
       [

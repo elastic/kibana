@@ -95,6 +95,12 @@ export const detectionSignalReadingSchema = lazySchema(() =>
      * window the reading was about.
      */
     evidence_esql: z.string().min(1).max(MAX_TEXT_LENGTH),
+    /**
+     * The matches per bucket of the same query from before the reading through its window, for a
+     * reading whose evidence is lines: the judge reads the level before the change from it. Absent
+     * when the strategy's evidence already counts per bucket, or the query cannot be counted.
+     */
+    evidence_series_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
     /** A supporting reading may join an open event but never opens one. */
     role: z.enum(['primary', 'supporting']),
     /** Whether the judge should compare the reading with what is normal for the series. */

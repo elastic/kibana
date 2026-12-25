@@ -11,19 +11,13 @@ import type {
   BaselineReading,
   BaselineSignal,
 } from '../../../../common/baseline_comparison';
-import { getBandThreshold, getCountFloor } from '../../../utils/stats_utils';
+import { getBandThreshold, getCountFloor, medianOf as median } from '../../../utils/stats_utils';
 import type { BaselineSettings } from './constants';
 import { fillSparseHistory } from './fill_sparse_history';
 import { getUnitProfile } from './unit_profiles';
 
 const NUMBER_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const format = (value: number): string => NUMBER_FORMAT.format(value);
-
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
 
 const medianAbsoluteDeviation = (values: readonly number[], center: number): number =>
   median(values.map((value) => Math.abs(value - center)));

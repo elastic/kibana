@@ -10,13 +10,18 @@ import {
   CRITICAL_SEVERITY_THRESHOLD,
 } from '@kbn/significant-events-schema';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
+import { MAX_TEXT_LENGTH } from '../../../common/detection_signal';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { CaseDetection, UnmappedDetection } from '../../../common/detection_case';
 import { MINUTE_MS } from '../../../common/time';
 import { getErrorMessage } from '../errors/get_error_message';
 import { wrapReading } from '../signals/wrap_reading';
-import { compileEvidenceQuery } from '../strategies/known_failures/compile_known_failure_query';
+import {
+  compileCountEvidenceQuery,
+  compileEvidenceQuery,
+} from '../strategies/known_failures/compile_known_failure_query';
 import { resolveEntity } from '../strategies/known_failures/resolve_entity';
+import { EVIDENCE_BEFORE_RISE_MINUTES } from '../strategies/known_failures/to_reading';
 
 /** The strategy a mapped detection's signal is filed under, apart from the engine's own strategies. */
 export const SIGNIFICANT_EVENTS_DETECTION_STRATEGY_ID = 'significant_events_detection';
@@ -29,6 +34,8 @@ const SIGNIFICANT_EVENTS_DETECTION_STRATEGY_VERSION = 1;
  */
 const CRITICAL_BUCKET_MINUTES = 1;
 const DEFAULT_BUCKET_MINUTES = 5;
+/** The series reaches back as far as the Known failures evidence does before a rise, per minute. */
+const SERIES_BUCKET_MINUTES = 1;
 /** What a query KI without a score counts as, as in the Known failures strategy. */
 const UNSCORED_IMPORTANCE = 50;
 
@@ -38,6 +45,11 @@ export interface DetectionsToSignalsResult {
   /** One per mapped detection, in the order of the detections. */
   signals: DetectionSignal[];
   unmapped: UnmappedDetection[];
+  /**
+   * The detections that mapped without a series: their count query could not be compiled or is
+   * longer than a signal stores. Their case reads like one that predates the field.
+   */
+  seriesOmitted: string[];
 }
 
 /**
@@ -73,6 +85,7 @@ export function detectionsToSignals({
 
   const signals: DetectionSignal[] = [];
   const unmapped: UnmappedDetection[] = [];
+  const seriesOmitted: string[] = [];
   for (const detection of detections) {
     const knowledgeIndicator = byRule.get(`${detection.source_id}:${detection.rule_uuid}`);
     if (!knowledgeIndicator) {
@@ -102,6 +115,13 @@ export function detectionsToSignals({
       unmapped.push({ ...unmappedOf(detection, 'query_not_countable'), note: evidence.error });
       continue;
     }
+    const series = compileSeries({
+      esql: query.esql.query,
+      from: bucketStart - EVIDENCE_BEFORE_RISE_MINUTES * MINUTE_MS,
+      to: bucketEnd,
+      bucketMinutes: SERIES_BUCKET_MINUTES,
+      cpsEnabled,
+    });
 
     const wrapped = wrapReading({
       reading: {
@@ -119,6 +139,7 @@ export function detectionsToSignals({
         description: query.description ?? '',
         importance: Math.min(100, Math.max(0, severityScore ?? UNSCORED_IMPORTANCE)),
         evidence_esql: evidence.esql,
+        ...(series === undefined ? {} : { evidence_series_esql: series }),
         role: 'primary',
         // The change-point scan compared the series with its own past already.
         compare_with_normal: false,
@@ -144,9 +165,10 @@ export function detectionsToSignals({
       continue;
     }
     signals.push(wrapped.signal);
+    if (series === undefined) seriesOmitted.push(detection.detection_id);
   }
 
-  return { signals, unmapped };
+  return { signals, unmapped, seriesOmitted };
 }
 
 /** The query's matching lines in the bucket, or why they can't be compiled (a query that is not filter-only). */
@@ -157,6 +179,19 @@ function compileEvidence(
     return { esql: compileEvidenceQuery(range) };
   } catch (error) {
     return { error: getErrorMessage(error) };
+  }
+}
+
+/**
+ * The query's matches per bucket, or none when it cannot be counted or is longer than a signal
+ * stores (a longer field drops the whole reading): the lines still map the signal.
+ */
+function compileSeries(range: Parameters<typeof compileCountEvidenceQuery>[0]): string | undefined {
+  try {
+    const series = compileCountEvidenceQuery(range);
+    return series.length <= MAX_TEXT_LENGTH ? series : undefined;
+  } catch {
+    return undefined;
   }
 }
 

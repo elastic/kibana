@@ -20,7 +20,7 @@ import { MINUTE_MS } from '../../../../common/time';
  */
 const COMPUTED_FEATURE_IDS: ReadonlySet<string> = new Set(COMPUTED_FEATURE_TYPES);
 /** How much of the level before a lasting rise its evidence shows. */
-const EVIDENCE_BEFORE_RISE_MINUTES = 60;
+export const EVIDENCE_BEFORE_RISE_MINUTES = 60;
 /** The bucket of a slow rise's evidence: six hours read per minute would be 360 rows. */
 const SLOW_RISE_EVIDENCE_BUCKET_MINUTES = 10;
 

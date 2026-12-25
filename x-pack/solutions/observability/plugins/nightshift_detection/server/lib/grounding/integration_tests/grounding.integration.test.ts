@@ -30,6 +30,8 @@ const REFUSALS = 4;
 /** The minute with the burst, well before the newest five buckets. */
 const BURST_MINUTE = 2;
 const BURST = 10;
+/** The minute the refusals start: the window a change-point signal would name. */
+const REFUSALS_MINUTE = 10;
 
 const kiScope = (esql: string, { series = false } = {}): ResolvedScope => {
   const range = {
@@ -95,7 +97,7 @@ describe('grounding against Elasticsearch', () => {
       'cloud-region': 'eu',
     }));
     const refusals = Array.from({ length: REFUSALS }, (_, n) => ({
-      '@timestamp': timestamp((10 + n) * MINUTE_MS),
+      '@timestamp': timestamp((REFUSALS_MINUTE + n) * MINUTE_MS),
       message: `connection refused by db-${n}`,
       'service.name': `client:${n}`,
       'trace.id': `request-${n}`,
@@ -166,6 +168,77 @@ describe('grounding against Elasticsearch', () => {
     // Minutes 0 and 2, and the four minutes of the refusals.
     expect(periods.length).toBeGreaterThanOrEqual(2 + REFUSALS);
     expect(periods).toEqual([...periods].sort().reverse());
+  });
+
+  it('reads the lines of a window and the level before it from the series planned with them', async () => {
+    const esql = `FROM ${INDEX} | WHERE log.level == "error"`;
+    const splitAt = WINDOW_START + REFUSALS_MINUTE * MINUTE_MS;
+    const windowEnd = WINDOW_START + WINDOW_MINUTES * MINUTE_MS;
+    const lines = parseEvidenceQuery(
+      compileEvidenceQuery({ esql, from: splitAt, to: windowEnd, cpsEnabled: false })
+    );
+    if ('reason' in lines) throw new Error(lines.reason);
+    const scope: ResolvedScope = {
+      ...lines,
+      origin: { type: 'evidence', detection_id: 'detection-1', evidence_id: 'E1' },
+      seriesQuery: compileCountEvidenceQuery({
+        esql,
+        from: WINDOW_START,
+        to: windowEnd,
+        bucketMinutes: 1,
+        cpsEnabled: false,
+      }),
+      seriesSplitAt: new Date(splitAt).toISOString(),
+    };
+
+    const summary = await summarizeLogs({ scope, esClient, logger });
+
+    expect(summary).toMatchObject({
+      status: 'found',
+      total: REFUSALS,
+      series: {
+        digest: {
+          total: TOTAL,
+          // Minutes 0 to 9, empty ones included: the timeouts, the burst, and quiet minutes.
+          before: { buckets: REFUSALS_MINUTE, lowest: 0, highest: BURST, median: 0 },
+          // Minutes 10 to 19: the refusals, then quiet.
+          after: { buckets: WINDOW_MINUTES - REFUSALS_MINUTE, lowest: 0, highest: 1, median: 0 },
+        },
+      },
+    });
+  });
+
+  it('keeps the level before a window with no line, as a drop to zero leaves it', async () => {
+    const esql = `FROM ${INDEX} | WHERE log.level == "error"`;
+    const windowEnd = WINDOW_START + WINDOW_MINUTES * MINUTE_MS;
+    // The last four minutes hold no line; the series spans the whole window.
+    const splitAt = windowEnd - 4 * MINUTE_MS;
+    const lines = parseEvidenceQuery(
+      compileEvidenceQuery({ esql, from: splitAt, to: windowEnd, cpsEnabled: false })
+    );
+    if ('reason' in lines) throw new Error(lines.reason);
+    const scope: ResolvedScope = {
+      ...lines,
+      origin: { type: 'evidence', detection_id: 'detection-1', evidence_id: 'E1' },
+      seriesQuery: compileCountEvidenceQuery({
+        esql,
+        from: WINDOW_START,
+        to: windowEnd,
+        bucketMinutes: 1,
+        cpsEnabled: false,
+      }),
+      seriesSplitAt: new Date(splitAt).toISOString(),
+    };
+
+    expect(await summarizeLogs({ scope, esClient, logger })).toMatchObject({
+      status: 'empty',
+      series: {
+        digest: {
+          before: { buckets: WINDOW_MINUTES - 4, lowest: 0, highest: BURST },
+          after: { buckets: 4, lowest: 0, highest: 0, median: 0 },
+        },
+      },
+    });
   });
 
   it('counts a scope with no text column, and says so', async () => {

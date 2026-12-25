@@ -66,6 +66,7 @@ const resolveEvidenceScope = (
   const lines = parseEvidenceQuery(query);
   if ('reason' in lines) return { status: 'not_readable', reason: lines.reason };
   const { kind, ...rest } = lines;
+  const { series } = item;
   return {
     ...rest,
     kind,
@@ -75,6 +76,9 @@ const resolveEvidenceScope = (
       evidence_id: evidenceId,
     },
     ...(kind === 'series' ? { seriesQuery: query } : {}),
+    ...(kind === 'lines' && series !== undefined
+      ? { seriesQuery: series.query, seriesSplitAt: series.split_at }
+      : {}),
   };
 };
 

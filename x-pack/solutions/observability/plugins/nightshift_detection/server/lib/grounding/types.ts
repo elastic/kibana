@@ -18,8 +18,13 @@ export type ResolvedOrigin =
  */
 export interface ResolvedScope extends EvidenceLines {
   origin: ResolvedOrigin;
-  /** For a series item: the query as written, whose buckets the digest is computed from. */
+  /**
+   * For a series item, or a lines item planned with its series: the query whose buckets the digest
+   * is computed from.
+   */
   seriesQuery?: string;
+  /** Where the level before the change ends: the digest's `before` reads the buckets earlier than it. */
+  seriesSplitAt?: string;
 }
 
 /** Why a read was refused before any data request: each names what the agent can change. */
@@ -88,6 +93,21 @@ export interface SeriesDigest {
   peak: SeriesBucket;
   first_non_zero?: string;
   last_non_zero?: string;
+  /**
+   * The level before the change: the buckets earlier than the item's split, with their lowest,
+   * highest and median matches. Absent without a split, or when no bucket is earlier.
+   */
+  before?: SeriesLevel;
+  /** The same level for the buckets from the split on. Absent without a split, or when none is. */
+  after?: SeriesLevel;
+}
+
+/** The lowest, highest and median matches of a run of buckets. */
+export interface SeriesLevel {
+  buckets: number;
+  lowest: number;
+  highest: number;
+  median: number;
 }
 
 /**
@@ -96,7 +116,15 @@ export interface SeriesDigest {
  */
 export type PatternsState = 'ok' | 'no_text_field' | 'unavailable';
 
-export interface LogSummary {
+/** What a summary says of the series it read, for an item with its own series query. */
+export interface SeriesRead {
+  /** The digest and the newest buckets that fit. */
+  series?: { digest: SeriesDigest; buckets: SeriesBucket[]; buckets_omitted: number };
+  /** Why there is no digest: the series query failed, while the lines were read. */
+  series_error?: string;
+}
+
+export interface LogSummary extends SeriesRead {
   /** Lines in the scope. */
   total: number;
   /** Lines with no value in `field`, so in no pattern. */
@@ -112,13 +140,18 @@ export interface LogSummary {
   examples?: LogExample[];
   columns: ColumnGroup[];
   columns_omitted: number;
-  /** For a series item: its digest and the newest buckets that fit. */
-  series?: { digest: SeriesDigest; buckets: SeriesBucket[]; buckets_omitted: number };
-  /** Why a series item has no digest: its own query failed, while the lines were read. */
-  series_error?: string;
   /** The query that ran, for a read of a source, so a ref can be traced. */
   query?: string;
 }
+
+/**
+ * What a summary returns. The series is read next to the lines, so a window with no lines (a
+ * drop to zero) and a lines read that failed keep it: the level before the change is still what
+ * the reader needs.
+ */
+export type SummaryOutcome =
+  | GroundingOutcome<LogSummary>
+  | (({ status: 'empty'; partial?: true } | GroundingError) & SeriesRead);
 
 export type SampledCell = string | number | boolean;
 
