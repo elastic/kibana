@@ -1,9 +1,37 @@
 {
-  "sha1": "f18caba31123b670dd1ab6b752fb113838a4f94b",
+  "sha1": "0b72864e8c447a7b7ef727c8931611e8fa657be2",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "692b829c795de62-1a6a62a3fa79be4",
+      "title": "Provisioning callback when the identity was typed in before the stack reported a report that lands after the identity was typed in is turned away and makes no second identity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/api/tests/iac_callback_manual_identity_then_report.spec.ts",
+        "line": 123,
+        "column": 7
+      }
+    },
+    {
+      "id": "692b829c795de62-7697c8e0ed57818",
+      "title": "Provisioning callback when the identity was typed in before the stack reported an identity the stack reported before Create was pressed is handed back instead of a second one being made",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/api/tests/iac_callback_manual_identity_then_report.spec.ts",
+        "line": 156,
+        "column": 24
+      }
+    },
     {
       "id": "f25a40a66863788-56a9cde31237127",
       "title": "Cloud connector IaC upgrade status when the IaC Provisioner is unreachable a flyout re-check of a keyless connector neither reports nor stores an upgrade",

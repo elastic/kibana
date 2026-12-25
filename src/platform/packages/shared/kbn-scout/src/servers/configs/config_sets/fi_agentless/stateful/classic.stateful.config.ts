@@ -28,7 +28,15 @@ export const servers: ScoutServerConfig = {
   kbnTestServer: {
     ...defaultConfig.kbnTestServer,
     serverArgs: [
-      ...defaultConfig.kbnTestServer.serverArgs,
+      // Without `server.publicBaseUrl`: the default set names Kibana by its plain-http local URL,
+      // and the Fleet provisioning callback refuses to mint a record for a public URL that is not
+      // https (412), since CloudFormation could never report to it. With no public URL configured
+      // the record is minted and the API tests can report to it as the stack's Lambda would; the
+      // UI tests mock the availability answer either way. Core, SAML and Fleet fall back to the
+      // server's own URL when it is unset, as any local Kibana does.
+      ...defaultConfig.kbnTestServer.serverArgs.filter(
+        (arg) => !arg.startsWith('--server.publicBaseUrl=')
+      ),
       ...fiAgentlessServerArgs,
 
       // Synthetic cloud environment (required for agentless + cloud connectors in stateful mode)
