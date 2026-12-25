@@ -26,9 +26,10 @@ export const checkFormServiceAccount = async (
     spaceId,
   }: { workflow: WorkflowProperties; workflowId: string; spaceId: string }
 ): Promise<WorkflowFormAccountReason | undefined> => {
+  // First, so nobody is told to set `run_as` where a save with `run_as` is refused.
+  if (!serviceAccountBindings.isEnabled()) return 'service_accounts_disabled';
   const accountId = workflow.definition?.settings?.run_as;
   if (!accountId) return 'no_service_account';
-  if (!serviceAccountBindings.isEnabled()) return 'service_accounts_disabled';
   const coordinates = { workloadType: 'workflow', workloadId: workflowId, spaceId };
   const binding = await serviceAccountBindings.getWorkloadBinding(coordinates);
   if (binding?.serviceAccountId !== accountId) return 'not_bound';
