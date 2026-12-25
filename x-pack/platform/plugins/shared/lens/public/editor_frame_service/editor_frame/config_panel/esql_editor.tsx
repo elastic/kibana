@@ -27,7 +27,7 @@ import type { Simplify } from '@kbn/chart-expressions-common';
 import { useObservable } from '@kbn/use-observable';
 import { EMPTY } from 'rxjs';
 import { useCurrentAttributes } from '../../../app_plugin/shared/edit_on_the_fly/use_current_attributes';
-import { useESQLEditorContext } from './esql_editor_context';
+import { useESQLEditorContext, useResultsAccordionState } from './esql_editor_context';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
 import {
   useLensSelector,
@@ -42,6 +42,7 @@ import { MAX_NUM_OF_COLUMNS } from '../../../datasources/text_based/utils';
 import type { LayerPanelProps } from './types';
 import { ESQLDataGridAccordion } from '../../../app_plugin/shared/edit_on_the_fly/esql_data_grid_accordion';
 import { useInitializeChart } from './use_initialize_chart';
+import { usePreviewTracking } from './use_preview_tracking';
 import { useHasMultipleVisibleLayers } from './use_has_multiple_visible_layers';
 import { useEditorFrameService } from '../../editor_frame_service_context';
 
@@ -174,10 +175,24 @@ export function ESQLEditor({
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
-  const [dataGridAttrs, setDataGridAttrs] = useState<ESQLDataGridAttrs | undefined>(undefined);
+  const [dataGridAttrs, setDataGridAttrsState] = useState<ESQLDataGridAttrs | undefined>(undefined);
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
-  const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useState(false);
+  const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useResultsAccordionState();
   const [isInitialized, setIsInitialized] = useState(false);
+  const { isLoading: isResultsLoading, track: trackPreview } = usePreviewTracking();
+
+  // The rows of a failed preview belong to an older query, so they stay hidden until new rows arrive.
+  const [hasPreviewFailed, setHasPreviewFailed] = useState(false);
+  const markPreviewFailed = useCallback(() => setHasPreviewFailed(true), []);
+  const setDataGridAttrs = useCallback((attrs: ESQLDataGridAttrs) => {
+    setDataGridAttrsState(attrs);
+    setHasPreviewFailed(false);
+  }, []);
+  useEffect(() => {
+    if (errors.length > 0) {
+      markPreviewFailed();
+    }
+  }, [errors, markPreviewFailed]);
 
   useEffect(() => {
     if (!layerQuery || isEqual(layerQuery, prevQuery.current)) {
@@ -219,6 +234,8 @@ export function ESQLEditor({
 
   // Avoids duplicating the first grid load
   const isInitialRenderRef = useRef(true);
+  const isInitializedRef = useRef(isInitialized);
+  isInitializedRef.current = isInitialized;
 
   const submittedQueryRef = useRef(submittedQuery);
   submittedQueryRef.current = submittedQuery;
@@ -241,8 +258,23 @@ export function ESQLEditor({
     }
   }, [isDataLoading, layerId]);
 
-  const runQuery = useCallback(
-    async (q: AggregateQuery, abortController?: AbortController, shouldUpdateAttrs?: boolean) => {
+  const fetchGridAttrs = useCallback(
+    (...args: Parameters<typeof getGridAttrs>) => trackPreview(() => getGridAttrs(...args)),
+    [trackPreview]
+  );
+
+  const fetchSuggestions = useCallback(
+    (...args: Parameters<typeof getSuggestions>) => trackPreview(() => getSuggestions(...args)),
+    [trackPreview]
+  );
+
+  const submitQuery = useCallback(
+    async (
+      q: AggregateQuery,
+      abortController?: AbortController,
+      shouldUpdateAttrs?: boolean,
+      settle?: () => void
+    ) => {
       setErrors([]);
 
       if (onLayerQuerySubmit) {
@@ -287,7 +319,11 @@ export function ESQLEditor({
         visualizationMap,
         setErrors,
         abortController,
-        setDataGridAttrs,
+        (gridAttrs) => {
+          setDataGridAttrs(gridAttrs);
+          // The grid is ready, so stop the loading state before the rest of the submit finishes.
+          settle?.();
+        },
         esqlVariables,
         shouldUpdateAttrs,
         currentAttributesRef.current,
@@ -323,7 +359,14 @@ export function ESQLEditor({
       setCurrentAttributes,
       updateSuggestion,
       onLayerQuerySubmit,
+      setDataGridAttrs,
     ]
+  );
+
+  const runQuery = useCallback(
+    (q: AggregateQuery, abortController?: AbortController, shouldUpdateAttrs?: boolean) =>
+      trackPreview((settle) => submitQuery(q, abortController, shouldUpdateAttrs, settle)),
+    [trackPreview, submitQuery]
   );
 
   useInitializeChart({
@@ -349,7 +392,7 @@ export function ESQLEditor({
       return;
     }
     const abortController = new AbortController();
-    getGridAttrs(
+    fetchGridAttrs(
       lastSubmittedQuery,
       data,
       http,
@@ -374,8 +417,9 @@ export function ESQLEditor({
           // expected: the effect cleanup aborted the request (unmount/re-run)
           return;
         }
-        // deliberately not surfaced here: the chart itself reports query errors
-        // via its own error handling path
+        // The chart itself reports query errors via its own error handling path,
+        // so only the results accordion is told.
+        markPreviewFailed();
       });
     return () => {
       abortController.abort();
@@ -383,12 +427,15 @@ export function ESQLEditor({
   }, [
     onLayerQuerySubmit,
     dataGridAttrs,
+    fetchGridAttrs,
     data,
     http,
     uiSettings,
     esqlVariables,
     isApproximate,
     projectRouting,
+    markPreviewFailed,
+    setDataGridAttrs,
   ]);
 
   // Track and report query state to parent
@@ -409,6 +456,11 @@ export function ESQLEditor({
       return;
     }
 
+    // The initial load is already fetching the current results
+    if (!isInitializedRef.current) {
+      return;
+    }
+
     const lastSubmittedQuery = submittedQueryRef.current;
     if (!isOfAggregateQueryType(lastSubmittedQuery)) {
       return;
@@ -417,7 +469,7 @@ export function ESQLEditor({
     const abortController = new AbortController();
 
     if (onLayerQuerySubmit) {
-      getGridAttrs(
+      fetchGridAttrs(
         lastSubmittedQuery,
         data,
         http,
@@ -438,17 +490,25 @@ export function ESQLEditor({
           setDataGridAttrs({ ...gridAttrs, columns });
         })
         .catch(() => {
-          // The chart itself will surface query errors via its own error handling path
+          // The chart itself will surface query errors via its own error handling path,
+          // so only the results accordion is told.
+          if (!abortController.signal.aborted) {
+            markPreviewFailed();
+          }
         });
     } else {
-      getSuggestions(
+      fetchSuggestions(
         lastSubmittedQuery,
         data,
         http,
         uiSettings,
         datasourceMap,
         visualizationMap,
-        undefined,
+        (previewErrors) => {
+          if (previewErrors.length > 0) {
+            markPreviewFailed();
+          }
+        },
         abortController,
         setDataGridAttrs,
         esqlVariables,
@@ -475,6 +535,10 @@ export function ESQLEditor({
     datasourceMap,
     visualizationMap,
     onLayerQuerySubmit,
+    fetchGridAttrs,
+    fetchSuggestions,
+    markPreviewFailed,
+    setDataGridAttrs,
   ]);
 
   if (!isOfAggregateQueryType(query)) {
@@ -503,24 +567,24 @@ export function ESQLEditor({
         attributes={attributes}
         parentApi={parentApi}
       />
-      {dataGridAttrs ? (
-        <ESQLDataGridAccordion
-          dataGridAttrs={dataGridAttrs}
-          isAccordionOpen={isESQLResultsAccordionOpen}
-          isTableView={visualization.activeId !== 'lnsDatatable'}
-          isApproximate={isApproximate}
-          setIsAccordionOpen={setIsESQLResultsAccordionOpen}
-          query={query}
-          onAccordionToggleCb={(status) => {
-            if (status && isSuggestionsAccordionOpen) {
-              setIsSuggestionsAccordionOpen(!status);
-            }
-            if (status && isLayerAccordionOpen) {
-              setIsLayerAccordionOpen(!status);
-            }
-          }}
-        />
-      ) : null}
+      <ESQLDataGridAccordion
+        dataGridAttrs={hasPreviewFailed ? undefined : dataGridAttrs}
+        isLoading={isResultsLoading}
+        hasError={hasPreviewFailed}
+        isAccordionOpen={isESQLResultsAccordionOpen}
+        isTableView={visualization.activeId !== 'lnsDatatable'}
+        isApproximate={isApproximate}
+        setIsAccordionOpen={setIsESQLResultsAccordionOpen}
+        query={query}
+        onAccordionToggleCb={(status) => {
+          if (status && isSuggestionsAccordionOpen) {
+            setIsSuggestionsAccordionOpen(!status);
+          }
+          if (status && isLayerAccordionOpen) {
+            setIsLayerAccordionOpen(!status);
+          }
+        }}
+      />
     </>
   );
 
