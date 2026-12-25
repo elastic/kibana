@@ -8,9 +8,14 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isNotFoundError } from '@kbn/es-errors';
 
-import type { DataSetWithName, Dataset } from '../common';
+import {
+  DATA_SET_BY_ID_PATH,
+  ES_DATA_SETS_PATH,
+  resolveByIdPath,
+  type DataSetWithName,
+  type Dataset,
+} from '../common';
 
-const path = '/_query/dataset';
 /**
  * Server-side Elasticsearch client for data set management.
  * Pass a scoped cluster client to the request context.
@@ -24,7 +29,7 @@ export class DataSetsClient {
   public async getAll(): Promise<DataSetWithName[]> {
     return this.esClient.transport.request({
       method: 'GET',
-      path,
+      path: ES_DATA_SETS_PATH,
     });
   }
 
@@ -32,10 +37,9 @@ export class DataSetsClient {
    * Calls Elasticsearch `GET /_query/data_set/{id}`.
    */
   public async get(id: string): Promise<DataSetWithName> {
-    const encoded = encodeURIComponent(id);
     return this.esClient.transport.request({
       method: 'GET',
-      path: `${path}/${encoded}`,
+      path: resolveByIdPath(DATA_SET_BY_ID_PATH, id),
     });
   }
 
@@ -58,10 +62,9 @@ export class DataSetsClient {
    * Calls Elasticsearch `PUT /_query/data_set/{id}`, which creates or replaces the data set.
    */
   public async put(id: string, body: Dataset): Promise<void> {
-    const encoded = encodeURIComponent(id);
     return this.esClient.transport.request({
       method: 'PUT',
-      path: `${path}/${encoded}`,
+      path: resolveByIdPath(DATA_SET_BY_ID_PATH, id),
       body,
     });
   }
@@ -70,10 +73,9 @@ export class DataSetsClient {
    * Calls Elasticsearch `DELETE /_query/data_set/{id}`.
    */
   public async delete(id: string): Promise<void> {
-    const encoded = encodeURIComponent(id);
     return this.esClient.transport.request({
       method: 'DELETE',
-      path: `${path}/${encoded}`,
+      path: resolveByIdPath(DATA_SET_BY_ID_PATH, id),
     });
   }
 }

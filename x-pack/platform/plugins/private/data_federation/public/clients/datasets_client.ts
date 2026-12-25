@@ -13,6 +13,7 @@ import {
   DATA_SET_BY_ID_PATH,
   DATA_SETS_LIST_ROUTE_PATH,
   getDataSetByIdApiPath,
+  resolveByIdPath,
   validateIndexNameRules,
 } from '../../common';
 import type { DatasetRequest } from './dataset_request';
@@ -67,7 +68,7 @@ export class DatasetsClient {
   public buildRequest(dataSet: DataSetWithName): DatasetRequest {
     return {
       method: 'PUT',
-      path: DATA_SET_BY_ID_PATH.replace('{id}', encodeURIComponent(dataSet.name.trim())),
+      path: resolveByIdPath(DATA_SET_BY_ID_PATH, dataSet.name.trim()),
       body: buildDatasetRequestBody(dataSet),
     };
   }

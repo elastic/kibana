@@ -8,7 +8,12 @@
 import type { TypeOf } from '@kbn/config-schema';
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import type { DataSource } from '../common';
+import {
+  DATA_SOURCE_BY_ID_PATH,
+  ES_DATA_SOURCES_PATH,
+  resolveByIdPath,
+  type DataSource,
+} from '../common';
 import type { putDataSourceBodySchema } from './routes/data_sources/data_source_schema';
 
 /**
@@ -16,7 +21,6 @@ import type { putDataSourceBodySchema } from './routes/data_sources/data_source_
  * Pass a scoped cluster client (`asCurrentUser`, `asInternalUser`, etc.) to the request context.
  */
 
-const path = '/_query/data_source';
 export class DataSourcesClient {
   constructor(private readonly esClient: ElasticsearchClient) {}
 
@@ -26,7 +30,7 @@ export class DataSourcesClient {
   public async getAll(): Promise<DataSource[]> {
     return this.esClient.transport.request({
       method: 'GET',
-      path,
+      path: ES_DATA_SOURCES_PATH,
     });
   }
 
@@ -34,10 +38,9 @@ export class DataSourcesClient {
    * Calls Elasticsearch `GET /_query/datasource/{id}`.
    */
   public async get(id: string): Promise<DataSource> {
-    const encoded = encodeURIComponent(id);
     return this.esClient.transport.request({
       method: 'GET',
-      path: `${path}/${encoded}`,
+      path: resolveByIdPath(DATA_SOURCE_BY_ID_PATH, id),
     });
   }
 
@@ -45,10 +48,9 @@ export class DataSourcesClient {
    * Calls Elasticsearch `PUT /_query/datasource/{id}` (create or update a data source).
    */
   public async put(id: string, body: TypeOf<typeof putDataSourceBodySchema>): Promise<void> {
-    const encoded = encodeURIComponent(id);
     return this.esClient.transport.request({
       method: 'PUT',
-      path: `${path}/${encoded}`,
+      path: resolveByIdPath(DATA_SOURCE_BY_ID_PATH, id),
       body,
     });
   }
@@ -57,10 +59,9 @@ export class DataSourcesClient {
    * Calls Elasticsearch `DELETE /_query/datasource/{id}`.
    */
   public async delete(id: string): Promise<void> {
-    const encoded = encodeURIComponent(id);
     return this.esClient.transport.request({
       method: 'DELETE',
-      path: `${path}/${encoded}`,
+      path: resolveByIdPath(DATA_SOURCE_BY_ID_PATH, id),
     });
   }
 }

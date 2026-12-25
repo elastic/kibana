@@ -11,8 +11,8 @@ import {
   isValidDelimiter,
   isValidQuoteOrEscapeCharacter,
 } from '../../../common';
+import { optionalString } from '../schema_utils';
 
-const optionalString = schema.maybe(schema.string({ maxLength: 4096 }));
 const optionalShortString = schema.maybe(schema.string({ maxLength: 256 }));
 
 /**

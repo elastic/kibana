@@ -6,8 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
-
-const optionalString = schema.maybe(schema.string({ maxLength: 4096 }));
+import { optionalString } from '../schema_utils';
 
 // Secret fields (per SECRET_FIELDS_BY_TYPE in ../../../common) get PUT merge semantics in
 // Elasticsearch: omitting the key keeps the stored value, but an explicit `null` must be
