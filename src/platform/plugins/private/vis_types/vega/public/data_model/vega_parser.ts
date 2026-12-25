@@ -35,6 +35,7 @@ import type {
   VegaSpec,
   VegaConfig,
   TooltipConfig,
+  ParsedTooltipConfig,
   DstObj,
   UrlParserConfig,
   PendingType,
@@ -68,7 +69,7 @@ export class VegaParser {
   _config?: VegaConfig;
   useMap?: boolean;
   renderer?: Renderer;
-  tooltips?: boolean | TooltipConfig;
+  tooltips?: false | ParsedTooltipConfig;
   mapConfig?: VegaConfig;
   colorSchemes?: Record<string, string[]>;
   vlspec?: VegaSpec;
@@ -438,7 +439,7 @@ The URL is an identifier only. Kibana and your browser will never access this UR
     return result || {};
   }
 
-  _parseTooltips() {
+  _parseTooltips(): false | ParsedTooltipConfig {
     if (this._config && this._config.tooltips === false) {
       return false;
     }
@@ -499,7 +500,12 @@ The URL is an identifier only. Kibana and your browser will never access this UR
       );
     }
 
-    return result;
+    return {
+      position: result.position,
+      padding: result.padding,
+      centerOnMark: result.centerOnMark,
+      textTruncate: result.textTruncate,
+    };
   }
 
   /**

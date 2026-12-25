@@ -12,32 +12,65 @@ import {
   DEFAULT_EMS_ROADMAP_DESATURATED_ID,
   DEFAULT_EMS_ROADMAP_ID,
 } from '@kbn/maps-ems-plugin/common';
+import type { EMSClient, FileLayer, TMSService } from '@elastic/ems-client';
+import type { MapConfig, TileMapConfig } from '@kbn/maps-ems-plugin/public';
 import { ServiceSettings } from './service_settings';
+import type { FileLayer as ServiceFileLayer, TmsLayer } from './service_settings_types';
 
-function makeMockLayer({ id, min, max, attributions, url }) {
+type MockTMSService = Pick<
+  TMSService,
+  'getId' | 'getMinZoom' | 'getMaxZoom' | 'getAttributions' | 'getUrlTemplate'
+>;
+
+type MockFileLayer = Pick<
+  FileLayer,
+  | 'getDefaultFormatType'
+  | 'getDefaultFormatMeta'
+  | 'getDisplayName'
+  | 'getId'
+  | 'getCreatedAt'
+  | 'getFieldsInLanguage'
+  | 'getAttributions'
+>;
+
+interface MockEMSClient {
+  addQueryParams: EMSClient['addQueryParams'];
+  getFileLayers(): Promise<MockFileLayer[]>;
+  getTMSServices(): Promise<MockTMSService[]>;
+}
+
+interface MockLayerOptions {
+  id: string;
+  min: number;
+  max: number;
+  attributions: ReturnType<TMSService['getAttributions']>;
+  url: string;
+}
+
+function makeMockLayer({ id, min, max, attributions, url }: MockLayerOptions): MockTMSService {
   return {
     getId() {
       return id;
     },
-    getMinZoom() {
+    async getMinZoom() {
       return min;
     },
-    getMaxZoom() {
+    async getMaxZoom() {
       return max;
     },
     getAttributions() {
       return attributions;
     },
-    getUrlTemplate() {
+    async getUrlTemplate() {
       return url;
     },
   };
 }
 
-function createMockEMSClient() {
+function createMockEMSClient(): MockEMSClient {
   return {
     addQueryParams() {},
-    getFileLayers() {
+    async getFileLayers() {
       return [
         {
           getDefaultFormatType() {
@@ -53,7 +86,7 @@ function createMockEMSClient() {
             return 'foobar_countries';
           },
           getCreatedAt() {
-            return {};
+            return '';
           },
           getFieldsInLanguage() {
             return [];
@@ -64,7 +97,7 @@ function createMockEMSClient() {
         },
       ];
     },
-    getTMSServices() {
+    async getTMSServices() {
       return [
         makeMockLayer({
           id: DEFAULT_EMS_ROADMAP_ID,
@@ -96,9 +129,17 @@ describe('service_settings (FKA tile_map test)', function () {
   const emsFileApiUrl = 'https://files.foobar';
   const emsTileApiUrl = 'https://tiles.foobar';
 
-  const defaultMapConfig = {
+  const defaultTilemapConfig: TileMapConfig = {
+    options: { attribution: '', minZoom: 0, maxZoom: 10 },
+  };
+
+  const defaultMapConfig: MapConfig = {
     emsFileApiUrl,
     emsTileApiUrl,
+    emsUrl: '',
+    emsLandingPageUrl: '',
+    emsFontLibraryUrl: '',
+    tilemap: defaultTilemapConfig,
     includeElasticMapsService: true,
     emsTileLayerId: {
       bright: DEFAULT_EMS_ROADMAP_ID,
@@ -107,20 +148,26 @@ describe('service_settings (FKA tile_map test)', function () {
     },
   };
 
-  const defaultTilemapConfig = {
-    options: {},
-  };
-
-  function makeServiceSettings(mapConfigOptions = {}, tilemapOptions = {}) {
+  function makeServiceSettings(
+    mapConfigOptions: Partial<MapConfig> = {},
+    tilemapOptions: Partial<Omit<TileMapConfig, 'options'>> & {
+      options?: Partial<TileMapConfig['options']>;
+    } = {}
+  ) {
     return new ServiceSettings(
       { ...defaultMapConfig, ...mapConfigOptions },
-      { ...defaultTilemapConfig, ...tilemapOptions },
-      createMockEMSClient()
+      {
+        ...defaultTilemapConfig,
+        ...tilemapOptions,
+        options: { ...defaultTilemapConfig.options, ...tilemapOptions.options },
+      },
+      // The mock implements only the EMSClient methods ServiceSettings calls in these tests.
+      createMockEMSClient() as EMSClient
     );
   }
 
   describe('tms mods', function () {
-    let serviceSettings;
+    let serviceSettings: ServiceSettings;
 
     it('should merge in tilemap url', async () => {
       serviceSettings = makeServiceSettings(
@@ -132,7 +179,9 @@ describe('service_settings (FKA tile_map test)', function () {
       );
 
       const tilemapServices = await serviceSettings.getTMSServices();
-      const expectedSelection = [
+      const expectedSelection: Array<
+        Partial<TmsLayer> & { url: string; name?: string; subdomains?: string[] }
+      > = [
         {
           attribution: '',
           url: 'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -149,13 +198,13 @@ describe('service_settings (FKA tile_map test)', function () {
         },
       ];
 
-      expect(tilemapServices.length).toEqual(2); //needs to only include 1 base-map iso 3
+      expect(tilemapServices.length).toEqual(2); // needs to only include 1 base-map iso 3
 
       const assertions = tilemapServices.map(async (actualService, index) => {
         const expectedService = expectedSelection[index];
         expect(actualService.id).toEqual(expectedService.id);
         expect(actualService.attribution).toEqual(expectedService.attribution);
-        const attrs = await serviceSettings.getAttributesForTMSLayer(actualService);
+        const attrs = await serviceSettings.getAttributesForTMSLayer(actualService, false, false);
         expect(attrs.url).toEqual(expectedService.url);
       });
 
@@ -168,6 +217,9 @@ describe('service_settings (FKA tile_map test)', function () {
       const roadMapService = tilemapServices.find(
         (service) => service.id === DEFAULT_EMS_ROADMAP_ID
       );
+      if (!roadMapService) {
+        throw new Error(`${DEFAULT_EMS_ROADMAP_ID} service not found`);
+      }
 
       const desaturationFalse = await serviceSettings.getAttributesForTMSLayer(
         roadMapService,
@@ -177,7 +229,7 @@ describe('service_settings (FKA tile_map test)', function () {
       expect(desaturationFalse.url).toEqual(
         'https://tiles.foobar/raster/styles/osm-bright/{z}/{x}/{y}.png?elastic_tile_service_tos=agree&my_app_name=kibana&my_app_version=1.2.3&license=sspl'
       );
-      expect(desaturationFalse.maxZoom).toEqual(10);
+      expect(desaturationFalse).toHaveProperty('maxZoom', 10);
 
       const desaturationTrue = await serviceSettings.getAttributesForTMSLayer(
         roadMapService,
@@ -187,7 +239,7 @@ describe('service_settings (FKA tile_map test)', function () {
       expect(desaturationTrue.url).toEqual(
         'https://tiles.foobar/raster/styles/osm-bright-desaturated/{z}/{x}/{y}.png?elastic_tile_service_tos=agree&my_app_name=kibana&my_app_version=1.2.3&license=sspl'
       );
-      expect(desaturationTrue.maxZoom).toEqual(18);
+      expect(desaturationTrue).toHaveProperty('maxZoom', 18);
 
       const darkThemeDesaturationFalse = await serviceSettings.getAttributesForTMSLayer(
         roadMapService,
@@ -197,7 +249,7 @@ describe('service_settings (FKA tile_map test)', function () {
       expect(darkThemeDesaturationFalse.url).toEqual(
         'https://tiles.foobar/raster/styles/dark-matter/{z}/{x}/{y}.png?elastic_tile_service_tos=agree&my_app_name=kibana&my_app_version=1.2.3&license=sspl'
       );
-      expect(darkThemeDesaturationFalse.maxZoom).toEqual(22);
+      expect(darkThemeDesaturationFalse).toHaveProperty('maxZoom', 22);
 
       const darkThemeDesaturationTrue = await serviceSettings.getAttributesForTMSLayer(
         roadMapService,
@@ -208,7 +260,7 @@ describe('service_settings (FKA tile_map test)', function () {
       expect(darkThemeDesaturationTrue.url).toEqual(
         'https://tiles.foobar/raster/styles/dark-matter/{z}/{x}/{y}.png?elastic_tile_service_tos=agree&my_app_name=kibana&my_app_version=1.2.3&license=sspl'
       );
-      expect(darkThemeDesaturationTrue.maxZoom).toEqual(22);
+      expect(darkThemeDesaturationTrue).toHaveProperty('maxZoom', 22);
     });
 
     it('should exclude EMS', async () => {
@@ -232,7 +284,11 @@ describe('service_settings (FKA tile_map test)', function () {
       expect(tilemapServices.length).toEqual(1);
       expect(tilemapServices[0].attribution).toEqual(expected[0].attribution);
       expect(tilemapServices[0].id).toEqual(expected[0].id);
-      const attrs = await serviceSettings.getAttributesForTMSLayer(tilemapServices[0]);
+      const attrs = await serviceSettings.getAttributesForTMSLayer(
+        tilemapServices[0],
+        false,
+        false
+      );
       expect(attrs.url).toEqual(expected[0].url);
     });
 
@@ -251,7 +307,7 @@ describe('service_settings (FKA tile_map test)', function () {
         includeElasticMapsService: false,
       });
       const fileLayers = await serviceSettings.getFileLayers();
-      const expected = [];
+      const expected: ServiceFileLayer[] = [];
       expect(fileLayers).toEqual(expected);
     });
 
@@ -261,7 +317,7 @@ describe('service_settings (FKA tile_map test)', function () {
       const fileLayer = fileLayers.find((layer) => {
         return layer.id === 'foobar_countries';
       });
-      expect(fileLayer.attribution).toEqual(
+      expect(fileLayer?.attribution).toEqual(
         `<a rel=\"noreferrer noopener\" href=\"http://foobar/com\">foobar</a>`
       );
     });
