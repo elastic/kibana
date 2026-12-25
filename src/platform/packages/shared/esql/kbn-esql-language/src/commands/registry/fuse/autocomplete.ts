@@ -18,12 +18,16 @@ import {
   minMaxValueCompleteItem,
   noneValueCompleteItem,
 } from '../complete_items';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
-import { columnExists, findFinalWord } from '../../definitions/utils/autocomplete/helpers';
-import type { ICommandCallbacks } from '../types';
-import { type ISuggestionItem, type ICommandContext } from '../types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
+import { columnExists } from '../../definitions/utils/columns';
+import { findFinalWord } from '../../definitions/utils/query_text';
+import {
+  type ICommandCallbacks,
+  type ISuggestionItem,
+  type ICommandContext,
+  SuggestionCategory,
+} from '../types';
 import {
   extractFuseArgs,
   findCommandOptionByName,

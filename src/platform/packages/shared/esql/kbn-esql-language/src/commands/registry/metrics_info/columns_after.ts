@@ -21,8 +21,7 @@ export const METRICS_INFO_COLUMNS: ESQLColumnData[] = [
 
 export const columnsAfter = (
   _command: ESQLCommand,
-  _previousColumns: ESQLColumnData[],
-  _query: string
+  _previousColumns: ESQLColumnData[]
 ): ESQLColumnData[] => {
   return [...METRICS_INFO_COLUMNS];
 };

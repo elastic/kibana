@@ -12,7 +12,7 @@ import { isEqual, uniqWith } from 'lodash';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import { walk } from '@elastic/esql';
 import type { ParameterHint } from '../../commands/definitions/types';
-import { getFunctionDefinition } from '../../commands/definitions/utils';
+import { getFunctionDefinition } from '../../commands/definitions/utils/functions';
 import { parametersFromHintsResolvers } from '../../commands/definitions/utils/autocomplete/parameters_from_hints';
 import type { ICommandContext } from '../../commands/registry/types';
 import { getPolicyHelper, getSourcesHelper } from '../shared/resources_helpers';

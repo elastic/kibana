@@ -8,10 +8,11 @@
  */
 
 import type { ESQLControlVariable } from '@kbn/esql-types';
+import { PromQLParser, type PromQLAstQueryExpression } from '@elastic/esql';
 import type { ICommandContext, ISuggestionItem } from '../../../../registry/types';
 import { getQueryPosition } from './query_position';
 import { getPreGroupedAggregationName } from '../../promql';
-import { parsePromqlAutocompleteQuery } from '../../../../../language/shared/parse_for_autocomplete_query';
+import { correctPromqlQuerySyntax, removeAutocompleteMarkers } from '../../ast';
 import { buildVectorSuggestions } from './query_positions/suggestion_helpers';
 import { positionHandlers } from './query_positions/dispatcher';
 
@@ -22,6 +23,20 @@ interface SuggestForPromqlQueryInput {
   cursorRelative?: number;
   variables?: ESQLControlVariable[];
   supportsControls?: boolean;
+}
+
+/** Corrects partial PromQL syntax, parses it, and strips autocomplete markers from the AST. */
+function parsePromqlAutocompleteQuery(query: string): {
+  correctedQuery: string;
+  root: PromQLAstQueryExpression;
+} {
+  const correctedQuery = correctPromqlQuerySyntax(query);
+  const { root } = PromQLParser.parse(correctedQuery);
+
+  return {
+    correctedQuery,
+    root: removeAutocompleteMarkers(root),
+  };
 }
 
 export function suggestForPromqlQuery(input: SuggestForPromqlQueryInput): ISuggestionItem[] {

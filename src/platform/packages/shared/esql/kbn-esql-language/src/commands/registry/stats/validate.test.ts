@@ -8,8 +8,7 @@
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
 import { validate } from './validate';
-import { expectErrors } from '../../../__tests__/commands/validation';
-import { getNoValidCallSignatureError } from '../../definitions/utils/validation/utils';
+import { expectErrors, getNoValidCallSignatureError } from '../../../__tests__/commands/validation';
 import type { ESQLColumnData, ICommandContext } from '../types';
 
 const statsExpectErrors = (query: string, expectedErrors: string[], context = mockContext) => {

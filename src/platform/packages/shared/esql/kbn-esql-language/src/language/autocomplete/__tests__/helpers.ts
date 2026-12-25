@@ -21,8 +21,8 @@ import {
   type FunctionDefinition,
   FunctionDefinitionTypes,
 } from '../../../commands/definitions/types';
-import { withAutoSuggest } from '../../../commands/definitions/utils/autocomplete/helpers';
-import { getSafeInsertText } from '../../../commands/definitions/utils';
+import { withAutoSuggest } from '../../../commands/definitions/utils/autocomplete/suggestion_commands';
+import { getSafeInsertText } from '../../../commands/definitions/utils/autocomplete/column_suggestions';
 import type { Location, ISuggestionItem } from '../../../commands/registry/types';
 import { aggFunctionDefinitions } from '../../../commands/definitions/generated/aggregation_functions';
 import { timeSeriesAggFunctionDefinitions } from '../../../commands/definitions/generated/time_series_agg_functions';
@@ -39,16 +39,15 @@ import {
 } from '../../../commands/definitions/all_operators';
 
 import { getLocationFromCommandOrOptionName } from '../../../commands/registry/location';
-import { NOT_SUGGESTED_TYPES } from '../../../query_columns_service';
+import { NOT_SUGGESTED_TYPES } from '../../../commands/definitions/constants';
 import * as autocomplete from '../autocomplete';
+import { views, datasets } from '../../../__tests__/language/helpers';
 import {
-  joinIndices,
-  timeseriesIndices,
   editorExtensions,
   inferenceEndpoints,
-  views,
-  datasets,
-} from '../../../__tests__/language/helpers';
+  joinIndices,
+  timeseriesIndices,
+} from '../../../__tests__/commands/context_fixtures';
 import { IGNORED_FUNCTIONS_BY_LOCATION } from '../../../__tests__/commands/autocomplete';
 
 export type PartialSuggestionWithText = Partial<ISuggestionItem> & { text: string };

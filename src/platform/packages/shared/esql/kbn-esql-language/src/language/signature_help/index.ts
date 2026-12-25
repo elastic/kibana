@@ -8,17 +8,11 @@
  */
 
 import type { ESQLCallbacks } from '@kbn/esql-types';
-import { Parser } from '@elastic/esql';
 import { within, Walker } from '@elastic/esql';
 import type { ESQLFunction } from '@elastic/esql/types';
-import {
-  getFormattedFunctionSignature,
-  getFunctionDefinition,
-} from '../../commands/definitions/utils';
-import { getColumnsByTypeRetriever } from '../shared/columns_retrieval_helpers';
-import { findSubquery } from '../shared/subqueries_helpers';
-import { getQueryForFields } from '../shared/get_query_for_fields';
-import { correctQuerySyntax } from '../shared/query_syntax_helpers';
+import { getFormattedFunctionSignature } from '../../commands/definitions/utils/hover/functions';
+import { getFunctionDefinition } from '../../commands/definitions/utils/functions';
+import { getColumnMapAtOffset, parseAtOffset } from '../shared/parse_at_offset';
 import {
   buildSignatureHelpItem,
   getArgumentToHighlightIndex,
@@ -49,11 +43,7 @@ export async function getSignatureHelp(
 ): Promise<SignatureHelpItem | undefined> {
   const innerText = fullText.substring(0, offset);
 
-  // Corrects the query to be able to work with incomplete syntax
-  const correctedQuery = correctQuerySyntax(fullText, offset);
-  const { root } = Parser.parse(correctedQuery);
-
-  const commandAtOffset = [...root.commands].reverse().find((cmd) => offset >= cmd.location.min);
+  const { root, commandAtOffset } = parseAtOffset(fullText, offset);
 
   if (commandAtOffset?.name === 'promql') {
     return getPromqlSignatureHelp(root, fullText, offset);
@@ -92,13 +82,7 @@ export async function getSignatureHelp(
   }
 
   // Gets the columns map of the query, to do type matching for the function arguments
-  const { subQuery } = findSubquery(root, offset);
-  const astForContext = subQuery ?? root;
-  const { getColumnMap } = getColumnsByTypeRetriever(
-    getQueryForFields(fullText, astForContext),
-    fullText,
-    callbacks
-  );
+  const getColumnMap = getColumnMapAtOffset(fullText, root, offset, callbacks);
   const columnsMap = await getColumnMap();
 
   const unmappedFieldsStrategy = getUnmappedFieldsStrategy(root.header);

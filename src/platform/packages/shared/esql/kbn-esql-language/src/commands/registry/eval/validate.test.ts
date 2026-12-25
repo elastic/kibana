@@ -8,10 +8,9 @@
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
 import { validateCommandArguments } from '../../definitions/utils/validation';
-import { expectErrors } from '../../../__tests__/commands/validation';
 import { capitalize } from 'lodash';
 import { DATE_PERIOD_UNITS, TIME_DURATION_UNITS } from '@elastic/esql';
-import { getNoValidCallSignatureError } from '../../definitions/utils/validation/utils';
+import { expectErrors, getNoValidCallSignatureError } from '../../../__tests__/commands/validation';
 
 const evalExpectErrors = (query: string, expectedErrors: string[], context = mockContext) => {
   return expectErrors(query, expectedErrors, context, 'eval', validateCommandArguments);

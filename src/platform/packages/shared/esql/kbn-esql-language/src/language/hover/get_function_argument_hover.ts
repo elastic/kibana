@@ -9,8 +9,9 @@
 import { i18n } from '@kbn/i18n';
 import { within, isESQLNamedParamLiteral } from '@elastic/esql';
 import type { ESQLAstItem, ESQLFunction } from '@elastic/esql/types';
-import { GEO_PRECISION_SYSTEM_PARAM_DESCRIPTIONS, TIME_SYSTEM_PARAMS } from '../../commands';
-import { getFunctionDefinition } from '../../commands/definitions/utils';
+import { GEO_PRECISION_SYSTEM_PARAM_DESCRIPTIONS } from '../../commands/definitions/utils/literals';
+import { TIME_SYSTEM_PARAMS } from '../../commands/definitions/constants';
+import { getFunctionDefinition } from '../../commands/definitions/utils/functions';
 import { fromCache, setToCache } from './hover_cache';
 
 const TIME_SYSTEM_DESCRIPTIONS = {

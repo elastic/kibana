@@ -17,6 +17,7 @@ import {
   escapeRegExp,
   ESQL_IDENTIFIER_PATTERN,
   findFirstNonWhitespaceIndex,
+  fuzzySearch,
   getTrailingIdentifier,
   isOnlyWhitespace,
   matchesWildcardPattern,
@@ -131,5 +132,11 @@ describe('regex utilities', () => {
       expect(normalizeWhitespace('   ')).toBe(' ');
       expect(normalizeWhitespace('field')).toBe('field');
     });
+  });
+});
+
+describe('fuzzySearch', () => {
+  it('treats consecutive wildcards as a single one', () => {
+    expect(fuzzySearch('a**b', ['ab'].values())).toBe(true);
   });
 });

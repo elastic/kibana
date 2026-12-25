@@ -9,7 +9,7 @@
 import type { LicenseType } from '@kbn/licensing-types';
 import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
 import type { ISuggestionItem } from '../../registry/types';
-import { withAutoSuggest } from './autocomplete/helpers';
+import { withAutoSuggest } from './autocomplete/suggestion_commands';
 import {
   type FunctionFilterPredicates,
   type FunctionParameterType,

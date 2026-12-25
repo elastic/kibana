@@ -8,12 +8,11 @@
  */
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
 import { esqlCommandRegistry } from '../../commands/registry';
-import { TIME_SYSTEM_PARAMS } from '../../commands/definitions/utils/literals';
-import { timeUnitsToSuggest } from '../../commands/definitions/constants';
-import { withAutoSuggest } from '../../commands/definitions/utils/autocomplete/helpers';
+import { timeUnitsToSuggest, TIME_SYSTEM_PARAMS } from '../../commands/definitions/constants';
+import { withAutoSuggest } from '../../commands/definitions/utils/autocomplete/suggestion_commands';
 import { METADATA_FIELDS } from '../../commands/registry/options/metadata/fields';
 import { ESQL_STRING_TYPES, ESQL_COMMON_NUMERIC_TYPES } from '../../commands/definitions/types';
-import { getSafeInsertText } from '../../commands/definitions/utils';
+import { getSafeInsertText } from '../../commands/definitions/utils/autocomplete/column_suggestions';
 import { scalarFunctionDefinitions } from '../../commands/definitions/generated/scalar_functions';
 import { getDateHistogramCompletionItem } from '../../commands/registry/complete_items';
 import { getRecommendedQueriesTemplates } from '../../commands/registry/options/recommended_queries';
@@ -33,7 +32,8 @@ import {
   TIME_PICKER_SUGGESTION,
 } from './__tests__/helpers';
 import { suggest } from './autocomplete';
-import { datasets, editorExtensions, views } from '../../__tests__/language/helpers';
+import { datasets, views } from '../../__tests__/language/helpers';
+import { editorExtensions } from '../../__tests__/commands/context_fixtures';
 import { mapRecommendedQueriesFromExtensions } from './recommended_queries_helpers';
 import { EDITOR_MARKER } from '../../commands/definitions/constants';
 

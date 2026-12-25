@@ -6,11 +6,11 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { type ISuggestionItem } from '../../../registry/types';
 import {
+  type ISuggestionItem,
   ReplacementRangeStrategyKind,
   type ReplacementRangeStrategy,
-} from '../../../../language/autocomplete/utils/prefix_range';
+} from '../../../registry/types';
 import {
   buildAddValuePlaceholder,
   buildMapKeySuggestion,
@@ -18,8 +18,6 @@ import {
 } from '../../../registry/complete_items';
 import { getMapNestingLevel } from '../maps';
 
-// Strip quoted segments so foo(bar) inside strings doesn't get picked as a function
-export const DOUBLE_QUOTED_STRING_REGEX = /"([^"\\]|\\.)*"/g;
 // Extracts all object keys from "key": patterns in JSON-like syntax
 const OBJECT_KEYS_REGEX = /"([^"]+)"\s*:/g;
 const EMPTY_MAP_VALUE_REGEX = /:\s*"?$/;

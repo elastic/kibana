@@ -15,7 +15,7 @@ import type {
 import type { EditorError } from '@elastic/esql/types';
 import type { ESQLColumnData } from '../../commands/registry/types';
 import type { ESQLPolicy } from '../../commands/registry/types';
-import type { ESQLMessage } from '../../commands';
+import type { ESQLMessage } from '../../commands/definitions/types';
 import type { NamedSubquery } from '../../commands/definitions/utils/named_subqueries';
 
 export interface ReferenceMaps {

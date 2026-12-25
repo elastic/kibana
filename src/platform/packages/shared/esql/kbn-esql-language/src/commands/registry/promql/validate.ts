@@ -17,7 +17,6 @@ import type {
 import { isIdentifier, isList, isSource, Walker } from '@elastic/esql';
 import type { PromQLBinaryExpression, PromQLFunction } from '@elastic/esql';
 import type { ICommandContext } from '../types';
-import { getMessageFromId } from '../../definitions/utils';
 import {
   getPromqlFunctionDefinition,
   getPromqlOperatorDefinition,
@@ -25,7 +24,7 @@ import {
 } from '../../definitions/utils/promql';
 import { getPromqlExpressionType } from '../../definitions/utils/expressions';
 import { sourceExists } from '../../definitions/utils/sources';
-import { errors } from '../../definitions/utils/errors';
+import { errors, getMessageFromId } from '../../definitions/utils/errors';
 import type { ESQLMessage, PromQLFunctionDefinition } from '../../definitions/types';
 import {
   getPromqlFunctionArityCheck,

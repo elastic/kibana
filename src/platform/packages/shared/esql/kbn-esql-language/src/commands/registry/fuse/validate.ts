@@ -19,7 +19,7 @@ import {
   type NamedSubquery,
 } from '../../definitions/utils/named_subqueries';
 import { buildMissingMetadataMessage } from './utils';
-import type { ESQLMessage } from '../..';
+import type { ESQLMessage } from '../../definitions/types';
 
 const REQUIRED_METADATA_FIELDS = ['_id', '_index', '_score'];
 

@@ -10,13 +10,18 @@ import { ControlTriggerSource, ESQLVariableType, type ESQLCallbacks } from '@kbn
 import type { LicenseType } from '@kbn/licensing-types';
 import { EsqlQuery, isHeaderCommand, Walker } from '@elastic/esql';
 import type { ESQLColumn, ESQLCommandOption, ESQLAstAllCommands } from '@elastic/esql/types';
-import { esqlCommandRegistry } from '../../commands';
-import { getCommandAutocompleteDefinitions } from '../../commands/registry/complete_items';
-import { SuggestionOrderingEngine, SuggestionCategory } from './utils';
+import { esqlCommandRegistry } from '../../commands/registry';
+import { getCommandAutocompleteDefinitions } from '../../commands/registry/command_suggestions';
+import { SuggestionOrderingEngine } from './utils/sorting/suggestion_ordering_engine';
 import { ESQL_VARIABLES_PREFIX } from '../../commands/registry/constants';
 import { getRecommendedQueriesSuggestionsFromStaticTemplates } from '../../commands/registry/options/recommended_queries';
-import type { GetColumnsByTypeFn, ISuggestionItem } from '../../commands/registry/types';
-import { getControlSuggestionIfSupported } from '../../commands/definitions/utils';
+import {
+  type GetColumnsByTypeFn,
+  type ISuggestionItem,
+  SuggestionCategory,
+  ReplacementRangeStrategyKind,
+} from '../../commands/registry/types';
+import { getControlSuggestionIfSupported } from '../../commands/definitions/utils/autocomplete/controls';
 import { getAutocompleteCursorContext } from '../shared/parse_for_autocomplete_query';
 import { getFromCommandHelper } from '../shared/resources_helpers';
 import { getCommandContext } from './get_command_context';
@@ -30,7 +35,7 @@ import {
   type NamedSubquery,
 } from '../../commands/definitions/utils/named_subqueries';
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
-import { attachReplacementRanges, ReplacementRangeStrategyKind } from './utils/prefix_range';
+import { attachReplacementRanges } from './utils/prefix_range';
 
 function isSourceCommandSuggestion({ label }: { label: string }) {
   const sourceCommands = esqlCommandRegistry
@@ -295,6 +300,7 @@ async function getSuggestionsWithinCommandExpression(
     unmappedFieldsStrategy,
     isTimeseriesSource: isTimeseriesSourceCommand(commands.filter((cmd) => cmd.type === 'command')),
     namedSubqueries,
+    subquerySourceCommands: esqlCommandRegistry.getSubquerySourceCommandNames(),
   };
 
   // Wrap getColumnsByType so the fields browser option is injected from context;

@@ -23,7 +23,7 @@ import { suggestFunctions } from '../../definitions/utils/autocomplete/promql/qu
 import { suggestOperators } from '../../definitions/utils/autocomplete/promql/query_positions/operators';
 import { ESQL_NUMBER_TYPES, ESQL_STRING_TYPES } from '../../definitions/types';
 import { getPromqlParam, PROMQL_PARAM_NAMES } from './utils';
-import { TIME_SYSTEM_PARAMS } from '../../definitions/utils/literals';
+import { TIME_SYSTEM_PARAMS } from '../../definitions/constants';
 import { getFieldNamesByType } from '../../../__tests__/commands/autocomplete';
 import type { ICommandCallbacks, ICommandContext } from '../types';
 

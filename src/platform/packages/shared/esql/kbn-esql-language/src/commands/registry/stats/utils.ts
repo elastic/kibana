@@ -23,8 +23,8 @@ import {
   Parser,
   Walker,
 } from '@elastic/esql';
-import { commaCompleteItem, newLineCompleteItem, pipeCompleteItem } from '../complete_items';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
+import { getCommaAndPipeSuggestions } from '../complete_items';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import type {
   ESQLColumnData,
   ESQLUserDefinedColumn,
@@ -36,12 +36,10 @@ import type {
 } from '../types';
 import { getExpressionType } from '../../definitions/utils/expressions';
 import { buildColumnSuggestions } from '../../definitions/utils/functions';
-import { ReplacementRangeStrategyKind } from '../../../language/autocomplete/utils/prefix_range';
-import { endsWithComma, endsWithWhitespace } from '../../definitions/utils/regex';
+import { endsWithComma } from '../../definitions/utils/regex';
 import { getColumnName } from '../../definitions/utils/columns';
 import { getBracketsToClose, removeAutocompleteMarkers } from '../../definitions/utils/ast';
-import { EDITOR_MARKER } from '../../definitions/constants';
-import { NOT_SUGGESTED_TYPES } from '../../../query_columns_service';
+import { EDITOR_MARKER, NOT_SUGGESTED_TYPES } from '../../definitions/constants';
 
 /**
  * Position of the caret in the sort command:
@@ -123,29 +121,11 @@ export const getCommaAndPipe = (
   innerText: string,
   expressionRoot: ESQLSingleAstItem | undefined,
   columnExists: (name: string) => boolean
-): ISuggestionItem[] => {
-  const pipeSuggestion = { ...pipeCompleteItem };
-  const commaSuggestion = withAutoSuggest({
-    ...commaCompleteItem,
-    text: ', ',
-  });
-
-  // does the query end with whitespace?
-  if (endsWithWhitespace(innerText)) {
-    commaSuggestion.replacementRangeStrategy = {
-      kind: ReplacementRangeStrategyKind.TRAILING_WHITESPACE,
-    };
-  }
-  // special case: cursor right after a column name
-  else if (isColumn(expressionRoot) && rightAfterColumn(innerText, expressionRoot, columnExists)) {
-    pipeSuggestion.text = ` ${pipeSuggestion.text}`;
-    pipeSuggestion.preserveTypedPrefix = true;
-
-    commaSuggestion.preserveTypedPrefix = true;
-  }
-
-  return [newLineCompleteItem, pipeSuggestion, commaSuggestion];
-};
+): ISuggestionItem[] =>
+  getCommaAndPipeSuggestions(
+    innerText,
+    isColumn(expressionRoot) && rightAfterColumn(innerText, expressionRoot, columnExists)
+  );
 
 type StatsCommand = ESQLCommand<'stats'> | ESQLCommand<'inline stats'>;
 

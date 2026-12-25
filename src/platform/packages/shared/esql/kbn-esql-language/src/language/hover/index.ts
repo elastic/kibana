@@ -7,29 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ESQLCallbacks } from '@kbn/esql-types';
-import { Walker, within, Parser } from '@elastic/esql';
+import { Walker, within } from '@elastic/esql';
 
 import type { ESQLFunction, ESQLSingleAstItem, ESQLSource } from '@elastic/esql/types';
 
-import { getColumnsByTypeRetriever } from '../shared/columns_retrieval_helpers';
 import { getPromqlHoverItem, getVariablesHoverContent } from './helpers';
-import { correctQuerySyntax } from '../shared/query_syntax_helpers';
+import { getColumnMapAtOffset, parseAtOffset } from '../shared/parse_at_offset';
 import { getPolicyHover } from './get_policy_hover';
 import { getFunctionSignatureHover } from './get_function_signature_hover';
-import { getQueryForFields } from '../shared/get_query_for_fields';
 import { getFunctionArgumentHover } from './get_function_argument_hover';
 import { getColumnHover } from './get_column_hover';
-import { findSubquery } from '../shared/subqueries_helpers';
 
 interface HoverContent {
   contents: Array<{ value: string }>;
 }
 
 export async function getHoverItem(fullText: string, offset: number, callbacks?: ESQLCallbacks) {
-  const correctedQuery = correctQuerySyntax(fullText, offset);
-  const { root } = Parser.parse(correctedQuery);
-
-  const commandAtOffset = [...root.commands].reverse().find((cmd) => offset >= cmd.location.min);
+  const { root, commandAtOffset } = parseAtOffset(fullText, offset);
 
   if (commandAtOffset?.name === 'promql') {
     return getPromqlHoverItem(root, offset, callbacks, fullText);
@@ -75,14 +69,7 @@ export async function getHoverItem(fullText: string, offset: number, callbacks?:
     return hoverContent;
   }
 
-  const { subQuery } = findSubquery(root, offset);
-  const astForContext = subQuery ?? root;
-
-  const { getColumnMap } = getColumnsByTypeRetriever(
-    getQueryForFields(fullText, astForContext),
-    fullText,
-    callbacks
-  );
+  const getColumnMap = getColumnMapAtOffset(fullText, root, offset, callbacks);
 
   // ES|QL variables hover
   const variables = callbacks?.getVariables?.();

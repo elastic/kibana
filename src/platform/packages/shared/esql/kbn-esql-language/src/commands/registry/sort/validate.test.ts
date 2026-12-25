@@ -8,8 +8,7 @@
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
 import { validateCommandArguments } from '../../definitions/utils/validation';
-import { expectErrors } from '../../../__tests__/commands/validation';
-import { getNoValidCallSignatureError } from '../../definitions/utils/validation/utils';
+import { expectErrors, getNoValidCallSignatureError } from '../../../__tests__/commands/validation';
 import type { ICommandContext } from '../types';
 
 const sortExpectErrors = (query: string, expectedErrors: string[], context = mockContext) => {

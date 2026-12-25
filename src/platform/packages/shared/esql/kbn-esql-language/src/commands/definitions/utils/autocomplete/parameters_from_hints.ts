@@ -9,9 +9,9 @@
 
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import { uniqBy } from 'lodash';
-import type { ParameterHint, ParameterHintEntityType } from '../../..';
+import type { ParameterHint, ParameterHintEntityType } from '../../types';
 import type { ICommandContext, ISuggestionItem } from '../../../registry/types';
-import { createInferenceEndpointToCompletionItem } from './helpers';
+import { createInferenceEndpointToCompletionItem } from './inference_endpoints';
 
 type SuggestionResolver = (hint: ParameterHint, ctx?: ICommandContext) => ISuggestionItem[];
 

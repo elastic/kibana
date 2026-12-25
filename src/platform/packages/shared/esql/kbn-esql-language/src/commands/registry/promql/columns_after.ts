@@ -9,7 +9,7 @@
 import type { ESQLCommand, ESQLAstPromqlCommand } from '@elastic/esql/types';
 import type { ESQLColumnData, ESQLUserDefinedColumn } from '../types';
 import type { IAdditionalFields } from '../registry';
-import { findPipeOutsideQuotes } from '../../definitions/utils/shared';
+import { findPipeOutsideQuotes } from '../../definitions/utils/query_text';
 import { getPromqlOutputMetadata, getPromqlUserDefinedColumn, PromqlParamName } from './utils';
 
 export const columnsAfter = async (

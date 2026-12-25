@@ -10,7 +10,7 @@
 import { uniqBy } from 'lodash';
 import { isAssignment, isColumn } from '@elastic/esql';
 import type { ESQLAstItem, ESQLCommand } from '@elastic/esql/types';
-import { getExpressionType } from '../../definitions/utils';
+import { getExpressionType } from '../../definitions/utils/expressions';
 import type { ESQLColumnData, ESQLUserDefinedColumn, UnmappedFieldsStrategy } from '../types';
 import type { IAdditionalFields } from '../registry';
 

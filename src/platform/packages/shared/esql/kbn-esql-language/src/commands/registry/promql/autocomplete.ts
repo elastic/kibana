@@ -30,8 +30,8 @@ import {
   isParamValueComplete,
   isPromqlParamAvailable,
 } from './utils';
-import { findPipeOutsideQuotes } from '../../definitions/utils/shared';
-import { suggestForPromqlQuery } from '../../definitions/utils/autocomplete';
+import { findPipeOutsideQuotes } from '../../definitions/utils/query_text';
+import { suggestForPromqlQuery } from '../../definitions/utils/autocomplete/promql/suggestion_query_engine';
 
 export async function autocomplete(
   query: string,

@@ -8,10 +8,9 @@
  */
 import type { ESQLAstAllCommands, ESQLAstField } from '@elastic/esql/types';
 import { suggestFieldsList } from '../../definitions/utils/autocomplete/fields_list';
-import type { ICommandCallbacks } from '../types';
+import { type ICommandCallbacks, SuggestionCategory } from '../types';
 import { type ISuggestionItem, type ICommandContext } from '../types';
 import { Location } from '../types';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 
 export async function autocomplete(
   query: string,

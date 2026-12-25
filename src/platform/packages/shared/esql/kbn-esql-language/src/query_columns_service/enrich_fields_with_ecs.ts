@@ -34,27 +34,17 @@ export function enrichFieldsWithECSInfo(
 ): ESQLFieldWithMetadata[] {
   if (!ecsMetadataCache) return columns;
 
-  try {
-    if (ecsMetadataCache) {
-      return columns.map((c) => {
-        // Metadata services gives description for
-        // 'ecs.version' but not 'ecs.version.keyword'
-        // but both should show description if available
-        const metadata = ecsMetadataCache[removeKeywordSuffix(c.name)];
+  return columns.map((c) => {
+    // Metadata services gives description for
+    // 'ecs.version' but not 'ecs.version.keyword'
+    // but both should show description if available
+    const metadata = ecsMetadataCache[removeKeywordSuffix(c.name)];
 
-        // Need to convert metadata's type (e.g. keyword) to ES|QL type (e.g. string) to check if they are the same
-        if (!metadata || (metadata?.type && metadata.type !== c.type)) return c;
-        return {
-          ...c,
-          isEcs: true,
-        };
-      });
-    }
-
-    return columns;
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('Unable to fetch field metadata', error);
-  }
-  return columns;
+    // Need to convert metadata's type (e.g. keyword) to ES|QL type (e.g. string) to check if they are the same
+    if (!metadata || (metadata?.type && metadata.type !== c.type)) return c;
+    return {
+      ...c,
+      isEcs: true,
+    };
+  });
 }

@@ -8,13 +8,13 @@
  */
 
 import { type ESQLFunction } from '@elastic/esql/types';
+import { getFunctionDefinition } from '../../commands/definitions/utils/functions';
 import {
-  getFunctionDefinition,
   getFormattedFunctionSignature,
-} from '../../commands/definitions/utils';
+  getFormattedPromqlFunctionSignature,
+} from '../../commands/definitions/utils/hover/functions';
 import { fromCache, setToCache } from './hover_cache';
-import { getPromqlFunctionDefinition } from '../../commands';
-import { getFormattedPromqlFunctionSignature } from '../../commands/definitions/utils/hover';
+import { getPromqlFunctionDefinition } from '../../commands/definitions/utils/promql';
 
 export async function getFunctionSignatureHover(
   fnNode: ESQLFunction

@@ -16,7 +16,7 @@ import {
 import type { ESQLAstAllCommands, ESQLAstPromqlCommand, ESQLIdentifier } from '@elastic/esql/types';
 import { getBracketsToClose } from '../../definitions/utils/ast';
 import { getPreGroupedAggregationName } from '../../definitions/utils/promql';
-import { getTrailingIdentifier } from '../../definitions/utils/shared';
+import { getTrailingIdentifier } from '../../definitions/utils/regex';
 
 export enum PromqlParamValueType {
   TimeseriesSources = 'timeseries_sources',

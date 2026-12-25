@@ -7,11 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { synth } from '@elastic/esql';
-import { summary } from './summary';
+import type { ESQLCommand } from '@elastic/esql/types';
+import { mockSummaryContext } from '../../../__tests__/commands/context_fixtures';
+import { dissectCommand } from '.';
+
+const summary = (command: ESQLCommand) =>
+  dissectCommand.methods.summary?.(command, '', mockSummaryContext);
 
 describe('DISSECT > summary', () => {
   it('adds the DISSECT pattern columns as fields', () => {
-    const result = summary(synth.cmd`DISSECT agent "%{firstWord}"`, '');
+    const result = summary(synth.cmd`DISSECT agent "%{firstWord}"`);
 
     expect(result).toEqual({ newColumns: new Set(['firstWord']) });
   });

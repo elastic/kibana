@@ -7,9 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/* eslint-disable @typescript-eslint/consistent-type-imports */
 import { getStaticPosition, getPosition, markCommonFields } from './utils';
-import { ISuggestionItem } from '../types';
+import type { ISuggestionItem } from '../types';
 import type { ESQLAstJoinCommand } from '@elastic/esql/types';
 
 describe('getStaticPosition()', () => {

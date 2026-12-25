@@ -8,21 +8,18 @@
  */
 import { uniqBy } from 'lodash';
 import type { ESQLCommand } from '@elastic/esql/types';
-import { walk } from '@elastic/esql';
+import { isStringLiteral, walk } from '@elastic/esql';
 import type { ESQLColumnData } from '../types';
-import { extractSemanticsFromGrok, unquoteTemplate, type GrokColumn } from './utils';
+import { extractSemanticsFromGrok, type GrokColumn } from './utils';
 
-export const columnsAfter = (
-  command: ESQLCommand,
-  previousColumns: ESQLColumnData[],
-  _query: string
-) => {
+export const columnsAfter = (command: ESQLCommand, previousColumns: ESQLColumnData[]) => {
   const columns: GrokColumn[] = [];
 
   walk(command, {
     visitLiteral: (node) => {
-      const grokRegex = unquoteTemplate(String(node.value));
-      columns.push(...extractSemanticsFromGrok(grokRegex));
+      if (isStringLiteral(node)) {
+        columns.push(...extractSemanticsFromGrok(node.valueUnquoted));
+      }
     },
   });
 

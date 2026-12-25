@@ -14,7 +14,8 @@ import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import { esqlCommandRegistry } from '../../commands/registry';
 import type { ICommandCallbacks } from '../../commands/registry/types';
 import { UnmappedFieldsStrategy } from '../../commands/registry/types';
-import { errors, getExpressionType, getMessageFromId } from '../../commands/definitions/utils';
+import { errors, getMessageFromId } from '../../commands/definitions/utils/errors';
+import { getExpressionType } from '../../commands/definitions/utils/expressions';
 import { areCompatibleStringTypes } from '../../commands/definitions/utils/signatures';
 import { QueryColumns, type ColumnsAfterCommandMemo } from '../../query_columns_service';
 import { retrievePolicies, retrieveSources } from './resources';
@@ -24,7 +25,7 @@ import { getNamedSubqueries } from '../../commands/definitions/utils/named_subqu
 import { getUnmappedFieldsStrategy } from '../../commands/definitions/utils/settings';
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
 import { areNewUnmappedFieldsAllowed } from '../../query_columns_service/helpers';
-import type { ESQLMessage } from '../../commands';
+import type { ESQLMessage } from '../../commands/definitions/types';
 
 const UNRESOLVED_TYPES = new Set(['unknown', 'unsupported', 'param']);
 

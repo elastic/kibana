@@ -7,11 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { synth } from '@elastic/esql';
-import { summary } from './summary';
+import type { ESQLCommand } from '@elastic/esql/types';
+import { mockSummaryContext } from '../../../__tests__/commands/context_fixtures';
+import { grokCommand } from '.';
+
+const summary = (command: ESQLCommand) =>
+  grokCommand.methods.summary?.(command, '', mockSummaryContext);
 
 describe('GROK > summary', () => {
   it('adds the GROK pattern columns as fields', () => {
-    const result = summary(synth.cmd`GROK agent "%{NUMBER:count:int}"`, '');
+    const result = summary(synth.cmd`GROK agent "%{NUMBER:count:int}"`);
 
     expect(result).toEqual({ newColumns: new Set(['count']) });
   });

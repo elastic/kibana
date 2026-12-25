@@ -7,13 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { i18n } from '@kbn/i18n';
-import type { ISuggestionItem } from './types';
-import { esqlCommandRegistry } from '.';
+import { type ISuggestionItem, SuggestionCategory, ReplacementRangeStrategyKind } from './types';
 import { buildDocumentation } from '../definitions/utils/documentation';
-import { buildConstantsDefinitions, TIME_SYSTEM_PARAMS } from '../definitions/utils/literals';
-import { withAutoSuggest } from '../definitions/utils/autocomplete/helpers';
-import { techPreviewLabel } from '../definitions/utils/shared';
-import { SuggestionCategory } from '../../language/autocomplete/utils/sorting/types';
+import { TIME_SYSTEM_PARAMS, techPreviewLabel } from '../definitions/constants';
+import { withAutoSuggest } from '../definitions/utils/autocomplete/suggestion_commands';
+import { endsWithWhitespace } from '../definitions/utils/regex';
 import {
   ESQL_STRING_TYPES,
   ESQL_COMMON_NUMERIC_TYPES,
@@ -233,6 +231,34 @@ export const commaCompleteItem = buildCharCompleteItem(
 );
 export const commaWithAutoSuggestCompleteItem = withAutoSuggest(commaCompleteItem);
 
+/**
+ * Newline, pipe and comma suggestions after a complete list item.
+ * With `afterColumn`, the cursor touches a column name and the items keep it as the typed prefix.
+ */
+export const getCommaAndPipeSuggestions = (
+  innerText: string,
+  afterColumn: boolean
+): ISuggestionItem[] => {
+  const pipeSuggestion = { ...pipeCompleteItem };
+  const commaSuggestion = withAutoSuggest({
+    ...commaCompleteItem,
+    text: ', ',
+  });
+
+  if (endsWithWhitespace(innerText)) {
+    commaSuggestion.replacementRangeStrategy = {
+      kind: ReplacementRangeStrategyKind.TRAILING_WHITESPACE,
+    };
+  } else if (afterColumn) {
+    pipeSuggestion.text = ` ${pipeSuggestion.text}`;
+    pipeSuggestion.preserveTypedPrefix = true;
+
+    commaSuggestion.preserveTypedPrefix = true;
+  }
+
+  return [newLineCompleteItem, pipeSuggestion, commaSuggestion];
+};
+
 export const promqlByCompleteItem: ISuggestionItem = withAutoSuggest({
   label: 'by',
   text: 'by ($0) ',
@@ -403,17 +429,15 @@ function buildSubqueryCompleteItem(sourceCommand: string, preview = false): ISug
   });
 }
 
-export function buildSubqueryCompleteItems(options?: {
-  previewCommands?: readonly string[];
-}): ISuggestionItem[] {
+export function buildSubqueryCompleteItems(
+  sourceCommands: readonly string[] = [],
+  options?: { previewCommands?: readonly string[] }
+): ISuggestionItem[] {
   const previewCommands = options?.previewCommands?.map((command) => command.toLowerCase());
 
-  return esqlCommandRegistry
-    .getAllCommands()
-    .filter(({ metadata }) => metadata.subquerySource === true && metadata.hidden !== true)
-    .map(({ name }) =>
-      buildSubqueryCompleteItem(name, previewCommands?.includes(name.toLowerCase()) ?? false)
-    );
+  return sourceCommands.map((name) =>
+    buildSubqueryCompleteItem(name, previewCommands?.includes(name.toLowerCase()) ?? false)
+  );
 }
 
 export const minMaxValueCompleteItem: ISuggestionItem = {
@@ -649,50 +673,6 @@ export const numOfRowsValueItems: ISuggestionItem[] = [
   },
 ];
 
-export const getCommandAutocompleteDefinitions = (commands: string[]): ISuggestionItem[] => {
-  const suggestions: ISuggestionItem[] = [];
-
-  for (const command of commands) {
-    const commandDefinition = esqlCommandRegistry.getCommandByName(command);
-    if (commandDefinition?.metadata?.hidden || !commandDefinition) {
-      continue;
-    }
-
-    const label = commandDefinition.name.toUpperCase();
-    const text = `${commandDefinition.name.toUpperCase()} `;
-    const types = commandDefinition.metadata?.types ?? [
-      {
-        name: '',
-        description: '',
-      },
-    ];
-
-    for (const type of types) {
-      let detail = type.description || commandDefinition.metadata.description;
-      if (commandDefinition.metadata.preview) {
-        detail = `**[${techPreviewLabel}]** ${detail}`;
-      }
-      const suggestion: ISuggestionItem = withAutoSuggest({
-        label: type.name ? `${type.name.toLocaleUpperCase()} ${label}` : label,
-        text: type.name ? `${type.name.toLocaleUpperCase()} ${text}` : text,
-        kind: 'Method',
-        documentation: {
-          value: buildDocumentation(
-            detail,
-            commandDefinition.metadata.declaration,
-            commandDefinition.metadata.examples
-          ),
-        },
-        category: SuggestionCategory.COMMAND,
-      });
-
-      suggestions.push(suggestion);
-    }
-  }
-
-  return suggestions;
-};
-
 export const getDateHistogramCompletionItem: (histogramBarTarget?: number) => ISuggestionItem = (
   histogramBarTarget: number = 50
 ) =>
@@ -778,3 +758,38 @@ export function createFieldsBrowserSuggestion(
     commandArgs,
   });
 }
+
+export interface BuildConstantsOptions {
+  advanceCursorAndOpenSuggestions?: boolean;
+  addComma?: boolean;
+}
+
+export const buildConstantsDefinitions = (
+  userConstants: string[],
+  detail?: string,
+  /**
+   * Whether or not to advance the cursor and open the suggestions dialog after inserting the constant.
+   */
+  options?: BuildConstantsOptions,
+  documentationValue?: string,
+  category?: SuggestionCategory
+): ISuggestionItem[] =>
+  userConstants.map((label) => {
+    const suggestion: ISuggestionItem = {
+      label,
+      text:
+        label +
+        (options?.addComma ? ',' : '') +
+        (options?.advanceCursorAndOpenSuggestions ? ' ' : ''),
+      kind: 'Constant',
+      detail:
+        detail ??
+        i18n.translate('esqlLanguage.esql.autocomplete.constantDefinition', {
+          defaultMessage: `Constant`,
+        }),
+      ...(documentationValue ? { documentation: { value: documentationValue } } : {}),
+      ...(category && { category }),
+    };
+
+    return options?.advanceCursorAndOpenSuggestions ? withAutoSuggest(suggestion) : suggestion;
+  });

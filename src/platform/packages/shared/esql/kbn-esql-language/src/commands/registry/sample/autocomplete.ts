@@ -9,8 +9,7 @@
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import type { ICommandCallbacks } from '../types';
 import { type ISuggestionItem, type ICommandContext } from '../types';
-import { newLineAndPipeCompleteItems } from '../complete_items';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
+import { newLineAndPipeCompleteItems, buildConstantsDefinitions } from '../complete_items';
 
 export async function autocomplete(
   query: string,

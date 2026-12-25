@@ -7,7 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { MAX_PRELOADED_RESOURCE_ITEMS, MAX_PRELOADED_RESOURCE_PAYLOAD } from '../../constants';
+import {
+  MAX_PRELOADED_RESOURCE_ITEMS,
+  MAX_PRELOADED_RESOURCE_PAYLOAD,
+} from '../../../../constants';
 
 const buildJsonCommandArg = <T>({
   key,

@@ -86,3 +86,41 @@ export const FULL_TEXT_SEARCH_FUNCTIONS = [
 export const FULL_TEXT_SEARCH_DEFINITIONS = FULL_TEXT_SEARCH_FUNCTIONS.map((name) =>
   name === 'match_operator' ? ':' : name
 );
+
+export const techPreviewLabel = i18n.translate('esqlLanguage.esql.autocomplete.techPreviewLabel', {
+  defaultMessage: `Technical Preview`,
+});
+
+/**
+ * System named param populated with a geotile precision (0-29) derived from the current
+ * geospatial map zoom level.
+ * Intended for the `precision` argument of `ST_GEOTILE`.
+ */
+export const GEOTILE_PRECISION_PARAM = '_geotile_precision';
+
+/**
+ * System named param populated with an H3 resolution (0-15) derived from the current
+ * geospatial map zoom level.
+ * Intended for the `precision` argument of `ST_GEOHEX`.
+ */
+export const GEOHEX_PRECISION_PARAM = '_geohex_precision';
+
+/**
+ * System named param populated with a geohash precision (1-12) derived from the current
+ * geospatial map zoom level.
+ * Intended for the `precision` argument of `ST_GEOHASH`.
+ */
+export const GEOHASH_PRECISION_PARAM = '_geohash_precision';
+
+export const TIME_SYSTEM_PARAMS = ['?_tstart', '?_tend'];
+export const GEOTILE_PRECISION_SYSTEM_PARAM = `?${GEOTILE_PRECISION_PARAM}`;
+export const GEOHEX_PRECISION_SYSTEM_PARAM = `?${GEOHEX_PRECISION_PARAM}`;
+export const GEOHASH_PRECISION_SYSTEM_PARAM = `?${GEOHASH_PRECISION_PARAM}`;
+export const GEO_PRECISION_SYSTEM_PARAMS = [
+  GEOTILE_PRECISION_SYSTEM_PARAM,
+  GEOHEX_PRECISION_SYSTEM_PARAM,
+  GEOHASH_PRECISION_SYSTEM_PARAM,
+];
+
+/** Column types that are never suggested. */
+export const NOT_SUGGESTED_TYPES = ['unsupported'];

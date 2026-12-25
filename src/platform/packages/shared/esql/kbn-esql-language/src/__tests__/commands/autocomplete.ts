@@ -42,7 +42,7 @@ import type {
 } from '../../commands/definitions/types';
 import { FunctionDefinitionTypes } from '../../commands/definitions/types';
 import { mockContext, getMockCallbacks } from './context_fixtures';
-import { getSafeInsertText } from '../../commands/definitions/utils';
+import { getSafeInsertText } from '../../commands/definitions/utils/autocomplete/column_suggestions';
 import { timeUnitsToSuggest } from '../../commands/definitions/constants';
 import { findAutocompleteAstPosition } from '../../language/shared/parse_for_autocomplete_query';
 import { FUNCTIONS_TO_IGNORE } from '../../commands/registry/eval/autocomplete';

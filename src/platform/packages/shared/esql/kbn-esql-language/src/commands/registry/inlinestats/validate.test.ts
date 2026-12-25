@@ -9,8 +9,7 @@
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
 import { validate } from '../stats/validate';
 import { Parser } from '@elastic/esql';
-import { expectErrors } from '../../../__tests__/commands/validation';
-import { getNoValidCallSignatureError } from '../../definitions/utils/validation/utils';
+import { expectErrors, getNoValidCallSignatureError } from '../../../__tests__/commands/validation';
 
 const inlinestatsExpectErrors = (
   query: string,

@@ -9,7 +9,7 @@
 
 import { createIndicesBrowserSuggestion } from '../../../registry/complete_items';
 import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../../../registry/types';
-import { isRestartingExpression } from '../shared';
+import { isRestartingExpression } from '../query_text';
 
 export async function getIndicesBrowserSuggestion({
   callbacks,

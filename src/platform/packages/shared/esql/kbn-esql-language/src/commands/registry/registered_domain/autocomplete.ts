@@ -8,7 +8,7 @@
  */
 import { isAssignment } from '@elastic/esql';
 import type { ESQLAstAllCommands, ESQLAstRegisteredDomainCommand } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
 import type { ISuggestionItem, ICommandContext, ICommandCallbacks } from '../types';
 import {

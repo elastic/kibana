@@ -5,6 +5,8 @@
 - A command's behavior lives in its own folder, `src/commands/registry/<command>/` (`autocomplete.ts`, `columns_after.ts`, `index.ts`, plus `validate.ts` and `summary.ts` only when the command needs more than the default). To add a command, follow `src/platform/plugins/shared/esql/ADD_COMMAND_GUIDE.md`.
 - Rules shared by several commands live in `src/commands/definitions/utils/`, next to the one thing that uses them. There are no catch-all `helpers` files.
 - A language feature (validation, autocomplete, hover, signature help, inline suggestions, document highlights, quick fixes) lives in `src/language/<feature>/`. It must not depend on an editor: it takes text and returns plain data.
+- `src/language/` builds on `src/commands/`, never the other way round. When command code needs something from `src/language/`, move it down into `src/commands/` (tests are exempt).
+- Inside `src/commands/`, only code that needs every command imports `esqlCommandRegistry`: the commands that contain other commands (`FORK`, `FROM`, `JOIN`), `command_suggestions.ts` and `timeseries_check.ts`. Anything else gets registry data from the command context, as `subquerySourceCommands` does. Each new importer makes the import cycle bigger.
 - The parser, the AST, the `Walker`, the mutation helpers, the pretty-printer and the composer come from `@elastic/esql`. Do not add them here.
 
 ## Generated files

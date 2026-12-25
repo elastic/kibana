@@ -13,8 +13,8 @@ import {
   getMockCallbacks,
 } from '../../../__tests__/commands/context_fixtures';
 import { esqlCommandRegistry } from '..';
+import { getCommandAutocompleteDefinitions } from '../command_suggestions';
 import {
-  getCommandAutocompleteDefinitions,
   byCompleteItem,
   pipeCompleteItem,
   onCompleteItem,

@@ -7,13 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { fuzzySearch, getOverlapRange } from './shared';
-
-describe('fuzzySearch', () => {
-  it('treats consecutive wildcards as a single one', () => {
-    expect(fuzzySearch('a**b', ['ab'].values())).toBe(true);
-  });
-});
+import { getOverlapRange } from './query_text';
 
 describe('getOverlapRange', () => {
   it('should return the overlap range', () => {

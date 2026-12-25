@@ -15,10 +15,13 @@ import {
 } from '../../definitions/utils/sources';
 import { metadataSuggestion, getMetadataSuggestions } from '../options/metadata';
 import { getRecommendedQueriesSuggestions } from '../options/recommended_queries';
-import { withinQuotes } from '../../definitions/utils/autocomplete/helpers';
+import {
+  withinQuotes,
+  getOverlapRange,
+  isRestartingExpression,
+} from '../../definitions/utils/query_text';
 import type { ICommandCallbacks } from '../types';
 import { type ISuggestionItem, type ICommandContext } from '../types';
-import { getOverlapRange, isRestartingExpression } from '../../definitions/utils/shared';
 import {
   getIndicesBrowserSuggestion,
   shouldSuggestIndicesBrowserAfterComma,

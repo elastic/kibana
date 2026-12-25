@@ -21,13 +21,13 @@ describe('METRICS_INFO > columnsAfter', () => {
       { name: 'field2', type: 'double', userDefined: false },
     ];
 
-    const result = columnsAfter(mockCommand, previousColumns, '');
+    const result = columnsAfter(mockCommand, previousColumns);
 
     expect(result).toEqual<ESQLColumnData[]>([...METRICS_INFO_COLUMNS]);
   });
 
   it('returns only METRICS_INFO columns when previous columns is empty', () => {
-    const result = columnsAfter(mockCommand, [], '');
+    const result = columnsAfter(mockCommand, []);
 
     expect(result).toEqual(METRICS_INFO_COLUMNS);
   });

@@ -18,10 +18,10 @@ import {
   pipeCompleteItem,
   newLineCompleteItem,
   commaCompleteItem,
+  buildConstantsDefinitions,
 } from '../complete_items';
 import { expectSuggestions, suggest } from '../../../__tests__/commands/autocomplete';
 import type { ICommandCallbacks } from '../types';
-import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 
 const QUERY_LITERAL = buildConstantsDefinitions([getQueryTextSnippet()], '')[0].text;
 

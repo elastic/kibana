@@ -8,14 +8,15 @@
  */
 import { esqlFieldTypes } from '@kbn/esql-types';
 import { camelCase } from 'lodash';
-import type {
-  IndexAutocompleteItem,
-  ESQLCallbacks,
-  ESQLFieldWithMetadata,
-  InferenceEndpointAutocompleteItem,
-  EsqlDataset,
-} from '@kbn/esql-types';
+import type { ESQLCallbacks, ESQLFieldWithMetadata, EsqlDataset } from '@kbn/esql-types';
 import { METADATA_FIELDS } from '../../commands/registry/options/metadata/fields';
+import {
+  editorExtensions,
+  inferenceEndpoints,
+  joinIndices,
+  policies,
+  timeseriesIndices,
+} from '../commands/context_fixtures';
 
 export const metadataFields: ESQLFieldWithMetadata[] = METADATA_FIELDS.map((field) => ({
   name: field,
@@ -78,57 +79,6 @@ export const indexes = [
   'conflict_index',
 ];
 
-export const policies = [
-  {
-    name: 'policy',
-    sourceIndices: ['enrich_index'],
-    matchField: 'otherStringField',
-    enrichFields: ['otherField', 'yetAnotherField'],
-  },
-  {
-    name: 'policy$',
-    sourceIndices: ['enrich_index'],
-    matchField: 'otherStringField',
-    enrichFields: ['otherField', 'yetAnotherField'],
-  },
-];
-
-export const joinIndices: IndexAutocompleteItem[] = [
-  {
-    name: 'join_index',
-    mode: 'Lookup',
-    aliases: [],
-  },
-  {
-    name: 'join_index_with_alias',
-    mode: 'Lookup',
-    aliases: ['join_index_alias_1', 'join_index_alias_2'],
-  },
-  {
-    name: 'lookup_index',
-    mode: 'Lookup',
-    aliases: [],
-  },
-];
-
-export const timeseriesIndices: IndexAutocompleteItem[] = [
-  {
-    name: 'timeseries_index',
-    mode: 'Timeseries',
-    aliases: [],
-  },
-  {
-    name: 'timeseries_index_with_alias',
-    mode: 'Timeseries',
-    aliases: ['timeseries_index_alias_1', 'timeseries_index_alias_2'],
-  },
-  {
-    name: 'time_series_index',
-    mode: 'Timeseries',
-    aliases: [],
-  },
-];
-
 export const views = [
   {
     name: 'view_1',
@@ -150,36 +100,6 @@ export const datasets: EsqlDataset[] = [
     name: 'dataset_2',
     data_source: 'data_source_2',
     resource: 'db.schema.table',
-  },
-];
-
-export const editorExtensions = {
-  recommendedQueries: [
-    {
-      name: 'Logs Count by Host',
-      query: 'from logs* | STATS count(*) by host',
-    },
-  ],
-  recommendedFields: [
-    {
-      name: 'host.name',
-      pattern: 'logs*',
-    },
-    {
-      name: 'user.name',
-      pattern: 'logs*',
-    },
-    {
-      name: 'kubernetes.something.something',
-      pattern: 'logs*',
-    },
-  ],
-};
-
-export const inferenceEndpoints: InferenceEndpointAutocompleteItem[] = [
-  {
-    inference_id: 'inference_1',
-    task_type: 'completion',
   },
 ];
 

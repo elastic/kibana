@@ -10,7 +10,7 @@ import type { ISuggestionItem } from '../../../../../registry/types';
 import { type PromQLFunctionDefinition } from '../../../../types';
 import { promqlOperatorDefinitions } from '../../../../generated/promql_operators';
 import { buildFunctionDocumentation } from '../../../documentation';
-import { techPreviewLabel } from '../../../shared';
+import { techPreviewLabel } from '../../../../constants';
 import { arithmeticOperators } from '../../../../all_operators';
 
 /** Returns operator suggestions available in query continuation contexts. */

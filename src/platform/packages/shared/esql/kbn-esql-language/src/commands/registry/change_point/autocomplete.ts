@@ -12,7 +12,7 @@ import type {
   ESQLColumn,
   ESQLCommandOption,
 } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import { ESQL_NUMBER_TYPES } from '../../definitions/types';
 import {
   byCompleteItem,
@@ -22,10 +22,10 @@ import {
 } from '../complete_items';
 import type { ISuggestionItem, ICommandCallbacks, ICommandContext } from '../types';
 import { Location } from '../types';
-import { buildUserDefinedColumnsDefinitions } from '../../definitions/utils/autocomplete/helpers';
+import { buildUserDefinedColumnsDefinitions } from '../../definitions/utils/autocomplete/column_suggestions';
 import { suggestFieldsList } from '../../definitions/utils/autocomplete/fields_list';
 
-export enum Position {
+enum Position {
   VALUE = 'value',
   AFTER_VALUE = 'after_value',
   ON_COLUMN = 'on_column',
@@ -36,7 +36,7 @@ export enum Position {
   BY_CLAUSE = 'by_clause',
 }
 
-export const getPosition = (query: string, command: ESQLAstAllCommands): Position | undefined => {
+const getPosition = (query: string, command: ESQLAstAllCommands): Position | undefined => {
   if (command.args.length < 2) {
     if (query.match(/CHANGE_POINT\s+\S*$/i)) {
       return Position.VALUE;

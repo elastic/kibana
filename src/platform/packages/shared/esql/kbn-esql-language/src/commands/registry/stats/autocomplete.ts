@@ -29,8 +29,8 @@ import {
   getDateHistogramCompletionItem,
   getTimeseriesDateHistogramCompletionItem,
 } from '../complete_items';
-import { columnExists as _columnExists } from '../../definitions/utils/autocomplete/helpers';
-import { suggestForExpression } from '../../definitions/utils';
+import { columnExists as _columnExists } from '../../definitions/utils/columns';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 import {
   getFunctionsToIgnoreForStats,
   isAggFunctionUsedAlready,

@@ -9,7 +9,7 @@
 
 import type { ESQLMap, ESQLSingleAstItem } from '@elastic/esql/types';
 import { isList, isMap, isStringLiteral } from '@elastic/esql';
-import type { ESQLMessage, SupportedDataType } from '../../..';
+import type { ESQLMessage, SupportedDataType } from '../../types';
 import { UnmappedFieldsStrategy, type ESQLColumnData } from '../../../registry/types';
 import { getExpressionType } from '../expressions';
 import { getMessageFromId } from '../errors';

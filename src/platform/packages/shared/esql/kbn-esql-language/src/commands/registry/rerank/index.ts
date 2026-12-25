@@ -13,14 +13,14 @@ import { autocomplete } from './autocomplete';
 import { validate } from './validate';
 import type { ICommandContext } from '../types';
 import { columnsAfter } from './columns_after';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 import { Commands } from '../../definitions/keywords';
 
 const rerankCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   validate,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const rerankCommand: ICommand = {

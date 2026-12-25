@@ -12,9 +12,10 @@ import type {
   ESQLAstForkCommand,
   ESQLAstQueryExpression,
 } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import { newLineAndPipeCompleteItems, getCommandAutocompleteDefinitions } from '../complete_items';
-import { pipePrecedesCurrentWord } from '../../definitions/utils/shared';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import { newLineAndPipeCompleteItems } from '../complete_items';
+import { getCommandAutocompleteDefinitions } from '../command_suggestions';
+import { pipePrecedesCurrentWord } from '../../definitions/utils/query_text';
 import type { ICommandCallbacks } from '../types';
 import { type ISuggestionItem, type ICommandContext } from '../types';
 import { esqlCommandRegistry } from '..';

@@ -14,14 +14,13 @@ import {
 } from '../../../__tests__/commands/context_fixtures';
 import { autocomplete } from './autocomplete';
 import { expectSuggestions, suggest } from '../../../__tests__/commands/autocomplete';
-import type { ICommandCallbacks } from '../types';
+import { type ICommandCallbacks, SuggestionCategory } from '../types';
 import {
   comparisonFunctions,
   patternMatchOperators,
   inOperators,
   nullCheckOperators,
 } from '../../definitions/all_operators';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 
 type ExpectedSuggestions = string[] | { contains?: string[]; notContains?: string[] };
 

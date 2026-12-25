@@ -17,7 +17,7 @@ import type {
 import { errors, getMessageFromId } from '../../definitions/utils/errors';
 import { validateCommandArguments } from '../../definitions/utils/validation';
 import type { ESQLPolicy, ICommandCallbacks, ICommandContext } from '../types';
-import { ENRICH_MODES } from './util';
+import { ENRICH_MODES } from './utils';
 import type { ESQLMessage } from '../../definitions/types';
 
 export const validate = (

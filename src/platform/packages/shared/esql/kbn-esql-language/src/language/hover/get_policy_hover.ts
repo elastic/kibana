@@ -9,7 +9,7 @@
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
 import type { ESQLSource } from '@elastic/esql/types';
-import { ENRICH_MODES, modeDescription } from '../../commands/registry/enrich/util';
+import { ENRICH_MODES, modeDescription } from '../../commands/registry/enrich/utils';
 import { fromCache, setToCache } from './hover_cache';
 import { getPolicyHelper } from '../shared/resources_helpers';
 

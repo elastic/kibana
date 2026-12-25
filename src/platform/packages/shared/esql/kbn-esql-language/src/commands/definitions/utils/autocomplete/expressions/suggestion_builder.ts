@@ -21,7 +21,9 @@ import type {
   SupportedDataType,
 } from '../../../types';
 import { FULL_TEXT_SEARCH_DEFINITIONS } from '../../../constants';
-import { getControlSuggestionIfSupported, getFieldsSuggestions, withAutoSuggest } from '../helpers';
+import { getControlSuggestionIfSupported } from '../controls';
+import { getFieldsSuggestions } from '../column_suggestions';
+import { withAutoSuggest } from '../suggestion_commands';
 import { getOperatorSuggestions } from '../../operators';
 import { getCompatibleLiterals, getDateLiterals } from '../../literals';
 import { filterFunctionDefinitions, getAllFunctions, getFunctionSuggestion } from '../../functions';

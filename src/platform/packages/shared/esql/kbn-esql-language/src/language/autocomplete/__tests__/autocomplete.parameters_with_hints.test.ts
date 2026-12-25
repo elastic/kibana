@@ -13,7 +13,7 @@ import { setup } from './helpers';
 import { getAllFunctions } from '../../../commands/definitions/utils/functions';
 import { uniqBy } from 'lodash';
 import { setTestFunctions } from '../../../commands/definitions/utils/test_functions';
-import { FunctionDefinitionTypes } from '../../../commands';
+import { FunctionDefinitionTypes } from '../../../commands/definitions/types';
 import { Location } from '../../../commands/registry/types';
 
 const allHints = getAllFunctions()

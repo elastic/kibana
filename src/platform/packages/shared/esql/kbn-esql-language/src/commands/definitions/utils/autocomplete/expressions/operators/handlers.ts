@@ -50,7 +50,9 @@ export async function handleListOperator(ctx: ExpressionContext): Promise<ISugge
     if (allowSubqueryOperand) {
       return [
         listCompleteItem,
-        ...buildSubqueryCompleteItems({ previewCommands: ['from', 'row', 'ts'] }),
+        ...buildSubqueryCompleteItems(ctx.context?.subquerySourceCommands, {
+          previewCommands: ['from', 'row', 'ts'],
+        }),
       ];
     }
 

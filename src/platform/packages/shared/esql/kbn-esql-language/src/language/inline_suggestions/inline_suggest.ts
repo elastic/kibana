@@ -111,7 +111,6 @@ async function getFromCommand(
  */
 async function getExtensionSuggestions(
   queryText: string,
-  range: InlineSuggestionItem['range'],
   callbacks?: ESQLCallbacks
 ): Promise<InlineSuggestionItem[]> {
   const editorExtensions = await callbacks
@@ -120,24 +119,19 @@ async function getExtensionSuggestions(
 
   return (editorExtensions?.recommendedQueries || []).map((query) => ({
     insertText: query.query,
-    range,
   }));
 }
 
 /**
  * Fetches history-based suggestions
  */
-async function getHistorySuggestions(
-  range: InlineSuggestionItem['range'],
-  callbacks?: ESQLCallbacks
-): Promise<InlineSuggestionItem[]> {
+async function getHistorySuggestions(callbacks?: ESQLCallbacks): Promise<InlineSuggestionItem[]> {
   const historyStarredItems = await callbacks
     ?.getHistoryStarredItems?.()
     .then((result) => result ?? []);
 
   return (historyStarredItems || []).map((item) => ({
     insertText: item,
-    range,
   }));
 }
 
@@ -147,14 +141,12 @@ async function getHistorySuggestions(
 function getCachedRecommendedTemplateSuggestions(
   fromCommand: string,
   timeField: string,
-  categorizationField: string | undefined,
-  range: InlineSuggestionItem['range']
+  categorizationField: string | undefined
 ): InlineSuggestionItem[] {
   const cacheKey = `templates:${fromCommand}:${timeField}:${categorizationField}`;
   const cached = fromCache<InlineSuggestionItem[]>(cacheKey);
   if (cached) {
-    // Update range for cached results since range can change
-    return cached.map((item) => ({ ...item, range }));
+    return cached;
   }
 
   const suggestions = getRecommendedQueriesTemplates({
@@ -163,7 +155,6 @@ function getCachedRecommendedTemplateSuggestions(
     categorizationField,
   }).map((query) => ({
     insertText: query.queryString,
-    range,
   }));
 
   // Cache the templates
@@ -178,17 +169,16 @@ async function fetchAllSuggestions(
   fromCommand: string | undefined,
   timeField: string,
   categorizationField: string | undefined,
-  range: InlineSuggestionItem['range'],
   callbacks: ESQLCallbacks | undefined,
   queryText: string
 ): Promise<InlineSuggestionItem[]> {
   const [extensionSuggestions, historySuggestions] = await Promise.all([
-    getExtensionSuggestions(queryText, range, callbacks),
-    getHistorySuggestions(range, callbacks),
+    getExtensionSuggestions(queryText, callbacks),
+    getHistorySuggestions(callbacks),
   ]);
 
   const templateSuggestions = fromCommand
-    ? getCachedRecommendedTemplateSuggestions(fromCommand, timeField, categorizationField, range)
+    ? getCachedRecommendedTemplateSuggestions(fromCommand, timeField, categorizationField)
     : [];
 
   return [...extensionSuggestions, ...templateSuggestions, ...historySuggestions];
@@ -226,7 +216,6 @@ async function getCachedTimeAndCategorizationFields(
 export async function inlineSuggest(
   fullText: string,
   textBeforeCursor: string,
-  range: InlineSuggestionItem['range'],
   callbacks?: ESQLCallbacks
 ): Promise<{ items: InlineSuggestionItem[] }> {
   try {
@@ -263,7 +252,6 @@ export async function inlineSuggest(
       fromCommand,
       timeField,
       categorizationField,
-      range,
       callbacks,
       textBeforeCursor
     );

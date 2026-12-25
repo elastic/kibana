@@ -26,7 +26,7 @@ import {
 } from '../../../signatures';
 import type { ExpressionContext } from '../types';
 import { SuggestionBuilder } from '../suggestion_builder';
-import { getControlSuggestion, getVariablePrefix } from '../../helpers';
+import { getControlSuggestion, getVariablePrefix } from '../../controls';
 import { buildValueDefinitions } from '../../../values';
 import type {
   FunctionDefinition,

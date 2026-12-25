@@ -14,7 +14,8 @@ import type {
   ESQLCommandOption,
 } from '@elastic/esql/types';
 import { isMap, isOptionNode } from '@elastic/esql';
-import { columnExists, getFieldsSuggestions } from '../../definitions/utils/autocomplete/helpers';
+import { columnExists } from '../../definitions/utils/columns';
+import { getFieldsSuggestions } from '../../definitions/utils/autocomplete/column_suggestions';
 import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../types';
 
 export enum MmrPosition {

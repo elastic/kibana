@@ -14,12 +14,11 @@ import type {
   MapParameterValues,
 } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import { buildFieldsDefinitions } from '../../definitions/utils/functions';
 import { getIndicesBrowserSuggestion } from '../../definitions/utils/autocomplete/resource_browser_suggestions';
 import { getSourceSuggestions, sourceExists } from '../../definitions/utils/sources';
 import { endsWithWhitespace } from '../../definitions/utils/regex';
-import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import {
   buildAddValuePlaceholder,
   buildMapValueCompleteItem,
@@ -27,10 +26,15 @@ import {
   newLineAndPipeCompleteItems,
 } from '../complete_items';
 import { metadataSuggestion } from '../options/metadata';
-import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../types';
+import {
+  type ICommandCallbacks,
+  type ICommandContext,
+  type ISuggestionItem,
+  SuggestionCategory,
+} from '../types';
 import { EQL_METADATA_FIELDS, EQL_OPTIONS } from './options';
 
-export enum EqlPosition {
+enum EqlPosition {
   SOURCES = 'sources',
   AFTER_SOURCES = 'after_sources',
   QUERY_STRING = 'query_string',
@@ -59,7 +63,7 @@ const endsInsideString = (text: string): boolean => {
   return false;
 };
 
-export const getPosition = (
+const getPosition = (
   command: ESQLAstEqlCommand,
   innerText: string,
   cursorPosition: number

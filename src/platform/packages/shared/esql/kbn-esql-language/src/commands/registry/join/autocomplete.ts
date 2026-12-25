@@ -9,10 +9,14 @@
 import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
 import type { ESQLAstAllCommands, ESQLAstJoinCommand } from '@elastic/esql/types';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
-import { getLookupIndexCreateSuggestion } from '../../definitions/utils/autocomplete/helpers';
-import type { ICommandCallbacks } from '../types';
-import { type ISuggestionItem, type ICommandContext, Location } from '../types';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
+import {
+  type ICommandCallbacks,
+  type ISuggestionItem,
+  type ICommandContext,
+  Location,
+  SuggestionCategory,
+} from '../types';
 import { newLineAndPipeCompleteItems, commaCompleteItem } from '../complete_items';
 import {
   createEnrichedContext,
@@ -23,7 +27,7 @@ import {
 } from './utils';
 import { specialIndicesToSuggestions } from '../../definitions/utils/sources';
 import { esqlCommandRegistry } from '..';
-import { suggestForExpression } from '../../definitions/utils';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 import { COORDINATOR_LOOKUP_JOIN_PREFIX } from '../../definitions/constants';
 
 const COORDINATOR_LOOKUP_JOIN_QUALIFIER = `${COORDINATOR_LOOKUP_JOIN_PREFIX}:`;
@@ -186,4 +190,33 @@ export async function autocomplete(
   const suggestions: ISuggestionItem[] = [];
 
   return suggestions;
+}
+
+function getLookupIndexCreateSuggestion(indexName: string): ISuggestionItem {
+  const clickToCreateLabel = i18n.translate(
+    'esqlLanguage.esql.autocomplete.createLookupIndexDetailLabel',
+    { defaultMessage: 'Click to create' }
+  );
+
+  return {
+    label: indexName
+      ? i18n.translate('esqlLanguage.esql.autocomplete.createLookupIndexWithName', {
+          defaultMessage: 'Create lookup index "{indexName}"',
+          values: { indexName },
+        })
+      : i18n.translate('esqlLanguage.esql.autocomplete.createLookupIndex', {
+          defaultMessage: 'Create lookup index',
+        }),
+    text: indexName,
+    kind: 'Issue',
+    filterText: indexName,
+    detail: clickToCreateLabel,
+    category: SuggestionCategory.CUSTOM_ACTION,
+    command: {
+      id: `esql.lookup_index.create`,
+      title: clickToCreateLabel,
+      arguments: [{ indexName }],
+    },
+    incomplete: true,
+  };
 }

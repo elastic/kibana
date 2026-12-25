@@ -8,7 +8,7 @@
  */
 import type { ESQLAstAllCommands, ESQLCommand } from '@elastic/esql/types';
 import { isColumn } from '@elastic/esql';
-import { withAutoSuggest } from '../../definitions/utils/autocomplete/helpers';
+import { withAutoSuggest } from '../../definitions/utils/autocomplete/suggestion_commands';
 import type { ICommandCallbacks } from '../types';
 import { type ISuggestionItem, type ICommandContext } from '../types';
 import {
@@ -18,7 +18,7 @@ import {
   commaCompleteItem,
 } from '../complete_items';
 import { endsWithWhitespace } from '../../definitions/utils/regex';
-import { getLastNonWhitespaceChar } from '../../definitions/utils/shared';
+import { getLastNonWhitespaceChar } from '../../definitions/utils/query_text';
 
 export async function autocomplete(
   query: string,

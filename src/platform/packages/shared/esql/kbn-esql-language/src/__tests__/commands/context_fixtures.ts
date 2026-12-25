@@ -9,10 +9,12 @@
 import type { IndexAutocompleteItem, InferenceEndpointAutocompleteItem } from '@kbn/esql-types';
 import type {
   ESQLColumnData,
+  ESQLCommandSummaryContext,
   ESQLPolicy,
   ICommandCallbacks,
   ICommandContext,
 } from '../../commands/registry/types';
+import { esqlCommandRegistry } from '../../commands/registry';
 import { getFieldNamesByType } from './autocomplete';
 
 export const joinIndices: IndexAutocompleteItem[] = [
@@ -83,7 +85,7 @@ export const indexes = [
 
 export const integrations = ['nginx', 'k8s'];
 
-const inferenceEndpoints: InferenceEndpointAutocompleteItem[] = [
+export const inferenceEndpoints: InferenceEndpointAutocompleteItem[] = [
   {
     inference_id: 'inference_1',
     task_type: 'completion',
@@ -202,6 +204,13 @@ export const mockContext: ICommandContext = {
     type: 'observability',
     tier: 'complete',
   },
+  subquerySourceCommands: esqlCommandRegistry.getSubquerySourceCommandNames(),
+};
+
+/** Summary context for commands that use no LETs and contain no subqueries. */
+export const mockSummaryContext: ESQLCommandSummaryContext = {
+  namedSubqueries: [],
+  getSubquerySummary: jest.fn(),
 };
 
 export type MockedICommandCallbacks = {

@@ -9,7 +9,7 @@
 
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { EditorError } from '@elastic/esql/types';
-import type { ESQLMessage } from '../../../commands';
+import type { ESQLMessage } from '../../../commands/definitions/types';
 import type { Setup } from './helpers';
 
 export const runSourcesValidationSuite = (setup: Setup) => {

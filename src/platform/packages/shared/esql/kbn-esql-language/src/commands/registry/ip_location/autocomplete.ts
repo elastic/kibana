@@ -12,7 +12,7 @@ import type { ESQLAstAllCommands, ESQLAstIpLocationCommand } from '@elastic/esql
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';
 import { getMapStringListValuesFromAst } from '../../definitions/utils/maps';
-import { suggestForExpression } from '../../definitions/utils';
+import { suggestForExpression } from '../../definitions/utils/autocomplete/expressions/suggestion_engine';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
 import {
   assignCompletionItem,

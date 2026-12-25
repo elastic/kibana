@@ -11,11 +11,11 @@ import { i18n } from '@kbn/i18n';
 import type { ESQLInlineCast } from '@elastic/esql/types';
 import { Walker, within } from '@elastic/esql';
 import { inlineCasts as inlineCastsMapping } from '@elastic/esql-definitions/inline-cast';
-import type { SupportedDataType } from '../../../../..';
+import type { SupportedDataType } from '../../../../types';
 import type { ISuggestionItem } from '../../../../../registry/types';
 import { getFunctionDefinition } from '../../../functions';
 import type { ExpressionContext } from '../types';
-import { getExpressionType } from '../../..';
+import { getExpressionType } from '../../../expressions';
 import { getMatchingSignatures } from '../../../signatures';
 
 /**

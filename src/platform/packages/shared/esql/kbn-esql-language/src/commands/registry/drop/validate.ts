@@ -8,7 +8,7 @@
  */
 import { isColumn } from '@elastic/esql';
 import type { ESQLAst, ESQLColumn, ESQLAstAllCommands } from '@elastic/esql/types';
-import { errors } from '../../definitions/utils';
+import { errors } from '../../definitions/utils/errors';
 import { validateCommandArguments } from '../../definitions/utils/validation';
 import type { ICommandContext, ICommandCallbacks } from '../types';
 import type { ESQLMessage } from '../../definitions/types';

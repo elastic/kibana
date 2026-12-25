@@ -15,7 +15,7 @@ import type {
 import { isSubQuery, Walker } from '@elastic/esql';
 import type { ICommandContext, ICommandCallbacks } from '../types';
 import { validateCommandArguments } from '../../definitions/utils/validation';
-import { errors } from '../../definitions/utils';
+import { errors } from '../../definitions/utils/errors';
 import type { ESQLMessage } from '../../definitions/types';
 
 const MAX_BRANCHES = 8;

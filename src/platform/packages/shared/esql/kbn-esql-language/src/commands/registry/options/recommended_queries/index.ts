@@ -8,11 +8,10 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { RecommendedQuery, RecommendedField } from '@kbn/esql-types';
-import type { GetColumnsByTypeFn, ISuggestionItem } from '../../types';
+import { type GetColumnsByTypeFn, type ISuggestionItem, SuggestionCategory } from '../../types';
 import { escapeEsqlColumnName } from '../../../definitions/utils/columns';
 import { METADATA_FIELDS } from '../metadata';
 import { prettifyQueryTemplate, prettifyQuery } from './utils';
-import { SuggestionCategory } from '../../../../language/autocomplete/utils/sorting/types';
 
 export interface EditorExtensions {
   recommendedQueries: RecommendedQuery[];
@@ -340,10 +339,7 @@ export const getRecommendedQueriesSuggestions = async (
  * If none of these fields are present, it returns the first field from the list,
  * Assumes text fields have been passed in the `fields` array.
  *
- * This function is a duplicate of the one in src/platform/packages/shared/kbn-aiops-utils.
- * It is included here to avoid build errors due to bazel
- *
- * TODO: Remove this function once the bazel issue is resolved.
+ * Mirrors `getCategorizationField` in `@kbn/aiops-utils`, which this package does not depend on.
  *
  * @param fields, the list of fields to check
  * @returns string | undefined, the categorization field if found, otherwise undefined
