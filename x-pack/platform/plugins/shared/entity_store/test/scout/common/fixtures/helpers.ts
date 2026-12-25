@@ -714,10 +714,19 @@ export const startMaintainer = async (
   expect(started.statusCode).toBe(200);
 };
 
-const readSidRuleWatermark = async (
+export interface RuleMaintainerState {
+  lastProcessedTimestamp?: string | null;
+  lastRun?: Record<string, unknown> | null;
+  lastError?: string;
+  nextAttemptAt?: string;
+}
+
+/** Reads one rule's entry from the automated-resolution maintainer `customState.rules`. */
+export const readRuleState = async (
   apiClient: ForceLogExtractionApiClient,
-  headers: Record<string, string>
-): Promise<string | null | undefined> => {
+  headers: Record<string, string>,
+  ruleId: string
+): Promise<RuleMaintainerState | undefined> => {
   const response = await apiClient.get(
     `${ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_GET}?ids=automated-resolution`,
     { headers, responseType: 'json' }
@@ -728,11 +737,24 @@ const readSidRuleWatermark = async (
   );
   const rules = (
     maintainer?.customState as {
-      rules?: Record<string, { lastProcessedTimestamp?: string | null }>;
+      rules?: Record<string, RuleMaintainerState>;
     } | null
   )?.rules;
-  return rules?.[RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE]?.lastProcessedTimestamp;
+  return rules?.[ruleId];
 };
+
+const readRuleWatermark = async (
+  apiClient: ForceLogExtractionApiClient,
+  headers: Record<string, string>,
+  ruleId: string
+): Promise<string | null | undefined> =>
+  (await readRuleState(apiClient, headers, ruleId))?.lastProcessedTimestamp;
+
+const readSidRuleWatermark = (
+  apiClient: ForceLogExtractionApiClient,
+  headers: Record<string, string>
+): Promise<string | null | undefined> =>
+  readRuleWatermark(apiClient, headers, RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE);
 
 const watermarkCovers = (watermark: string | null | undefined, firstSeen: string): boolean =>
   typeof watermark === 'string' && Date.parse(watermark) >= Date.parse(firstSeen);
@@ -769,6 +791,48 @@ export const assertSidRuleWatermarked = async (
       )} — expected it at or after the control first_seen ${firstSeen}. Negative asserts would be vacuous.`
     );
   }
+};
+
+/**
+ * Runs the automated-resolution maintainer synchronously until the matcher rule `ruleId` has
+ * completed its first scan (non-null `lastProcessedTimestamp`). The maintainer does one first
+ * full scan per run, so on a fresh store rules graduate one per run. Only waits, never writes state.
+ */
+export const triggerMaintainerRunUntilRuleRan = async (
+  apiClient: ForceLogExtractionApiClient,
+  headers: Record<string, string>,
+  ruleId: string,
+  maxRuns = 8
+): Promise<void> => {
+  let watermark: string | null | undefined;
+  for (let run = 1; run <= maxRuns; run++) {
+    await triggerMaintainerRun(apiClient, headers, 'automated-resolution', { sync: true });
+    watermark = await readRuleWatermark(apiClient, headers, ruleId);
+    if (watermark != null) {
+      return;
+    }
+  }
+
+  throw new Error(
+    `Rule '${ruleId}' did not complete its first scan after ${maxRuns} maintainer runs (lastProcessedTimestamp is ${JSON.stringify(
+      watermark
+    )})`
+  );
+};
+
+/**
+ * Fails unless the matcher rule `ruleId` recorded a run (`lastRun`) with no `lastError` and no
+ * `nextAttemptAt`, so a negative assert cannot pass because the rule failed or was backed off.
+ */
+export const assertRuleRanCleanly = async (
+  apiClient: ForceLogExtractionApiClient,
+  headers: Record<string, string>,
+  ruleId: string
+): Promise<void> => {
+  const state = await readRuleState(apiClient, headers, ruleId);
+  expect(Object.keys(state?.lastRun ?? {}).length).toBeGreaterThan(0);
+  expect(state?.lastError).toBeUndefined();
+  expect(state?.nextAttemptAt).toBeUndefined();
 };
 
 function getNestedValue(obj: Record<string, unknown>, path: string): unknown {

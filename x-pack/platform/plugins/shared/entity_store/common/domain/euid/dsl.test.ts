@@ -146,6 +146,7 @@ describe('getEuidDslFilterBasedOnDocument', () => {
               },
             },
           ],
+          must: [fieldMissingOrEmpty('user.id')],
         },
       });
     });
@@ -248,7 +249,7 @@ describe('getEuidDslFilterBasedOnDocument', () => {
       ).toBeUndefined();
     });
 
-    it('precedence: uses user.email and source clause when both user.email and user.id are present', () => {
+    it('okta precedence: uses user.id and source clause when both user.email and user.id are present', () => {
       const result = getEuidDslFilterBasedOnDocument(getBuiltInEntityDefinition('user'), {
         user: { email: 'alice@example.com', id: 'user-42' },
         event: { kind: 'asset', module: 'entityanalytics_okta' },
@@ -257,7 +258,7 @@ describe('getEuidDslFilterBasedOnDocument', () => {
       expect(result).toEqual({
         bool: {
           filter: [
-            { term: { 'user.email': 'alice@example.com' } },
+            { term: { 'user.id': 'user-42' } },
             {
               bool: {
                 should: [
@@ -584,6 +585,7 @@ describe('getEuidDslFilterBasedOnEntityRecord', () => {
               },
             },
           ],
+          must: [fieldMissingOrEmpty('user.id')],
         },
       });
     });
@@ -774,13 +776,26 @@ describe('getEuidDslFilterBasedOnEntityRecord', () => {
 
     it('non-aws record: ignores user.entity.id and keeps the default ranking', () => {
       const result = getEuidDslFilterBasedOnEntityRecord(getBuiltInEntityDefinition('user'), {
-        entity: { namespace: 'okta' },
+        entity: { namespace: 'entra_id' },
         user: { entity: { id: 'okta-entity-id' }, id: 'u1' },
       });
 
       expect(result?.bool?.filter).toEqual(expect.arrayContaining([{ term: { 'user.id': 'u1' } }]));
       expect(JSON.stringify(result)).not.toContain('user.entity.id');
       expect(result?.bool?.must).toEqual([fieldMissingOrEmpty('user.email')]);
+    });
+
+    it('okta record: ranks user.id first, so it needs no higher-ranked guard', () => {
+      const result = getEuidDslFilterBasedOnEntityRecord(getBuiltInEntityDefinition('user'), {
+        entity: { namespace: 'okta' },
+        user: { id: '00u1abcd2efgh3ijk4l5', email: 'john.doe@corp.com' },
+      });
+
+      expect(result?.bool?.filter).toEqual(
+        expect.arrayContaining([{ term: { 'user.id': '00u1abcd2efgh3ijk4l5' } }])
+      );
+      expect(JSON.stringify(result)).not.toContain('user.email');
+      expect(result?.bool?.must).toBeUndefined();
     });
 
     it('guards only the higher-ranked identity fields that the record stores', () => {
@@ -794,7 +809,7 @@ describe('getEuidDslFilterBasedOnEntityRecord', () => {
           ),
         },
       };
-      const record = { entity: { namespace: 'okta' }, user: { id: 'u1' } };
+      const record = { entity: { namespace: 'entra_id' }, user: { id: 'u1' } };
 
       expect(getEuidDslFilterBasedOnEntityRecord(userDefinition, record)?.bool?.must).toEqual([
         fieldMissingOrEmpty('user.email'),

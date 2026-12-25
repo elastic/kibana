@@ -23,6 +23,8 @@ import {
 } from './commons';
 import { applyFieldEvaluations } from './field_evaluations';
 
+const ENTITY_NAMESPACE_FIELD = 'entity.namespace';
+
 /**
  * Applies the calculated-identity evaluation pipeline of an entity definition to a document,
  * returning a fresh object — `doc` itself is never mutated. Shared by {@link getEuidFromObject}
@@ -109,8 +111,54 @@ export function getEuidFromObject(
     return undefined;
   }
 
-  const effectiveRanking = getEffectiveEuidRanking(evaluatedDoc, identityField);
-  const composedId = getComposedFieldValues(evaluatedDoc, effectiveRanking);
+  return composeEuid(entityDefinition, evaluatedDoc);
+}
+
+/**
+ * Computes the id an entity-store record would get today, from the record's own fields.
+ *
+ * Unlike {@link getEuidFromObject} this trusts the stored `entity.namespace` instead of re-deriving
+ * it: a record keeps neither `event.module` nor `data_stream.dataset`, so re-deriving would collapse
+ * it to the fallback namespace (see {@link getEuidDslFilterBasedOnEntityRecord}). It also skips the
+ * creation gate, since the entity is already in the store.
+ *
+ * @param entityDefinition - The entity definition whose identity rules derive the id
+ * @param record - The entity-store record. May be a flattened or nested shape, or an ES hit.
+ * @returns An entity id string, or undefined if the record does not contain enough identifying information.
+ */
+export function getEuidFromEntityRecord(
+  entityDefinition: EntityDefinitionWithoutId,
+  record: any
+): string | undefined {
+  if (!record) {
+    return undefined;
+  }
+
+  const doc = getDocument(record);
+  if (isSingleFieldIdentity(entityDefinition.identityField)) {
+    return getEuidFromObject(entityDefinition, doc);
+  }
+
+  const storedNamespace = getFieldValue(doc, ENTITY_NAMESPACE_FIELD);
+  const evaluatedDoc = buildEvaluatedDoc(entityDefinition, doc);
+  if (storedNamespace !== undefined) {
+    evaluatedDoc[ENTITY_NAMESPACE_FIELD] = storedNamespace;
+  }
+  return composeEuid(entityDefinition, evaluatedDoc);
+}
+
+function composeEuid(
+  { identityField, type: entityType }: EntityDefinitionWithoutId,
+  evaluatedDoc: any
+): string | undefined {
+  if (isSingleFieldIdentity(identityField)) {
+    return undefined;
+  }
+
+  const composedId = getComposedFieldValues(
+    evaluatedDoc,
+    getEffectiveEuidRanking(evaluatedDoc, identityField)
+  );
   if (composedId.length === 0) {
     return undefined;
   }

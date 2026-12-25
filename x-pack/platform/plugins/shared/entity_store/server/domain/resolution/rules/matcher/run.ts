@@ -11,7 +11,11 @@ import type { Logger } from '@kbn/logging';
 import { getErrorMessage } from '../../../../../common';
 import { ENTITY_ID_FIELD } from '../../../../../common/domain/definitions/common_fields';
 import { USER_ENTITY_NAMESPACE } from '../../../../../common/domain/definitions/user_entity_constants';
+import { EntityType } from '../../../../../common/domain/definitions/entity_schema';
+import { getBuiltInEntityDefinition } from '../../../../../common/domain/definitions/registry';
 import { getFieldValue } from '../../../../../common/domain/euid/commons';
+import { getEuidSourceFields } from '../../../../../common/domain/euid/identity_fields';
+import { getEuidFromEntityRecord } from '../../../../../common/domain/euid/memory';
 import { executeEsqlQuery, isPartialEsqlResponse } from '../../../../infra/elasticsearch/esql';
 import { searchEntitiesByIds } from '../../../../infra/elasticsearch/resolution';
 import { ResolutionSearchTruncatedError } from '../../../errors';
@@ -21,6 +25,7 @@ import type { MaintainerTelemetryClient } from '../../../../tasks/entity_maintai
 import type { PerRuleState } from '../maintainers/automated_resolution/types';
 import { isExpressionMatchSpec, type MatcherSpec } from '../rule_registry';
 import {
+  EMPTY_SCAN_WATERMARK,
   ENTITY_NAMESPACE_FIELD,
   GROUP_SIZE_CEILING,
   MATCH_GROUP_COLUMNS,
@@ -284,10 +289,15 @@ export async function runEsqlMatcherRule(deps: RunEsqlMatcherDeps): Promise<PerR
   // Stale-overlap skips and failures do hold it so we retry.
   const holdWatermark = stats.failedBuckets > 0 || stats.skippedStaleOverlapBuckets > 0;
 
+  // A first scan that found no candidates still leaves the full-scan queue
+  // (see EMPTY_SCAN_WATERMARK); every other case keeps the watermark as is.
+  const emptyFirstScan = state.lastProcessedTimestamp === null && maxTimestamp === null;
+  const advancedWatermark = emptyFirstScan
+    ? EMPTY_SCAN_WATERMARK
+    : (maxTimestamp ?? state.lastProcessedTimestamp);
+
   return {
-    lastProcessedTimestamp: holdWatermark
-      ? state.lastProcessedTimestamp
-      : (maxTimestamp ?? state.lastProcessedTimestamp),
+    lastProcessedTimestamp: holdWatermark ? state.lastProcessedTimestamp : advancedWatermark,
     lastRun: {
       resolutionsCreated: stats.resolutionsCreated,
       skippedAmbiguousBuckets: stats.skippedAmbiguousBuckets,
@@ -521,6 +531,14 @@ async function resolveMatchGroup(
   }
 }
 
+const userDefinition = getBuiltInEntityDefinition(EntityType.enum.user);
+
+/** Fields needed to recompute an entity's id from its stored record. */
+const CURRENT_ID_SOURCE_FIELDS = (() => {
+  const { identitySourceFields, evaluationSourceFields } = getEuidSourceFields(userDefinition);
+  return [...identitySourceFields, ...evaluationSourceFields];
+})();
+
 export async function fetchEntities(
   esClient: ElasticsearchClient,
   index: string,
@@ -535,7 +553,12 @@ export async function fetchEntities(
     index,
     entityIdField: ENTITY_ID_FIELD,
     entityIds,
-    source: [ENTITY_ID_FIELD, ENTITY_NAMESPACE_FIELD, RESOLVED_TO_FIELD],
+    source: [
+      ENTITY_ID_FIELD,
+      ENTITY_NAMESPACE_FIELD,
+      RESOLVED_TO_FIELD,
+      ...CURRENT_ID_SOURCE_FIELDS,
+    ],
   });
 
   for (const hit of response.hits.hits) {
@@ -548,6 +571,7 @@ export async function fetchEntities(
       entityId,
       namespace: getFieldValue(source, ENTITY_NAMESPACE_FIELD) ?? '',
       resolvedTo: getFieldValue(source, RESOLVED_TO_FIELD),
+      isCurrentId: getEuidFromEntityRecord(userDefinition, source) === entityId,
     });
   }
 

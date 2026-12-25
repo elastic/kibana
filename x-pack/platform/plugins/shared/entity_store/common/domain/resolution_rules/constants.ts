@@ -27,6 +27,7 @@ export const RESOLUTION_RULE_IDS = {
   EMAIL_EXACT_MATCH: 'email_exact_match',
   WINDOWS_SID_BRIDGE: 'windows_sid_bridge',
   ENTRA_GUID_BRIDGE: 'entra_guid_bridge',
+  OKTA_USER_ID_BRIDGE: 'okta_user_id_bridge',
   CROWDSTRIKE_SID_BRIDGE: 'crowdstrike_sid_bridge',
   UPN_CROSS_FIELD_BRIDGE: 'upn_cross_field_bridge',
   RELATED_USER_ALIAS_RESOLUTION: 'related_user_alias_resolution',

@@ -121,7 +121,9 @@ describe('getEuidKqlFilterBasedOnDocument', () => {
           user: { email: 'alice@example.com' },
           event: { kind: 'asset', module: 'okta' },
         })
-      ).toBe(`user.email: "alice@example.com" AND ${oktaSourceClause}`);
+      ).toBe(
+        `user.email: "alice@example.com" AND ${fieldMissingOrEmpty('user.id')} AND ${oktaSourceClause}`
+      );
     });
 
     it('returns clause with user.email and unknown source clause when no event.module or data_stream.dataset', () => {
@@ -161,13 +163,13 @@ describe('getEuidKqlFilterBasedOnDocument', () => {
       ).toBeUndefined();
     });
 
-    it('precedence: uses user.email and source clause when both user.email and user.id are present', () => {
+    it('okta precedence: uses user.id and source clause when both user.email and user.id are present', () => {
       expect(
         getEuidKqlFilterBasedOnDocument(getBuiltInEntityDefinition('user'), {
           user: { email: 'alice@example.com', id: 'user-42' },
           event: { kind: 'asset', module: 'entityanalytics_okta' },
         })
-      ).toBe(`user.email: "alice@example.com" AND ${oktaSourceClause}`);
+      ).toBe(`user.id: "user-42" AND ${oktaSourceClause}`);
     });
 
     it('returns clause with user.name and user.domain with source clause and must on higher-ranked fields missing-or-empty', () => {
