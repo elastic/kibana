@@ -503,6 +503,33 @@ describe('UserProfileService', () => {
         });
       });
 
+      it('fetches the profile without activating it again when an earlier activation resolved its id', async () => {
+        const mockedProfile =
+          userProfileMock.createWithSecurity() as unknown as SecurityActivateUserProfileResponse;
+        mockStartParams.clusterClient.asInternalUser.security.activateUserProfile.mockResolvedValue(
+          mockedProfile
+        );
+        mockStartParams.clusterClient.asInternalUser.security.getUserProfile.mockResolvedValue({
+          profiles: [mockedProfile],
+        } as unknown as SecurityGetUserProfileResponse);
+
+        const startContract = userProfileService.start(mockStartParams);
+        const activated = await startContract.getCurrent({ request: mockBasicRequest });
+        await expect(startContract.getCurrent({ request: mockBasicRequest })).resolves.toEqual(
+          activated
+        );
+
+        expect(
+          mockStartParams.clusterClient.asInternalUser.security.activateUserProfile
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
+        ).toHaveBeenCalledWith({ uid: mockedProfile.uid, data: undefined });
+      });
+
       it('returns `null` when es-security-runas-user header is present', async () => {
         (securityTelemetry.recordGetCurrentProfileInvocation as jest.Mock).mockClear();
 
@@ -1342,6 +1369,144 @@ describe('UserProfileService', () => {
         });
       });
 
+      describe('when the profile id is kept', () => {
+        const activateUserProfile = () =>
+          mockStartParams.clusterClient.asInternalUser.security.activateUserProfile;
+        const authenticate = () =>
+          mockStartParams.clusterClient.asScoped().asCurrentUser.security.authenticate;
+        const basicRequest = (password = testPassword) =>
+          httpServerMock.createKibanaRequest({
+            headers: {
+              authorization: `Basic ${Buffer.from(`${testUsername}:${password}`).toString(
+                'base64'
+              )}`,
+            },
+          });
+        const fakeBasicRequest = () =>
+          kibanaRequestFactory({
+            headers: {
+              authorization: `Basic ${Buffer.from(`${testUsername}:${testPassword}`).toString(
+                'base64'
+              )}`,
+            },
+            path: '/',
+          });
+
+        beforeEach(() => {
+          activateUserProfile().mockResolvedValue(
+            userProfileMock.createWithSecurity({
+              uid: 'basic-activated-uid',
+            }) as unknown as SecurityActivateUserProfileResponse
+          );
+        });
+
+        it('activates once for repeated requests with the same credentials', async () => {
+          const startContract = userProfileService.start(mockStartParams);
+
+          await expect(
+            startContract.getCurrentProfileId({ request: basicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+          await expect(
+            startContract.getCurrentProfileId({ request: basicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+
+          expect(activateUserProfile()).toHaveBeenCalledTimes(1);
+          expect(authenticate()).not.toHaveBeenCalled();
+        });
+
+        it('activates again for other credentials', async () => {
+          const startContract = userProfileService.start(mockStartParams);
+
+          await startContract.getCurrentProfileId({ request: basicRequest() });
+          await startContract.getCurrentProfileId({ request: basicRequest('another-password') });
+
+          expect(activateUserProfile()).toHaveBeenCalledTimes(2);
+          expect(activateUserProfile()).toHaveBeenLastCalledWith({
+            grant_type: 'password',
+            username: testUsername,
+            password: 'another-password',
+          });
+        });
+
+        it('activates again after a failed activation', async () => {
+          const failure = new errors.ResponseError(
+            securityMock.createApiResponse({ statusCode: 500, body: 'some message' })
+          );
+          activateUserProfile().mockRejectedValueOnce(failure);
+          const startContract = userProfileService.start(mockStartParams);
+
+          await expect(startContract.getCurrentProfileId({ request: basicRequest() })).rejects.toBe(
+            failure
+          );
+          await expect(
+            startContract.getCurrentProfileId({ request: basicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+
+          expect(activateUserProfile()).toHaveBeenCalledTimes(2);
+        });
+
+        it('activates again once the profile id has been kept for 30 seconds', async () => {
+          // The cache reads the time from `performance`, and re-reads it at most once a millisecond.
+          jest.useFakeTimers({ doNotFake: ['performance'] });
+          const nowSpy = jest.spyOn(performance, 'now').mockReturnValue(1_000);
+          const letTheCacheReadTheTimeAgain = () => jest.advanceTimersByTime(1);
+          try {
+            const startContract = userProfileService.start(mockStartParams);
+            await startContract.getCurrentProfileId({ request: basicRequest() });
+
+            letTheCacheReadTheTimeAgain();
+            nowSpy.mockReturnValue(1_000 + 30_000);
+            await startContract.getCurrentProfileId({ request: basicRequest() });
+            expect(activateUserProfile()).toHaveBeenCalledTimes(1);
+
+            letTheCacheReadTheTimeAgain();
+            nowSpy.mockReturnValue(1_000 + 30_001);
+            await startContract.getCurrentProfileId({ request: basicRequest() });
+            expect(activateUserProfile()).toHaveBeenCalledTimes(2);
+          } finally {
+            nowSpy.mockRestore();
+            jest.useRealTimers();
+          }
+        });
+
+        it('authenticates the credentials of a fake request before it uses a kept profile id', async () => {
+          const startContract = userProfileService.start(mockStartParams);
+
+          // The activation checks the password itself.
+          await expect(
+            startContract.getCurrentProfileId({ request: fakeBasicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+          expect(authenticate()).not.toHaveBeenCalled();
+
+          await expect(
+            startContract.getCurrentProfileId({ request: fakeBasicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+          expect(authenticate()).toHaveBeenCalledTimes(1);
+          expect(activateUserProfile()).toHaveBeenCalledTimes(1);
+        });
+
+        it('fails for a fake request whose credentials no longer authenticate', async () => {
+          const failure = new errors.ResponseError(
+            securityMock.createApiResponse({ statusCode: 401, body: {} })
+          );
+          const startContract = userProfileService.start(mockStartParams);
+          await startContract.getCurrentProfileId({ request: fakeBasicRequest() });
+          authenticate().mockRejectedValueOnce(failure);
+
+          await expect(
+            startContract.getCurrentProfileId({ request: fakeBasicRequest() })
+          ).rejects.toBe(failure);
+          expect(securityTelemetry.recordGetCurrentProfileIdInvocation).toHaveBeenLastCalledWith({
+            outcome: 'failure',
+            profileActivationRequired: true,
+          });
+
+          // The credentials were dropped, so the next request activates the profile again.
+          await startContract.getCurrentProfileId({ request: basicRequest() });
+          expect(activateUserProfile()).toHaveBeenCalledTimes(2);
+        });
+      });
+
       it('returns `null` when es-security-runas-user header is present', async () => {
         (securityTelemetry.recordGetCurrentProfileIdInvocation as jest.Mock).mockClear();
 
@@ -2165,6 +2330,135 @@ describe('UserProfileService', () => {
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to retrieve API key for user profile retrieval')
       );
+    });
+
+    describe('when the profile id of a Stack key is kept', () => {
+      const authenticate = () =>
+        mockStartParams.clusterClient.asScoped().asCurrentUser.security.authenticate;
+      const fakeApiKeyRequest = () =>
+        kibanaRequestFactory({
+          headers: {
+            authorization: `ApiKey ${Buffer.from('key-id:key-secret').toString('base64')}`,
+          },
+          path: '/',
+        });
+
+      beforeEach(() => {
+        getApiKey().mockResolvedValue({
+          api_keys: [{ id: 'key-id', profile_uid: 'u_creator' } as SecurityApiKey],
+        });
+      });
+
+      it('looks the key up once for repeated requests with the same key', async () => {
+        const startContract = userProfileService.start(mockStartParams);
+
+        await expect(startContract.getApiKeyProfileId(apiKeyRequest())).resolves.toBe('u_creator');
+        await expect(startContract.getApiKeyProfileId(apiKeyRequest())).resolves.toBe('u_creator');
+        await expect(startContract.getCurrentProfileId({ request: apiKeyRequest() })).resolves.toBe(
+          'u_creator'
+        );
+
+        expect(getApiKey()).toHaveBeenCalledTimes(1);
+        expect(authenticate()).not.toHaveBeenCalled();
+      });
+
+      it('looks the key up again for another secret with the same key id', async () => {
+        const startContract = userProfileService.start(mockStartParams);
+        const otherSecretRequest = httpServerMock.createKibanaRequest({
+          headers: {
+            authorization: `ApiKey ${Buffer.from('key-id:other-secret').toString('base64')}`,
+          },
+        });
+
+        await startContract.getApiKeyProfileId(apiKeyRequest());
+        await startContract.getApiKeyProfileId(otherSecretRequest);
+
+        expect(getApiKey()).toHaveBeenCalledTimes(2);
+      });
+
+      it('looks the key up again when its creator had no profile', async () => {
+        getApiKey().mockResolvedValueOnce({
+          api_keys: [{ id: 'key-id' } as SecurityApiKey],
+        });
+        const startContract = userProfileService.start(mockStartParams);
+
+        await expect(startContract.getApiKeyProfileId(apiKeyRequest())).resolves.toBeUndefined();
+        await expect(startContract.getApiKeyProfileId(apiKeyRequest())).resolves.toBe('u_creator');
+
+        expect(getApiKey()).toHaveBeenCalledTimes(2);
+      });
+
+      it('looks the key up again after a failed lookup', async () => {
+        const failure = new errors.ResponseError(
+          securityMock.createApiResponse({ statusCode: 500, body: {} })
+        );
+        getApiKey().mockRejectedValueOnce(failure);
+        const startContract = userProfileService.start(mockStartParams);
+
+        await expect(startContract.getApiKeyProfileId(apiKeyRequest())).rejects.toBe(failure);
+        await expect(startContract.getApiKeyProfileId(apiKeyRequest())).resolves.toBe('u_creator');
+
+        expect(getApiKey()).toHaveBeenCalledTimes(2);
+      });
+
+      it('looks the key up again once the profile id has been kept for 5 minutes', async () => {
+        // The cache reads the time from `performance`, and re-reads it at most once a millisecond.
+        jest.useFakeTimers({ doNotFake: ['performance'] });
+        const nowSpy = jest.spyOn(performance, 'now').mockReturnValue(1_000);
+        const letTheCacheReadTheTimeAgain = () => jest.advanceTimersByTime(1);
+        try {
+          const startContract = userProfileService.start(mockStartParams);
+          await startContract.getApiKeyProfileId(apiKeyRequest());
+
+          letTheCacheReadTheTimeAgain();
+          nowSpy.mockReturnValue(1_000 + 300_000);
+          await startContract.getApiKeyProfileId(apiKeyRequest());
+          expect(getApiKey()).toHaveBeenCalledTimes(1);
+
+          letTheCacheReadTheTimeAgain();
+          nowSpy.mockReturnValue(1_000 + 300_001);
+          await startContract.getApiKeyProfileId(apiKeyRequest());
+          expect(getApiKey()).toHaveBeenCalledTimes(2);
+        } finally {
+          nowSpy.mockRestore();
+          jest.useRealTimers();
+        }
+      });
+
+      it('authenticates the key of a fake request before it uses a kept profile id', async () => {
+        const startContract = userProfileService.start(mockStartParams);
+
+        // The lookup authenticates the key itself.
+        await expect(startContract.getApiKeyProfileId(fakeApiKeyRequest())).resolves.toBe(
+          'u_creator'
+        );
+        expect(authenticate()).not.toHaveBeenCalled();
+
+        await expect(startContract.getApiKeyProfileId(fakeApiKeyRequest())).resolves.toBe(
+          'u_creator'
+        );
+        expect(authenticate()).toHaveBeenCalledTimes(1);
+        expect(getApiKey()).toHaveBeenCalledTimes(1);
+      });
+
+      it('resolves nothing for a fake request whose key no longer authenticates, and drops the key', async () => {
+        const startContract = userProfileService.start(mockStartParams);
+        await startContract.getApiKeyProfileId(fakeApiKeyRequest());
+        logger.debug.mockClear();
+        authenticate().mockRejectedValueOnce(
+          new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
+        );
+
+        await expect(
+          startContract.getApiKeyProfileId(fakeApiKeyRequest())
+        ).resolves.toBeUndefined();
+        expect(logger.debug).toHaveBeenCalledWith(
+          'The API key no longer authenticates, cannot retrieve profile id.'
+        );
+
+        await startContract.getApiKeyProfileId(apiKeyRequest());
+        expect(getApiKey()).toHaveBeenCalledTimes(2);
+      });
     });
   });
 
