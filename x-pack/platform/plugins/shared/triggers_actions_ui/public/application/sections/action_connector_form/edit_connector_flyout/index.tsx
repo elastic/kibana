@@ -30,6 +30,7 @@ import { none, some } from 'fp-ts/Option';
 import type { ConnectorFormHiddenSection, ConnectorFormSchema } from '@kbn/alerts-ui-shared';
 import { useActionTypeModel } from '@kbn/alerts-ui-shared/src/common/hooks/use_action_type_model';
 import { connectorTypeIsDual } from '@kbn/connector-specs';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { ReadOnlyConnectorMessage } from './read_only';
 import type {
   ActionConnector,
@@ -57,8 +58,15 @@ import {
   readClusterInboundEventsEnabled,
   isInboundIngressConnector,
 } from '../../../lib/inbound_ingress';
+import {
+  getOutboundSubmitValues,
+  isSavingWithNoDirectionOn,
+  noDirectionOnMessage,
+  isOutboundActionsEnabledPayload,
+} from '../../../lib/outbound_actions';
 import { useRotateInboundIngress } from '../../../hooks/use_rotate_inbound_ingress';
 import { useConnectorSetupGuide } from '../connector_setup_guide';
+import { PreSubmitValidationError } from '../pre_submit_validation_error';
 
 export interface EditConnectorFlyoutProps {
   actionTypeRegistry: ActionTypeRegistryContract;
@@ -94,13 +102,22 @@ const managedEditFlyoutTitle = i18n.translate(
   }
 );
 
+/**
+ * A connector created with outbound off has no saved auth type, so its auth mode is not chosen
+ * yet and every auth choice stays open.
+ */
+const isAuthModeNotChosen = (
+  connector: UserConfiguredActionConnector<Record<string, unknown>, Record<string, unknown>>
+): boolean =>
+  connector.isOutboundActionsEnabled === false && connector.config?.authType === undefined;
+
 const getConnectorWithoutSecrets = (
   connector: UserConfiguredActionConnector<Record<string, unknown>, Record<string, unknown>>
 ) => ({
   ...connector,
   isMissingSecrets: connector.isMissingSecrets ?? false,
   secrets: {},
-  authMode: connector.authMode ?? 'shared',
+  authMode: isAuthModeNotChosen(connector) ? undefined : (connector.authMode ?? 'shared'),
 });
 
 interface ConnectorSpecLoadStateProps {
@@ -295,7 +312,17 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
   });
 
   const isSpecConnector = !actionTypeRegistry.has(connector.actionTypeId);
-  const isTestable = actionTypeModel?.isTestable ?? actionTypeRegistry.has(connector.actionTypeId);
+  // A connector with outbound off cannot run or test actions.
+  const isTestable =
+    (actionTypeModel?.isTestable ?? actionTypeRegistry.has(connector.actionTypeId)) &&
+    (formConnector ?? connector).isOutboundActionsEnabled !== false;
+
+  // The Run actions switch is hidden when the cluster has inbound events off, so an off connector
+  // cannot be turned on from the form.
+  const isOutboundLockedOffByCluster =
+    !isClusterInboundEventsEnabled &&
+    connectorTypeIsDual(connector.actionTypeId) &&
+    (formConnector ?? connector).isOutboundActionsEnabled === false;
 
   const onIngestTokenRotated = useCallback(
     (ingestToken: string) => {
@@ -439,16 +466,47 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
        * At this point the form is valid
        * and there are no pre submit error messages.
        */
-      const { name, config, secrets, isInboundEventsEnabled } = data;
+      const {
+        name,
+        config,
+        secrets,
+        isInboundEventsEnabled,
+        isOutboundActionsEnabled: isOutboundEnabled,
+      } = data;
+      const savedConnectorForSubmit = formConnector ?? connector;
+      if (
+        isSavingWithNoDirectionOn({
+          actionTypeId: connector.actionTypeId,
+          isInboundEventsEnabled,
+          isOutboundActionsEnabled: isOutboundEnabled,
+          isClusterInboundEventsEnabled,
+          wasOffInBothDirections:
+            savedConnectorForSubmit.isInboundEventsEnabled !== true &&
+            savedConnectorForSubmit.isOutboundActionsEnabled === false,
+        })
+      ) {
+        setPreSubmitValidationErrorMessage(noDirectionOnMessage);
+        return;
+      }
       const validConnector = {
         id: connector.id,
         name: name ?? '',
-        config: config ?? {},
-        secrets: secrets ?? {},
+        ...getOutboundSubmitValues({
+          isOutboundActionsEnabled: isOutboundEnabled,
+          formConfig: config,
+          formSecrets: secrets,
+          savedConfig:
+            'config' in savedConnectorForSubmit ? savedConnectorForSubmit.config : undefined,
+        }),
         ...(specVersion !== undefined ? { specVersion } : {}),
         ...isInboundEventsEnabledPayload(
           connector.actionTypeId,
           isInboundEventsEnabled,
+          isClusterInboundEventsEnabled
+        ),
+        ...isOutboundActionsEnabledPayload(
+          connector.actionTypeId,
+          isOutboundEnabled,
           isClusterInboundEventsEnabled
         ),
       };
@@ -577,6 +635,27 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
                   <EuiSpacer size="m" />
                 </>
               )}
+              {isOutboundLockedOffByCluster && (
+                <>
+                  <KbnInfoCallout
+                    announceOnMount
+                    size="s"
+                    data-test-subj="outbound-actions-off-cluster-callout"
+                    title={i18n.translate(
+                      'xpack.triggersActionsUI.sections.editConnectorForm.outboundActionsOffClusterTitle',
+                      { defaultMessage: 'Actions are off for this connector' }
+                    )}
+                    text={i18n.translate(
+                      'xpack.triggersActionsUI.sections.editConnectorForm.outboundActionsOffClusterDescription',
+                      {
+                        defaultMessage:
+                          'Rules, workflows and agents cannot run actions with this connector. Actions cannot be turned on while inbound events are disabled in the Kibana config.',
+                      }
+                    )}
+                  />
+                  <EuiSpacer size="m" />
+                </>
+              )}
               <ConnectorSpecLoadState
                 showLoadingSpinner={showLoadingSpinner}
                 actionTypeModelError={actionTypeModelError}
@@ -596,7 +675,7 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
                     settingsTitleAction={settingsTitleAction}
                     hiddenSections={hiddenSections}
                   />
-                  {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
+                  <PreSubmitValidationError message={preSubmitValidationErrorMessage} />
                 </>
               )}
             </>
@@ -630,6 +709,7 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
     settingsTitleAction,
     hiddenSections,
     formRevision,
+    isOutboundLockedOffByCluster,
   ]);
 
   const renderTestTab = useCallback(() => {
