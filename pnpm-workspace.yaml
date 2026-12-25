@@ -1705,6 +1705,8 @@ packages:
   - 'x-pack/solutions/security/packages/ecs-data-quality-dashboard'
   - 'x-pack/solutions/security/packages/features'
   - 'x-pack/solutions/security/packages/index-adapter'
+  - 'x-pack/solutions/security/packages/kbn-alert-triage-eval-runner'
+  - 'x-pack/solutions/security/packages/kbn-alert-triage-testbed'
   - 'x-pack/solutions/security/packages/kbn-alertzero-common'
   - 'x-pack/solutions/security/packages/kbn-alertzero-perf'
   - 'x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common'

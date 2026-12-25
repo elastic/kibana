@@ -1492,6 +1492,8 @@ x-pack/solutions/security/packages/distribution-bar @elastic/contextual-security
 x-pack/solutions/security/packages/ecs-data-quality-dashboard @elastic/security-investigations
 x-pack/solutions/security/packages/features @elastic/security-investigations
 x-pack/solutions/security/packages/index-adapter @elastic/security-investigations
+x-pack/solutions/security/packages/kbn-alert-triage-eval-runner @elastic/security-investigations
+x-pack/solutions/security/packages/kbn-alert-triage-testbed @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-alertzero-common @elastic/alertzero-common-layer
 x-pack/solutions/security/packages/kbn-alertzero-perf @elastic/alertzero-common-layer
 x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/siem-beacon
