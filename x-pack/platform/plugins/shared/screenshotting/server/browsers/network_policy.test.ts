@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { allowRequest } from './network_policy';
+import { allowRequest, allowResolvedAddress } from './network_policy';
 
 describe('allowRequest', () => {
   it('allows requests when there are no rules', () => {
@@ -212,5 +212,41 @@ describe('allowRequest', () => {
       expect(allowRequest('http://www.kibana.com/some/route', rules)).toEqual(false);
       expect(allowRequest('https://www-kibana.com/some/route', rules)).toEqual(false);
     });
+  });
+});
+
+describe('allowResolvedAddress', () => {
+  const rules = [
+    { allow: false, host: '127.0.0.1' },
+    { allow: false, host: '169.254.169.254' },
+    { allow: true },
+  ];
+
+  it('denies an address that a host rule denies', () => {
+    expect(allowResolvedAddress('127.0.0.1', rules)).toBe(false);
+    expect(allowResolvedAddress('169.254.169.254', rules)).toBe(false);
+  });
+
+  it('denies the IPv4-mapped IPv6 form of a denied address', () => {
+    expect(allowResolvedAddress('::ffff:127.0.0.1', rules)).toBe(false);
+  });
+
+  it('allows other addresses', () => {
+    expect(allowResolvedAddress('93.184.216.34', rules)).toBe(true);
+  });
+
+  it('ignores rules without a host, so an allowed name is not denied by a catch-all rule', () => {
+    expect(
+      allowResolvedAddress('10.0.0.5', [{ allow: true, host: 'kibana.test' }, { allow: false }])
+    ).toBe(true);
+  });
+
+  it('honors the order of host rules', () => {
+    expect(
+      allowResolvedAddress('127.0.0.1', [
+        { allow: true, host: '127.0.0.1' },
+        { allow: false, host: '127.0.0.1' },
+      ])
+    ).toBe(true);
   });
 });

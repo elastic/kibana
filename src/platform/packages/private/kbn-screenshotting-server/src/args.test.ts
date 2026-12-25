@@ -36,3 +36,26 @@ describe('headless webgl arm mac workaround', () => {
     expect(flags.includes(`--enable-unsafe-swiftshader`)).toBe(true);
   });
 });
+
+describe('network guard proxy', () => {
+  const guard = { port: 4321, bypass: ['localhost:5601'] };
+
+  test('sends all requests through the guard except the bypassed hosts, loopback included', () => {
+    const flags = args({ userDataDir: '/', proxy: { enabled: false }, guard });
+
+    expect(flags).toContain('--proxy-server=http://127.0.0.1:4321');
+    expect(flags).toContain('--proxy-bypass-list=<-loopback>,localhost:5601');
+  });
+
+  test('uses the configured proxy instead of the guard when one is enabled', () => {
+    const flags = args({
+      userDataDir: '/',
+      proxy: { enabled: true, server: 'http://proxy.test:3128', bypass: ['a.test'] },
+      guard,
+    });
+
+    expect(flags).toContain('--proxy-server=http://proxy.test:3128');
+    expect(flags).toContain('--proxy-bypass-list=a.test');
+    expect(flags.filter((flag) => flag.startsWith('--proxy-server'))).toHaveLength(1);
+  });
+});
