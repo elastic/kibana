@@ -8,8 +8,8 @@
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import type { TestGrokPatternResponse } from '@kbn/file-upload-common';
+import { wrapError } from '@kbn/ml-route-utils';
 import type { StartDeps } from './types';
-import { wrapError } from './utils/error_wrapper';
 
 /**
  * @apiGroup DataVisualizer

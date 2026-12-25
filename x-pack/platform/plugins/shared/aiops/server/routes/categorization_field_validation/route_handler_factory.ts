@@ -15,7 +15,7 @@ import { AIOPS_ANALYSIS_RUN_ORIGIN } from '@kbn/aiops-common/constants';
 import { categorizationExamplesProvider } from '@kbn/ml-category-validator';
 
 import type { CategorizationFieldValidationSchema } from '@kbn/aiops-log-pattern-analysis/schema';
-import { wrapError } from '../error_wrapper';
+import { wrapError } from '@kbn/ml-route-utils';
 import type { AiopsUsage } from '../../lib/track_route_usage';
 import type { AiopsLicense } from '../../types';
 

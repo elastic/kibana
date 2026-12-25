@@ -62,6 +62,7 @@ dependsOn:
   - '@kbn/ml-nested-property'
   - '@kbn/ml-number-utils'
   - '@kbn/ml-query-utils'
+  - '@kbn/ml-route-utils'
   - '@kbn/ml-random-sampler-utils'
   - '@kbn/ml-string-hash'
   - '@kbn/ml-url-state'
