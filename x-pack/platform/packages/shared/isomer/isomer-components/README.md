@@ -14,6 +14,9 @@ Kibana's [Isomer](https://github.com/elastic/isomer) pack of content and layout 
   - To label content, use a `section`.
 - `section`: a labeled part of a message, holding its content.
   - `{ type: 'section', title, collapsible?, body }`, with `body` one or more nodes, authored as JSX children. Slack gets a `container` block, collapsible when `collapsible` is set; a body Slack can't fit in one falls back to a level 3 `header` and its blocks. React and Markdown render the title at a level 3 `header`'s depth.
+- `panel`: a bordered frame around content, such as a chart, with an optional title inside it.
+  - `{ type: 'panel', title?, body }`, with `body` one or more nodes, authored as JSX children. React and HTML draw a border around the body, with the title inside its top edge at a level 3 `header`'s depth; Markdown and text put the title over the body. Slack has no frame, so it gets a level 3 `header` block for the title, then the body's blocks.
+  - To label a part of a message, use a `section`.
 - `context`: a line of small, secondary facts.
   - `{ type: 'context', items: [{ text }] }`, 1 to 10 plain-text items. Slack gets one escaped `mrkdwn` element, clamped to 2,000 characters; other surfaces join the items with ` · `. An item's `badge` color draws it as a badge in React; Slack puts a circle of the color before its text. An item's `icon` (one of `ICON_NAMES`, copied from EUI) is drawn before its text in React, and Slack puts the closest emoji there instead; text and Markdown leave it out.
   - Plain text reaches every surface as written, so use Unicode emoji (⚠️), not Slack shortcodes (`:warning:`).
@@ -31,6 +34,8 @@ Kibana's [Isomer](https://github.com/elastic/isomer) pack of content and layout 
   - A link that doesn't resolve renders nothing. Unlike `actions`, it isn't a call to action.
 - `fields`: up to 10 labeled values, such as an app and a time range.
   - `{ type: 'fields', items: [{ label, value, badge? }] }`. `value` is plain text, or `{ raw, format?, precision?, currency? }` formatted by the SDK's `formatDisplayValue` the same on every surface. `badge`, a `context` badge color, draws the value as a badge in React. Slack gets one `section` with a `mrkdwn` field per item, the value clamped after escaping to 2,000 characters, and a badge's value after a circle of its color.
+- `tags`: short colored labels on a line, such as a severity and a status, or a list of items each with its tags.
+  - `{ type: 'tags', list?, items: [{ title?, tags?: [{ text, badge? }], text? }] }`, with each item's `text` authored as its JSX children. A `title` leads its item in bold on a line of its own, and `badge` colors a tag as a `context` badge does. Slack gets one `rich_text` block of `tag` elements, a bulleted list when `list` is set; React draws badges, and text and Markdown show each tag's text.
 - `code`: code or source shown as written, such as an ES|QL query.
   - `{ type: 'code', text, language? }`, up to 12,000 characters. Slack gets a `rich_text_preformatted` block, which needs no escaping and splits past 3,000 characters; Markdown gets a fence longer than any backtick run.
   - In a React host, pass `enhancements: [CODE_COPY_ENHANCEMENT]` (`'codeCopy'`) for a Copy button on each block, which reads "Copied" for two seconds after a copy. The button appears once the block has mounted and found `navigator.clipboard`, so static HTML never shows one. It has no script, which Kibana's CSP couldn't run.
