@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { notFound } from '@hapi/boom';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchServiceStart } from '@kbn/core/server';
 import { actionsClientMock } from '@kbn/actions-plugin/server/mocks';
@@ -12,9 +13,11 @@ import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plu
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { getLocalElasticsearchConnectorId } from './local_elasticsearch_connector';
 import { createOnboardingClient, OnboardingUnavailableError } from './onboarding_client';
 
 const ES_URL = 'https://es.example.com:9243';
+const LOCAL_ES_ID = getLocalElasticsearchConnectorId('default');
 
 const suggestion = {
   title: 'checkout 5xx spike',
@@ -29,6 +32,7 @@ const setup = ({
   workflow = { id: NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID, definition: {} },
   agentInstalled = true,
   agentConnectorIds = [],
+  connectors = [],
   withAgentBuilder = true,
   withExecutionService = true,
   agentExecutions = [],
@@ -43,6 +47,8 @@ const setup = ({
   agentInstalled?: boolean;
   /** The agent's connector list as read back after `ensure`. */
   agentConnectorIds?: string[];
+  /** The connectors the actions client lists. */
+  connectors?: Array<{ id: string; actionTypeId: string; name?: string }>;
   withAgentBuilder?: boolean;
   /** Whether Agent Builder exposes its execution service. */
   withExecutionService?: boolean;
@@ -76,7 +82,12 @@ const setup = ({
   };
   const agentAvailability = { kind: 'always' } as never;
   const actionsClient = actionsClientMock.create();
-  actionsClient.create.mockResolvedValue({ id: 'local-es' } as never);
+  actionsClient.create.mockResolvedValue({ id: LOCAL_ES_ID } as never);
+  actionsClient.get.mockImplementation(async ({ id }) => {
+    const connector = connectors.find((candidate) => candidate.id === id);
+    if (!connector) throw notFound(`Connector ${id} not found`);
+    return connector as never;
+  });
   const actions = {
     getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClient),
   } as unknown as ActionsPluginStart;
@@ -104,6 +115,7 @@ const setup = ({
       actions: withActions ? actions : undefined,
       elasticsearch,
       assistantEnabled,
+      lockManager: { withLock: (_id: string, callback: () => unknown) => callback() } as never,
     }),
     logger,
   });
@@ -168,7 +180,7 @@ describe('createOnboardingClient', () => {
       })
     );
     expect(registry.update).toHaveBeenCalledWith('nightshift.investigation', {
-      configuration: { connector_ids: ['local-es'] },
+      configuration: { connector_ids: [LOCAL_ES_ID] },
     });
   });
 
@@ -180,8 +192,66 @@ describe('createOnboardingClient', () => {
 
     expect(await client.enable(request)).toEqual({ agent_installed: true });
     expect(registry.update).toHaveBeenCalledWith('nightshift.investigation', {
-      configuration: { connector_ids: ['slack', 'local-es'] },
+      configuration: { connector_ids: ['slack', LOCAL_ES_ID] },
     });
+  });
+
+  it('does not create another connector when the agent already has an Elasticsearch one', async () => {
+    const { client, registry, actionsClient, esClient, request } = setup({
+      agentConnectorIds: [LOCAL_ES_ID],
+      connectors: [{ id: LOCAL_ES_ID, actionTypeId: '.elasticsearch' }],
+    });
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(esClient.security.createApiKey).not.toHaveBeenCalled();
+    expect(actionsClient.create).not.toHaveBeenCalled();
+    expect(registry.update).not.toHaveBeenCalled();
+  });
+
+  it('creates the local connector again when the only attached connector no longer exists', async () => {
+    const { client, registry, request } = setup({ agentConnectorIds: ['deleted'] });
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(registry.update).toHaveBeenCalledWith('nightshift.investigation', {
+      configuration: { connector_ids: ['deleted', LOCAL_ES_ID] },
+    });
+  });
+
+  it('does not create another connector when a deleted connector is attached next to a local one', async () => {
+    const { client, actionsClient, esClient, request } = setup({
+      agentConnectorIds: ['deleted-slack', 'old-local-es'],
+      connectors: [
+        { id: 'old-local-es', actionTypeId: '.elasticsearch', name: 'Local Elasticsearch' },
+      ],
+    });
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(esClient.security.createApiKey).not.toHaveBeenCalled();
+    expect(actionsClient.create).not.toHaveBeenCalled();
+  });
+
+  it('still adds the local connector when the agent only has another Elasticsearch connector', async () => {
+    const { client, registry, request } = setup({
+      agentConnectorIds: ['remote-es'],
+      connectors: [{ id: 'remote-es', actionTypeId: '.elasticsearch', name: 'Remote cluster' }],
+    });
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(registry.update).toHaveBeenCalledWith('nightshift.investigation', {
+      configuration: { connector_ids: ['remote-es', LOCAL_ES_ID] },
+    });
+  });
+
+  it('keeps a connector it reused when it cannot be added to the agent', async () => {
+    const { client, registry, actionsClient, esClient, request } = setup({
+      agentConnectorIds: [],
+      connectors: [{ id: LOCAL_ES_ID, actionTypeId: '.elasticsearch' }],
+    });
+    registry.update.mockRejectedValue(new Error('forbidden'));
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(esClient.security.createApiKey).not.toHaveBeenCalled();
+    expect(actionsClient.delete).not.toHaveBeenCalled();
   });
 
   it('still enables, and deletes the unattached connector, when it cannot be added to the agent', async () => {
@@ -189,8 +259,7 @@ describe('createOnboardingClient', () => {
     registry.update.mockRejectedValue(new Error('forbidden'));
 
     expect(await client.enable(request)).toEqual({ agent_installed: true });
-    // Deleting the connector invalidates its key through the connector lifecycle listener.
-    expect(actionsClient.delete).toHaveBeenCalledWith({ id: 'local-es' });
+    expect(actionsClient.delete).toHaveBeenCalledWith({ id: LOCAL_ES_ID });
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('forbidden'));
   });
 
