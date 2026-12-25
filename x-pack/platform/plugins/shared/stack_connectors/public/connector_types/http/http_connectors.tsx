@@ -86,7 +86,7 @@ const HttpActionConnectorFields: React.FunctionComponent<ActionConnectorFieldsPr
     services: { isWebhookSslWithPfxEnabled: isPfxEnabled },
   } = useConnectorContext();
 
-  const { getFieldDefaultValue, getFormData, updateFieldValues } = useFormContext();
+  const { getFormData, updateFieldValues } = useFormContext();
   const [{ config, __internal__, id: connectorId }] = useFormData({
     watch: ['config.hasProxyAuth', '__internal__.hasProxy', '__internal__.hasQueryParams'],
   });
@@ -100,8 +100,6 @@ const HttpActionConnectorFields: React.FunctionComponent<ActionConnectorFieldsPr
   const loadingQueryParams = isLoadingQueryParams || isFetchingQueryParams;
   const queryParamsHydratedRef = useRef(false);
 
-  // TODO: remove this check once the intermediate release is complete
-  const supportsProxySettings = !isEdit || getFieldDefaultValue('config.proxyUrl') !== undefined;
   const hasProxy = __internal__?.hasProxy ?? false;
   const hasProxyAuth = config?.hasProxyAuth ?? false;
   const hasQueryParams = __internal__?.hasQueryParams ?? false;
@@ -212,85 +210,81 @@ const HttpActionConnectorFields: React.FunctionComponent<ActionConnectorFieldsPr
         ) : (
           <QueryParamFields readOnly={readOnly} />
         ))}
-      {supportsProxySettings && (
+      <EuiSpacer size="m" />
+      <UseField
+        path="__internal__.hasProxy"
+        component={ToggleField}
+        config={{
+          defaultValue: false,
+          label: i18n.PROXY_SWITCH_LABEL,
+        }}
+        componentProps={{
+          euiFieldProps: {
+            disabled: readOnly,
+            'data-test-subj': 'httpProxySwitch',
+          },
+        }}
+      />
+      {hasProxy && (
         <>
+          <EuiSpacer size="s" />
+          <EuiCallOut
+            size="s"
+            color="primary"
+            iconType="info"
+            title={i18n.PROXY_OVERRIDE_CALLOUT}
+            data-test-subj="httpProxyOverrideCallout"
+            announceOnMount
+          />
           <EuiSpacer size="m" />
           <UseField
-            path="__internal__.hasProxy"
-            component={ToggleField}
+            path="config.proxyUrl"
             config={{
-              defaultValue: false,
-              label: i18n.PROXY_SWITCH_LABEL,
+              label: i18n.PROXY_URL_LABEL,
+              validations: [
+                { validator: emptyField(i18n.PROXY_URL_REQUIRED) },
+                { validator: urlField(i18n.PROXY_URL_INVALID) },
+              ],
             }}
+            component={Field}
             componentProps={{
               euiFieldProps: {
-                disabled: readOnly,
-                'data-test-subj': 'httpProxySwitch',
+                readOnly,
+                'data-test-subj': 'httpProxyUrlText',
+                fullWidth: true,
+                placeholder: 'http://proxy:8080',
               },
             }}
           />
-          {hasProxy && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiCallOut
-                size="s"
-                color="primary"
-                iconType="info"
-                title={i18n.PROXY_OVERRIDE_CALLOUT}
-                data-test-subj="httpProxyOverrideCallout"
-                announceOnMount
-              />
-              <EuiSpacer size="m" />
-              <UseField
-                path="config.proxyUrl"
-                config={{
-                  label: i18n.PROXY_URL_LABEL,
-                  validations: [
-                    { validator: emptyField(i18n.PROXY_URL_REQUIRED) },
-                    { validator: urlField(i18n.PROXY_URL_INVALID) },
-                  ],
-                }}
-                component={Field}
-                componentProps={{
-                  euiFieldProps: {
-                    readOnly,
-                    'data-test-subj': 'httpProxyUrlText',
-                    fullWidth: true,
-                    placeholder: 'http://proxy:8080',
-                  },
-                }}
-              />
-              <EuiSpacer size="m" />
-              <UseField
-                path="config.proxyVerificationMode"
-                config={{
-                  label: i18n.PROXY_VERIFICATION_MODE_LABEL,
-                  defaultValue: 'full',
-                }}
-                component={SelectField}
-                componentProps={{
-                  euiFieldProps: {
-                    options: PROXY_VERIFICATION_MODE_OPTIONS,
-                    fullWidth: true,
-                    readOnly,
-                    'data-test-subj': 'httpProxyVerificationModeSelect',
-                  },
-                }}
-              />
-              <EuiSpacer size="m" />
-              <UseField
-                path="config.hasProxyAuth"
-                component={CardRadioGroupField}
-                config={{
-                  label: i18n.PROXY_AUTH_LABEL,
-                  defaultValue: false,
-                }}
-                componentProps={{
-                  options: proxyAuthOptions,
-                }}
-              />
-            </>
-          )}
+          <EuiSpacer size="m" />
+          <UseField
+            path="config.proxyVerificationMode"
+            config={{
+              label: i18n.PROXY_VERIFICATION_MODE_LABEL,
+              defaultValue: 'full',
+            }}
+            component={SelectField}
+            componentProps={{
+              euiFieldProps: {
+                options: PROXY_VERIFICATION_MODE_OPTIONS,
+                fullWidth: true,
+                readOnly,
+                'data-test-subj': 'httpProxyVerificationModeSelect',
+              },
+            }}
+          />
+          <EuiSpacer size="m" />
+          <UseField
+            path="config.hasProxyAuth"
+            component={CardRadioGroupField}
+            config={{
+              label: i18n.PROXY_AUTH_LABEL,
+              defaultValue: false,
+            }}
+            componentProps={{
+              options: proxyAuthOptions,
+            }}
+          />
         </>
       )}
     </>
