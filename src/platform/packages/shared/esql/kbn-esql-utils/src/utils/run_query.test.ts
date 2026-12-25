@@ -243,35 +243,37 @@ describe('run query helpers', () => {
     expect(params[0]._tstart).not.toEqual(params[1]._tend);
   });
 
-  describe('column metadata request setting', () => {
+  describe('columns of a query', () => {
     let search: jest.MockedFunction<ISearchGeneric>;
+
+    /** The response of `<query> | DESCRIBE`: one row per column of the query. */
+    const describeResponse = (values: unknown[][] = []) =>
+      of({
+        isRunning: false,
+        rawResponse: {
+          columns: ['name', 'type', 'role', 'origin', 'original_types'].map((name) => ({
+            name,
+            type: 'keyword',
+          })),
+          values,
+        },
+      } as unknown as IKibanaSearchResponse<ESQLSearchResponse>);
 
     beforeEach(() => {
       search = jest.fn();
+      search.mockReturnValue(describeResponse());
     });
 
-    it('getESQLQueryColumnsRaw does not request column_metadata by default', async () => {
-      search.mockReturnValue(
-        of({ isRunning: false, rawResponse: { columns: [], values: [] } } as any)
-      );
-
-      await getESQLQueryColumnsRaw({ esqlQuery: 'FROM foo', search });
+    it('getESQLQueryColumnsRaw describes the query on a line of its own', async () => {
+      await getESQLQueryColumnsRaw({ esqlQuery: 'FROM foo // the source', search });
 
       expect(search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          params: expect.not.objectContaining({
-            settings: expect.anything(),
-          }),
-        }),
-        expect.anything()
+        { params: { query: 'FROM foo // the source\n| DESCRIBE' } },
+        expect.objectContaining({ strategy: 'esql_async' })
       );
     });
 
     it('getESQLQueryColumnsRaw binds the geo precision params so the column lookup is valid', async () => {
-      search.mockReturnValue(
-        of({ isRunning: false, rawResponse: { columns: [], values: [] } } as any)
-      );
-
       await getESQLQueryColumnsRaw({
         esqlQuery:
           'FROM foo | STATS BY ST_GEOTILE(location, ?_geotile_precision), ST_GEOHEX(location, ?_geohex_precision), ST_GEOHASH(location, ?_geohash_precision)',
@@ -292,34 +294,22 @@ describe('run query helpers', () => {
       );
     });
 
-    it('getESQLQueryColumnsRaw requests column_metadata when includeColumnMetadata is true', async () => {
+    it('getESQLQueryColumnsRaw returns the described columns, without their metadata by default', async () => {
       search.mockReturnValue(
-        of({ isRunning: false, rawResponse: { columns: [], values: [] } } as any)
+        describeResponse([
+          ['foo', 'keyword', 'text', 'mapped', null],
+          ['bar', 'unsupported', 'mixed', 'unsupported', ['long', 'keyword']],
+        ])
       );
 
-      await getESQLQueryColumnsRaw({ esqlQuery: 'FROM foo', search, includeColumnMetadata: true });
-
-      expect(search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          params: expect.objectContaining({
-            settings: { column_metadata: true },
-          }),
-        }),
-        expect.anything()
-      );
+      expect(await getESQLQueryColumnsRaw({ esqlQuery: 'FROM foo', search })).toEqual([
+        { name: 'foo', type: 'keyword' },
+        { name: 'bar', type: 'unsupported', original_types: ['long', 'keyword'] },
+      ]);
     });
 
-    const mockRawResponseWithMeta = () =>
-      of({
-        isRunning: false,
-        rawResponse: {
-          columns: [{ name: 'foo', type: 'keyword', _meta: { approximation: true } }],
-          values: [],
-        },
-      } as unknown as IKibanaSearchResponse<ESQLSearchResponse>);
-
-    it('getESQLQueryColumnsRaw propagates the _meta returned for each column', async () => {
-      search.mockReturnValue(mockRawResponseWithMeta());
+    it('getESQLQueryColumnsRaw returns the metadata of each column when includeColumnMetadata is true', async () => {
+      search.mockReturnValue(describeResponse([['foo', 'keyword', 'text', 'mapped', null]]));
 
       const columns = await getESQLQueryColumnsRaw({
         esqlQuery: 'FROM foo',
@@ -327,11 +317,11 @@ describe('run query helpers', () => {
         includeColumnMetadata: true,
       });
 
-      expect(columns[0]._meta).toEqual({ approximation: true });
+      expect(columns[0]._meta).toEqual({ role: 'text', origin: 'mapped' });
     });
 
-    it('getESQLQueryColumns maps the propagated _meta to meta.esMeta', async () => {
-      search.mockReturnValue(mockRawResponseWithMeta());
+    it('getESQLQueryColumns maps the metadata to meta.esMeta', async () => {
+      search.mockReturnValue(describeResponse([['foo', 'keyword', 'text', 'mapped', null]]));
 
       const columns = await getESQLQueryColumns({
         esqlQuery: 'FROM foo',
@@ -339,7 +329,7 @@ describe('run query helpers', () => {
         includeColumnMetadata: true,
       });
 
-      expect(columns[0].meta.esMeta).toEqual({ approximation: true });
+      expect(columns[0].meta.esMeta).toEqual({ role: 'text', origin: 'mapped' });
     });
   });
 

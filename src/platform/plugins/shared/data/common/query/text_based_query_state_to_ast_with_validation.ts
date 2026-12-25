@@ -17,6 +17,7 @@ interface Args extends QueryState {
   timeFieldName?: string;
   titleForInspector?: string;
   descriptionForInspector?: string;
+  schemaOnly?: boolean;
 }
 
 /**
@@ -28,6 +29,7 @@ interface Args extends QueryState {
  * @param timeFieldName
  * @param titleForInspector
  * @param descriptionForInspector
+ * @param schemaOnly resolves only the columns of the query, without reading any data
  */
 export async function textBasedQueryStateToAstWithValidation({
   filters,
@@ -37,6 +39,7 @@ export async function textBasedQueryStateToAstWithValidation({
   timeFieldName,
   titleForInspector,
   descriptionForInspector,
+  schemaOnly,
 }: Args) {
   let ast;
   if (query && isOfAggregateQueryType(query)) {
@@ -48,6 +51,7 @@ export async function textBasedQueryStateToAstWithValidation({
       timeFieldName,
       titleForInspector,
       descriptionForInspector,
+      schemaOnly,
     });
   }
   return ast;

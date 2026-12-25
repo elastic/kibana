@@ -138,7 +138,7 @@ describe('useDataFields', () => {
   describe('with search service (ES|QL column introspection path)', () => {
     const mockSearch = jest.fn();
 
-    it('uses getESQLQueryColumnsRaw directly without dropNullColumns, skipping DataView', async () => {
+    it('uses getESQLQueryColumnsRaw directly, skipping DataView', async () => {
       mockGetESQLQueryColumnsRaw.mockResolvedValue([
         { name: 'order_id', type: 'keyword', isNull: false },
         { name: 'amount', type: 'double', isNull: false },

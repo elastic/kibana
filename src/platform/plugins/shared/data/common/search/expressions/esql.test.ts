@@ -112,6 +112,19 @@ describe('getEsqlFn', () => {
     expect(params.includeExecutionMetadata).toBe(true);
   });
 
+  it('asks only for the columns of the query when schemaOnly is set', async () => {
+    const mockSearchService = getMockSearchService();
+
+    await createEsqlFn(mockSearchService).fn(
+      null,
+      { query: 'FROM index', schemaOnly: true },
+      createExecutionContext()
+    );
+
+    const [params] = mockSearchService.esql.mock.calls[0];
+    expect(params).toMatchObject({ query: 'FROM index', schemaOnly: true });
+  });
+
   it('asks the search service for the datatable', async () => {
     const mockSearchService = getMockSearchService();
 

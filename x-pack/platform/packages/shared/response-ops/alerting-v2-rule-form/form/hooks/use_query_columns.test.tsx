@@ -74,7 +74,6 @@ describe('useQueryColumns', () => {
       esqlQuery: 'FROM logs-* | STATS count = COUNT(*) BY host.name',
       search: expect.any(Function),
       signal: expect.any(AbortSignal),
-      dropNullColumns: true,
     });
   });
 

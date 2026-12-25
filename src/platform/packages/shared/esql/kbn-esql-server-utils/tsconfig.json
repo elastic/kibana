@@ -17,6 +17,8 @@
     "@kbn/core",
     "@kbn/esql-types",
     "@kbn/esql-language",
-    "@kbn/logging-mocks"
+    "@kbn/logging-mocks",
+    "@kbn/es-types",
+    "@kbn/esql-utils"
   ]
 }

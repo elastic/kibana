@@ -33,7 +33,6 @@ export const useQueryColumns = ({ query, search, onSuccess }: UseQueryColumnsPro
         esqlQuery: query,
         search,
         signal,
-        dropNullColumns: true,
       });
     },
     // Transform raw columns to only include name and type

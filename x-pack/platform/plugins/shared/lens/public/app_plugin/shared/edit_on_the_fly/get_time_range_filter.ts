@@ -12,7 +12,7 @@ import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import { getTime } from '@kbn/data-plugin/common';
 
 /**
- * Builds a DSL range filter on the time field. TBUCKET needs it to run, even with LIMIT 0.
+ * Builds a DSL range filter on the time field. TBUCKET needs it, even when only its columns are asked for.
  * Returns undefined when there is no time field to filter on.
  */
 export const getTimeRangeFilter = ({

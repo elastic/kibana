@@ -452,7 +452,7 @@ describe('initializeDataControlManager', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(mockGetESQLSingleColumnValues).toHaveBeenCalledWith(
-        expect.objectContaining({ query: `${esqlState.esql_query}\n| LIMIT 0` })
+        expect.objectContaining({ query: esqlState.esql_query, schemaOnly: true })
       );
     });
 

@@ -154,7 +154,7 @@ describe('TextBasedDimensionEditor', () => {
 
     await waitFor(() => {
       expect(fetchFieldsFromESQLExpression).toHaveBeenCalledWith(
-        { esql: 'FROM my_data | limit 0' },
+        { esql: 'FROM my_data' },
         {},
         { from: defaultProps.dateRange.fromDate, to: defaultProps.dateRange.toDate },
         expect.any(AbortController),
@@ -173,7 +173,7 @@ describe('TextBasedDimensionEditor', () => {
 
     await waitFor(() => {
       expect(fetchFieldsFromESQLExpression).toHaveBeenCalledWith(
-        { esql: 'FROM my_data | limit 0' },
+        { esql: 'FROM my_data' },
         {},
         { from: defaultProps.dateRange.fromDate, to: defaultProps.dateRange.toDate },
         expect.any(AbortController),
