@@ -8,7 +8,11 @@
 import type { CoreStart } from '@kbn/core/server';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { TaskManagerPluginsStart, TaskManagerStartContract } from '../plugin';
-import { INVALIDATE_API_KEY_SO_NAME, TASK_SO_NAME } from '../saved_objects';
+import {
+  EXECUTION_CREDENTIAL_SO_NAME,
+  INVALIDATE_API_KEY_SO_NAME,
+  TASK_SO_NAME,
+} from '../saved_objects';
 import { runInvalidate } from './lib';
 import { taskRunner } from './invalidate_api_keys_task';
 
@@ -47,7 +51,11 @@ describe('invalidate api keys task runner', () => {
     await runner.run();
 
     expect(coreStart.savedObjects.createInternalRepository).toHaveBeenCalledWith(
-      expect.arrayContaining([INVALIDATE_API_KEY_SO_NAME, TASK_SO_NAME])
+      expect.arrayContaining([
+        INVALIDATE_API_KEY_SO_NAME,
+        TASK_SO_NAME,
+        EXECUTION_CREDENTIAL_SO_NAME,
+      ])
     );
 
     const expectedClient = (coreStart.savedObjects.createInternalRepository as jest.Mock).mock
@@ -91,6 +99,14 @@ describe('invalidate api keys task runner', () => {
           {
             type: TASK_SO_NAME,
             apiKeyAttributePath: `${TASK_SO_NAME}.attributes.userScope.uiamApiKeyId`,
+          },
+          {
+            type: EXECUTION_CREDENTIAL_SO_NAME,
+            apiKeyAttributePath: `${EXECUTION_CREDENTIAL_SO_NAME}.attributes.apiKeys.esKeyId`,
+          },
+          {
+            type: EXECUTION_CREDENTIAL_SO_NAME,
+            apiKeyAttributePath: `${EXECUTION_CREDENTIAL_SO_NAME}.attributes.apiKeys.uiamKeyId`,
           },
         ],
       })

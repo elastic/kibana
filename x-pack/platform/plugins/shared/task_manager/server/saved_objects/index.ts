@@ -12,6 +12,7 @@ import {
   taskMappings,
   apiKeyToInvalidateMappings,
   taskExecutionControlMapping,
+  executionCredentialMapping,
 } from './mappings';
 import { getMigrations } from './migrations';
 import { getOldestIdleActionTask } from '../queries/oldest_idle_action_task';
@@ -21,6 +22,7 @@ import {
   taskModelVersions,
   apiKeyToInvalidateModelVersions,
   taskExecutionControlModelVersions,
+  executionCredentialModelVersions,
 } from './model_versions';
 
 export {
@@ -33,6 +35,7 @@ export const TASK_SO_NAME = 'task';
 export const BACKGROUND_TASK_NODE_SO_NAME = 'background-task-node';
 export const INVALIDATE_API_KEY_SO_NAME = 'api_key_to_invalidate';
 export const TASK_EXECUTION_CONTROL_SO_NAME = 'task-execution-control';
+export const EXECUTION_CREDENTIAL_SO_NAME = 'execution-credential';
 
 export function setupSavedObjects(savedObjects: SavedObjectsServiceSetup) {
   savedObjects.registerType({
@@ -118,5 +121,17 @@ export function setupSavedObjects(savedObjects: SavedObjectsServiceSetup) {
     mappings: taskExecutionControlMapping,
     indexPattern: TASK_MANAGER_INDEX,
     modelVersions: taskExecutionControlModelVersions,
+  });
+
+  // Intentionally omits `indexPattern` so credentials live in the default `.kibana`
+  // Saved Objects index rather than `.kibana_task_manager`. Moving this registration
+  // to another plugin later requires no data migration.
+  savedObjects.registerType({
+    name: EXECUTION_CREDENTIAL_SO_NAME,
+    namespaceType: 'agnostic',
+    hidden: true,
+    mappings: executionCredentialMapping,
+    management: { importableAndExportable: false },
+    modelVersions: executionCredentialModelVersions,
   });
 }

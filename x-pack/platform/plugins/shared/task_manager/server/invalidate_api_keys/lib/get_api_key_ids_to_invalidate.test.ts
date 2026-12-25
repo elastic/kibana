@@ -798,6 +798,110 @@ describe('getApiKeyIdsToInvalidate', () => {
     });
   });
 
+  test('should exclude older markers when a fresher marker for the same ES or UIAM key is still within removalDelay', async () => {
+    const now = Date.now();
+    const twoHoursAgo = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+    const oneMinuteAgo = new Date(now - 60 * 1000).toISOString();
+
+    internalSavedObjectsRepository.createPointInTimeFinder.mockImplementationOnce(() => ({
+      find: async function* find() {
+        yield {
+          page: 1,
+          per_page: 100,
+          total: 5,
+          saved_objects: [
+            {
+              id: 'old-es-marker',
+              type: 'api_key_to_invalidate',
+              attributes: { apiKeyId: 'es-key-1', createdAt: twoHoursAgo },
+              references: [],
+              score: 0,
+            },
+            {
+              id: 'fresh-es-marker',
+              type: 'api_key_to_invalidate',
+              attributes: { apiKeyId: 'es-key-1', createdAt: oneMinuteAgo },
+              references: [],
+              score: 0,
+            },
+            {
+              id: 'old-uiam-marker',
+              type: 'api_key_to_invalidate',
+              attributes: {
+                apiKeyId: 'uiam-key-1',
+                createdAt: twoHoursAgo,
+                uiamApiKey: 'essu_uiam_secret',
+              },
+              references: [],
+              score: 0,
+            },
+            {
+              id: 'fresh-uiam-marker',
+              type: 'api_key_to_invalidate',
+              attributes: {
+                apiKeyId: 'uiam-key-1',
+                createdAt: oneMinuteAgo,
+                uiamApiKey: 'essu_uiam_secret',
+              },
+              references: [],
+              score: 0,
+            },
+            {
+              id: 'aged-es-marker',
+              type: 'api_key_to_invalidate',
+              attributes: { apiKeyId: 'es-key-ready', createdAt: twoHoursAgo },
+              references: [],
+              score: 0,
+            },
+          ],
+        };
+      },
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
+
+    const result = await getApiKeyIdsToInvalidate({
+      apiKeySOsPendingInvalidation: {
+        saved_objects: [
+          {
+            id: 'old-es-marker',
+            type: 'api_key_to_invalidate',
+            attributes: { apiKeyId: 'es-key-1', createdAt: twoHoursAgo },
+            references: [],
+          },
+          {
+            id: 'old-uiam-marker',
+            type: 'api_key_to_invalidate',
+            attributes: {
+              apiKeyId: 'uiam-key-1',
+              createdAt: twoHoursAgo,
+              uiamApiKey: 'essu_uiam_secret',
+            },
+            references: [],
+          },
+          {
+            id: 'aged-es-marker',
+            type: 'api_key_to_invalidate',
+            attributes: { apiKeyId: 'es-key-ready', createdAt: twoHoursAgo },
+            references: [],
+          },
+        ],
+      },
+      logger,
+      removalDelay: '1h',
+      savedObjectsClient: internalSavedObjectsRepository,
+      savedObjectType: 'api_key_to_invalidate',
+      savedObjectTypesToQuery: [],
+    });
+
+    expect(result).toEqual({
+      apiKeyIdsToInvalidate: [{ id: 'aged-es-marker', apiKeyId: 'es-key-ready' }],
+      apiKeyIdsToExclude: [
+        { id: 'old-es-marker', apiKeyId: 'es-key-1' },
+        { id: 'old-uiam-marker', apiKeyId: 'uiam-key-1' },
+      ],
+    });
+  });
+
   test('should throw error if savedObjectsClient.find throws error', async () => {
     internalSavedObjectsRepository.find.mockImplementationOnce(() => {
       throw new Error('failfail');

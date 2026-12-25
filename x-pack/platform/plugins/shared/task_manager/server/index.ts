@@ -70,6 +70,12 @@ export type {
 } from './plugin';
 
 export { TaskAlreadyRunningError } from './lib/errors';
+export { ExecutionCredentialError } from './execution_credentials';
+export type {
+  ExecutionCredentialExpectation,
+  ExecutionCredentialStoreContract,
+  ExecutionCredentialWriteOpts,
+} from './execution_credentials';
 
 export { EVENT_LOG_ACTIONS, EVENT_LOG_PROVIDER } from './constants';
 

@@ -11,8 +11,9 @@ import type { TestElasticsearchUtils, TestKibanaUtils } from '@kbn/core-test-hel
 import type { CoreStart } from '@kbn/core/server';
 import type { TaskManagerPluginsStart, TaskManagerStartContract } from '../plugin';
 import { taskRunner } from '../invalidate_api_keys/invalidate_api_keys_task';
-import { INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
+import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
 import type { ApiKeyToInvalidate } from '../saved_objects/schemas/api_key_to_invalidate';
+import type { ExecutionCredentialAttributes } from '../saved_objects/schemas/execution_credential';
 import { TaskStatus } from '../task';
 import { injectTask, setupTestServers } from './lib';
 import { asSpaceId } from '@kbn/core-spaces-common';
@@ -304,5 +305,75 @@ describe('invalidate api keys task - in-use guard', () => {
     expect(await countPendingObjects(stillRunningKeyId)).toBe(eligibleObjectCount + 1);
     // Only the marker is left. It is not past the removal delay yet.
     expect(await countPendingObjects(rerunKeyId)).toBe(1);
+  });
+
+  test('keeps keys referenced by a live execution-credential in the default .kibana index', async () => {
+    const coreStart = kibanaServer.coreStart;
+    const esClient = coreStart.elasticsearch.client.asInternalUser;
+    const soClient = coreStart.savedObjects.createInternalRepository([
+      INVALIDATE_API_KEY_SO_NAME,
+      EXECUTION_CREDENTIAL_SO_NAME,
+    ]);
+
+    const esKeyId = `exec-cred-es-${uuidV4()}`;
+    const uiamKeyId = `exec-cred-uiam-${uuidV4()}`;
+    const orphanKeyId = `exec-cred-orphan-${uuidV4()}`;
+
+    await soClient.create<ExecutionCredentialAttributes>(EXECUTION_CREDENTIAL_SO_NAME, {
+      credentialType: 'api_keys',
+      ownerType: 'workflows:owner-identity',
+      spaceId: asSpaceId('default'),
+      params: { workflowId: 'wf-1' },
+      apiKeys: {
+        createdByUser: false,
+        esKeyId,
+        uiamKeyId,
+        uiamExternal: false,
+      },
+    });
+
+    const createdAt = new Date(Date.now() - 10_000).toISOString();
+    await soClient.create(INVALIDATE_API_KEY_SO_NAME, { apiKeyId: esKeyId, createdAt });
+    await soClient.create(INVALIDATE_API_KEY_SO_NAME, { apiKeyId: uiamKeyId, createdAt });
+    await soClient.create(INVALIDATE_API_KEY_SO_NAME, { apiKeyId: orphanKeyId, createdAt });
+    await esClient.indices.refresh({ index: ['.kibana', TASK_MANAGER_INDEX] });
+
+    const invalidatedIds: string[] = [];
+    const invalidateApiKeyFn = jest.fn(async ({ ids }: { ids: string[] }) => {
+      invalidatedIds.push(...ids);
+      return { invalidated_api_keys: ids, previously_invalidated_api_keys: [], error_count: 0 };
+    });
+    const logger = loggingSystemMock.createLogger();
+
+    await taskRunner({
+      logger,
+      configInterval: '5m',
+      coreStartServices: async () => [
+        coreStart as unknown as CoreStart,
+        {} as unknown as TaskManagerPluginsStart,
+        {} as unknown as TaskManagerStartContract,
+      ],
+      getEncryptedSavedObjectsClient: () => undefined,
+      invalidateApiKeyFn,
+      invalidateUiamApiKeyFn: () => undefined,
+      removalDelay: '1s',
+    })({ taskInstance: { state: {} } }).run();
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(invalidatedIds).toContain(orphanKeyId);
+    expect(invalidatedIds).not.toContain(esKeyId);
+    expect(invalidatedIds).not.toContain(uiamKeyId);
+
+    const countPendingObjects = async (apiKeyId: string) => {
+      const { total } = await soClient.find<ApiKeyToInvalidate>({
+        type: INVALIDATE_API_KEY_SO_NAME,
+        perPage: 0,
+        filter: `${INVALIDATE_API_KEY_SO_NAME}.attributes.apiKeyId: "${apiKeyId}"`,
+      });
+      return total;
+    };
+    expect(await countPendingObjects(esKeyId)).toBe(1);
+    expect(await countPendingObjects(uiamKeyId)).toBe(1);
+    expect(await countPendingObjects(orphanKeyId)).toBe(0);
   });
 });

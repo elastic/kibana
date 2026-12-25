@@ -28,6 +28,7 @@ import type {
   ApiKeyInvalidationSource,
   ApiKeySOFields,
   ApiKeyStrategy,
+  GetApiKeyForFakeRequestOpts,
   GrantApiKeysOpts,
   InvalidationTarget,
 } from './api_key_strategy';
@@ -317,9 +318,13 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     return uiamKeyByTaskIdMap;
   }
 
-  getApiKeyForFakeRequest(taskInstance: ConcreteTaskInstance): string | undefined {
+  getApiKeyForFakeRequest(
+    taskInstance: ConcreteTaskInstance,
+    opts?: GetApiKeyForFakeRequestOpts
+  ): string | undefined {
     const { userScope, apiKey, uiamApiKey } = taskInstance;
-    const record = recordTaskRunCredentialUsage(taskInstance);
+    const shouldRecord = opts?.recordTelemetry !== false;
+    const record = shouldRecord ? recordTaskRunCredentialUsage(taskInstance) : () => {};
 
     if (this.typeToUse === ApiKeyType.UIAM) {
       if (uiamApiKey) {
@@ -337,14 +342,18 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
       if (apiKey) {
         if (userScope?.apiKeyCreatedByUser) {
           record('es_api_key', 'user_created_key');
-          taskManagerUiamTelemetry.recordUiamApiKeyFallback('user_created_key');
+          if (shouldRecord) {
+            taskManagerUiamTelemetry.recordUiamApiKeyFallback('user_created_key');
+          }
           this.logger.debug(
             'UIAM API key is not provided to create a fake request, falling back to ES API key created by the user.',
             { tags: UIAM_LOGS_USAGE_TAGS }
           );
         } else {
           record('es_api_key', 'fallback_unexpected');
-          taskManagerUiamTelemetry.recordUiamApiKeyFallback('unexpected');
+          if (shouldRecord) {
+            taskManagerUiamTelemetry.recordUiamApiKeyFallback('unexpected');
+          }
           this.logger.debug(
             'UIAM API key is not provided to create a fake request, falling back to regular API key.',
             { tags: UIAM_LOGS_USAGE_TAGS }
