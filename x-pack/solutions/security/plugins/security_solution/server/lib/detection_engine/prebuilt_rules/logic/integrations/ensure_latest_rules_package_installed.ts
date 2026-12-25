@@ -17,6 +17,15 @@ export async function ensureLatestRulesPackageInstalled(
   logger: Logger
 ): Promise<void> {
   return withSecuritySpan('prebuiltRules.ensureLatestRulesPackageInstalled', async () => {
+    // Assets are then kept by the distribution sync tasks, never by the Fleet package
+    if (securityContext.getConfig().experimentalFeatures.prebuiltRulesGitDistributionEnabled) {
+      logger.debug(
+        'ensureLatestRulesPackageInstalled: git distribution enabled, nothing to install'
+      );
+
+      return;
+    }
+
     logger.debug(
       'ensureLatestRulesPackageInstalled: Fetching latest versions of prebuilt rule assets'
     );

@@ -145,6 +145,39 @@ export const configSchema = schema.object({
    * on Kibana start if the package is not already installed.
    */
   prebuiltRulesPackageVersion: schema.maybe(schema.string()),
+
+  /**
+   * The signed git feed prebuilt rules are synced from when the
+   * `prebuiltRulesGitDistributionEnabled` experimental feature is on.
+   */
+  prebuiltRulesGitFeed: schema.maybe(
+    schema.object({
+      /** Base URL of the feed. The channel is appended to it. */
+      url: schema.uri({ scheme: ['http', 'https'] }),
+      /** Defaults to the `<major>.<minor>` of the running Kibana. */
+      channel: schema.maybe(schema.string({ minLength: 1, maxLength: 64 })),
+      /** Keys the feed's signed tags are verified with, in `authorized_keys` format. */
+      publicKeys: schema.arrayOf(schema.string(), { minSize: 1, maxSize: 10 }),
+      /**
+       * `static` reads signed git bundles served as files, `git` reads the same feed from a git
+       * server over smart HTTP, with `url` being the repository URL.
+       */
+      transport: schema.oneOf([schema.literal('static'), schema.literal('git')], {
+        defaultValue: 'static',
+      }),
+      /**
+       * Hosts the repository URL hinted at by a static feed may point to. Without it the hint is
+       * ignored and a static feed is read from its bundles only.
+       */
+      allowedRepoHosts: schema.maybe(
+        schema.arrayOf(schema.string({ maxLength: 253 }), { maxSize: 10 })
+      ),
+      /** Object format of the repository when `transport` is `git`. */
+      objectFormat: schema.oneOf([schema.literal('sha1'), schema.literal('sha256')], {
+        defaultValue: 'sha1',
+      }),
+    })
+  ),
   enabled: schema.boolean({ defaultValue: true }),
   enableUiSettingsValidations: schema.boolean({ defaultValue: false }),
 
@@ -252,7 +285,15 @@ export const configSchema = schema.object({
 
 export type ConfigSchema = TypeOf<typeof configSchema>;
 
-export type ConfigType = Omit<ConfigSchema, 'offeringSettings'> & {
+export type ConfigType = Omit<ConfigSchema, 'offeringSettings' | 'prebuiltRulesGitFeed'> & {
+  prebuiltRulesGitFeed?: {
+    url: string;
+    channel: string;
+    publicKeys: string[];
+    transport: 'static' | 'git';
+    objectFormat: 'sha1' | 'sha256';
+    allowedRepoHosts?: string[];
+  };
   experimentalFeatures: ExperimentalFeatures;
   settings: ConfigSettings;
   enableUiSettingsValidations: boolean;
@@ -286,9 +327,22 @@ ${invalidConfigSettings.map((key) => `      - ${key}`).join('\n')}
 `);
   }
 
+  const { prebuiltRulesGitFeed, ...restOfConfig } = pluginConfig;
+
   return {
-    ...pluginConfig,
+    ...restOfConfig,
+    prebuiltRulesGitFeed: prebuiltRulesGitFeed && {
+      ...prebuiltRulesGitFeed,
+      publicKeys: [...prebuiltRulesGitFeed.publicKeys],
+      channel: prebuiltRulesGitFeed.channel ?? getMajorMinor(context.env.packageInfo.version),
+    },
     experimentalFeatures,
     settings,
   };
 };
+
+function getMajorMinor(version: string): string {
+  const [major, minor] = version.split('.');
+
+  return `${major}.${minor}`;
+}

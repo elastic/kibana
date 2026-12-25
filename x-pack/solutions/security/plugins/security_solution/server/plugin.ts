@@ -97,6 +97,10 @@ import { initUsageCollectors } from './usage';
 import { registerAssetInventoryUsageCollector } from './lib/asset_inventory/telemetry/collectors/register';
 import type { SecuritySolutionRequestHandlerContext } from './types';
 import { securitySolutionSearchStrategyProvider } from './search_strategy/security_solution';
+import {
+  PrebuiltRulesDistributionTasks,
+  createElasticLibraryDefinition,
+} from './lib/detection_engine/prebuilt_rules/git_distribution';
 import type { ITelemetryEventsSender } from './lib/telemetry/sender';
 import { TelemetryEventsSender } from './lib/telemetry/sender';
 import type { IAsyncTelemetryEventsSender } from './lib/telemetry/async_sender.types';
@@ -237,6 +241,7 @@ export class Plugin implements ISecuritySolutionPlugin {
   private completeExternalResponseActionsTask: CompleteExternalResponseActionsTask;
   private exportProviderKeyCleanupTask: ExportProviderKeyCleanupTask;
   private checkMetadataTransformsTask: CheckMetadataTransformsTask | undefined;
+  private prebuiltRulesDistributionTasks: PrebuiltRulesDistributionTasks | undefined;
   private telemetryUsageCounter?: UsageCounter;
   private endpointContext: EndpointAppContext;
   private trialCompanionMilestoneService: TrialCompanionMilestoneService;
@@ -886,6 +891,19 @@ export class Plugin implements ISecuritySolutionPlugin {
       taskManager: plugins.taskManager!,
     });
 
+    if (this.config.experimentalFeatures.prebuiltRulesGitDistributionEnabled) {
+      if (plugins.taskManager) {
+        this.prebuiltRulesDistributionTasks = new PrebuiltRulesDistributionTasks({
+          logger: this.logger.get('prebuiltRulesDistribution'),
+          core,
+          taskManager: plugins.taskManager,
+          libraries: [createElasticLibraryDefinition(this.config.prebuiltRulesGitFeed)],
+        });
+      } else {
+        this.logger.warn('Task Manager not available, prebuilt rules distribution is disabled.');
+      }
+    }
+
     featureUsageService.setup(plugins.licensing);
 
     securityWorkflowInsightsService.setup({
@@ -1241,6 +1259,12 @@ export class Plugin implements ISecuritySolutionPlugin {
     } else {
       this.logger.info('Starting artifact service with default CDN config');
       artifactService.start(this.telemetryReceiver).catch(() => {});
+    }
+
+    if (plugins.taskManager) {
+      this.prebuiltRulesDistributionTasks
+        ?.start({ taskManager: plugins.taskManager })
+        .catch(() => {}); // it logs its own failures
     }
 
     this.asyncTelemetryEventsSender.start(plugins.telemetry);
