@@ -36,7 +36,6 @@ import type {
 
 import mbRtlPlugin from '@mapbox/mapbox-gl-rtl-text/mapbox-gl-rtl-text.min.js?asUrl';
 import mbWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?asUrl';
-import 'maplibre-gl/dist/maplibre-gl-shared.mjs?asUrl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 // Kibana builds style expressions at runtime and clears properties with null.
