@@ -1,5 +1,5 @@
 {
-  "sha1": "6e9275617838011b752b26e2c8d5b1c98c3509d3",
+  "sha1": "6c94a7188a2481ce50033cf4da85603eab062fc8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/data_section.spec.ts",
-        "line": 17,
-        "column": 7
+        "line": 16,
+        "column": 24
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/data_section.spec.ts",
-        "line": 42,
-        "column": 7
+        "line": 38,
+        "column": 9
       }
     },
     {
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/data_section.spec.ts",
-        "line": 67,
+        "line": 64,
         "column": 7
       }
     },
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/data_section.spec.ts",
-        "line": 108,
-        "column": 7
+        "line": 120,
+        "column": 14
       }
     },
     {
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/nav_access.spec.ts",
-        "line": 18,
-        "column": 7
+        "line": 16,
+        "column": 14
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/nav_access.spec.ts",
-        "line": 63,
-        "column": 7
+        "line": 81,
+        "column": 3
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/other_sections.spec.ts",
-        "line": 20,
-        "column": 9
+        "line": 16,
+        "column": 24
       }
     },
     {
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/other_sections.spec.ts",
-        "line": 46,
+        "line": 42,
         "column": 9
       }
     },
@@ -127,7 +127,7 @@
       "location": {
         "file": "src/platform/plugins/shared/management/test/scout/ui/parallel_tests/other_sections.spec.ts",
         "line": 71,
-        "column": 9
+        "column": 10
       }
     }
   ]
