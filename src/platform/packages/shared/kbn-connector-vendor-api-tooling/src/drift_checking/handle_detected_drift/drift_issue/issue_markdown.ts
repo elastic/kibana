@@ -20,6 +20,9 @@ const MAX_LISTED = 3;
 /** Where the connector skills an issue points to live. */
 export const SKILLS = 'src/platform/packages/shared/kbn-connector-specs/.claude/skills';
 
+/** The label that has the `update-connector-fixer` workflow try the fix on CI. */
+export const UPDATE_CONNECTOR_LABEL = 'ai:update-connector';
+
 /** `1 action`, `2 actions`, `3 entries`. */
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;

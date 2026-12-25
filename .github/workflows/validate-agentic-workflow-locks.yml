@@ -8,9 +8,13 @@ on:
       - '.github/actionlint.yaml'
       - '.github/aw/actions-lock.json'
       - '.github/workflows/validate-agentic-workflow-locks.yml'
+      # the update-connector-fixer's firewall allowlist is generated from these
+      - '.github/scripts/connector_spec_hosts*.js'
+      - 'src/platform/packages/shared/kbn-connector-specs/src/specs/**/vendor_api/manifest.json'
 
 permissions:
   contents: read
+  pull-requests: read
 
 # gh-aw CLI version installed by setup-cli below. Must match the
 # github/gh-aw-actions/setup entry in .github/aw/actions-lock.json;
@@ -55,6 +59,23 @@ jobs:
         uses: github/gh-aw/actions/setup-cli@399a445fe2d8926c616b54b1b82a16b5b2be4445 # v1.2.2
         with:
           version: ${{ env.GH_AW_VERSION }}
+
+      - name: Verify the connector spec hosts of the update-connector-fixer are up to date
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          node --test .github/scripts/connector_spec_hosts.test.js
+          # Only a PR that changes what the list is generated from has to regenerate it. Otherwise
+          # a list gone stale on main, from a manifest change by another team, would fail every
+          # later agentic workflow PR until someone regenerates it; the weekly drift refresh does.
+          # the files endpoint, since `gh pr diff` fails with HTTP 406 on a diff over GitHub's size limit, as in the weekly refresh PR
+          changed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')"
+          if grep -qE '^(\.github/scripts/connector_spec_hosts[^/]*\.js|\.github/workflows/update-connector-fixer\.md|src/platform/packages/shared/kbn-connector-specs/src/specs/.*/vendor_api/manifest\.json)$' <<< "$changed"; then
+            node .github/scripts/connector_spec_hosts.js --check .github/workflows/update-connector-fixer.md
+          else
+            echo "No change to the connector spec hosts' inputs; not checking that the list is up to date."
+          fi
 
       - name: Lint generated workflow locks
         run: gh aw lint

@@ -24,7 +24,7 @@ import {
   LAST_CHECKED_ROW,
   whySection,
 } from './issue_action_sections';
-import { cell, code, link, listed, plural, SKILLS } from './issue_markdown';
+import { cell, code, link, listed, plural, SKILLS, UPDATE_CONNECTOR_LABEL } from './issue_markdown';
 import { summaryOf } from './issue_summary';
 import { additionsSectionOf, correctionsSection } from './issue_vendor_sections';
 import { moveCommand, newerVersionMarkers, newerVersionsOf } from './newer_version_issue';
@@ -37,14 +37,26 @@ const CC_LINE = 'cc @';
 const ccLineOf = (owners: readonly string[]): string[] =>
   owners.length > 0 ? ['', `${CC_LINE}${owners.join(' @')}`] : [];
 
+// The lines on how to run the `update-connector` skill, which change with the tooling, not the vendor.
+const UPDATE_CONNECTOR_LINE_STARTS = [
+  `The \`update-connector\` skill (`,
+  `To have an agent try it on CI instead`,
+];
+
 /**
- * An issue body without when it was last checked, which changes on every run, and without who
- * it mentions, which changes with CODEOWNERS rather than with the vendor, to compare findings.
+ * An issue body without when it was last checked, which changes on every run, without who
+ * it mentions, which changes with CODEOWNERS rather than with the vendor, and without the lines
+ * on how to run the `update-connector` skill, to compare findings.
  */
 export const findingsOf = (body: string): string =>
   body
     .split('\n')
-    .filter((line) => !line.startsWith(LAST_CHECKED_ROW) && !line.startsWith(CC_LINE))
+    .filter(
+      (line) =>
+        !line.startsWith(LAST_CHECKED_ROW) &&
+        !line.startsWith(CC_LINE) &&
+        !UPDATE_CONNECTOR_LINE_STARTS.some((start) => line.startsWith(start))
+    )
     .join('\n')
     .trim();
 
@@ -131,6 +143,13 @@ export interface RenderDriftIssueOptions {
   readonly buildUrl?: string;
 }
 
+/** How to have the `update-connector` skill do the steps: in Claude Code, or on CI through a label. */
+const updateConnectorLines = (id: string): string[] => [
+  `The \`update-connector\` skill (\`${SKILLS}\`) does all of this: in Claude Code, run \`/update-connector ${id} <link to this issue>\`. It opens a draft PR.`,
+  '',
+  `To have an agent try it on CI instead, add the \`${UPDATE_CONNECTOR_LABEL}\` label to this issue. A workflow runs the skill, opens a draft PR that closes this issue and comments here with the result, or why it didn't open one. It needs write access to apply, requests you as a reviewer, and removes the label when it's done, so apply it again to retry. Review the PR like any other change: the agent can be wrong.`,
+];
+
 /** The numbered steps that close every issue, and who to tell about it. */
 const whatToDoSection = (
   drift: ConnectorDrift,
@@ -186,7 +205,7 @@ const whatToDoSection = (
     '   ```',
     '',
     ...newerVersionNote,
-    `The \`update-connector\` skill (\`${SKILLS}\`) does all of this: in Claude Code, run \`/update-connector ${id} <link to this issue>\`. It opens a draft PR.`,
+    ...updateConnectorLines(id),
     '',
     'The weekly check updates this issue, and closes it once it finds nothing here that needs attention.',
     ...ccLineOf(owners),
@@ -267,7 +286,7 @@ const newerWhatToDo = (
     `   node scripts/connector_vendor_api --drift --connector ${id}`,
     '   ```',
     '',
-    `The \`update-connector\` skill (\`${SKILLS}\`) does all of this: in Claude Code, run \`/update-connector ${id} <link to this issue>\`. It opens a draft PR.`,
+    ...updateConnectorLines(id),
     '',
     sent
       ? "The weekly check updates this issue, and closes it once the sources have moved. Until then it keeps refreshing the current version's snapshot."

@@ -10,7 +10,7 @@
 import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../../drift_types';
 import type { DriftProblem } from '../../../shared/common/problems';
 import { drifted, healthy } from '../../__fixtures__/drift_fixtures';
-import { renderDriftIssue, renderNewerVersionIssue } from '.';
+import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from '.';
 
 const moved: ConnectorDrift = {
   connector: '.sentry',
@@ -172,6 +172,7 @@ describe('renderDriftIssue', () => {
     );
     expect(body).toContain('node scripts/connector_vendor_api --drift --connector acme');
     expect(body).toContain('`/update-connector acme <link to this issue>`');
+    expect(body).toContain('add the `ai:update-connector` label to this issue');
   });
 
   it("says why the issue is open when the actions pass, naming the change in the action's details", () => {
@@ -1145,6 +1146,23 @@ describe('renderDriftIssue', () => {
   });
 });
 
+describe('findingsOf', () => {
+  it("ignores the lines on how to run the update-connector skill, which aren't findings", () => {
+    const { body } = renderDriftIssue(drifted, { owners: ['team'] });
+    const withoutHowTo = body
+      .split('\n')
+      .filter(
+        (line) =>
+          !line.startsWith('The `update-connector` skill (') &&
+          !line.startsWith('To have an agent try it on CI instead')
+      )
+      .join('\n');
+
+    expect(withoutHowTo).not.toBe(body);
+    expect(findingsOf(withoutHowTo)).toBe(findingsOf(body));
+  });
+});
+
 describe('renderNewerVersionIssue', () => {
   const NEWER = { current: 'v1', latest: 'v2' };
   const withNewer = (newer: Omit<NewerVersionCheck, 'sources'>): ConnectorDrift => ({
@@ -1167,6 +1185,7 @@ describe('renderNewerVersionIssue', () => {
     );
     expect(body).toContain('<!-- connector-validation:.acme -->');
     expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain('add the `ai:update-connector` label to this issue');
     expect(body).toContain(
       "**The vendor has published a newer version of `main`, and `.acme` doesn't pass against it yet.**"
     );
