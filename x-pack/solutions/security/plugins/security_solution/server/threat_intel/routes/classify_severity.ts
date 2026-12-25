@@ -25,7 +25,7 @@ export const registerClassifySeverityRoute = ({
   router,
   logger,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
 }: RouteRegistrationDeps): void => {
   router.versioned
     .post({
@@ -52,7 +52,7 @@ export const registerClassifySeverityRoute = ({
 
         const modelOutcome = await resolveScopedModel({
           inference: getInference(),
-          searchInferenceEndpoints: getSearchInferenceEndpoints(),
+          searchInferenceEndpoints: getInferenceManagement(),
           request,
           uiSettingsClient: core.uiSettings.client,
           featureId: ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,

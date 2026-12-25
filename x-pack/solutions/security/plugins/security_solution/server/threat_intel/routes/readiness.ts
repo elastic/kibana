@@ -21,7 +21,7 @@ export const registerReadinessRoute = ({
   getSpacesService,
   getBootstrapReady,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
 }: RouteRegistrationDeps): void => {
   router.versioned
     .get({
@@ -52,7 +52,7 @@ export const registerReadinessRoute = ({
             getBootstrapReady,
             request,
             getInference,
-            getSearchInferenceEndpoints,
+            getInferenceManagement,
           });
           return response.ok({ body: result });
         } catch (err) {

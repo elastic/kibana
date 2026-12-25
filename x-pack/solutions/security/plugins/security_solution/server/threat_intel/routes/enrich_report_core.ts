@@ -24,7 +24,7 @@ export const registerEnrichReportCoreRoute = ({
   router,
   logger,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
 }: RouteRegistrationDeps): void => {
   router.versioned
     .post({
@@ -50,7 +50,7 @@ export const registerEnrichReportCoreRoute = ({
         const core = await context.core;
         const modelOutcome = await resolveScopedModel({
           inference: getInference(),
-          searchInferenceEndpoints: getSearchInferenceEndpoints(),
+          searchInferenceEndpoints: getInferenceManagement(),
           request,
           uiSettingsClient: core.uiSettings.client,
           featureId: ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,

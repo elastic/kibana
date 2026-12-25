@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 import { resolveScopedModel } from './scoped_model';
@@ -27,9 +27,9 @@ const createInference = (): jest.Mocked<InferenceServerStart> =>
     getDefaultConnector: jest.fn().mockResolvedValue(undefined),
   }) as unknown as jest.Mocked<InferenceServerStart>;
 
-const createSearchInferenceEndpoints = (
+const createInferenceManagement = (
   connectorId: string | undefined
-): SearchInferenceEndpointsPluginStart =>
+): InferenceManagementPluginStart =>
   ({
     features: { get: jest.fn().mockReturnValue({ featureId: FEATURE_ID }) },
     endpoints: {
@@ -39,7 +39,7 @@ const createSearchInferenceEndpoints = (
         soEntryFound: true,
       }),
     },
-  }) as unknown as SearchInferenceEndpointsPluginStart;
+  }) as unknown as InferenceManagementPluginStart;
 
 const createUiSettingsClient = (defaultConnector?: string): IUiSettingsClient =>
   ({
@@ -58,7 +58,7 @@ describe('resolveScopedModel', () => {
   it('returns no_inference_plugin when the inference plugin is missing', async () => {
     const outcome = await resolveScopedModel({
       inference: undefined,
-      searchInferenceEndpoints: createSearchInferenceEndpoints('any'),
+      searchInferenceEndpoints: createInferenceManagement('any'),
       request,
       uiSettingsClient: createUiSettingsClient(),
       featureId: FEATURE_ID,
@@ -74,7 +74,7 @@ describe('resolveScopedModel', () => {
 
     const outcome = await resolveScopedModel({
       inference,
-      searchInferenceEndpoints: createSearchInferenceEndpoints('feature-endpoint'),
+      searchInferenceEndpoints: createInferenceManagement('feature-endpoint'),
       request,
       uiSettingsClient: createUiSettingsClient('genai-default'),
       featureId: FEATURE_ID,
@@ -97,7 +97,7 @@ describe('resolveScopedModel', () => {
     'returns no_connector when %s is unregistered even if the registry offers a default',
     async (featureId) => {
       const inference = createInference();
-      const searchInferenceEndpoints = createSearchInferenceEndpoints('genai-default');
+      const searchInferenceEndpoints = createInferenceManagement('genai-default');
       jest.mocked(searchInferenceEndpoints.features.get).mockReturnValue(undefined);
 
       const outcome = await resolveScopedModel({
@@ -124,7 +124,7 @@ describe('resolveScopedModel', () => {
 
     const outcome = await resolveScopedModel({
       inference,
-      searchInferenceEndpoints: createSearchInferenceEndpoints(undefined),
+      searchInferenceEndpoints: createInferenceManagement(undefined),
       request,
       uiSettingsClient: createUiSettingsClient('genai-default'),
       featureId: FEATURE_ID,
@@ -191,7 +191,7 @@ describe('resolveScopedModel', () => {
 
     const outcome = await resolveScopedModel({
       inference,
-      searchInferenceEndpoints: createSearchInferenceEndpoints('feature-endpoint'),
+      searchInferenceEndpoints: createInferenceManagement('feature-endpoint'),
       request,
       uiSettingsClient: createUiSettingsClient('genai-default'),
       featureId: FEATURE_ID,
@@ -210,7 +210,7 @@ describe('resolveScopedModel', () => {
   it('returns no_connector when nothing resolves', async () => {
     const outcome = await resolveScopedModel({
       inference: createInference(),
-      searchInferenceEndpoints: createSearchInferenceEndpoints(undefined),
+      searchInferenceEndpoints: createInferenceManagement(undefined),
       request,
       uiSettingsClient: createUiSettingsClient(),
       featureId: FEATURE_ID,

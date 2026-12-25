@@ -14,7 +14,7 @@ import type {
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID } from '@kbn/alertzero-common';
 import {
   THREAT_INTEL_ATTRIBUTE_ALERTS_WORKFLOW_ID,
@@ -113,7 +113,7 @@ describe('ThreatIntelSupplyService', () => {
     spaceIds: string[] = [SPACE_A, SPACE_B],
     opts?: {
       withInstaller?: boolean;
-      searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+      searchInferenceEndpoints?: InferenceManagementPluginStart;
     }
   ) =>
     new ThreatIntelSupplyService({
@@ -123,7 +123,7 @@ describe('ThreatIntelSupplyService', () => {
       getEsClient: async () => esClient,
       enumerateSpaceIds: async () => spaceIds,
       getWorkflowInstaller: opts?.withInstaller === false ? undefined : () => ensureInstaller,
-      getSearchInferenceEndpoints: () => opts?.searchInferenceEndpoints,
+      getInferenceManagement: () => opts?.searchInferenceEndpoints,
       getInference: () => ({ getDefaultConnector: jest.fn() }) as unknown as InferenceServerStart,
       getUiSettingsClient: () => ({ get: jest.fn() }) as unknown as IUiSettingsClient,
     });
@@ -538,7 +538,7 @@ describe('ThreatIntelSupplyService', () => {
           soEntryFound: false,
         }),
       },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
 
     const status = await createService([SPACE_A, SPACE_B], {
       searchInferenceEndpoints,
@@ -555,7 +555,7 @@ describe('ThreatIntelSupplyService', () => {
       endpoints: {
         getForFeature: jest.fn().mockResolvedValue({ endpoints: [], soEntryFound: false }),
       },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
 
     const status = await createService([SPACE_A, SPACE_B], {
       searchInferenceEndpoints,

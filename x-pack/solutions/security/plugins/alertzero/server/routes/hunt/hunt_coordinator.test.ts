@@ -118,7 +118,7 @@ const makeDeps = ({
     getHuntServices: () =>
       ({
         getInference: () => ({}),
-        getSearchInferenceEndpoints: () => undefined,
+        getInferenceManagement: () => undefined,
       }) as unknown as ReturnType<RouteDependencies['getHuntServices']>,
     getAgentBuilderAttachments: () => {
       if (!agentBuilderStarted) {
