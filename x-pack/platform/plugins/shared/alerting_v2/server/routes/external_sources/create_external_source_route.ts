@@ -20,7 +20,10 @@ import { AlertingRouteContext } from '../alerting_route_context';
 import { BaseAlertingRoute } from '../base_alerting_route';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
 import { INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION } from '../route_descriptions';
-import { EXTERNAL_SOURCE_ALREADY_EXISTS_DESCRIPTION } from './external_source_route_descriptions';
+import {
+  EXTERNAL_SOURCE_ALREADY_EXISTS_DESCRIPTION,
+  EXTERNAL_SOURCE_TYPE_UNAVAILABLE_DESCRIPTION,
+} from './external_source_route_descriptions';
 
 @injectable()
 export class CreateExternalSourceRoute extends BaseAlertingRoute {
@@ -49,6 +52,10 @@ export class CreateExternalSourceRoute extends BaseAlertingRoute {
       400: {
         body: () => errorResponseSchema,
         description: INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION,
+      },
+      403: {
+        body: () => errorResponseSchema,
+        description: EXTERNAL_SOURCE_TYPE_UNAVAILABLE_DESCRIPTION,
       },
       409: {
         body: () => errorResponseSchema,
