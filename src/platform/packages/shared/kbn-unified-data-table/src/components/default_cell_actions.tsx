@@ -10,6 +10,7 @@
 import type { MutableRefObject } from 'react';
 import React, { useContext } from 'react';
 import type { EuiDataGridColumnCellActionProps, EuiDataGridRefProps } from '@elastic/eui';
+import { EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
 import type { ToastsStart } from '@kbn/core/public';
@@ -79,19 +80,20 @@ export const FilterInBtn = ({
   }
 
   return (
-    <Component
-      onClick={() => {
-        onFilterCell(context, rowIndex, columnId, '+', field, dataGridRef);
-      }}
-      iconType="plusCircle"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="filterForButton"
-    >
-      {i18n.translate('unifiedDataTable.grid.filterFor', {
-        defaultMessage: 'Filter for',
-      })}
-    </Component>
+    <EuiToolTip content={buttonTitle} disableScreenReaderOutput>
+      <Component
+        onClick={() => {
+          onFilterCell(context, rowIndex, columnId, '+', field, dataGridRef);
+        }}
+        iconType="plusCircle"
+        aria-label={buttonTitle}
+        data-test-subj="filterForButton"
+      >
+        {i18n.translate('unifiedDataTable.grid.filterFor', {
+          defaultMessage: 'Filter for',
+        })}
+      </Component>
+    </EuiToolTip>
   );
 };
 
@@ -115,19 +117,20 @@ export const FilterOutBtn = ({
   }
 
   return (
-    <Component
-      onClick={() => {
-        onFilterCell(context, rowIndex, columnId, '-', field, dataGridRef);
-      }}
-      iconType="minusCircle"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="filterOutButton"
-    >
-      {i18n.translate('unifiedDataTable.grid.filterOut', {
-        defaultMessage: 'Filter out',
-      })}
-    </Component>
+    <EuiToolTip content={buttonTitle} disableScreenReaderOutput>
+      <Component
+        onClick={() => {
+          onFilterCell(context, rowIndex, columnId, '-', field, dataGridRef);
+        }}
+        iconType="minusCircle"
+        aria-label={buttonTitle}
+        data-test-subj="filterOutButton"
+      >
+        {i18n.translate('unifiedDataTable.grid.filterOut', {
+          defaultMessage: 'Filter out',
+        })}
+      </Component>
+    </EuiToolTip>
   );
 };
 
@@ -209,24 +212,25 @@ export function buildCopyValueButton(
   });
 
   return (
-    <Component
-      onClick={() => {
-        copyValueToClipboard({
-          rowIndex,
-          columnId,
-          valueToStringConverter,
-          toastNotifications,
-        });
-      }}
-      iconType="copy"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="copyClipboardButton"
-    >
-      {i18n.translate('unifiedDataTable.grid.copyCellValueButton', {
-        defaultMessage: 'Copy value',
-      })}
-    </Component>
+    <EuiToolTip content={buttonTitle} disableScreenReaderOutput>
+      <Component
+        onClick={() => {
+          copyValueToClipboard({
+            rowIndex,
+            columnId,
+            valueToStringConverter,
+            toastNotifications,
+          });
+        }}
+        iconType="copy"
+        aria-label={buttonTitle}
+        data-test-subj="copyClipboardButton"
+      >
+        {i18n.translate('unifiedDataTable.grid.copyCellValueButton', {
+          defaultMessage: 'Copy value',
+        })}
+      </Component>
+    </EuiToolTip>
   );
 }
 
