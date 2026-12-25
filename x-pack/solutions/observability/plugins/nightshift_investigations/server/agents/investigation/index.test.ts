@@ -94,7 +94,7 @@ describe('Nightshift investigation agent type', () => {
     expect(base.instructions).toContain('Fetch the evidence for the impact as a time series');
     expect(base.instructions).toContain('for each service or component it hit');
     expect(base.instructions).toContain('never estimate or fill in points');
-    expect(base.instructions).toContain('at least 8 buckets across the window');
+    expect(base.instructions).toContain('between 8 and 20 buckets across the window');
   });
 
   it('tells the investigator what the investigation context attachment holds and when to read it', async () => {
