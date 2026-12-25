@@ -215,7 +215,12 @@ export function CasesCommonServiceProvider({ getService, getPageObject }: FtrPro
       await testSubjects.click('appHeaderTitleButton');
       await testSubjects.setValue('appHeaderTitleInput', newTitle);
       await browser.pressKeys(browser.keys.ENTER);
-      await header.waitUntilLoadingHasFinished();
+      await testSubjects.missingOrFail('appHeaderTitleInput');
+      await retry.waitForWithTimeout(
+        'the case title to be saved',
+        20_000,
+        async () => (await testSubjects.getVisibleText('appHeaderTitle')) === newTitle
+      );
     },
 
     async assertCaseTitle(expectedTitle: string) {
