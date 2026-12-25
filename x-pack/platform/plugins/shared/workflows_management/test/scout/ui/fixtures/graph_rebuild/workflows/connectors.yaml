@@ -41,3 +41,9 @@ steps:
     with:
       name: blk-192.0.2.10
       shared: true
+  - name: search_cves
+    type: nvd.searchCves
+    connector-id: __NVD_CONNECTOR_ID__
+    with:
+      keywordSearch: log4j
+      resultsPerPage: 3

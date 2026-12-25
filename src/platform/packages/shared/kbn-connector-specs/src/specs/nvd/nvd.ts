@@ -118,7 +118,7 @@ export const Nvd: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get the NVD record of one CVE id (for example CVE-2021-44228) and return the NVD response as is: vulnerabilities[] holds the record with description, CVSS metrics when scored, CWE weaknesses, affected products (CPE configurations), references, vulnStatus, published and lastModified dates, and the CISA KEV fields when the CVE is in the KEV catalog. An id NVD does not know returns an empty vulnerabilities list. NVD limits the request rate: 5 requests per rolling 30 seconds without an API key, 50 with one. Use searchCves to find CVE ids.',
+        'Get the NVD record of one CVE id (for example CVE-2021-44228) and return the NVD response as is: vulnerabilities[] holds the record with description, CVSS metrics when scored, CWE weaknesses, affected products (CPE configurations), references, vulnStatus, published and lastModified dates, and the CISA KEV fields when the CVE is in the KEV catalog. An id NVD does not know returns an empty vulnerabilities list. NVD limits the request rate: 5 requests per rolling 30 seconds without an API key, 50 with one. If the limit is hit, the request fails with HTTP 429 and no reason; wait about 30 seconds or use an API key. Use searchCves to find CVE ids.',
       input: GetCveInputSchema,
       handler: async (ctx, input: GetCveInput) =>
         nvdGet(ctx, CVES_URL, { cveId: input.cveId }, `getCve failed for ${input.cveId}`),

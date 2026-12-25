@@ -14,9 +14,11 @@ const CVE_ID_PATTERN = /^CVE-\d{4}-\d{4,}$/;
 const cveId = () =>
   z
     .string()
+    .trim()
+    .toUpperCase()
     .max(32)
     .regex(CVE_ID_PATTERN, 'Expected a CVE id such as CVE-2021-44228')
-    .describe('CVE id, for example CVE-2021-44228.');
+    .describe('CVE id, for example CVE-2021-44228. The id is trimmed and upper-cased.');
 
 const freeText = (description: string) =>
   z.string().min(1).max(1000).optional().describe(description);
@@ -43,13 +45,13 @@ const resultsPerPage = (max: number, defaultSize: number) =>
     .max(max)
     .default(defaultSize)
     .describe(
-      `Page size, 1 to ${max}, default ${defaultSize}. A large page can exceed the Kibana response size limit.`
+      `Page size, 1 to ${max}, default ${defaultSize}. NVD accepts up to ${max}, but a page that large is far above the Kibana response size limit (xpack.actions.maxResponseContentLength, 1 MB by default) and more than an agent can read, so keep it small unless that limit is raised.`
     );
 
 export const GetCveInputSchema = lazySchema(() =>
   z.object({
     cveId: cveId().describe(
-      'The CVE id to look up, for example CVE-2021-44228. To look up several CVEs, call getCve once per id.'
+      'The CVE id to look up, for example CVE-2021-44228. The id is trimmed and upper-cased. To look up several CVEs, call getCve once per id.'
     ),
   })
 );

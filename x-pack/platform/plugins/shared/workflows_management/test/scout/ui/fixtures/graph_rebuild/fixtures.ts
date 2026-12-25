@@ -114,6 +114,13 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so the firewall is never reached.
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
+      {
+        placeholder: '__NVD_CONNECTOR_ID__',
+        name: 'scout-rebuild-nvd',
+        connectorTypeId: '.nvd',
+        // Creating a connector does not call out, so NVD is never reached.
+        secrets: { authType: 'none' },
+      },
     ],
     knownGaps: [],
   },

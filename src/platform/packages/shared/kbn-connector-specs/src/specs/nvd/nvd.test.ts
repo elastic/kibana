@@ -78,14 +78,26 @@ describe('National Vulnerability Database (NVD) connector', () => {
         code: 'invalid_type',
         path: ['cveId'],
       });
-      ['', ' ', 'cve-2021-44228', 'CVE-21-44228', 'CVE-2021-123', 'CVE-2021-44228/..'].forEach(
+      ['', ' ', 'CVE-21-44228', 'CVE-2021-123', 'CVE-2021-44228/..', 'cve 2021 44228'].forEach(
         (cveId) => expect(input.safeParse({ cveId }).success).toBe(false)
       );
+    });
+
+    it('trims and upper-cases the CVE id before it checks and sends it', async () => {
+      ['cve-2021-44228', ' CVE-2021-44228 ', ' cve-2021-44228\n'].forEach((cveId) =>
+        expect(input.parse({ cveId })).toEqual({ cveId: 'CVE-2021-44228' })
+      );
+      get.mockResolvedValue(page(['CVE-2021-44228']));
+
+      await handler(ctx(), input.parse({ cveId: ' cve-2021-44228 ' }));
+
+      expect(get.mock.calls).toEqual([[CVES_URL, { params: { cveId: 'CVE-2021-44228' } }]]);
     });
 
     it('accepts a CVE id of 32 characters and rejects one of 33', () => {
       const idOfLength = (n: number) => `CVE-2021-${'1'.repeat(n - 'CVE-2021-'.length)}`;
       expect(input.safeParse({ cveId: idOfLength(32) }).success).toBe(true);
+      expect(input.safeParse({ cveId: ` ${idOfLength(32)} ` }).success).toBe(true);
       expect(input.safeParse({ cveId: idOfLength(33) }).success).toBe(false);
     });
 
@@ -232,6 +244,18 @@ describe('National Vulnerability Database (NVD) connector', () => {
       expect(get).toHaveBeenCalledTimes(1);
     });
 
+    it('rethrows the client error object itself with its response, only the message rewritten', async () => {
+      const error = httpError(429, { 'retry-after': '0' });
+      get.mockRejectedValue(error);
+
+      const thrown = await call({}).catch((e) => e);
+
+      expect(thrown).toBe(error);
+      expect(thrown.response).toEqual({ status: 429, headers: { 'retry-after': '0' }, data: '' });
+      expect(thrown.message).toBe('searchCves failed (HTTP 429)');
+      expect(get).toHaveBeenCalledTimes(1);
+    });
+
     it('rethrows an error without a response unchanged', async () => {
       get.mockRejectedValue(new Error('socket hang up'));
       await expect(call({})).rejects.toThrow(/^socket hang up$/);
@@ -247,6 +271,15 @@ describe('National Vulnerability Database (NVD) connector', () => {
       expect(input.safeParse({ resultsPerPage: 5001 }).success).toBe(false);
       expect(input.safeParse({ cveId: 'CVE-2021-44228' }).success).toBe(true);
       expect(input.safeParse({ cveId: '' }).success).toBe(false);
+      expect(input.safeParse({ cveId: 'CVE-2021' }).success).toBe(false);
+    });
+
+    it('trims and upper-cases the CVE id before it sends it', async () => {
+      get.mockResolvedValue({ data: { totalResults: 0, cveChanges: [] } });
+      await call({ cveId: ' cve-2021-44228 ', resultsPerPage: 2 });
+      expect(get).toHaveBeenCalledWith(CVE_HISTORY_URL, {
+        params: { cveId: 'CVE-2021-44228', resultsPerPage: 2 },
+      });
     });
 
     it('accepts each of the 16 NVD event names in eventName and rejects any other value', () => {
