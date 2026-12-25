@@ -91,6 +91,57 @@ describe('getAttackDetailsUrl', () => {
     });
   });
 
+  describe('with `serverBasePath` and without `publicBaseUrl`', () => {
+    it('keeps the server base path in the relative path', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-1',
+          index,
+          serverBasePath: '/kbn',
+          spaceId: 'default',
+          timestamp,
+        })
+      ).toEqual(`/kbn/app/security/attacks/redirect/attack-1${encodedQuery}`);
+    });
+
+    it('keeps the server base path in front of the space of a non-default space', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-2',
+          index,
+          serverBasePath: '/kbn',
+          spaceId: 'my-space',
+          timestamp,
+        })
+      ).toEqual(`/kbn/s/my-space/app/security/attacks/redirect/attack-2${encodedQuery}`);
+    });
+
+    it('returns the same path as without a base path when the server base path is empty', () => {
+      expect(
+        getAttackDetailsUrl({
+          attackId: 'attack-1',
+          index,
+          serverBasePath: '',
+          spaceId: 'default',
+          timestamp,
+        })
+      ).toEqual(`/app/security/attacks/redirect/attack-1${encodedQuery}`);
+    });
+  });
+
+  it('prefers `publicBaseUrl` over `serverBasePath`, because `publicBaseUrl` already includes it', () => {
+    expect(
+      getAttackDetailsUrl({
+        attackId: 'attack-1',
+        index,
+        publicBaseUrl: 'https://example.com/kibana',
+        serverBasePath: '/kibana',
+        spaceId: 'default',
+        timestamp,
+      })
+    ).toEqual(`https://example.com/kibana/app/security/attacks/redirect/attack-1${encodedQuery}`);
+  });
+
   describe('with `publicBaseUrl`', () => {
     it('returns an absolute URL, without the default space prefix', () => {
       expect(

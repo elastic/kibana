@@ -205,6 +205,7 @@ export const transformToAlertDocuments = ({
   index,
   now,
   publicBaseUrl,
+  serverBasePath,
   spaceId,
   validateRequestBody,
 }: {
@@ -215,6 +216,8 @@ export const transformToAlertDocuments = ({
   now: Date;
   /** `server.publicBaseUrl`: when set, the attack URL is absolute and keeps the server base path */
   publicBaseUrl?: string;
+  /** `server.basePath`: when `publicBaseUrl` is not set, the relative attack URL is prefixed with it */
+  serverBasePath?: string;
   spaceId: string;
   validateRequestBody: PostValidateRequestBody;
 }): Array<Record<string, unknown>> => {
@@ -245,6 +248,7 @@ export const transformToAlertDocuments = ({
         attackId: alertHash,
         index,
         publicBaseUrl,
+        serverBasePath,
         spaceId,
         timestamp: now.toISOString(),
       }),

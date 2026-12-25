@@ -17,6 +17,7 @@ import {
   ALERT_ATTACK_DISCOVERY_USER_ID,
   ALERT_ATTACK_DISCOVERY_USER_NAME,
   ALERT_ATTACK_DISCOVERY_USERS,
+  getAttackDetailsUrl,
   ATTACK_DISCOVERY_AD_HOC_RULE_ID,
   ATTACK_DISCOVERY_AD_HOC_RULE_TYPE_ID,
 } from '@kbn/elastic-assistant-common';
@@ -31,6 +32,7 @@ import {
   ALERT_RULE_UUID,
   ALERT_START,
   ALERT_STATUS,
+  ALERT_URL,
   ALERT_WORKFLOW_STATUS,
   EVENT_KIND,
   SPACE_IDS,
@@ -73,6 +75,8 @@ export const transformToAlertDocuments = ({
   createAttackDiscoveryAlertsParams,
   index,
   now,
+  publicBaseUrl,
+  serverBasePath,
   spaceId,
 }: {
   authenticatedUser: AuthenticatedUser;
@@ -80,6 +84,10 @@ export const transformToAlertDocuments = ({
   /** The index the alert documents are written to, used to build the attack details URL */
   index: string;
   now: Date;
+  /** `server.publicBaseUrl`: when set, the attack URL is absolute and keeps the server base path */
+  publicBaseUrl?: string;
+  /** `server.basePath`: when `publicBaseUrl` is not set, the relative attack URL is prefixed with it */
+  serverBasePath?: string;
   spaceId: string;
 }): AttackDiscoveryAlertDocument[] => {
   const { attackDiscoveries, generationUuid, ...restParams } = createAttackDiscoveryAlertsParams;
@@ -105,6 +113,17 @@ export const transformToAlertDocuments = ({
 
     return {
       ...baseAlertDocument,
+
+      // Ad hoc attacks always store a link, like the other ad hoc writer: an absolute URL with
+      // `publicBaseUrl`, otherwise a path that keeps the server base path
+      [ALERT_URL]: getAttackDetailsUrl({
+        attackId: alertHash,
+        index,
+        publicBaseUrl,
+        serverBasePath,
+        spaceId,
+        timestamp: now.toISOString(),
+      }),
 
       '@timestamp': now.toISOString(),
       [ALERT_START]: now.toISOString(),

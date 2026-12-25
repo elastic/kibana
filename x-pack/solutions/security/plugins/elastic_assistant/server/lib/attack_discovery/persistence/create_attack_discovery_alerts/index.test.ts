@@ -13,6 +13,7 @@ import { mockAuthenticatedUser } from '../../../../__mocks__/mock_authenticated_
 import { mockCreateAttackDiscoveryAlertsParams } from '../../../../__mocks__/mock_create_attack_discovery_alerts_params';
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { ALERT_URL } from '@kbn/rule-data-utils';
 
 const ADHOC_ALERTS_INDEX = 'mock-index' as const;
 const ruleDataClientMock = ruleRegistryMocks.createRuleDataClient(ADHOC_ALERTS_INDEX);
@@ -79,6 +80,49 @@ describe('createAttackDiscoveryAlerts', () => {
         spaceId,
       })
     ).rejects.toThrow('Failed to bulk insert Attack discovery alerts');
+  });
+
+  describe('kibana.alert.url', () => {
+    const getStoredAlertUrl = async ({
+      publicBaseUrl,
+      serverBasePath,
+    }: {
+      publicBaseUrl?: string;
+      serverBasePath?: string;
+    }) => {
+      bulkMock.mockResolvedValue({ body: { items: [], errors: false, took: 1 } });
+      (ruleDataClientMock.getWriter as jest.Mock).mockResolvedValue({ bulk: bulkMock });
+      (ruleDataClientMock.indexNameWithNamespace as jest.Mock).mockReturnValue(ADHOC_ALERTS_INDEX);
+
+      await createAttackDiscoveryAlerts({
+        adhocAttackDiscoveryDataClient: ruleDataClientMock,
+        authenticatedUser: mockAuthenticatedUser,
+        createAttackDiscoveryAlertsParams: mockCreateAttackDiscoveryAlertsParams,
+        esClient: esClientMock,
+        logger: mockLogger,
+        publicBaseUrl,
+        serverBasePath,
+        spaceId,
+      }).catch(() => undefined);
+
+      const { body } = bulkMock.mock.calls[0][0];
+      return body.find((operation: Record<string, unknown>) => operation[ALERT_URL])?.[ALERT_URL];
+    };
+
+    it('keeps the server base path when `publicBaseUrl` is not set', async () => {
+      expect(await getStoredAlertUrl({ serverBasePath: '/kbn' })).toMatch(
+        /^\/kbn\/app\/security\/attacks\/redirect\//
+      );
+    });
+
+    it('is an absolute URL when `publicBaseUrl` is set', async () => {
+      expect(
+        await getStoredAlertUrl({
+          publicBaseUrl: 'https://example.com/kbn',
+          serverBasePath: '/kbn',
+        })
+      ).toMatch(/^https:\/\/example\.com\/kbn\/app\/security\/attacks\/redirect\//);
+    });
   });
 
   it('logs an error if fetching created alerts fails', async () => {

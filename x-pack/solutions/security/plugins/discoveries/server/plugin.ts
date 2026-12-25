@@ -235,6 +235,7 @@ export class DiscoveriesPlugin implements Plugin<
       langSmithProject: this.config.langSmithProject,
       logger: this.logger,
       publicBaseUrl: core.http.basePath.publicBaseUrl,
+      serverBasePath: core.http.basePath.serverBasePath,
       workflowsManagementApi: this.workflowsManagementApi,
     });
 

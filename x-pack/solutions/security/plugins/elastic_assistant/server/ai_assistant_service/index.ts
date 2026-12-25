@@ -741,6 +741,8 @@ export class AIAssistantService {
   public async createAttackDiscoveryDataClient(
     opts: CreateAIAssistantClientParams & {
       adhocAttackDiscoveryDataClient: IRuleDataClient | undefined;
+      publicBaseUrl?: string;
+      serverBasePath?: string;
     }
   ): Promise<AttackDiscoveryDataClient | null> {
     const res = await this.checkResourcesInstallation(opts);
@@ -756,6 +758,8 @@ export class AIAssistantService {
       elasticsearchClientPromise: this.options.elasticsearchClientPromise,
       indexPatternsResourceName: '',
       kibanaVersion: this.options.kibanaVersion,
+      publicBaseUrl: opts.publicBaseUrl,
+      serverBasePath: opts.serverBasePath,
       spaceId: opts.spaceId,
     });
   }
