@@ -55,6 +55,12 @@ describe('composeExportKuery', () => {
     expect(result).not.toContain('"host:with"special\\chars"');
   });
 
+  it('keeps punctuation inside quoted agent ids', () => {
+    expect(
+      composeExportKuery({ baseFilter: 'action_id: "abc"', agentIds: ['a(b){c}:d'] })
+    ).toContain('agent.id: "a(b){c}:d"');
+  });
+
   it('outer parens prevent an OR in kuery from escaping the baseFilter gate', () => {
     const result = composeExportKuery({
       baseFilter: 'action_id: "abc"',

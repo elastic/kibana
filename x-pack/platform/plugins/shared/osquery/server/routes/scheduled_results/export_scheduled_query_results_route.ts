@@ -7,7 +7,7 @@
 
 import type { IRouter } from '@kbn/core/server';
 import type { DataRequestHandlerContext } from '@kbn/data-plugin/server';
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { ECSMapping } from '@kbn/osquery-io-ts-types';
 
@@ -93,7 +93,7 @@ export const exportScheduledQueryResultsRoute = (
         return handler(context, request, response, {
           // Mirror the KQL filter used by the results search strategy:
           //   schedule_id AND osquery_meta.schedule_execution_count
-          baseFilter: `schedule_id: "${escapeKuery(
+          baseFilter: `schedule_id: "${escapeQuotes(
             scheduleId
           )}" AND osquery_meta.schedule_execution_count: ${executionCount}`,
           metadata: {

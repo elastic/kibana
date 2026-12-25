@@ -79,6 +79,11 @@ describe('buildKqlFilter', () => {
     expect(filter).toContain('.attributes.framework_version: ');
   });
 
+  it('keeps punctuation inside a quoted framework version', () => {
+    const filter = buildKqlFilter({ framework: 'enterprise', frameworkVersion: 'a(b){c}:d' });
+    expect(filter).toContain('.attributes.framework_version: "a(b){c}:d"');
+  });
+
   it('escapes each entry in types containing a double-quote and KQL operators', () => {
     const maliciousType = 'tactic" OR framework: "*' as unknown as MitreEntityType;
     const filter = buildKqlFilter({ framework: 'enterprise', types: [maliciousType] });

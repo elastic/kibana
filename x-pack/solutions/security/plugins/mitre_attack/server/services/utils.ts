@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import type {
   MitreEntity,
   MitreEntityCollection,
@@ -39,19 +39,19 @@ export const buildKqlFilter = ({
   status?: MitreEntityStatus;
 }): string => {
   const parts: string[] = [
-    `${MITRE_ATTACK_ENTITY_SO_TYPE}.attributes.framework: "${escapeKuery(framework)}"`,
+    `${MITRE_ATTACK_ENTITY_SO_TYPE}.attributes.framework: "${escapeQuotes(framework)}"`,
   ];
 
   if (frameworkVersion) {
     parts.push(
-      `${MITRE_ATTACK_ENTITY_SO_TYPE}.attributes.framework_version: "${escapeKuery(
+      `${MITRE_ATTACK_ENTITY_SO_TYPE}.attributes.framework_version: "${escapeQuotes(
         frameworkVersion
       )}"`
     );
   }
 
   if (types && types.length > 0) {
-    const typeList = types.map((entityType) => `"${escapeKuery(entityType)}"`).join(' OR ');
+    const typeList = types.map((entityType) => `"${escapeQuotes(entityType)}"`).join(' OR ');
     parts.push(`${MITRE_ATTACK_ENTITY_SO_TYPE}.attributes.type: (${typeList})`);
   }
 
