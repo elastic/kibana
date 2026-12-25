@@ -10,7 +10,11 @@ import {
   EXTERNAL_RESUME_FORM_INTERNAL_API_PATH,
   fillExternalResumePath,
 } from '@kbn/workflows/common/hitl';
-import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_APP_ROUTE } from '@kbn/workflows/common/forms';
+import {
+  WORKFLOW_FORM_API_PATH,
+  WORKFLOW_FORM_APP_ROUTE,
+  WORKFLOW_FORM_FILES_API_PATH,
+} from '@kbn/workflows/common/forms';
 
 const FORM_PATH_PATTERN = new RegExp(`^${WORKFLOW_FORM_APP_ROUTE}/([A-Za-z0-9_-]+)/?$`);
 
@@ -21,6 +25,10 @@ export const parseWorkflowFormPath = (path: string): string | undefined =>
 /** Builds the JSON API path of a form, without the base path. */
 export const getWorkflowFormApiPath = (formLinkId: string): string =>
   WORKFLOW_FORM_API_PATH.replace('{formLinkId}', formLinkId);
+
+/** Builds the file upload path of a form, without the base path. */
+export const getWorkflowFormFilesApiPath = (formLinkId: string): string =>
+  WORKFLOW_FORM_FILES_API_PATH.replace('{formLinkId}', formLinkId);
 
 const RESUME_FORM_PATH_PATTERN = new RegExp(
   `^${EXTERNAL_RESUME_FORM_APP_PATH.replace('{executionId}', '([^/]+)').replace(

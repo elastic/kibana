@@ -36,6 +36,7 @@ import type {
 import { getSubmitButtonOptions } from '@rjsf/utils';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
+import type { WorkflowFormFileUploadResponse } from '@kbn/workflows/common/forms';
 import type { FormListOptions } from './form_schema';
 import {
   CheckboxWidget,
@@ -101,6 +102,8 @@ const RequiredBadge = () => (
 /** The form state that the form templates read. */
 export interface FormContext {
   isSubmitting: boolean;
+  /** Uploads one file to the form and returns its token. */
+  uploadFile?: (file: File) => Promise<WorkflowFormFileUploadResponse>;
   /** An author's preview: the submit button is shown but disabled. */
   isPreview?: boolean;
 }

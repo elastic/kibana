@@ -20,6 +20,7 @@ import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
+import { createFileServiceFactoryMock, createFilesSetupMock } from '@kbn/files-plugin/server/mocks';
 import { registerHitlLifecycleAuditor } from '@kbn/workflows-execution-engine/server';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 
@@ -69,6 +70,7 @@ describe('WorkflowsPlugin', () => {
 
     plugin.setup(coreSetup, {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
+      files: createFilesSetupMock(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
     });
@@ -82,6 +84,7 @@ describe('WorkflowsPlugin', () => {
       licensing: {} as any,
       dataViews: {} as any,
       encryptedSavedObjects: encryptedSavedObjectsMock.createStart(),
+      files: { fileServiceFactory: createFileServiceFactoryMock() },
     });
 
     expect(MockedWorkflowsService.mock.calls[0][5]).toBe(true);
@@ -110,6 +113,7 @@ describe('WorkflowsPlugin', () => {
 
       new WorkflowsPlugin(initializerContext).setup(coreSetup, {
         encryptedSavedObjects,
+        files: createFilesSetupMock(),
         spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
         workflowsExtensions: workflowsExtensionsMock.createSetup(),
       });
@@ -135,6 +139,7 @@ describe('WorkflowsPlugin', () => {
     const plugin = new WorkflowsPlugin(initializerContext);
     plugin.setup(coreMock.createSetup(), {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
+      files: createFilesSetupMock(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
     });
@@ -147,6 +152,7 @@ describe('WorkflowsPlugin', () => {
       licensing: {} as any,
       dataViews: {} as any,
       encryptedSavedObjects: encryptedSavedObjectsMock.createStart(),
+      files: { fileServiceFactory: createFileServiceFactoryMock() },
     });
 
     setStopping.mockClear();
@@ -181,6 +187,7 @@ describe('WorkflowsPlugin', () => {
 
     plugin.setup(coreSetup, {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
+      files: createFilesSetupMock(),
       spaces: spaces as never,
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
     });
@@ -228,6 +235,7 @@ describe('WorkflowsPlugin', () => {
     plugin.setup(coreMock.createSetup(), {
       actions,
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
+      files: createFilesSetupMock(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions,
     });
@@ -259,6 +267,7 @@ describe('WorkflowsPlugin', () => {
     plugin.setup(coreMock.createSetup(), {
       actions,
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
+      files: createFilesSetupMock(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions,
     });

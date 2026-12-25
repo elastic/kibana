@@ -44,6 +44,7 @@ export const FORM_UI_WIDGETS = [
   'checkboxes',
   'toggle',
   'hidden',
+  'file',
 ] as const;
 export type FormUiWidget = (typeof FORM_UI_WIDGETS)[number];
 

@@ -39,6 +39,8 @@ export interface WorkflowFormProps {
   formId?: string;
   /** Hides the form's own submit button, for a host that renders its own. */
   hideSubmit?: boolean;
+  /** Uploads one file of a file field and returns its token. Without it, a file field fails. */
+  uploadFile?: FormContext['uploadFile'];
 }
 
 const ignoreValidationErrors = (): void => {};
@@ -58,6 +60,7 @@ export const WorkflowFormContent = ({
   serverErrors,
   formId,
   hideSubmit = false,
+  uploadFile,
 }: WorkflowFormProps) => {
   // The `if`/`then`/`else` rules pick the fields to show. The text key keeps the schema the same
   // object while the picked fields do not change, so RJSF does not rebuild the form on each key.
@@ -81,8 +84,8 @@ export const WorkflowFormContent = ({
   // for dropdown) would not redraw the form. A form of another layout is a new form.
   const layoutKey = useMemo(() => JSON.stringify(ui ?? null), [ui]);
   const formContext = useMemo<FormContext>(
-    () => ({ isSubmitting, isPreview }),
-    [isSubmitting, isPreview]
+    () => ({ isSubmitting, isPreview, uploadFile }),
+    [isSubmitting, isPreview, uploadFile]
   );
 
   return (

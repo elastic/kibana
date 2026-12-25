@@ -28,12 +28,21 @@ import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import type {
   WorkflowFormDefinition,
+  WorkflowFormFileUploadResponse,
   WorkflowFormSubmitErrorAttributes,
+} from '@kbn/workflows/common/forms';
+import {
+  WORKFLOW_FORM_FILE_NAME_HEADER,
+  WORKFLOW_FORM_FILE_TYPE_HEADER,
 } from '@kbn/workflows/common/forms';
 import type { WorkflowFormData } from '@kbn/workflows-form-renderer';
 import { toErrorSchema, WorkflowFormContent } from '@kbn/workflows-form-renderer';
 import type { WorkflowFormTarget } from '../../common';
-import { getWorkflowFormApiRequest, parseWorkflowFormLocation } from '../../common';
+import {
+  getWorkflowFormApiRequest,
+  getWorkflowFormFilesApiPath,
+  parseWorkflowFormLocation,
+} from '../../common';
 import { ElasticWordmark } from './elastic_wordmark';
 
 type LoadState =
@@ -143,6 +152,24 @@ export const FormApp = ({
       isMounted = false;
     };
   }, [http, apiRequest, loadAttempt]);
+
+  const formLinkId = target?.kind === 'form' ? target.formLinkId : undefined;
+  const uploadFile = useCallback(
+    (file: File) => {
+      if (!formLinkId) {
+        return Promise.reject(new Error('No form'));
+      }
+      return http.post<WorkflowFormFileUploadResponse>(getWorkflowFormFilesApiPath(formLinkId), {
+        body: file,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          [WORKFLOW_FORM_FILE_NAME_HEADER]: encodeURIComponent(file.name),
+          [WORKFLOW_FORM_FILE_TYPE_HEADER]: file.type || 'application/octet-stream',
+        },
+      });
+    },
+    [http, formLinkId]
+  );
 
   // The receipt belongs to the form, so the title stays after a submit.
   const tabTitle = loadState.status === 'ready' ? loadState.definition.title : undefined;
@@ -291,6 +318,7 @@ export const FormApp = ({
           onSubmit={onSubmit}
           isSubmitting={isSubmitting}
           serverErrors={serverErrors}
+          uploadFile={formLinkId ? uploadFile : undefined}
         />
       </>
     );

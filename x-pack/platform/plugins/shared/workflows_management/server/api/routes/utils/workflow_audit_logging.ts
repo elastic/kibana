@@ -60,6 +60,7 @@ const FORM_USER_AGENT_MAX_LENGTH = 512;
 export type WorkflowFormRequestOutcome =
   | 'served'
   | 'submitted'
+  | 'uploaded'
   | 'invalid_input'
   | 'not_found'
   | 'rate_limited'
@@ -69,6 +70,7 @@ const FORM_REQUEST_VERBS = {
   view: 'opened',
   load: 'loaded the form of',
   submit: 'submitted',
+  upload: 'uploaded a file to',
 } as const;
 
 type WorkflowAuditEventType = 'access' | 'change' | 'creation' | 'deletion';
@@ -657,7 +659,7 @@ export class WorkflowManagementAuditLog implements WorkflowFormAuditLog {
        * `view` opens the form URL (audited only when it fails), `load` reads the form
        * definition, `submit` posts it.
        */
-      kind: 'view' | 'load' | 'submit';
+      kind: 'view' | 'load' | 'submit' | 'upload';
       /** The form the link id named. Unset until its secret matched. */
       ref?: { workflowId: string; formId: string };
       spaceId: string;
@@ -670,14 +672,14 @@ export class WorkflowManagementAuditLog implements WorkflowFormAuditLog {
   ): void {
     const { kind, ref, spaceId, outcome, reason, executionId, error } = params;
     const ids = ref ? `[workflowId=${ref.workflowId}] [formId=${ref.formId}] ` : '';
-    const failed = outcome !== 'served' && outcome !== 'submitted';
+    const failed = outcome !== 'served' && outcome !== 'submitted' && outcome !== 'uploaded';
     const executionPart = executionId ? ` [executionId=${executionId}]` : '';
     const reasonPart = reason ? ` [reason=${reason}]` : '';
     const event = createEvent(
-      kind === 'submit'
+      kind === 'submit' || kind === 'upload'
         ? WorkflowManagementAuditActions.FORM_SUBMIT
         : WorkflowManagementAuditActions.FORM_VIEW,
-      kind === 'submit' ? 'creation' : 'access',
+      kind === 'submit' || kind === 'upload' ? 'creation' : 'access',
       `Anonymous visitor ${FORM_REQUEST_VERBS[kind]} workflow form ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
       error
     );

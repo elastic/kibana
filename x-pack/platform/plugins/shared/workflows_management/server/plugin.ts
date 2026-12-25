@@ -29,6 +29,7 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
+import { registerFormFileKind } from './forms/form_files';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
@@ -143,6 +144,7 @@ export class WorkflowsPlugin implements Plugin<
       createManagedWorkflowsSystemApiProvider(workflowsService, this.config, this.logger)
     );
 
+    registerFormFileKind(plugins.files);
     const router = core.http.createRouter<WorkflowsRequestHandlerContext>();
     const audit = new WorkflowManagementAuditLog({ service: workflowsService });
     this.audit = audit;
@@ -157,6 +159,10 @@ export class WorkflowsPlugin implements Plugin<
       workflowsService,
       audit,
       analytics: core.analytics,
+      getFileService: async () => {
+        const [, { files }] = await core.getStartServices();
+        return files.fileServiceFactory.asInternal();
+      },
       getSecretsClient: plugins.secrets
         ? async (request) => {
             const [, { secrets, spaces: spacesStart }] = await core.getStartServices();
