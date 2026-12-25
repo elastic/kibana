@@ -21,6 +21,7 @@ import { randomUUID } from 'crypto';
 import {
   parseEsqlSourceDocuments,
   getEsqlDocumentId,
+  getEsqlSourceMetadata,
 } from '../../utils/parse_esql_source_documents';
 import { esqlTimeRange, TIME_FIELD } from '../../utils/esql_time_range';
 
@@ -28,9 +29,6 @@ import { esqlTimeRange, TIME_FIELD } from '../../utils/esql_time_range';
 const SAMPLE_COUNT_VARIANCE_RATIO = 25;
 // ~1 short sample in 1,000 under a normal approximation.
 const SAMPLE_COUNT_MARGIN_DEVIATIONS = 3;
-const ESQL_VIEW_PREFIX = '$.';
-
-const isEsqlView = (index: string) => index.startsWith(ESQL_VIEW_PREFIX);
 
 type WhereCondition = ESQLAstExpression & ComposerQueryTagHole;
 
@@ -194,11 +192,8 @@ export async function getSampleDocumentsEsql({
     return query.print('basic');
   };
 
-  // Outer METADATA on a view is null-injected as an Eval between FROM and WHERE,
-  // which makes QSTR/MATCH fail with "cannot be used after FROM".
-  const hasView = indices.some(isEsqlView);
   const buildSourceQuery = () =>
-    esql.from(indices, hasView ? undefined : ['_id', '_source']).where`${whereExpression}`;
+    esql.from(indices, getEsqlSourceMetadata(indices)).where`${whereExpression}`;
 
   const buildQuery = ({ limit }: { limit: number }) => printQuery(buildSourceQuery().limit(limit));
 
