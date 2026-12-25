@@ -185,6 +185,7 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
                 attachment,
                 isSidebar,
                 openSidebarConversation,
+                conversationId,
               },
               {
                 registerActionButtons,

@@ -17,6 +17,7 @@ import {
   isVersionedAttachmentOfType,
 } from '@kbn/agent-builder-common/attachments';
 import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_service';
+import { useConversationId } from '../../../../context/conversation/use_conversation_id';
 import type { ResolvedReference } from '../attachments/use_resolved_attachment_references';
 import { useResolvedAttachmentReferences } from '../attachments/use_resolved_attachment_references';
 
@@ -51,6 +52,7 @@ export const useUserMessageThumbnails = ({
   actorFilter,
 }: UseUserMessageThumbnailsParams): UserMessageThumbnail[] => {
   const { attachmentsService } = useAgentBuilderServices();
+  const conversationId = useConversationId();
 
   const allResolved = useResolvedAttachmentReferences({
     attachmentRefs,
@@ -78,7 +80,7 @@ export const useUserMessageThumbnails = ({
         : {}),
     };
 
-    const thumbnailUrl = uiDefinition?.getThumbnail?.(attachmentForUi);
+    const thumbnailUrl = uiDefinition?.getThumbnail?.(attachmentForUi, { conversationId });
     if (!thumbnailUrl) {
       return acc;
     }

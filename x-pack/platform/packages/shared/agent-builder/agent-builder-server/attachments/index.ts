@@ -34,6 +34,8 @@ export type {
   ResolvedAttachmentRef,
 } from './attachment_state_manager';
 export { createAttachmentStateManager } from './attachment_state_manager';
+export type { FileUploader, FileUploaderCandidate } from './is_file_uploader';
+export { isFileUploader } from './is_file_uploader';
 export type { AttachmentChangesToEventsOptions } from './attachment_change_events';
 export { attachmentChangesToEvents } from './attachment_change_events';
 export type {

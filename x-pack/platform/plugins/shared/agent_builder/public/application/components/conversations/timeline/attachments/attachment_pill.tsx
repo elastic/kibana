@@ -20,6 +20,7 @@ import { css } from '@emotion/react';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { getVersion } from '@kbn/agent-builder-common/attachments';
 import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_service';
+import { useConversationId } from '../../../../context/conversation/use_conversation_id';
 import { ATTACHMENT_PILL_WIDTH } from '../../conversation_input/attachment_upload_styles';
 
 const MAX_PILL_WIDTH = 320;
@@ -39,6 +40,7 @@ export interface AttachmentPillProps {
 export const AttachmentPill: React.FC<AttachmentPillProps> = ({ attachment, version }) => {
   const { euiTheme } = useEuiTheme();
   const { attachmentsService } = useAgentBuilderServices();
+  const conversationId = useConversationId();
   const uiDefinition = attachmentsService.getAttachmentUiDefinition(attachment.type);
 
   const versionData = getVersion(attachment, version);
@@ -55,7 +57,9 @@ export const AttachmentPill: React.FC<AttachmentPillProps> = ({ attachment, vers
   const fallbackTitle = attachment.description || attachment.type;
   const title = versionTitle || fallbackTitle;
 
-  const thumbnailUrl = attachmentForUi ? uiDefinition?.getThumbnail?.(attachmentForUi) : undefined;
+  const thumbnailUrl = attachmentForUi
+    ? uiDefinition?.getThumbnail?.(attachmentForUi, { conversationId })
+    : undefined;
 
   const pillStyles = css`
     padding: ${euiTheme.size.xxs} ${euiTheme.size.xs};

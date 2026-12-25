@@ -64,6 +64,10 @@ const makeFallback = (id: string, description?: string, groupId?: string): Attac
   ...(groupId !== undefined ? { groupId } : {}),
 });
 
+jest.mock('../../../../context/conversation/use_conversation_id', () => ({
+  useConversationId: () => 'conv-1',
+}));
+
 describe('AttachmentReferences', () => {
   beforeEach(() => {
     mockGetAttachmentUiDefinition.mockReset();

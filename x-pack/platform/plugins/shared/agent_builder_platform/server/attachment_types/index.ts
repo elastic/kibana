@@ -46,6 +46,11 @@ export const registerAttachmentTypes = ({
     return startDeps.files;
   };
 
+  const getCurrentUser = async (request: KibanaRequest) => {
+    const [coreStart] = await coreSetup.getStartServices();
+    return coreStart.security.authc.getCurrentUser(request);
+  };
+
   const getActionSavedObjectsClient = async (request: KibanaRequest) => {
     const [coreStart] = await coreSetup.getStartServices();
     return coreStart.savedObjects.getScopedClient(request, { includedHiddenTypes: ['action'] });
@@ -76,9 +81,10 @@ export const registerAttachmentTypes = ({
       logger: logger.get('connector-setup'),
     }),
     createSkillAttachmentType(),
-    createImageAttachmentType({ getFilesPlugin }),
+    createImageAttachmentType({ getFilesPlugin, getCurrentUser }),
     createBinaryAttachmentType({
       getFilesPlugin,
+      getCurrentUser,
       binaryConverters,
       reportDocumentRead: createReportDocumentRead({ analytics: coreSetup.analytics, logger }),
     }),

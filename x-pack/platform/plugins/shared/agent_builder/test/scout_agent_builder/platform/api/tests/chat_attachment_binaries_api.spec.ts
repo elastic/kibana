@@ -14,6 +14,7 @@ import { apiTest, COMMON_HEADERS } from '../fixtures';
 
 const FILES_API_BASE = `/api/files/files/${CHAT_ATTACHMENT_BINARIES_FILE_KIND}`;
 const FILES_BULK_DELETE_PATH = '/api/files/blobs';
+const CHAT_FILES_PATH = '/internal/agent_builder/chat_files';
 const PDF_BYTES = Buffer.from(
   '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 3 3]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF',
   'utf-8'
@@ -53,7 +54,7 @@ apiTest.describe(
     });
 
     apiTest(
-      'a user with Agent Builder read access can create, upload and download a PDF',
+      'a user with Agent Builder read access can upload a PDF and read it only through the Agent Builder route',
       async ({ apiClient }) => {
         const createRes = await apiClient.post(FILES_API_BASE, {
           headers: readerHeaders,
@@ -71,12 +72,19 @@ apiTest.describe(
         });
         expect(uploadRes).toHaveStatusCode(200);
 
-        const downloadRes = await apiClient.get(`${FILES_API_BASE}/${fileId}/blob/doc.pdf`, {
+        const filesDownloadRes = await apiClient.get(`${FILES_API_BASE}/${fileId}/blob/doc.pdf`, {
           headers: readerHeaders,
           responseType: 'buffer',
         });
-        expect(downloadRes).toHaveStatusCode(200);
-        expect(Buffer.compare(downloadRes.body as Buffer, PDF_BYTES)).toBe(0);
+        expect(filesDownloadRes).toHaveStatusCode(404);
+
+        const readRes = await apiClient.get(`${CHAT_FILES_PATH}/${fileId}`, {
+          headers: readerHeaders,
+          responseType: 'buffer',
+        });
+        expect(readRes).toHaveStatusCode(200);
+        expect(Buffer.compare(readRes.body as Buffer, PDF_BYTES)).toBe(0);
+        expect(readRes.headers['cache-control']).toBe('private, no-store');
       }
     );
 

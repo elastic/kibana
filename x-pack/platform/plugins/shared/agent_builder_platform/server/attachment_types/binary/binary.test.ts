@@ -8,6 +8,7 @@
 import { Readable } from 'stream';
 import { Subject } from 'rxjs';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import type { AuthenticatedUser } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type {
   Attachment,
@@ -34,23 +35,28 @@ const validData: BinaryAttachmentData = {
   text: 'Hello',
 };
 
+const alice = { username: 'alice', profile_uid: 'u_alice' } as AuthenticatedUser;
+const bob = { username: 'bob', profile_uid: 'u_bob' } as AuthenticatedUser;
+
 const createFilesPluginStub = ({
   fileKind = CHAT_ATTACHMENT_BINARIES_FILE_KIND,
   mimeType = 'application/pdf',
   name = 'invoice.pdf',
   size = 100,
   bytes = Buffer.from('%PDF-1.7 fake'),
+  uploader = { id: 'u_alice', name: 'alice' },
 }: {
   fileKind?: string;
   mimeType?: string | null;
   name?: string;
   size?: number;
   bytes?: Buffer;
+  uploader?: { id?: string; name?: string };
 } = {}) => {
   const deleteFile = jest.fn(async () => {});
   const downloadContent = jest.fn(async () => Readable.from(bytes));
   const getById = jest.fn(async () => ({
-    data: { fileKind, mimeType: mimeType ?? undefined, name, size },
+    data: { fileKind, mimeType: mimeType ?? undefined, name, size, user: uploader },
     downloadContent,
     delete: deleteFile,
   }));
@@ -73,10 +79,12 @@ describe('binary attachment type', () => {
   const binaryConverters: BinaryConverters = converterMocks;
   const pdfConverter = converterMocks['application/pdf'];
   const reportDocumentRead = jest.fn();
+  let currentUser: AuthenticatedUser | null = alice;
 
   const createDefinition = (plugin: FilesStart) =>
     createBinaryAttachmentType({
       getFilesPlugin: async () => plugin,
+      getCurrentUser: async () => currentUser,
       binaryConverters,
       reportDocumentRead,
     });
@@ -88,6 +96,7 @@ describe('binary attachment type', () => {
   });
 
   beforeEach(() => {
+    currentUser = alice;
     reportDocumentRead.mockReset();
     Object.values(converterMocks).forEach((converter) => {
       converter.isAvailable.mockReset().mockReturnValue(true);
@@ -164,6 +173,23 @@ describe('binary attachment type', () => {
       const result = await createDefinition(plugin).validate(validData, validateContext);
       expect(result).toEqual({ valid: false, error: 'File not found.' });
     });
+
+    it('rejects a file another user uploaded, with the "not found" error', async () => {
+      currentUser = bob;
+      const { plugin } = createFilesPluginStub();
+      const result = await createDefinition(plugin).validate(validData, validateContext);
+      expect(result).toEqual({ valid: false, error: 'File not found.' });
+    });
+
+    it('skips the uploader check for input that was already authorized', async () => {
+      currentUser = null;
+      const { plugin } = createFilesPluginStub();
+      const result = await createDefinition(plugin).validate(validData, {
+        ...validateContext,
+        inputAlreadyAuthorized: true,
+      });
+      expect(result).toEqual({ valid: true, data: validData });
+    });
   });
 
   describe('resolve', () => {
@@ -225,6 +251,31 @@ describe('binary attachment type', () => {
       await expect(
         createDefinition(plugin).resolve!('does-not-exist', createResolveContext(request))
       ).rejects.toThrow('File not found.');
+    });
+
+    it('fails with "not found" and reads nothing when another user uploaded the file', async () => {
+      currentUser = bob;
+      const { plugin, downloadContent } = createFilesPluginStub();
+
+      await expect(
+        createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+      ).rejects.toThrow('File not found.');
+      expect(downloadContent).not.toHaveBeenCalled();
+      expect(pdfConverter.toText).not.toHaveBeenCalled();
+    });
+
+    it('reads a file another user uploaded for input that was already authorized', async () => {
+      currentUser = null;
+      const { plugin } = createFilesPluginStub();
+
+      const data = await createDefinition(plugin).resolve!('file-abc', {
+        ...createResolveContext(request),
+        inputAlreadyAuthorized: true,
+      });
+
+      expect(data).toEqual(
+        expect.objectContaining({ file_id: 'file-abc', text: '# Invoice\n\nHello' })
+      );
     });
 
     it('fails with the same message when the file is not a binary file kind', async () => {
