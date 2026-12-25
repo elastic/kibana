@@ -63,7 +63,7 @@ import type { DeleteRuleParams } from '../application/rule/methods/delete';
 import { deleteRule } from '../application/rule/methods/delete';
 import type { BulkDeleteRulesParams } from '../application/rule/methods/bulk_delete/types';
 import { bulkDeleteRules } from '../application/rule/methods/bulk_delete';
-import type { BulkDisableRulesRequestBody } from '../application/rule/methods/bulk_disable';
+import type { BulkDisableRulesParams } from '../application/rule/methods/bulk_disable';
 import { bulkDisableRules } from '../application/rule/methods/bulk_disable';
 import type { BulkEditOptions } from '../application/rule/methods/bulk_edit/bulk_edit_rules';
 import { bulkEditRules } from '../application/rule/methods/bulk_edit/bulk_edit_rules';
@@ -245,7 +245,7 @@ export class RulesClient {
     withSpan({ name: 'RulesClient.bulkEnableRules', type: 'rules' }, () =>
       bulkEnableRules(this.context, params)
     );
-  public bulkDisableRules = (options: BulkDisableRulesRequestBody) =>
+  public bulkDisableRules = (options: BulkDisableRulesParams) =>
     withSpan({ name: 'RulesClient.bulkDisableRules', type: 'rules' }, () =>
       bulkDisableRules(this.context, options)
     );

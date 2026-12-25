@@ -33,11 +33,7 @@ import {
   migrateLegacyLastRunOutcomeMsg,
 } from '../../../../rules_client/lib';
 import { transformRuleAttributesToRuleDomain, transformRuleDomainToRule } from '../../transforms';
-import type {
-  BulkOperationError,
-  BulkDisableRulesResult,
-  BulkDisableRulesRequestBody,
-} from './types';
+import type { BulkOperationError, BulkDisableRulesResult, BulkDisableRulesParams } from './types';
 import { validateBulkDisableRulesBody } from './validation';
 import { ruleDomainSchema } from '../../schemas';
 import type { RulesClientContext } from '../../../../rules_client/types';
@@ -47,7 +43,7 @@ import { logRuleChanges } from '../common_utils/log_rule_changes';
 
 export const bulkDisableRules = async <Params extends RuleParams>(
   context: RulesClientContext,
-  options: BulkDisableRulesRequestBody
+  options: BulkDisableRulesParams
 ): Promise<BulkDisableRulesResult<Params>> => {
   try {
     validateBulkDisableRulesBody(options);
@@ -82,6 +78,7 @@ export const bulkDisableRules = async <Params extends RuleParams>(
             filter: filterKueryNode,
             untrack,
             totalNumOfRules: total,
+            changeTracking: options.changeTracking,
           }),
         filter: kueryNodeFilterWithAuth,
       })
@@ -143,10 +140,12 @@ const bulkDisableRulesWithOCC = async (
     filter,
     untrack,
     totalNumOfRules,
+    changeTracking,
   }: {
     filter: KueryNode | null;
     untrack: boolean;
     totalNumOfRules: number;
+    changeTracking?: BulkDisableRulesParams['changeTracking'];
   }
 ) => {
   const rulesFinder = await withSpan(
@@ -273,7 +272,7 @@ const bulkDisableRulesWithOCC = async (
     rulesClientContext: context,
     changesContext: {
       action: RuleChangeTrackingAction.ruleDisable,
-      metadata: { bulkCount: totalNumOfRules },
+      metadata: { bulkCount: totalNumOfRules, ...changeTracking?.metadata },
     },
   });
 

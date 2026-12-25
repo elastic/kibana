@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
 import type { BulkActionSkipResult } from '@kbn/alerting-plugin/common';
 import type { BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
@@ -15,6 +16,7 @@ import type {
   BulkEditActionSummary,
   NormalizedRuleError,
   RuleDetailsInError,
+  RuleResponse,
 } from '../../../../../../../common/api/detection_engine';
 import type {
   BulkActionType,
@@ -28,41 +30,82 @@ import type { DryRunError } from '../../../logic/bulk_actions/dry_run';
 import { internalRuleToAPIResponse } from '../../../logic/detection_rules_client/converters/internal_rule_to_api_response';
 
 const MAX_ERROR_MESSAGE_LENGTH = 1000;
+const EMPTY_RULE_LISTS = '"updated":[],"created":[],"deleted":[]';
 
 export type BulkActionError =
   | PromisePoolError<string>
   | PromisePoolError<RuleAlertType>
   | BulkOperationError;
 
+/**
+ * Rules and errors from running a bulk action on one batch of rules.
+ */
+export interface BulkActionOutcome {
+  updated?: RuleAlertType[];
+  created?: RuleAlertType[];
+  deleted?: RuleAlertType[];
+  skipped?: BulkActionSkipResult[];
+  errors?: BulkActionError[];
+}
+
+/**
+ * Running totals of a bulk action, with rules already converted to the API response shape.
+ */
+export interface BulkActionTotals {
+  results: BulkEditActionResults;
+  errors: BulkActionError[];
+  succeeded: number;
+}
+
+export const createBulkActionTotals = (): BulkActionTotals => ({
+  results: { updated: [], created: [], deleted: [], skipped: [] },
+  errors: [],
+  succeeded: 0,
+});
+
+/**
+ * Adds one batch's outcome to the totals, converting its rules to the API shape as they come in.
+ */
+export const addBulkActionOutcome = (
+  totals: BulkActionTotals,
+  { updated = [], created = [], deleted = [], skipped = [], errors = [] }: BulkActionOutcome,
+  isDryRun?: boolean
+): void => {
+  totals.succeeded += updated.length + created.length + deleted.length;
+  totals.errors.push(...errors);
+  totals.results.skipped.push(...skipped);
+
+  // Dry runs only report counts, rules are not returned
+  if (isDryRun) {
+    return;
+  }
+
+  totals.results.updated.push(...updated.map((rule) => internalRuleToAPIResponse(rule)));
+  totals.results.created.push(...created.map((rule) => internalRuleToAPIResponse(rule)));
+  totals.results.deleted.push(...deleted.map((rule) => internalRuleToAPIResponse(rule)));
+};
+
 export const buildBulkResponse = (
   response: KibanaResponseFactory,
   {
     bulkAction,
     isDryRun = false,
-    errors = [],
-    updated = [],
-    created = [],
-    deleted = [],
-    skipped = [],
+    totals,
   }: {
     bulkAction?: BulkActionType;
     isDryRun?: boolean;
-    errors?: BulkActionError[];
-    updated?: RuleAlertType[];
-    created?: RuleAlertType[];
-    deleted?: RuleAlertType[];
-    skipped?: BulkActionSkipResult[];
+    totals: BulkActionTotals;
   }
-): IKibanaResponse<BulkEditActionResponse> => {
-  const numSucceeded = updated.length + created.length + deleted.length;
-  const numSkipped = skipped.length;
+): IKibanaResponse => {
+  const { errors, succeeded } = totals;
+  const numSkipped = totals.results.skipped.length;
   const numFailed = errors.length;
 
   const summary: BulkEditActionSummary = {
     failed: numFailed,
-    succeeded: numSucceeded,
+    succeeded,
     skipped: numSkipped,
-    total: numSucceeded + numFailed + numSkipped,
+    total: succeeded + numFailed + numSkipped,
   };
 
   // if response is for dry_run, empty lists of rules returned, as rules are not actually updated and stored within ES
@@ -74,12 +117,15 @@ export const buildBulkResponse = (
         deleted: [],
         skipped: [],
       }
-    : {
-        updated: updated.map((rule) => internalRuleToAPIResponse(rule)),
-        created: created.map((rule) => internalRuleToAPIResponse(rule)),
-        deleted: deleted.map((rule) => internalRuleToAPIResponse(rule)),
-        skipped,
-      };
+    : totals.results;
+
+  // Rule lists are left empty here and streamed in by `streamJson`
+  const skeleton: BulkEditActionResults = {
+    updated: [],
+    created: [],
+    deleted: [],
+    skipped: results.skipped,
+  };
 
   if (numFailed > 0) {
     let message = summary.succeeded > 0 ? 'Bulk edit partially failed' : 'Bulk edit failed';
@@ -89,17 +135,18 @@ export const buildBulkResponse = (
           ? 'Bulk manual rule run partially failed'
           : 'Bulk manual rule run failed';
     }
-    return response.custom<BulkEditActionResponse>({
-      headers: { 'content-type': 'application/json' },
-      body: {
-        message,
-        status_code: 500,
-        attributes: {
-          errors: normalizeErrorResponse(errors),
-          results,
-          summary,
-        },
+    const errorBody: BulkEditActionResponse = {
+      message,
+      status_code: 500,
+      attributes: {
+        errors: normalizeErrorResponse(errors),
+        results: skeleton,
+        summary,
       },
+    };
+    return response.custom({
+      headers: { 'content-type': 'application/json' },
+      body: streamJson(errorBody, results),
       statusCode: 500,
     });
   }
@@ -107,11 +154,46 @@ export const buildBulkResponse = (
   const responseBody: BulkEditActionResponse = {
     success: true,
     rules_count: summary.total,
-    attributes: { results, summary },
+    attributes: { results: skeleton, summary },
   };
 
-  return response.ok({ body: responseBody });
+  return response.ok({
+    headers: { 'content-type': 'application/json' },
+    body: streamJson(responseBody, results),
+  });
 };
+
+/**
+ * Streams the body as JSON one rule at a time, so the whole response is never held in memory as one string.
+ */
+const streamJson = (
+  body: BulkEditActionResponse,
+  { updated, created, deleted }: BulkEditActionResults
+): Readable => {
+  const [head, tail] = JSON.stringify(body).split(EMPTY_RULE_LISTS);
+  if (tail === undefined) {
+    throw new Error('Bulk action response is missing its rule lists');
+  }
+
+  return Readable.from(
+    (function* () {
+      yield `${head}"updated":[`;
+      yield* toJson(updated);
+      yield '],"created":[';
+      yield* toJson(created);
+      yield '],"deleted":[';
+      yield* toJson(deleted);
+      yield `]${tail}`;
+    })(),
+    { objectMode: false }
+  );
+};
+
+function* toJson(rules: RuleResponse[]): Generator<string> {
+  for (const [index, rule] of rules.entries()) {
+    yield (index ? ',' : '') + JSON.stringify(rule);
+  }
+}
 
 export const normalizeErrorResponse = (errors: BulkActionError[]): NormalizedRuleError[] => {
   const errorsMap = new Map<string, NormalizedRuleError>();

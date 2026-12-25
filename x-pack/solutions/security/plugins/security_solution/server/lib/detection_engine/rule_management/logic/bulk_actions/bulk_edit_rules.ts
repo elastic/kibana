@@ -10,6 +10,7 @@ import type { RulesClient } from '@kbn/alerting-plugin/server';
 
 import type { Rule } from '@kbn/alerting-plugin/common';
 import type { DetectionRulesAuthz } from '../../../../../../common/detection_engine/rule_management/authz';
+import type { SecurityRuleChangeTracking } from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { convertObjectKeysToCamelCase } from '../../../../../utils/object_case_converters';
 import type { BulkActionEditPayload } from '../../../../../../common/api/detection_engine/rule_management';
 
@@ -38,6 +39,7 @@ export interface BulkEditRulesArguments {
   mlAuthz: MlAuthz;
   rulesAuthz: DetectionRulesAuthz;
   ruleCustomizationStatus: PrebuiltRulesCustomizationStatus;
+  changeTracking?: SecurityRuleChangeTracking<never>;
 }
 
 /**
@@ -56,7 +58,14 @@ export const bulkEditRules = async ({
   mlAuthz,
   rulesAuthz,
   ruleCustomizationStatus,
+  changeTracking,
 }: BulkEditRulesArguments) => {
+  // Empty batches become a no-op, like in other bulk actions.
+  // Otherwise alerting's bulkEdit would throw "No rules found" and abort the remaining batches.
+  if (rules.length === 0) {
+    return { rules: [], skipped: [], errors: [], total: 0 };
+  }
+
   // Split operations
   const { attributesActions, paramsActions } = splitBulkEditActions(actions);
 
@@ -119,6 +128,7 @@ export const bulkEditRules = async ({
       // the necessary array logic for different operation types (e.g. add, set, delete)
       operations: [],
       paramsModifier,
+      changeTracking,
     });
   }
 
@@ -132,6 +142,7 @@ export const bulkEditRules = async ({
     // Rules Client applies operations to rules client aware fields like tags
     // the rule before passing it to paramsModifier().
     paramsModifier,
+    changeTracking,
   });
 
   return result;

@@ -5,23 +5,22 @@
  * 2.0.
  */
 
-import { partition } from 'lodash';
+import { chunk, partition } from 'lodash';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import { AbortError } from '@kbn/kibana-utils-common';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import type {
-  BulkActionSkipResult,
-  GapFillStatus,
-  GapReasonType,
-} from '@kbn/alerting-plugin/common';
+import type { GapFillStatus, GapReasonType } from '@kbn/alerting-plugin/common';
 import { RULES_API_ALL, RULES_API_READ } from '@kbn/security-solution-features/constants';
 import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
-import type { PerformRulesBulkActionResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+import type {
+  BulkActionType,
+  PerformRulesBulkActionResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
   PerformRulesBulkActionRequestBody,
@@ -34,6 +33,7 @@ import {
 } from '../../../../../../../common/constants';
 import type { SetupPlugins } from '../../../../../../plugin';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import { initPromisePool } from '../../../../../../utils/promise_pool';
 import { routeLimitedConcurrencyTag } from '../../../../../../utils/route_limited_concurrency_tag';
 import { buildMlAuthz } from '../../../../../machine_learning/authz';
@@ -49,24 +49,34 @@ import {
 } from '../../../logic/bulk_actions/validations';
 import { getExportByObjectIds } from '../../../logic/export/get_export_by_object_ids';
 import { RULE_MANAGEMENT_BULK_ACTION_SOCKET_TIMEOUT_MS } from '../../constants';
-import type { BulkActionError } from './bulk_actions_response';
-import { buildBulkResponse } from './bulk_actions_response';
+import type { BulkActionOutcome } from './bulk_actions_response';
+import {
+  addBulkActionOutcome,
+  buildBulkResponse,
+  createBulkActionTotals,
+} from './bulk_actions_response';
 import { bulkEnableDisableRules } from './bulk_enable_disable_rules';
-import { fetchRulesByQueryOrIds, BulkActionRuleNotFoundError } from './fetch_rules_by_query_or_ids';
+import {
+  fetchExportRuleIds,
+  fetchRuleIds,
+  fetchRulesByIds,
+  BulkActionRuleNotFoundError,
+  MAX_IDS_PER_FETCH,
+} from './fetch_rules';
 import { bulkScheduleBackfill } from './bulk_schedule_rule_run';
 import { createPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { checkAlertSuppressionBulkEditSupport } from '../../../logic/bulk_actions/check_alert_suppression_bulk_edit_support';
 import { bulkScheduleRuleGapFilling } from './bulk_schedule_rule_gap_filling';
 
+// Rule ids are resolved in a single search, and ES returns at most 10,000 hits (index.max_result_window)
 const MAX_RULES_TO_PROCESS_TOTAL = 10000;
 // The alerting layer converts IDs into a KQL "OR" boolean query (one should-clause per ID).
 // ES maxClauseCount defaults to 1024, so all IDs-based paths are capped at 1000 to leave
 // headroom for the authorization filter clauses that are ANDed in.
-// The alerting-layer schemas for bulkDelete/bulkEnable/bulkDisable also enforce maxSize: 1000.
 const MAX_RULES_IDS_FOR_BULK_ACTION = 1000;
-// Edit has a lower cap than query-path limits because the bulk edit operation does
-// heavier per-rule work and the initial edit query is not chunked like the conflict retry is.
-const MAX_RULES_TO_BULK_EDIT = 2000;
+// Full rules are loaded one batch at a time to keep memory flat, whatever the total
+const BATCH_SIZE = MAX_IDS_PER_FETCH;
+// Per Kibana instance, limit concurrent calls to _bulk_actions
 const MAX_ROUTE_CONCURRENCY = 5;
 
 interface ValidationError {
@@ -142,6 +152,26 @@ const prepareGapParams = ({
   return {
     gapRange: undefined,
     gapFillStatuses: undefined,
+  };
+};
+
+const getFetchOutcome = (
+  action: BulkActionType,
+  errors: Array<PromisePoolError<string>>
+): BulkActionOutcome => {
+  if (action !== BulkActionTypeEnum.delete) {
+    return { errors };
+  }
+
+  // Delete is idempotent, so rules that were not found are skipped rather than failed
+  const [notFound, other] = partition(
+    errors,
+    ({ error }) => error instanceof BulkActionRuleNotFoundError
+  );
+
+  return {
+    errors: other,
+    skipped: notFound.map(({ item }) => ({ id: item, skip_reason: 'RULE_NOT_FOUND' as const })),
   };
 };
 
@@ -274,234 +304,221 @@ export const performBulkActionRoute = (
             gapsRangeStart: body.gaps_range_start,
             gapsRangeEnd: body.gaps_range_end,
           });
-          const fetchRulesOutcome = await fetchRulesByQueryOrIds({
+          // Basic license users cannot edit suppression.
+          if (body.action === BulkActionTypeEnum.edit) {
+            const suppressionSupportError = await checkAlertSuppressionBulkEditSupport({
+              editActions: body.edit,
+              licensing: ctx.licensing,
+            });
+
+            if (suppressionSupportError) {
+              return siemResponse.error(suppressionSupportError);
+            }
+          }
+
+          const ids = await fetchRuleIds({
             rulesClient,
             query,
             ids: body.ids,
-            maxRules:
-              body.action === BulkActionTypeEnum.edit
-                ? MAX_RULES_TO_BULK_EDIT
-                : MAX_RULES_TO_PROCESS_TOTAL,
+            maxRules: MAX_RULES_TO_PROCESS_TOTAL,
             gapRange: gapParams.gapRange,
             gapFillStatuses: gapParams.gapFillStatuses,
             schedulerId: body.gap_auto_fill_scheduler_id,
           });
 
-          const rules = fetchRulesOutcome.results.map(({ result }) => result);
-          const fetchErrors = fetchRulesOutcome.errors;
-          const errors: BulkActionError[] = [];
-          let updated: RuleAlertType[] = [];
-          let created: RuleAlertType[] = [];
-          let deleted: RuleAlertType[] = [];
-          let skipped: BulkActionSkipResult[] = [];
+          // Export does not benefit from batch processing. Return early.
+          if (body.action === BulkActionTypeEnum.export) {
+            const exported = await getExportByObjectIds(
+              rulesClient,
+              exceptionsClient,
+              await fetchExportRuleIds({ rulesClient, ids, abortSignal: abortController.signal }),
+              exporter,
+              request,
+              actionsClient
+            );
 
-          // Delete handles fetch errors itself, rules that were not found are reported as skipped
-          if (body.action !== BulkActionTypeEnum.delete) {
-            errors.push(...fetchErrors);
+            const responseBody = `${exported.rulesNdjson}${exported.exceptionLists}${exported.actionConnectors}${exported.exportDetails}`;
+
+            return response.ok({
+              headers: {
+                'Content-Disposition': `attachment; filename="rules_export.ndjson"`,
+                'Content-Type': 'application/ndjson',
+              },
+              body: responseBody,
+            });
           }
 
-          switch (body.action) {
-            case BulkActionTypeEnum.enable: {
-              const { updatedRules, errors: bulkActionErrors } = await bulkEnableDisableRules({
-                rules,
-                isDryRun,
-                rulesClient,
-                action: 'enable',
-                mlAuthz,
-                rulesAuthz,
-              });
-              errors.push(...bulkActionErrors);
-              updated = updatedRules;
-              break;
-            }
-            case BulkActionTypeEnum.disable: {
-              const { updatedRules, errors: bulkActionErrors } = await bulkEnableDisableRules({
-                rules,
-                isDryRun,
-                rulesClient,
-                action: 'disable',
-                mlAuthz,
-                rulesAuthz,
-              });
-              errors.push(...bulkActionErrors);
-              updated = updatedRules;
-              break;
-            }
-            case BulkActionTypeEnum.delete: {
-              // Rules not found at fetch time are skipped for delete (idempotent semantics)
-              const [notFoundErrors, otherFetchErrors] = partition(
-                fetchErrors,
-                ({ error }) => error instanceof BulkActionRuleNotFoundError
-              );
-              errors.push(...otherFetchErrors);
-              skipped = notFoundErrors.map(({ item }) => ({
-                id: item,
-                skip_reason: 'RULE_NOT_FOUND',
-              }));
+          // Set change tracking bulkCount to the number of targeted ids, even if some are not found or skipped.
+          const changeTracking = { metadata: { bulkCount: ids.length } };
+          const totals = createBulkActionTotals();
 
-              // during dry run return early for delete, as no validations needed for this action
-              if (isDryRun) {
-                // Populate `deleted` so the summary reflects the correct count of affected rules
-                deleted = rules;
-                break;
+          const processBatch = async (rules: RuleAlertType[]): Promise<BulkActionOutcome> => {
+            switch (body.action) {
+              case BulkActionTypeEnum.enable: {
+                const { updatedRules, errors: bulkActionErrors } = await bulkEnableDisableRules({
+                  rules,
+                  isDryRun,
+                  rulesClient,
+                  action: 'enable',
+                  mlAuthz,
+                  rulesAuthz,
+                  changeTracking,
+                });
+                return { updated: updatedRules, errors: bulkActionErrors };
               }
-
-              const bulkDeleteResult = await detectionRulesClient.bulkDeleteRules({ rules });
-
-              errors.push(...bulkDeleteResult.errors);
-              deleted = bulkDeleteResult.rules;
-              skipped = [...skipped, ...bulkDeleteResult.skipped];
-              break;
-            }
-            case BulkActionTypeEnum.duplicate: {
-              const bulkActionOutcome = await initPromisePool({
-                concurrency: MAX_RULES_TO_UPDATE_IN_PARALLEL,
-                items: rules,
-                executor: async (rule) => {
-                  await validateBulkDuplicateRule({ mlAuthz, rule });
-
-                  await validateRuleResponseActions({
-                    // A duplicate persists the source rule's response actions on a brand-new
-                    // rule, so it is validated exactly like a create: the actions are the
-                    // payload and there is no `existingRule`. Passing `{}` with `existingRule`
-                    // instead makes every action look like it is being *removed*, which trips
-                    // the removal carve-outs and skips validation entirely - the dry run would
-                    // then report success for a duplicate that `rulesClient.create` denies.
-                    // Skip Defend runscript *payload* revalidation (script library) so dry-run
-                    // does not newly fail copies whose scripts have changed since the source
-                    // rule was saved. Osquery authz and Endpoint authz still run.
-                    rulePayload: {
-                      response_actions: rule.params.responseActions?.map(
-                        transformAlertToRuleResponseAction
-                      ),
-                    },
-                    endpointAuthz,
-                    endpointService,
-                    spaceId,
-                    checkOsqueryResponseActionAuthz:
-                      ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
-                    skipRunscriptPayloadValidation: true,
-                  });
-
-                  // during dry run only validation is getting performed and rule is not saved in ES, thus return early
-                  if (isDryRun) {
-                    return rule;
-                  }
-
-                  let shouldDuplicateExceptions = true;
-                  let shouldDuplicateExpiredExceptions = true;
-                  if (body.duplicate !== undefined) {
-                    shouldDuplicateExceptions = body.duplicate.include_exceptions;
-                    shouldDuplicateExpiredExceptions = body.duplicate.include_expired_exceptions;
-                  }
-
-                  // Clone exceptions first so the rule can be created with them already
-                  // attached, avoiding a follow-up update. If this throws, no rule is created.
-                  const exceptions = shouldDuplicateExceptions
-                    ? await duplicateExceptions({
-                        ruleId: rule.params.ruleId,
-                        exceptionLists: rule.params.exceptionsList,
-                        includeExpiredExceptions: shouldDuplicateExpiredExceptions,
-                        exceptionsClient,
-                      })
-                    : [];
-
-                  const duplicateRuleToCreate = await duplicateRule({
-                    rule,
-                  });
-
-                  const createdRule = await rulesClient
-                    .create({
-                      data: {
-                        ...duplicateRuleToCreate,
-                        params: {
-                          ...duplicateRuleToCreate.params,
-                          exceptionsList: exceptions,
-                        },
-                      },
-                      changeTracking: {
-                        action: SecurityRuleChangeTrackingAction.ruleDuplicate,
-                        metadata: {
-                          bulkCount: rules.length,
-                          originalRuleSoId: rule.id,
-                        },
-                      },
-                    })
-                    .catch(async (createError) => {
-                      await deleteOrphanedExceptions({ exceptions, exceptionsClient, logger });
-                      throw createError;
-                    });
-
-                  sendRuleDuplicateTelemetryEvent(
-                    analytics,
-                    { createdRule, sourceRule: rule },
-                    logger
-                  );
-
-                  return createdRule;
-                },
-                abortSignal: abortController.signal,
-              });
-              errors.push(...bulkActionOutcome.errors);
-              created = bulkActionOutcome.results
-                .map(({ result }) => result)
-                .filter((rule): rule is RuleAlertType => rule !== null);
-              break;
-            }
-            case BulkActionTypeEnum.export: {
-              const exported = await getExportByObjectIds(
-                rulesClient,
-                exceptionsClient,
-                rules.map(({ params }) => params.ruleId),
-                exporter,
-                request,
-                actionsClient
-              );
-
-              const responseBody = `${exported.rulesNdjson}${exported.exceptionLists}${exported.actionConnectors}${exported.exportDetails}`;
-
-              return response.ok({
-                headers: {
-                  'Content-Disposition': `attachment; filename="rules_export.ndjson"`,
-                  'Content-Type': 'application/ndjson',
-                },
-                body: responseBody,
-              });
-            }
-
-            case BulkActionTypeEnum.edit: {
-              const suppressionSupportError = await checkAlertSuppressionBulkEditSupport({
-                editActions: body.edit,
-                licensing: ctx.licensing,
-              });
-
-              if (suppressionSupportError) {
-                return siemResponse.error(suppressionSupportError);
+              case BulkActionTypeEnum.disable: {
+                const { updatedRules, errors: bulkActionErrors } = await bulkEnableDisableRules({
+                  rules,
+                  isDryRun,
+                  rulesClient,
+                  action: 'disable',
+                  mlAuthz,
+                  rulesAuthz,
+                  changeTracking,
+                });
+                return { updated: updatedRules, errors: bulkActionErrors };
               }
+              case BulkActionTypeEnum.delete: {
+                // during dry run return early for delete, as no validations needed for this action
+                if (isDryRun) {
+                  // Return `deleted` so the summary reflects the correct count of affected rules
+                  return { deleted: rules };
+                }
 
-              if (isDryRun) {
-                // during dry run only validation is getting performed and rule is not saved in ES
+                const bulkDeleteResult = await detectionRulesClient.bulkDeleteRules({
+                  rules,
+                  changeTracking,
+                });
+
+                return {
+                  deleted: bulkDeleteResult.rules,
+                  skipped: bulkDeleteResult.skipped,
+                  errors: bulkDeleteResult.errors,
+                };
+              }
+              case BulkActionTypeEnum.duplicate: {
                 const bulkActionOutcome = await initPromisePool({
                   concurrency: MAX_RULES_TO_UPDATE_IN_PARALLEL,
                   items: rules,
                   executor: async (rule) => {
-                    await dryRunValidateBulkEditRule({
-                      mlAuthz,
-                      rulesAuthz,
-                      rule,
-                      edit: body.edit,
-                      ruleCustomizationStatus: detectionRulesClient.getRuleCustomizationStatus(),
+                    await validateBulkDuplicateRule({ mlAuthz, rule });
+
+                    await validateRuleResponseActions({
+                      // A duplicate persists the source rule's response actions on a brand-new
+                      // rule, so it is validated exactly like a create: the actions are the
+                      // payload and there is no `existingRule`. Passing `{}` with `existingRule`
+                      // instead makes every action look like it is being *removed*, which trips
+                      // the removal carve-outs and skips validation entirely - the dry run would
+                      // then report success for a duplicate that `rulesClient.create` denies.
+                      // Skip Defend runscript *payload* revalidation (script library) so dry-run
+                      // does not newly fail copies whose scripts have changed since the source
+                      // rule was saved. Osquery authz and Endpoint authz still run.
+                      rulePayload: {
+                        response_actions: rule.params.responseActions?.map(
+                          transformAlertToRuleResponseAction
+                        ),
+                      },
+                      endpointAuthz,
+                      endpointService,
+                      spaceId,
+                      checkOsqueryResponseActionAuthz:
+                        ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
+                      skipRunscriptPayloadValidation: true,
                     });
 
-                    return rule;
+                    // during dry run only validation is getting performed and rule is not saved in ES, thus return early
+                    if (isDryRun) {
+                      return rule;
+                    }
+
+                    let shouldDuplicateExceptions = true;
+                    let shouldDuplicateExpiredExceptions = true;
+                    if (body.duplicate !== undefined) {
+                      shouldDuplicateExceptions = body.duplicate.include_exceptions;
+                      shouldDuplicateExpiredExceptions = body.duplicate.include_expired_exceptions;
+                    }
+
+                    // Clone exceptions first so the rule can be created with them already
+                    // attached, avoiding a follow-up update. If this throws, no rule is created.
+                    const exceptions = shouldDuplicateExceptions
+                      ? await duplicateExceptions({
+                          ruleId: rule.params.ruleId,
+                          exceptionLists: rule.params.exceptionsList,
+                          includeExpiredExceptions: shouldDuplicateExpiredExceptions,
+                          exceptionsClient,
+                        })
+                      : [];
+
+                    const duplicateRuleToCreate = await duplicateRule({
+                      rule,
+                    });
+
+                    const createdRule = await rulesClient
+                      .create({
+                        data: {
+                          ...duplicateRuleToCreate,
+                          params: {
+                            ...duplicateRuleToCreate.params,
+                            exceptionsList: exceptions,
+                          },
+                        },
+                        changeTracking: {
+                          action: SecurityRuleChangeTrackingAction.ruleDuplicate,
+                          metadata: {
+                            bulkCount: ids.length,
+                            originalRuleSoId: rule.id,
+                          },
+                        },
+                      })
+                      .catch(async (createError) => {
+                        await deleteOrphanedExceptions({ exceptions, exceptionsClient, logger });
+                        throw createError;
+                      });
+
+                    sendRuleDuplicateTelemetryEvent(
+                      analytics,
+                      { createdRule, sourceRule: rule },
+                      logger
+                    );
+
+                    return createdRule;
                   },
                   abortSignal: abortController.signal,
                 });
-                errors.push(...bulkActionOutcome.errors);
-                updated = bulkActionOutcome.results
-                  .map(({ result }) => result)
-                  .filter((rule): rule is RuleAlertType => rule !== null);
-              } else {
+                return {
+                  created: bulkActionOutcome.results
+                    .map(({ result }) => result)
+                    .filter((rule): rule is RuleAlertType => rule !== null),
+                  errors: bulkActionOutcome.errors,
+                };
+              }
+              case BulkActionTypeEnum.edit: {
+                if (isDryRun) {
+                  // during dry run only validation is getting performed and rule is not saved in ES
+                  const bulkActionOutcome = await initPromisePool({
+                    concurrency: MAX_RULES_TO_UPDATE_IN_PARALLEL,
+                    items: rules,
+                    executor: async (rule) => {
+                      await dryRunValidateBulkEditRule({
+                        mlAuthz,
+                        rulesAuthz,
+                        rule,
+                        edit: body.edit,
+                        ruleCustomizationStatus: detectionRulesClient.getRuleCustomizationStatus(),
+                      });
+
+                      return rule;
+                    },
+                    abortSignal: abortController.signal,
+                  });
+                  return {
+                    updated: bulkActionOutcome.results
+                      .map(({ result }) => result)
+                      .filter((rule): rule is RuleAlertType => rule !== null),
+                    errors: bulkActionOutcome.errors,
+                  };
+                }
+
                 const bulkEditResult = await bulkEditRules({
                   actionsClient,
                   rulesClient,
@@ -511,55 +528,76 @@ export const performBulkActionRoute = (
                   rulesAuthz,
                   mlAuthz,
                   ruleCustomizationStatus: detectionRulesClient.getRuleCustomizationStatus(),
+                  changeTracking,
                 });
-                updated = bulkEditResult.rules;
-                skipped = bulkEditResult.skipped;
-                errors.push(...bulkEditResult.errors);
-              }
-              break;
-            }
 
-            case BulkActionTypeEnum.run: {
-              const { backfilled, errors: bulkActionErrors } = await bulkScheduleBackfill({
-                rules,
-                isDryRun,
-                rulesClient,
-                mlAuthz,
-                rulesAuthz,
-                runPayload: body.run,
-              });
-              errors.push(...bulkActionErrors);
-              updated = backfilled.filter((rule): rule is RuleAlertType => rule !== null);
-              break;
-            }
-
-            case BulkActionTypeEnum.fill_gaps: {
-              const uiSettingsClient = ctx.core.uiSettings.client;
-              const excludedReasons =
-                await uiSettingsClient.get<GapReasonType[]>(EXCLUDED_GAP_REASONS_KEY);
-
-              const {
-                backfilled,
-                errors: bulkActionErrors,
-                skipped: skippedRules,
-              } = await bulkScheduleRuleGapFilling({
-                rules,
-                isDryRun,
-                rulesClient,
-                mlAuthz,
-                rulesAuthz,
-                fillGapsPayload: body.fill_gaps,
-                excludedReasons,
-              });
-              errors.push(...bulkActionErrors);
-              updated = backfilled;
-              skipped = skippedRules.map((rule) => {
                 return {
-                  ...rule,
-                  skip_reason: 'NO_GAPS_TO_FILL',
+                  updated: bulkEditResult.rules,
+                  skipped: bulkEditResult.skipped,
+                  errors: bulkEditResult.errors,
                 };
-              });
+              }
+
+              case BulkActionTypeEnum.run: {
+                const { backfilled, errors: bulkActionErrors } = await bulkScheduleBackfill({
+                  rules,
+                  isDryRun,
+                  rulesClient,
+                  mlAuthz,
+                  rulesAuthz,
+                  runPayload: body.run,
+                });
+                return {
+                  updated: backfilled.filter((rule): rule is RuleAlertType => rule !== null),
+                  errors: bulkActionErrors,
+                };
+              }
+
+              case BulkActionTypeEnum.fill_gaps: {
+                const uiSettingsClient = ctx.core.uiSettings.client;
+                const excludedReasons =
+                  await uiSettingsClient.get<GapReasonType[]>(EXCLUDED_GAP_REASONS_KEY);
+
+                const {
+                  backfilled,
+                  errors: bulkActionErrors,
+                  skipped: skippedRules,
+                } = await bulkScheduleRuleGapFilling({
+                  rules,
+                  isDryRun,
+                  rulesClient,
+                  mlAuthz,
+                  rulesAuthz,
+                  fillGapsPayload: body.fill_gaps,
+                  excludedReasons,
+                  total: ids.length,
+                });
+                return {
+                  updated: backfilled,
+                  skipped: skippedRules.map((rule) => ({
+                    ...rule,
+                    skip_reason: 'NO_GAPS_TO_FILL' as const,
+                  })),
+                  errors: bulkActionErrors,
+                };
+              }
             }
+          };
+
+          // Note that list of `ids` are a snapshot. Changes to rules during processing will not affect it.
+          // There is also no rollback across batches, partial bulk changes stay applied.
+          // If query produces no matching rules, then there are no batches, and the response is an empty summary for every action.
+          // A batch where no rules load still runs the action, which must treat empty `rules` as a no-op.
+          for (const batch of chunk(ids, BATCH_SIZE)) {
+            if (abortController.signal.aborted === true) {
+              throw new AbortError('Bulk action was aborted');
+            }
+
+            const fetched = await fetchRulesByIds({ rulesClient, ids: batch });
+            addBulkActionOutcome(totals, getFetchOutcome(body.action, fetched.errors), isDryRun);
+
+            const rules = fetched.results.map(({ result }) => result);
+            addBulkActionOutcome(totals, await processBatch(rules), isDryRun);
           }
 
           if (abortController.signal.aborted === true) {
@@ -568,11 +606,7 @@ export const performBulkActionRoute = (
 
           return buildBulkResponse(response, {
             bulkAction: body.action,
-            updated,
-            deleted,
-            created,
-            skipped,
-            errors,
+            totals,
             isDryRun,
           });
         } catch (err) {
