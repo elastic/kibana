@@ -8,18 +8,12 @@
 import type { FunctionComponent } from 'react';
 import React, { useMemo } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import {
-  EuiButtonIcon,
-  EuiInMemoryTable,
-  EuiLink,
-  EuiTextBlockTruncate,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiButtonIcon, EuiLink, EuiTextBlockTruncate, EuiToolTip } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import { ALL_DATA_SOURCE_TYPES, type DataSource } from '../../common';
 import { getDataSourceTypeVerbose } from '../get_data_source_type_label';
-import { CreateButton, DeleteSelectedButton, LIST_TABLE_PAGINATION } from '../list_table_tools';
+import { CreateButton, ListTable } from '../list_table';
 import { mainTranslations } from '../main_i18n';
 import type { DataFederationKibanaServices } from '../types';
 
@@ -159,61 +153,38 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
   );
 
   return (
-    <>
-      <EuiInMemoryTable<DataSource>
-        items={dataSources}
-        itemId="name"
-        columns={columns}
-        search={{
-          box: {
-            incremental: true,
-            placeholder: mainTranslations.columns.dataSources.searchPlaceholder,
-            'data-test-subj': 'dataSetsSearch',
-            schema: {
-              fields: {
-                name: { type: 'string' },
-                type: { type: 'string' },
-                description: { type: 'string' },
-              },
-            },
-          },
-          toolsLeft:
-            selectedDataSources.length > 0 ? (
-              <DeleteSelectedButton
-                selectedItems={selectedDataSources}
-                onDeleteSelected={onDeleteSelected}
-                data-test-subj="dataSetsDeleteButton"
-                data-telemetry-id="dataFederation-dataSources-bulkDeleteButton"
-              />
-            ) : undefined,
-          toolsRight: (
-            <CreateButton
-              data-test-subj="dataSetsCreateButton"
-              data-telemetry-id="dataFederation-dataSources-createButton"
-              onClick={onCreate}
-            >
-              {mainTranslations.actions.addButtonLabel}
-            </CreateButton>
-          ),
-        }}
-        rowHeader="name"
-        selection={{
-          selected: selectedDataSources,
-          onSelectionChange,
-          selectable: (row) => (dataSetsCountByDataSource.get(row.name) ?? 0) === 0,
-          selectableMessage: (selectable) =>
-            selectable
-              ? ''
-              : mainTranslations.columns.dataSources.deleteActionHasDataSetsDescription,
-        }}
-        sorting
-        pagination={LIST_TABLE_PAGINATION}
-        data-test-subj="dataSetsTable"
-        tableCaption={mainTranslations.columns.dataSources.caption}
-        noItemsMessage={emptyMessage}
-        tableLayout="auto"
-        responsiveBreakpoint={false}
-      />
-    </>
+    <ListTable<DataSource>
+      items={dataSources}
+      columns={columns}
+      search={{
+        placeholder: mainTranslations.columns.dataSources.searchPlaceholder,
+        'data-test-subj': 'dataSetsSearch',
+        fields: ['name', 'type', 'description'],
+      }}
+      selection={{
+        selected: selectedDataSources,
+        onSelectionChange,
+        selectable: (row) => (dataSetsCountByDataSource.get(row.name) ?? 0) === 0,
+        selectableMessage: (selectable) =>
+          selectable ? '' : mainTranslations.columns.dataSources.deleteActionHasDataSetsDescription,
+      }}
+      deleteSelectedButton={{
+        onDeleteSelected,
+        'data-test-subj': 'dataSetsDeleteButton',
+        'data-telemetry-id': 'dataFederation-dataSources-bulkDeleteButton',
+      }}
+      createButton={
+        <CreateButton
+          data-test-subj="dataSetsCreateButton"
+          data-telemetry-id="dataFederation-dataSources-createButton"
+          onClick={onCreate}
+        >
+          {mainTranslations.actions.addButtonLabel}
+        </CreateButton>
+      }
+      tableCaption={mainTranslations.columns.dataSources.caption}
+      noItemsMessage={emptyMessage}
+      data-test-subj="dataSetsTable"
+    />
   );
 };

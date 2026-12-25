@@ -8,7 +8,7 @@
 import type { FunctionComponent } from 'react';
 import React, { useMemo } from 'react';
 import type { DefaultItemAction, EuiBasicTableColumn } from '@elastic/eui';
-import { EuiInMemoryTable, EuiTextBlockTruncate } from '@elastic/eui';
+import { EuiTextBlockTruncate } from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
@@ -17,7 +17,7 @@ import { CREATE_DATASET_PATH, getCloneDatasetPath, getEditDatasetPath } from '..
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from '../get_data_source_type_label';
 import { getDatasetEsqlQuery } from './get_dataset_esql_query';
-import { CreateButton, DeleteSelectedButton, LIST_TABLE_PAGINATION } from '../list_table_tools';
+import { CreateButton, ListTable } from '../list_table';
 import { mainTranslations } from '../main_i18n';
 import type { DataFederationKibanaServices } from '../types';
 
@@ -130,29 +130,13 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   );
 
   return (
-    <EuiInMemoryTable<DataSetListRow>
+    <ListTable<DataSetListRow>
       items={items}
-      itemId="name"
       columns={columns}
       search={{
-        onChange: () => {
-          onSelectionChange([]);
-          return true;
-        },
-        box: {
-          incremental: true,
-          placeholder: mainTranslations.columns.dataSets.searchPlaceholder,
-          'data-test-subj': 'dataSetsSetsSearch',
-          schema: {
-            fields: {
-              name: { type: 'string' },
-              data_source: { type: 'string' },
-              type: { type: 'string' },
-              resource: { type: 'string' },
-              description: { type: 'string' },
-            },
-          },
-        },
+        placeholder: mainTranslations.columns.dataSets.searchPlaceholder,
+        'data-test-subj': 'dataSetsSetsSearch',
+        fields: ['name', 'data_source', 'type', 'resource', 'description'],
         filters: [
           {
             type: 'field_value_selection',
@@ -163,36 +147,22 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
             options: dataSourceNames.map((name) => ({ value: name })),
           },
         ],
-        toolsLeft:
-          selectedItems.length > 0 ? (
-            <DeleteSelectedButton
-              selectedItems={selectedItems}
-              onDeleteSelected={onDeleteSelected}
-              data-test-subj="dataSetsSetsDeleteButton"
-            />
-          ) : undefined,
-        toolsRight: (
-          <CreateButton
-            data-test-subj="dataSetsSetsCreateButton"
-            data-telemetry-id="dataFederation-datasets-createButton"
-            {...createDatasetNav}
-          >
-            {mainTranslations.columns.dataSets.addButtonLabel}
-          </CreateButton>
-        ),
+        clearSelectionOnChange: true,
       }}
-      rowHeader="name"
-      selection={{
-        selected: selectedItems,
-        onSelectionChange,
-      }}
-      sorting
-      pagination={LIST_TABLE_PAGINATION}
-      data-test-subj="dataSetsSetsTable"
+      selection={{ selected: selectedItems, onSelectionChange }}
+      deleteSelectedButton={{ onDeleteSelected, 'data-test-subj': 'dataSetsSetsDeleteButton' }}
+      createButton={
+        <CreateButton
+          data-test-subj="dataSetsSetsCreateButton"
+          data-telemetry-id="dataFederation-datasets-createButton"
+          {...createDatasetNav}
+        >
+          {mainTranslations.columns.dataSets.addButtonLabel}
+        </CreateButton>
+      }
       tableCaption={mainTranslations.columns.dataSets.caption}
       noItemsMessage={mainTranslations.columns.dataSets.noItems}
-      tableLayout="auto"
-      responsiveBreakpoint={false}
+      data-test-subj="dataSetsSetsTable"
     />
   );
 };
