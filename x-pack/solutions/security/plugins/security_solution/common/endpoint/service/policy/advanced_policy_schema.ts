@@ -2062,7 +2062,7 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
       'xpack.securitySolution.endpoint.policy.advanced.windows.advanced.events.disable_lbr_call_stacks',
       {
         defaultMessage:
-          'Disable the use of Last Branch Record (LBR) to collect call stacks for events. Default: false.',
+          'Disable the use of Last Branch Record (LBR) call stacks, where supported. Default: false.',
       }
     ),
   },
