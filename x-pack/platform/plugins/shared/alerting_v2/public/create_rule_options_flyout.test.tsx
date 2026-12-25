@@ -8,7 +8,10 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
+import { Container } from 'inversify';
 import { I18nProvider } from '@kbn/i18n-react';
+import { PluginStart } from '@kbn/core-di';
+import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
@@ -16,15 +19,20 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { applicationServiceMock, coreMock, uiSettingsServiceMock } from '@kbn/core/public/mocks';
 import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
-import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
+import { CREATE_WITH_AGENT_INITIAL_PROMPT } from './constants';
 import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import type { AlertingV2KibanaServices } from './kibana_services';
-import { AGENT_BUILDER_NEW_CONVERSATION_PATH, CREATE_WITH_AGENT_INITIAL_PROMPT } from './constants';
+
+const mockOpenChat = jest.fn();
+const mockNavigateToApp = jest.fn();
 
 const createMockServices = (): AlertingV2KibanaServices => {
-  const application = applicationServiceMock.createStartContract();
+  const application = {
+    ...applicationServiceMock.createStartContract(),
+    navigateToApp: mockNavigateToApp,
+  };
   application.capabilities = {
     ...application.capabilities,
     agentBuilder: {
@@ -39,6 +47,11 @@ const createMockServices = (): AlertingV2KibanaServices => {
   const uiSettings = uiSettingsServiceMock.createStartContract();
   (uiSettings.get as jest.Mock).mockReturnValue(true);
 
+  const container = new Container();
+  container.bind(CoreStart('application')).toConstantValue(application);
+  container.bind(PluginStart('agentBuilder')).toConstantValue({ openChat: mockOpenChat });
+  container.bind(PluginStart('share')).toConstantValue({});
+
   return {
     http: httpServiceMock.createStartContract(),
     data: dataPluginMock.createStartContract(),
@@ -50,7 +63,7 @@ const createMockServices = (): AlertingV2KibanaServices => {
     uiSettings,
     featureFlags: coreMock.createStart().featureFlags,
     expressions: {} as AlertingV2KibanaServices['expressions'],
-    container: {} as AlertingV2KibanaServices['container'],
+    container,
   };
 };
 
@@ -99,11 +112,6 @@ jest.mock('./components/action_policy/form_flyout/create_action_policy_form_flyo
 let mockCreateActionPolicyDisabledReason: string | undefined;
 jest.mock('./hooks/use_create_action_policy_disabled_reason', () => ({
   useCreateActionPolicyDisabledReason: () => mockCreateActionPolicyDisabledReason,
-}));
-
-jest.mock('@kbn/core-di-browser', () => ({
-  ...jest.requireActual('@kbn/core-di-browser'),
-  useService: () => ({}),
 }));
 
 jest.mock('./application/bind_locators_to_host', () => ({
@@ -381,7 +389,7 @@ describe('CreateRuleOptionsFlyout', () => {
   });
 
   describe('selector → agent builder navigation', () => {
-    it('navigates to agent builder and closes when the AI option is clicked', async () => {
+    it('opens the agent builder side chat and closes when the AI option is clicked', async () => {
       const onClose = jest.fn();
       renderFlyout({ onClose });
       resolveServices(mockServices);
@@ -395,10 +403,13 @@ describe('CreateRuleOptionsFlyout', () => {
 
       fireEvent.click(screen.getByTestId('agentBtn'));
 
-      expect(mockServices.application.navigateToApp).toHaveBeenCalledWith(AGENT_BUILDER_APP_ID, {
-        path: AGENT_BUILDER_NEW_CONVERSATION_PATH,
-        state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
+      expect(mockOpenChat).toHaveBeenCalledTimes(1);
+      expect(mockOpenChat).toHaveBeenCalledWith({
+        newConversation: true,
+        initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT,
+        autoSendInitialMessage: true,
       });
+      expect(mockNavigateToApp).not.toHaveBeenCalled();
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 

@@ -21,19 +21,25 @@ import type {
   ClientTypeSpec,
   ConnectorNetworkSettings,
   PlatformServices,
-  RelayActionClient,
 } from '@kbn/connector-specs';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { getErrorSource, isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { ExecutorParams } from '../../sub_action_framework/types';
+import { isAgentBuilderExecutionSource } from '../action_execution_source';
+import type { RelayClientContract } from '../relay';
 import type {
   ActionTypeExecutorOptions as ConnectorTypeExecutorOptions,
-  ActionTypeExecutorResult as ConnectorTypeExecutorResult,
+  ActionTypeExecutorRawResult as ConnectorTypeExecutorRawResult,
 } from '../../types';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
 import type { LeasePool } from '../lease_pool';
 import { buildClientLeaseKey } from './build_client_lease_key';
 import { AllowlistDeniedError } from './connector_network_errors';
+import {
+  classifyConnectorFailure,
+  getHttpStatus,
+  getVendorStatus,
+} from './classify_connector_failure';
 import { createSessionCache } from './create_session_cache';
 
 type RecordUnknown = Record<string, unknown>;
@@ -74,11 +80,6 @@ const getResponseSizeHeaderBytes = ({
   error: unknown;
   headerName: string;
 }): number | undefined => getFinitePositiveNumber(getErrorHeaderValue({ error, headerName }));
-
-const getHttpStatus = (error: unknown): number | undefined => {
-  const status = (error as AxiosLikeError | undefined)?.response?.status;
-  return typeof status === 'number' ? status : undefined;
-};
 
 // A time in the past means the service can be called again now. Dates beyond the JS range are
 // dropped: they would make `retry.toISOString()` throw downstream.
@@ -173,14 +174,14 @@ export const generateExecutorFunction = ({
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
   getClientLeasePool: () => LeasePool<unknown>;
-  getRelayClient?: () => RelayActionClient | undefined;
+  getRelayClient?: () => RelayClientContract | undefined;
   networkSettings: ConnectorNetworkSettings;
   platform: PlatformServices;
   clientTypes?: Readonly<Record<string, ClientTypeSpec<unknown>>>;
 }) =>
   async function (
     execOptions: ConnectorTypeExecutorOptions<RecordUnknown, RecordUnknown, RecordUnknown>
-  ): Promise<ConnectorTypeExecutorResult<unknown>> {
+  ): Promise<ConnectorTypeExecutorRawResult<unknown>> {
     const {
       actionId: connectorId,
       config,
@@ -193,6 +194,7 @@ export const generateExecutorFunction = ({
       authMode,
       profileUid,
       connectorVersion,
+      source,
     } = execOptions;
     const { subAction, subActionParams, fetchOptions } = params as ExecutorParams & {
       fetchOptions?: FetchOptions;
@@ -334,13 +336,16 @@ export const generateExecutorFunction = ({
         ? createSessionCache({ connectorId, connectorTokenClient, logger })
         : undefined;
 
+    const relayClient = authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined;
+    const runContext = isAgentBuilderExecutionSource(source) ? source.source.runContext : undefined;
+
     const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
       secrets,
       config,
       getClient: getClient as ActionContext['getClient'],
-      relay: authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined,
+      relay: runContext ? relayClient?.withRunContext(runContext) : relayClient,
       signJwt: getJwtSigner?.(connectorId),
       sessionCache,
     };
@@ -366,11 +371,21 @@ export const generateExecutorFunction = ({
       });
       const errorMeta = getErrorMeta({ error, contentLengthBytes });
       const retryDate = getRetryDate(error);
+      const vendorStatusCode = getVendorStatus(error);
+      // Splits a `handler` failure that crashed on the data (a TypeError on a field that
+      // wasn't there) from one the connector raised deliberately. Kept separate from the
+      // public `errorName`, which callers branch on and which carries its own `errorMeta`.
+      const failureErrorName = error instanceof Error ? error.name : undefined;
       logger.error(`error on ${connectorId} event: ${errorMessage}`);
       return {
         status: 'error',
         message: errorMessage,
         actionId: connectorId,
+        failure: {
+          class: classifyConnectorFailure(error),
+          ...(vendorStatusCode !== undefined ? { statusCode: vendorStatusCode } : {}),
+          ...(failureErrorName ? { errorName: failureErrorName } : {}),
+        },
         ...(errorMeta ? { errorMeta } : {}),
         ...(errorSource === TaskErrorSource.USER
           ? { retry: false, errorSource: TaskErrorSource.USER }

@@ -16,6 +16,7 @@ import {
 import type {
   CompactionSummary,
   ConversationRoundStep,
+  DynamicToolDefinition,
   ReasoningStep,
   TimelineEvent,
   ToolCallStep,
@@ -31,7 +32,13 @@ import {
 } from '@kbn/agent-builder-common';
 import type { BackgroundExecutionState } from '@kbn/agent-builder-common/chat';
 import { sanitizeToolId, wrapToolResultContent } from '@kbn/agent-builder-genai-utils/langchain';
-import { prepareMessages, groupToolCallSteps } from './to_langchain_messages';
+import {
+  prepareMessages,
+  groupToolCallSteps,
+  noticeRendererFor,
+  standaloneEventToLangchain,
+} from './to_langchain_messages';
+import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatDate } from '../prompts/utils/helpers';
 import type { ToolCallResultTransformer } from './tool_summarization';
 import type { ToolResult } from '@kbn/agent-builder-common/tools/tool_result';
@@ -40,6 +47,7 @@ import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachme
 import type { ProcessedAttachment, ProcessedRoundInput } from '@kbn/agent-builder-server';
 import type { ProcessedConversation } from './prepare_conversation';
 import { attachmentTypeInstructions } from '../prompts/utils/attachments';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 import {
   T0,
   T1,
@@ -58,7 +66,11 @@ import {
   timelineFromRounds,
   type ProcessedConversationRound,
 } from '../../../../test_utils/timeline';
-import { eventsForContext, type ProcessedTimelineEvent } from './context_timeline';
+import {
+  eventsForContext,
+  type ProcessedStandaloneEvent,
+  type ProcessedTimelineEvent,
+} from './context_timeline';
 
 describe('prepareMessages', () => {
   const now = new Date().toISOString();
@@ -412,21 +424,7 @@ describe('prepareMessages', () => {
     expect((toolCallAIMessage as AIMessage).tool_calls![0].id).toBe('call-1');
     // ToolMessage type guard is not imported, so just check property
     expect((toolCallToolMessage as ToolMessage).tool_call_id).toBe('call-1');
-    expect(toolCallToolMessage.content).toEqual(
-      wrapToolResultContent(
-        JSON.stringify({
-          results: [
-            {
-              tool_result_id: 'result-1',
-              type: ToolResultType.other,
-              data: {
-                some: 'result1',
-              },
-            },
-          ],
-        })
-      )
-    );
+    expect(toolCallToolMessage.content).toEqual(wrapToolResultContent('{"some":"result1"}'));
     expect(isAIMessage(assistantMessage)).toBe(true);
     expect(assistantMessage.content).toBe('done!');
     expect(isHumanMessage(nextHumanMessage)).toBe(true);
@@ -485,15 +483,7 @@ describe('prepareMessages', () => {
     expect((toolCallAIMessage as AIMessage).tool_calls).toHaveLength(1);
     expect((toolCallAIMessage as AIMessage).tool_calls![0].id).toBe('call-2');
     expect((toolCallToolMessage as ToolMessage).tool_call_id).toBe('call-2');
-    expect(toolCallToolMessage.content).toEqual(
-      wrapToolResultContent(
-        JSON.stringify({
-          results: [
-            { tool_result_id: 'result-2', type: ToolResultType.other, data: { some: 'result1' } },
-          ],
-        })
-      )
-    );
+    expect(toolCallToolMessage.content).toEqual(wrapToolResultContent('{"some":"result1"}'));
     expect(isAIMessage(secondAssistantMessage)).toBe(true);
     expect(secondAssistantMessage.content).toBe('done with bar');
     expect(isHumanMessage(lastHumanMessage)).toBe(true);
@@ -990,7 +980,7 @@ describe('prepareMessages', () => {
           ]),
         })
       );
-      expect(content.results[0].data).toEqual({
+      expect(content).toEqual({
         original: 'data',
         transformedBy: 'custom',
         toolId: 'search',
@@ -1048,9 +1038,7 @@ describe('prepareMessages', () => {
         (toolResultMessage.content as string).replace(/^<tool_result>|<\/tool_result>$/g, '')
       );
 
-      // Should have one aggregated result
-      expect(content.results).toHaveLength(1);
-      expect(content.results[0].data).toEqual({
+      expect(content).toEqual({
         count: 2,
         toolId: 'search',
       });
@@ -1607,13 +1595,26 @@ describe('prepareMessages', () => {
       expect(result.some((msg) => String(msg.content).includes('<dynamic_tools>'))).toBe(false);
     });
 
-    it('renders no notice without a compaction summary', async () => {
+    it('renders the notice ahead of the history without a compaction summary', async () => {
       const result = await prepareMessages({
         conversation: createConversation({ nextInput: makeRoundInput('follow-up') }),
         dynamicToolDefinitions: [definition],
       });
 
-      expect(result.some((msg) => String(msg.content).includes('<dynamic_tools>'))).toBe(false);
+      // definitions notice + nextInput user
+      expect(result).toHaveLength(2);
+      expect(isHumanMessage(result[0])).toBe(true);
+      expect(result[0].content).toContain('<dynamic_tools>');
+      expect(result[0].content).toContain(JSON.stringify(definition));
+    });
+
+    it('renders no notice without a summary nor definitions', async () => {
+      const result = await prepareMessages({
+        conversation: createConversation({ nextInput: makeRoundInput('follow-up') }),
+        dynamicToolDefinitions: [],
+      });
+
+      expect(result).toHaveLength(1);
     });
   });
 });
@@ -2130,5 +2131,94 @@ describe('prepareMessages — multi-execution (HITL) timelines', () => {
       expect(result[3].content).toContain('LLM &lt;boom&gt;');
       expect(result[4].content).toContain('third');
     });
+  });
+});
+
+describe('attachment events with bound tool definitions', () => {
+  const definition: DynamicToolDefinition = {
+    tool_id: 'bound.tool',
+    description: 'Fetch the host',
+    parameters: { type: 'object', properties: {} },
+  };
+  const boundToolDefinitions = (event: { id: string }) =>
+    event.id === 'att' ? [definition] : undefined;
+  const conversation = {
+    attachmentTypes: [{ type: 'text', description: 'Plain text' }],
+    boundToolDefinitions,
+  };
+  const instructions = attachmentTypeInstructions([{ type: 'text', description: 'Plain text' }]);
+
+  const standalone = (event: ReturnType<typeof attachmentEventFixture>) =>
+    ({
+      ...event,
+      representation: { type: 'text', value: 'ignored' },
+    }) as unknown as ProcessedStandaloneEvent;
+
+  it('renders a standalone event with its definitions, then its type instructions', () => {
+    const event = attachmentEventFixture({ id: 'att', source: 'http_api' });
+    const notices = noticeRendererFor(conversation);
+
+    const message = standaloneEventToLangchain(standalone(event), notices);
+
+    expect(message.content).toBe(
+      `${formatAttachmentEvent(event)}\n${formatDynamicToolsNotice([
+        definition,
+      ])}\n\n${instructions}`
+    );
+    expect(message.content).toContain(`${JSON.stringify(definition)}\n</dynamic_tools>`);
+  });
+
+  it('renders a standalone event as before when it has no definitions', () => {
+    const event = attachmentEventFixture({ id: 'other', source: 'http_api' });
+    const notices = noticeRendererFor(conversation);
+
+    const message = standaloneEventToLangchain(standalone(event), notices);
+
+    expect(message.content).toBe(`${formatAttachmentEvent(event)}\n\n${instructions}`);
+  });
+
+  it('renders no definitions when the renderer is asked to leave them out', () => {
+    const event = attachmentEventFixture({ id: 'att', source: 'http_api' });
+    const notices = noticeRendererFor(conversation, { withToolDefinitions: false });
+
+    const message = standaloneEventToLangchain(standalone(event), notices);
+
+    expect(message.content).toBe(`${formatAttachmentEvent(event)}\n\n${instructions}`);
+  });
+
+  it('renders a standalone event without notices from its data alone', () => {
+    const event = attachmentEventFixture({ id: 'att', source: 'http_api' });
+
+    expect(standaloneEventToLangchain(standalone(event)).content).toBe(
+      formatAttachmentEvent(event)
+    );
+  });
+
+  it('renders the input events of a message with their definitions', async () => {
+    const linked = attachmentEventFixture({
+      id: 'att',
+      source: 'chat_input',
+      triggerEventId: 'm1',
+    });
+    const message = {
+      id: 'm1',
+      type: TimelineEventType.userMessage,
+      created_at: T0,
+      actor: { type: 'user', id: 'u' },
+      data: { message: 'note', attachments: [], attachment_events: [linked] },
+    } as unknown as ProcessedTimelineEvent;
+    const processed = {
+      timeline: [message, linked],
+      nextInput: { message: 'next', attachments: [] },
+      attachmentTypes: [],
+      boundToolDefinitions,
+      attachmentStateManager: createAttachmentStateManager([], {
+        getTypeDefinition: () => undefined,
+      }),
+    } as ProcessedConversation;
+
+    const messages = await prepareMessages({ conversation: processed });
+
+    expect(String(messages[0].content)).toContain(formatDynamicToolsNotice([definition]));
   });
 });

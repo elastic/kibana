@@ -97,8 +97,11 @@ it('executes the manual investigation and reads what it recorded from the shared
       } as Partial<Investigation>)
     )
     .mockResolvedValueOnce(conversation);
+  const clock = jest.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValue(4_500);
 
-  const result = await runInvestigation(fetch, example, connector);
+  const result = await runInvestigation(fetch, example, connector).finally(() =>
+    clock.mockRestore()
+  );
 
   expect(fetch).toHaveBeenNthCalledWith(1, '/internal/nightshift/investigations', {
     method: 'POST',
@@ -127,6 +130,10 @@ it('executes the manual investigation and reads what it recorded from the shared
       proposals: [{ title: 'Pause the load test', comment: 'Stop it', status: 'pending' }],
     },
     traceId: 'agent-trace',
+    traceIds: ['first-trace', 'agent-trace'],
+    missingTraceRounds: 0,
+    tracesIncomplete: false,
+    time_to_report_ms: 3_500,
     conversation_round_count: 1,
   });
   expect(result.execution_error).toBeUndefined();
@@ -299,6 +306,8 @@ it('flags a finished investigation whose conversation never finished persisting'
       execution_error: UNPERSISTED_CONVERSATION_ERROR,
       conversation_round_count: 1,
       traceId: 'partial-trace',
+      // The last round is not saved yet, so summed metrics such as cost go unscored.
+      tracesIncomplete: true,
     });
   } finally {
     clock.mockRestore();
@@ -470,13 +479,16 @@ it('bounds polling and retains partial conversation evidence when an investigati
       .mockResolvedValueOnce({ investigation_id: 'slow' })
       .mockResolvedValueOnce(investigation({ id: 'slow', in_progress: true }))
       .mockResolvedValueOnce({ rounds: [{ trace_id: 'partial-trace', steps: [] }] });
-    expect(await runInvestigation(fetch, example, connector)).toMatchObject({
+    const output = await runInvestigation(fetch, example, connector);
+    expect(output).toMatchObject({
       investigation_id: 'slow',
       workflow_status: 'running',
       traceId: 'partial-trace',
       conversation_round_count: 1,
       execution_error: 'Investigation was still in progress after 30 minutes',
     });
+    // It never reported, so it has no time to report rather than the time it was given up on.
+    expect(output).not.toHaveProperty('time_to_report_ms');
   } finally {
     clock.mockRestore();
   }
@@ -642,6 +654,8 @@ describe('recovery after a timeout on a finished investigation whose conversatio
       execution_error: `${STILL_IN_PROGRESS_ERROR_PREFIX}30 minutes`,
       traceId: 'agent-trace',
       conversation_round_count: 1,
+      // Rounds after the deadline may not be saved, so summed metrics such as cost go unscored.
+      tracesIncomplete: true,
     });
     expect(orcaAgentFailure(output)).toBe(`${STILL_IN_PROGRESS_ERROR_PREFIX}30 minutes`);
   });

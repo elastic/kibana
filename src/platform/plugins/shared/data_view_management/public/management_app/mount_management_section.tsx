@@ -94,7 +94,6 @@ export async function mountManagementSection(
         savedObjectsManagement,
         uiSettings,
       },
-      initialValues: {},
     }),
     application,
     chrome,

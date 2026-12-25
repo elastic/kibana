@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { parseDocument } from 'yaml';
 import type { KibanaRequest } from '@kbn/core/server';
 import {
   SECRET_NAME_MAX_LENGTH,
@@ -17,13 +18,12 @@ import type {
   SecretsResolver,
 } from '@kbn/secrets-plugin/server';
 import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
-import { mentionsSecrets } from './find_referenced_secret_names';
-import { findSecretReferences, STEP_TYPES_THAT_CAN_USE_SECRETS } from './secret_references';
-import type { SecretReferences } from './secret_references';
+import { findSecretUses, STEP_TYPES_THAT_CAN_USE_SECRETS } from '@kbn/workflows-yaml';
+import type { SecretUse, SecretUsePlace, SecretUseProblem } from '@kbn/workflows-yaml';
+import { findReferencedSecrets, usesSecrets } from './referenced_secrets';
 import { createSecretScrubber } from './secret_scrubber';
 import type { SecretScrubber } from './secret_scrubber';
 import { WORKFLOW_SERVICE_ACCOUNT_TYPE } from '../service_account_execution';
-import { WorkflowTemplatingEngine } from '../templating_engine';
 
 /** The values of the secrets a workflow references, for one task run. They are never stored. */
 export interface WorkflowSecrets {
@@ -75,23 +75,42 @@ const describeProblems = ({ missing, unreadable, invalid }: ResolvedSecrets): st
   return problems;
 };
 
-const describeMisuse = ({
-  misplaced,
-  transformed,
-}: Pick<SecretReferences, 'misplaced' | 'transformed'>): string[] => {
-  const problems: string[] = [];
-  if (misplaced.length > 0) {
-    const types = new Intl.ListFormat('en').format(STEP_TYPES_THAT_CAN_USE_SECRETS);
-    problems.push(
-      `Secrets can only be used in the inputs of ${types} steps. They are used in: ${misplaced.join('; ')}.`
-    );
+const describePlace = (place: SecretUsePlace): string => {
+  switch (place.kind) {
+    case 'step-input':
+      return `step "${place.stepName}" (${place.stepType})`;
+    case 'step-field':
+      return `step "${place.stepName}", outside its inputs`;
+    case 'section':
+      return `"${place.section}"`;
   }
-  if (transformed.length > 0) {
-    problems.push(
-      `Secrets can only be used as they are, without filters or other expressions, in a text with no {% %} tag. They are transformed in: ${transformed.join('; ')}.`
-    );
-  }
-  return problems;
+};
+
+const MISUSE_MESSAGES: Readonly<Record<SecretUseProblem, string>> = {
+  misplaced: `Secrets can only be used in the inputs of ${new Intl.ListFormat('en').format(
+    STEP_TYPES_THAT_CAN_USE_SECRETS
+  )} steps. They are used in`,
+  anchored:
+    'Secrets cannot be used in a value marked with a YAML anchor (&name), which an alias can repeat anywhere. They are used in',
+  transformed:
+    'Secrets can only be used as they are, without filters or other expressions, in a text with no {% %} tag. They are transformed in',
+};
+
+// The problems are reported in this order, whatever their order in the workflow.
+const MISUSES: readonly SecretUseProblem[] = ['misplaced', 'anchored', 'transformed'];
+
+const describeMisuse = (uses: readonly SecretUse[]): string[] => {
+  const placesByProblem = new Map<SecretUseProblem, Set<string>>();
+  uses.forEach(({ problem, place }) => {
+    if (problem) {
+      const places = placesByProblem.get(problem) ?? new Set<string>();
+      placesByProblem.set(problem, places.add(describePlace(place)));
+    }
+  });
+  return MISUSES.flatMap((problem) => {
+    const places = placesByProblem.get(problem);
+    return places ? [`${MISUSE_MESSAGES[problem]}: ${[...places].join('; ')}.`] : [];
+  });
 };
 
 /**
@@ -139,14 +158,14 @@ export const prepareWorkflowSecrets = async ({
  * references none. Throws like `prepareWorkflowSecrets`.
  */
 export const loadWorkflowSecrets = async ({
-  execution: { id, workflowId, spaceId, workflowDefinition, isTestRun, context },
+  execution: { id, workflowId, spaceId, workflowDefinition, yaml, isTestRun, context },
   request,
   secretsStart,
   workflowRepository,
 }: {
   execution: Pick<
     EsWorkflowExecution,
-    'id' | 'workflowId' | 'spaceId' | 'workflowDefinition' | 'isTestRun' | 'context'
+    'id' | 'workflowId' | 'spaceId' | 'workflowDefinition' | 'yaml' | 'isTestRun' | 'context'
   >;
   request: KibanaRequest;
   /** Undefined when the secrets plugin is not enabled. */
@@ -158,17 +177,30 @@ export const loadWorkflowSecrets = async ({
     return undefined;
   }
   // Almost every run of every workflow takes this exit, so it must cost nothing: finding names
-  // means creating a templating engine and analyzing every template.
-  if (!mentionsSecrets(workflowDefinition)) {
+  // means parsing the YAML and analyzing every template. The definition holds the decoded values,
+  // so a YAML escape such as `\u0073ecrets` does not skip it.
+  if (!usesSecrets(workflowDefinition)) {
     return undefined;
   }
-  const { names, misplaced, transformed } = findSecretReferences({
-    definition: workflowDefinition,
-    templatingEngine: new WorkflowTemplatingEngine(),
-  });
-  const misuse = describeMisuse({ misplaced, transformed });
+  // The same rules as when the workflow is saved, on the YAML the definition was parsed from.
+  const uses = findSecretUses(parseDocument(yaml));
+  const misuse = describeMisuse(uses);
   if (misuse.length > 0) {
     throw new WorkflowSecretsError(misuse.join(' '));
+  }
+  const names = [...new Set(uses.flatMap((use) => use.names))];
+  // Steps render the definition, but the rules read the YAML, and nothing keeps the two in sync.
+  const rendered = findReferencedSecrets(workflowDefinition);
+  const unchecked = rendered.names.filter((name) => !names.includes(name));
+  if (unchecked.length > 0) {
+    throw new WorkflowSecretsError(
+      `The workflow of this run uses secrets that its YAML does not: ${quote(unchecked)}.`
+    );
+  }
+  if (rendered.transformsSecrets) {
+    throw new WorkflowSecretsError(
+      'The workflow of this run transforms secrets that its YAML uses as they are.'
+    );
   }
   if (names.length === 0) {
     return undefined;

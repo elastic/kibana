@@ -64,8 +64,9 @@ describe('Navigation Tree', () => {
     });
 
     expect(navigation.body[0]).toMatchObject({
-      link: 'nightshift',
+      id: 'nightshift',
       icon: NightshiftNavigationIcon,
+      renderAs: 'panelOpener',
     });
     expect(navigation.body[1]).toMatchObject({
       link: 'observability-overview',
@@ -78,7 +79,7 @@ describe('Navigation Tree', () => {
       significantEventsAvailable: false,
     });
 
-    expect(navigation.body.find((item) => item.link === 'nightshift')).toBeUndefined();
+    expect(navigation.body.find((item) => item.id === 'nightshift')).toBeUndefined();
   });
 
   it('lists Manage jobs to Stack Management anomaly detection jobs first under ML anomaly detection nav', () => {
@@ -368,6 +369,51 @@ describe('Navigation Tree', () => {
       expect(infrastructureLinks).toEqual(
         expect.arrayContaining(['metrics:inventory', 'metrics:hosts'])
       );
+    });
+  });
+
+  describe('Profiling navigation group', () => {
+    const getProfilingGroup = (): NodeDefinition => {
+      const { body } = createNavigationTree({ core }) as NavigationTreeDefinition;
+      const infrastructure = body.find((item) => item.id === 'metrics');
+      const profiling = (infrastructure?.children as NodeDefinition[] | undefined)?.find(
+        (item) => item.id === 'profiling'
+      );
+      if (!profiling) {
+        throw new Error('Profiling navigation group not found');
+      }
+      return profiling;
+    };
+
+    const isActive = (group: NodeDefinition, pathname: string, basePath = '') =>
+      group.getIsActive?.({
+        pathNameSerialized: pathname,
+        location: {} as never,
+        prepend: (path) => `${basePath}${path}`,
+      });
+
+    it('keeps the links to the three Profiling pages', () => {
+      const profiling = getProfilingGroup();
+
+      expect((profiling.children as NodeDefinition[]).map((item) => item.link)).toEqual([
+        'profiling:stacktraces',
+        'profiling:flamegraphs',
+        'profiling:functions',
+      ]);
+    });
+
+    it('stays active on the pages shown when there is no profiling data or profiling is disabled', () => {
+      const profiling = getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/add-data-instructions')).toBe(true);
+      expect(isActive(profiling, '/app/profiling/profiling-not-enabled')).toBe(true);
+    });
+
+    it('leaves the regular Profiling pages and other apps to the default matching', () => {
+      const profiling = getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/stacktraces')).toBe(false);
+      expect(isActive(profiling, '/app/metrics/hosts')).toBe(false);
     });
   });
 

@@ -31,6 +31,8 @@ const CRASH_SCOPE: OtelScope = { name: 'PLCrashReporter', version: '0.0.3' };
 const VIEW_CONTROLLER_SCOPE: OtelScope = { name: 'UIViewController', version: '0.0.3' };
 const LIFECYCLE_SCOPE: OtelScope = { name: 'ApplicationLifecycle' };
 const HANG_SCOPE: OtelScope = { name: 'AppHangs', version: '0.0.3' };
+/** Instrumentation scope emitted by EDOT iOS session replay records. */
+export const IOS_REPLAY_SCOPE_NAME = 'co.elastic.otel.ios.instrumentation.replay';
 
 // `HTTPURLResponse.localizedString(forStatusCode:)`, which EDOT iOS writes on HTTP errors
 const STATUS_TEXT: Readonly<Record<number, string>> = {
@@ -63,6 +65,7 @@ export class EdotIosClient extends EdotReactNativeClientBase {
   public readonly platform = MOBILE_PLATFORM.IOS;
   // EDOT iOS only adds the cellular details to HTTP spans, and never to logs
   protected readonly cellularOnAllSpans = false;
+  protected readonly replayScopeName = IOS_REPLAY_SCOPE_NAME;
 
   protected formatUuid(uuid: string): string {
     return uuid.toUpperCase();

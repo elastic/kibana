@@ -22,6 +22,7 @@ import { DetectionsList } from './detections_list';
 import { EventInvestigationCard } from './event_investigation_card';
 import { EventTimeline } from './event_timeline';
 import { TruncatableSummary } from '../../ui/truncatable_summary';
+import { clearRequestedInvestigationIfFinished } from '../../../data/investigations/requested_investigations_store';
 import { SIGNIFICANT_EVENT_SEVERITY } from '../../ui/severity_badge';
 import { useFlyoutShareUrlCustomAction } from '../../ui/flyout_share_url_button';
 import {
@@ -152,6 +153,8 @@ export interface EventFlyoutProps {
   type?: 'push' | 'overlay';
   /** The flyout's width: an EUI size or pixels. */
   size?: 's' | 'm' | number;
+  /** The EUI history group that this flyout joins. The default is `EVENT_FLYOUT_HISTORY_KEY`. */
+  historyKey?: symbol;
 }
 
 export function EventFlyout({
@@ -159,6 +162,7 @@ export function EventFlyout({
   onClose,
   type = 'push',
   size = 's',
+  historyKey = EVENT_FLYOUT_HISTORY_KEY,
 }: EventFlyoutProps): React.ReactElement {
   const formatTimestamp = useFormatTimestamp();
   const { euiTheme } = useEuiTheme();
@@ -214,6 +218,12 @@ export function EventFlyout({
     investigationId: isAwaitingStart ? undefined : subjectInvestigation?.id,
   });
   const conversationId = investigationDetails?.id;
+  // Opening the result here is viewing it, so the homepage stops marking it as new.
+  const handleInvestigationOpen = useCallback(() => {
+    if (subjectInvestigation != null) {
+      clearRequestedInvestigationIfFinished(http.basePath.get(), subjectInvestigation);
+    }
+  }, [http, subjectInvestigation]);
 
   useEffect(() => {
     setSelectedDetectionId(undefined);
@@ -322,7 +332,14 @@ export function EventFlyout({
           startBaselineRef.current = subjectInvestigation
             ? { id: subjectInvestigation.id, updated_at: subjectInvestigation.updated_at }
             : undefined;
-          triggerInvestigation({ event_id: event.event_id, episode_id: event.episode_id });
+          triggerInvestigation({
+            event_id: event.event_id,
+            episode_id: event.episode_id,
+            finishedInvestigationId:
+              subjectInvestigation && !subjectInvestigation.in_progress
+                ? subjectInvestigation.id
+                : undefined,
+          });
         },
         // Until the list is read, a start cannot tell a new investigation from a continued one.
         disabled:
@@ -419,7 +436,7 @@ export function EventFlyout({
         type={type}
         ownFocus={type === 'overlay' ? false : undefined}
         session="start"
-        historyKey={EVENT_FLYOUT_HISTORY_KEY}
+        historyKey={historyKey}
         resizable
         flyoutMenuProps={flyoutMenuProps}
         tabs={TABS}
@@ -469,6 +486,7 @@ export function EventFlyout({
                   inProgress={latestInvestigationInProgress}
                   investigation={investigationDetails}
                   status={investigationStatus}
+                  onOpen={handleInvestigationOpen}
                 />
               </FlyoutTemplate.Body.Section>
             ) : null}

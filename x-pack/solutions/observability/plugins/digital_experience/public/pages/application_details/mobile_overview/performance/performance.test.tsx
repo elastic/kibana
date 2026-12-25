@@ -9,15 +9,25 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MobileAppStartsResponse } from '../../../../../common/types/mobile';
+import type {
+  MobileAppStartsResponse,
+  MobileRenderingResponse,
+} from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { AppStartChart } from './app_start_charts';
 import { Performance } from './performance';
+import { Rendering } from './rendering_charts';
 import type { MobileAppStartsState } from './use_mobile_app_starts';
+import type { MobileRenderingState } from './use_mobile_rendering';
 
 jest.mock('./app_start_charts', () => ({
   AppStartChart: jest.fn(({ type }: { type: string }) => (
     <div data-test-subj={`appStartChart-${type}`} />
+  )),
+}));
+jest.mock('./rendering_charts', () => ({
+  Rendering: jest.fn(({ renderingState }: { renderingState: MobileRenderingState }) => (
+    <div data-test-subj="renderingCharts">{renderingState.rendering?.points.length}</div>
   )),
 }));
 jest.mock('../../../../hooks/use_time_range');
@@ -29,7 +39,16 @@ const APP_STARTS: MobileAppStartsResponse = {
   points: [{ timestamp: 0, cold: { avg: 1800, count: 42 }, warm: { avg: 350, count: 7 } }],
 };
 
-const renderSection = (state: Partial<MobileAppStartsState>) =>
+const RENDERING: MobileRenderingResponse = {
+  histogram: APP_STARTS.histogram,
+  points: [{ timestamp: 0, visits: 10, frozenVisitRate: 0.1, slowFrameRate: 0.05 }],
+  isPartial: false,
+};
+
+const renderSection = (
+  state: Partial<MobileAppStartsState>,
+  rendering: Partial<MobileRenderingState> = {}
+) =>
   render(
     <Performance
       appStartsState={{
@@ -39,6 +58,14 @@ const renderSection = (state: Partial<MobileAppStartsState>) =>
         refresh: jest.fn(),
         ...state,
       }}
+      renderingState={{
+        rendering: RENDERING,
+        isLoading: false,
+        error: undefined,
+        refresh: jest.fn(),
+        ...rendering,
+      }}
+      isQueryIgnored={true}
     />,
     {
       wrapper: ({ children }) => (
@@ -70,6 +97,16 @@ describe('Performance', () => {
       points: APP_STARTS.points,
       histogram: APP_STARTS.histogram,
       onTimeRangeSelect: setTimeRange,
+    });
+  });
+
+  it('shows the rendering charts inside the section, whatever the app starts hold', () => {
+    renderSection({ appStarts: { ...APP_STARTS, points: [] } });
+
+    expect(screen.getByTestId('renderingCharts')).toHaveTextContent('1');
+    expect(jest.mocked(Rendering).mock.calls[0][0]).toMatchObject({
+      onTimeRangeSelect: setTimeRange,
+      isQueryIgnored: true,
     });
   });
 

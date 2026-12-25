@@ -91,6 +91,31 @@ ${formatAdditionalContext(
   ];
 };
 
+/** Tells the model which sources the query must read, and which it may switch to. */
+export interface SourceGuidance {
+  /** The sources the query reads, exactly as they follow the source command. */
+  target: string;
+  /** Sources the query may switch to when the user asks for other data; none when absent. */
+  availableSources?: string[];
+}
+
+const formatSourceGuidance = ({ target, availableSources }: SourceGuidance): string => {
+  if (!availableSources) {
+    return `## Sources
+
+Read exactly these sources: \`${target}\`, with the same names, wildcards and exclusions.`;
+  }
+  return `## Sources
+
+The query being edited reads \`${target}\`. Keep reading exactly these sources, with the same names, wildcards and exclusions, unless the user asks for other data. A value to filter on, such as "only errors", is a WHERE condition, not a request for other data, even when a source name contains it.
+
+When the user asks for other data, read only sources from this list; a family such as \`logs-nginx*\` can be read as written:
+
+<available-sources>
+${availableSources.join('\n')}
+</available-sources>`;
+};
+
 export const createGenerateEsqlPrompt = ({
   nlQuery,
   resource,
@@ -100,6 +125,7 @@ export const createGenerateEsqlPrompt = ({
   additionalContext,
   rowLimit,
   disableNamedParams,
+  sourceGuidance,
 }: {
   nlQuery: string;
   resource: ResolvedResourceWithSampling;
@@ -109,6 +135,7 @@ export const createGenerateEsqlPrompt = ({
   additionalContext?: string;
   rowLimit?: number;
   disableNamedParams?: boolean;
+  sourceGuidance?: SourceGuidance;
 }): BaseMessageLike[] => {
   // always add the extended documentation of a command if the agent requested doc about it
   const isDocRequested = (command: string) =>
@@ -170,6 +197,8 @@ ${nlQuery}
 ${additionalContext ? `<additional-context>\n${additionalContext}\n</additional-context>` : ''}
 
 ${formatResourceWithSampledValues({ resource })}
+
+${sourceGuidance ? formatSourceGuidance(sourceGuidance) : ''}
 
 Now, based on that information, please generate the ES|QL query.`,
     ],

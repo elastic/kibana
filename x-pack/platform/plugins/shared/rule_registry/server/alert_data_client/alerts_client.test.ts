@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { get } from 'lodash';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { alertingAuthorizationMock } from '@kbn/alerting-plugin/server/authorization/alerting_authorization.mock';
 import { ruleDataServiceMock } from '../rule_data_plugin_service/rule_data_plugin_service.mock';
@@ -643,22 +644,28 @@ describe('AlertsClient', () => {
         expect(esClientMock.updateByQuery).toHaveBeenCalledTimes(1);
       });
 
-      it('should scope the updateByQuery to the current space', async () => {
+      it('should scope the updateByQuery to the authorized alerts of the current space', async () => {
         await alertsClient.bulkUpdateTags({
           alertIds: ['alert-1', 'alert-2'],
           index: '.alerts-security.alerts-default',
           add: ['urgent'],
         });
 
+        const { filter: authzFilter } =
+          await alertingAuthMock.getAuthorizationFilter.mock.results[0].value;
         const query = esClientMock.updateByQuery.mock.calls[0][0].query;
         expect(query).toEqual({
           bool: {
             filter: [
               { ids: { values: ['alert-1', 'alert-2'] } },
+              authzFilter,
               { terms: { 'kibana.space_ids': ['space-1', '*'] } },
             ],
           },
         });
+        expect(alertingAuthMock.getAuthorizationFilter).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'update' })
+        );
       });
 
       it('should construct the query and aggs correctly when getting the rule type ids and consumers', async () => {
@@ -932,6 +939,111 @@ describe('AlertsClient', () => {
           updated: 1,
         });
       });
+
+      describe('field types', () => {
+        const index = '.alerts-security.alerts-default';
+        const bulkUpdateTagsByQuery = () =>
+          alertsClient.bulkUpdateTags({
+            query: 'kibana.alert.rule.name: foo bar*',
+            index,
+            add: ['urgent'],
+          });
+        const getKqlClause = () =>
+          get(esClientMock.updateByQuery.mock.calls[0][0].query, 'bool.filter[0].bool.filter[0]');
+
+        it('should build a wildcard query when a keyword value contains a space', async () => {
+          esClientMock.fieldCaps.mockResolvedValueOnce({
+            indices: [index],
+            fields: {
+              'kibana.alert.rule.name': {
+                keyword: { type: 'keyword', searchable: true, aggregatable: true },
+              },
+            },
+          });
+
+          await bulkUpdateTagsByQuery();
+
+          expect(esClientMock.fieldCaps).toHaveBeenCalledTimes(1);
+          expect(esClientMock.fieldCaps).toHaveBeenCalledWith({
+            index,
+            fields: ['kibana.alert.rule.name'],
+            ignore_unavailable: true,
+            allow_no_indices: true,
+            expand_wildcards: ['open', 'hidden'],
+          });
+          expect(getKqlClause()).toEqual({
+            bool: {
+              minimum_should_match: 1,
+              should: [{ wildcard: { 'kibana.alert.rule.name': { value: 'foo bar*' } } }],
+            },
+          });
+        });
+
+        it('should convert the query without field types when they cannot be looked up', async () => {
+          esClientMock.fieldCaps.mockRejectedValueOnce(new Error('field caps failed'));
+
+          await bulkUpdateTagsByQuery();
+
+          expect(getKqlClause()).toEqual({
+            bool: {
+              minimum_should_match: 1,
+              should: [{ query_string: { fields: ['kibana.alert.rule.name'], query: 'foo bar*' } }],
+            },
+          });
+        });
+
+        it('should not look up field types when the query names no field', async () => {
+          await alertsClient.bulkUpdateTags({ query: 'some-query', index, add: ['urgent'] });
+
+          expect(esClientMock.fieldCaps).not.toHaveBeenCalled();
+        });
+      });
+    });
+  });
+
+  describe('ensureAllAlertsAuthorizedRead', () => {
+    const index = '.alerts-security.alerts-default';
+
+    const mockAlert = (spaceIds: string[]) => {
+      esClientMock.mget.mockResponseOnce({
+        docs: [
+          {
+            found: true,
+            _id: 'alert-1',
+            _index: index,
+            _source: {
+              'kibana.alert.rule.rule_type_id': 'test-rule-type-1',
+              'kibana.alert.rule.consumer': 'foo',
+              'kibana.space_ids': spaceIds,
+            },
+          },
+        ],
+      });
+    };
+
+    it('authorizes an alert of the current space', async () => {
+      mockAlert(['space-1']);
+
+      await alertsClient.ensureAllAlertsAuthorizedRead({ alerts: [{ id: 'alert-1', index }] });
+
+      expect(alertingAuthMock.ensureAuthorized).toHaveBeenCalledWith({
+        ruleTypeId: 'test-rule-type-1',
+        consumer: 'foo',
+        operation: 'get',
+        entity: 'alert',
+      });
+    });
+
+    it('rejects an alert of another space', async () => {
+      mockAlert(['space-2']);
+
+      await expect(
+        alertsClient.ensureAllAlertsAuthorizedRead({ alerts: [{ id: 'alert-1', index }] })
+      ).rejects.toMatchInlineSnapshot(
+        `[Error: Unable to find alerts with id of "alert-1" in the current space and operation get]`
+      );
+
+      expect(alertingAuthMock.ensureAuthorized).not.toHaveBeenCalled();
     });
   });
 });

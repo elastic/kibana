@@ -30,6 +30,10 @@ export const registerProposalsPublicStepDefinitions = (
   );
 
   workflowsExtensions.registerStepDefinition(() =>
+    import('./abort_proposal_step').then((m) => m.abortProposalPublicStepDefinition)
+  );
+
+  workflowsExtensions.registerStepDefinition(() =>
     import('./check_decide_privileges_step').then(
       (m) => m.checkDecidePrivilegesPublicStepDefinition
     )

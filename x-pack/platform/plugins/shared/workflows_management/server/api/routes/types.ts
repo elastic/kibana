@@ -25,7 +25,7 @@ export interface RouteDependencies {
   logger: Logger;
   audit: WorkflowManagementAuditLog;
   analytics: AnalyticsServiceSetup;
-  /** Returns the internal file service, for the files page visitors upload. */
+  /** Returns the internal file service, for the files form visitors upload. */
   getFileService: () => Promise<FileServiceStart>;
   /** Returns the secrets client of the request's space. Undefined while secrets are disabled. */
   getSecretsClient?: (request: KibanaRequest) => Promise<SecretsClient>;

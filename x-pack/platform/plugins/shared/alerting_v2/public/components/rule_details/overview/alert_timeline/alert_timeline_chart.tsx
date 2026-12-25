@@ -20,8 +20,8 @@ export interface AlertTimelineChartProps {
   timeZone?: string;
   /** Render the per-series label column. Omitted for ungrouped rules, whose hashes carry no useful label. */
   showLabelColumn: boolean;
-  onEpisodeClick?: (episodeId: string) => void;
-  getEpisodeHref?: (episodeId: string) => string;
+  onAlertClick?: (alertId: string) => void;
+  getAlertHref?: (alertId: string) => string;
 }
 
 export const AlertTimelineChart: React.FC<AlertTimelineChartProps> = ({
@@ -30,8 +30,8 @@ export const AlertTimelineChart: React.FC<AlertTimelineChartProps> = ({
   windowEndMs,
   timeZone,
   showLabelColumn,
-  onEpisodeClick,
-  getEpisodeHref,
+  onAlertClick,
+  getAlertHref,
 }) => {
   const charts = useService(PluginStart('charts')) as ChartsPluginStart;
   const baseTheme = charts.theme.useChartsBaseTheme();
@@ -40,7 +40,7 @@ export const AlertTimelineChart: React.FC<AlertTimelineChartProps> = ({
       <AlertTimelineSeriesLabel
         groupHash={row.groupHash}
         groupingValues={row.groupingValues}
-        episodeCount={row.episodeCount}
+        alertCount={row.episodeCount}
       />
     ),
     []
@@ -54,8 +54,8 @@ export const AlertTimelineChart: React.FC<AlertTimelineChartProps> = ({
       baseTheme={baseTheme}
       timeZone={timeZone}
       renderSeriesLabel={showLabelColumn ? renderSeriesLabel : undefined}
-      onEpisodeClick={onEpisodeClick}
-      getEpisodeHref={getEpisodeHref}
+      onEpisodeClick={onAlertClick}
+      getEpisodeHref={getAlertHref}
     />
   );
 };

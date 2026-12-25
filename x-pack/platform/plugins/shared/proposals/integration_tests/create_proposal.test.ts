@@ -524,6 +524,22 @@ describe('create-investigation-proposal workflow execution', () => {
       expect(clone.workflowExecutionId).toBe('fake_workflow_execution_id');
     });
 
+    it('should leave no retry and end the gate when the conversation was deleted meanwhile', async () => {
+      await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
+      fixture.deleteConversation();
+
+      await fixture.resume(true);
+
+      const proposals = fixture.proposals();
+      expect(proposals).toHaveLength(1);
+      expect(proposals[0].decision).toBe('approved');
+      expect(proposals[0].status).toBe('failed');
+      expect(proposals[0].executionError).toEqual(expect.any(String));
+      expect(proposals[0].supersededBy).toBeUndefined();
+      expect(fixture.attachedProposalIds()).toEqual([proposals[0].id]);
+      expect(fixture.executionStatus()).toBe(ExecutionStatus.FAILED);
+    });
+
     it('should let the clone be dismissed on the next answer', async () => {
       await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
       await fixture.resume(true);
