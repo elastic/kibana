@@ -43,12 +43,24 @@ const hostsField = () => screen.getByTestId('syntheticsVaultAllowedMonitorHosts'
 const hostsInput = () => within(hostsField()).getByRole('combobox');
 const INVALID_HOST_ERROR = /Enter a host name or IP address without a scheme/;
 
-const openEditFlyout = async () => {
+const renderPanel = () =>
   render(
     <I18nProvider>
       <SecretConnectionPanel />
     </I18nProvider>
   );
+
+const expandAccordion = async () => {
+  await waitFor(() => expect(mockGet).toHaveBeenCalled());
+  const toggle = screen.getByTestId('syntheticsVaultAccordionToggle');
+  if (toggle.getAttribute('aria-expanded') === 'false') {
+    await userEvent.click(toggle);
+  }
+};
+
+const openEditFlyout = async () => {
+  renderPanel();
+  await expandAccordion();
   await userEvent.click(await screen.findByTestId('syntheticsVaultEditConnection'));
   await screen.findByTestId('syntheticsSecretConnectionFlyout');
 };
@@ -237,11 +249,8 @@ describe('SecretConnectionPanel allowed monitor hosts', () => {
       mockGetAffected.mockResolvedValue({
         prod: { monitors: [{ name: 'checkout', reason: 'host' }], total: 1 },
       });
-      render(
-        <I18nProvider>
-          <SecretConnectionPanel />
-        </I18nProvider>
-      );
+      renderPanel();
+      await expandAccordion();
 
       expect(await screen.findByTestId('syntheticsVaultHostsBadge')).toHaveTextContent('2 hosts');
       expect(await screen.findByTestId('syntheticsVaultAffectedMonitorsBadge')).toHaveTextContent(
@@ -249,5 +258,107 @@ describe('SecretConnectionPanel allowed monitor hosts', () => {
       );
       expect(screen.getByTestId('syntheticsVaultAnyHost')).toHaveTextContent('Any host');
     });
+  });
+});
+
+describe('SecretConnectionPanel accordion, TLS skip-verify, and namespace', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGet.mockResolvedValue([savedConnection]);
+    mockPut.mockResolvedValue({});
+    mockGetAffected.mockResolvedValue({});
+    mockPreview.mockResolvedValue({ monitors: [], total: 0 });
+  });
+
+  it('starts open when no connections exist', async () => {
+    mockGet.mockResolvedValue([]);
+    renderPanel();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('syntheticsVaultAccordionToggle')).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      )
+    );
+  });
+
+  it('starts collapsed when connections exist and surfaces affected monitors in the header', async () => {
+    mockGetAffected.mockResolvedValue({
+      prod: { monitors: [{ name: 'checkout', reason: 'host' }], total: 2 },
+    });
+    renderPanel();
+
+    await waitFor(() => expect(mockGet).toHaveBeenCalled());
+    expect(screen.getByTestId('syntheticsVaultAccordionToggle')).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    expect(await screen.findByTestId('syntheticsVaultHeaderAffectedBadge')).toHaveTextContent(
+      '2 monitors down'
+    );
+
+    await userEvent.click(screen.getByTestId('syntheticsVaultAccordionToggle'));
+    expect(screen.queryByTestId('syntheticsVaultHeaderAffectedBadge')).not.toBeInTheDocument();
+  });
+
+  it('disables tlsSkipVerify for non-loopback addresses and resets it on new connections', async () => {
+    mockGet.mockResolvedValue([]);
+    renderPanel();
+    await userEvent.click(await screen.findByTestId('syntheticsVaultAddConnection'));
+    await screen.findByTestId('syntheticsSecretConnectionFlyout');
+
+    const addressInput = screen.getByTestId('syntheticsVaultAddress');
+    const tlsSkipSwitch = screen.getByTestId('syntheticsVaultTlsSkip');
+
+    expect(tlsSkipSwitch).toBeDisabled();
+
+    await userEvent.type(addressInput, 'https://localhost:8200');
+    expect(tlsSkipSwitch).toBeEnabled();
+    await userEvent.click(tlsSkipSwitch);
+    expect(tlsSkipSwitch).toBeChecked();
+
+    await userEvent.clear(addressInput);
+    await userEvent.type(addressInput, 'https://vault.example.com:8200');
+    expect(tlsSkipSwitch).not.toBeChecked();
+    expect(tlsSkipSwitch).toBeDisabled();
+  });
+
+  it('allows turning off tlsSkipVerify on a saved non-loopback connection', async () => {
+    mockGet.mockResolvedValue([
+      {
+        ...savedConnection,
+        config: { ...savedConnection.config, tlsSkipVerify: true },
+      },
+    ]);
+    await openEditFlyout();
+
+    const tlsSkipSwitch = screen.getByTestId('syntheticsVaultTlsSkip');
+    expect(tlsSkipSwitch).toBeChecked();
+    expect(tlsSkipSwitch).toBeEnabled();
+
+    await userEvent.click(tlsSkipSwitch);
+    expect(tlsSkipSwitch).not.toBeChecked();
+    expect(tlsSkipSwitch).toBeDisabled();
+  });
+
+  it('pre-populates namespace on edit and sends it on save', async () => {
+    mockGet.mockResolvedValue([
+      {
+        ...savedConnection,
+        config: { ...savedConnection.config, namespace: 'admin/team-a' },
+      },
+    ]);
+    await openEditFlyout();
+
+    const namespaceInput = screen.getByTestId('syntheticsVaultNamespace');
+    expect(namespaceInput).toHaveValue('admin/team-a');
+
+    await userEvent.clear(namespaceInput);
+    await userEvent.type(namespaceInput, 'admin/team-b');
+    await userEvent.click(screen.getByTestId('syntheticsVaultSaveConnection'));
+
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(mockPut.mock.calls[0][1].body);
+    expect(body.config.namespace).toBe('admin/team-b');
   });
 });
