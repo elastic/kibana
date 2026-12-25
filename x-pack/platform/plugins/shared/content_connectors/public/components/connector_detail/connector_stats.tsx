@@ -27,8 +27,6 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import type { Filter } from '@kbn/es-query';
-import { FILTERS, FilterStateStore } from '@kbn/es-query';
 import type { Connector, ElasticsearchIndex } from '@kbn/search-connectors';
 import { ConnectorStatus } from '@kbn/search-connectors';
 import { useKibanaContextForPlugin } from '../../utils/use_kibana';
@@ -106,31 +104,12 @@ const noPolicyLabel = i18n.translate('xpack.contentConnectors.connectorStats.noP
   defaultMessage: 'No policy found',
 });
 
-const LOGS_DATA_VIEW_ID = 'logs-*';
-
-const buildLogsPhraseFilter = (key: string, value: string): Filter => ({
-  meta: {
-    alias: null,
-    disabled: false,
-    index: LOGS_DATA_VIEW_ID,
-    key,
-    negate: false,
-    params: { query: value },
-    type: FILTERS.PHRASE,
-  },
-  query: { match_phrase: { [key]: value } },
-  $state: { store: FilterStateStore.APP_STATE },
-});
-
 export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
   connector,
   indexData,
   agentlessOverview,
 }) => {
-  const {
-    connectorTypes,
-    plugins: { discover },
-  } = useAppContext();
+  const { connectorTypes } = useAppContext();
   const {
     services: { http },
   } = useKibanaContextForPlugin();
@@ -146,21 +125,6 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
 
   const agnetlessPolicyExists = !!agentlessOverview?.policy;
   const agentlessAgentExists = !!agentlessOverview?.agent;
-
-  const navigateToDiscoverPayload = agentlessAgentExists
-    ? {
-        dataViewId: LOGS_DATA_VIEW_ID,
-        filters: [
-          buildLogsPhraseFilter('labels.connector_id', connector.id),
-          buildLogsPhraseFilter('elastic_agent.id', agentlessOverview.agent.id),
-        ],
-        timeRange: {
-          from: 'now-6h',
-          to: 'now',
-        },
-        columns: ['message', 'log.level', 'labels.sync_job_id'],
-      }
-    : {};
 
   return (
     <EuiFlexGrid columns={columns} direction="row">
@@ -417,24 +381,6 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
             }
             footer={
               <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    data-test-subj="connectorStatsViewLogsButton"
-                    aria-label={i18n.translate(
-                      'xpack.contentConnectors.connectorStats.viewLogsButtonLabel',
-                      { defaultMessage: 'View logs' }
-                    )}
-                    disabled={!agentlessAgentExists}
-                    iconType="discoverApp"
-                    onClick={() => {
-                      discover?.locator?.navigate(navigateToDiscoverPayload);
-                    }}
-                  >
-                    {i18n.translate('xpack.contentConnectors.connectorStats.viewLogsButtonLabel', {
-                      defaultMessage: 'View logs',
-                    })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   {agentlessAgentExists && (
                     <EuiButtonEmpty
