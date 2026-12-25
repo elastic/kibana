@@ -15,7 +15,6 @@ import {
 } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
 import { buildIncludesIgnoringCase } from '../../../common/observables/includes_ignoring_case';
-import { Operations } from '../../authorization';
 import { createCaseError } from '../../common/error';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import type { ObservableSortField, ObservableSortValues } from '../../services/observables';
@@ -25,7 +24,8 @@ import {
   getSortValues,
   isSortValues,
 } from '../../services/observables/utils';
-import type { CasesClientArgs } from '../types';
+import type { CasesClient, CasesClientArgs } from '..';
+import { getAuthorizedCases, getKeysInCommon, toDedupeKey } from './observables_in_common';
 
 /** Where an observable is stored: the case `observables` field or a `cases-observables` object. */
 type ObservableStore = 'field' | 'type';
@@ -112,24 +112,28 @@ const decodeCursor = (
 const matchesFilters = (
   { typeKey, value }: Observable,
   typeKeys: ReadonlySet<string> | undefined,
-  includesSearch: ((value: string) => boolean) | undefined
+  includesSearch: ((value: string) => boolean) | undefined,
+  keysInCommon?: ReadonlySet<string>
 ): boolean =>
-  (typeKeys == null || typeKeys.has(typeKey)) && (includesSearch == null || includesSearch(value));
+  (keysInCommon == null || keysInCommon.has(toDedupeKey({ typeKey, value }))) &&
+  (typeKeys == null || typeKeys.has(typeKey)) &&
+  (includesSearch == null || includesSearch(value));
 
 /**
  * Lists a case's observables a page at a time across both stores. The case field holds few, so it
  * is filtered and sorted in memory with the same rules as the search of the case's
  * `cases-observables` objects, and the two merge under one cursor: where the last observable of the
- * page sits in the merged order.
+ * page sits in the merged order. With `inCommonWithCaseId`, only the observables whose type key and
+ * value that case also holds are listed, matched exactly as similar cases matches them.
  */
 export const findObservables = async (
   caseId: string,
   params: FindObservablesRequest,
-  clientArgs: CasesClientArgs
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
 ): Promise<FindObservablesResponse> => {
   const {
-    services: { caseService, observableService },
-    authorization,
+    services: { observableService },
     logger,
   } = clientArgs;
 
@@ -141,14 +145,10 @@ export const findObservables = async (
       sortOrder = 'desc',
       typeKeys,
       search,
+      inCommonWithCaseId,
     } = decodeWithExcessOrThrowZod(FindObservablesRequestSchema)(params);
 
-    const theCase = await caseService.getCase({ id: caseId });
-
-    await authorization.ensureAuthorized({
-      operation: Operations.findObservables,
-      entities: [{ id: theCase.id, owner: theCase.attributes.owner }],
-    });
+    const { theCase, otherCase } = await getAuthorizedCases(caseId, inCommonWithCaseId, clientArgs);
 
     const cursor =
       encodedCursor != null ? decodeCursor(encodedCursor, sortField, sortOrder) : undefined;
@@ -156,8 +156,15 @@ export const findObservables = async (
     const includesSearch =
       search != null && search.length > 0 ? buildIncludesIgnoringCase(search) : undefined;
 
+    const inCommon = await getKeysInCommon(
+      otherCase,
+      theCase.attributes.owner,
+      clientArgs,
+      casesClient
+    );
+
     const fieldMatches = (theCase.attributes.observables ?? []).filter((observable) =>
-      matchesFilters(observable, typeKeySet, includesSearch)
+      matchesFilters(observable, typeKeySet, includesSearch, inCommon?.keySet)
     );
     const fieldItems: PageItem[] = fieldMatches
       .map((observable) => ({
@@ -178,6 +185,7 @@ export const findObservables = async (
       sortOrder,
       typeKeys,
       search,
+      keys: inCommon?.keys,
     });
     const typeItems: PageItem[] = typePage.items.map(({ observable, sort }) => ({
       observable,

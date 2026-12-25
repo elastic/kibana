@@ -62,6 +62,29 @@ interface Pages {
 
 const FIRST_PAGE: Array<string | undefined> = [undefined];
 
+/** Whether a search or type filter is set, and whether a search alone matched nothing. */
+const getFilterState = ({
+  search,
+  selectedTypeKeys,
+  isInitialLoading,
+  isError,
+  total,
+}: {
+  search: string;
+  selectedTypeKeys: string[];
+  isInitialLoading: boolean;
+  isError: boolean;
+  total: number;
+}): Pick<ObservablesList, 'isFiltered' | 'searchMatchesNone'> => ({
+  isFiltered: search.length > 0 || selectedTypeKeys.length > 0,
+  searchMatchesNone:
+    search.length > 0 &&
+    selectedTypeKeys.length === 0 &&
+    !isInitialLoading &&
+    !isError &&
+    total === 0,
+});
+
 /**
  * The state of the case view's observables list: one page at a time from the server, moved with a
  * cursor, so only previous and next pages are reachable. Changing the search, sort, page size or
@@ -69,14 +92,19 @@ const FIRST_PAGE: Array<string | undefined> = [undefined];
  */
 export const useObservablesList = ({
   caseId,
+  inCommonWithCaseId,
   searchTerm,
   enabled,
+  defaultPageSize = DEFAULT_OBSERVABLES_PAGE_SIZE,
 }: {
   caseId: string;
+  /** Lists only the observables whose type key and value this other case also holds. */
+  inCommonWithCaseId?: string;
   searchTerm?: string;
   enabled: boolean;
+  defaultPageSize?: number;
 }): ObservablesList => {
-  const [pageSize, setPageSize] = useState<number>(DEFAULT_OBSERVABLES_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState<number>(defaultPageSize);
   const [sort, setSort] = useState<ObservablesSort>(DEFAULT_SORT);
   const [selectedTypeKeys, setSelectedTypeKeys] = useState<string[]>([]);
 
@@ -87,12 +115,13 @@ export const useObservablesList = ({
   const query = useMemo<FindObservablesRequest>(
     () => ({
       perPage: pageSize,
+      ...(inCommonWithCaseId != null && { inCommonWithCaseId }),
       sortField: sort.field,
       sortOrder: sort.direction,
       ...(selectedTypeKeys.length > 0 && { typeKeys: selectedTypeKeys }),
       ...(search.length > 0 && { search }),
     }),
-    [pageSize, search, selectedTypeKeys, sort]
+    [inCommonWithCaseId, pageSize, search, selectedTypeKeys, sort]
   );
   const queryKey = useMemo(() => JSON.stringify({ caseId, query }), [caseId, query]);
 
@@ -140,13 +169,7 @@ export const useObservablesList = ({
   return {
     observables: hasResults ? data.observables : [],
     total,
-    isFiltered: search.length > 0 || selectedTypeKeys.length > 0,
-    searchMatchesNone:
-      search.length > 0 &&
-      selectedTypeKeys.length === 0 &&
-      !isInitialLoading &&
-      !isError &&
-      total === 0,
+    ...getFilterState({ search, selectedTypeKeys, isInitialLoading, isError, total }),
     pageIndex,
     pageSize,
     sort,
