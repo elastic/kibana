@@ -10,12 +10,13 @@ import { i18n } from '@kbn/i18n';
 import type { LensXYOverlayProvider } from '@kbn/lens-common';
 import { EXEMPLARS_OVERLAY_PROVIDER_ID, TIMESTAMP_COLUMN, VALUE_COLUMN } from './constants';
 import { getTimestamp, getValue, isDrawable } from './exemplar_accessors';
+import { getExemplarTooltipRows } from './exemplar_tooltip';
 import { getExemplarsQuery, isExemplarsQuery } from './exemplars_query';
 import { limitExemplarDensity } from './limit_exemplar_density';
 import type { Exemplar } from './types';
 
 const OVERLAY_TITLE = i18n.translate('xpack.metricsExemplars.overlayTitle', {
-  defaultMessage: 'Exemplars',
+  defaultMessage: 'Exemplar',
 });
 const REQUEST_DESCRIPTION = i18n.translate('xpack.metricsExemplars.requestDescription', {
   defaultMessage: 'This request queries Elasticsearch to fetch the exemplars drawn on the chart.',
@@ -28,11 +29,13 @@ const isSupportedSurface = (executionContext?: KibanaExecutionContext): boolean 
 
 interface CreateExemplarsOverlayProviderParams {
   readonly isEnabled: () => boolean;
+  readonly getDateFormat: () => string | undefined;
   readonly onExemplarClick: (exemplar: Exemplar) => void;
 }
 
 export const createExemplarsOverlayProvider = ({
   isEnabled,
+  getDateFormat,
   onExemplarClick,
 }: CreateExemplarsOverlayProviderParams): LensXYOverlayProvider => ({
   id: EXEMPLARS_OVERLAY_PROVIDER_ID,
@@ -55,11 +58,15 @@ export const createExemplarsOverlayProvider = ({
     };
   },
 
-  onPointClick: ({ datum }) => {
-    onExemplarClick({
-      timestamp: String(datum[TIMESTAMP_COLUMN]),
-      value: getValue(datum),
-      fields: datum,
-    });
+  pointInteraction: {
+    onClick: ({ datum }) => {
+      onExemplarClick({
+        timestamp: String(datum[TIMESTAMP_COLUMN]),
+        value: getValue(datum),
+        fields: datum,
+      });
+    },
+
+    getTooltip: (point) => getExemplarTooltipRows(point, getDateFormat()),
   },
 });
