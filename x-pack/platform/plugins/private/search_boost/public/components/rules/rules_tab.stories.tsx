@@ -22,6 +22,13 @@ const meta: Meta<typeof RulesTab> = {
         action('onOpenRule')(ruleName);
       },
     }),
+    getProfileLinkProps: (profileName) => ({
+      href: '#',
+      onClick: (event) => {
+        event.preventDefault();
+        action('onOpenProfile')(profileName);
+      },
+    }),
     canEdit: true,
     onCreate: action('onCreate'),
     onEdit: action('onEdit'),

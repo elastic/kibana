@@ -52,6 +52,7 @@ const TabsWithTables = () => {
           rules={mockRules}
           initialProfileName={rulesProfileName}
           getRuleLinkProps={getDetailsLinkProps}
+          getProfileLinkProps={getDetailsLinkProps}
         />
       ) : (
         <ProfilesTab
