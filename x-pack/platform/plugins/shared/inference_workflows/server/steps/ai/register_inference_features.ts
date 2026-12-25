@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/search-inference-endpoints/server';
 import {
   AI_CLASSIFY_FEATURE_ID,
   AI_PROMPT_FEATURE_ID,
@@ -23,7 +23,7 @@ export {
 } from './ai_feature_ids';
 
 export const registerInferenceFeatures = (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup
+  searchInferenceEndpoints: InferenceManagementPluginSetup
 ) => {
   searchInferenceEndpoints.features.register({
     featureId: WORKFLOWS_AI_PARENT_FEATURE_ID,
