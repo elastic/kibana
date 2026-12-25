@@ -7,10 +7,10 @@
 
 import type {
   Matcher,
-  MonitoringEntitySourceType,
-} from '../../../../../common/api/entity_analytics';
-import type { IntegrationType } from './constants';
-import { INTEGRATION_TYPES } from './constants';
+  EntitySourceType,
+} from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+import type { IntegrationType } from '../../watchlists/entity_sources/infra/constants';
+import { INTEGRATION_TYPES } from '../../watchlists/entity_sources/infra/constants';
 
 export const OKTA_ADMIN_ROLES: string[] = [
   'Super Administrator',
@@ -65,7 +65,7 @@ export const getDefaultMatchersForIntegration = (
   isIntegrationType(integrationName) ? getMatchersFor(integrationName) : undefined;
 
 export const getDefaultMatchersForSource = (
-  sourceType?: MonitoringEntitySourceType,
+  sourceType?: EntitySourceType,
   integrationName?: string
 ): Matcher[] | undefined => {
   if (sourceType === 'index') {
