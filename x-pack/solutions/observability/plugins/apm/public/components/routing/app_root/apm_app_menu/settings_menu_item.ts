@@ -9,6 +9,8 @@ import type { AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { i18n } from '@kbn/i18n';
 import { APM_APP_MENU_EBT_ACTIONS, apmAppMenuEbt } from './ebt_constants';
 
+export const SETTINGS_MENU_ITEM_ID = 'settings';
+
 const settingsLabel = i18n.translate('xpack.apm.settingsLinkLabel', {
   defaultMessage: 'Settings',
 });
@@ -21,7 +23,7 @@ export function getSettingsMenuItem({
   order: number;
 }): AppMenuItemType {
   return {
-    id: 'settings',
+    id: SETTINGS_MENU_ITEM_ID,
     label: settingsLabel,
     iconType: 'gear',
     href,

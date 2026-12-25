@@ -20386,7 +20386,6 @@
     "xpack.apm.helpMenu.upgradeAssistantLink": "Upgrade-Assistent",
     "xpack.apm.helpPopover.ariaLabel": "Hilfe",
     "xpack.apm.helpPopover.popoverAriaLabel": "Hilfe",
-    "xpack.apm.home.actionsMenu.actions": "Aktionen",
     "xpack.apm.home.alertsMenu.alerts": "Alerts",
     "xpack.apm.home.alertsMenu.createAnomalyAlert": "Anomalie-Regel erstellen",
     "xpack.apm.home.alertsMenu.createThresholdAlert": "Schwellenwertregel erstellen",
