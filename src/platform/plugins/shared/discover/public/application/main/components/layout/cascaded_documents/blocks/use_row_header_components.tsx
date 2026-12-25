@@ -47,6 +47,7 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
+import type { CascadeRowHeaderConfiguration } from '../../../../../../context_awareness/types';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
 import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
@@ -402,10 +403,17 @@ export function useEsqlDataCascadeRowHeaderComponents(
   editorQueryMeta: ESQLStatsQueryMeta,
   selectedColumns: string[],
   togglePopover: ReturnType<typeof useEsqlDataCascadeRowActionHelpers>['togglePopover'],
-  columnTypes: Map<string, 'number' | 'array'>
+  columnTypes: Map<string, 'number' | 'array'>,
+  configureRow?: CascadeRowHeaderConfiguration,
+  comparisonKey?: string
 ) {
   const { euiTheme } = useEuiTheme();
   const services = useDiscoverServices();
+  const getRowConfiguration = useCallback(
+    ({ id, groupColumn, groupValue }: ESQLDataGroupNode, isMobile: boolean) =>
+      configureRow?.({ id, column: groupColumn, value: groupValue, isMobile, comparisonKey }),
+    [comparisonKey, configureRow]
+  );
   const aggregateColumnIdentifiers = useMemo(() => {
     return new Set(editorQueryMeta.appliedFunctions.map(({ identifier }) => identifier));
   }, [editorQueryMeta.appliedFunctions]);
@@ -448,7 +456,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
   const rowHeaderMeta = useCallback<
     NonNullable<DataCascadeRowProps<ESQLDataGroupNode, DataTableRecord>['rowHeaderMetaSlots']>
   >(
-    ({ rowData }) =>
+    ({ rowData, isMobile }) =>
       selectedColumns
         .map((selectedColumn) => {
           if (!aggregateColumnIdentifiers.has(selectedColumn)) {
@@ -472,7 +480,11 @@ export function useEsqlDataCascadeRowHeaderComponents(
             return (
               <EuiFlexGroup alignItems="stretch" gutterSize="s" responsive={false}>
                 <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
-                  <SparklineRenderer charts={services.charts} values={aggregatedValue} />
+                  <SparklineRenderer
+                    charts={services.charts}
+                    comparison={getRowConfiguration(rowData, isMobile)?.comparison}
+                    values={aggregatedValue}
+                  />
                 </EuiFlexItem>
               </EuiFlexGroup>
             );
@@ -523,6 +535,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
       columnTypes,
       editorQueryMeta,
       euiTheme.size.l,
+      getRowConfiguration,
       selectedColumns,
       services.charts,
     ]
@@ -531,24 +544,27 @@ export function useEsqlDataCascadeRowHeaderComponents(
   const rowActions = useCallback<
     NonNullable<DataCascadeRowProps<ESQLDataGroupNode, DataTableRecord>['rowHeaderActions']>
   >(
-    ({ rowData, nodePath }) => {
+    ({ rowData, nodePath, isMobile }) => {
       const groupId = nodePath[nodePath.length - 1];
       const groupValue = rowData.groupValue;
+      const contextAction = {
+        iconType: 'boxesVertical',
+        'aria-label': `${rowData.id}-cascade-row-actions`,
+        'data-test-subj': `${rowData.id}-dscCascadeRowContextActionButton`,
+        onClick: togglePopover?.bind({
+          groupId,
+          groupValue,
+          aggregatedValues: rowData.aggregatedValues,
+        }),
+      };
 
-      return [
-        {
-          iconType: 'boxesVertical',
-          'aria-label': `${rowData.id}-cascade-row-actions`,
-          'data-test-subj': `${rowData.id}-dscCascadeRowContextActionButton`,
-          onClick: togglePopover?.bind({
-            groupId,
-            groupValue,
-            aggregatedValues: rowData.aggregatedValues,
-          }),
-        },
-      ];
+      // The cascade moves every action into an overflow menu on mobile, where the unlabeled row menu can't open.
+      const actions = isMobile
+        ? undefined
+        : getRowConfiguration(rowData, isMobile)?.additionalActions;
+      return actions?.length ? [...actions, contextAction] : [contextAction];
     },
-    [togglePopover]
+    [getRowConfiguration, togglePopover]
   );
 
   return useMemo(

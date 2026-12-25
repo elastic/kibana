@@ -28,6 +28,7 @@ export const ipLocationCommand = {
   methods: ipLocationCommandMethods,
   metadata: {
     docPreserving: true,
+    keepsSourceRows: true,
     preview: true,
     description: i18n.translate('esqlLanguage.esql.definitions.ipLocationDoc', {
       defaultMessage:

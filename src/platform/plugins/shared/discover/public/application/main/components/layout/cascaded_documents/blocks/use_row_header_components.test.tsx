@@ -18,12 +18,29 @@ import type { ESQLStatsQueryMeta } from '@kbn/esql-utils';
 import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import { DiscoverTestProvider } from '../../../../../../__mocks__/test_provider';
 import { createDiscoverServicesMock } from '../../../../../../__mocks__/services';
+import { createProfileStateRegistry } from '../../../../../../../common/context_awareness';
+import {
+  createInMemoryContextAwarenessToolkit,
+  DataSourceCategory,
+} from '../../../../../../context_awareness';
+import { createProfileProviderSharedServicesMock } from '../../../../../../context_awareness/__mocks__';
+import { createPatternsDataSourceProfileProvider } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/profile';
+import { useOptionalObservable } from '../../../../hooks/use_histogram_comparison_state';
 import type { ESQLDataGroupNode } from './types';
 import {
   useEsqlDataCascadeRowHeaderComponents,
   useEsqlDataCascadeRowActionHelpers,
 } from './use_row_header_components';
 import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
+
+jest.mock(
+  '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer',
+  () => ({
+    SparklineRenderer: ({ comparison }: { comparison?: string }) => (
+      <div data-test-subj="cascadeSparkline" data-comparison={comparison ?? 'none'} />
+    ),
+  })
+);
 
 jest.mock('@elastic/eui', () => ({
   ...jest.requireActual('@elastic/eui'),
@@ -58,7 +75,7 @@ const TestComponent = () => {
     new Map([['host', 'array']])
   );
 
-  return rowHeaderMeta({ rowDepth: 0, rowData, nodePath: ['category'] });
+  return rowHeaderMeta({ rowDepth: 0, rowData, nodePath: ['category'], isMobile: false });
 };
 
 describe('useEsqlDataCascadeRowHeaderComponents', () => {
@@ -89,11 +106,14 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
 
       return (
         <>
-          {rowHeaderMeta({ rowDepth: 0, rowData: metaRowData, nodePath: ['category'] }).map(
-            (slot, index) => (
-              <React.Fragment key={index}>{slot}</React.Fragment>
-            )
-          )}
+          {rowHeaderMeta({
+            rowDepth: 0,
+            rowData: metaRowData,
+            nodePath: ['category'],
+            isMobile: false,
+          }).map((slot, index) => (
+            <React.Fragment key={index}>{slot}</React.Fragment>
+          ))}
         </>
       );
     };
@@ -229,6 +249,250 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       expect(
         screen.queryByTestId('row-1-dscCascadeRowTitlePatternCellRenderer')
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('histogram comparison', () => {
+    const categorizeQueryMeta: ESQLStatsQueryMeta = {
+      groupByFields: [{ field: 'Pattern', type: 'categorize' }],
+      appliedFunctions: [
+        { identifier: 'Count', aggregation: 'count' },
+        { identifier: 'Sparkline', aggregation: 'sparkline' },
+      ],
+    };
+    const patternRowData: ESQLDataGroupNode = {
+      id: 'row-pattern',
+      groupColumn: 'Pattern',
+      groupValue: 'user .* logged in',
+      aggregatedValues: {
+        Count: 3000,
+        Sparkline: [1, 2],
+      },
+    };
+
+    const selectedColumns = ['Count', 'Sparkline'];
+    const togglePopover = jest.fn();
+    const columnTypes = new Map<string, 'number' | 'array'>([['Sparkline', 'array']]);
+
+    const createComparison = () => {
+      const toolkit = createInMemoryContextAwarenessToolkit({
+        profileStateRegistry: createProfileStateRegistry(),
+      });
+      const { profile } = createPatternsDataSourceProfileProvider(
+        createProfileProviderSharedServicesMock()
+      );
+      const profileContext = {
+        context: {
+          category: DataSourceCategory.Default,
+          patternColumns: ['Pattern'],
+          sparklineColumns: ['Sparkline'],
+        },
+        toolkit,
+      };
+      const params = {
+        dataView: createStubDataView({ spec: {} }),
+        query: {
+          esql: 'FROM logs | STATS Count = COUNT(*), Sparkline = SPARKLINE(COUNT(*), @timestamp, 40, ?_tstart, ?_tend) BY Pattern = CATEGORIZE(message)',
+        },
+        isHistogramComparisonAvailable: true,
+      };
+      const configureRow = profile.getCascadeRowHeaderConfiguration?.(
+        () => undefined,
+        profileContext
+      )(params);
+      const controller = profile.getHistogramComparison?.(() => undefined, profileContext)(params);
+      return { configureRow, key$: controller?.key$ };
+    };
+
+    const ComparisonTestComponent = ({
+      comparison,
+      testRowData = patternRowData,
+      isMobile = false,
+    }: {
+      comparison?: ReturnType<typeof createComparison>;
+      testRowData?: ESQLDataGroupNode;
+      isMobile?: boolean;
+    }) => {
+      const comparisonKey = useOptionalObservable(comparison?.key$);
+      const { rowActions, rowHeaderMeta, rowHeaderTitle } = useEsqlDataCascadeRowHeaderComponents(
+        categorizeQueryMeta,
+        selectedColumns,
+        togglePopover,
+        columnTypes,
+        comparison?.configureRow,
+        comparisonKey
+      );
+      const actions = rowActions({ rowData: testRowData, nodePath: ['Pattern'], isMobile });
+
+      return (
+        <>
+          {rowHeaderTitle({ rowData: testRowData, nodePath: ['Pattern'] })}
+          <div data-test-subj="row-sections">
+            {rowHeaderMeta({
+              rowData: testRowData,
+              rowDepth: 0,
+              nodePath: ['Pattern'],
+              isMobile,
+            }).map((slot, index) => (
+              <React.Fragment key={index}>{slot}</React.Fragment>
+            ))}
+          </div>
+          <div data-test-subj="row-actions">
+            {actions.map((action) => (
+              <React.Fragment key={action['data-test-subj']}>
+                <button
+                  aria-label={action['aria-label']}
+                  data-test-subj={action['data-test-subj']}
+                  data-icon-type={action.iconType}
+                  onClick={action.onClick}
+                >
+                  {action.label}
+                </button>
+                <span data-test-subj={`${action['data-test-subj']}-tooltip`}>
+                  {action.tooltipContent}
+                </span>
+              </React.Fragment>
+            ))}
+          </div>
+        </>
+      );
+    };
+
+    it('only renders the row menu action without a comparison', () => {
+      render(<ComparisonTestComponent />, { wrapper: TestProvider });
+
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowContextActionButton')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
+    });
+
+    it('renders an eye action before the row menu and toggles the row', async () => {
+      render(<ComparisonTestComponent comparison={createComparison()} />, {
+        wrapper: TestProvider,
+      });
+
+      const actions = screen.getByTestId('row-actions');
+      const compareButton = screen.getByTestId('row-pattern-dscCascadeRowCompareWithTotalButton');
+      const menuButton = screen.getByTestId('row-pattern-dscCascadeRowContextActionButton');
+      expect(actions).toContainElement(compareButton);
+      expect(compareButton.compareDocumentPosition(menuButton)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(compareButton).toHaveAccessibleName('Compare with total');
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowCompareWithTotalButton-tooltip')
+      ).toHaveTextContent(
+        'Show this pattern on the histogram to compare with total document volume.'
+      );
+      expect(compareButton).toHaveAttribute('data-icon-type', 'eye');
+      expect(compareButton).not.toHaveTextContent('Compare');
+      expect(
+        screen.queryByTestId('row-pattern-dscCascadeRowComparingBadge')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute(
+        'data-comparison',
+        'unselected'
+      );
+
+      await userEvent.click(compareButton);
+
+      expect(compareButton).toHaveAccessibleName('Stop comparing with total');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
+    });
+
+    it('offers to stop comparing on the selected row', async () => {
+      render(<ComparisonTestComponent comparison={createComparison()} />, {
+        wrapper: TestProvider,
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Compare with total' }));
+
+      expect(
+        screen.queryByTestId('row-pattern-dscCascadeRowComparingBadge')
+      ).not.toBeInTheDocument();
+      const stopButton = screen.getByRole('button', { name: 'Stop comparing with total' });
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowCompareWithTotalButton-tooltip')
+      ).toHaveTextContent('Stop comparing this pattern with total document volume.');
+      expect(stopButton).toHaveAttribute('data-icon-type', 'eyeSlash');
+      expect(stopButton).not.toHaveTextContent('Stop comparing');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
+      await userEvent.click(stopButton);
+      expect(stopButton).toHaveAttribute('data-icon-type', 'eye');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute(
+        'data-comparison',
+        'unselected'
+      );
+    });
+
+    it('switches the eye icon and sparkline together between rows', async () => {
+      const comparison = createComparison();
+      render(
+        <>
+          <ComparisonTestComponent comparison={comparison} />
+          <ComparisonTestComponent
+            comparison={comparison}
+            testRowData={{ ...patternRowData, id: 'other', groupValue: 'failed .* login' }}
+          />
+        </>,
+        { wrapper: TestProvider }
+      );
+      const [first, second] = screen.getAllByRole('button', { name: 'Compare with total' });
+      const [firstSparkline, secondSparkline] = screen.getAllByTestId('cascadeSparkline');
+      await userEvent.click(first);
+      expect(first).toHaveAttribute('data-icon-type', 'eyeSlash');
+      expect(firstSparkline).toHaveAttribute('data-comparison', 'selected');
+      await userEvent.click(second);
+      expect(first).toHaveAttribute('data-icon-type', 'eye');
+      expect(firstSparkline).toHaveAttribute('data-comparison', 'unselected');
+      expect(second).toHaveAttribute('data-icon-type', 'eyeSlash');
+      expect(secondSparkline).toHaveAttribute('data-comparison', 'selected');
+    });
+
+    it('does not offer a comparison on mobile, where the cascade hides actions in a menu', () => {
+      render(<ComparisonTestComponent comparison={createComparison()} isMobile />, {
+        wrapper: TestProvider,
+      });
+
+      expect(
+        screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowContextActionButton')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
+    });
+
+    it('keeps the selected sparkline highlighted on mobile', async () => {
+      const comparison = createComparison();
+      const view = render(<ComparisonTestComponent comparison={comparison} />, {
+        wrapper: TestProvider,
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Compare with total' }));
+      view.rerender(<ComparisonTestComponent comparison={comparison} isMobile />);
+      expect(
+        screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowContextActionButton')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
+    });
+
+    it('does not offer a comparison for a row without a pattern', () => {
+      render(
+        <ComparisonTestComponent
+          comparison={createComparison()}
+          testRowData={{ ...patternRowData, groupValue: '' }}
+        />,
+        { wrapper: TestProvider }
+      );
+
+      expect(
+        screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
     });
   });
 });

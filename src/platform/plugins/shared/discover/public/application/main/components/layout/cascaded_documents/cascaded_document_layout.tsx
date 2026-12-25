@@ -37,6 +37,8 @@ import { useEsqlDataCascadeRowActionHelpers } from './blocks/use_row_header_comp
 import { useDataCascadeRowExpansionHandlers, useGroupedCascadeData } from './hooks';
 import { useCascadedDocumentsContext } from './cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from './telemetry';
+import { useProfileAccessor } from '../../../../../context_awareness';
+import { useHistogramComparisonKey } from '../../../hooks/use_histogram_comparison_state';
 
 export interface ESQLDataCascadeProps extends Pick<
   UnifiedDataTableProps,
@@ -65,7 +67,26 @@ const ESQLDataCascade = React.memo(
       getDataCascadeUiState,
       setDataCascadeUiState,
       cascadeGroupingChangeHandler,
+      esqlQuery,
+      isHistogramComparisonAvailable,
     } = useCascadedDocumentsContext();
+
+    const headerContext = useMemo(
+      () => ({
+        query: esqlQuery,
+        esqlVariables,
+        dataView,
+        timeFieldName: dataView.timeFieldName,
+        isHistogramComparisonAvailable,
+      }),
+      [dataView, esqlQuery, esqlVariables, isHistogramComparisonAvailable]
+    );
+    const comparisonKey = useHistogramComparisonKey(headerContext);
+    const getCascadeRowHeaderConfiguration = useProfileAccessor('getCascadeRowHeaderConfiguration');
+    const configureRow = useMemo(
+      () => getCascadeRowHeaderConfiguration(() => undefined)(headerContext),
+      [getCascadeRowHeaderConfiguration, headerContext]
+    );
 
     const { data: cascadeGroupData, columnTypes } = useGroupedCascadeData({
       selectedCascadeGroups,
@@ -102,7 +123,9 @@ const ESQLDataCascade = React.memo(
       queryMeta,
       columns,
       togglePopover,
-      columnTypes
+      columnTypes,
+      configureRow,
+      comparisonKey
     );
 
     const cascadeLeafRowRenderer = useCallback<

@@ -14,6 +14,7 @@ import {
   appendToESQLQuery,
   isESQLColumnSortable,
   hasTransformationalCommand,
+  getCategorizeDocumentSource,
   getCategorizeField,
   convertTimeseriesCommandToFrom,
   hasTimeseriesInfoCommand,
@@ -65,11 +66,12 @@ import {
   injectESQLQueryIntoLensLayers,
   isPreferredEsqlVisCompatibleWithCurrentQuery,
   TIMESTAMP_COLUMN,
+  HISTOGRAM_TOTAL_COLUMN,
+  ESQL_HISTOGRAM_RESULT_LIMIT,
 } from '../utils/external_vis_context';
 import { enrichLensAttributesWithTablesData } from '../utils/lens_vis_from_table';
 
 const UNIFIED_HISTOGRAM_LAYER_ID = 'unifiedHistogram';
-const ESQL_HISTOGRAM_RESULT_LIMIT = 10000;
 // The unified histogram has little vertical space, so its charts keep the legend on the right.
 const UNIFIED_HISTOGRAM_DEFAULT_LEGEND: XYConfiguration['legend'] = {
   isVisible: true,
@@ -259,14 +261,18 @@ export class LensVisService {
     if (queryParams.dataSource.kind === 'esql') {
       if (isOfAggregateQueryType(queryParams.query)) {
         if (getCategorizeField(queryParams.query.esql).length) {
-          // query uses categorize, override the chart to be a simple doc count histogram
+          const filteredQuery = getCategorizeDocumentSource(
+            queryParams.query.esql,
+            queryParams.dataSource.timeFieldName
+          )?.filteredQuery;
           const histogramSuggestionForESQL = this.getHistogramSuggestionForESQL({
             queryParams: {
               ...queryParams,
               query: {
-                esql: `FROM ${queryParams.dataSource.title}`,
+                esql: filteredQuery ?? `FROM ${queryParams.dataSource.title}`,
               },
             },
+            isPreparedSource: Boolean(filteredQuery),
             breakdownField,
             preferredVisAttributes: externalVisContext?.attributes,
           });
@@ -519,10 +525,12 @@ export class LensVisService {
 
   private getHistogramSuggestionForESQL = ({
     queryParams,
+    isPreparedSource,
     breakdownField,
     preferredVisAttributes: originalPreferredVisAttributes,
   }: {
     queryParams: QueryParams;
+    isPreparedSource?: boolean;
     breakdownField?: DataViewField;
     preferredVisAttributes?: UnifiedHistogramVisContext['attributes'];
   }): Suggestion | undefined => {
@@ -570,6 +578,7 @@ export class LensVisService {
       const esqlQuery = this.getESQLHistogramQuery({
         timeFieldName,
         query,
+        isPreparedSource,
         timeRange,
         interval,
         breakdownColumn,
@@ -587,8 +596,8 @@ export class LensVisService {
             },
           },
           {
-            id: 'results',
-            name: 'results',
+            id: HISTOGRAM_TOTAL_COLUMN,
+            name: HISTOGRAM_TOTAL_COLUMN,
             meta: {
               type: 'number',
             },
@@ -643,7 +652,7 @@ export class LensVisService {
               layers: suggestionVisualizationState.layers.map((layer) => {
                 return {
                   ...layer,
-                  accessors: ['results'],
+                  accessors: [HISTOGRAM_TOTAL_COLUMN],
                   splitAccessors: [breakdownColumn.name],
                 };
               }),
@@ -661,18 +670,23 @@ export class LensVisService {
     timeFieldName,
     timeRange,
     query,
+    isPreparedSource,
     interval,
     breakdownColumn,
   }: {
     timeFieldName: string;
     timeRange: TimeRange;
     query: AggregateQuery;
+    isPreparedSource?: boolean;
     interval?: string;
     breakdownColumn?: DatatableColumn;
   }): string => {
     const queryInterval = interval ?? computeInterval(timeRange, this.services.data);
     const language = getAggregateQueryMode(query);
-    const safeQuery = removeDropCommandsFromESQLQuery(query[language]);
+    // The parsed source already excludes DROP nodes. Text removal can strip quoted filter values.
+    const safeQuery = isPreparedSource
+      ? query[language]
+      : removeDropCommandsFromESQLQuery(query[language]);
     const normalizedQuery = convertTimeseriesCommandToFrom(safeQuery);
     const breakdown = breakdownColumn ? `\`${breakdownColumn.name}\`, ` : '';
 
@@ -684,7 +698,7 @@ export class LensVisService {
     const timeBuckets = `${TIMESTAMP_COLUMN} = BUCKET(${timeFieldName}, ${queryInterval})`;
     return appendToESQLQuery(
       normalizedQuery,
-      `| STATS results = COUNT(*) BY ${breakdown}${timeBuckets}${sortBy}
+      `| STATS ${HISTOGRAM_TOTAL_COLUMN} = COUNT(*) BY ${breakdown}${timeBuckets}${sortBy}
 | LIMIT ${ESQL_HISTOGRAM_RESULT_LIMIT}`
     );
   };

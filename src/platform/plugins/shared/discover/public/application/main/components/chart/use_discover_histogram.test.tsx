@@ -214,8 +214,7 @@ describe('useDiscoverHistogram', () => {
       const { toolkit } = await setup();
       const dataStateContainer = toolkit.getCurrentTabDataStateContainer();
       const updateAppStateSpy = jest.spyOn(internalStateActions, 'updateAppState').mockClear();
-      const inspectorAdapters = { requests: new RequestAdapter(), lensRequests: undefined };
-      dataStateContainer.inspectorAdapters = inspectorAdapters;
+      const { inspectorAdapters } = dataStateContainer;
       const { hook } = await renderUseDiscoverHistogram({ toolkit });
       const lensRequestAdapter = new RequestAdapter();
       const state = {
@@ -242,11 +241,8 @@ describe('useDiscoverHistogram', () => {
       const { toolkit } = await setup();
       const dataStateContainer = toolkit.getCurrentTabDataStateContainer();
       const staleLensRequestAdapter = new RequestAdapter();
-      const inspectorAdapters = {
-        requests: new RequestAdapter(),
-        lensRequests: staleLensRequestAdapter,
-      };
-      dataStateContainer.inspectorAdapters = inspectorAdapters;
+      const { inspectorAdapters } = dataStateContainer;
+      inspectorAdapters.lensRequests = staleLensRequestAdapter;
       const { hook } = await renderUseDiscoverHistogram({ toolkit });
       const state = {
         chartHidden: false,

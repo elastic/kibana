@@ -70,6 +70,39 @@ describe('CascadeRowActions', () => {
   });
 
   describe('when isMobile is false', () => {
+    it('shows the tooltip content when hovering an action', async () => {
+      renderComponent({
+        headerRowActions: [
+          {
+            iconType: 'eye',
+            'aria-label': 'Compare',
+            tooltipContent: 'Compare this row',
+            onClick: jest.fn(),
+          },
+        ],
+      });
+
+      const button = screen.getByRole('button', { name: 'Compare' });
+      fireEvent.mouseOver(button);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Compare this row');
+      expect(button).toHaveAccessibleDescription('Compare this row');
+    });
+
+    it('shows the tooltip content for an action in the more options menu', async () => {
+      renderComponent({
+        headerRowActions: [
+          ...defaultHeaderRowActions.slice(0, 3),
+          { ...defaultHeaderRowActions[3], tooltipContent: 'Inspect this row' },
+        ],
+      });
+
+      fireEvent.click(screen.getByLabelText('Select more options'));
+      fireEvent.mouseOver(screen.getByText('Action 4'));
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Inspect this row');
+    });
+
     it('will only render the first two actions by default', () => {
       renderComponent();
 

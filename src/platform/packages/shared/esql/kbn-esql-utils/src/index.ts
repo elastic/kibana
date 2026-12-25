@@ -13,6 +13,7 @@ export {
   getIndexForESQLQuery,
 } from './utils/get_esql_adhoc_dataview';
 export { getESQLTimeField } from './utils/get_time_field';
+export { getCategorizeDocumentSource } from './utils/get_categorize_document_source';
 export {
   getESQLSourceInfo,
   clearESQLSourceInfoCache,
@@ -118,6 +119,7 @@ export {
   type NodeAggregatedValues,
   getESQLStatsQueryMeta,
   constructCascadeQuery,
+  getCategorizeMatchFieldName,
   appendFilteringWhereClauseForCascadeLayout,
   isAggregateFilteringFunction,
   type SkippedAggregateFilter,

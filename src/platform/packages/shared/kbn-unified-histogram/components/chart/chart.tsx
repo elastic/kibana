@@ -10,7 +10,15 @@
 import type { ReactElement } from 'react';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IconButtonGroupProps } from '@kbn/shared-ux-button-toolbar';
-import { EuiDelayRender, EuiProgress, EuiSpacer } from '@elastic/eui';
+import {
+  EuiDelayRender,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiProgress,
+  EuiSpacer,
+  useEuiTheme,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { ApproximationBadge } from '@kbn/esql-browser';
 import type {
@@ -24,7 +32,7 @@ import type { Datatable, DefaultInspectorAdapters } from '@kbn/expressions-plugi
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import { apiPublishesEsql } from '@kbn/presentation-publishing';
 import type { PublishingSubject } from '@kbn/presentation-publishing';
-import type { RequestStatus } from '@kbn/inspector-plugin/public';
+import { RequestAdapter, type RequestStatus } from '@kbn/inspector-plugin/public';
 import type { IKibanaSearchResponse } from '@kbn/search-types';
 import type { estypes } from '@elastic/elasticsearch';
 import { useStableCallback } from '@kbn/react-hooks';
@@ -51,9 +59,13 @@ import { ChartConfigPanel } from './chart_config_panel';
 import { useEditVisualization } from './hooks/use_edit_visualization';
 import type { LensVisService } from '../../services/lens_vis_service';
 import { removeTablesFromLensAttributes } from '../../utils/lens_vis_from_table';
-import { useLensProps } from './hooks/use_lens_props';
+import { HISTOGRAM_TOTAL_COLUMN } from '../../utils/external_vis_context';
 import { buildBucketInterval } from './utils/build_bucket_interval';
 import { ChartSectionTemplate } from './chart_section_template';
+import type { HistogramComparison } from './histogram_comparison';
+import { HistogramComparisonBadge } from './histogram_comparison_badge';
+import { useHistogramComparisonOverlay } from './hooks/use_histogram_comparison_overlay';
+import { syncInspectorRequests } from './sync_inspector_requests';
 
 /** What the chart shows, for consumers adding their own toolbar actions. */
 export interface UnifiedHistogramChartActionContext {
@@ -64,6 +76,10 @@ export interface UnifiedHistogramChartActionContext {
 
 export interface UnifiedHistogramChartProps {
   isChartAvailable: boolean;
+  /**
+   * True when the rendered chart can draw a stacked comparison.
+   */
+  isHistogramComparisonAvailable: boolean;
   hiddenPanel?: boolean;
   services: UnifiedHistogramServices;
   lensVisService: LensVisService;
@@ -93,13 +109,24 @@ export interface UnifiedHistogramChartProps {
   getAdditionalActions?: (
     context: UnifiedHistogramChartActionContext
   ) => IconButtonGroupProps['buttons'];
+  /**
+   * Selected subset counted on the histogram's own buckets and drawn as a stacked bar.
+   */
+  comparison?: HistogramComparison;
 }
 
 const RequestStatusError: typeof RequestStatus.ERROR = 2;
+const clearComparisonToEditLabel = i18n.translate(
+  'unifiedHistogram.editVisualizationClearComparison',
+  {
+    defaultMessage: 'Clear the comparison to edit the visualization.',
+  }
+);
 const HistogramMemoized = memo(Histogram);
 
 export function UnifiedHistogramChart({
   isChartAvailable,
+  isHistogramComparisonAvailable,
   services,
   hits,
   chart,
@@ -117,11 +144,13 @@ export function UnifiedHistogramChart({
   onTotalHitsChange,
   onChartLoad,
   onApiAvailable: consumerOnApiAvailable,
+  comparison,
   withLensActions = true,
   lensActionsOptions,
   getAdditionalActions,
   ...histogramProps
 }: UnifiedHistogramChartProps) {
+  const { euiTheme } = useEuiTheme();
   const lensVisServiceCurrentSuggestionContext = lensVisServiceState.currentSuggestionContext;
   const visContext = lensVisServiceState.visContext;
   const currentSuggestion = lensVisServiceCurrentSuggestionContext?.suggestion;
@@ -190,7 +219,8 @@ export function UnifiedHistogramChart({
   });
 
   const [bucketInterval, setBucketInterval] = useState<UnifiedHistogramBucketInterval>();
-  const onLoad = useStableCallback(
+  const baseRequestsRef = useRef<RequestAdapter | undefined>(undefined);
+  const onQueryLoad = useStableCallback(
     (
       isLoading: boolean,
       adapters: Partial<DefaultInspectorAdapters> | undefined,
@@ -203,9 +233,24 @@ export function UnifiedHistogramChart({
         | undefined;
       const response = json?.rawResponse;
 
+      const publishBaseInspector = (
+        histogramDataLoading$: PublishingSubject<boolean | undefined> | undefined,
+        includeDataLoading: boolean
+      ) => {
+        const baseRequests = (baseRequestsRef.current ??= new RequestAdapter());
+        syncInspectorRequests(adapters?.requests, baseRequests);
+        onChartLoad?.({
+          adapters: {
+            ...(adapters ?? {}),
+            requests: baseRequests,
+          },
+          ...(includeDataLoading ? { dataLoading$: histogramDataLoading$ } : {}),
+        });
+      };
+
       if (requestFailed) {
         onTotalHitsChange?.(UnifiedHistogramFetchStatus.error, undefined);
-        onChartLoad?.({ adapters: adapters ?? {} });
+        publishBaseInspector(undefined, false);
         return;
       }
 
@@ -233,14 +278,17 @@ export function UnifiedHistogramChart({
         setBucketInterval(newBucketInterval);
       }
 
-      onChartLoad?.({ adapters: adapters ?? {}, dataLoading$: dataLoadingSubject$ });
+      publishBaseInspector(dataLoadingSubject$, true);
     }
   );
 
-  const lensPropsContext = useLensProps({
-    fetch$,
-    onLoad,
-  });
+  const { lensPropsContext, overlayLensProps, comparisonStatus, isEditBlocked } =
+    useHistogramComparisonOverlay({
+      fetch$,
+      fetchParams,
+      comparison,
+      onQueryLoad,
+    });
 
   const { chartToolbarCss, histogramCss } = useChartStyles(chartVisible);
 
@@ -254,12 +302,11 @@ export function UnifiedHistogramChart({
   );
 
   useEffect(() => {
-    // close the flyout for dataview mode
-    // or if no chart is visible
-    if (!chartVisible && isFlyoutVisible) {
+    // Closing drops the panel without reverting edits. Cancel is what restores the previous chart.
+    if ((!chartVisible || comparison) && isFlyoutVisible) {
       setIsFlyoutVisible(false);
     }
-  }, [chartVisible, isFlyoutVisible]);
+  }, [chartVisible, comparison, isFlyoutVisible]);
 
   const onEditVisualization = useEditVisualization({
     services,
@@ -327,9 +374,9 @@ export function UnifiedHistogramChart({
     });
     actions.push({
       label: editLabel,
-      toolTipContent: editLabel,
+      toolTipContent: isEditBlocked ? clearComparisonToEditLabel : editLabel,
       iconType: 'pencil',
-      isDisabled: isFlyoutVisible,
+      isDisabled: isFlyoutVisible || isEditBlocked,
       'data-test-subj': 'unifiedHistogramEditFlyoutVisualization',
       onClick: () => setIsFlyoutVisible(true),
     });
@@ -368,6 +415,8 @@ export function UnifiedHistogramChart({
     );
   }
 
+  const showComparison = isHistogramComparisonAvailable && !!comparison;
+
   return (
     <>
       <ChartSectionTemplate
@@ -378,13 +427,35 @@ export function UnifiedHistogramChart({
           leftSide: toolbarSelectors,
           rightSide: chartVisible ? actions : [],
           additionalControls: {
+            shrinkPrependRight: showComparison,
             prependRight: (
-              <span style={{ marginRight: 4 }}>
-                <ApproximationBadge
-                  isApproximationApplied={chartVisible && isApproximationApplied}
-                  data-test-subj="unifiedHistogramApproximationApplied"
-                />
-              </span>
+              <EuiFlexGroup
+                alignItems="center"
+                gutterSize="s"
+                responsive={false}
+                css={css({ marginRight: euiTheme.size.xs })}
+              >
+                <EuiFlexItem grow={false}>
+                  <ApproximationBadge
+                    isApproximationApplied={chartVisible && isApproximationApplied}
+                    data-test-subj="unifiedHistogramApproximationApplied"
+                  />
+                </EuiFlexItem>
+                {showComparison ? (
+                  <EuiFlexItem grow={false} css={css({ minWidth: 0 })}>
+                    <HistogramComparisonBadge
+                      description={comparison.description}
+                      explanation={comparison.approximateReason}
+                      status={
+                        comparisonStatus?.key === comparison.key
+                          ? comparisonStatus.status
+                          : 'loading'
+                      }
+                      onClear={comparison.onClear}
+                    />
+                  </EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
             ),
           },
         }}
@@ -419,7 +490,8 @@ export function UnifiedHistogramChart({
                   visContext={visContext}
                   abortController={abortController}
                   {...histogramProps}
-                  {...lensPropsContext}
+                  requestData={lensPropsContext.requestData}
+                  lensProps={overlayLensProps ?? lensPropsContext.lensProps}
                   onApiAvailable={onApiAvailable}
                 />
               )}
@@ -477,7 +549,7 @@ const computeTotalHits = (
     }
     let rowsCount = 0;
     rows.forEach((r) => {
-      rowsCount += r.results;
+      rowsCount += r[HISTOGRAM_TOTAL_COLUMN];
     });
     return rowsCount;
   } else {
