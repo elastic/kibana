@@ -6,7 +6,11 @@
  */
 
 export { definePrimitive, type ComponentsPackTypes, type ComponentsRenderContext } from './define';
+export { BADGE_COLORS, badgeHandles, slackBadgeText, type BadgeColor } from './badge';
+export { DOT_COLORS, dotHandles, type DotColor } from './dot';
 export { componentIcon, type IconPaint } from './icon';
+export { ICON_NAMES, IconGlyph, slackIconText, type IconName } from './icon_glyph';
+export { lineClamp, lineClampHandle, type LineClamp } from './line_clamp';
 export { oneLine, plainText } from './plain_text';
 export type {
   SlackActionsBlock,
@@ -17,3 +21,4 @@ export type {
   SlackSectionBlock,
   SlackTableBlock,
 } from './slack_blocks';
+export { TITLE_TRACKING } from './title_tracking';

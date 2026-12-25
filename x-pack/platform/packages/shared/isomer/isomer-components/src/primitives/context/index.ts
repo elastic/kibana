@@ -6,3 +6,4 @@
  */
 
 export { type ContextNode, context } from './context';
+export type { BadgeColor } from '../../lib';
