@@ -13,6 +13,9 @@ import type { EdotLog } from '../edot_shared/edot_log';
 import { ERROR_KIND_ANR } from '../edot_shared/proposed_signals';
 import {
   EdotReactNativeClientBase,
+  MOBILE_REPLAY_FORMAT_MP4_H264,
+  MOBILE_REPLAY_INDEX,
+  MOBILE_REPLAY_VIDEO_EVENT_TYPE,
   type CrashOptions,
   type FreezeOptions,
   type HttpExceptionEventOptions,
@@ -29,6 +32,12 @@ import {
 const HTTP_SCOPE: OtelScope = { name: 'io.opentelemetry.okhttp-3.0', version: '2.31.1-alpha' };
 const CRASH_SCOPE: OtelScope = { name: 'co.elastic.otel.android.instrumentation.crash' };
 const ANR_SCOPE: OtelScope = { name: 'co.elastic.otel.android.instrumentation.anr' };
+
+export const ANDROID_REPLAY_INDEX = MOBILE_REPLAY_INDEX;
+/** Instrumentation scope emitted by `co.elastic.otel.android` replay module (PR #1017). */
+export const ANDROID_REPLAY_SCOPE_NAME = 'co.elastic.otel.android.instrumentation.replay';
+export const ANDROID_REPLAY_FORMAT_MP4_H264 = MOBILE_REPLAY_FORMAT_MP4_H264;
+export const ANDROID_REPLAY_VIDEO_EVENT_TYPE = MOBILE_REPLAY_VIDEO_EVENT_TYPE;
 
 // `URL` drops the port when it is the default one of these schemes
 const DEFAULT_PORTS: Readonly<Record<string, number>> = {
@@ -95,6 +104,7 @@ const peerAddressOf = (hostname: string): string => {
 export class EdotAndroidClient extends EdotReactNativeClientBase {
   public readonly platform = MOBILE_PLATFORM.ANDROID;
   protected readonly cellularOnAllSpans = true;
+  protected readonly replayScopeName = ANDROID_REPLAY_SCOPE_NAME;
 
   protected formatUuid(uuid: string): string {
     return uuid.toLowerCase();

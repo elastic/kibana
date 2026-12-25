@@ -9,6 +9,7 @@ import {
   type DropResult,
   EuiAccordion,
   EuiBadge,
+  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiCheckbox,
@@ -34,8 +35,10 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { answerTypeOf, createEmptyQuestion } from './form_definition_model';
+import { answerTypeLabel, FormQuestionFields } from './form_question_fields';
 import { SchemaListDragClone } from './schema_list_drag_clone';
 import {
   applyTypeChange,
@@ -66,16 +69,17 @@ export interface SchemaPropertyListProps {
   readonly dataTestSubjPrefix?: string;
   /**
    * Resolve step names that reference this property name (for delete/rename
-   * confirms). Only needed at the root inputs list.
+   * confirms). Only needed at the root list: the columns of a form's group get it from there.
    */
   readonly findReferencingSteps?: (name: string) => string[];
   /** Shows the properties without letting the user change them: no add, remove, reorder or edit. */
   readonly readOnly?: boolean;
-  /** How steps read the values, for the name hint: `inputs`, or `form.inputs` for a form. */
-  readonly referencePrefix?: string;
+  /**
+   * `schema` (default) edits typed properties. `form` edits the questions of a form a person fills
+   * in: a label and an answer type each, one level of nesting.
+   */
+  readonly mode?: 'schema' | 'form';
 }
-
-const ReferencePrefixContext = createContext('inputs');
 
 const PropertyEditor = ({
   field,
@@ -84,10 +88,13 @@ const PropertyEditor = ({
   dataTestSubjPrefix,
   onUpdate,
   renameNeedsConfirm,
+  findReferencingSteps,
   onRequestDelete,
   dragHandleProps,
   readOnly,
+  mode,
 }: {
+  readonly mode: 'schema' | 'form';
   readonly field: SchemaPropertyField;
   readonly siblings: readonly SchemaPropertyField[];
   readonly depth: number;
@@ -95,12 +102,13 @@ const PropertyEditor = ({
   readonly onUpdate: (next: SchemaPropertyField) => void;
   /** Whether renaming the property named so asks for a confirmation (steps refer to it). */
   readonly renameNeedsConfirm?: (name: string) => boolean;
+  /** The lookup of the list this property is in: the columns of a group are asked for by path. */
+  readonly findReferencingSteps?: (name: string) => string[];
   readonly onRequestDelete: () => void;
   readonly dragHandleProps?: object;
   readonly readOnly?: boolean;
 }) => {
   const { euiTheme } = useEuiTheme();
-  const referencePrefix = useContext(ReferencePrefixContext);
   const accordionId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-acc` });
   const nameInput = useNameDraft(
     field.name,
@@ -113,7 +121,9 @@ const PropertyEditor = ({
   const nameError = validateSchemaPropertyName(field.name, siblings, field.id);
   const isScalar = SCALAR_SCHEMA_PROPERTY_TYPES.has(field.type);
   const atNestingLimit = depth >= SCHEMA_PROPERTY_MAX_DEPTH;
-  const displayName = field.name.trim() || '—';
+  const isForm = mode === 'form';
+  const displayName = (isForm ? field.title?.trim() : undefined) || field.name.trim() || '—';
+  const typeLabel = isForm ? answerTypeLabel(answerTypeOf(field)) : field.type;
 
   const buttonContent = (
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
@@ -137,14 +147,21 @@ const PropertyEditor = ({
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
-        <EuiText size="s">
-          <code>{displayName}</code>
-        </EuiText>
+        <EuiText size="s">{isForm ? displayName : <code>{displayName}</code>}</EuiText>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiText size="s" color="subdued">
-          {`· ${field.type}`}
-        </EuiText>
+        {isForm ? (
+          <EuiBadge
+            color="primary"
+            data-test-subj={`${dataTestSubjPrefix}-answerBadge-${field.id}`}
+          >
+            {typeLabel}
+          </EuiBadge>
+        ) : (
+          <EuiText size="s" color="subdued">
+            {`· ${typeLabel}`}
+          </EuiText>
+        )}
       </EuiFlexItem>
       {field.required ? (
         <EuiFlexItem grow={false}>
@@ -173,7 +190,10 @@ const PropertyEditor = ({
     <EuiPanel hasBorder paddingSize="s" css={{ marginBottom: euiTheme.size.s }}>
       <EuiAccordion
         id={accordionId}
-        initialIsOpen
+        // Questions start closed, except one with no label, as when just added. Read-only shows them
+        // all: a step form that cannot be edited is a disabled fieldset, and a closed card could not
+        // be opened there.
+        initialIsOpen={!isForm || readOnly || !field.title?.trim()}
         paddingSize="s"
         buttonContent={buttonContent}
         extraAction={
@@ -201,203 +221,299 @@ const PropertyEditor = ({
           css={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
           data-test-subj={`${dataTestSubjPrefix}-fields-${field.id}`}
         >
-          <EuiFlexGroup gutterSize="m" responsive={false} alignItems="flexStart">
-            <EuiFlexItem grow={2}>
-              <EuiFormRow
-                label={i18n.translate('workflows.schemaPropertyBuilder.name', {
-                  defaultMessage: 'Name',
-                })}
-                helpText={
-                  field.name.trim()
-                    ? i18n.translate('workflows.schemaPropertyBuilder.nameHelp', {
-                        defaultMessage: 'Reference as {prefix}.{name}',
-                        values: { prefix: referencePrefix, name: field.name.trim() },
-                      })
-                    : undefined
-                }
-                isInvalid={nameError != null && field.name.length > 0}
-                error={schemaPropertyNameErrorMessage(nameError)}
-                fullWidth
-              >
-                <EuiFieldText
-                  compressed
-                  fullWidth
-                  {...nameInput}
-                  isInvalid={nameError != null && field.name.length > 0}
-                  data-test-subj={`${dataTestSubjPrefix}-name-${field.id}`}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={1}>
-              <EuiFormRow
-                label={i18n.translate('workflows.schemaPropertyBuilder.type', {
-                  defaultMessage: 'Type',
-                })}
-                fullWidth
-              >
-                <EuiSelect
-                  compressed
-                  fullWidth
-                  options={typeOptions}
-                  value={field.type}
-                  onChange={(e) =>
-                    onUpdate(applyTypeChange(field, e.target.value as SchemaPropertyType))
-                  }
-                  data-test-subj={`${dataTestSubjPrefix}-type-${field.id}`}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiSpacer size="s" />
-          <EuiFormRow
-            label={i18n.translate('workflows.schemaPropertyBuilder.description', {
-              defaultMessage: 'Description',
-            })}
-            fullWidth
-          >
-            <EuiFieldText
-              compressed
-              fullWidth
-              value={field.description}
-              onChange={(e) => onUpdate({ ...field, description: e.target.value })}
-              data-test-subj={`${dataTestSubjPrefix}-description-${field.id}`}
+          {isForm ? (
+            <FormQuestionFields
+              field={field}
+              siblings={siblings}
+              depth={depth}
+              dataTestSubjPrefix={dataTestSubjPrefix}
+              onUpdate={onUpdate}
+              nameInput={nameInput}
+              renameNeedsConfirm={renameNeedsConfirm}
+              renderColumns={(parent) => {
+                const isList = parent.type === 'array';
+                const columns = isList ? (parent.itemProperties ?? []) : (parent.properties ?? []);
+                // Steps read a group's answers as `<group>.<column>`. The rows of a list are
+                // indexed, which no plain path matches: its columns are not looked up.
+                const groupName = parent.name.trim();
+                const findColumnReferences =
+                  !isList && groupName && findReferencingSteps
+                    ? (name: string) => findReferencingSteps(`${groupName}.${name}`)
+                    : undefined;
+                return (
+                  <SchemaPropertyList
+                    mode="form"
+                    properties={columns}
+                    onChange={(next) =>
+                      onUpdate(
+                        isList
+                          ? { ...parent, itemProperties: next }
+                          : { ...parent, properties: next }
+                      )
+                    }
+                    depth={depth + 1}
+                    findReferencingSteps={findColumnReferences}
+                    dataTestSubjPrefix={`${dataTestSubjPrefix}-columns`}
+                    emptyTitle={i18n.translate('workflows.formBuilder.noColumnsTitle', {
+                      defaultMessage: 'No fields yet',
+                    })}
+                    emptyBody={i18n.translate('workflows.formBuilder.noColumnsBody', {
+                      defaultMessage: 'Add the questions asked in this group.',
+                    })}
+                    addButtonLabel={i18n.translate('workflows.formBuilder.addColumn', {
+                      defaultMessage: 'Add field',
+                    })}
+                    readOnly={readOnly}
+                  />
+                );
+              }}
             />
-          </EuiFormRow>
-
-          {isScalar ? (
+          ) : (
             <>
-              <EuiSpacer size="s" />
-              <EuiFormRow
-                label={i18n.translate('workflows.schemaPropertyBuilder.allowedValues', {
-                  defaultMessage: 'Allowed values',
-                })}
-                helpText={i18n.translate('workflows.schemaPropertyBuilder.allowedValuesHelp', {
-                  defaultMessage: 'Comma-separated. Leave empty for free-form input.',
-                })}
-                fullWidth
-              >
-                <EuiFieldText
-                  compressed
-                  fullWidth
-                  value={allowedValuesDraft.value}
-                  onChange={allowedValuesDraft.onChange}
-                  onBlur={allowedValuesDraft.onBlur}
-                  data-test-subj={`${dataTestSubjPrefix}-allowed-${field.id}`}
-                />
-              </EuiFormRow>
-              {field.allowedValues.length > 0 ? (
-                <>
-                  <EuiSpacer size="s" />
-                  <EuiFormRow fullWidth>
-                    <EuiSwitch
-                      label={i18n.translate('workflows.schemaPropertyBuilder.allowOther', {
-                        defaultMessage: 'Allow other values',
-                      })}
-                      checked={field.allowOtherValues}
-                      onChange={(e) => onUpdate({ ...field, allowOtherValues: e.target.checked })}
-                      data-test-subj={`${dataTestSubjPrefix}-allowOther-${field.id}`}
+              <EuiFlexGroup gutterSize="m" responsive={false} alignItems="flexStart">
+                <EuiFlexItem grow={2}>
+                  <EuiFormRow
+                    label={i18n.translate('workflows.schemaPropertyBuilder.name', {
+                      defaultMessage: 'Name',
+                    })}
+                    helpText={
+                      field.name.trim()
+                        ? i18n.translate('workflows.schemaPropertyBuilder.nameHelp', {
+                            defaultMessage: 'Reference as inputs.{name}',
+                            values: { name: field.name.trim() },
+                          })
+                        : undefined
+                    }
+                    isInvalid={nameError != null && field.name.length > 0}
+                    error={schemaPropertyNameErrorMessage(nameError)}
+                    fullWidth
+                  >
+                    <EuiFieldText
+                      compressed
+                      fullWidth
+                      {...nameInput}
+                      isInvalid={nameError != null && field.name.length > 0}
+                      data-test-subj={`${dataTestSubjPrefix}-name-${field.id}`}
                     />
                   </EuiFormRow>
-                </>
-              ) : null}
-            </>
-          ) : null}
-
-          <EuiSpacer size="s" />
-          <EuiFormRow fullWidth>
-            <EuiCheckbox
-              id={`${field.id}-required`}
-              label={
-                <span css={{ display: 'inline-flex', alignItems: 'center', gap: euiTheme.size.xs }}>
-                  {i18n.translate('workflows.schemaPropertyBuilder.required', {
-                    defaultMessage: 'Required',
-                  })}
-                  <EuiIconTip
-                    type="info"
-                    color="subdued"
-                    content={i18n.translate('workflows.schemaPropertyBuilder.requiredInfo', {
-                      defaultMessage: 'The caller must provide a value',
+                </EuiFlexItem>
+                <EuiFlexItem grow={1}>
+                  <EuiFormRow
+                    label={i18n.translate('workflows.schemaPropertyBuilder.type', {
+                      defaultMessage: 'Type',
                     })}
-                    aria-label={i18n.translate('workflows.schemaPropertyBuilder.requiredInfoAria', {
-                      defaultMessage: 'About required inputs',
-                    })}
-                    anchorProps={{
-                      'data-test-subj': `${dataTestSubjPrefix}-requiredInfo-${field.id}`,
-                      // The icon sits inside the checkbox's label: a click must not toggle it.
-                      onClick: (event) => event.preventDefault(),
-                    }}
-                  />
-                </span>
-              }
-              checked={field.required}
-              onChange={(e) => onUpdate({ ...field, required: e.target.checked })}
-              data-test-subj={`${dataTestSubjPrefix}-required-${field.id}`}
-            />
-          </EuiFormRow>
-          <EuiCheckbox
-            id={`${field.id}-hasDefault`}
-            label={i18n.translate('workflows.schemaPropertyBuilder.useDefault', {
-              defaultMessage: 'Default value',
-            })}
-            checked={field.hasDefault}
-            onChange={(e) => onUpdate({ ...field, hasDefault: e.target.checked })}
-            data-test-subj={`${dataTestSubjPrefix}-hasDefault-${field.id}`}
-          />
-          {/* Unticked, the text is not shown and not written; the field still holds it, so ticking again brings it back. */}
-          {field.hasDefault ? (
-            <>
-              <EuiSpacer size="xs" />
-              <EuiTextArea
-                compressed
-                fullWidth
-                // Grows with its lines, up to a few: a default is often long, or an ES|QL query.
-                rows={Math.min(Math.max(field.defaultValue.split('\n').length, 1), 8)}
-                value={field.defaultValue}
-                aria-label={i18n.translate('workflows.schemaPropertyBuilder.defaultValueAria', {
-                  defaultMessage: 'Default value',
-                })}
-                placeholder={i18n.translate(
-                  'workflows.schemaPropertyBuilder.defaultValuePlaceholder',
-                  { defaultMessage: 'Empty when left blank' }
-                )}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => onUpdate({ ...field, defaultValue: e.target.value })}
-                data-test-subj={`${dataTestSubjPrefix}-default-${field.id}`}
-              />
-            </>
-          ) : null}
-
-          {field.type === 'array' ? (
-            <>
-              <EuiSpacer size="m" />
+                    fullWidth
+                  >
+                    <EuiSelect
+                      compressed
+                      fullWidth
+                      options={typeOptions}
+                      value={field.type}
+                      onChange={(e) =>
+                        onUpdate(applyTypeChange(field, e.target.value as SchemaPropertyType))
+                      }
+                      data-test-subj={`${dataTestSubjPrefix}-type-${field.id}`}
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiSpacer size="s" />
               <EuiFormRow
-                label={i18n.translate('workflows.schemaPropertyBuilder.itemType', {
-                  defaultMessage: 'Item type',
+                label={i18n.translate('workflows.schemaPropertyBuilder.description', {
+                  defaultMessage: 'Description',
                 })}
                 fullWidth
               >
-                <EuiSelect
+                <EuiFieldText
                   compressed
                   fullWidth
-                  options={itemTypeOptions}
-                  value={field.itemType ?? 'string'}
-                  onChange={(e) => {
-                    const itemType = e.target.value as SchemaPropertyType;
-                    onUpdate({
-                      ...field,
-                      itemType,
-                      // Choosing an item type replaces whatever union of types the items had.
-                      itemSchema: undefined,
-                      itemProperties:
-                        itemType === 'object' ? (field.itemProperties ?? []) : undefined,
-                    });
-                  }}
-                  data-test-subj={`${dataTestSubjPrefix}-itemType-${field.id}`}
+                  value={field.description}
+                  onChange={(e) => onUpdate({ ...field, description: e.target.value })}
+                  data-test-subj={`${dataTestSubjPrefix}-description-${field.id}`}
                 />
               </EuiFormRow>
-              {field.itemType === 'object' ? (
+
+              {isScalar ? (
                 <>
                   <EuiSpacer size="s" />
+                  <EuiFormRow
+                    label={i18n.translate('workflows.schemaPropertyBuilder.allowedValues', {
+                      defaultMessage: 'Allowed values',
+                    })}
+                    helpText={i18n.translate('workflows.schemaPropertyBuilder.allowedValuesHelp', {
+                      defaultMessage: 'Comma-separated. Leave empty for free-form input.',
+                    })}
+                    fullWidth
+                  >
+                    <EuiFieldText
+                      compressed
+                      fullWidth
+                      value={allowedValuesDraft.value}
+                      onChange={allowedValuesDraft.onChange}
+                      onBlur={allowedValuesDraft.onBlur}
+                      data-test-subj={`${dataTestSubjPrefix}-allowed-${field.id}`}
+                    />
+                  </EuiFormRow>
+                  {field.allowedValues.length > 0 ? (
+                    <>
+                      <EuiSpacer size="s" />
+                      <EuiFormRow fullWidth>
+                        <EuiSwitch
+                          label={i18n.translate('workflows.schemaPropertyBuilder.allowOther', {
+                            defaultMessage: 'Allow other values',
+                          })}
+                          checked={field.allowOtherValues}
+                          onChange={(e) =>
+                            onUpdate({ ...field, allowOtherValues: e.target.checked })
+                          }
+                          data-test-subj={`${dataTestSubjPrefix}-allowOther-${field.id}`}
+                        />
+                      </EuiFormRow>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+
+              <EuiSpacer size="s" />
+              <EuiFormRow fullWidth>
+                <EuiCheckbox
+                  id={`${field.id}-required`}
+                  label={
+                    <span
+                      css={{ display: 'inline-flex', alignItems: 'center', gap: euiTheme.size.xs }}
+                    >
+                      {i18n.translate('workflows.schemaPropertyBuilder.required', {
+                        defaultMessage: 'Required',
+                      })}
+                      <EuiIconTip
+                        type="info"
+                        color="subdued"
+                        content={i18n.translate('workflows.schemaPropertyBuilder.requiredInfo', {
+                          defaultMessage: 'The caller must provide a value',
+                        })}
+                        aria-label={i18n.translate(
+                          'workflows.schemaPropertyBuilder.requiredInfoAria',
+                          {
+                            defaultMessage: 'About required inputs',
+                          }
+                        )}
+                        anchorProps={{
+                          'data-test-subj': `${dataTestSubjPrefix}-requiredInfo-${field.id}`,
+                          // The icon sits inside the checkbox's label: a click must not toggle it.
+                          onClick: (event) => event.preventDefault(),
+                        }}
+                      />
+                    </span>
+                  }
+                  checked={field.required}
+                  onChange={(e) => onUpdate({ ...field, required: e.target.checked })}
+                  data-test-subj={`${dataTestSubjPrefix}-required-${field.id}`}
+                />
+              </EuiFormRow>
+              <EuiCheckbox
+                id={`${field.id}-hasDefault`}
+                label={i18n.translate('workflows.schemaPropertyBuilder.useDefault', {
+                  defaultMessage: 'Default value',
+                })}
+                checked={field.hasDefault}
+                onChange={(e) => onUpdate({ ...field, hasDefault: e.target.checked })}
+                data-test-subj={`${dataTestSubjPrefix}-hasDefault-${field.id}`}
+              />
+              {/* Unticked, the text is not shown and not written; the field still holds it, so ticking again brings it back. */}
+              {field.hasDefault ? (
+                <>
+                  <EuiSpacer size="xs" />
+                  <EuiTextArea
+                    compressed
+                    fullWidth
+                    // Grows with its lines, up to a few: a default is often long, or an ES|QL query.
+                    rows={Math.min(Math.max(field.defaultValue.split('\n').length, 1), 8)}
+                    value={field.defaultValue}
+                    aria-label={i18n.translate('workflows.schemaPropertyBuilder.defaultValueAria', {
+                      defaultMessage: 'Default value',
+                    })}
+                    placeholder={i18n.translate(
+                      'workflows.schemaPropertyBuilder.defaultValuePlaceholder',
+                      { defaultMessage: 'Empty when left blank' }
+                    )}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => onUpdate({ ...field, defaultValue: e.target.value })}
+                    data-test-subj={`${dataTestSubjPrefix}-default-${field.id}`}
+                  />
+                </>
+              ) : null}
+
+              {field.type === 'array' ? (
+                <>
+                  <EuiSpacer size="m" />
+                  <EuiFormRow
+                    label={i18n.translate('workflows.schemaPropertyBuilder.itemType', {
+                      defaultMessage: 'Item type',
+                    })}
+                    fullWidth
+                  >
+                    <EuiSelect
+                      compressed
+                      fullWidth
+                      options={itemTypeOptions}
+                      value={field.itemType ?? 'string'}
+                      onChange={(e) => {
+                        const itemType = e.target.value as SchemaPropertyType;
+                        onUpdate({
+                          ...field,
+                          itemType,
+                          // Choosing an item type replaces whatever union of types the items had.
+                          itemSchema: undefined,
+                          itemProperties:
+                            itemType === 'object' ? (field.itemProperties ?? []) : undefined,
+                        });
+                      }}
+                      data-test-subj={`${dataTestSubjPrefix}-itemType-${field.id}`}
+                    />
+                  </EuiFormRow>
+                  {field.itemType === 'object' ? (
+                    <>
+                      <EuiSpacer size="s" />
+                      {atNestingLimit ? (
+                        <EuiText size="xs" color="subdued">
+                          {i18n.translate('workflows.schemaPropertyBuilder.nestingLimit', {
+                            defaultMessage:
+                              'Deeper nested shapes can still be edited in the YAML tab.',
+                          })}
+                        </EuiText>
+                      ) : (
+                        <EuiPanel color="subdued" paddingSize="m" hasBorder={false}>
+                          <SchemaPropertyList
+                            properties={field.itemProperties ?? []}
+                            onChange={(itemProperties) => onUpdate({ ...field, itemProperties })}
+                            depth={depth + 1}
+                            dataTestSubjPrefix={`${dataTestSubjPrefix}-itemProps`}
+                            emptyTitle={i18n.translate(
+                              'workflows.schemaPropertyBuilder.noItemPropsTitle',
+                              { defaultMessage: 'No item properties yet' }
+                            )}
+                            emptyBody={i18n.translate(
+                              'workflows.schemaPropertyBuilder.noItemPropsBody',
+                              {
+                                defaultMessage: 'Define the shape of each array item.',
+                              }
+                            )}
+                            addButtonLabel={i18n.translate(
+                              'workflows.schemaPropertyBuilder.addItemProperty',
+                              { defaultMessage: 'Add property' }
+                            )}
+                            readOnly={readOnly}
+                          />
+                        </EuiPanel>
+                      )}
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+
+              {field.type === 'object' ? (
+                <>
+                  <EuiSpacer size="m" />
                   {atNestingLimit ? (
                     <EuiText size="xs" color="subdued">
                       {i18n.translate('workflows.schemaPropertyBuilder.nestingLimit', {
@@ -407,22 +523,24 @@ const PropertyEditor = ({
                   ) : (
                     <EuiPanel color="subdued" paddingSize="m" hasBorder={false}>
                       <SchemaPropertyList
-                        properties={field.itemProperties ?? []}
-                        onChange={(itemProperties) => onUpdate({ ...field, itemProperties })}
+                        properties={field.properties ?? []}
+                        onChange={(properties) => onUpdate({ ...field, properties })}
                         depth={depth + 1}
-                        dataTestSubjPrefix={`${dataTestSubjPrefix}-itemProps`}
+                        dataTestSubjPrefix={`${dataTestSubjPrefix}-props`}
                         emptyTitle={i18n.translate(
-                          'workflows.schemaPropertyBuilder.noItemPropsTitle',
-                          { defaultMessage: 'No item properties yet' }
+                          'workflows.schemaPropertyBuilder.noNestedPropsTitle',
+                          {
+                            defaultMessage: 'No properties yet',
+                          }
                         )}
                         emptyBody={i18n.translate(
-                          'workflows.schemaPropertyBuilder.noItemPropsBody',
+                          'workflows.schemaPropertyBuilder.noNestedPropsBody',
                           {
-                            defaultMessage: 'Define the shape of each array item.',
+                            defaultMessage: 'Add fields that belong on this object.',
                           }
                         )}
                         addButtonLabel={i18n.translate(
-                          'workflows.schemaPropertyBuilder.addItemProperty',
+                          'workflows.schemaPropertyBuilder.addNestedProperty',
                           { defaultMessage: 'Add property' }
                         )}
                         readOnly={readOnly}
@@ -432,48 +550,56 @@ const PropertyEditor = ({
                 </>
               ) : null}
             </>
-          ) : null}
-
-          {field.type === 'object' ? (
-            <>
-              <EuiSpacer size="m" />
-              {atNestingLimit ? (
-                <EuiText size="xs" color="subdued">
-                  {i18n.translate('workflows.schemaPropertyBuilder.nestingLimit', {
-                    defaultMessage: 'Deeper nested shapes can still be edited in the YAML tab.',
-                  })}
-                </EuiText>
-              ) : (
-                <EuiPanel color="subdued" paddingSize="m" hasBorder={false}>
-                  <SchemaPropertyList
-                    properties={field.properties ?? []}
-                    onChange={(properties) => onUpdate({ ...field, properties })}
-                    depth={depth + 1}
-                    dataTestSubjPrefix={`${dataTestSubjPrefix}-props`}
-                    emptyTitle={i18n.translate(
-                      'workflows.schemaPropertyBuilder.noNestedPropsTitle',
-                      {
-                        defaultMessage: 'No properties yet',
-                      }
-                    )}
-                    emptyBody={i18n.translate('workflows.schemaPropertyBuilder.noNestedPropsBody', {
-                      defaultMessage: 'Add fields that belong on this object.',
-                    })}
-                    addButtonLabel={i18n.translate(
-                      'workflows.schemaPropertyBuilder.addNestedProperty',
-                      { defaultMessage: 'Add property' }
-                    )}
-                    readOnly={readOnly}
-                  />
-                </EuiPanel>
-              )}
-            </>
-          ) : null}
+          )}
         </fieldset>
       </EuiAccordion>
     </EuiPanel>
   );
 };
+
+type ListMode = NonNullable<SchemaPropertyListProps['mode']>;
+
+// What the confirmations say: a form talks of questions and their answers, the schema builder of inputs.
+const deleteTitle = (mode: ListMode, field: SchemaPropertyField): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.deleteTitle', {
+        defaultMessage: 'Delete question “{label}”?',
+        values: { label: field.title?.trim() || field.name },
+      })
+    : i18n.translate('workflows.schemaPropertyBuilder.deleteTitle', {
+        defaultMessage: 'Delete input “{name}”?',
+        values: { name: field.name },
+      });
+
+const deleteBody = (mode: ListMode, steps: readonly string[]): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.deleteReferencedBody', {
+        defaultMessage: 'Its answer is used by: {steps}. Deleting it may break those steps.',
+        values: { steps: steps.join(', ') },
+      })
+    : i18n.translate('workflows.schemaPropertyBuilder.deleteReferencedBody', {
+        defaultMessage: 'This input is referenced by: {steps}. Deleting it may break those steps.',
+        values: { steps: steps.join(', ') },
+      });
+
+const renameTitle = (mode: ListMode): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.renameTitle', { defaultMessage: 'Rename question?' })
+    : i18n.translate('workflows.schemaPropertyBuilder.renameTitle', {
+        defaultMessage: 'Rename input?',
+      });
+
+const renameBody = (mode: ListMode, name: string, steps: readonly string[]): string =>
+  mode === 'form'
+    ? i18n.translate('workflows.formBuilder.renameReferencedBody', {
+        defaultMessage:
+          'Its answer “{name}” is used by: {steps}. Update those steps after renaming.',
+        values: { name, steps: steps.join(', ') },
+      })
+    : i18n.translate('workflows.schemaPropertyBuilder.renameReferencedBody', {
+        defaultMessage: '“{name}” is referenced by: {steps}. Update those steps after renaming.',
+        values: { name, steps: steps.join(', ') },
+      });
 
 /**
  * Reusable JSON-Schema property list editor (workflow inputs today; outputs later).
@@ -489,9 +615,8 @@ export function SchemaPropertyList({
   dataTestSubjPrefix = 'schemaProperty',
   findReferencingSteps,
   readOnly = false,
-  referencePrefix,
+  mode = 'schema',
 }: SchemaPropertyListProps) {
-  const inheritedPrefix = useContext(ReferencePrefixContext);
   const droppableId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-drop` });
   const deleteModalTitleId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-delete-title` });
   const renameModalTitleId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-rename-title` });
@@ -531,16 +656,15 @@ export function SchemaPropertyList({
   );
 
   const handleAdd = useCallback(() => {
+    const name = firstUnusedName(
+      depth === 0 ? (mode === 'form' ? 'question_' : 'input_') : 'field_',
+      properties.map((property) => property.name)
+    );
     onChange([
       ...properties,
-      createEmptySchemaProperty({
-        name: firstUnusedName(
-          depth === 0 ? 'input_' : 'field_',
-          properties.map((property) => property.name)
-        ),
-      }),
+      mode === 'form' ? createEmptyQuestion({ name }) : createEmptySchemaProperty({ name }),
     ]);
-  }, [depth, onChange, properties]);
+  }, [depth, mode, onChange, properties]);
 
   const commitDelete = useCallback(
     (field: SchemaPropertyField) => {
@@ -623,8 +747,8 @@ export function SchemaPropertyList({
   }
 
   return (
-    <ReferencePrefixContext.Provider value={referencePrefix ?? inheritedPrefix}>
-      {readOnly ? null : (
+    <>
+      {readOnly || mode === 'form' ? null : (
         <>
           <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
@@ -652,7 +776,13 @@ export function SchemaPropertyList({
             return (
               <SchemaListDragClone
                 name={field?.name ?? ''}
-                typeLabel={field?.type ?? 'string'}
+                typeLabel={
+                  field
+                    ? mode === 'form'
+                      ? answerTypeLabel(answerTypeOf(field))
+                      : field.type
+                    : 'string'
+                }
                 provided={provided}
               />
             );
@@ -676,24 +806,37 @@ export function SchemaPropertyList({
                   dataTestSubjPrefix={dataTestSubjPrefix}
                   onUpdate={handleUpdate}
                   renameNeedsConfirm={renameNeedsConfirm}
+                  findReferencingSteps={findReferencingSteps}
                   onRequestDelete={() => requestDelete(field)}
                   dragHandleProps={provided.dragHandleProps ?? undefined}
                   readOnly={readOnly}
+                  mode={mode}
                 />
               )}
             </EuiDraggable>
           ))}
         </EuiDroppable>
       </EuiDragDropContext>
+      {readOnly || mode !== 'form' ? null : (
+        <>
+          <EuiSpacer size="s" />
+          <EuiButton
+            fullWidth
+            size="s"
+            iconType="plusCircle"
+            onClick={handleAdd}
+            data-test-subj={`${dataTestSubjPrefix}-add`}
+          >
+            {resolvedAddLabel}
+          </EuiButton>
+        </>
+      )}
 
       {pendingDelete ? (
         <EuiConfirmModal
           aria-labelledby={deleteModalTitleId}
           titleProps={{ id: deleteModalTitleId }}
-          title={i18n.translate('workflows.schemaPropertyBuilder.deleteTitle', {
-            defaultMessage: 'Delete input “{name}”?',
-            values: { name: pendingDelete.field.name },
-          })}
+          title={deleteTitle(mode, pendingDelete.field)}
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => commitDelete(pendingDelete.field)}
           cancelButtonText={i18n.translate('workflows.schemaPropertyBuilder.cancel', {
@@ -705,13 +848,7 @@ export function SchemaPropertyList({
           buttonColor="danger"
           defaultFocusedButton="cancel"
         >
-          <EuiText size="s">
-            {i18n.translate('workflows.schemaPropertyBuilder.deleteReferencedBody', {
-              defaultMessage:
-                'This input is referenced by: {steps}. Deleting it may break those steps.',
-              values: { steps: pendingDelete.steps.join(', ') },
-            })}
-          </EuiText>
+          <EuiText size="s">{deleteBody(mode, pendingDelete.steps)}</EuiText>
         </EuiConfirmModal>
       ) : null}
 
@@ -719,9 +856,7 @@ export function SchemaPropertyList({
         <EuiConfirmModal
           aria-labelledby={renameModalTitleId}
           titleProps={{ id: renameModalTitleId }}
-          title={i18n.translate('workflows.schemaPropertyBuilder.renameTitle', {
-            defaultMessage: 'Rename input?',
-          })}
+          title={renameTitle(mode)}
           onCancel={() => setPendingRename(null)}
           onConfirm={() => {
             onChange(
@@ -742,17 +877,14 @@ export function SchemaPropertyList({
           defaultFocusedButton="cancel"
         >
           <EuiText size="s">
-            {i18n.translate('workflows.schemaPropertyBuilder.renameReferencedBody', {
-              defaultMessage:
-                '“{name}” is referenced by: {steps}. Update those steps after renaming.',
-              values: {
-                name: properties.find((p) => p.id === pendingRename.field.id)?.name ?? '',
-                steps: pendingRename.steps.join(', '),
-              },
-            })}
+            {renameBody(
+              mode,
+              properties.find((p) => p.id === pendingRename.field.id)?.name ?? '',
+              pendingRename.steps
+            )}
           </EuiText>
         </EuiConfirmModal>
       ) : null}
-    </ReferencePrefixContext.Provider>
+    </>
   );
 }

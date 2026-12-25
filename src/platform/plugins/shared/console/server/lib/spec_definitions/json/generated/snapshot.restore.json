@@ -242,16 +242,22 @@
             "*": {}
           },
           "char_filter": {
-            "*": ""
+            "*": {
+              "version": ""
+            }
           },
           "filter": {
-            "*": ""
+            "*": {
+              "version": ""
+            }
           },
           "normalizer": {
             "*": {}
           },
           "tokenizer": {
-            "*": ""
+            "*": {
+              "version": ""
+            }
           }
         },
         "settings": {},

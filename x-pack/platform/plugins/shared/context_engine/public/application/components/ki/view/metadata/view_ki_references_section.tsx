@@ -79,10 +79,7 @@ const KiReferenceItemContent = ({
       return text;
     }
     const link = (
-      <EuiLink
-        {...getKiLinkProps({ id, index: target.index })}
-        data-test-subj="contextViewKiReferenceLink"
-      >
+      <EuiLink {...getKiLinkProps({ id })} data-test-subj="contextViewKiReferenceLink">
         {text}
       </EuiLink>
     );

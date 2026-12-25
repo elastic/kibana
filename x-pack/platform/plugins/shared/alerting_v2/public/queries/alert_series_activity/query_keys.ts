@@ -8,13 +8,13 @@
 /**
  * React-query cache keys for the rule details overview tab. Owned by this
  * feature folder; the `@kbn/alerting-v2-episodes-ui` package owns its own
- * episode-scoped key namespace separately.
+ * key namespace separately.
  */
 export const ruleOverviewQueryKeys = {
   all: ['alerting-v2', 'rule-overview'] as const,
   topNSeries: (ruleId: string, windowStartMs: number, windowEndMs: number) =>
     [...ruleOverviewQueryKeys.all, 'top-n-series', ruleId, windowStartMs, windowEndMs] as const,
-  episodeSelection: (
+  alertSelection: (
     ruleId: string,
     windowStartMs: number,
     windowEndMs: number,
@@ -23,7 +23,7 @@ export const ruleOverviewQueryKeys = {
   ) =>
     [
       ...ruleOverviewQueryKeys.all,
-      'episode-selection',
+      'alert-selection',
       ruleId,
       windowStartMs,
       windowEndMs,
@@ -32,23 +32,25 @@ export const ruleOverviewQueryKeys = {
     ] as const,
   timelineSummary: (ruleId: string, windowStartMs: number, windowEndMs: number) =>
     [...ruleOverviewQueryKeys.all, 'timeline-summary', ruleId, windowStartMs, windowEndMs] as const,
-  episodePhases: (
+  alertPhases: (
+    spaceId: string,
     ruleId: string,
     windowStartMs: number,
     windowEndMs: number,
-    episodeIds: readonly string[]
+    alertIds: readonly string[]
   ) =>
     [
       ...ruleOverviewQueryKeys.all,
-      'episode-phases',
+      'alert-phases',
+      spaceId,
       ruleId,
       windowStartMs,
       windowEndMs,
-      [...episodeIds].sort(),
+      [...alertIds].sort(),
     ] as const,
-  // Untimed: an episode's start is window-independent, so the cache survives time-range changes.
-  episodeStarts: (ruleId: string, episodeIds: readonly string[]) =>
-    [...ruleOverviewQueryKeys.all, 'episode-starts', ruleId, [...episodeIds].sort()] as const,
+  // Untimed: an alert's start is window-independent, so the cache survives time-range changes.
+  alertStarts: (ruleId: string, alertIds: readonly string[]) =>
+    [...ruleOverviewQueryKeys.all, 'alert-starts', ruleId, [...alertIds].sort()] as const,
   seriesGroupingValues: (
     ruleId: string,
     groupHashes: readonly string[],

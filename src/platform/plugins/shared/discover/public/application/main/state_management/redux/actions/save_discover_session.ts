@@ -19,7 +19,7 @@ import { i18n } from '@kbn/i18n';
 import { cloneDeep, isObject } from 'lodash';
 import { ESQL_TYPE } from '@kbn/data-view-utils';
 import { selectAllTabs } from '../selectors';
-import { createInternalStateAsyncThunk } from '../utils';
+import { createInternalStateAsyncThunk, serializeSessionError } from '../utils';
 import {
   getTabDataView,
   selectTabRuntimeState,
@@ -222,5 +222,8 @@ export const saveDiscoverSession = createInternalStateAsyncThunk(
     }
 
     return { discoverSession, nextSelectedTabId };
-  }
+  },
+  // Redux drops the HTTP response by default. Keep the server message for the error dialog.
+  // TODO: Consider making this serializer the default for Discover session thunks.
+  { serializeError: serializeSessionError }
 );

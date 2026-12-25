@@ -11,6 +11,7 @@ import type { NetworkFilterName } from '../tab_facets';
 
 /** One request of a group, to follow into its trace. */
 export interface SampleRequest {
+  statusCode?: number;
   /** The trace the request is in, which backend services may have continued. */
   traceId: string;
   /** When the request started, as an ISO 8601 string. */
@@ -108,6 +109,13 @@ export interface MobileNetworkResponse {
   isPartial: boolean;
 }
 
+/** The traces of a mobile application's requests with backend spans, by request host. */
+export interface MobileHostCoverageResponse {
+  hosts: HostTraceCoverage[];
+  /** Whether the application has more traces and hosts than the count reads, which are cut short. */
+  isTruncated: boolean;
+}
+
 /** The filter options of a mobile application's Network tab, counted in requests. */
 export interface MobileRequestFilterOptionsResponse {
   options: MobileFilterOptions;
@@ -148,4 +156,11 @@ export interface ApplicationNetworkResponse {
   slowestResources: SlowResource[];
   /** The environments with browser data, whatever the `environment` filter, for the picker. */
   environments: string[];
+}
+
+export interface HostTraceCoverage {
+  host: string;
+  checked: number;
+  reached: number;
+  unchecked: number;
 }

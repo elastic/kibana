@@ -10,7 +10,6 @@ import {
   EuiButtonIcon,
   EuiConfirmModal,
   EuiEmptyPrompt,
-  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
@@ -19,7 +18,6 @@ import {
   EuiTab,
   EuiTabs,
   EuiText,
-  EuiTextArea,
   EuiTitle,
   EuiToolTip,
   useEuiTheme,
@@ -38,6 +36,8 @@ import {
 } from '@kbn/workflows-ui';
 import { detectIndent } from '@kbn/workflows-yaml';
 import { FlyoutMonacoFrame, getFlyoutMonacoEditorOptions } from './flyout_monaco_frame';
+import { FormPreviewButton, FormPreviewPanel } from './form_preview_panel';
+import { FormPreviewFooter, FormPreviewHeader, FormTriggerFields } from './form_trigger_fields';
 import { KqlConditionInput } from './kql_condition_input';
 import { ScheduledTriggerFields } from './scheduled_trigger_fields';
 import { StepValidatedFormRow } from './step_validated_form_row';
@@ -45,6 +45,7 @@ import { TriggerConnectorIdField } from './trigger_connector_id_field';
 import { getConnectorTypeIdForTriggerEventId } from '../../../../common/triggers/connector_event_triggers';
 import {
   findStepsReferencingInput,
+  findStepsReferencingPath,
   parseInputsToSchemaProperties,
   schemaPropertiesToJsonSchema,
   type SchemaPropertyField,
@@ -94,28 +95,6 @@ export interface TriggerConfigPanelProps {
 
 type ParametersMode = 'form' | 'yaml';
 
-/** Triggers whose `inputs` is a JSON Schema the Inputs builder can edit. */
-const hasInputsSchema = (triggerType: string): boolean =>
-  triggerType === 'manual' || triggerType === 'form';
-
-/** Sets a top-level string key on the trigger fragment, or removes it when `removeWhenEmpty`. */
-const writeTriggerString = (
-  fragment: string,
-  key: string,
-  value: string,
-  indent: number,
-  { removeWhenEmpty = false }: { removeWhenEmpty?: boolean } = {}
-): string => {
-  const doc = parseDocument(fragment);
-  if (!isMap(doc.contents)) return fragment;
-  if (removeWhenEmpty && value === '') {
-    doc.contents.delete(key);
-  } else {
-    doc.set(key, value);
-  }
-  return doc.toString({ indent, lineWidth: 0 });
-};
-
 /**
  * Write JSON-Schema-shaped `inputs` onto the trigger fragment.
  * `required` is a parent-level array (JSON Schema), not a per-property flag.
@@ -149,6 +128,28 @@ const readMapping = (
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
+};
+
+/** Sets the given keys of a form trigger; an empty description, no questions and no layout hints leave no key. */
+const writeFormTrigger = (
+  fragment: string,
+  patch: {
+    readonly title?: string;
+    readonly description?: string;
+    readonly inputs?: unknown;
+    readonly ui?: unknown;
+  },
+  indent: number
+): string => {
+  const doc = parseDocument(fragment);
+  const { contents } = doc;
+  // A document with errors cannot be stringified, so there is nothing to write back into.
+  if (doc.errors.length > 0 || !isMap(contents)) return fragment;
+  Object.entries(patch).forEach(([key, value]) => {
+    if (value === undefined || (key === 'description' && value === '')) contents.delete(key);
+    else doc.set(key, doc.createNode(value));
+  });
+  return doc.toString({ indent, lineWidth: 0 });
 };
 
 const writeScheduledWith = (
@@ -202,7 +203,7 @@ export function TriggerConfigPanel({
   useEffect(() => {
     setFragment(initialFragment);
     setParametersMode('form');
-    if (!hasInputsSchema(triggerType)) {
+    if (triggerType !== 'manual') {
       setManualFields([]);
       setInputsJsonDraft('');
       setEditingRawInputs(false);
@@ -230,11 +231,12 @@ export function TriggerConfigPanel({
   }, [fragment]);
 
   const isUnsupportedInputs = useMemo(() => {
-    if (!hasInputsSchema(triggerType) || !parsed.js) return false;
+    if (triggerType !== 'manual' || !parsed.js) return false;
     return parseInputsToSchemaProperties(parsed.js.inputs) === 'unsupported';
   }, [triggerType, parsed.js]);
 
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   // Edits are applied as they are made, so closing only needs to ask when the draft could not be
   // applied (YAML that does not parse): that is the one thing closing would lose.
@@ -283,6 +285,12 @@ export function TriggerConfigPanel({
     [fragment, indent]
   );
 
+  const handleFormTriggerChange = useCallback(
+    (patch: Parameters<typeof writeFormTrigger>[1]) =>
+      setFragment((current) => writeFormTrigger(current, patch, indent)),
+    [indent]
+  );
+
   const handleScheduleChange = useCallback(
     (withValue: Record<string, unknown>) =>
       setFragment((current) => writeScheduledWith(current, withValue, indent)),
@@ -306,10 +314,16 @@ export function TriggerConfigPanel({
     [workflowYaml]
   );
 
+  // The answers of a form are read as `form.inputs.<name>`, apart from the `inputs` of a manual run.
+  const findFormAnswerReferences = useCallback(
+    (name: string) => findStepsReferencingPath(workflowYaml, 'form.inputs', name),
+    [workflowYaml]
+  );
+
   const setParametersModeAndHydrate = useCallback(
     (nextMode: ParametersMode) => {
       setParametersMode(nextMode);
-      if (nextMode !== 'form' || !hasInputsSchema(triggerType)) return;
+      if (nextMode !== 'form' || triggerType !== 'manual') return;
       // Re-read inputs from YAML when returning from the YAML tab so form
       // state picks up external edits — without doing this on every form
       // keystroke (that remounted accordions and collapsed them).
@@ -353,25 +367,13 @@ export function TriggerConfigPanel({
     defaultMessage: 'Discard changes to this trigger?',
   });
 
-  const showManualInputs = hasInputsSchema(triggerType);
-  const isForm = triggerType === 'form';
+  const showManualInputs = triggerType === 'manual';
+  const showScheduledSettings = triggerType === 'scheduled';
   const formShare = useFormShare();
   const draftFormId =
     typeof parsed.js?.id === 'string' && parsed.js.id !== '' ? parsed.js.id : 'default';
-
-  const handleFormTitleChange = useCallback(
-    (value: string) =>
-      setFragment((current) => writeTriggerString(current, 'title', value, indent)),
-    [indent]
-  );
-  const handleFormDescriptionChange = useCallback(
-    (value: string) =>
-      setFragment((current) =>
-        writeTriggerString(current, 'description', value, indent, { removeWhenEmpty: true })
-      ),
-    [indent]
-  );
-  const showScheduledSettings = triggerType === 'scheduled';
+  const showFormSettings =
+    triggerType === 'form' && triggerSchemas.getTriggerSchemaOptions().includeFormTrigger;
   // An event trigger: a connector's event (`github.issues`) or a registered one, which can be
   // narrowed with a KQL condition on the event.
   const eventConnectorType = useMemo(
@@ -385,6 +387,7 @@ export function TriggerConfigPanel({
   const showEventSettings =
     !showManualInputs &&
     !showScheduledSettings &&
+    !showFormSettings &&
     (eventConnectorType !== undefined || eventDefinition !== undefined);
   const eventSettings = useMemo(() => readTriggerEventSettings(parsed.js), [parsed.js]);
 
@@ -596,57 +599,57 @@ export function TriggerConfigPanel({
                       })}
                     </EuiText>
                   ) : showManualInputs ? (
-                    <div css={{ display: 'flex', flexDirection: 'column', gap: euiTheme.size.m }}>
-                      {isForm ? (
-                        <FormShareSection
-                          formShare={formShare}
-                          draftFormId={draftFormId}
-                          isDirty={isDirty}
-                        />
-                      ) : null}
-                      {isForm ? (
-                        <FormTriggerSettings
-                          title={typeof parsed.js?.title === 'string' ? parsed.js.title : ''}
-                          description={
-                            typeof parsed.js?.description === 'string' ? parsed.js.description : ''
-                          }
-                          onTitleChange={handleFormTitleChange}
-                          onDescriptionChange={handleFormDescriptionChange}
+                    <div data-test-subj="workflowTriggerConfigPanelInputs">
+                      {isUnsupportedInputs || editingRawInputs ? (
+                        <FlyoutMonacoFrame height={280} variant="inset">
+                          <CodeEditor
+                            languageId={YAML_LANG_ID}
+                            chromeOverrides={workflowsEditorChromeOverrides}
+                            value={inputsJsonDraft}
+                            onChange={handleInputsJsonChange}
+                            height="100%"
+                            aria-label={i18n.translate(
+                              'workflows.triggerConfigPanel.inputsSchemaAriaLabel',
+                              { defaultMessage: 'Inputs JSON Schema' }
+                            )}
+                            options={{
+                              ...getFlyoutMonacoEditorOptions(euiTheme, { tabSize: indent }),
+                              readOnly,
+                            }}
+                            dataTestSubj="workflowTriggerConfigPanelInputsSchema"
+                          />
+                        </FlyoutMonacoFrame>
+                      ) : (
+                        <SchemaPropertyList
+                          properties={manualFields}
+                          onChange={syncManualFieldsToFragment}
+                          findReferencingSteps={findReferencingSteps}
+                          dataTestSubjPrefix="workflowTriggerConfigInput"
                           readOnly={readOnly}
                         />
-                      ) : null}
-                      <div data-test-subj="workflowTriggerConfigPanelInputs">
-                        {isUnsupportedInputs || editingRawInputs ? (
-                          <FlyoutMonacoFrame height={280} variant="inset">
-                            <CodeEditor
-                              languageId={YAML_LANG_ID}
-                              chromeOverrides={workflowsEditorChromeOverrides}
-                              value={inputsJsonDraft}
-                              onChange={handleInputsJsonChange}
-                              height="100%"
-                              aria-label={i18n.translate(
-                                'workflows.triggerConfigPanel.inputsSchemaAriaLabel',
-                                { defaultMessage: 'Inputs JSON Schema' }
-                              )}
-                              options={{
-                                ...getFlyoutMonacoEditorOptions(euiTheme, { tabSize: indent }),
-                                readOnly,
-                              }}
-                              dataTestSubj="workflowTriggerConfigPanelInputsSchema"
-                            />
-                          </FlyoutMonacoFrame>
-                        ) : (
-                          <SchemaPropertyList
-                            properties={manualFields}
-                            onChange={syncManualFieldsToFragment}
-                            findReferencingSteps={findReferencingSteps}
-                            dataTestSubjPrefix="workflowTriggerConfigInput"
-                            readOnly={readOnly}
-                            referencePrefix={isForm ? 'form.inputs' : 'inputs'}
-                          />
-                        )}
-                      </div>
+                      )}
                     </div>
+                  ) : showFormSettings ? (
+                    <>
+                      <FormShareSection
+                        formShare={formShare}
+                        draftFormId={draftFormId}
+                        isDirty={isDirty}
+                      />
+                      <FormTriggerFields
+                        value={parsed.js}
+                        readOnly={readOnly}
+                        onTitleChange={(title) => handleFormTriggerChange({ title })}
+                        onDescriptionChange={(description) =>
+                          handleFormTriggerChange({ description })
+                        }
+                        onFormChange={({ schema, ui }) =>
+                          handleFormTriggerChange({ inputs: schema, ui })
+                        }
+                        findAnswerReferences={findFormAnswerReferences}
+                        onEditJson={() => setParametersModeAndHydrate('yaml')}
+                      />
+                    </>
                   ) : showScheduledSettings ? (
                     <ScheduledTriggerFields
                       value={parsed.js?.with}
@@ -798,8 +801,28 @@ export function TriggerConfigPanel({
                 </EuiButtonEmpty>
               )}
             </EuiFlexItem>
+            {showFormSettings ? (
+              <EuiFlexItem grow={false}>
+                <FormPreviewButton
+                  isOpen={previewOpen}
+                  onToggle={() => setPreviewOpen((open) => !open)}
+                />
+              </EuiFlexItem>
+            ) : null}
           </EuiFlexGroup>
         </div>
+
+        {showFormSettings && previewOpen ? (
+          <FormPreviewPanel
+            schema={parsed.js?.inputs}
+            ui={parsed.js?.ui}
+            intro={
+              <FormPreviewHeader title={parsed.js?.title} description={parsed.js?.description} />
+            }
+            footer={<FormPreviewFooter />}
+            onClose={() => setPreviewOpen(false)}
+          />
+        ) : null}
 
         {showDiscardConfirm ? (
           <EuiConfirmModal
@@ -832,68 +855,6 @@ export function TriggerConfigPanel({
     </div>
   );
 }
-
-interface FormTriggerSettingsProps {
-  readonly title: string;
-  readonly description: string;
-  readonly onTitleChange: (value: string) => void;
-  readonly onDescriptionChange: (value: string) => void;
-  readonly readOnly: boolean;
-}
-
-/** Title and description the hosted form shows above its fields. */
-const FormTriggerSettings = ({
-  title,
-  description,
-  onTitleChange,
-  onDescriptionChange,
-  readOnly,
-}: FormTriggerSettingsProps) => (
-  <>
-    <StepValidatedFormRow
-      label={i18n.translate('workflows.triggerConfigPanel.formTitleLabel', {
-        defaultMessage: 'Form title',
-      })}
-      isInvalid={title.trim() === ''}
-      error={i18n.translate('workflows.triggerConfigPanel.formTitleRequired', {
-        defaultMessage: 'A form needs a title.',
-      })}
-      fullWidth
-      display="row"
-    >
-      <EuiFieldText
-        value={title}
-        onChange={(e) => onTitleChange(e.target.value)}
-        readOnly={readOnly}
-        isInvalid={title.trim() === ''}
-        fullWidth
-        compressed
-        data-test-subj="workflowTriggerConfigFormTitle"
-      />
-    </StepValidatedFormRow>
-    <StepValidatedFormRow
-      label={i18n.translate('workflows.triggerConfigPanel.formDescriptionLabel', {
-        defaultMessage: 'Description',
-      })}
-      description={i18n.translate('workflows.triggerConfigPanel.formDescriptionHelp', {
-        defaultMessage: 'Shown under the title on the form.',
-      })}
-      isInvalid={false}
-      fullWidth
-      display="row"
-    >
-      <EuiTextArea
-        value={description}
-        onChange={(e) => onDescriptionChange(e.target.value)}
-        readOnly={readOnly}
-        rows={2}
-        fullWidth
-        compressed
-        data-test-subj="workflowTriggerConfigFormDescription"
-      />
-    </StepValidatedFormRow>
-  </>
-);
 
 interface FormShareSectionProps {
   readonly formShare: ReturnType<typeof useFormShare>;

@@ -11,12 +11,12 @@ import { useCallback, useMemo, useRef } from 'react';
 import { memoize, type MapCache } from 'lodash';
 import type { CoreStart, HttpStart } from '@kbn/core/public';
 import type { ILicense } from '@kbn/licensing-types';
-import type { ESQLCallbacks, ESQLControlVariable, ESQLSourceResult } from '@kbn/esql-types';
+import type { ESQLCallbacks, ESQLControlVariable } from '@kbn/esql-types';
 import type { TimeRange } from '@kbn/es-query';
 import type { FavoritesClient } from '@kbn/content-management-favorites-public';
 import {
   getIndexPatternFromESQLQuery,
-  getESQLSources,
+  getESQLSourcesByName,
   getEsqlSourceColumns,
   getJoinIndices,
   getTimeseriesIndices,
@@ -28,7 +28,6 @@ import type { StarredQueryMetadata } from '../editor_footer/esql_starred_queries
 
 // refresh the esql cache entry after 10 minutes
 export const CACHE_INVALIDATE_DELAY = 10 * 60 * 1000;
-export const DATA_SOURCES_CACHE_KEY = 'dataSources';
 export const HISTORY_STARRED_ITEMS_CACHE_KEY = 'historyStarredItems';
 export const JOIN_INDICES_CACHE_KEY = 'joinIndices';
 export const TIMESERIES_INDICES_CACHE_KEY = 'timeseriesIndices';
@@ -41,6 +40,8 @@ export const clearCacheWhenOld = (cache: MapCache, key: string) => {
     }
   }
 };
+
+export const getSourcesByNameCacheKey = (names: string[]) => names.join(',');
 
 interface UseMemoizedCachesParams {
   code: string;
@@ -89,24 +90,30 @@ export const useMemoizedCaches = ({
     return fn;
   }, [core.http, effectiveProjectRouting]);
 
-  const sources = useMemo(() => {
-    // effectiveProjectRouting as a useMemo dependency ensures a fresh cache (and therefore a fresh fetch)
-    // whenever either the SET statement or the picker selection changes.
+  // On rejection the cache entry is removed so the next call retries.
+  const sourcesByName = useMemo(() => {
     const fn = memoize(
       (
-        ...args: [
-          CoreStart,
-          (() => Promise<ILicense | undefined>) | undefined,
-          ((sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>) | undefined,
-          AbortSignal | undefined,
-        ]
-      ) => ({
-        timestamp: Date.now(),
-        result: getESQLSources(...args, effectiveProjectRouting),
-      }),
-      () => DATA_SOURCES_CACHE_KEY
+        names: string[],
+        http: HttpStart,
+        getLicense: (() => Promise<ILicense | undefined>) | undefined,
+        signal?: AbortSignal
+      ) => {
+        const key = getSourcesByNameCacheKey(names);
+        const result = getESQLSourcesByName({
+          core: { http },
+          names,
+          getLicense,
+          signal,
+          projectRouting: effectiveProjectRouting,
+        });
+        result.catch(() => {
+          if (fn.cache.get(key)?.result === result) fn.cache.delete(key);
+        });
+        return { timestamp: Date.now(), result };
+      },
+      getSourcesByNameCacheKey
     );
-
     return fn;
   }, [effectiveProjectRouting]);
 
@@ -210,7 +217,7 @@ export const useMemoizedCaches = ({
 
   return {
     // Each memoized function carries its own cache in `.cache`
-    caches: { fields, sources, timeseriesIndices, historyStarredItems },
+    caches: { fields, sourcesByName, timeseriesIndices, historyStarredItems },
     minimalQueryRef,
     effectiveProjectRouting,
     getJoinIndicesCallback,

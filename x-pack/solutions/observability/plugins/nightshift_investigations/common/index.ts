@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ChatCompletionReasoningEffort } from '@kbn/inference-common';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { InvestigationTriggerType } from './workflows/triggers';
 
@@ -56,6 +57,7 @@ export {
   investigationSubjectSchema,
   MAX_ALERTS_PER_INVESTIGATION,
   MAX_INVESTIGATION_NOTIFICATIONS,
+  MAX_RULE_TYPE_CONTEXT_LENGTH,
   MAX_V2_ALERT_DATA_LENGTH,
   notificationPhaseSchema,
   v2AlertSnapshotSchema,
@@ -86,6 +88,11 @@ export interface StartInvestigationRequest {
   timeout_seconds?: number;
   /** Optional chat model connector or inference endpoint id for this run. */
   connector_id?: string;
+  /**
+   * Optional reasoning effort for this run's model. Unset, the model's own default applies. A
+   * level the model does not support fails the run.
+   */
+  reasoning_level?: ChatCompletionReasoningEffort;
   context?: InvestigationContext | AlertInvestigationContext;
   /** Destinations receiving investigation lifecycle messages. */
   notificationDestinations?: InvestigationNotificationDestination[];

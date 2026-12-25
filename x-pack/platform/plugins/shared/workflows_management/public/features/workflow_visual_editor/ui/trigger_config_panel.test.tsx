@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { TriggerConfigPanel } from './trigger_config_panel';
+import { triggerSchemas } from '../../../trigger_schemas';
 
 jest.mock('@kbn/code-editor', () => {
   return {
@@ -126,23 +127,24 @@ describe('TriggerConfigPanel', () => {
 
   describe('form trigger', () => {
     const formFragment = 'type: form\nid: default\ntitle: Report a bug\n';
+    beforeEach(() => {
+      jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
+        includeFormTrigger: true,
+      });
+    });
     afterEach(() => {
+      jest.restoreAllMocks();
       mockFormShare.canShare = false;
       mockFormShare.savedFormId = undefined;
       mockFormShare.isEnabled = true;
     });
 
-    it('edits the title and the inputs of the form', () => {
-      const { lastFragment } = renderPanel({
-        triggerType: 'form',
-        triggerLabel: 'Form',
-        initialFragment: formFragment,
-      });
-      expect(screen.getByTestId('workflowTriggerConfigPanelInputs')).toBeInTheDocument();
-      fireEvent.change(screen.getByTestId('workflowTriggerConfigFormTitle'), {
-        target: { value: 'File a ticket' },
-      });
-      expect(lastFragment()).toContain('title: File a ticket');
+    it('shows sharing above the title and the questions of the form', () => {
+      renderPanel({ triggerType: 'form', triggerLabel: 'Form', initialFragment: formFragment });
+      const sharing = screen.getByTestId('workflowTriggerConfigFormSharing');
+      const title = screen.getByTestId('workflowTriggerConfigPageTitle');
+      expect(title).toHaveValue('Report a bug');
+      expect(sharing.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it('asks to save before sharing a form that is not saved', () => {

@@ -22,6 +22,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import useObservable from 'react-use/lib/useObservable';
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import {
   EuiBadge,
   EuiButton,
@@ -141,6 +142,11 @@ export type UnifiedFieldListSidebarContainerProps = Omit<
   getCreationOptions: () => UnifiedFieldListSidebarContainerCreationOptions;
 
   /**
+   * Current search mode. Follows the query of the query service when not given.
+   */
+  searchMode?: SearchMode;
+
+  /**
    * Custom content to render at the top of field list in the flyout (for example a data view picker)
    */
   prependInFlyout?: InternalUnifiedFieldListSidebarContainerProps['prependInFlyout'];
@@ -159,7 +165,7 @@ export type UnifiedFieldListSidebarContainerProps = Omit<
    * Callback to execute after editing/deleting a runtime field
    */
   onFieldEdited?: (options: {
-    editedDataView: UnifiedFieldListSidebarContainerProps['dataView'];
+    editedDataView: DataView;
     removedFieldName?: string;
     editedFieldName?: string;
   }) => Promise<void>;
@@ -197,6 +203,7 @@ const UnifiedFieldListSidebarContainer = forwardRef<
     additionalFilters,
     initialExistingFieldsInfo,
     onInitialExistingFieldsInfoChange,
+    searchMode: givenSearchMode,
   } = props;
   const [stateService] = useState<UnifiedFieldListSidebarContainerStateService>(
     createStateService({ options: getCreationOptions() })
@@ -234,7 +241,7 @@ const UnifiedFieldListSidebarContainer = forwardRef<
     data,
     timeRangeUpdatesType: stateService.creationOptions.timeRangeUpdatesType,
   });
-  const searchMode: SearchMode | undefined = querySubscriberResult.searchMode;
+  const searchMode: SearchMode | undefined = givenSearchMode ?? querySubscriberResult.searchMode;
   const isAffectedByGlobalFilter = Boolean(querySubscriberResult.filters?.length);
 
   const filters = useMemo(
@@ -399,7 +406,7 @@ const UnifiedFieldListSidebarContainer = forwardRef<
     streamNames,
   ]);
 
-  if (!dataView) {
+  if (!dataView && searchMode !== 'text-based') {
     return null;
   }
 

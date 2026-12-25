@@ -17,7 +17,6 @@ import {
   validateSchemaPropertyName,
 } from './schema_property_model';
 
-import type { SchemaPropertyField } from './types';
 describe('schema_property_model', () => {
   describe('firstUnusedName', () => {
     it('takes the lowest number that is free, whatever the length of the list', () => {
@@ -175,6 +174,41 @@ describe('schema_property_model', () => {
       });
     });
 
+    describe('an array of strings with fixed items (items.enum)', () => {
+      const inputs = {
+        type: 'object',
+        properties: {
+          envs: { type: 'array', items: { type: 'string', enum: ['dev', 'prod'] } },
+        },
+      };
+
+      it('keeps the items.enum of an input when the field is not edited', () => {
+        const parsed = parseInputsToSchemaProperties(inputs);
+        if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+        expect(parsed[0]).toMatchObject({
+          allowedValues: ['dev', 'prod'],
+          allowOtherValues: false,
+        });
+        expect(schemaPropertiesToJsonSchema(parsed).properties?.envs).toEqual(
+          inputs.properties.envs
+        );
+      });
+
+      it('writes a plain string array when there are no fixed items', () => {
+        const parsed = parseInputsToSchemaProperties({
+          type: 'object',
+          properties: { envs: { type: 'array', items: { type: 'string' } } },
+        });
+        if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+        expect(schemaPropertiesToJsonSchema(parsed).properties?.envs).toEqual({
+          type: 'array',
+          items: { type: 'string' },
+        });
+      });
+    });
+
     describe('legacy array inputs', () => {
       const legacyUnion = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
       const legacyInputs = [
@@ -257,42 +291,30 @@ describe('schema_property_model', () => {
 
   describe('what the builder takes and what it sends to the raw editor', () => {
     it.each([
+      ['minLength', { type: 'string', minLength: 2 }],
+      ['pattern', { type: 'string', pattern: '^a' }],
+      ['an unsupported format', { type: 'string', format: 'email' }],
       [
         'format date-time, which the builder would rewrite to date',
         { type: 'string', format: 'date-time' },
       ],
       ['const', { const: 'x' }],
       ['allOf', { allOf: [{ type: 'string' }] }],
-      ['a $ref it cannot resolve', { $ref: 'https://example.com/s.json' }],
+      ['additionalProperties', { type: 'object', additionalProperties: false }],
       ['both enum and examples', { type: 'string', enum: ['a'], examples: ['b'] }],
-    ])('does not take a property with %s', (_label, property) => {
+    ])('does not take a property with %s, which the model would drop', (_label, property) => {
       expect(isBuilderEditableSchema({ properties: { v: property } } as never)).toBe(false);
       expect(parseInputsToSchemaProperties({ properties: { v: property } })).toBe('unsupported');
     });
 
-    it.each([
-      ['minLength', { type: 'string', minLength: 2 }],
-      ['pattern', { type: 'string', pattern: '^a' }],
-      ['a format it does not edit', { type: 'string', format: 'email' }],
-      ['title', { type: 'string', title: 'Value' }],
-      [
-        'additionalProperties',
-        { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false },
-      ],
-    ])('takes a property with %s, and writes it back as it is', (_label, property) => {
-      const parsed = parseInputsToSchemaProperties({ properties: { v: property } });
-      if (parsed === 'unsupported') throw new Error('expected editable inputs');
-      expect(schemaPropertiesToJsonSchema(parsed).properties?.v).toEqual(property);
-    });
-
-    it('keeps other keywords on a nested property, but not on the items of an array', () => {
+    it('does not take the same keywords on a nested property or on the items of an array', () => {
       expect(
         isBuilderEditableSchema({
           properties: {
             o: { type: 'object', properties: { v: { type: 'string', pattern: 'a' } } },
           },
         } as never)
-      ).toBe(true);
+      ).toBe(false);
       expect(
         isBuilderEditableSchema({
           properties: { a: { type: 'array', items: { type: 'string', minLength: 1 } } },
@@ -457,58 +479,5 @@ steps:
       expect(Object.keys(nested ?? {})).toEqual(['__proto__']);
       expect(Object.getPrototypeOf(nested)).toBe(Object.prototype);
     });
-  });
-});
-
-describe('schemas with $ref and keys the builder does not edit', () => {
-  const inputs = {
-    type: 'object',
-    $defs: {
-      secret: { type: 'string', format: 'password' },
-      kind: { type: 'string', title: 'Incident type', enum: ['a', 'b'] },
-    },
-    properties: {
-      pass: { $ref: '#/$defs/secret', default: 'x' },
-      kind: { $ref: '#/$defs/kind' },
-      account: { type: 'string', title: 'Account' },
-    },
-    required: ['kind'],
-  };
-
-  it('inlines local $refs so the builder can edit them', () => {
-    const fields = parseInputsToSchemaProperties(inputs);
-    expect(Array.isArray(fields)).toBe(true);
-    expect((fields as SchemaPropertyField[]).map(({ name }) => name)).toEqual([
-      'pass',
-      'kind',
-      'account',
-    ]);
-  });
-
-  it('keeps title and format when it writes the schema back', () => {
-    const fields = parseInputsToSchemaProperties(inputs) as SchemaPropertyField[];
-    expect(schemaPropertiesToJsonSchema(fields)).toEqual({
-      type: 'object',
-      properties: {
-        pass: { type: 'string', default: 'x', format: 'password' },
-        kind: { type: 'string', enum: ['a', 'b'], title: 'Incident type' },
-        account: { type: 'string', title: 'Account' },
-      },
-      required: ['kind'],
-    });
-  });
-
-  it('drops the format when the type changes', () => {
-    const [pass] = parseInputsToSchemaProperties(inputs) as SchemaPropertyField[];
-    expect(applyTypeChange(pass, 'number').extraSchema).toBeUndefined();
-  });
-
-  it('still falls back to YAML for a $ref it cannot resolve', () => {
-    expect(
-      parseInputsToSchemaProperties({
-        type: 'object',
-        properties: { a: { $ref: 'https://example.com/schema.json' } },
-      })
-    ).toBe('unsupported');
   });
 });

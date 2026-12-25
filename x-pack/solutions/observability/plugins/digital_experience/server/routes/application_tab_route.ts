@@ -23,6 +23,9 @@ import {
   documentFilteredTimeRangeQuery,
   errorsTimeRangeQuery,
   filteredTimeRangeQuery,
+  journeyStepsTimeRangeQuery,
+  journeyStepTimeRangeQuery,
+  journeyTimeRangeQuery,
   networkTimeRangeQuery,
   serviceNameParam,
 } from './params';
@@ -87,6 +90,21 @@ export const documentFilteredApplicationTabRouteParams = lazySchema(() => {
 
 export const errorsApplicationTabRouteParams = lazySchema(() =>
   documentFilteredApplicationTabRouteParams.extend({ query: errorsTimeRangeQuery() })
+);
+
+/** The params of the Journeys tab's anchor picker: the filters but those on a page. */
+export const journeyStepsApplicationTabRouteParams = lazySchema(() =>
+  filteredApplicationTabRouteParams.extend({ query: journeyStepsTimeRangeQuery() })
+);
+
+/** The params of the Journeys tab's route: the anchor picker's and the journey's settings. */
+export const journeyApplicationTabRouteParams = lazySchema(() =>
+  filteredApplicationTabRouteParams.extend({ query: journeyTimeRangeQuery() })
+);
+
+/** The params of the route of one node of a journey: the journey's and the node's. */
+export const journeyStepApplicationTabRouteParams = lazySchema(() =>
+  filteredApplicationTabRouteParams.extend({ query: journeyStepTimeRangeQuery() })
 );
 
 /**

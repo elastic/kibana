@@ -34,6 +34,22 @@ const DIAGNOSTIC_RETRIES = 2;
 export type TraceWaitMode = 'stable' | 'complete';
 export type AchievedTraceReadiness = TraceWaitMode | 'best_effort';
 
+/**
+ * Why a trace stopped short of the requested readiness. Only `no_response_text` leaves the trace
+ * otherwise complete: its root span is indexed and its evidence stopped changing.
+ */
+export type TraceReadinessShortfall =
+  /** No instrumentation profile was fully detected. */
+  | 'no_profile'
+  /** The evidence was still changing, or had not stayed the same for the stability window. */
+  | 'unstable'
+  | 'no_root_span'
+  | 'no_response_text'
+  /** The last polls failed with transient search errors. */
+  | 'search_errors'
+  /** The evidence resolved only in the read made after the wait ran out. */
+  | 'late_evidence';
+
 export interface AwaitTraceReadyOptions {
   retries?: number;
   minTimeout?: number;
@@ -50,6 +66,8 @@ export interface AwaitTraceReadyRequest {
 export interface AwaitTraceReadyResult extends EvidenceExtractionResult {
   profile: InstrumentationProfile;
   readiness: AchievedTraceReadiness;
+  /** Set when `readiness` is `best_effort`. */
+  shortfall?: TraceReadinessShortfall;
 }
 
 interface ReadinessBaseline {
@@ -129,6 +147,14 @@ export const awaitTraceReady = async (
   let latestProfiles: InstrumentationProfileEvidenceResult[] | undefined;
   let sawDocuments = false;
 
+  // Records why the evidence read so far is not ready, for when the wait runs out on it.
+  const notReady = (shortfall: TraceReadinessShortfall, message: string): TraceReadinessError => {
+    if (lastEvidence) {
+      lastEvidence = { ...lastEvidence, shortfall };
+    }
+    return new TraceReadinessError(message, 'not_ready');
+  };
+
   const attemptReadiness = async (): Promise<AwaitTraceReadyResult> => {
     if (!sawDocuments && !(await hasTraceDocuments(traceAccessor))) {
       throw new TraceReadinessError(getNoTraceDocumentsMessage(traceAccessor.traceId), 'not_ready');
@@ -163,9 +189,9 @@ export const awaitTraceReady = async (
 
     if (!selected) {
       baseline = undefined;
-      throw new TraceReadinessError(
-        `Trace ${traceAccessor.traceId} is not ready: awaiting a fully detected instrumentation profile`,
-        'not_ready'
+      throw notReady(
+        'no_profile',
+        `Trace ${traceAccessor.traceId} is not ready: awaiting a fully detected instrumentation profile`
       );
     }
 
@@ -176,9 +202,9 @@ export const awaitTraceReady = async (
       !isEqual(baseline.round, selected.round)
     ) {
       baseline = { profile: selected.profile, round: selected.round, timestamp: now };
-      throw new TraceReadinessError(
-        `Trace ${traceAccessor.traceId} is not ready: awaiting stable evidence for profile "${selected.profile}"`,
-        'not_ready'
+      throw notReady(
+        'unstable',
+        `Trace ${traceAccessor.traceId} is not ready: awaiting stable evidence for profile "${selected.profile}"`
       );
     }
 
@@ -187,17 +213,19 @@ export const awaitTraceReady = async (
         ? stabilityWindowMs
         : 0;
     if (now - baseline.timestamp < requiredWindowMs) {
-      throw new TraceReadinessError(
-        `Trace ${traceAccessor.traceId} is not ready: evidence has not remained stable for ${requiredWindowMs}ms`,
-        'not_ready'
+      throw notReady(
+        'unstable',
+        `Trace ${traceAccessor.traceId} is not ready: evidence has not remained stable for ${requiredWindowMs}ms`
       );
     }
 
     if (request.mode === 'complete') {
-      if (!selected.round.response.message.trim() || !(await hasRootSpan(traceAccessor))) {
-        throw new TraceReadinessError(
-          `Trace ${traceAccessor.traceId} is not ready: awaiting a root span and completed response for profile "${selected.profile}"`,
-          'not_ready'
+      // Both are checked so a trace that falls short says which one it lacks.
+      const rootSpanIndexed = await hasRootSpan(traceAccessor);
+      if (!rootSpanIndexed || !selected.round.response.message.trim()) {
+        throw notReady(
+          rootSpanIndexed ? 'no_response_text' : 'no_root_span',
+          `Trace ${traceAccessor.traceId} is not ready: awaiting a root span and completed response for profile "${selected.profile}"`
         );
       }
     }
@@ -227,10 +255,13 @@ export const awaitTraceReady = async (
     }
 
     if (lastEvidence) {
+      const bestEffort: AwaitTraceReadyResult = exhaustedRetryableSearch
+        ? { ...lastEvidence, shortfall: 'search_errors' }
+        : lastEvidence;
       log.warn(
-        `Trace ${traceAccessor.traceId} did not reach ${request.mode} readiness within the budget; returning best-effort evidence for profile "${lastEvidence.profile}"`
+        `Trace ${traceAccessor.traceId} did not reach ${request.mode} readiness within the budget (${bestEffort.shortfall}); returning best-effort evidence for profile "${bestEffort.profile}"`
       );
-      return lastEvidence;
+      return bestEffort;
     }
 
     if (exhaustedRetryableSearch) {
@@ -261,6 +292,7 @@ export const awaitTraceReady = async (
         return {
           ...requestedProfileEvidence,
           readiness: 'best_effort',
+          shortfall: 'late_evidence',
         };
       }
 

@@ -20,6 +20,7 @@ import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
+import { useTriggerQuotaBadges } from './use_trigger_quota_badges';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
 import { WorkflowSettingsFlyout } from './workflow_settings_flyout';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
@@ -155,6 +156,11 @@ export const WorkflowDetailHeader = React.memo(
     const isSettingsReadOnly = !isVisualEditorEnabled || isEditorReadOnly;
     const canReadVisibleWorkflowExecution =
       canReadWorkflowExecution && (!isManagedWorkflow || canReadManagedWorkflowExecution);
+    const quotaBadges = useTriggerQuotaBadges(
+      workflowId,
+      workflow,
+      canReadVisibleWorkflowExecution
+    );
 
     const executionsTabDisabledTooltip = isManagedWorkflow
       ? executionsTabReadManagedExecutionDisabledTooltip
@@ -396,6 +402,7 @@ export const WorkflowDetailHeader = React.memo(
         ),
       });
 
+      result.push(...quotaBadges);
       if (formShareStatus) {
         result.push({
           label: formShareStatus.label,
@@ -467,6 +474,7 @@ export const WorkflowDetailHeader = React.memo(
 
       return result;
     }, [
+      quotaBadges,
       formShareStatus,
       openFormShare,
       settingsAriaLabel,
