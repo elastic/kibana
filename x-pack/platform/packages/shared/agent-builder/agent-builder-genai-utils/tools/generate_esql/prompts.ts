@@ -6,6 +6,7 @@
  */
 
 import type { BaseMessageLike } from '@langchain/core/messages';
+import { EsResourceType } from '@kbn/agent-builder-common';
 import type { ResolvedResourceWithSampling } from '../utils/resources';
 import { formatResourceWithSampledValues } from '../utils/resources';
 import type { Action } from './actions';
@@ -218,6 +219,7 @@ const getDocumentationSection = ({
   promqlDocRequested?: boolean;
 }): string => {
   const isTsdb = resource?.isTsdb || tsDocRequested;
+  const isDataset = resource?.type === EsResourceType.dataset;
 
   return `# ES|QL Documentation
 
@@ -235,6 +237,12 @@ ${documentation.getDocContent(EsqlDocEntry.tsQueries)}
       ? `\n<promql-documentation>
 ${documentation.getDocContent(EsqlDocEntry.promqlQueries)}
 </promql-documentation>`
+      : ''
+  }${
+    isDataset
+      ? `\n<dataset-documentation>
+${documentation.getDocContent(EsqlDocEntry.datasetQueries)}
+</dataset-documentation>`
       : ''
   }
 

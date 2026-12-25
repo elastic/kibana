@@ -107,4 +107,9 @@ describe('vegaEsqlAdditionalInstructions', () => {
     expect(vegaEsqlAdditionalInstructions).toContain('RENAME host.name AS host');
     expect(vegaEsqlAdditionalInstructions).toContain('Do NOT rename the time field');
   });
+
+  it('includes a dataset exception for the time filter rule', () => {
+    expect(vegaEsqlAdditionalInstructions).toContain('external dataset');
+    expect(vegaEsqlAdditionalInstructions).toContain('WHERE @timestamp');
+  });
 });

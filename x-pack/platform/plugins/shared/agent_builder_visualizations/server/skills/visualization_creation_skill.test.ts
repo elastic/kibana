@@ -44,4 +44,87 @@ describe('visualizationCreationSkill', () => {
     expect(content).toContain('Do not query the data before generating');
     expect(content).not.toContain('optionally probe with');
   });
+
+  it('inlines a short external dataset detection pointer, not the full guidance', () => {
+    expect(visualizationCreationSkill.content).toContain(
+      'ES|QL Data Federation — external datasets'
+    );
+    expect(visualizationCreationSkill.content).toContain(
+      'Read the `fds-dataset-discovery` reference before doing anything else'
+    );
+    // The full VFS paths and overrides should NOT be inlined
+    expect(visualizationCreationSkill.content).not.toContain(
+      '/skills/platform/visualization/visualization-creation/fds/'
+    );
+    expect(visualizationCreationSkill.content).not.toContain('Write `target.esql` yourself');
+  });
+
+  it('keeps discovery rules focused on the sampling workflow, not chart query rules', () => {
+    const discoveryRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-dataset-discovery'
+    );
+    expect(discoveryRef).toBeDefined();
+    expect(discoveryRef!.content).not.toContain('ES|QL rules for external datasets');
+  });
+
+  it('makes the partition-column rule conditional on partition_spec', () => {
+    const discoveryRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-dataset-discovery'
+    );
+    expect(discoveryRef).toBeDefined();
+    expect(discoveryRef!.content).toContain('partition_spec');
+    expect(discoveryRef!.content).not.toContain(
+      'Do not filter on partition columns. Pruning comes from `@timestamp`.'
+    );
+  });
+
+  it('provides external dataset visualization-specific overrides as referenced content', () => {
+    const overridesRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-visualization-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('ES|QL Data Federation — standalone chart overrides');
+    expect(overridesRef!.content).toContain('`target.esql` from `platform.core.generate_esql`');
+  });
+
+  it('includes the two external dataset referenced content entries', () => {
+    const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
+      ({ relativePath }) => relativePath === './fds'
+    );
+    expect(fdsRefs?.map(({ name }) => name)).toEqual([
+      'fds-dataset-discovery',
+      'fds-visualization-overrides',
+    ]);
+  });
+
+  it('no longer registers execute_workflow after DatasetInfo extension', () => {
+    const registryTools = visualizationCreationSkill.getRegistryTools?.();
+    expect(registryTools).not.toContain(platformCoreTools.executeWorkflow);
+  });
+
+  it('hands off to the Data Federation section instead of duplicating detection in data discovery', () => {
+    expect(visualizationCreationSkill.content).toContain(
+      'follow the "ES|QL Data Federation" section below instead of calling `platform.core.get_index_mapping`'
+    );
+  });
+
+  it('bundles non-empty content in every external dataset referenced content entry', () => {
+    const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
+      ({ relativePath }) => relativePath === './fds'
+    );
+    expect(fdsRefs).toBeDefined();
+    for (const ref of fdsRefs!) {
+      expect(ref.content.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('does not add stale BUCKET or column-probe workarounds in the visualization overrides', () => {
+    const overridesRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-visualization-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).not.toContain('BUCKET()` fails');
+    expect(overridesRef!.content).not.toContain('column probe');
+    expect(overridesRef!.content).not.toContain('No resource found');
+  });
 });

@@ -5,4 +5,10 @@
  * 2.0.
  */
 
-export { listDatasets, getDatasetFields, type DatasetInfo } from './datasets';
+export {
+  listDatasets,
+  getDatasetFields,
+  type DatasetInfo,
+  type DatasetSettings,
+  type DatasetMappings,
+} from './datasets';

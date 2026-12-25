@@ -8,4 +8,8 @@
 import { platformCoreTools } from '@kbn/agent-builder-common';
 
 /** Dashboard / visualization-creation agents that must find unnamed data before generating. */
-export const dataDiscoveryAgentGuidance = `When the user does not name the data, find it in one \`${platformCoreTools.listIndices}\` call with a broad pattern around the topic (e.g. \`*log*\`, not \`logs-*\`), then call \`${platformCoreTools.getIndexMapping}\` once for the chosen index. Do not query the data before generating; generation writes and runs its own ES|QL.`;
+export const dataDiscoveryAgentGuidance = `When the user does not name the data, find it in one \`${platformCoreTools.listIndices}\` call with a broad pattern around the topic (e.g. \`*log*\`, not \`logs-*\`).
+
+If the source you choose is listed under \`datasets\`, it is an external dataset — follow the "ES|QL Data Federation" section below instead of calling \`${platformCoreTools.getIndexMapping}\`.
+
+Otherwise call \`${platformCoreTools.getIndexMapping}\` once for the chosen index. Do not query the data before generating; generation writes and runs its own ES|QL.`;

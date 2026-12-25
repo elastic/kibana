@@ -123,4 +123,37 @@ describe('formatResourceWithSampledValues', () => {
 
     expect(out).toContain('- system.cpu.load_average.`1m` [float, ts_metric=gauge]');
   });
+
+  it('renders dataset settings when the resource is an external dataset', () => {
+    const out = formatResourceWithSampledValues({
+      resource: {
+        name: 'waf_logs',
+        type: EsResourceType.dataset,
+        fields: [field({ path: '@timestamp', type: 'date' })],
+        isTsdb: false,
+        datasetResource: 's3://bucket/waf/*.ndjson.gz',
+        datasetSettings: {
+          partition_spec: 'hour(@timestamp)',
+          format: 'json',
+          partition_path: '{year}/{month}/{day}/{hour}',
+        },
+      },
+    });
+
+    expect(out).toContain('<target_resource name="waf_logs" type="dataset">');
+    expect(out).toContain('resource: s3://bucket/waf/*.ndjson.gz');
+    expect(out).toContain('format: json');
+    expect(out).toContain('partition_spec: hour(@timestamp)');
+    expect(out).toContain('partition_path: {year}/{month}/{day}/{hour}');
+  });
+
+  it('does not render dataset settings for a normal index', () => {
+    const out = formatResourceWithSampledValues({
+      resource: buildResource([field({ path: '@timestamp', type: 'date' })], false),
+    });
+
+    expect(out).not.toContain('resource:');
+    expect(out).not.toContain('partition_spec:');
+    expect(out).not.toContain('format:');
+  });
 });
