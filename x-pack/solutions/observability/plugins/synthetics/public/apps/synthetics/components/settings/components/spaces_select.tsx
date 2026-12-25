@@ -5,15 +5,15 @@
  * 2.0.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EuiComboBox, EuiFormRow } from '@elastic/eui';
 import type { FieldValues, Path, PathValue } from 'react-hook-form';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useSelector } from 'react-redux-v7';
-import usePrevious from 'react-use/lib/usePrevious';
 import { ALL_SPACES_ID } from '@kbn/security-plugin/public';
+import type { SpacesData } from '@kbn/spaces-plugin/public';
 import { ALL_SPACES_LABEL } from '../../monitor_add_edit/fields/monitor_spaces';
 import { selectAgentPolicies } from '../../../state/agent_policies';
 import type { ClientPluginsStart } from '../../../../../plugin';
@@ -29,7 +29,8 @@ export const SpaceSelector = <T extends FieldValues>({
 }: SpaceSelectorProps) => {
   const NAMESPACES_NAME = 'spaces' as Path<T>;
   const { services } = useKibana<ClientPluginsStart>();
-  const [spacesList, setSpacesList] = React.useState<Array<{ id: string; label: string }>>([]);
+  const [spacesList, setSpacesList] = useState<Array<{ id: string; label: string }>>([]);
+  const [spacesMap, setSpacesMap] = useState<SpacesData['spacesMap']>();
   const data = services.spaces?.ui.useSpaces();
   const AGENT_POLICY_FIELD_NAME = 'agentPolicyId' as Path<T>;
   const { data: agentPolicies } = useSelector(selectAgentPolicies);
@@ -41,90 +42,79 @@ export const SpaceSelector = <T extends FieldValues>({
     name: AGENT_POLICY_FIELD_NAME,
   });
 
-  const prevAgentPolicyId = usePrevious(selectedAgentPolicyId);
+  const appliedAgentPolicyIdRef = useRef<string>();
 
   const hasAgentPolicyField = selectedAgentPolicyId !== undefined;
 
-  // When there is no agent policy field (e.g. Project API Keys), load all spaces unconditionally
   useEffect(() => {
-    if (hasAgentPolicyField || !data?.spacesDataPromise) return;
+    if (!data?.spacesDataPromise) return;
     let cancelled = false;
 
-    data.spacesDataPromise.then(({ spacesMap }) => {
-      if (cancelled) return;
-      const allSpacesOption = { id: ALL_SPACES_ID, label: ALL_SPACES_LABEL };
-      const spaceOptions = [...spacesMap].map(([spaceId, spaceData]) => ({
-        id: spaceId,
-        label: spaceData.name,
-      }));
-      setSpacesList([allSpacesOption, ...spaceOptions]);
+    data.spacesDataPromise.then(({ spacesMap: loadedSpacesMap }) => {
+      if (!cancelled) setSpacesMap(loadedSpacesMap);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [hasAgentPolicyField, data?.spacesDataPromise]);
+  }, [data?.spacesDataPromise]);
+
+  // When there is no agent policy field (e.g. Project API Keys), load all spaces unconditionally
+  useEffect(() => {
+    if (hasAgentPolicyField || !spacesMap) return;
+    const allSpacesOption = { id: ALL_SPACES_ID, label: ALL_SPACES_LABEL };
+    const spaceOptions = [...spacesMap].map(([spaceId, spaceData]) => ({
+      id: spaceId,
+      label: spaceData.name,
+    }));
+    setSpacesList([allSpacesOption, ...spaceOptions]);
+  }, [hasAgentPolicyField, spacesMap]);
 
   useEffect(() => {
-    let cancelled = false;
-
+    if (!selectedAgentPolicyId) {
+      appliedAgentPolicyIdRef.current = undefined;
+      return;
+    }
     if (
-      selectedAgentPolicyId !== prevAgentPolicyId &&
-      selectedAgentPolicyId &&
-      agentPolicies &&
-      data?.spacesDataPromise
+      isDisabled ||
+      selectedAgentPolicyId === appliedAgentPolicyIdRef.current ||
+      !agentPolicies ||
+      !spacesMap
     ) {
-      if (isDisabled) return;
-      const selectedPolicy = agentPolicies.find((policy) => policy.id === selectedAgentPolicyId);
-      if (!selectedPolicy) {
-        return;
-      }
-
-      data.spacesDataPromise.then(({ spacesMap }) => {
-        if (cancelled) return;
-
-        const policySpaceIds = selectedPolicy.spaceIds || [];
-        const spaceOptionBySpaceId: Record<string, { id: string; label: string }> = {};
-        spacesMap.forEach((spaceData, spaceId) => {
-          spaceOptionBySpaceId[spaceId] = { id: spaceId, label: spaceData.name };
-        });
-
-        let spaceOptions: Array<{ id: string; label: string }>;
-        if (policySpaceIds.includes(ALL_SPACES_ID) || !policySpaceIds.length) {
-          spaceOptions = Object.values(spaceOptionBySpaceId);
-          setSpacesList([
-            ...spaceOptions,
-            ...(policySpaceIds.includes(ALL_SPACES_ID)
-              ? [
-                  {
-                    id: ALL_SPACES_ID,
-                    label: ALL_SPACES_LABEL,
-                  },
-                ]
-              : []),
-          ]);
-        } else {
-          spaceOptions = policySpaceIds
-            .map((spaceId) => spaceOptionBySpaceId[spaceId])
-            .filter(Boolean);
-          setSpacesList(spaceOptions);
-        }
-        setValue(NAMESPACES_NAME, spaceOptions.map((space) => space.id) as PathValue<T, Path<T>>);
-      });
+      return;
+    }
+    const selectedPolicy = agentPolicies.find((policy) => policy.id === selectedAgentPolicyId);
+    if (!selectedPolicy) {
+      return;
     }
 
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    NAMESPACES_NAME,
-    agentPolicies,
-    data?.spacesDataPromise,
-    isDisabled,
-    prevAgentPolicyId,
-    selectedAgentPolicyId,
-    setValue,
-  ]);
+    const policySpaceIds = selectedPolicy.spaceIds || [];
+    const spaceOptionBySpaceId: Record<string, { id: string; label: string }> = {};
+    spacesMap.forEach((spaceData, spaceId) => {
+      spaceOptionBySpaceId[spaceId] = { id: spaceId, label: spaceData.name };
+    });
+
+    let spaceOptions: Array<{ id: string; label: string }>;
+    if (policySpaceIds.includes(ALL_SPACES_ID) || !policySpaceIds.length) {
+      spaceOptions = Object.values(spaceOptionBySpaceId);
+      setSpacesList([
+        ...spaceOptions,
+        ...(policySpaceIds.includes(ALL_SPACES_ID)
+          ? [
+              {
+                id: ALL_SPACES_ID,
+                label: ALL_SPACES_LABEL,
+              },
+            ]
+          : []),
+      ]);
+    } else {
+      spaceOptions = policySpaceIds.map((spaceId) => spaceOptionBySpaceId[spaceId]).filter(Boolean);
+      setSpacesList(spaceOptions);
+    }
+    setValue(NAMESPACES_NAME, spaceOptions.map((space) => space.id) as PathValue<T, Path<T>>);
+    appliedAgentPolicyIdRef.current = selectedAgentPolicyId;
+  }, [NAMESPACES_NAME, agentPolicies, isDisabled, selectedAgentPolicyId, setValue, spacesMap]);
 
   return (
     <EuiFormRow fullWidth label={SPACES_LABEL} helpText={helpText}>
