@@ -23,7 +23,7 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { KibanaFeature } from '@kbn/features-plugin/public';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { REMOTE_CLUSTERS_PATH } from '@kbn/remote-clusters-plugin/public';
+import { REMOTE_CLUSTERS_PATH } from '@kbn/remote-clusters-common';
 import { createRawKibanaPrivileges } from '@kbn/security-role-management-model/src/__fixtures__';
 import type { Space } from '@kbn/spaces-plugin/public';
 import { spacesManagerMock } from '@kbn/spaces-plugin/public/spaces_manager/mocks';

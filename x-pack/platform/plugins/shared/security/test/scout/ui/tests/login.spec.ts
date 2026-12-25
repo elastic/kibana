@@ -81,6 +81,10 @@ test.describe('Security - Login Page', { tag: tags.stateful.classic }, () => {
     expect(selectedPluginIds).not.toContain('usageCollection');
     expect(requestedPluginIds).not.toContain('screenshotMode');
     expect(requestedPluginIds).not.toContain('usageCollection');
+    for (const pluginId of ['features', 'spaces', 'remoteClusters', 'indexManagement']) {
+      expect(selectedPluginIds).not.toContain(pluginId);
+      expect(requestedPluginIds).not.toContain(pluginId);
+    }
     expect(requestedPluginIds).not.toContain('dashboard');
     expect(requestedPluginIds).not.toContain('discover');
   });
