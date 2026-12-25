@@ -183,5 +183,24 @@ export default function ({ getService }: FtrProviderContext) {
         });
       });
     }
+
+    for (const path of [
+      '/api/task_manager/_health',
+      '/api/task_manager/metrics?reset=false',
+      '/api/task_manager/_background_task_utilization',
+    ]) {
+      it(`returns a deprecation warning header from ${path} for a user with ${UNPRIVILEGED_USER.description}`, async () => {
+        const { header } = await supertestWithoutAuth
+          .get(path)
+          .auth(UNPRIVILEGED_USER.username, UNPRIVILEGED_USER.password)
+          .expect(200);
+
+        expect(header.warning).to.match(
+          new RegExp(
+            `^299 Kibana-\\S+ "${encodeURIComponent('Starting in 10.0, this API will return 403')}`
+          )
+        );
+      });
+    }
   });
 }

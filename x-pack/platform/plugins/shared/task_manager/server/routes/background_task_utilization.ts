@@ -13,7 +13,7 @@ import type {
   KibanaResponseFactory,
   Logger,
 } from '@kbn/core/server';
-import type { IClusterClient } from '@kbn/core/server';
+import type { IClusterClient, DocLinksServiceSetup } from '@kbn/core/server';
 import type { Observable } from 'rxjs';
 import { Subject } from 'rxjs';
 import { throttleTime, tap, map } from 'rxjs';
@@ -26,7 +26,10 @@ import type {
 } from '../monitoring/background_task_utilization_statistics';
 import { summarizeUtilizationStats } from '../monitoring/background_task_utilization_statistics';
 import type { MonitoredStat } from '../monitoring/monitoring_stats_stream';
-import { MANAGE_TASK_MANAGER_API_PRIVILEGE } from '../lib/check_monitoring_privileges';
+import {
+  getMonitoringRouteDeprecation,
+  MANAGE_TASK_MANAGER_API_PRIVILEGE,
+} from '../lib/check_monitoring_privileges';
 
 export interface MonitoredUtilization {
   process_uuid: string;
@@ -47,6 +50,7 @@ export interface BackgroundTaskUtilRouteParams {
   kibanaIndexName: string;
   getClusterClient: () => Promise<IClusterClient>;
   usageCounter?: UsageCounter;
+  docLinks: DocLinksServiceSetup;
 }
 
 export function backgroundTaskUtilizationRoute(
@@ -61,6 +65,7 @@ export function backgroundTaskUtilizationRoute(
     kibanaIndexName,
     getClusterClient,
     usageCounter,
+    docLinks,
   } = params;
 
   // Create an internal and public route so we can test out experimental metrics
@@ -139,6 +144,9 @@ export function backgroundTaskUtilizationRoute(
           // The `security:acceptJWT` tag allows route to be accessed with JWT credentials. It points to
           // ROUTE_TAG_ACCEPT_JWT from '@kbn/security-plugin/server' that cannot be imported here directly.
           tags: ['security:acceptJWT'],
+          ...(routeOption.isInternal
+            ? {}
+            : { deprecated: getMonitoringRouteDeprecation(docLinks) }),
         },
       },
       async function (
