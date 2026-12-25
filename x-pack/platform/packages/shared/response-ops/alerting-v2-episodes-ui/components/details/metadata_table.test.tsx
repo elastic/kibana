@@ -44,30 +44,20 @@ describe('AlertEpisodeMetadataTable', () => {
     });
   });
 
-  it('pads the document viewer control rows selected by their accessible controls', () => {
+  it('pads the document viewer table on all sides', () => {
     render(
       <AlertEpisodeMetadataTable
         hit={mockHit}
         dataView={mockDataView}
         renderTable={() => <div data-test-subj="mockTable" />}
         isStale={false}
-        controlsPaddingSize="m"
+        paddingSize="m"
       />
     );
 
     const tableContainer = screen.getByTestId('mockTable').parentElement;
-    expect(tableContainer).toHaveStyleRule('padding-inline', '12px', {
-      target: ">*>:has(input[type='search'])",
-    });
-    expect(tableContainer).toHaveStyleRule('padding-inline', '12px', {
-      target: ">*>:has([role='switch'])",
-    });
-    expect(tableContainer).toHaveStyleRule('box-sizing', 'border-box', {
-      target: ">*>:has(input[type='search'])",
-    });
-    expect(tableContainer).toHaveStyleRule('max-inline-size', '100%', {
-      target: ">*>:has(input[type='search'])",
-    });
+    expect(tableContainer).toHaveStyleRule('padding', '12px', { target: '>*' });
+    expect(tableContainer).toHaveStyleRule('box-sizing', 'border-box', { target: '>*' });
   });
 
   it('renders the stale-data callout when isStale is true', () => {

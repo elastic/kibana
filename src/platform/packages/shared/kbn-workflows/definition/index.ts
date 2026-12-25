@@ -9,3 +9,4 @@
 
 export * from './definition_utils';
 export * from './requires_delegated_identity';
+export * from './run_as';

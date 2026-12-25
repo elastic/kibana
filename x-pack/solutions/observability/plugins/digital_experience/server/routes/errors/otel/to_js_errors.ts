@@ -26,9 +26,8 @@ const nonEmptyOrNull = (value: string | null | undefined): string | null =>
 
 /** The errors per bucket of a group; a bucket the row has no count for has none. */
 const toHistogram = (row?: HistogramRow): number[] =>
-  Array.from(
-    { length: JS_ERROR_HISTOGRAM_BUCKETS },
-    (_, index) => row?.[histogramColumn(index)] ?? 0
+  Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) =>
+    Math.round(row?.[histogramColumn(index)] ?? 0)
   );
 
 const observedVersions = (rows: readonly JsErrorSummaryRow[]) => {
@@ -51,11 +50,11 @@ export const toJsErrorSummary = (rows: readonly JsErrorSummaryRow[]): JsErrorSum
   const metrics = (current: boolean): JsErrorMetrics => {
     const row = totals(current);
     return {
-      total: row?.total ?? 0,
+      total: Math.round(row?.total ?? 0),
       groups: rows.find((item) => item.is_current === current && item.groups != null)?.groups ?? 0,
-      sessions: row?.sessions ?? 0,
-      ...(row?.total_sessions != null && { totalSessions: row.total_sessions }),
-      pageViews: row?.[viewSource] ?? 0,
+      sessions: Math.round(row?.sessions ?? 0),
+      ...(row?.total_sessions != null && { totalSessions: Math.round(row.total_sessions) }),
+      pageViews: Math.round(row?.[viewSource] ?? 0),
     };
   };
   const releases = observedVersions(rows);
@@ -78,11 +77,11 @@ export const toJsErrors = (rows: readonly JsErrorGroupRow[]): JsErrorGroup[] =>
     type: nonEmptyOrNull(row.type),
     stacktrace: nonEmptyOrNull(row.stacktrace),
     message: nonEmptyOrNull(row.message),
-    count: row.events,
+    count: Math.round(row.events),
     ...(row.first_seen && { firstSeen: new Date(row.first_seen).toISOString() }),
     ...(row.previous_count !== undefined && {
-      sessions: row.sessions,
-      previousCount: row.previous_count,
+      sessions: row.sessions === undefined ? undefined : Math.round(row.sessions),
+      previousCount: Math.round(row.previous_count),
     }),
     lastSeen: toLastSeen(Date.parse(row.last_seen)),
     histogram: toHistogram(row),

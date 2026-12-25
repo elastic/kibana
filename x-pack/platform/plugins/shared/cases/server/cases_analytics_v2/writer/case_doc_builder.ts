@@ -6,10 +6,11 @@
  */
 
 import type { SavedObject } from '@kbn/core/server';
-import type { Observable } from '../../../common/types/domain';
 import type { CasePersistedAttributes } from '../../common/types/case';
 import { CasePersistedSeverity, CasePersistedStatus } from '../../common/types/case';
 import { CONNECTOR_ID_REFERENCE_NAME } from '../../common/constants';
+import type { ObservableKey } from '../../services/observables/types';
+import { mergeObservableValues } from '../../services/observables/utils';
 
 /**
  * Shape of a single document indexed into `.cases`. Mirrors
@@ -25,8 +26,8 @@ import { CONNECTOR_ID_REFERENCE_NAME } from '../../common/constants';
  *     sortability and a small index footprint; analytics consumers
  *     (Lens, ES|QL) want the human-readable strings, so the writer
  *     translates.
- *   - `observables` is denormalized: the SO is a nested array of
- *     `{ typeKey, value, description }`; the analytics doc collapses to
+ *   - `observables` is denormalized: the legacy field and oldest standalone
+ *     values form the same preview as a case response, collapsed to
  *     one keyword array per type for cardinality-friendly aggregations.
  *     `description` is dropped because free-text observable descriptions
  *     can balloon the field count under sustained ingest.
@@ -152,7 +153,10 @@ const SEVERITY_TO_STRING: Record<CasePersistedSeverity, CaseSeverityString> = {
  * `created_at`) so a Discover/Lens time-picker filter reads as "show me
  * cases active in the last 24h".
  */
-export function buildCaseDoc(so: SavedObject<CasePersistedAttributes>): CaseAnalyticsDoc {
+export function buildCaseDoc(
+  so: SavedObject<CasePersistedAttributes>,
+  oldest: ObservableKey[] = []
+): CaseAnalyticsDoc {
   const a = so.attributes;
   const timestamp = a.updated_at ?? a.created_at;
   // The connector id is stored in so.references (under CONNECTOR_ID_REFERENCE_NAME),
@@ -206,7 +210,9 @@ export function buildCaseDoc(so: SavedObject<CasePersistedAttributes>): CaseAnal
       // is the SO's nested array. Both pass through.
       settings: a.settings,
       customFields: a.customFields,
-      observables: buildObservables(a.observables),
+      observables: buildObservables(
+        mergeObservableValues<ObservableKey>(a.observables ?? [], oldest)
+      ),
       extended_fields: a.extended_fields ?? undefined,
     },
   };
@@ -236,12 +242,10 @@ function toUserDoc(user: CasePersistedAttributes['created_by'] | null): CaseUser
  * small for the common case. `description` is dropped — see the
  * file-level comment for the rationale.
  */
-function buildObservables(
-  observables: Observable[] | undefined
-): Record<string, string[]> | undefined {
-  if (observables == null || observables.length === 0) return undefined;
+function buildObservables(observables: ObservableKey[]): Record<string, string[]> | undefined {
+  if (observables.length === 0) return undefined;
 
-  const byType: Record<string, string[]> = {};
+  const byType: Record<string, string[]> = Object.create(null);
   let bucketed = 0;
   for (const obs of observables) {
     const type = obs.typeKey;

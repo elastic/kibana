@@ -10,30 +10,46 @@
 import type { CoreStart } from '@kbn/core/public';
 import type { ILicense } from '@kbn/licensing-types';
 import { SOURCES_TYPES, type ESQLSourceResult } from '@kbn/esql-types';
-import { getESQLSources } from '@kbn/esql-utils';
+import { getESQLSourcesByLocation } from '@kbn/esql-utils';
 import { CACHE_INVALIDATE_DELAY } from './use_memoized_caches';
 
-// A list without indices can be a failed request, which getESQLSources reports as no indices.
-export const SOURCES_WITHOUT_INDICES_CACHE_DELAY = 60 * 1000;
+// Sources that are not all there are kept for a shorter time: either request can fail, and with a
+// project routing a failed request is reported as a list without indices.
+export const INCOMPLETE_SOURCES_CACHE_DELAY = 60 * 1000;
 
 const hasIndices = (sources: ESQLSourceResult[]): boolean =>
   sources.some(({ type }) => type !== SOURCES_TYPES.INTEGRATION);
 
+type SourcesState =
+  | { status: 'loading' }
+  | { status: 'loaded'; sources: ESQLSourceResult[] }
+  | { status: 'failed' };
+
 interface SharedSourcesEntry {
-  result: Promise<ESQLSourceResult[]>;
-  loaded?: ESQLSourceResult[];
+  /** Resolves to no sources when the request fails. */
+  local: Promise<ESQLSourceResult[]>;
+  /** Resolves to no sources when the request fails. */
+  remote: Promise<ESQLSourceResult[]>;
+  localState: SourcesState;
+  remoteState: SourcesState;
   expiresAt: number;
   controller: AbortController;
   consumers: Set<object>;
 }
 
-interface FetchSharedSourcesParams {
+export interface FetchSharedSourcesParams {
   core: Pick<CoreStart, 'application' | 'http'>;
   getLicense?: () => Promise<ILicense | undefined>;
   enrichSources?: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
   projectRouting?: string;
   /** The editor that waits for the sources, to pass to {@link releaseSharedSources} when it unmounts. */
   consumer: object;
+}
+
+export interface LoadedSharedSources {
+  sources: ESQLSourceResult[];
+  /** True when the remote sources are still loading and are not in `sources` yet. */
+  hasPendingSources: boolean;
 }
 
 const entriesByProjectRouting = new Map<string, SharedSourcesEntry>();
@@ -45,56 +61,124 @@ const getEntry = (projectRouting: string = ''): SharedSourcesEntry | undefined =
   return entriesByProjectRouting.get(projectRouting);
 };
 
-/** Fetches the sources once for all the editors that use the same project routing. */
-export const fetchSharedSources = ({
+const getLoaded = (state: SourcesState): ESQLSourceResult[] | undefined =>
+  state.status === 'loaded' ? state.sources : undefined;
+
+const getOrCreateEntry = ({
   core,
   getLicense,
   enrichSources,
   projectRouting,
   consumer,
-}: FetchSharedSourcesParams): Promise<ESQLSourceResult[]> => {
+}: FetchSharedSourcesParams): SharedSourcesEntry => {
   const existingEntry = getEntry(projectRouting);
   if (existingEntry) {
     existingEntry.consumers.add(consumer);
-    return existingEntry.result;
+    return existingEntry;
   }
 
   const key = projectRouting ?? '';
   const controller = new AbortController();
+  const requests = getESQLSourcesByLocation({
+    core,
+    getLicense,
+    enrichSources,
+    signal: controller.signal,
+    projectRouting,
+  });
   const entry: SharedSourcesEntry = {
-    result: getESQLSources(core, getLicense, enrichSources, controller.signal, projectRouting),
+    ...requests,
+    localState: { status: 'loading' },
+    remoteState: { status: 'loading' },
     expiresAt: Date.now() + CACHE_INVALIDATE_DELAY,
     controller,
     consumers: new Set([consumer]),
   };
   entriesByProjectRouting.set(key, entry);
 
-  entry.result.then(
-    (loaded) => {
-      entry.loaded = loaded;
-      if (!hasIndices(loaded)) {
-        entry.expiresAt = Date.now() + SOURCES_WITHOUT_INDICES_CACHE_DELAY;
-      }
-    },
-    () => {
-      if (entriesByProjectRouting.get(key) === entry) entriesByProjectRouting.delete(key);
+  const expireSoon = () => {
+    entry.expiresAt = Date.now() + INCOMPLETE_SOURCES_CACHE_DELAY;
+  };
+  // Clusters that only query remote clusters have no local indices, so the check waits for both.
+  const expireSoonWithoutIndices = () => {
+    const loadedLocal = getLoaded(entry.localState);
+    const loadedRemote = getLoaded(entry.remoteState);
+    if (loadedLocal && loadedRemote && !hasIndices([...loadedLocal, ...loadedRemote])) {
+      expireSoon();
     }
-  );
+  };
+  // A failed request is kept as failed until the entry expires, so that typing does not fetch again.
+  const track = (
+    request: Promise<ESQLSourceResult[]>,
+    setState: (state: SourcesState) => void
+  ): Promise<ESQLSourceResult[]> =>
+    request.then(
+      (loaded) => {
+        setState({ status: 'loaded', sources: loaded });
+        expireSoonWithoutIndices();
+        return loaded;
+      },
+      () => {
+        setState({ status: 'failed' });
+        expireSoon();
+        return [];
+      }
+    );
+  entry.local = track(requests.local, (state) => {
+    entry.localState = state;
+  });
+  entry.remote = track(requests.remote, (state) => {
+    entry.remoteState = state;
+  });
 
-  return entry.result;
+  return entry;
 };
 
-/** Returns the shared sources when they are already loaded and include indices. */
+/**
+ * Fetches the sources once for all the editors that use the same project routing. Resolves as
+ * soon as the local sources are loaded, without waiting for the remote clusters.
+ */
+export const fetchSharedSources = async (
+  params: FetchSharedSourcesParams
+): Promise<LoadedSharedSources> => {
+  const entry = getOrCreateEntry(params);
+  const local = await entry.local;
+
+  return {
+    sources: [...local, ...(getLoaded(entry.remoteState) ?? [])],
+    hasPendingSources: entry.remoteState.status === 'loading',
+  };
+};
+
+/** Fetches the sources like {@link fetchSharedSources}, and waits for the remote ones too. */
+export const fetchAllSharedSources = async (
+  params: FetchSharedSourcesParams
+): Promise<ESQLSourceResult[]> => {
+  const entry = getOrCreateEntry(params);
+  const [local, remote] = await Promise.all([entry.local, entry.remote]);
+
+  return [...local, ...remote];
+};
+
+/** Returns the shared sources when all of them are loaded and they include indices. */
 export const getLoadedSharedSources = (projectRouting?: string): ESQLSourceResult[] | undefined => {
-  const loaded = getEntry(projectRouting)?.loaded;
-  return loaded && hasIndices(loaded) ? loaded : undefined;
+  const entry = getEntry(projectRouting);
+  if (!entry) return undefined;
+  const loadedLocal = getLoaded(entry.localState);
+  const loadedRemote = getLoaded(entry.remoteState);
+  if (!loadedLocal || !loadedRemote) return undefined;
+
+  const sources = [...loadedLocal, ...loadedRemote];
+  return hasIndices(sources) ? sources : undefined;
 };
 
 /** Aborts the sources requests that only the given consumer was waiting for. */
 export const releaseSharedSources = (consumer: object): void => {
   for (const [key, entry] of entriesByProjectRouting) {
     entry.consumers.delete(consumer);
-    if (!entry.loaded && entry.consumers.size === 0) {
+    const isLoading =
+      entry.localState.status === 'loading' || entry.remoteState.status === 'loading';
+    if (isLoading && entry.consumers.size === 0) {
       entry.controller.abort();
       entriesByProjectRouting.delete(key);
     }

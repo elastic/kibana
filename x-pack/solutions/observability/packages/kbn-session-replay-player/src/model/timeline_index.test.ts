@@ -96,6 +96,24 @@ describe('TimelineIndex', () => {
     it('reports nothing before anything has loaded', () => {
       expect(new TimelineIndex().idleRanges()).toEqual([]);
     });
+
+    it('marks contiguous video spans active and only long gaps between segments idle', () => {
+      const index = new TimelineIndex();
+      index.add(
+        [1_000, 16_000, 16_000, 31_000],
+        [],
+        [
+          { start: 1_000, end: 16_000 },
+          { start: 16_000, end: 31_000 },
+        ]
+      );
+      expect(index.durationMs).toBe(30_000);
+      expect(index.idleRanges()).toEqual([]);
+
+      index.add([41_000, 56_000], [], [{ start: 41_000, end: 56_000 }]);
+      expect(index.durationMs).toBe(55_000);
+      expect(index.idleRanges()).toEqual([{ startMs: 30_000, endMs: 40_000 }]);
+    });
   });
 
   describe('firstTimestampAfter', () => {

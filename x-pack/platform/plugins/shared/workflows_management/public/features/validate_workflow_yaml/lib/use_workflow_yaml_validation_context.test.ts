@@ -24,6 +24,9 @@ const mockLookupServiceAccount = jest.fn();
 jest.mock('../../../entities/service_accounts', () => ({
   useServiceAccountDirectory: () => ({ lookup: mockLookupServiceAccount }),
 }));
+jest.mock('../../../entities/secrets', () => ({
+  useEditorSecrets: () => undefined,
+}));
 jest.mock('./property_handlers/use_get_property_handler', () => ({
   useGetPropertyHandler: () => () => undefined,
 }));
