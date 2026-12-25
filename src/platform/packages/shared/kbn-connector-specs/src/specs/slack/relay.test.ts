@@ -18,7 +18,6 @@ import {
   relaySendMessage,
   relayTest,
   relayUpdateMessage,
-  slackRelay,
 } from './relay';
 
 const createLogger = () =>
@@ -153,6 +152,13 @@ describe('relaySendMessage', () => {
       workspace: 'team-A',
       externalConversationId: `slack:team-A:${CHANNEL_ID}:1700.0001`,
     });
+  });
+
+  it('requires a channel', async () => {
+    const trigger = jest.fn();
+
+    await expect(send({ text: 'hello' }, { trigger })).rejects.toThrow('Channel is required.');
+    expect(trigger).not.toHaveBeenCalled();
   });
 
   it('forwards threadTs when replying in a thread', async () => {
@@ -725,25 +731,5 @@ describe('relayTest', () => {
         createContext(relaySecrets, { listBindings })
       )
     ).rejects.toThrow(/no longer installed/);
-  });
-});
-
-describe('slackRelay.assertNotSupported', () => {
-  it('returns without throwing for a connector holding its own Slack token', () => {
-    expect(() =>
-      slackRelay.assertNotSupported(createContext({ authType: 'bearer' }), 'searchMessages')
-    ).not.toThrow();
-    expect(() => slackRelay.assertNotSupported(createContext({}), 'searchMessages')).not.toThrow();
-  });
-
-  it('throws naming the action and the supported list under relay auth', () => {
-    expect(() =>
-      slackRelay.assertNotSupported(
-        createContext(relaySecrets, { trigger: jest.fn() }),
-        'searchMessages'
-      )
-    ).toThrow(
-      'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
-    );
   });
 });

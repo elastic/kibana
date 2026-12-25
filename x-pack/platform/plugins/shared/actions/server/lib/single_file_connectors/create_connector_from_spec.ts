@@ -33,6 +33,7 @@ import {
   createConnectorNetworkSettings,
   createPlatformServices,
 } from './create_connector_network_settings';
+import { renderMustacheObject, renderMustacheString } from '../mustache_renderer';
 
 const assertNoReservedConfigKeys = (spec: ConnectorSpec): void => {
   if (spec.schema && OUTBOUND_ENABLED_CONFIG_KEY in spec.schema.shape) {
@@ -65,6 +66,31 @@ const buildExecutableActions = (spec: ConnectorSpec): ConnectorSpec['actions'] =
   };
 };
 
+const getRenderParameterTemplates = (
+  spec: ConnectorSpec
+): ActionType['renderParameterTemplates'] | undefined => {
+  const { enabled, escaping, escapingFields } = spec.transformations?.templates ?? {};
+  if (!enabled || !escaping || !escapingFields) {
+    return undefined;
+  }
+
+  return (logger, params, variables) => {
+    const rendered = renderMustacheObject(logger, params, variables);
+    const { subActionParams } = params as { subActionParams?: Record<string, unknown> };
+    const escaped: Record<string, string> = {};
+    for (const field of escapingFields) {
+      const value = subActionParams?.[field];
+      if (typeof value === 'string') {
+        escaped[field] = renderMustacheString(logger, value, variables, escaping);
+      }
+    }
+    return {
+      ...rendered,
+      subActionParams: { ...(rendered.subActionParams as object), ...escaped },
+    };
+  };
+};
+
 export const createConnectorTypeFromSpec = (
   spec: ConnectorSpec,
   actions: ActionsPluginSetupContract
@@ -92,6 +118,7 @@ export const createConnectorTypeFromSpec = (
   const { signingKey } = spec;
   const executableActions = buildExecutableActions(spec);
   const hasExecutableActions = hasActions || hasTest;
+  const renderParameterTemplates = getRenderParameterTemplates(spec);
   const schemaForConfig = spec.schema;
 
   const executor = hasExecutableActions
@@ -132,6 +159,7 @@ export const createConnectorTypeFromSpec = (
       ...(paramsValidator ? { params: paramsValidator } : {}),
     },
     ...(executor ? { executor } : {}),
+    ...(renderParameterTemplates ? { renderParameterTemplates } : {}),
     globalAuthHeaders: spec.auth?.headers,
     source: ACTION_TYPE_SOURCES.spec,
     spec,

@@ -690,8 +690,9 @@ export const SlackSendMessageInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(SLACK_MAX_NAME_LENGTH)
+      .optional()
       .describe(
-        'Conversation ID (C.../G.../D...) or, on the Elastic Slack app, a connected channel name (e.g. "#general"). Use listChannels or resolveChannelId to look up an ID.'
+        'Conversation ID (C.../G.../D...) or, on the Elastic Slack app, a connected channel name (e.g. "#general"). Use listChannels or resolveChannelId to look up an ID. Required unless the connector uses an incoming webhook, which has a fixed channel.'
       ),
     text: z.string().min(1).max(SLACK_MAX_MESSAGE_TEXT_LENGTH).describe('The message text to send'),
     blocks: slackMessageBlocksSchema(),

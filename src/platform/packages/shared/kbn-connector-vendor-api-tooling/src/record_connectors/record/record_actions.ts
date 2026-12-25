@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isActionSupportedForAuthType } from '@kbn/connector-specs';
 import type { ContractCall, Emulator } from '../../emulator/fetch/emulator_types';
 import type { ProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { OpenApiDocument } from '../../emulator/schema/types';
@@ -196,7 +197,10 @@ export const recordActions = async ({
     const unavailable: Record<string, string> = {};
     const handlerErrors: Record<string, string[]> = {};
     const ran: string[] = [];
-    for (const id of authTypes.filter((candidate) => !brokenAuthTypes.has(candidate))) {
+    for (const id of authTypes.filter(
+      (candidate) =>
+        !brokenAuthTypes.has(candidate) && isActionSupportedForAuthType(actions[action], candidate)
+    )) {
       const errors: string[] = [];
       let worked = false;
       const contextFor = (tracked: boolean) =>

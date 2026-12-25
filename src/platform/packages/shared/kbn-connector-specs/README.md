@@ -265,6 +265,9 @@ auth: {
 }
 ```
 
+The shared `webhook` auth type stores a sensitive `webhookUrl` and validates it against the
+Actions allowed-host configuration. Connector actions send requests to this URL explicitly.
+
 ### Schema
 
 A single Zod schema containing all connector config fields and any secrets fields outside of the standard auth schemas
@@ -320,6 +323,7 @@ test: {
     return {};
   },
   description?: string,
+  scope?: 'read' | 'write' | 'destroy', // defaults to 'read'; use 'write' if the test sends a message
   enabled?: boolean, // requires throw-on-failure handler contract below
 }
 ```

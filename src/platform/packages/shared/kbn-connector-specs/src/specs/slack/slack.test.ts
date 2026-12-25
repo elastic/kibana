@@ -8,7 +8,7 @@
  */
 
 import { getConnectorSpec, isKibanaManagedAuthTypeId } from '../../..';
-import type { ActionContext } from '../../connector_spec';
+import { isActionSupportedForAuthType, type ActionContext } from '../../connector_spec';
 import { SPECS_ALLOWED_EVENTS } from '../../specs_allowed_events';
 import { Slack } from './slack';
 import { slackRelay } from './relay';
@@ -38,6 +38,13 @@ describe('Slack', () => {
     client: mockClient,
     log: { debug: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
+  const webhookContext: ActionContext = {
+    ...mockContext,
+    secrets: {
+      authType: 'webhook',
+      webhookUrl: 'https://hooks.slack.com/services/test',
+    },
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -64,8 +71,21 @@ describe('Slack', () => {
     expect(Slack.metadata.id).toBe('.slack2');
     expect(Slack.metadata.displayName).toBe('Slack (v2)');
     expect(Slack.metadata.minimumLicense).toBe('enterprise');
-    expect(Slack.metadata.supportedFeatureIds).toContain('workflows');
-    expect(Slack.metadata.supportedFeatureIds).toContain('contextEngine');
+    expect(Slack.metadata.isTechnicalPreview).toBeUndefined();
+    expect(Slack.metadata.supportedFeatureIds).toEqual([
+      'workflows',
+      'agentBuilder',
+      'contextEngine',
+    ]);
+  });
+
+  it('uses Slack escaping for action parameter templates', () => {
+    expect(Slack.transformations?.templates).toEqual({
+      enabled: true,
+      format: 'mustache',
+      escaping: 'slack',
+      escapingFields: ['text'],
+    });
   });
 
   it('should support expected auth types', () => {
@@ -77,6 +97,7 @@ describe('Slack', () => {
     expect(types).toContain('oauth_authorization_code');
     expect(types).toContain('ears');
     expect(types).toContain('bearer');
+    expect(types).toContain('webhook');
     expect(types).toContain('relay');
   });
 
@@ -221,15 +242,14 @@ describe('Slack', () => {
       ).rejects.toThrow('Slack searchMessages error: invalid_auth');
     });
 
-    it('should throw a descriptive error when called with bot token auth', async () => {
-      const botTokenContext = {
-        ...mockContext,
-        secrets: { authType: 'bearer', token: 'xoxb-fake' },
-      } as unknown as ActionContext;
-
-      await expect(
-        Slack.actions.searchMessages.handler(botTokenContext, { query: 'test' })
-      ).rejects.toThrow('getConversationHistory');
+    it('declares user-token auth types and a descriptive bot-token error', () => {
+      expect(Slack.actions.searchMessages.supportedAuthTypes).toEqual([
+        'ears',
+        'oauth_authorization_code',
+      ]);
+      expect(Slack.actions.searchMessages.unsupportedAuthTypeMessages?.bearer).toBe(
+        'searchMessages is not supported with bot token auth — Slack search APIs require a user token. Use getConversationHistory to read messages from a specific channel instead.'
+      );
     });
   });
 
@@ -1499,6 +1519,77 @@ describe('Slack', () => {
       );
     });
 
+    it('should send Block Kit blocks using the Web API', async () => {
+      mockClient.post.mockResolvedValue({ data: { ok: true } });
+      const blocks = [{ type: 'section', text: { type: 'mrkdwn', text: '*Hello*' } }];
+
+      await Slack.actions.sendMessage.handler(mockContext, {
+        channel: 'C123',
+        text: 'Hello',
+        blocks,
+      });
+
+      expect(mockClient.post).toHaveBeenCalledWith(
+        'https://slack.com/api/chat.postMessage',
+        { channel: 'C123', text: 'Hello', blocks },
+        expect.any(Object)
+      );
+    });
+
+    it('should send text and blocks using an incoming webhook', async () => {
+      mockClient.post.mockResolvedValue({ data: 'ok' });
+      const blocks = [{ type: 'section', text: { type: 'plain_text', text: 'Hello' } }];
+
+      const result = await Slack.actions.sendMessage.handler(webhookContext, {
+        text: 'Hello',
+        blocks,
+        threadTs: '1234567890.123456',
+        unfurlLinks: false,
+        unfurlMedia: true,
+      });
+
+      expect(mockClient.post).toHaveBeenCalledWith(
+        'https://hooks.slack.com/services/test',
+        {
+          text: 'Hello',
+          blocks,
+          thread_ts: '1234567890.123456',
+          unfurl_links: false,
+          unfurl_media: true,
+        },
+        expect.any(Object)
+      );
+      expect(result).toEqual({ ok: true });
+    });
+
+    it('should reject an unsuccessful incoming webhook response', async () => {
+      mockClient.post.mockResolvedValue({ data: 'invalid_payload' });
+
+      await expect(
+        Slack.actions.sendMessage.handler(webhookContext, { text: 'Hello' })
+      ).rejects.toThrow('Slack incoming webhook returned an unsuccessful response');
+    });
+
+    it('should include the reason that Slack gives for a rejected incoming webhook', async () => {
+      const error = Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: 'invalid_blocks' },
+      });
+      mockClient.post.mockRejectedValue(error);
+
+      await expect(
+        Slack.actions.sendMessage.handler(webhookContext, { text: 'Hello' })
+      ).rejects.toMatchObject({
+        message: 'Request failed with status code 400: invalid_blocks',
+        response: { status: 400 },
+      });
+    });
+
+    it('should require a channel for token authentication', async () => {
+      await expect(
+        Slack.actions.sendMessage.handler(mockContext, { text: 'Hello' })
+      ).rejects.toThrow('channel is required');
+    });
+
     it('should include unfurl options', async () => {
       const mockResponse = {
         data: {
@@ -1866,16 +1957,6 @@ describe('Slack', () => {
       expect(mockClient.get).not.toHaveBeenCalled();
     });
 
-    it('fails an action the relay has no route for, naming what is supported', async () => {
-      await expect(
-        Slack.actions.searchMessages.handler(relayContext, { query: 'anything' })
-      ).rejects.toThrow(
-        'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
-      );
-
-      expect(mockClient.post).not.toHaveBeenCalled();
-    });
-
     it('leaves the Slack path intact for a connector holding its own token', async () => {
       mockClient.get.mockResolvedValue({
         data: { ok: true, channels: [], response_metadata: { next_cursor: '' } },
@@ -1890,14 +1971,12 @@ describe('Slack', () => {
       expect(relayListBindings).not.toHaveBeenCalled();
     });
 
-    it('every action either routes through the relay or refuses it', async () => {
-      for (const [name, action] of Object.entries(Slack.actions)) {
-        if (name in slackRelay.actions) continue;
+    it('declares relay support only for the actions that the relay routes', () => {
+      const relayActions = Object.entries(Slack.actions)
+        .filter(([, action]) => isActionSupportedForAuthType(action, 'relay'))
+        .map(([name]) => name);
 
-        await expect(action.handler(relayContext, {})).rejects.toThrow(
-          `${name} is not available through the Elastic Slack app`
-        );
-      }
+      expect(relayActions.sort()).toEqual(Object.keys(slackRelay.actions).sort());
     });
   });
 
@@ -2133,6 +2212,19 @@ describe('Slack', () => {
 
   describe('test handler', () => {
     const testSpec = Slack.test;
+
+    it('should send a test message for incoming webhook auth', async () => {
+      mockClient.post.mockResolvedValue({ data: 'ok' });
+
+      const result = await testSpec.handler(webhookContext);
+
+      expect(mockClient.post).toHaveBeenCalledWith(
+        'https://hooks.slack.com/services/test',
+        { text: 'Elastic Slack connector test message' },
+        expect.any(Object)
+      );
+      expect(result).toEqual({});
+    });
 
     it('should return success when API is accessible', async () => {
       const mockResponse = {

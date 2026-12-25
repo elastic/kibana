@@ -3,8 +3,8 @@ navigation_title: "Slack (v2)"
 type: reference
 description: "Use the Slack (v2) connector to search messages, list channels, fetch channel history, look up channel and user metadata, list and look up files, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API."
 applies_to:
-  serverless: preview
-  stack: preview 9.4
+  serverless: ga
+  stack: preview 9.4, ga 9.7
 ---
 
 # Slack (v2) connector [slack-v2-action-type]
@@ -18,22 +18,26 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 ### Connector configuration [slack-v2-connector-configuration]
 
 ::::{applies-switch}
-:::{applies-item} serverless: preview
+:::{applies-item} serverless: ga
 
-**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code**, **Bot Token**, and **Incoming Webhook URL**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+**Incoming Webhook URL** is the URL of a [Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/). It supports only **Send message**, and messages go to the channel configured for the webhook.
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
 A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
 
 :::
-:::{applies-item} stack: preview 9.7+
+:::{applies-item} stack: ga 9.7+
 
-**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code**, **Bot Token**, and **Incoming Webhook URL**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+**Incoming Webhook URL** is the URL of a [Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/). It supports only **Send message**, and messages go to the channel configured for the webhook.
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
@@ -143,7 +147,7 @@ You need an Event Subscriptions request URL only if you also want Slack events t
 
 ## Test connectors [slack-v2-action-configuration]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by calling Slack `auth.test`.
+You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by calling Slack `auth.test`. With **Incoming Webhook URL**, the test sends a message to the channel configured for the webhook.
 
 The Slack (v2) connector has the following actions:
 
@@ -251,7 +255,7 @@ Invite to conversation
 
 Send message
 :   Send a message to a Slack conversation ID.
-    - `channel` (required): Conversation ID (for example, `C123...`). Use **List channels** to browse IDs, or **Resolve channel ID** if you know the channel name.
+    - `channel` (required, except with **Incoming Webhook URL**): Conversation ID (for example, `C123...`). Use **List channels** to browse IDs, or **Resolve channel ID** if you know the channel name.
     - `text` (required): Message text (up to 40,000 characters). When you also send `blocks`, this is the notification and fallback text.
     - `blocks` (optional): Array of Slack Block Kit block objects (for example, `section`, `actions`, `image`). Maximum 50 blocks. This connector doesn't receive clicks, so don't rely on buttons or menus that expect a response. Link buttons with a `url` work.
     - `threadTs` (optional): Reply in a thread (timestamp of the parent message).
@@ -307,7 +311,7 @@ Ask question {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
 
 ## Connector networking configuration [slack-v2-connector-networking-configuration]
 
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), include `slack.com` in the list. To use **Upload file**, also include `files.slack.com`, which receives the file contents.
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), include `slack.com` in the list. To use **Incoming Webhook URL**, also include `hooks.slack.com`. To use **Upload file**, also include `files.slack.com`, which receives the file contents.
 
 ## Get API credentials (Quick Connect OAuth 2.0) [slack-v2-api-credentials-quick-connect]
 ```{applies_to}
