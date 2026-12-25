@@ -39,7 +39,8 @@ describe('Resilient Fields: Preview', () => {
       ],
       "test_date_picker": 1234567890123,
       "test_date_time_picker": 1234567890123,
-      "resolution_summary": "some resolution summary"
+      "resolution_summary": "some resolution summary",
+      "owner_id": 50
     }`,
   };
 
@@ -66,6 +67,7 @@ describe('Resilient Fields: Preview', () => {
       ['Test datepicker', 'February 13, 2009'],
       ['Test datetimepicker', 'February 13, 2009 @ 23:31:30'],
       ['Resolution summary', 'some resolution summary'],
+      ['Owner', 'SOC Tier 1'],
     ];
 
     tableMatchesExpectedContent({ expectedContent, tableRows: rows });
