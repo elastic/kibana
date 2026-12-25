@@ -107,6 +107,48 @@ const poll = (routes: Routes, state: Record<string, unknown> = {}) => {
 
 describe('osquery.runQuery step', () => {
   describe('start', () => {
+    it('fails before polling when no agent is eligible', async () => {
+      const message = 'Agent agent-1 lacks the Osquery Manager integration';
+      const { result } = start({ [POST]: () => apiError(400, message, 'AGENTS_NOT_ELIGIBLE') });
+      await expect(result).rejects.toMatchObject({
+        message,
+        details: { code: 'AGENTS_NOT_ELIGIBLE' },
+      });
+    });
+
+    it('keeps dropped IDs across polls and reports partial after successful responses', async () => {
+      const agentIds = ['agent-1', 'agent-2'];
+      const { result } = start(
+        {
+          [POST]: () => ({ data: { ...dispatchBody.data, agent_ids: agentIds } }),
+        },
+        { agent_ids: agentIds }
+      );
+      const { state } = (await result) as { state: Record<string, unknown> };
+      const pending = (await poll(
+        {
+          [DETAILS]: () => ({
+            data: { queries: [counters({ pending: 1, responded: 0, successful: 0 })] },
+          }),
+        },
+        state
+      ).result) as { state: Record<string, unknown> };
+      expect(pending.state).toMatchObject({ dropped_agent_ids: ['agent-2'] });
+      await expect(
+        poll({ [DETAILS]: () => ({ data: { queries: [counters({})] } }) }, pending.state).result
+      ).resolves.toMatchObject({
+        output: { status: 'partial', dropped_agent_ids: ['agent-2'] },
+      });
+    });
+
+    it.each([403, 404])('retains dropped IDs on a %s status read', async (status) => {
+      await expect(
+        poll({ [DETAILS]: () => apiError(status) }, { dropped_agent_ids: ['agent-2'] }).result
+      ).resolves.toMatchObject({
+        output: { status: 'failed', dropped_agent_ids: ['agent-2'] },
+      });
+    });
+
     it('sends exactly one POST with the saved query SQL, mapping and id, and no alert_ids', async () => {
       const { contextManager, result } = start({});
 
@@ -192,7 +234,7 @@ describe('osquery.runQuery step', () => {
         { agent_ids: undefined, agent_policy_ids: ['pol-1'] }
       );
 
-      await result;
+      await expect(result).resolves.toMatchObject({ state: { dropped_agent_ids: [] } });
 
       const post = contextManager.callKibanaApi.mock.calls.find(
         ([c]) => c.method === 'POST'
@@ -230,7 +272,7 @@ describe('osquery.runQuery step', () => {
         { agent_ids: undefined, agent_platforms: ['linux'] }
       );
 
-      await result;
+      await expect(result).resolves.toMatchObject({ state: { dropped_agent_ids: [] } });
 
       const post = contextManager.callKibanaApi.mock.calls.find(
         ([c]) => c.method === 'POST'
@@ -290,7 +332,11 @@ describe('osquery.runQuery step', () => {
 
       const output = (await result) as { output: Record<string, unknown> };
 
-      expect(output.output).toMatchObject({ status: 'failed', error_code: 'DISPATCH_UNCONFIRMED' });
+      expect(output.output).toMatchObject({
+        status: 'failed',
+        dropped_agent_ids: [],
+        error_code: 'DISPATCH_UNCONFIRMED',
+      });
       expect(
         contextManager.callKibanaApi.mock.calls.filter(([c]) => c.method === 'POST')
       ).toHaveLength(1);
@@ -308,6 +354,7 @@ describe('osquery.runQuery step', () => {
       const output = (await result) as { output: Record<string, unknown> };
 
       expect(output.output).toMatchObject({
+        dropped_agent_ids: [],
         error_code: 'DISPATCH_UNCONFIRMED',
         agents: { total: 3, responded: 0, pending: 3, failed: 0 },
       });
@@ -335,6 +382,7 @@ describe('osquery.runQuery step', () => {
 
       expect(output).toMatchObject({
         status: 'success',
+        dropped_agent_ids: [],
         action_id: 'action-1',
         agents: { total: 1, responded: 1, pending: 0, failed: 0 },
         row_count: 2,

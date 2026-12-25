@@ -106,6 +106,7 @@ const mockLogFactory = {
     warn: jest.fn(),
     error: jest.fn(),
     info: jest.fn(),
+    debug: jest.fn(),
   }),
 };
 
@@ -216,7 +217,9 @@ describe('parseAgentSelection', () => {
 
     mockAgentService = {
       listAgents: jest.fn(),
-      getByIds: jest.fn(async (ids: string[]) => ids.map((id) => ({ id }) as Agent)),
+      getByIds: jest.fn(async (ids: string[]) =>
+        ids.map((id) => ({ id, policy_id: 'policy-1' }) as Agent)
+      ),
     };
 
     mockPackagePolicyService = {
@@ -244,7 +247,7 @@ describe('parseAgentSelection', () => {
         { allAgentsSelected: true, spaceId: 'default' }
       );
 
-      expect(result).toHaveLength(agentCount);
+      expect(result.agentIds).toHaveLength(agentCount);
       expect(mockAgentService.listAgents).toHaveBeenCalled();
       expect(mockAgentService.listAgents.mock.calls.length).toBeGreaterThan(1);
     });
@@ -261,7 +264,7 @@ describe('parseAgentSelection', () => {
         { allAgentsSelected: true, spaceId: 'default' }
       );
 
-      expect(result).toHaveLength(18000);
+      expect(result.agentIds).toHaveLength(18000);
 
       expect(mockOpenPointInTime).toHaveBeenCalledWith({
         index: '.fleet-agents',
@@ -285,7 +288,7 @@ describe('parseAgentSelection', () => {
         { allAgentsSelected: true, spaceId: 'default' }
       );
 
-      expect(result).toHaveLength(18000);
+      expect(result.agentIds).toHaveLength(18000);
       expect(mockLogFactory.get().warn).toHaveBeenCalledWith(
         expect.stringContaining('Error closing point in time')
       );
@@ -306,7 +309,7 @@ describe('parseAgentSelection', () => {
         { allAgentsSelected: true, spaceId: 'default' }
       );
 
-      expect(result).toEqual([]);
+      expect(result.agentIds).toEqual([]);
     });
 
     it('should handle empty agents array', async () => {
@@ -317,7 +320,7 @@ describe('parseAgentSelection', () => {
         { agents: [], spaceId: 'default' }
       );
 
-      expect(result).toEqual([]);
+      expect(result.agentIds).toEqual([]);
     });
 
     it.each([
@@ -351,7 +354,7 @@ describe('parseAgentSelection', () => {
         { allAgentsSelected: true, spaceId: 'default' }
       );
 
-      expect(result).toEqual([]);
+      expect(result.agentIds).toEqual([]);
     });
   });
 
@@ -370,9 +373,11 @@ describe('parseAgentSelection', () => {
         }
       );
 
-      expect(result).toHaveLength(4);
-      expect(result).toEqual(expect.arrayContaining(['agent-1', 'agent-2', 'agent-3', 'agent-4']));
-      expect(new Set(result).size).toBe(result.length);
+      expect(result.agentIds).toHaveLength(4);
+      expect(result.agentIds).toEqual(
+        expect.arrayContaining(['agent-1', 'agent-2', 'agent-3', 'agent-4'])
+      );
+      expect(new Set(result.agentIds).size).toBe(result.agentIds.length);
     });
 
     it('should deduplicate when same agents appear in different filter results', async () => {
@@ -390,8 +395,8 @@ describe('parseAgentSelection', () => {
         }
       );
 
-      expect(result).toHaveLength(2);
-      expect(new Set(result).size).toBe(2);
+      expect(result.agentIds).toHaveLength(2);
+      expect(new Set(result.agentIds).size).toBe(2);
     });
   });
 
@@ -447,8 +452,8 @@ describe('parseAgentSelection', () => {
         { agents: ['agent-from-space-B'], spaceId }
       );
 
-      expect(result).not.toContain('agent-from-space-B');
-      expect(result).toEqual([]);
+      expect(result.agentIds).not.toContain('agent-from-space-B');
+      expect(result.agentIds).toEqual([]);
       expect(mockAgentService.getByIds).toHaveBeenCalledWith(['agent-from-space-B'], {
         ignoreMissing: true,
       });
@@ -462,7 +467,9 @@ describe('parseAgentSelection', () => {
         agents: [],
         total: 0,
       });
-      mockAgentService.getByIds.mockResolvedValue([{ id: 'agent-in-space' } as Agent]);
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'agent-in-space', policy_id: 'policy-1' } as Agent,
+      ]);
 
       const result = await parseAgentSelection(
         mockSoClient,
@@ -471,7 +478,7 @@ describe('parseAgentSelection', () => {
         { agents: ['agent-in-space', 'agent-from-space-B'], spaceId }
       );
 
-      expect(result).toEqual(['agent-in-space']);
+      expect(result.agentIds).toEqual(['agent-in-space']);
       expect(mockAgentService.getByIds).toHaveBeenCalledWith(
         ['agent-in-space', 'agent-from-space-B'],
         { ignoreMissing: true }
@@ -579,9 +586,136 @@ describe('parseAgentSelection', () => {
         { agents: ['agent-explicit-1', 'agent-explicit-2'], spaceId: 'default' }
       );
 
-      expect(result).toHaveLength(2);
-      expect(result).toContain('agent-explicit-1');
-      expect(result).toContain('agent-explicit-2');
+      expect(result.agentIds).toHaveLength(2);
+      expect(result.agentIds).toContain('agent-explicit-1');
+      expect(result.agentIds).toContain('agent-explicit-2');
+    });
+
+    it('should exclude explicitly provided agents whose policy has no Osquery Manager integration', async () => {
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'eligible', policy_id: 'policy-2' } as Agent,
+        { id: 'defend-only', policy_id: 'policy-defend' } as Agent,
+      ]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['eligible', 'defend-only'], spaceId: 'default' }
+      );
+
+      expect(result.agentIds).toEqual(['eligible']);
+      expect(result.ineligibleAgentIds).toEqual(['defend-only']);
+    });
+
+    it('should report only ineligible agents when none is eligible', async () => {
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'defend-only', policy_id: 'policy-defend' } as Agent,
+      ]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['defend-only'], spaceId: 'default' }
+      );
+
+      expect(result.agentIds).toEqual([]);
+      expect(result.ineligibleAgentIds).toEqual(['defend-only']);
+    });
+
+    it('should not report unknown agents as ineligible', async () => {
+      mockAgentService.getByIds.mockResolvedValue([]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['unknown'], spaceId: 'default' }
+      );
+
+      expect(result).toEqual({ agentIds: [], ineligibleAgentIds: [] });
+    });
+
+    it('should treat an agent on a version-suffixed policy as eligible', async () => {
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'suffixed', policy_id: 'policy-3#9.1' } as Agent,
+      ]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['suffixed'], spaceId: 'default' }
+      );
+
+      expect(result.agentIds).toEqual(['suffixed']);
+      expect(result.ineligibleAgentIds).toEqual([]);
+    });
+
+    it('should list an ineligible agent once when Fleet returns it twice', async () => {
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'dup', policy_id: 'policy-defend' } as Agent,
+        { id: 'dup', policy_id: 'policy-defend' } as Agent,
+      ]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['dup', 'dup'], spaceId: 'default' }
+      );
+
+      expect(result.ineligibleAgentIds).toEqual(['dup']);
+    });
+
+    it('should treat an agent without a policy as ineligible', async () => {
+      mockAgentService.getByIds.mockResolvedValue([{ id: 'no-policy' } as Agent]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['no-policy'], spaceId: 'default' }
+      );
+
+      expect(result.ineligibleAgentIds).toEqual(['no-policy']);
+    });
+
+    it('should still return an offline agent with the integration', async () => {
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'offline', policy_id: 'policy-1', status: 'offline' } as Agent,
+      ]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        mockContextWithServices,
+        { agents: ['offline'], spaceId: 'default' }
+      );
+
+      expect(result.agentIds).toEqual(['offline']);
+    });
+
+    it('should not filter explicit agents when the package policy service is unavailable', async () => {
+      const contextWithoutPackagePolicies = createMockContext(
+        mockAgentService,
+        mockPackagePolicyService,
+        { getPackagePolicyService: jest.fn().mockReturnValue(undefined) }
+      );
+      mockAgentService.getByIds.mockResolvedValue([
+        { id: 'any', policy_id: 'policy-defend' } as Agent,
+      ]);
+
+      const result = await parseAgentSelection(
+        mockSoClient,
+        mockElasticsearchClient,
+        contextWithoutPackagePolicies,
+        { agents: ['any'], spaceId: 'default' }
+      );
+
+      expect(result.agentIds).toEqual(['any']);
+      expect(result.ineligibleAgentIds).toEqual([]);
     });
 
     it('should merge explicitly provided agent IDs with filtered results', async () => {
@@ -601,10 +735,10 @@ describe('parseAgentSelection', () => {
         }
       );
 
-      expect(result).toHaveLength(3);
-      expect(result).toContain('agent-explicit-1');
-      expect(result).toContain('agent-filtered-1');
-      expect(result).toContain('agent-filtered-2');
+      expect(result.agentIds).toHaveLength(3);
+      expect(result.agentIds).toContain('agent-explicit-1');
+      expect(result.agentIds).toContain('agent-filtered-1');
+      expect(result.agentIds).toContain('agent-filtered-2');
     });
   });
 });
