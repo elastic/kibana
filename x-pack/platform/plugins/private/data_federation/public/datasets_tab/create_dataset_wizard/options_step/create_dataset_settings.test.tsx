@@ -325,7 +325,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(getByTestId('createDatasetAdvancedSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsFileExclusions')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsPartitionDetection')).toBeInTheDocument();
-    expect(queryByTestId('createDatasetSettingsPartitionPath')).toBeNull();
+    expect(getByTestId('createDatasetSettingsPartitionPath')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsErrorMode')).toBeInTheDocument();
     expect(queryByTestId('createDatasetSettingsMaxErrors')).toBeNull();
     expect(queryByTestId('createDatasetSettingsMaxErrorRatio')).toBeNull();
@@ -471,21 +471,34 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(queryByTestId('createDatasetSettingsSchemaSampleSize')).toBeNull();
   });
 
-  it('shows partition path only when partition detection is template', async () => {
-    const { getByTestId, queryByTestId } = renderAdditionalSettings();
-    const combo = getByTestId('createDatasetSettingsPartitionDetection');
-
-    expect(queryByTestId('createDatasetSettingsPartitionPath')).toBeNull();
-
-    await act(async () => {
-      fireEvent.click(combo.querySelector('input') ?? combo);
-    });
-    await act(async () => {
-      fireEvent.click(getByTestId('createDatasetSettingsPartitionDetectionOption-template'));
-    });
+  it('shows partition path when partition detection is not chosen', () => {
+    const { getByTestId } = renderAdditionalSettings();
 
     expect(getByTestId('createDatasetSettingsPartitionPath')).toBeInTheDocument();
   });
+
+  it.each([
+    ['auto', true],
+    ['template', true],
+    ['hive', false],
+    ['none', false],
+  ])(
+    'shows partition path WHEN partition detection is %s: %s',
+    async (partitionDetection, isShown) => {
+      const { getByTestId, findByTestId, queryByTestId } = renderAdditionalSettings();
+      const combo = getByTestId('createDatasetSettingsPartitionDetection');
+      await act(async () => {
+        fireEvent.click(combo.querySelector('input') ?? combo);
+      });
+      await act(async () => {
+        fireEvent.click(
+          await findByTestId(`createDatasetSettingsPartitionDetectionOption-${partitionDetection}`)
+        );
+      });
+
+      expect(queryByTestId('createDatasetSettingsPartitionPath') !== null).toBe(isShown);
+    }
+  );
 
   it('shows a required error when partition path is empty and template is selected', async () => {
     const Wrapper = () => {

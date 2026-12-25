@@ -28,10 +28,10 @@ export type FieldValueType = 'string' | 'boolean' | 'number' | 'stringList';
 export type FieldSet = 'common' | 'advanced';
 
 /**
- * Shows a field only while another field has the given value, one of the given values, or any
- * value but the given one.
+ * Holds while another field has the given value, one of the given values, or any value but the
+ * given one. An empty value matches `equals` or `oneOf` only when they list it.
  */
-export type FieldVisibilityCondition =
+export type FieldCondition =
   | { readonly field: string; readonly equals: string }
   | { readonly field: string; readonly oneOf: readonly string[] }
   | { readonly field: string; readonly notEquals: string };
@@ -43,9 +43,12 @@ export interface FieldValidation {
   readonly max?: number;
   /** Increment of a number field's input; a step of 1 limits it to whole numbers. */
   readonly step?: number;
-  /** Whether a value must be entered while the field is shown; defaults to false. */
-  readonly required?: boolean;
-  /** Ids of the fields this field's rules depend on; it is revalidated when any of them changes. */
+  /**
+   * Whether a value must be entered while the field is shown: always, or only while the condition
+   * holds. Defaults to false.
+   */
+  readonly required?: boolean | FieldCondition;
+  /** Ids of the fields whose rules depend on this field; they are revalidated when it changes. */
   readonly field_dependencies?: readonly string[];
 }
 
@@ -70,7 +73,7 @@ export interface FieldDefinition {
   /** Default values of a `stringList` field. */
   readonly defaultValues?: readonly string[];
   /** Omitted for fields that are always shown. Hidden fields are not validated or sent. */
-  readonly visibleWhen?: FieldVisibilityCondition;
+  readonly visibleWhen?: FieldCondition;
   readonly maxLength?: number;
   readonly validation?: FieldValidation;
   readonly options?: readonly FieldOptionDefinition[];

@@ -10,10 +10,10 @@ import { useWatch } from 'react-hook-form';
 
 import {
   getFieldValueFormName,
-  isVisibilityConditionMet,
+  isFieldConditionMet,
   type CreateDatasetFormValues,
 } from '../../create_dataset_form_state';
-import type { FieldVisibilityCondition } from '../../types';
+import type { FieldCondition } from '../../types';
 import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionRow } from './field_definition_row';
 
@@ -23,12 +23,12 @@ export function ConditionalFieldDefinitionRow({
   visibleWhen,
 }: {
   definition: DatasetField;
-  visibleWhen: FieldVisibilityCondition;
+  visibleWhen: FieldCondition;
 }) {
   const value = useWatch<CreateDatasetFormValues, `settings.fieldValues.${string}`>({
     name: getFieldValueFormName(visibleWhen.field),
   });
-  return isVisibilityConditionMet(visibleWhen, value) ? (
+  return isFieldConditionMet(visibleWhen, value) ? (
     <FieldDefinitionRow definition={definition} />
   ) : null;
 }

@@ -12,7 +12,7 @@ import {
 } from './dataset_form_initial_values';
 import {
   buildDatasetSettingsFromFormValues,
-  isVisibilityConditionMet,
+  isFieldConditionMet,
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
@@ -54,13 +54,13 @@ describe('create_dataset_form_state', () => {
     const partitionPath = allFieldDefinitions.find(({ id }) => id === 'partition_path');
     if (!partitionPath) throw new Error('partition_path definition not found');
     const validate = validateRequiredField(partitionPath);
-    const formWith = (partitionDetection: '' | 'hive' | 'template') => {
+    const formWith = (partitionDetection: '' | 'auto' | 'hive' | 'none' | 'template') => {
       const values = emptyDatasetFormValues(allFieldDefinitions);
       values.settings.fieldValues.partition_detection = partitionDetection;
       return values;
     };
 
-    it('requires a non-blank value while the field is shown', () => {
+    it('requires a non-blank value while the field is shown and its condition holds', () => {
       expect(validate('', formWith('template'))).toBe(
         createDatasetWizardStrings.settingsFieldRequired
       );
@@ -70,9 +70,29 @@ describe('create_dataset_form_state', () => {
       expect(validate('/year={year}/', formWith('template'))).toBe(true);
     });
 
-    it('allows an empty value while the field is hidden', () => {
-      expect(validate('', formWith(''))).toBe(true);
-      expect(validate('', formWith('hive'))).toBe(true);
+    it.each(['', 'auto'] as const)(
+      'allows an empty value while the field is shown but its condition does not hold (%p)',
+      (partitionDetection) => {
+        expect(validate('', formWith(partitionDetection))).toBe(true);
+      }
+    );
+
+    it.each(['hive', 'none'] as const)(
+      'allows an empty value while the field is hidden (%p)',
+      (partitionDetection) => {
+        expect(validate('', formWith(partitionDetection))).toBe(true);
+      }
+    );
+
+    it('requires a value whenever the field is shown when required is true', () => {
+      const validateAlways = validateRequiredField({
+        ...partitionPath,
+        validation: { required: true },
+      });
+      expect(validateAlways('', formWith('auto'))).toBe(
+        createDatasetWizardStrings.settingsFieldRequired
+      );
+      expect(validateAlways('', formWith('hive'))).toBe(true);
     });
   });
 
@@ -310,28 +330,36 @@ describe('create_dataset_form_state', () => {
     });
   });
 
-  describe('isVisibilityConditionMet', () => {
+  describe('isFieldConditionMet', () => {
     it('matches a single value', () => {
       const condition = { field: 'partition_detection', equals: 'template' };
-      expect(isVisibilityConditionMet(condition, 'template')).toBe(true);
-      expect(isVisibilityConditionMet(condition, 'hive')).toBe(false);
-      expect(isVisibilityConditionMet(condition, undefined)).toBe(false);
+      expect(isFieldConditionMet(condition, 'template')).toBe(true);
+      expect(isFieldConditionMet(condition, 'hive')).toBe(false);
+      expect(isFieldConditionMet(condition, undefined)).toBe(false);
     });
 
     it('matches any of several values', () => {
       const condition = { field: 'error_mode', oneOf: ['skip_row', 'null_field'] };
-      expect(isVisibilityConditionMet(condition, 'skip_row')).toBe(true);
-      expect(isVisibilityConditionMet(condition, 'null_field')).toBe(true);
-      expect(isVisibilityConditionMet(condition, 'fail_fast')).toBe(false);
-      expect(isVisibilityConditionMet(condition, '')).toBe(false);
+      expect(isFieldConditionMet(condition, 'skip_row')).toBe(true);
+      expect(isFieldConditionMet(condition, 'null_field')).toBe(true);
+      expect(isFieldConditionMet(condition, 'fail_fast')).toBe(false);
+      expect(isFieldConditionMet(condition, '')).toBe(false);
+    });
+
+    it('matches an empty value when one of several values is empty', () => {
+      const condition = { field: 'partition_detection', oneOf: ['', 'auto', 'template'] };
+      expect(isFieldConditionMet(condition, '')).toBe(true);
+      expect(isFieldConditionMet(condition, undefined)).toBe(true);
+      expect(isFieldConditionMet(condition, 'auto')).toBe(true);
+      expect(isFieldConditionMet(condition, 'hive')).toBe(false);
     });
 
     it('matches any value but the excluded one', () => {
       const condition = { field: 'mode', notEquals: 'escaped' };
-      expect(isVisibilityConditionMet(condition, 'quoted')).toBe(true);
-      expect(isVisibilityConditionMet(condition, '')).toBe(true);
-      expect(isVisibilityConditionMet(condition, undefined)).toBe(true);
-      expect(isVisibilityConditionMet(condition, 'escaped')).toBe(false);
+      expect(isFieldConditionMet(condition, 'quoted')).toBe(true);
+      expect(isFieldConditionMet(condition, '')).toBe(true);
+      expect(isFieldConditionMet(condition, undefined)).toBe(true);
+      expect(isFieldConditionMet(condition, 'escaped')).toBe(false);
     });
   });
 
@@ -409,16 +437,39 @@ describe('create_dataset_form_state', () => {
       });
     });
 
-    it('maps partition_path only when partition detection is template', () => {
-      expect(
-        build(
-          settingsWith({}, { partition_detection: 'template', partition_path: '/year={year}/' })
-        )
-      ).toEqual({ partition_detection: 'template', partition_path: '/year={year}/' });
-      expect(
-        build(settingsWith({}, { partition_detection: 'hive', partition_path: '/year={year}/' }))
-      ).toEqual({ partition_detection: 'hive' });
+    it.each(['auto', 'template'] as const)(
+      'maps partition_path when partition detection is %p',
+      (partitionDetection) => {
+        expect(
+          build(
+            settingsWith(
+              {},
+              { partition_detection: partitionDetection, partition_path: '/year={year}/' }
+            )
+          )
+        ).toEqual({ partition_detection: partitionDetection, partition_path: '/year={year}/' });
+      }
+    );
+
+    it('maps partition_path when partition detection is the default', () => {
+      expect(build(settingsWith({}, { partition_path: '/year={year}/' }))).toEqual({
+        partition_path: '/year={year}/',
+      });
     });
+
+    it.each(['hive', 'none'] as const)(
+      'omits partition_path when partition detection is %p',
+      (partitionDetection) => {
+        expect(
+          build(
+            settingsWith(
+              {},
+              { partition_detection: partitionDetection, partition_path: '/year={year}/' }
+            )
+          )
+        ).toEqual({ partition_detection: partitionDetection });
+      }
+    );
 
     it.each(['csv', 'tsv'] as const)('omits the %s quote in escaped mode', (format) => {
       expect(build(settingsWith({ format }, { mode: 'escaped', quote: "'" }))).toEqual({

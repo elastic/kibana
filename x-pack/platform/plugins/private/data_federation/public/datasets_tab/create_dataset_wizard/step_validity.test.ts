@@ -75,6 +75,7 @@ describe('getValidStepIds', () => {
       ['CSV characters for a non CSV format', { format: 'parquet' }, { delimiter: 'ab' }],
       ['max errors without a budget error mode', {}, { error_mode: 'fail_fast', max_errors: 'x' }],
       ['a partition path without template detection', {}, { partition_detection: 'hive' }],
+      ['an empty partition path with auto detection', {}, { partition_detection: 'auto' }],
     ])('SHOULD include the settings step for %s', (_label, settings, fieldValues) => {
       expect(validStepIdsFor(buildValues({ settings, fieldValues }))).toEqual([
         'settings',

@@ -52,9 +52,10 @@ const getFieldValidators = (id: string): FieldValidators | undefined =>
 
 /**
  * The form rules of a field definition: the validators keyed by its id, a check that a
- * field whose `validation` is `required` has a value while shown, and a range check for a number field whose
- * `validation` has a `min`, `max` or a step of 1. Its `validation.field_dependencies` are the form
- * fields that revalidate it. `undefined` when the field has none of them.
+ * field whose `validation` is `required` has a value while shown and its `required` condition holds,
+ * and a range check for a number field whose `validation` has a `min`, `max` or a step of 1. Its
+ * `validation.field_dependencies` are the form fields revalidated when it changes. `undefined` when
+ * the field has none of them.
  */
 export const getFieldFormRules = (definition: FieldDefinition): FieldFormRules | undefined => {
   const { id, valueType, validation = {} } = definition;

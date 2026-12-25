@@ -19,7 +19,7 @@ import type {
   FieldSet,
   FieldValidation,
   FieldValueType,
-  FieldVisibilityCondition,
+  FieldCondition,
 } from '../types';
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
@@ -53,7 +53,7 @@ export class DatasetField implements FieldDefinition {
   public readonly placeholder?: string;
   public readonly defaultValue?: string;
   public readonly defaultValues?: readonly string[];
-  public readonly visibleWhen?: FieldVisibilityCondition;
+  public readonly visibleWhen?: FieldCondition;
   public readonly maxLength?: number;
   public readonly validation?: FieldValidation;
   public readonly options?: readonly FieldOptionDefinition[];

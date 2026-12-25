@@ -18,6 +18,7 @@
     "placeholder": "Select partition detection",
     "defaultValue": "auto",
     "restrictToOptions": true,
+    "validation": { "field_dependencies": ["partition_path"] },
     "options": [
       {
         "value": "auto",
@@ -46,10 +47,10 @@
     "valueType": "string",
     "fieldSet": "advanced",
     "label": "Partition path template",
-    "infoText": "Only used when partition detection is Template. If your partition path is not available, create a custom one.",
+    "infoText": "Required when partition detection is Template. With Auto, used when Hive-style folders are not found. If your partition path is not available, create a custom one.",
     "placeholder": "Select or enter a partition path",
-    "validation": { "required": true },
-    "visibleWhen": { "field": "partition_detection", "equals": "template" }
+    "validation": { "required": { "field": "partition_detection", "equals": "template" } },
+    "visibleWhen": { "field": "partition_detection", "oneOf": ["", "auto", "template"] }
   },
   {
     "id": "error_mode",

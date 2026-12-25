@@ -22,7 +22,7 @@ import {
 
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
-import type { FieldDefinition, FieldValidation, FieldVisibilityCondition } from './types';
+import type { FieldDefinition, FieldValidation, FieldCondition } from './types';
 
 export type DatasetFormatFormValue = '' | DatasetFormat;
 export type DatasetSchemaResolutionFormValue = '' | DatasetSchemaResolution;
@@ -66,9 +66,9 @@ export const getFieldValueFormName = (fieldId: string): `settings.fieldValues.${
 export const getFieldListValueFormName = (fieldId: string): `settings.fieldListValues.${string}` =>
   `settings.fieldListValues.${fieldId}`;
 
-/** Whether a visibility condition holds for the form value of the field it watches. */
-export const isVisibilityConditionMet = (
-  condition: FieldVisibilityCondition,
+/** Whether a field condition holds for the form value of the field it watches. */
+export const isFieldConditionMet = (
+  condition: FieldCondition,
   value: string | undefined
 ): boolean => {
   if ('oneOf' in condition) return condition.oneOf.includes(value ?? '');
@@ -76,13 +76,22 @@ export const isVisibilityConditionMet = (
   return value === condition.equals;
 };
 
+/** Whether a field definition must have a value, given the form values of the field definitions. */
+const isFieldDefinitionRequired = (
+  { validation }: FieldDefinition,
+  fieldValues: FieldFormValues
+): boolean => {
+  const required = validation?.required ?? false;
+  if (typeof required === 'boolean') return required;
+  return isFieldConditionMet(required, fieldValues[required.field]);
+};
+
 /** Whether a field definition is shown, given the form values of the field definitions. */
 export const isFieldDefinitionVisible = (
   { visibleWhen }: FieldDefinition,
   fieldValues: FieldFormValues
 ): boolean =>
-  visibleWhen === undefined ||
-  isVisibilityConditionMet(visibleWhen, fieldValues[visibleWhen.field]);
+  visibleWhen === undefined || isFieldConditionMet(visibleWhen, fieldValues[visibleWhen.field]);
 
 /** UI flags that are false while a combo box holds typed text that has not been resolved to an option. */
 export type ComboBoxValidityFlag = 'schemaResolutionIsValid';
@@ -129,11 +138,16 @@ const parseBooleanFormValue = (value: string): boolean | undefined => {
   return undefined;
 };
 
-/** Builds a validator that requires a non-blank value while the field definition is shown. */
+/**
+ * Builds a validator that requires a non-blank value while the field definition is shown and its
+ * `required` condition, if any, holds.
+ */
 export const validateRequiredField =
   (definition: FieldDefinition) =>
-  (value: string, { settings }: CreateDatasetFormValues): true | string => {
-    if (!isFieldDefinitionVisible(definition, settings.fieldValues) || value?.trim()) return true;
+  (value: string, { settings: { fieldValues } }: CreateDatasetFormValues): true | string => {
+    if (value?.trim()) return true;
+    if (!isFieldDefinitionVisible(definition, fieldValues)) return true;
+    if (!isFieldDefinitionRequired(definition, fieldValues)) return true;
     return createDatasetWizardStrings.settingsFieldRequired;
   };
 
