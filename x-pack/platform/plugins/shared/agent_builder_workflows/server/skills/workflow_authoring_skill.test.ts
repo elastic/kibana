@@ -17,10 +17,11 @@ describe('workflowAuthoringSkill', () => {
   });
 
   describe('getRegistryTools', () => {
-    it('includes all surviving workflow tools, generate_workflow, and execute_workflow', () => {
+    it('includes all surviving workflow tools, find_workflows, generate_workflow, and execute_workflow', () => {
       const tools = workflowAuthoringSkill.getRegistryTools!();
       expect(tools).toEqual([
         ...Object.values(workflowTools),
+        platformCoreTools.findWorkflows,
         platformCoreTools.generateWorkflow,
         platformCoreTools.executeWorkflow,
       ]);
@@ -38,14 +39,20 @@ describe('workflowAuthoringSkill', () => {
   });
 
   describe('content', () => {
-    it('mentions SML tools for workflow discovery', () => {
-      expect(workflowAuthoringSkill.content).toContain('platform.core.sml_search');
-      expect(workflowAuthoringSkill.content).toContain('platform.core.sml_attach');
+    it('uses find_workflows, not SML, for workflow discovery', () => {
+      expect(workflowAuthoringSkill.content).toContain(platformCoreTools.findWorkflows);
+      expect(workflowAuthoringSkill.content).not.toContain('sml_search');
+      expect(workflowAuthoringSkill.content).not.toContain('sml_attach');
     });
 
-    it('does not reference list_workflows or get_workflow tools', () => {
+    it('does not reference the removed list_workflows tool', () => {
       expect(workflowAuthoringSkill.content).not.toContain('list_workflows');
-      expect(workflowAuthoringSkill.content).not.toContain('get_workflow');
+    });
+
+    it('names get_workflow with attach for editing a found workflow', () => {
+      expect(workflowAuthoringSkill.content).toContain(
+        `${workflowTools.getWorkflow}\` with its \`id\` and \`attach: true\``
+      );
     });
 
     it('references the workflow attachment type', () => {

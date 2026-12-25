@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ToolType } from '@kbn/agent-builder-common';
+import { platformCoreTools, ToolType } from '@kbn/agent-builder-common';
 import { getWorkflowExamples, WORKFLOW_EXAMPLE_IDS } from '@kbn/workflows';
 import { loadWorkflowExampleContent } from '@kbn/workflows/server';
 import { z } from '@kbn/zod/v4';
@@ -26,7 +26,7 @@ export function registerGetExamplesTool(agentBuilder: AgentBuilderPluginSetup): 
     description: `Search and retrieve example workflow YAML files from the bundled library.
 
 **When to use:** Before generating workflow YAML, to learn correct syntax patterns for triggers, steps, inputs, on-failure handling, etc.
-**When NOT to use:** To find workflows in the user's environment (use sml_search instead).
+**When NOT to use:** To find workflows in the user's environment (use ${platformCoreTools.findWorkflows} instead).
 
 Available categories: security, integrations, examples, utilities, search.
 Supports keyword search across names, descriptions, and tags.`,
