@@ -45,6 +45,7 @@ export { DeploymentService } from './services/deployment';
 export { IndexPatternsService } from './services/index_patterns';
 export { RandomnessService } from './services/randomness';
 export { KibanaSupertestProvider, ElasticsearchSupertestProvider } from './services/supertest';
+export { withInternalOrigin } from './services/internal_origin_supertest';
 export { retryForSuccess } from './services/retry/retry_for_success';
 export { SecurityService } from './services/security';
 export { fetchSessionCookie } from './services/cookie_auth';
