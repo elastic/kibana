@@ -6,8 +6,14 @@
  */
 
 import { parse } from 'yaml';
-import { compareKibanaSettings, formatKibanaSettings } from './kibana_dev_config';
+import { FlagsReader } from '@kbn/dev-cli-runner';
+import {
+  compareKibanaSettings,
+  formatKibanaSettings,
+  getRequiredKibanaSettings,
+} from './kibana_dev_config';
 import type { RequiredKibanaSetting } from './kibana_dev_config';
+import { resolveSettings } from './settings';
 
 const REQUIRED: RequiredKibanaSetting[] = [
   { key: 'xpack.streams.canvas.enabled', value: true, reason: 'a' },
@@ -70,6 +76,49 @@ xpack.cloud.managed_otlp.url: http://localhost:14318/
     expect(compareKibanaSettings(REQUIRED, undefined).every(({ satisfied }) => !satisfied)).toBe(
       true
     );
+  });
+});
+
+describe('compareKibanaSettings with an alternative value', () => {
+  const WITH_ALTERNATIVE: RequiredKibanaSetting[] = [
+    {
+      key: 'xpack.streams.distributor.url',
+      value: 'https://localhost:18443',
+      reason: 'a',
+      alternative: { value: 'http://localhost:18444', note: 'through the proxy' },
+    },
+  ];
+  const compare = (yaml: string) => compareKibanaSettings(WITH_ALTERNATIVE, parse(yaml))[0];
+
+  it.each([
+    [
+      'the required value',
+      'xpack.streams.distributor.url: https://localhost:18443',
+      true,
+      undefined,
+    ],
+    [
+      'the alternative value',
+      'xpack.streams.distributor.url: http://localhost:18444',
+      true,
+      'through the proxy',
+    ],
+    ['another value', 'xpack.streams.distributor.url: http://localhost:1', false, undefined],
+    ['no value', '', false, undefined],
+  ])('reads %s', (_name, yaml, satisfied, alternativeNote) => {
+    const status = compare(yaml);
+
+    expect([status.satisfied, status.alternativeNote]).toEqual([satisfied, alternativeNote]);
+  });
+});
+
+describe('getRequiredKibanaSettings', () => {
+  it('accepts the recording proxy as the distributor URL, and nothing else as an alternative', () => {
+    const settings = getRequiredKibanaSettings(resolveSettings(new FlagsReader({}), {}), '/key');
+
+    expect(settings.filter(({ alternative }) => alternative).map(({ key }) => key)).toStrictEqual([
+      'xpack.streams.distributor.url',
+    ]);
   });
 });
 

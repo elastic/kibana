@@ -71,6 +71,11 @@ export class KibanaDevClient {
     return this.request<PutUnitResponse>('PUT', unitPath(), body);
   }
 
+  /** The checks of a save, with the distributor's validation, and no write, key or publish. */
+  public validateUnit(body: StreamsUnit.UpsertRequest): Promise<StreamsUnit.ValidateResponse> {
+    return this.request<StreamsUnit.ValidateResponse>('POST', `${unitPath()}/_validate`, body);
+  }
+
   /** Clears the saved unit and revokes the keys Kibana minted for it. */
   public resetUnit(): Promise<{ acknowledged: boolean }> {
     return this.request('POST', `${unitPath()}/_reset`, {});

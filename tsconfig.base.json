@@ -2815,6 +2815,8 @@
       "@kbn/streams-dev-cli/*": ["./x-pack/platform/packages/private/kbn-streams-dev-cli/*"],
       "@kbn/streams-plugin": ["./x-pack/platform/plugins/shared/streams"],
       "@kbn/streams-plugin/*": ["./x-pack/platform/plugins/shared/streams/*"],
+      "@kbn/streams-recordings": ["./x-pack/platform/packages/private/kbn-streams-recordings"],
+      "@kbn/streams-recordings/*": ["./x-pack/platform/packages/private/kbn-streams-recordings/*"],
       "@kbn/streams-schema": ["./x-pack/platform/packages/shared/kbn-streams-schema"],
       "@kbn/streams-schema/*": ["./x-pack/platform/packages/shared/kbn-streams-schema/*"],
       "@kbn/styled-components-mapping-cli": ["./packages/kbn-styled-components-mapping-cli"],

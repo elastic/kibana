@@ -27,6 +27,9 @@ export const NAMESPACES = {
   warpstream: 'warpstream',
 } as const;
 
+/** The controller deploys every unit's collector and puts it back when it goes missing. */
+export const CONTROLLER_DEPLOYMENT_NAME = 'streams-controller';
+
 /** ECP's project controller creates one namespace per project; locally the Tilt setups do. */
 export const projectNamespace = (targetId: string): string => `project-${targetId}`;
 
@@ -48,6 +51,8 @@ export const STREAMS_METRICS_DATA_STREAM = 'metrics-streams.otel-default';
 export const PORTS = {
   /** Not the distributor's default 8443, which local serverless Elasticsearch needs for UIAM. */
   distributor: 18443,
+  /** `record` listens here and forwards to the distributor; Kibana points at it while recording. */
+  recordingProxy: 18444,
   distributorTiltUi: 10350,
   controllerTiltUi: 10351,
   /** Local end of the port-forward to the ingest collector's public HTTP listener. */
@@ -57,6 +62,11 @@ export const PORTS = {
   elasticsearch: 9200,
   kibana: 5601,
 } as const;
+
+/** Where Kibana publishes units. */
+export const DISTRIBUTOR_URL = `https://localhost:${PORTS.distributor}`;
+/** Where Kibana publishes units while `record` runs. The proxy forwards to the distributor. */
+export const RECORDING_PROXY_URL = `http://localhost:${PORTS.recordingProxy}`;
 
 export const DEFAULTS = {
   elasticsearchUrl: `https://localhost:${PORTS.elasticsearch}`,

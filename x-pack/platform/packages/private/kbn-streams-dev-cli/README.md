@@ -92,6 +92,8 @@ Open the map at http://localhost:5601/app/streams/v2/unit/default/map and log in
 | `publish` | Publishes a unit through Kibana and waits until the controller has deployed it. |
 | `traffic` | Runs a simulated application and sends its logs, metrics, traces and documents to the unit's sources until stopped. |
 | `up` | `setup`, `publish` and `traffic` in one go. Takes the flags of all three. |
+| `record` | Records a run (the metrics, the distributor exchanges and the stats) for tests to replay with no stack. See [Recording fixtures for tests](#recording-fixtures-for-tests). |
+| `fault` | Breaks or repairs one part of the deployment while traffic flows: `revoke-destination-keys`, `stop-collector` or `restore`. See [Faults](#faults). |
 | `reset` | Back to an empty map: clears the unit, revokes its keys, deletes the data streams of the unit that is published now (those of units published before it stay). `--platform` also removes what `setup` added. |
 
 `node x-pack/scripts/streams_dev <command> --help` lists every flag.
@@ -214,6 +216,71 @@ It mints a new key when Kibana revokes one, restarts the port-forward when the i
 collector's pod is replaced, and reports what a source refuses or leaves unanswered in its
 summary rather than stopping. It reads the unit's sources once, when it starts: after
 publishing a unit with different sources, restart it.
+
+### Faults
+
+`traffic` makes application errors, and `--rejected-rate` makes source failures. `fault`
+breaks what the map's statistics measure on the destination side. Run it from a second
+terminal while `traffic` runs:
+
+```sh
+node x-pack/scripts/streams_dev fault revoke-destination-keys                       # every local Elasticsearch destination
+node x-pack/scripts/streams_dev fault revoke-destination-keys --destination es-staging
+node x-pack/scripts/streams_dev fault stop-collector
+node x-pack/scripts/streams_dev fault restore
+```
+
+| Fault | What happens |
+| --- | --- |
+| `revoke-destination-keys` | The `streams-destination-<id>` keys that Kibana minted are invalidated in Elasticsearch. The destinations then reject every write with 401, and the map shows the failures. |
+| `stop-collector` | The controller and the unit's collector Deployment are scaled to none. The controller goes first, because it owns the collector and would start it again. The collector's heartbeat stops, so the unit shows as down after a few minutes. While the controller is stopped, nothing you publish is deployed. |
+| `restore` | Starts the controller and the collector if they are stopped, clears the unit in Kibana and publishes it again. Kibana mints a key only for a destination that has none stored, so publishing alone keeps the revoked keys. |
+
+`restore` also resets the layout the map saved for the unit. Before it clears anything, it has
+Kibana validate the unit. If Kibana is down, cannot reach the distributor (for example while
+`xpack.streams.distributor.url` still names the recording proxy), or the unit is not valid,
+`restore` stops and changes nothing. If the publish still fails after the unit was cleared, the
+error says so, and `publish` puts the unit back.
+
+### Recording fixtures for tests
+
+`record` captures a run so that Jest and Scout tests can replay it with no stack. The
+recordings and the helpers that replay them are in
+[`@kbn/streams-recordings`](../kbn-streams-recordings/README.md), which has the file format
+and the test patterns.
+
+```sh
+node x-pack/scripts/streams_dev record all_components_successful_traffic \
+  --duration 150 --error-rate 0 --failure-store-rate 0 --seed 1 \
+  --description "Every request succeeds, so every failure rate is 0."
+```
+
+`record` takes the flags of `publish` and `traffic`, and does what `up` does after `setup`. It
+also runs a capture proxy in front of the distributor, and writes the recording in
+`x-pack/platform/packages/private/kbn-streams-recordings/recordings/<name>`.
+
+Kibana must send its distributor calls to the proxy, which listens on port 18444. Set
+`xpack.streams.distributor.url: "http://localhost:18444"` in `config/kibana.dev.yml`, or start
+Kibana with `--xpack.streams.distributor.url=http://localhost:18444`, and restart it. Set it
+back to `https://localhost:18443` when you are done. While the file holds the proxy URL,
+`status` shows a warning.
+
+Before it publishes anything, `record` has Kibana validate the unit, which calls the
+distributor and stores nothing. If the proxy did not see that call, `record` stops and says
+how to point Kibana at it.
+
+| Flag | Meaning |
+| --- | --- |
+| `--duration` | Stop after this many seconds. Without it, `record` runs until you press Enter, or until something calls `POST http://localhost:18444/_record/stop`. Ctrl-C stops it and writes nothing. |
+| `--description` | One sentence for the manifest that says what state the recording holds. |
+| `--note` | What you did during the run, such as a fault and when. Repeat for several. |
+| `--flush-seconds` | Wait after the run for the last metrics to reach Elasticsearch (default 45). |
+| `--force` | Replace an existing recording. |
+
+To record a failure state, break something while it runs. Add `--rejected-rate` for source
+failures, or run `fault` from a second terminal for destination failures and a stopped
+collector. `--once` and `--endpoint` do not apply, because a recording needs the managed
+sources of the unit it publishes.
 
 ### Custom fields
 
@@ -419,6 +486,8 @@ src/lib/traffic/          scenarios, the request simulation, what is sent where,
   simulation/             requests walked through the service graph, and what services log and measure
   fields/                 fields files: their format, value generators, cases, the standalone service
   otlp/ prometheus/ bulk/ the wire format of each source type
+src/lib/recording/        the capture proxy, the archive writer and the `record` logic
+src/lib/faults/           the faults of `fault`, with the Kubernetes and Elasticsearch calls injected
 src/lib/status/           the checks behind `status`
 src/lib/clients/          the Kibana routes and Elasticsearch calls the CLI makes
 src/lib/kubernetes/       kubectl, manifest rendering, port-forwarding
@@ -448,7 +517,9 @@ Start with `node x-pack/scripts/streams_dev status --verbose`.
 | Sources accept data but nothing reaches Elasticsearch, and the unit collector logs `UNKNOWN_TOPIC_ID` | The in-memory broker lists a topic it cannot serve. This happens now and then after the broker restarts, and has been seen once after a teardown; and restarting the collector does not clear it. `status` reports it as "Unit collector reading its Kafka topics", and `setup` and `traffic` stop with the same message rather than send data that would be lost. Run `reset`, then `publish` again, so that the topics are recreated. |
 | Traffic warns "The sources do not answer; reconnecting…" | The port-forward to the ingest collector died with its pod, which `setup` and `reset` replace. `traffic` starts a new one and carries on; nothing to do. |
 | The map shows no statistics | Collectors only report while records flow. Run `traffic` and allow half a minute. |
-| Records are accepted but never indexed, and the unit collector logs 401 | A destination's API key was invalidated outside Kibana's unit, so Kibana still stores the dead key. Run `reset`, then `publish`: every key is minted again. |
+| Records are accepted but never indexed, and the unit collector logs 401 | A destination's API key was invalidated outside Kibana's unit, so Kibana still stores the dead key. Run `fault restore`, or `reset` and then `publish`: every key is minted again. |
+| `record` stops with "Kibana did not send its distributor validation through the recording proxy" | Kibana still sends its distributor calls elsewhere. Set `xpack.streams.distributor.url` to `http://localhost:18444` in `config/kibana.dev.yml`, or start Kibana with `--xpack.streams.distributor.url=http://localhost:18444`, and restart it. |
+| `record` fails with `EADDRINUSE` on port 18444 | Another recording proxy is still running. Stop it. |
 | The unit collector logs `x509` errors | It is not using the Elasticsearch proxy. Run `setup`, which redeploys the controller with the local URL format. |
 | The ingest collector's image cannot be pulled | CI has not published an image for the checkout's HEAD. Pass `--collector-image-tag git-<a published commit>`. |
 | `es serverless` cannot bind 8443 | The distributor must be started with `-- --port 18443`. |
