@@ -152,6 +152,9 @@ apiTest.describe(
         const target = ['monthly', 'weekly', 'daily'].find(
           (rounding) => !excluded.includes(rounding)
         );
+        // Read before the PUT: the server measures the 5 minutes from its own clock during the PUT. A
+        // later read could count a segment as in effect that the server was still free to change.
+        const beforeUpdate = Date.now();
         const updateResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
           headers,
           body: { sliIndexRounding: { rounding: target } },
@@ -167,7 +170,7 @@ apiTest.describe(
         expect(from !== null && Date.parse(from) > Date.now()).toBe(true);
         const inEffect = segments.filter(
           (segment) =>
-            segment.from === null || Date.parse(segment.from) < Date.now() + SEGMENT_START_DELAY_MS
+            segment.from === null || Date.parse(segment.from) < beforeUpdate + SEGMENT_START_DELAY_MS
         );
         expect(schedule.slice(0, inEffect.length)).toStrictEqual(inEffect);
 
