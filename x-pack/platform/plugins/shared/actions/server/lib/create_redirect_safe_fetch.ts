@@ -5,18 +5,24 @@
  * 2.0.
  */
 
-import nodeFetch, { Headers } from 'node-fetch';
-import type { RequestInfo, RequestInit, Response } from 'node-fetch';
+import { omit } from 'lodash';
+import type { Dispatcher } from 'undici';
 import type { Logger } from '@kbn/core/server';
+import type { SSLSettings } from '@kbn/actions-utils';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import { recordConnectorRedirect } from './connector_metrics';
-import { getCustomAgents } from './get_custom_agents';
+import { getCustomDispatcher } from './get_custom_dispatcher';
 import { isSameOriginRedirect, removeCrossOriginUnsafeHeaders } from './redirect_headers';
 
 const MAX_REDIRECTS = 20;
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
-export type NodeFetch = (url: RequestInfo, init?: RequestInit) => Promise<Response>;
+/** Node.js SDKs, like OpenAI's, also pass their own http(s) `agent`, which fetch does not use. */
+export type RedirectSafeFetchInit = RequestInit & { agent?: unknown };
+export type RedirectSafeFetch = (
+  url: string | URL,
+  init?: RedirectSafeFetchInit
+) => Promise<Response>;
 
 /**
  * Thrown when a redirect points at a host outside xpack.actions.allowedHosts. The message names only
@@ -36,14 +42,16 @@ interface CreateRedirectSafeFetchOpts {
   logger: Logger;
   /** Connector type reported in the redirect metric. */
   connectorType?: string;
-  fetch?: NodeFetch;
+  /** Connector SSL settings, such as client certificates, only used for the origin of the request. */
+  sslOverrides?: SSLSettings;
+  fetch?: RedirectSafeFetch;
 }
 
-const toUrlString = (url: RequestInfo): string => {
+const toUrlString = (url: string | URL): string => {
   if (typeof url === 'string') {
     return url;
   }
-  if ('href' in url) {
+  if (url instanceof URL) {
     return url.href;
   }
   throw new Error('Connector fetch only supports URL strings and URL objects');
@@ -66,81 +74,57 @@ const toHeaderRecord = (headers: RequestInit['headers']): Record<string, string>
 };
 
 /**
- * Wraps node-fetch for connector SDKs that do not use axios: every redirect hop is checked against
- * xpack.actions.allowedHosts, and a cross-origin hop keeps only headers that are safe to send to another host.
+ * Wraps fetch for connector SDKs that do not use axios: every redirect hop is checked against
+ * xpack.actions.allowedHosts, a cross-origin hop keeps only headers that are safe to send to another host,
+ * and each hop uses the proxy and SSL settings configured for its origin.
  */
 export const createRedirectSafeFetch = ({
   configurationUtilities,
   logger,
   connectorType,
-  fetch = nodeFetch,
-}: CreateRedirectSafeFetchOpts): NodeFetch => {
+  sslOverrides,
+  fetch: fetchImpl,
+}: CreateRedirectSafeFetchOpts): RedirectSafeFetch => {
+  const dispatchers = new Map<string, Dispatcher | undefined>();
+
+  // Only the origin is passed, because the helper logs the URL and the path or query can hold secrets.
+  const getDispatcher = (origin: string, withSslOverrides: boolean): Dispatcher | undefined => {
+    const key = `${origin} ${withSslOverrides}`;
+    if (!dispatchers.has(key)) {
+      dispatchers.set(
+        key,
+        getCustomDispatcher(
+          configurationUtilities,
+          logger,
+          origin,
+          withSslOverrides ? sslOverrides : undefined
+        )
+      );
+    }
+    return dispatchers.get(key);
+  };
+
   const follow = async (
     url: string,
     init: RequestInit,
-    redirectCount: number
+    redirectCount: number,
+    requestOrigin: string
   ): Promise<Response> => {
-    // Each hop gets its own signal so a redirect response can be closed without aborting the caller.
-    const hop = new AbortController();
-    const { signal: callerSignal } = init;
-    const abortHop = () => hop.abort();
-    if (callerSignal?.aborted) {
-      hop.abort();
-    }
-    callerSignal?.addEventListener('abort', abortHop);
-
-    let response: Response;
-    try {
-      response = await fetch(url, { ...init, signal: hop.signal, redirect: 'manual' });
-    } catch (error) {
-      callerSignal?.removeEventListener('abort', abortHop);
-      throw error;
-    }
+    const { origin } = new URL(url);
+    const dispatcher = getDispatcher(origin, origin === requestOrigin);
+    const response = await (fetchImpl ?? fetch)(url, {
+      ...init,
+      redirect: 'manual',
+      ...(dispatcher ? { dispatcher } : {}),
+    });
 
     const location = response.headers.get('location');
     if (!REDIRECT_STATUSES.has(response.status) || location == null) {
-      // The caller can still cancel while the body streams. After a clean end only the listener is
-      // removed; a body that errors or closes early also aborts the hop so its socket closes.
-      const detach = () => callerSignal?.removeEventListener('abort', abortHop);
-      const { body } = response;
-      if (!body?.once) {
-        detach();
-        return response;
-      }
-      let settled = false;
-      const settle = (cleanEnd: boolean): boolean => {
-        if (settled) {
-          return false;
-        }
-        settled = true;
-        detach();
-        if (!cleanEnd) {
-          // node-fetch reports the abort as another error on the body.
-          body.on('error', () => {});
-        }
-        return !cleanEnd;
-      };
-      body.once('end', () => settle(true));
-      body.once('close', () => {
-        if (settle(false)) {
-          hop.abort();
-        }
-      });
-      body.once('error', () => {
-        // node-fetch emits the abort on the body as an AbortError. Aborting only after this error
-        // has reached every listener keeps the caller from seeing a cancellation instead of it.
-        if (settle(false)) {
-          setImmediate(() => hop.abort());
-        }
-      });
       return response;
     }
 
-    // The redirect body is never read. Aborting closes the socket instead of draining the body,
-    // and node-fetch reports the abort as an error on the body, which is expected here.
-    callerSignal?.removeEventListener('abort', abortHop);
-    response.body?.on?.('error', () => {});
-    hop.abort();
+    // The redirect body is never read. Cancelling it closes the connection instead of draining the body.
+    response.body?.cancel().catch(() => {});
 
     if (redirectCount >= MAX_REDIRECTS) {
       throw new Error(`Maximum number of redirects (${MAX_REDIRECTS}) exceeded`);
@@ -166,18 +150,6 @@ export const createRedirectSafeFetch = ({
       throw new Error(`Cannot resend a streamed request body after a ${response.status} redirect`);
     }
 
-    if (new URL(url).origin !== new URL(nextUrl).origin) {
-      // The original agent carries proxy and TLS settings (including client certificates) for the
-      // original host, so the new origin gets the agent configured for it. Only the origin is
-      // passed, because the helper logs the URL and the redirect path or query can hold secrets.
-      const { httpAgent, httpsAgent } = getCustomAgents(
-        configurationUtilities,
-        logger,
-        new URL(nextUrl).origin
-      );
-      next.agent = nextUrl.startsWith('https:') ? httpsAgent : httpAgent;
-    }
-
     const crossOrigin = !isSameOriginRedirect(url, nextUrl);
     const removed = crossOrigin ? removeCrossOriginUnsafeHeaders(headers) : [];
 
@@ -196,12 +168,12 @@ export const createRedirectSafeFetch = ({
       );
     }
 
-    return follow(nextUrl, next, redirectCount + 1);
+    return follow(nextUrl, next, redirectCount + 1, requestOrigin);
   };
 
-  return async (url, init) => {
+  return async (url, init = {}) => {
     const urlString = toUrlString(url);
     configurationUtilities.ensureUriAllowed(urlString);
-    return follow(urlString, init ?? {}, 0);
+    return follow(urlString, omit(init, 'agent'), 0, new URL(urlString).origin);
   };
 };

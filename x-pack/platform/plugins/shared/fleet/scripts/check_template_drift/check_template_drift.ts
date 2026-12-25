@@ -37,7 +37,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import fetch from 'node-fetch';
 import { parse as parseYaml } from 'yaml';
 import pLimit from 'p-limit';
 import { ToolingLog } from '@kbn/tooling-log';
