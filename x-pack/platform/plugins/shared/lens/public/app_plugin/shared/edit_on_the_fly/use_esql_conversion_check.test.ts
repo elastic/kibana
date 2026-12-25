@@ -196,6 +196,95 @@ describe('useEsqlConversionCheck', () => {
     );
   });
 
+  describe('query choice', () => {
+    const makeTopValuesLayer = () => ({
+      ...makeFormBasedLayer(),
+      columnOrder: ['col1', 'col2'],
+      columns: {
+        ...makeFormBasedLayer().columns,
+        col2: { operationType: 'terms', label: 'Top values', dataType: 'string', isBucketed: true },
+      },
+    });
+
+    it('offers the optimized and the exact query for a single data layer with a top N dimension', () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      mockStoreState = {
+        lens: {
+          datasourceStates: { formBased: { state: { layers: { layer1: makeTopValuesLayer() } } } },
+          persistedDoc: undefined,
+        },
+      };
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, layerIds: ['layer1'] }, hookServices)
+      );
+
+      const [layer] = result.current.convertibleLayers;
+      expect(layer.optimizedQuery).toEqual(expect.any(String));
+      // The exact query stays the layer's own query.
+      expect(layer.query).toBe(esqlSuccess.esql);
+    });
+
+    it('does not offer a choice without a top N dimension', () => {
+      generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+      mockStoreState = {
+        lens: {
+          datasourceStates: { formBased: { state: { layers: { layer1: makeFormBasedLayer() } } } },
+          persistedDoc: undefined,
+        },
+      };
+
+      const { result } = renderHook(() =>
+        useEsqlConversionCheck(true, { ...hookParams, layerIds: ['layer1'] }, hookServices)
+      );
+
+      expect(result.current.convertibleLayers[0].optimizedQuery).toBeUndefined();
+    });
+
+    describe('buildAttributes', () => {
+      const convertedLayerQueries = () =>
+        jest
+          .mocked(convertFormBasedToTextBasedLayer)
+          .mock.calls.at(-1)?.[0]
+          .layersToConvert.map(({ query }) => query);
+
+      const renderWithTopValuesLayer = () => {
+        generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+        mockStoreState = {
+          lens: {
+            datasourceStates: {
+              formBased: { state: { layers: { layer1: makeTopValuesLayer() } } },
+            },
+            persistedDoc: undefined,
+          },
+        };
+        return renderHook(() =>
+          useEsqlConversionCheck(true, { ...hookParams, layerIds: ['layer1'] }, hookServices)
+        ).result;
+      };
+
+      it('converts with the optimized query when it is chosen', () => {
+        const result = renderWithTopValuesLayer();
+        const [{ optimizedQuery }] = result.current.convertibleLayers;
+
+        result.current.buildAttributes?.({ layer1: 'optimized' });
+
+        expect(convertedLayerQueries()).toEqual([optimizedQuery]);
+      });
+
+      it.each([[{ layer1: 'exact' as const }], [{}]])(
+        'converts with the exact query for %j',
+        (queryChoiceByLayerId) => {
+          const result = renderWithTopValuesLayer();
+
+          result.current.buildAttributes?.(queryChoiceByLayerId);
+
+          expect(convertedLayerQueries()).toEqual([esqlSuccess.esql]);
+        }
+      );
+    });
+  });
+
   it.each([
     [
       'an annotation library group',
