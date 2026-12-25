@@ -12,6 +12,7 @@ import type { DataTableRecord } from '@kbn/discover-utils/src/types';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import type { IDslPagination } from '@kbn/search-types';
 import { FetchStatus } from '../../types';
+import type { EsqlStreamPage } from '../../types';
 import type {
   DataDocuments$,
   DataMain$,
@@ -80,10 +81,12 @@ export function sendLoadingMoreFinishedMsg(
     moreRecords,
     interceptedWarnings,
     pagination,
+    esqlStream,
   }: {
     moreRecords: DataTableRecord[];
     interceptedWarnings: SearchResponseWarning[] | undefined;
     pagination?: IDslPagination<true>;
+    esqlStream?: EsqlStreamPage;
   }
 ) {
   const currentValue = documents$.getValue();
@@ -98,6 +101,7 @@ export function sendLoadingMoreFinishedMsg(
       // the current ones. A page that sent none (nothing left to load) keeps them.
       interceptedWarnings: interceptedWarnings ?? currentValue.interceptedWarnings,
       pagination,
+      ...(esqlStream ? { esqlStream } : {}),
     });
   }
 }

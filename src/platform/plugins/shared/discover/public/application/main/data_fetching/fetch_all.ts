@@ -38,7 +38,9 @@ import type {
 } from '../state_management/discover_data_state_container';
 import type { RecordsFetchResponse } from '../../types';
 import type { DiscoverServices } from '../../../build_services';
+import { ESQL_STREAM_PAGE_SIZE } from '../../../../common/constants';
 import { fetchEsql } from './fetch_esql';
+import { fetchEsqlStream } from './fetch_esql_streaming';
 import type { InternalStateStore, TabState } from '../state_management/redux';
 import { isReplayedLoad } from '../state_management/utils/is_replayed_load';
 import type { ScopedProfilesManager } from '../../../context_awareness';
@@ -66,7 +68,7 @@ export interface CommonFetchParams {
  * This method returns a promise, which will resolve (without a value), as soon as all queries that have been started
  * have been completed (failed or successfully).
  */
-export function fetchAll(
+export async function fetchAll(
   params: CommonFetchParams & {
     reset: boolean;
     onFetchRecordsComplete?: () => Promise<void>;
@@ -125,21 +127,47 @@ export function fetchAll(
       result: dataSubjects.totalHits$.getValue().result,
     });
 
-    const response: Promise<RecordsFetchResponse> = isEsqlQuery
-      ? fetchEsql({
-          query,
-          esqlSource,
-          abortSignal: abortController.signal,
-          inspectorAdapters,
-          data,
-          uiSettings: services.uiSettings,
-          scopedProfilesManager,
-          timeRange: currentTab.dataRequestParams.timeRangeAbsolute,
-          esqlVariables: currentTab.esqlVariables,
-          searchSessionId: params.searchSessionId,
-          esqlApproximation: currentTab.appState.esqlApproximation ?? false,
-        })
-      : fetchDocuments(searchSource, params);
+    let response: Promise<RecordsFetchResponse>;
+    if (isEsqlQuery) {
+      const esqlRequestParams = {
+        query,
+        esqlSource,
+        abortSignal: abortController.signal,
+        inspectorAdapters,
+        data,
+        uiSettings: services.uiSettings,
+        scopedProfilesManager,
+        timeRange: currentTab.dataRequestParams.timeRangeAbsolute,
+        esqlVariables: currentTab.esqlVariables,
+        searchSessionId: params.searchSessionId,
+        esqlApproximation: currentTab.appState.esqlApproximation ?? false,
+        maxRows: ESQL_STREAM_PAGE_SIZE,
+      };
+      const hasEsqlStreaming = true;
+      response = hasEsqlStreaming
+        ? fetchEsqlStream(esqlRequestParams, ({ records, dataSource }) => {
+            // Rows are arriving. PARTIAL can't be used here: the ES|QL fetch subscriber promotes
+            // it to COMPLETE right away, which would settle the fetch with the first batch.
+            const current = dataSubjects.documents$.getValue();
+            if (abortController.signal.aborted) return;
+            dataSubjects.documents$.next({
+              ...current,
+              fetchStatus: FetchStatus.LOADING_MORE,
+              result: records,
+              ...(dataSource ? { dataSource } : {}),
+              query,
+            });
+            dataSubjects.totalHits$.next({
+              fetchStatus: FetchStatus.PARTIAL,
+              result: records.length,
+            });
+            // main$ decides between the loading view and the table: it only leaves LOADING here
+            checkHitCount(dataSubjects.main$, records.length);
+          })
+        : fetchEsql(esqlRequestParams);
+    } else {
+      response = fetchDocuments(searchSource, params);
+    }
 
     const fetchAllRequestsOnlyTracker = scopedEbtManager.trackQueryPerformanceEvent({
       eventName: 'discoverFetchAllRequestsOnly',
@@ -157,6 +185,7 @@ export function fetchAll(
           dataSource: fetchedDataSource,
           approximationApplied,
           pagination,
+          esqlStream,
         }) => {
           fetchAllRequestsOnlyTracker.reportEvent({
             requestAdapter: inspectorAdapters.requests,
@@ -213,6 +242,7 @@ export function fetchAll(
             approximationApplied,
             query,
             pagination,
+            esqlStream,
           });
 
           checkHitCount(dataSubjects.main$, records.length);
@@ -295,6 +325,96 @@ export function fetchAll(
   }
 }
 
+/**
+ * Reads the next page of a streamed ES|QL result with the stream id and the offset the previous
+ * stream ended with. Only possible once that stream has finished: the rows are appended to the
+ * documents already loaded, so new rows show up while the page streams in.
+ */
+const fetchMoreEsqlDocuments = async (params: CommonFetchParams): Promise<void> => {
+  const {
+    dataSubjects,
+    getCurrentTab,
+    esqlSource,
+    scopedProfilesManager,
+    abortController,
+    inspectorAdapters,
+    services,
+  } = params;
+  const { query } = getCurrentTab().appState;
+  const currentDocs = dataSubjects.documents$.getValue();
+  const { esqlStream } = currentDocs;
+
+  if (
+    !isOfAggregateQueryType(query) ||
+    currentDocs.fetchStatus !== FetchStatus.COMPLETE ||
+    !esqlStream?.streamId ||
+    esqlStream.complete ||
+    esqlStream.nextOffset === undefined
+  ) {
+    return;
+  }
+
+  const loadedRecords = currentDocs.result ?? [];
+  sendLoadingMoreMsg(dataSubjects.documents$);
+
+  const more = await fetchEsqlStream(
+    {
+      query,
+      esqlSource,
+      abortSignal: abortController.signal,
+      inspectorAdapters,
+      data: services.data,
+      uiSettings: services.uiSettings,
+      scopedProfilesManager,
+      esqlApproximation: false,
+      maxRows: ESQL_STREAM_PAGE_SIZE,
+      continuation: {
+        streamId: esqlStream.streamId,
+        offset: esqlStream.nextOffset,
+        startIndex: loadedRecords.length,
+      },
+      inspectorConfig: {
+        title: i18n.translate('discover.inspectorRequestDataTitleMoreDocuments', {
+          defaultMessage: 'More documents',
+        }),
+        description: i18n.translate('discover.inspectorEsqlRequestDescription', {
+          defaultMessage: 'This request queries Elasticsearch to fetch results for the table.',
+        }),
+      },
+    },
+    ({ records }) => {
+      if (abortController.signal.aborted) return;
+      dataSubjects.documents$.next({
+        ...dataSubjects.documents$.getValue(),
+        fetchStatus: FetchStatus.LOADING_MORE,
+        result: [...loadedRecords, ...records],
+      });
+      // the count grows with the rows, as in the first request
+      dataSubjects.totalHits$.next({
+        fetchStatus: FetchStatus.PARTIAL,
+        result: loadedRecords.length + records.length,
+      });
+    }
+  );
+
+  // The snapshots already put the new records in documents$, and the last one can be missing a
+  // batch. Set the final result here and finish without records: `sendLoadingMoreFinishedMsg`
+  // appends `moreRecords` to what documents$ holds, which would duplicate the new page.
+  dataSubjects.documents$.next({
+    ...dataSubjects.documents$.getValue(),
+    result: [...loadedRecords, ...more.records],
+  });
+  sendLoadingMoreFinishedMsg(dataSubjects.documents$, {
+    moreRecords: [],
+    interceptedWarnings: more.interceptedWarnings,
+    esqlStream: more.esqlStream,
+  });
+  dataSubjects.totalHits$.next({
+    fetchStatus: FetchStatus.COMPLETE,
+    result: loadedRecords.length + more.records.length,
+  });
+};
+
 export async function fetchMoreDocuments(params: CommonFetchParams): Promise<void> {
   const {
     dataSubjects,
@@ -310,7 +430,7 @@ export async function fetchMoreDocuments(params: CommonFetchParams): Promise<voi
     const isEsqlQuery = isOfAggregateQueryType(query);
 
     if (isEsqlQuery) {
-      // not supported yet
+      await fetchMoreEsqlDocuments(params);
       return;
     }
 

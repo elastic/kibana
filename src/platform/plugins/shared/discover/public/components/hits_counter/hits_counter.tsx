@@ -85,7 +85,8 @@ const COUNT_LABELS: Record<
 export const HitsCounter: React.FC<HitsCounterProps> = ({ variant, hitsTotalToDisplay }) => {
   const dataStateContainer = useCurrentTabDataStateContainer();
   const totalHits$ = dataStateContainer.data$.totalHits$;
-  const totalHitsState = useDataState(totalHits$);
+  // the count grows while an ES|QL response is streamed, with the status unchanged
+  const totalHitsState = useDataState(totalHits$, { updateOnResultChange: true });
   let hitsTotal = hitsTotalToDisplay || totalHitsState.result;
   const hitsStatus = totalHitsState.fetchStatus;
 

@@ -13,6 +13,7 @@ import type { Observable, Subscription } from 'rxjs';
 import {
   BehaviorSubject,
   catchError,
+  defer,
   EMPTY,
   filter,
   finalize,
@@ -76,6 +77,7 @@ import type { IAsyncSearchOptions } from '../../../common';
 import {
   ENHANCED_ES_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,
+  ESQL_STREAM_SEARCH_STRATEGY,
   getTotalLoaded,
   isRunningResponse,
   pollSearch,
@@ -84,6 +86,8 @@ import {
   UI_SETTINGS,
 } from '../../../common';
 import type { SearchUsageCollector } from '../collectors';
+import type { EsqlStreamEvent } from '../esql_stream';
+import { EsqlStreamError, esqlNdjsonToEvents } from '../esql_stream';
 import { SearchTimeoutError, TimeoutErrorMode } from './timeout_error';
 import { SearchSessionIncompleteWarning } from './search_session_incomplete_warning';
 import { toPartialResponseAfterTimeout } from './to_partial_response';
@@ -716,6 +720,68 @@ export class SearchInterceptor {
   /** Evicts a session's cached responses without canceling active searches. */
   public evictResponseCacheForSession(sessionId: string): void {
     this.responseCache.evictGroup(sessionId);
+  }
+
+  /**
+   * Runs an ES|QL query through the `esql_stream` strategy and emits the NDJSON lines as they
+   * arrive: one `columns` event, `values` events with batches of rows, and a final `footer`.
+   * Errors reported in the footer, and streams cut before the footer, error the observable.
+   * Unlike `search`, there is no polling, response cache or search session involved.
+   * Unsubscribing aborts the request, which cancels the query in Elasticsearch.
+   */
+  public searchStream(
+    { id, ...request }: IKibanaSearchRequest,
+    options: ISearchOptions = {}
+  ): Observable<EsqlStreamEvent> {
+    const { abortSignal } = options;
+    const {
+      executionContext,
+      strategy: _strategy,
+      ...serializableOptions
+    } = this.getSerializableOptions(options);
+
+    return defer(() => {
+      const controller = new AbortController();
+      const forwardAbort = () => controller.abort();
+      abortSignal?.addEventListener('abort', forwardAbort);
+      this.pendingCount$.next(this.pendingCount$.getValue() + 1);
+
+      return from(
+        this.deps.http.post<unknown>(
+          buildPath('/internal/search/{strategy}/{id?}', {
+            strategy: ESQL_STREAM_SEARCH_STRATEGY,
+            id,
+          }),
+          {
+            version: '1',
+            signal: controller.signal,
+            context: this.deps.executionContext.withGlobalContext(executionContext),
+            body: JSON.stringify({ ...request, ...serializableOptions }),
+            // the body must not be parsed: it is read incrementally below
+            asResponse: true,
+            rawResponse: true,
+          }
+        )
+      ).pipe(
+        switchMap(({ response }) =>
+          response?.body
+            ? esqlNdjsonToEvents(response.body)
+            : throwError(() => new Error('The ES|QL stream response has no body'))
+        ),
+        catchError((e: IHttpFetchError<KibanaServerError> | AbortError | EsqlStreamError) =>
+          throwError(() =>
+            e instanceof EsqlStreamError
+              ? e
+              : this.handleSearchError(('body' in e && e.body) || (e as AbortError), {}, options)
+          )
+        ),
+        finalize(() => {
+          abortSignal?.removeEventListener('abort', forwardAbort);
+          controller.abort();
+          this.pendingCount$.next(this.pendingCount$.getValue() - 1);
+        })
+      );
+    });
   }
 
   /**

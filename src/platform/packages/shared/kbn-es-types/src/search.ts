@@ -687,6 +687,10 @@ export interface ESQLSearchParams {
   locale?: string;
   include_execution_metadata?: boolean;
   dropNullColumns?: boolean;
+  /** Maximum number of rows to return. Only supported by `POST /_query/stream`. */
+  max_rows?: number;
+  /** Where to continue reading a stored stream. Only supported by `GET /_query/stream/{id}`. */
+  offset?: number;
   approximation?: boolean;
   /**
    * When true, the response includes a `profile` object describing how the query ran.

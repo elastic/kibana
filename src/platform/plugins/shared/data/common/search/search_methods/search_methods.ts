@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { lastValueFrom, takeWhile } from 'rxjs';
+import type { Observable } from 'rxjs';
+import { catchError, defer, lastValueFrom, switchMap, takeWhile, tap, throwError } from 'rxjs';
 import { castArray } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { buildEsQuery, isOfQueryType, type EsQueryConfig } from '@kbn/es-query';
@@ -49,8 +50,10 @@ import type {
   ESQL_ASYNC_SEARCH_STRATEGY,
   EQL_SEARCH_STRATEGY,
   SQL_SEARCH_STRATEGY,
+  ESQL_STREAM_SEARCH_STRATEGY,
 } from '..';
 import { getTime } from '../../query';
+import type { EsqlStreamEvent } from '../strategies/esql_search/stream_types';
 import {
   mapEsqlResponseToDatatable,
   formatAndRethrowEsqlError,
@@ -79,6 +82,13 @@ export interface SearchMethodsServiceDependencies {
   getProjectRouting?: (
     override: IEsqlSearchParams['projectRouting']
   ) => IEsqlSearchParams['projectRouting'];
+  /**
+   * Runs a request through the `esql_stream` strategy. Only available in the browser.
+   */
+  searchStream?: (
+    request: IKibanaSearchRequest,
+    options: ISearchOptions
+  ) => Observable<EsqlStreamEvent>;
 }
 
 /**
@@ -94,6 +104,77 @@ export class SearchMethodsService implements ISearchMethods {
     private readonly search: ISearchGeneric,
     private readonly deps: SearchMethodsServiceDependencies
   ) {}
+
+  /**
+   * Execute an ES|QL search through the streaming API: emits the columns, the batches of rows
+   * and the footer as they arrive. An error in the footer, or a stream cut before it, errors the
+   * observable. Unsubscribing, or aborting `options.abortSignal`, cancels the query.
+   */
+  esqlStream(params: IEsqlSearchParams, options?: IEsqlSearchOptions): Observable<EsqlStreamEvent> {
+    const { searchStream } = this.deps;
+    if (!searchStream) {
+      return throwError(() => new Error('ES|QL streaming is not available in this environment'));
+    }
+
+    return defer(async (): Promise<IKibanaSearchRequest<ESQLSearchParams>> => {
+      // Continuing a stream reads what is stored: the query and its context are not sent again
+      if (params.streamId) {
+        return {
+          id: params.streamId,
+          params: { query: params.query, max_rows: params.maxRows, offset: params.offset },
+        };
+      }
+      const esqlParams = await this.applyEsqlSearchContext(params);
+      return this.buildEsqlRequest(esqlParams);
+    }).pipe(
+      switchMap((request) => {
+        const searchOptions = this.mapEsqlOptions(
+          options,
+          params,
+          'esql_stream' as typeof ESQL_STREAM_SEARCH_STRATEGY
+        );
+
+        // A request that was aborted while its context was being resolved must not log a stale entry.
+        const requestId = uuidv4();
+        const requestResponder = options?.abortSignal?.aborted
+          ? undefined
+          : options?.inspector?.adapter.start(options.inspector.title, {
+              description: options.inspector.description,
+              id: requestId,
+            });
+
+        const projectRouting = this.deps.getProjectRouting
+          ? this.deps.getProjectRouting(params.projectRouting)
+          : params.projectRouting;
+        requestResponder?.json({
+          ...((request.params ?? {}) as Record<string, unknown>),
+          ...(params.approximation !== undefined && { approximation: params.approximation }),
+          ...(projectRouting !== undefined && { project_routing: projectRouting }),
+        });
+
+        // Rows are not kept: Inspector only gets the columns and the footer, so a large result is
+        // not held a second time.
+        let columns: unknown;
+        return searchStream(request, searchOptions).pipe(
+          tap((event) => {
+            if (event.type === 'columns') columns = event.columns;
+            if (event.type === 'footer') {
+              const { type, ...footer } = event;
+              requestResponder?.ok({ json: { rawResponse: { columns, ...footer } } });
+            }
+          }),
+          catchError((error) => {
+            if (options?.abortSignal?.aborted) {
+              if (requestResponder) options.inspector?.adapter.resetRequest(requestId);
+            } else {
+              requestResponder?.error({ json: getInspectorErrorJson(error) });
+            }
+            return throwError(() => error);
+          })
+        );
+      })
+    );
+  }
 
   /**
    * Execute an ES|QL search
@@ -558,6 +639,7 @@ export class SearchMethodsService implements ISearchMethods {
         time_zone: params.timeZone,
         locale: params.locale,
         dropNullColumns: params.dropNullColumns,
+        ...(params.maxRows !== undefined ? { max_rows: params.maxRows } : {}),
         include_execution_metadata: params.includeExecutionMetadata,
         ...(params.columnMetadata ? { settings: { column_metadata: true } } : {}),
         ...(params.profile ? { profile: true } : {}),
@@ -624,7 +706,7 @@ export class SearchMethodsService implements ISearchMethods {
   private mapEsqlOptions(
     options: IEsqlSearchOptions | undefined,
     params: IEsqlSearchParams,
-    strategy: typeof ESQL_ASYNC_SEARCH_STRATEGY
+    strategy: typeof ESQL_ASYNC_SEARCH_STRATEGY | typeof ESQL_STREAM_SEARCH_STRATEGY
   ): ISearchOptions {
     return {
       ...this.mapBaseOptions(options),

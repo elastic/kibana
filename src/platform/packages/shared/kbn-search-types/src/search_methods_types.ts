@@ -289,6 +289,18 @@ export interface IEsqlSearchParams extends BaseSearchParams {
   dropNullColumns?: boolean;
 
   /**
+   * Maximum number of rows to return. Only supported by the streaming strategy (`esqlStream`).
+   */
+  maxRows?: number;
+
+  /**
+   * Continue a stream that has more pages, from `offset`. The query is not sent again.
+   * Only supported by the streaming strategy (`esqlStream`).
+   */
+  streamId?: string;
+  offset?: number;
+
+  /**
    * When set to true, the response will include an extra _clusters object with information about
    * the clusters that participated in the search. Similar to `include_ccs_metadata`, but also
    * returns metadata when the query is not CCS/CPS.

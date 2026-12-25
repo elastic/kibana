@@ -51,6 +51,7 @@ import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { DiscoverGridSettings } from '@kbn/saved-search-plugin/common';
 import useLatest from 'react-use/lib/useLatest';
 import { isOfAggregateQueryType } from '@kbn/es-query';
+import { getSortFromQuery, upsertSortInQuery } from '@kbn/esql-utils';
 import { DISCOVER_CELL_ACTIONS_TRIGGER_ID } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { BehaviorSubject } from 'rxjs';
 import { createDataViewDataSource } from '../../../../../common/data_sources';
@@ -162,7 +163,9 @@ function DiscoverDocumentsComponent({
   const expandedDocOwner = useCurrentTabSelector((state) => state.expandedDocOwner);
   const isEsqlMode = useIsEsqlMode();
   const dataStateContainer = useCurrentTabDataStateContainer();
-  const documentState = useDataState(dataStateContainer.data$.documents$);
+  const documentState = useDataState(dataStateContainer.data$.documents$, {
+    updateOnResultChange: true,
+  });
   const currentDataSource = useCurrentDataSource();
   const isWarningCalloutDismissed = useCurrentTabSelector(
     (state) => state.isWarningCalloutDismissed
@@ -286,13 +289,6 @@ function DiscoverDocumentsComponent({
     [dispatch, updateAppState]
   );
 
-  const onSort = useCallback(
-    (nextSort: string[][]) => {
-      dispatch(updateAppState({ appState: { sort: nextSort } }));
-    },
-    [dispatch, updateAppState]
-  );
-
   const onUpdateRowHeight = useCallback(
     (newRowHeight: number) => {
       dispatch(updateAppState({ appState: { rowHeight: newRowHeight } }));
@@ -365,6 +361,31 @@ function DiscoverDocumentsComponent({
       dispatch(updateESQLQuery({ queryOrUpdater }));
     },
     [dispatch, updateESQLQuery]
+  );
+
+  // In ES|QL the sorting is part of the query: the server sorts the result, so it is written as
+  // a SORT command in the query, and the columns read it back from there.
+  const esqlSort = useMemo(
+    () =>
+      isEsqlMode && isOfAggregateQueryType(query)
+        ? (getSortFromQuery(query.esql) as SortOrder[])
+        : [],
+    [isEsqlMode, query]
+  );
+  const onSort = useCallback(
+    (nextSort: string[][]) => {
+      if (isEsqlMode) {
+        dispatch(
+          updateESQLQuery({
+            queryOrUpdater: (prevQuery) =>
+              upsertSortInQuery(prevQuery, nextSort as Array<[string, string]>),
+          })
+        );
+        return;
+      }
+      dispatch(updateAppState({ appState: { sort: nextSort } }));
+    },
+    [dispatch, isEsqlMode, updateAppState, updateESQLQuery]
   );
 
   const dataGridUiState = useCurrentTabSelector((state) => state.uiState.dataGrid);
@@ -651,7 +672,7 @@ function DiscoverDocumentsComponent({
                   : DataLoadingState.loaded
             }
             rows={rows}
-            sort={(sort as SortOrder[]) || []}
+            sort={isEsqlMode ? esqlSort : (sort as SortOrder[]) || []}
             searchDescription={persistedDiscoverSession?.description}
             searchTitle={persistedDiscoverSession?.title} // TODO: should it be rather a tab label?
             setExpandedDoc={setExpandedDocForDefaultOwner}
@@ -668,7 +689,11 @@ function DiscoverDocumentsComponent({
             rowHeightState={rowHeight}
             onUpdateRowHeight={onUpdateRowHeight}
             isSortEnabled={true}
-            isPaginationEnabled={!isEsqlMode}
+            // the server sorts ES|QL results, the rows loaded so far are not sorted again
+            isInMemorySortEnabled={!isEsqlMode}
+            isPaginationEnabled
+            // ES|QL results are streamed: there is no page count, the table keeps growing
+            {...(isEsqlMode ? { paginationMode: 'singlePage' as const } : {})}
             rowsPerPageState={rowsPerPage ?? getDefaultRowsPerPage(services.uiSettings)}
             onUpdateRowsPerPage={onUpdateRowsPerPage}
             maxAllowedSampleSize={getMaxAllowedSampleSize(services.uiSettings)}
