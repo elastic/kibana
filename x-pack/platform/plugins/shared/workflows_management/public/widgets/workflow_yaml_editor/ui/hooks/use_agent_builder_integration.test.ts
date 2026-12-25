@@ -6,6 +6,7 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
+import React from 'react';
 import { BehaviorSubject, Subject } from 'rxjs';
 import type { ActiveConversation, BrowserChatEvent } from '@kbn/agent-builder-browser';
 import type {
@@ -15,6 +16,8 @@ import type {
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import { useAgentBuilderIntegration } from './use_agent_builder_integration';
+import type { EditorChat } from '../../../../features/ai_integration/active_editor_chat';
+import { EditorChatContext } from '../../../../features/ai_integration/active_editor_chat';
 import { useKibana } from '../../../../hooks/use_kibana';
 
 const mockDispatch = jest.fn();
@@ -56,6 +59,7 @@ jest.mock('../../../../features/ai_integration', () => ({
     hasSuspendedProposals: jest.fn().mockReturnValue(false),
   })),
   setActiveProposalManager: jest.fn(),
+  EditorChatContext: jest.requireActual('../../../../features/ai_integration').EditorChatContext,
   setLastCreateSessionId: jest.fn(),
   setSidebarOpen: jest.fn(),
   consumeSidebarRestoreFor: jest.fn().mockReturnValue(false),
@@ -207,6 +211,77 @@ describe('useAgentBuilderIntegration', () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.clearAllMocks();
+  });
+
+  describe('editor chat registration', () => {
+    const editorChatRef = { current: null as EditorChat | null };
+    function EditorChatSlot({ children }: { children: React.ReactNode }) {
+      return React.createElement(EditorChatContext.Provider, { value: editorChatRef }, children);
+    }
+
+    beforeEach(() => {
+      editorChatRef.current = null;
+    });
+
+    it('lets other surfaces open the chat in this editor session', async () => {
+      const agentBuilder = createMockAgentBuilder();
+      setupKibanaMock(agentBuilder);
+      const editor = createMockEditor(mockModel);
+
+      const { unmount } = renderHook(
+        () =>
+          useAgentBuilderIntegration({
+            editorRef: { current: editor },
+            isEditorMounted: true,
+            workflowId: 'wf-1',
+          }),
+        { wrapper: EditorChatSlot }
+      );
+      await flushChatAccessCheck();
+
+      expect(editorChatRef.current?.workflowId).toBe('wf-1');
+      const openEditorChat = editorChatRef.current?.openChat;
+
+      const extraAttachment = { id: 'diagnose', type: 'text', data: { content: 'error' } };
+      act(() =>
+        openEditorChat?.({
+          newConversation: true,
+          initialMessage: 'Diagnose',
+          autoSendInitialMessage: true,
+          attachments: [extraAttachment],
+        })
+      );
+
+      expect(agentBuilder.openChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionTag: 'workflow-editor:wf-1',
+          newConversation: true,
+          initialMessage: 'Diagnose',
+          autoSendInitialMessage: true,
+          attachments: [
+            extraAttachment,
+            expect.objectContaining({ type: WORKFLOW_YAML_ATTACHMENT_TYPE }),
+          ],
+        })
+      );
+
+      unmount();
+      expect(editorChatRef.current).toBeNull();
+    });
+
+    it('does not register an unsaved workflow', async () => {
+      const agentBuilder = createMockAgentBuilder();
+      setupKibanaMock(agentBuilder);
+      const editor = createMockEditor(mockModel);
+
+      renderHook(
+        () => useAgentBuilderIntegration({ editorRef: { current: editor }, isEditorMounted: true }),
+        { wrapper: EditorChatSlot }
+      );
+      await flushChatAccessCheck();
+
+      expect(editorChatRef.current).toBeNull();
+    });
   });
 
   describe('attachment sync on mount', () => {

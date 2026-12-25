@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux-v7';
 import { v4 } from 'uuid';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
@@ -20,6 +20,7 @@ import { setAiAssisted } from '../../../../entities/workflows/store/workflow_det
 import {
   AttachmentBridge,
   consumeSidebarRestoreFor,
+  EditorChatContext,
   findLinkedWorkflowAttachment,
   hasPersistedConversation,
   ProposalManager,
@@ -628,6 +629,17 @@ export const useAgentBuilderIntegration = ({
       setSidebarOpen(false);
     };
   }, []);
+
+  // Lets other surfaces on this page, such as the failed-step "Diagnose with AI"
+  // action, open the chat in this editor's session.
+  const editorChatRef = useContext(EditorChatContext);
+  useEffect(() => {
+    if (!editorChatRef || !workflowId || !agentBuilder || !isChatAccessible) return;
+    editorChatRef.current = { workflowId, openChat: openAgentChat };
+    return () => {
+      editorChatRef.current = null;
+    };
+  }, [editorChatRef, workflowId, agentBuilder, isChatAccessible, openAgentChat]);
 
   return {
     openAgentChat,

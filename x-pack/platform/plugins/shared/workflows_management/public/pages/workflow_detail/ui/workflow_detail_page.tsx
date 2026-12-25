@@ -55,6 +55,8 @@ import {
 import { loadConnectorsThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_connectors_thunk';
 import { loadWorkflowThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_workflow_thunk';
 import { loadWorkflowsThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_workflows_thunk';
+import type { EditorChat } from '../../../features/ai_integration';
+import { EditorChatContext } from '../../../features/ai_integration';
 import { WorkflowChangeHistoryProvider } from '../../../features/change_history';
 import { getRecentlyViewedWorkflowPath } from '../../../features/recently_viewed_workflows/model/recently_viewed_workflows';
 import { WorkflowDependentsProvider } from '../../../features/workflow_dependents/ui/workflow_dependents_provider';
@@ -170,6 +172,7 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
   // Seed the editor once per create-session: tracks whether the editor was
   // already seeded so URL-state churn and re-renders never clobber in-progress
   // edits or re-fire telemetry.
+  const editorChatRef = useRef<EditorChat | null>(null);
   const seededRef = useRef(false);
   // Read at seed time only — must not be an effect dependency or Graph↔YAML
   // toggles re-run this effect and reload the workflow (skeleton flash).
@@ -485,7 +488,9 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
 
   return (
     <WorkflowChangeHistoryProvider workflowId={id} workflowName={workflowName ?? workflowId}>
-      <WorkflowDependentsProvider>{pageContent}</WorkflowDependentsProvider>
+      <WorkflowDependentsProvider>
+        <EditorChatContext.Provider value={editorChatRef}>{pageContent}</EditorChatContext.Provider>
+      </WorkflowDependentsProvider>
     </WorkflowChangeHistoryProvider>
   );
 }

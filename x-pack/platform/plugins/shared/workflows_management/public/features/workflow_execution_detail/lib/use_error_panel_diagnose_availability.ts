@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import { WORKFLOWS_ERROR_PANEL_AI_DIAGNOSE_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { DiagnosisContextPackage } from './build_diagnosis_context_package';
@@ -25,6 +25,7 @@ import {
   openFailureDiagnosisChat,
 } from './open_failure_diagnosis_chat';
 import { useKibana } from '../../../hooks/use_kibana';
+import { EditorChatContext } from '../../ai_integration/active_editor_chat';
 
 export interface OpenDiagnoseOptions {
   contextPackage: DiagnosisContextPackage;
@@ -130,40 +131,46 @@ export const useErrorPanelDiagnoseAvailability = (): ErrorPanelDiagnoseAvailabil
     [rawState, diagnoseFeatureEnabled]
   );
 
-  const runHandoff = useCallback((options: OpenDiagnoseOptions) => {
-    const ab = agentBuilderRef.current;
-    if (!ab || handoffInFlightRef.current) {
-      return;
-    }
+  const editorChatRef = useContext(EditorChatContext);
 
-    handoffInFlightRef.current = true;
-    setIsDiagnoseHandoffInFlight(true);
+  const runHandoff = useCallback(
+    (options: OpenDiagnoseOptions) => {
+      const ab = agentBuilderRef.current;
+      if (!ab || handoffInFlightRef.current) {
+        return;
+      }
 
-    const releaseInFlight = () => {
-      handoffInFlightRef.current = false;
-      setIsDiagnoseHandoffInFlight(false);
-    };
+      handoffInFlightRef.current = true;
+      setIsDiagnoseHandoffInFlight(true);
 
-    try {
-      openFailureDiagnosisChat({
-        agentBuilder: ab,
-        http: httpRef.current,
-        contextPackage: options.contextPackage,
-        workflowName: options.workflowName,
-      });
-    } catch (error) {
-      clearPendingDiagnoseHandoff();
-      const errorObj = error instanceof Error ? error : new Error(String(error));
-      notificationsRef.current.toasts.addError(errorObj, {
-        title: diagnoseHandoffErrorToastTitle(),
-      });
-      releaseInFlight();
-      return;
-    }
+      const releaseInFlight = () => {
+        handoffInFlightRef.current = false;
+        setIsDiagnoseHandoffInFlight(false);
+      };
 
-    // Keep loading visible briefly so rapid double-clicks cannot open two chats.
-    window.setTimeout(releaseInFlight, 400);
-  }, []);
+      try {
+        openFailureDiagnosisChat({
+          agentBuilder: ab,
+          http: httpRef.current,
+          contextPackage: options.contextPackage,
+          workflowName: options.workflowName,
+          editorChat: editorChatRef?.current,
+        });
+      } catch (error) {
+        clearPendingDiagnoseHandoff();
+        const errorObj = error instanceof Error ? error : new Error(String(error));
+        notificationsRef.current.toasts.addError(errorObj, {
+          title: diagnoseHandoffErrorToastTitle(),
+        });
+        releaseInFlight();
+        return;
+      }
+
+      // Keep loading visible briefly so rapid double-clicks cannot open two chats.
+      window.setTimeout(releaseInFlight, 400);
+    },
+    [editorChatRef]
+  );
 
   const openDiagnose = useCallback(
     (options: OpenDiagnoseOptions) => {

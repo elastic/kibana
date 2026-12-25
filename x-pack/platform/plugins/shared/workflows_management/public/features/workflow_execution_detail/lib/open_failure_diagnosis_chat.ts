@@ -14,6 +14,7 @@ import type { HttpSetup } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import type { DiagnosisContextPackage } from './build_diagnosis_context_package';
 import { buildDiagnosisHandoffOpenChatPayload } from './build_diagnosis_handoff';
+import type { EditorChat } from '../../ai_integration/active_editor_chat';
 
 const RENAME_PATH = (conversationId: string) =>
   `/internal/agent_builder/conversations/${conversationId}/_rename`;
@@ -23,6 +24,8 @@ export interface OpenFailureDiagnosisChatParams {
   http: HttpSetup;
   contextPackage: DiagnosisContextPackage;
   workflowName: string;
+  /** The chat entry point of the workflow editor on this page, if one is mounted. */
+  editorChat?: EditorChat | null;
   onConversationOpened?: () => void;
 }
 
@@ -35,6 +38,7 @@ export const openFailureDiagnosisChat = ({
   http,
   contextPackage,
   workflowName,
+  editorChat,
   onConversationOpened,
 }: OpenFailureDiagnosisChatParams): void => {
   const payload = buildDiagnosisHandoffOpenChatPayload({ contextPackage, workflowName });
@@ -69,13 +73,26 @@ export const openFailureDiagnosisChat = ({
 
   // TODO(AB attachment API): prefer a dedicated workflow-failure attachment type
   // once registered on the AB allow-list; text/group attachments carry the package until then.
-  agentBuilder.openChat({
-    newConversation: true,
-    sessionTag: payload.sessionTag,
-    attachments: payload.attachments,
-    initialMessage: payload.initialMessage,
-    autoSendInitialMessage: true,
-  });
+  // From the workflow's own editor, open the chat in the editor's session. The
+  // conversation then holds the editor's workflow attachment, so a fix the agent
+  // proposes shows in the editor instead of only in the conversation.
+  // A run of another workflow, such as a child workflow, keeps its own session.
+  if (editorChat && editorChat.workflowId === contextPackage.workflowId) {
+    editorChat.openChat({
+      newConversation: true,
+      attachments: payload.attachments,
+      initialMessage: payload.initialMessage,
+      autoSendInitialMessage: true,
+    });
+  } else {
+    agentBuilder.openChat({
+      newConversation: true,
+      sessionTag: payload.sessionTag,
+      attachments: payload.attachments,
+      initialMessage: payload.initialMessage,
+      autoSendInitialMessage: true,
+    });
+  }
 
   onConversationOpened?.();
 };
