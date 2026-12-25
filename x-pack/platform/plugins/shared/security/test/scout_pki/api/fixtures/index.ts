@@ -5,26 +5,5 @@
  * 2.0.
  */
 
-import { apiTest as baseApiTest } from '@kbn/scout';
-
-import type { PkiClientIdentity } from './pki_http2_client';
-import { PkiHttp2Client } from './pki_http2_client';
-
-export interface PkiApiTestFixtures {
-  /** Opens a new TLS connection to Kibana that presents the given client certificate chain. */
-  connectWithClientCertificate: (identity: PkiClientIdentity) => Promise<PkiHttp2Client>;
-}
-
-export const apiTest = baseApiTest.extend<PkiApiTestFixtures>({
-  connectWithClientCertificate: async ({ config }, use) => {
-    const clients: PkiHttp2Client[] = [];
-    await use(async (identity) => {
-      const client = await PkiHttp2Client.connect(config.hosts.kibana, identity);
-      clients.push(client);
-      return client;
-    });
-    clients.forEach((client) => client.close());
-  },
-});
-
+export { apiTest } from '../../../scout/api/fixtures/client_certificate';
 export * as testData from './constants';

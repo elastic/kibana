@@ -246,7 +246,6 @@ enabled:
   - x-pack/platform/test/security_api_integration/kerberos_anonymous_access.config.ts
   - x-pack/platform/test/security_api_integration/kerberos.config.ts
   - x-pack/platform/test/security_api_integration/kerberos.http2.config.ts
-  - x-pack/platform/test/security_api_integration/login_selector.config.ts
   - x-pack/platform/test/security_api_integration/pki.config.ts
   - x-pack/platform/test/security_api_integration/pki.http2.config.ts
   - x-pack/platform/test/security_api_integration/chips.config.ts
