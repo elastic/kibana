@@ -2672,6 +2672,9 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /x-pack/platform/packages/shared/response-ops/rule_params/metric_threshold                               @elastic/nightshift-sre-agent-team
 /x-pack/platform/packages/shared/response-ops/rule_params/slo_burn_rate                                  @elastic/nightshift-sre-agent-team
 
+# Rule params schema snapshot: any team's rule param change updates it, so it needs no default reviewer.
+/x-pack/platform/plugins/shared/alerting/server/integration_tests/registry_checks/__snapshots__/serverless_upgrade_and_rollback_checks.test.ts.snap
+
 # Spec-based connector auth
 # Shared export lists and new auth types need no default reviewer. Add a team rule for each new type.
 src/platform/packages/shared/kbn-connector-specs/src/all_auth_types.ts
