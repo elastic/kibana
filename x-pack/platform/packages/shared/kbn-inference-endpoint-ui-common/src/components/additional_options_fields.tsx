@@ -36,6 +36,7 @@ interface AdditionalOptionsFieldsProps {
   isEdit?: boolean;
   allowContextWindowLength?: boolean;
   allowTemperature?: boolean;
+  allowMaxTokens?: boolean;
 }
 
 export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = ({
@@ -45,6 +46,7 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
   isEdit,
   allowContextWindowLength,
   allowTemperature,
+  allowMaxTokens,
 }) => {
   const { setFieldValue } = useFormContext();
 
@@ -55,6 +57,9 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
   const showTemperature =
     (selectedTaskType === CHAT_COMPLETION_TASK_TYPE || selectedTaskType === DEFAULT_TASK_TYPE) &&
     allowTemperature;
+  const showMaxTokens =
+    (selectedTaskType === CHAT_COMPLETION_TASK_TYPE || selectedTaskType === DEFAULT_TASK_TYPE) &&
+    allowMaxTokens;
 
   const contextWindowLengthSettings = useMemo(
     () =>
@@ -227,7 +232,93 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
     [showTemperature, setFieldValue, config.temperature]
   );
 
-  if (!contextWindowLengthSettings && !temperatureSettings) return null;
+  const maxTokensSettings = useMemo(
+    () =>
+      showMaxTokens ? (
+        <UseField
+          path="config.maxTokens"
+          config={{
+            validations: [
+              {
+                validator: ({ value, path }) => {
+                  if (value !== undefined && value !== null && value !== '') {
+                    const numValue = Number(value);
+                    if (!Number.isInteger(numValue) || numValue < 1) {
+                      return {
+                        code: 'ERR_FIELD_INVALID',
+                        path,
+                        message: LABELS.MAX_TOKENS_VALIDATION_MESSAGE,
+                      };
+                    }
+                  }
+                },
+                isBlocking: false,
+              },
+            ],
+          }}
+        >
+          {(field) => {
+            const { isInvalid, errorMessage } = getFieldValidityAndErrorMessage(field);
+            return (
+              <EuiFormRow
+                id="maxTokensSettings"
+                fullWidth
+                isInvalid={isInvalid}
+                error={errorMessage}
+                label={
+                  <EuiFlexGroup alignItems="center" justifyContent="spaceBetween">
+                    <EuiFlexItem grow={false}>
+                      <FormattedMessage
+                        id="xpack.inferenceEndpointUICommon.components.additionalInfo.maxTokensLabel"
+                        defaultMessage="Max tokens"
+                      />
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <EuiText color="subdued" size="xs">
+                        {LABELS.OPTIONALTEXT}
+                      </EuiText>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                }
+                helpText={
+                  <FormattedMessage
+                    id="xpack.inferenceEndpointUICommon.components.additionalInfo.maxTokensHelpInfo"
+                    defaultMessage="Maximum number of tokens the model can generate. When set, this value is a hard ceiling for requests sent through this connector."
+                  />
+                }
+                data-test-subj={'configuration-formrow-maxTokensSettings'}
+              >
+                <EuiFormControlLayout
+                  fullWidth
+                  isInvalid={isInvalid}
+                  clear={{
+                    onClick: () => {
+                      setFieldValue('config.maxTokens', undefined);
+                    },
+                  }}
+                >
+                  <EuiFieldNumber
+                    min={1}
+                    step={1}
+                    fullWidth
+                    data-test-subj={'maxTokensSettingsNumber'}
+                    value={config.maxTokens ?? ''}
+                    isInvalid={isInvalid}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFieldValue('config.maxTokens', value === '' ? undefined : value);
+                    }}
+                  />
+                </EuiFormControlLayout>
+              </EuiFormRow>
+            );
+          }}
+        </UseField>
+      ) : null,
+    [showMaxTokens, setFieldValue, config.maxTokens]
+  );
+
+  if (!contextWindowLengthSettings && !temperatureSettings && !maxTokensSettings) return null;
 
   return (
     <>
@@ -235,6 +326,10 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
       {contextWindowLengthSettings}
       {temperatureSettings && contextWindowLengthSettings && <EuiSpacer size="m" />}
       {temperatureSettings}
+      {maxTokensSettings && (contextWindowLengthSettings || temperatureSettings) && (
+        <EuiSpacer size="m" />
+      )}
+      {maxTokensSettings}
     </>
   );
 };

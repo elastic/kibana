@@ -36,8 +36,23 @@ const readStreamEvents = async (response: SuperTest.Test) => {
   return events;
 };
 
+// A prompt that a model cannot answer in a few tokens, so a cap is what ends the response.
+const LONG_ANSWER_MESSAGES = [
+  {
+    role: 'user',
+    content: 'Write a detailed essay of at least 500 words about the history of the Roman Empire.',
+  },
+];
+const OUTPUT_TOKEN_CAP = 32;
+
 export const chatCompleteSuite = (
-  { id: connectorId, actionTypeId: connectorType }: AvailableConnectorWithId,
+  {
+    id: connectorId,
+    actionTypeId: connectorType,
+    name: connectorName,
+    config: connectorConfig,
+    secrets: connectorSecrets,
+  }: AvailableConnectorWithId,
   providerContext: FtrProviderContext
 ) => {
   const { getService } = providerContext;
@@ -308,6 +323,101 @@ export const chatCompleteSuite = (
           },
         ]);
       });
+    });
+
+    // Bedrock connectors have no output token setting to exercise here
+    const describeOutputTokenLimit = connectorType === '.bedrock' ? describe.skip : describe;
+
+    describeOutputTokenLimit('output token limit', () => {
+      const chatComplete = (id: string, body: Record<string, unknown> = {}) =>
+        supertest
+          .post(`/internal/inference/chat_complete`)
+          .set('kbn-xsrf', 'kibana')
+          .send({ connectorId: id, messages: LONG_ANSWER_MESSAGES, ...body });
+
+      // The model must be able to finish its answer, otherwise there is nothing to compare to.
+      const chatCompleteUncapped = async (id: string) => {
+        const response = await chatComplete(id, { maxTokens: 4096 });
+        expect(response.status).to.eql(
+          200,
+          `chat_complete failed for ${id}: ${JSON.stringify(response.body)}`
+        );
+        return response.body as { tokens: { completion: number } };
+      };
+
+      // A capped response ends one of two ways: the model finishes inside the cap and reports at
+      // most that many completion tokens, or it is cut off (finish_reason `length`, which is what
+      // reasoning models do when they spend the cap thinking) and the API returns this error.
+      const expectOutputLimited = (response: { status: number; body: any }, id: string) => {
+        const details = `chat_complete for ${id}: ${JSON.stringify(response.body)}`;
+        if (response.status === 200) {
+          expect(response.body.tokens?.completion).to.be.greaterThan(0, details);
+          expect(response.body.tokens.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1, details);
+        } else {
+          expect(response.body.code).to.eql('outputTokenLimitReachedError', details);
+        }
+      };
+
+      it('stops generating at the maxTokens sent by the caller', async () => {
+        expectOutputLimited(
+          await chatComplete(connectorId, { maxTokens: OUTPUT_TOKEN_CAP }),
+          connectorId
+        );
+      });
+
+      // `maxTokens` in the connector config is only supported by the External Inference connector
+      if (connectorType === '.inference') {
+        describe('with maxTokens set on the connector', () => {
+          let cappedConnectorId: string;
+
+          before(async () => {
+            // A user-created External Inference connector. Creating it also creates its own ES
+            // inference endpoint, so it needs an `inferenceId` of its own.
+            const { body } = await supertest
+              .post('/api/actions/connector')
+              .set('kbn-xsrf', 'kibana')
+              .send({
+                name: `${connectorName} (max output tokens ${OUTPUT_TOKEN_CAP})`,
+                connector_type_id: connectorType,
+                config: {
+                  ...connectorConfig,
+                  inferenceId: `${connectorConfig.inferenceId}-max-tokens-${Date.now()}`,
+                  maxTokens: OUTPUT_TOKEN_CAP,
+                },
+                secrets: connectorSecrets,
+              })
+              .expect(200);
+            cappedConnectorId = body.id;
+          });
+
+          after(async () => {
+            // Deleting the connector also deletes the inference endpoint it created
+            if (cappedConnectorId) {
+              await supertest
+                .delete(`/api/actions/connector/${cappedConnectorId}`)
+                .set('kbn-xsrf', 'kibana')
+                .expect(204);
+            }
+          });
+
+          it('answers at length without the cap, so the cap is what stops it', async () => {
+            const { tokens } = await chatCompleteUncapped(connectorId);
+
+            expect(tokens.completion).to.be.greaterThan(OUTPUT_TOKEN_CAP);
+          });
+
+          it('limits the output when the caller sends no maxTokens', async () => {
+            expectOutputLimited(await chatComplete(cappedConnectorId), cappedConnectorId);
+          });
+
+          it('lowers a larger maxTokens sent by the caller to the connector value', async () => {
+            expectOutputLimited(
+              await chatComplete(cappedConnectorId, { maxTokens: 4096 }),
+              cappedConnectorId
+            );
+          });
+        });
+      }
     });
   });
 };

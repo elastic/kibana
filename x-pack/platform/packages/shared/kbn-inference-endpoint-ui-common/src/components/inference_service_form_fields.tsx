@@ -114,6 +114,7 @@ interface InferenceServicesProps {
     allowContextWindowLength?: boolean;
     reenterSecretsOnEdit?: boolean;
     allowTemperature?: boolean;
+    allowMaxTokens?: boolean;
     /** When set, only these task types will be available for selection in the form. */
     allowedTaskTypes?: InferenceTaskType[];
     /** When set, providers matching these service keys will be hidden from the selectable list. */
@@ -129,6 +130,7 @@ export const InferenceServiceFormFields: React.FC<InferenceServicesProps> = ({
   config: {
     allowContextWindowLength,
     allowTemperature,
+    allowMaxTokens,
     isEdit,
     enforceAdaptiveAllocations,
     isPreconfigured,
@@ -164,6 +166,7 @@ export const InferenceServiceFormFields: React.FC<InferenceServicesProps> = ({
       'config.inferenceId',
       'config.contextWindowLength',
       'config.temperature',
+      'config.maxTokens',
       'config.provider',
       'config.providerConfig',
       'config.taskTypeConfig',
@@ -700,6 +703,7 @@ export const InferenceServiceFormFields: React.FC<InferenceServicesProps> = ({
             isEdit={isEdit}
             allowContextWindowLength={allowContextWindowLength}
             allowTemperature={allowTemperature}
+            allowMaxTokens={allowMaxTokens}
           />
           {/* INFERENCE ENDPOINT ID & API REFERENCE */}
           <InferenceEndpointIdField

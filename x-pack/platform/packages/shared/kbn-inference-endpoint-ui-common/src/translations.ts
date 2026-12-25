@@ -341,3 +341,10 @@ export const TEMPERATURE_VALIDATION_MESSAGE = i18n.translate(
     defaultMessage: 'Temperature must be a number between 0 and 1.',
   }
 );
+
+export const MAX_TOKENS_VALIDATION_MESSAGE = i18n.translate(
+  'xpack.inferenceEndpointUICommon.components.maxTokensValidationMessage',
+  {
+    defaultMessage: 'Max tokens must be a positive integer.',
+  }
+);
