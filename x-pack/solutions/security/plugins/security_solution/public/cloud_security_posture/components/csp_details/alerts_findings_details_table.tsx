@@ -13,8 +13,10 @@ import {
   EuiPanel,
   EuiText,
   EuiBasicTable,
+  EuiButtonIcon,
   EuiIcon,
   EuiLink,
+  EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -60,6 +62,13 @@ enum KIBANA_ALERTS {
   RULE_NAME = 'kibana.alert.rule.name',
   WORKFLOW_STATUS = 'kibana.alert.workflow_status',
 }
+
+const VIEW_ALERT_DETAILS_LABEL = i18n.translate(
+  'xpack.securitySolution.flyout.left.insights.alerts.table.viewAlertDetailsLabel',
+  {
+    defaultMessage: 'View alert details',
+  }
+);
 
 const LOADING_ALERTS_MESSAGE = i18n.translate(
   'xpack.securitySolution.flyout.left.insights.alerts.table.loadingMessage',
@@ -365,12 +374,16 @@ export const AlertsDetailsTable = memo(
         name: '',
         width: '5%',
         render: (id: string, alert: ContextualFlyoutAlertsField) => (
-          <EuiLink
-            data-test-subj="securitySolutionFlyoutAlertsFindingsTableExpandButton"
-            onClick={() => onShowAlert(id, alert.index, alert[KIBANA_ALERTS.RULE_NAME])}
-          >
-            <EuiIcon type={'maximize'} aria-hidden={true} />
-          </EuiLink>
+          <EuiToolTip content={VIEW_ALERT_DETAILS_LABEL} disableScreenReaderOutput>
+            <EuiButtonIcon
+              data-test-subj="securitySolutionFlyoutAlertsFindingsTableExpandButton"
+              iconType="maximize"
+              color="text"
+              size="xs"
+              aria-label={VIEW_ALERT_DETAILS_LABEL}
+              onClick={() => onShowAlert(id, alert.index, alert[KIBANA_ALERTS.RULE_NAME])}
+            />
+          </EuiToolTip>
         ),
       },
       {
