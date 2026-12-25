@@ -9,6 +9,7 @@ import type { Observable, Subscription } from 'rxjs';
 import { Subject, withLatestFrom, BehaviorSubject, combineLatest } from 'rxjs';
 import {
   distinctUntilChanged,
+  filter,
   startWith,
   pairwise,
   map as rxMap,
@@ -47,6 +48,7 @@ import {
   asTaskPollingCycleEvent,
   asTaskManagerStatEvent,
   asTaskManagerBackpressureEvent,
+  isTaskRunEvent,
 } from './task_events';
 import type { TimedFillPoolResult } from './lib/fill_pool';
 import { fillPool, FillPoolResult } from './lib/fill_pool';
@@ -75,6 +77,9 @@ import {
   isBackpressureActive,
 } from './lib/create_managed_configuration';
 import type { BackpressureReason } from './lib/backpressure_reason';
+import { isTaskRunEsPressureError } from './lib/backpressure_reason';
+import type { TaskRunOutcome } from './lib/task_run_es_pressure';
+import { createTaskRunEsPressure$ } from './lib/task_run_es_pressure';
 import { createRunningAveragedStat } from './monitoring/task_run_calculators';
 import { resetInFlightTasksOwnedByThisNode } from './lib/task_reconciliation';
 import { recordTaskRun, TaskManagerCapacityMetrics } from './otel/capacity_telemetry';
@@ -248,24 +253,48 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       startWith({ windowsSinceError: BACKPRESSURE_HOLD_INTERVALS, reason: null })
     );
 
+    const taskRunEsPressure$ = createTaskRunEsPressure$(
+      this.events$.pipe(
+        filter(isTaskRunEvent),
+        rxMap(({ event }): TaskRunOutcome => {
+          if (isOk(event)) {
+            return { taskId: event.value.task.id, outcome: 'success' };
+          }
+          const { task, error } = event.error;
+          return {
+            taskId: task.id,
+            outcome: isTaskRunEsPressureError(error) ? 'es_failure' : 'failure',
+          };
+        })
+      )
+    );
+
     const normalPollInterval =
       claimStrategy === CLAIM_STRATEGY_MGET
         ? Math.max(pollInterval, LOW_UTILIZATION_POLL_INTERVAL)
         : pollInterval;
     // `active` is the current managed-config state OR a recent ES-pressure error,
     // so a sustained block reads as one period; distinctUntilChanged emits on change.
+    // Task runs failing on Elasticsearch also raise `active`, without throttling.
     const backpressureState$ = combineLatest([
       this.capacityConfiguration$,
       this.pollIntervalConfiguration$,
       recentBackpressure$,
+      taskRunEsPressure$,
     ]).pipe(
-      rxMap(([capacity, currentPollInterval, recent]) => {
-        const active =
+      rxMap(([capacity, currentPollInterval, recent, taskRunEsPressure]) => {
+        const managedActive =
           isBackpressureActive(capacity, startingCapacity, currentPollInterval) ||
           recent.windowsSinceError < BACKPRESSURE_HOLD_INTERVALS;
+        const active = managedActive || taskRunEsPressure;
+        const reason: BackpressureReason | null = managedActive
+          ? recent.reason
+          : taskRunEsPressure
+            ? 'task_run_es_errors'
+            : null;
         return {
           active,
-          reason: active ? recent.reason : null,
+          reason,
           // Nudges also wait for the error-raised poll interval to recover.
           suppressNudges: active || currentPollInterval > normalPollInterval,
         };

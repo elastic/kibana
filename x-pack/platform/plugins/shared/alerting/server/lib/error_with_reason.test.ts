@@ -15,6 +15,7 @@ describe('ErrorWithReason', () => {
   test('ErrorWithReason class', () => {
     expect(errorWithReason.message).toBe(plainError.message);
     expect(errorWithReason.error).toBe(plainError);
+    expect(errorWithReason.cause).toBe(plainError);
     expect(errorWithReason.reason).toBe(RuleExecutionStatusErrorReasons.Decrypt);
   });
 
