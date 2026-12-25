@@ -39,6 +39,11 @@ export const startsWithMethodRegex = /^\s*(GET|POST|PUT|PATCH|DELETE)/i;
  */
 export const methodWithUrlRegex = /^\s*(GET|POST|PUT|PATCH|DELETE)\s+[a-z0-9\/._\-?=&]*[?=\/]$/i;
 /*
+ * Matches a request line whose URL targets the Kibana API (`kbn:`) while being
+ * typed or edited, so suggestions re-open mid-segment (e.g. after deleting chars).
+ */
+export const methodWithKibanaUrlRegex = /^\s*(GET|POST|PUT|PATCH|DELETE)\s+kbn:\S*$/i;
+/*
  * This regex matches a string that has
  * optional whitespace characters and a double quote, for example `  "` or `  "cate`.
  * In this case autocomplete suggestions should be triggered for a property name.

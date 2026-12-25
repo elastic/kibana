@@ -12,6 +12,8 @@ export {
   type GenerateOpenApiDocumentOptionsFilters,
 } from './src/generate_oas';
 
+export { extractRouteSchemas, type ExtractedRouteSchemas } from './src/extract_route_schemas';
+
 export { OasSchemaCollisionError } from './src/oas_converter';
 
 // Writes the operation-level `x-state` string. Exported so @kbn/api-contracts can

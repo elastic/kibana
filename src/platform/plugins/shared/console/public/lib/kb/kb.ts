@@ -22,10 +22,15 @@ import {
 import type { SharedComponent } from '../autocomplete/components/shared_component';
 
 import { Api } from './api';
+import { KibanaValuesProvider } from './kibana_values';
 import { isRecord } from '../../../common/utils/record_utils';
 import type { KibanaApiDocLinksMap } from '../../../common/types/api_responses';
 
+const kibanaValuesProvider = new KibanaValuesProvider();
+const kibanaUrlComponentFactories = kibanaValuesProvider.createComponentFactories();
+
 let ACTIVE_API = new Api();
+let KIBANA_API = new Api(kibanaUrlComponentFactories, undefined, {});
 let activeApiLoad: Promise<boolean> | undefined;
 let KIBANA_API_DOC_LINKS: KibanaApiDocLinksMap = {};
 
@@ -70,16 +75,18 @@ const parametrizedComponentFactories = {
   ...componentFactories,
 };
 
+const getApi = (isKibanaApi = false) => (isKibanaApi ? KIBANA_API : ACTIVE_API);
+
 export function getUnmatchedEndpointComponents() {
   return ACTIVE_API.getUnmatchedEndpointComponents();
 }
 
-export function getEndpointDescriptionByEndpoint(endpoint: string) {
-  return ACTIVE_API.getEndpointDescriptionByEndpoint(endpoint);
+export function getEndpointDescriptionByEndpoint(endpoint: string, isKibanaApi = false) {
+  return getApi(isKibanaApi).getEndpointDescriptionByEndpoint(endpoint);
 }
 
-export function getEndpointBodyCompleteComponents(endpoint: string) {
-  const desc = getEndpointDescriptionByEndpoint(endpoint);
+export function getEndpointBodyCompleteComponents(endpoint: string, isKibanaApi = false) {
+  const desc = getEndpointDescriptionByEndpoint(endpoint, isKibanaApi);
   if (!desc) {
     throw new Error("failed to resolve endpoint ['" + endpoint + "']");
   }
@@ -90,27 +97,42 @@ export function getEndpointBodyCompleteComponents(endpoint: string) {
   return components;
 }
 
-export function getTopLevelUrlCompleteComponents(method: string) {
-  return ACTIVE_API.getTopLevelUrlCompleteComponents(method);
+export function getTopLevelUrlCompleteComponents(method: string, isKibanaApi = false) {
+  return getApi(isKibanaApi).getTopLevelUrlCompleteComponents(method);
 }
 
-export function getGlobalAutocompleteComponents(term: string, throwOnMissing?: boolean) {
-  return ACTIVE_API.getGlobalAutocompleteComponents(term, throwOnMissing);
+export function getGlobalAutocompleteComponents(
+  term: string,
+  throwOnMissing?: boolean,
+  isKibanaApi = false
+) {
+  return getApi(isKibanaApi).getGlobalAutocompleteComponents(term, throwOnMissing);
+}
+
+export function getKibanaEndpointMethods(pattern: string): string[] | undefined {
+  return KIBANA_API.getMethodsForPattern(pattern);
+}
+
+export function ensureKibanaValuesLoaded(): void {
+  void kibanaValuesProvider.ensureLoaded();
 }
 
 function loadApisFromJson(
   json: unknown,
-  urlParametrizedComponentFactories?: ConstructorParameters<typeof Api>[0] &
-    ConstructorParameters<typeof Api>[1],
-  bodyParametrizedComponentFactories?: ConstructorParameters<typeof Api>[0] &
-    ConstructorParameters<typeof Api>[1]
+  urlParametrizedComponentFactories?: ConstructorParameters<typeof Api>[0],
+  bodyParametrizedComponentFactories?: ConstructorParameters<typeof Api>[1],
+  defaultUrlParams?: ConstructorParameters<typeof Api>[2]
 ) {
   try {
     urlParametrizedComponentFactories =
       urlParametrizedComponentFactories || parametrizedComponentFactories;
     bodyParametrizedComponentFactories =
-      bodyParametrizedComponentFactories || urlParametrizedComponentFactories;
-    const api = new Api(urlParametrizedComponentFactories, bodyParametrizedComponentFactories);
+      bodyParametrizedComponentFactories || parametrizedComponentFactories;
+    const api = new Api(
+      urlParametrizedComponentFactories,
+      bodyParametrizedComponentFactories,
+      defaultUrlParams
+    );
     const names: string[] = [];
     if (!isRecord(json)) {
       return;
@@ -152,6 +174,14 @@ function setActiveApi(api: Api | undefined) {
   ACTIVE_API = api;
 }
 
+function setKibanaApi(api: Api | undefined) {
+  if (!api) {
+    return;
+  }
+
+  KIBANA_API = api;
+}
+
 function setKibanaApiDocLinks(docLinks: unknown) {
   if (isRecord(docLinks)) {
     KIBANA_API_DOC_LINKS = docLinks as KibanaApiDocLinksMap;
@@ -190,7 +220,17 @@ async function fetchActiveApi(http: HttpSetup): Promise<boolean> {
         throw new Error('the Elasticsearch spec definitions could not be parsed');
       }
       setActiveApi(api);
-      setKibanaApiDocLinks(isRecord(data.kibana) ? data.kibana.docLinks : undefined);
+      kibanaValuesProvider.setHttp(http);
+      if (isRecord(data.kibana)) {
+        setKibanaApiDocLinks(data.kibana.docLinks);
+        const kibanaApi = loadApisFromJson(
+          { kibana: data.kibana },
+          kibanaUrlComponentFactories,
+          { getComponent: () => undefined },
+          {}
+        );
+        setKibanaApi(kibanaApi);
+      }
       return true;
     } catch (err) {
       const responseText =
@@ -211,8 +251,11 @@ async function fetchActiveApi(http: HttpSetup): Promise<boolean> {
 export const _test = {
   loadApisFromJson,
   setActiveApi,
+  setKibanaApi,
   setKibanaApiDocLinks,
+  kibanaValuesProvider,
   resetApiLoaded: () => {
     activeApiLoad = undefined;
+    kibanaValuesProvider.reset();
   },
 };

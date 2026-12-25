@@ -35,6 +35,7 @@ describe('WHEN serving Console spec definitions', () => {
   >;
   let specDefinitionService: SpecDefinitionsService;
   let log: RouteDependencies['log'];
+  let getKibanaApiSpec: jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -55,11 +56,24 @@ describe('WHEN serving Console spec definitions', () => {
         second: { data_autocomplete_rules: structuredClone(repeatedRules) },
       },
     });
+    getKibanaApiSpec = jest.fn(() => ({
+      name: 'kibana',
+      globals: {},
+      endpoints: {
+        'GET api/spaces/space': { patterns: ['api/spaces/space'], methods: ['GET'] },
+        'POST api/spaces/space': {
+          patterns: ['api/spaces/space'],
+          methods: ['POST'],
+          data_autocomplete_rules: { id: '', name: '' },
+        },
+      },
+    }));
     log = coreMock.createPluginInitializerContext().logger.get();
     const routeDependencies: RouteDependencies = {
       router: mockRouter,
       log,
       getStartServices: coreMock.createSetup().getStartServices,
+      getKibanaApiSpec,
       proxy: {
         readLegacyESConfig: jest.fn(),
       },
@@ -134,6 +148,23 @@ describe('WHEN serving Console spec definitions', () => {
     );
     expect(invalidSuffixResponse.status).toBe(200);
     expect(specDefinitionService.asJson).toHaveBeenCalledTimes(1);
+    expect(getKibanaApiSpec).toHaveBeenCalledTimes(1);
+  });
+
+  it('SHOULD include Kibana endpoints alongside docLinks', async () => {
+    const [[, handler]] = mockRouter.get.mock.calls;
+    const response = await handler({}, httpServerMock.createKibanaRequest(), kibanaResponseFactory);
+    const payload = JSON.parse(String(response.payload));
+
+    expect(payload.kibana.docLinks).toBeDefined();
+    expect(Object.keys(payload.kibana.endpoints)).toEqual([
+      'GET api/spaces/space',
+      'POST api/spaces/space',
+    ]);
+    expect(payload.kibana.endpoints['POST api/spaces/space'].data_autocomplete_rules).toEqual({
+      id: '',
+      name: '',
+    });
   });
 
   it('SHOULD serve uncompacted definitions when compaction throws', async () => {
