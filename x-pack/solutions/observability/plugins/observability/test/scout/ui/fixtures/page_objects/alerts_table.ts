@@ -250,7 +250,8 @@ export class AlertsTablePage {
    * Reads the numeric value rendered by one of the alert-page rule stat widgets.
    */
   async getRuleStatValue(testSubj: string): Promise<number> {
-    const statTitle = this.page.testSubj.locator(testSubj).locator('.euiStat__title');
+    // the value is the only numeric text in the stat, the description is a label
+    const statTitle = this.page.testSubj.locator(testSubj).getByText(/^\d+$/);
     const text = (await statTitle.innerText()).trim();
     return Number.parseInt(text, 10);
   }
