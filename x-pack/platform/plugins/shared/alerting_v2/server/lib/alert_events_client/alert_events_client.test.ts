@@ -335,6 +335,21 @@ describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
     expect(plainDocs[0]).not.toHaveProperty('routing');
   });
 
+  it('writes config onto the event and omits the field when none is sent', async () => {
+    const { client, storageService } = createClient([]);
+    const config = { type: 'external_source' as const, id: 'source-1', version: 3 };
+
+    await client.createAlertEvent({ source: 'datadog', fingerprint: 'config-fp', config });
+
+    const [{ docs }] = storageService.bulkIndexDocs.mock.calls[0];
+    expect(docs[0]).toEqual(expect.objectContaining({ config }));
+
+    await client.createAlertEvent({ source: 'datadog', fingerprint: 'plain-fp' });
+
+    const [{ docs: plainDocs }] = storageService.bulkIndexDocs.mock.calls[1];
+    expect(plainDocs[0]).not.toHaveProperty('config');
+  });
+
   it('passes a caller-supplied timestamp through as @timestamp and scheduled_timestamp', async () => {
     const { client, storageService } = createClient([]);
     const timestamp = '2026-07-29T12:00:00.000Z';
