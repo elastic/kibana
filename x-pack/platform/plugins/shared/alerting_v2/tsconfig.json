@@ -19,6 +19,7 @@
     "@kbn/actions-plugin",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/connector-specs",
+    "@kbn/connector-topics",
     "@kbn/core",
     "@kbn/task-manager-plugin",
     "@kbn/features-plugin",
