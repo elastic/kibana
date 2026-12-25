@@ -7,7 +7,6 @@
 
 import type { NotifiableInvestigation } from './notification_delivery';
 import { testIsomerRuntime as runtime } from './notification_routing.mock';
-import type { SlackBlock } from './investigation_slack_composition';
 import { renderInvestigationSlackMessage } from './investigation_slack_composition';
 
 const URL = 'https://kibana.example.com/app/nightshift?investigationId=inv-1';
@@ -40,30 +39,22 @@ const sectionTitles = ({ blocks }: ReturnType<typeof render>): string[] =>
     .filter(({ type }) => type === 'container')
     .map((block) => (block.title as { text: string }).text);
 
-const isSpacer = (block: SlackBlock): boolean =>
-  block.type === 'section' && (block.text as { text?: string } | undefined)?.text === ' ';
-
 const FRAME_TYPES = ['header', 'context', 'container', 'divider', 'actions'];
 
 const leadsOf = ({ blocks }: ReturnType<typeof render>): string =>
-  JSON.stringify(blocks.filter((block) => !FRAME_TYPES.includes(block.type) && !isSpacer(block)));
+  JSON.stringify(blocks.filter((block) => !FRAME_TYPES.includes(block.type)));
 
 const detailsOf = ({ blocks }: ReturnType<typeof render>): string =>
   JSON.stringify(blocks.find(({ type }) => type === 'container'));
 
 describe('renderInvestigationSlackMessage', () => {
-  it('shows a spaced lead sentence per finding, and the rest in one closed full-width card', () => {
+  it('shows a lead sentence per finding, and the rest in one closed full-width card', () => {
     const message = render({ automationName: 'Prod critical alerts' });
     const { blocks } = message;
     const container = blocks.findIndex(({ type }) => type === 'container');
 
     expect(blocks.slice(0, 2).map(({ type }) => type)).toEqual(['header', 'context']);
-    expect(blocks.slice(container).map(({ type }) => type)).toEqual([
-      'container',
-      'divider',
-      'actions',
-    ]);
-    expect(blocks.slice(2, container).filter(isSpacer)).toHaveLength(2);
+    expect(blocks.slice(container).map(({ type }) => type)).toEqual(['container', 'actions']);
     expect(sectionTitles(message)).toEqual(['Investigation details']);
     expect(blocks[container]).toMatchObject({
       is_collapsible: true,
@@ -283,7 +274,7 @@ describe('renderInvestigationSlackMessage', () => {
       }),
     });
 
-    expect(message.blocks.map(({ type }) => type)).toEqual(['header', 'divider', 'actions']);
+    expect(message.blocks.map(({ type }) => type)).toEqual(['header', 'actions']);
   });
 
   it('clamps overlong inputs and keeps the fallback text under the Slack limit', () => {
@@ -366,7 +357,7 @@ describe('renderInvestigationSlackMessage', () => {
       automationName: 'Alerts',
     });
 
-    expect(blocks.map(({ type }) => type)).toEqual(['header', 'context', 'divider', 'actions']);
+    expect(blocks.map(({ type }) => type)).toEqual(['header', 'context', 'actions']);
     expect(JSON.stringify(blocks)).toContain('Investigating…');
     expect(JSON.stringify(blocks)).toContain('Automation: Alerts');
     expect(JSON.stringify(blocks)).not.toContain('Not yet');

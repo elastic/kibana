@@ -153,7 +153,6 @@ describe('actions', () => {
     ).toEqual([links({ label: 'View Full Investigation', url: URL, primary: true })]);
   });
 
-  // The envelope's section rhythm adds a divider before each later header and before actions.
   it('lays out a completed investigation in the blocks a Slack notification uses', () => {
     const { blocks } = surfaces.slack.render(
       toComposition(
@@ -180,14 +179,11 @@ describe('actions', () => {
     expect(blocks.map(({ type }) => type)).toEqual([
       'header',
       'context',
-      'divider',
       'header',
       'rich_text',
       'divider',
       'header',
       'rich_text',
-      'section',
-      'divider',
       'actions',
     ]);
     expect(blocks.filter(({ type }) => type === 'header')).toMatchObject([
