@@ -58,7 +58,7 @@ describe('WorkflowsFormsPlugin', () => {
   });
 
   describe('telemetry page url', () => {
-    it('reports a fixed page url for a form, without the form link id', async () => {
+    it('reports a stable page url for a form, without the form link ID', async () => {
       window.history.replaceState(null, '', '/forms/the-form-link-id');
       const core = coreMock.createSetup();
 
@@ -69,8 +69,8 @@ describe('WorkflowsFormsPlugin', () => {
       });
     });
 
-    it('reports a fixed page url for a resume form', async () => {
-      window.history.replaceState(null, '', '/forms/resume/exec-1/step-1?token=secret');
+    it('reports a stable page url for a resume form, without the execution ID and the step ID', async () => {
+      window.history.replaceState(null, '', '/forms/resume/exec-1/step-1');
       const core = coreMock.createSetup();
 
       new WorkflowsFormsPlugin().setup(core);
@@ -151,7 +151,7 @@ describe('WorkflowsFormsPlugin', () => {
   });
 
   describe('execution context url', () => {
-    it('sets a fixed url for a form, without the form link id', () => {
+    it('sets a stable url for a form, without the form link ID', () => {
       window.history.replaceState(null, '', '/forms/the-form-link-id');
       const core = coreMock.createSetup();
 

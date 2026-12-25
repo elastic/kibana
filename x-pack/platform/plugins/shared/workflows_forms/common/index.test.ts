@@ -10,7 +10,7 @@ import {
   getWorkflowFormApiRequest,
   parseWorkflowFormLocation,
   parseWorkflowFormPath,
-  redactWorkflowFormPath,
+  getStableWorkflowFormPath,
 } from '.';
 
 describe('parseWorkflowFormPath', () => {
@@ -89,23 +89,25 @@ describe('getWorkflowFormApiRequest', () => {
   });
 });
 
-describe('redactWorkflowFormPath', () => {
-  it('removes the form link id from a form path', () => {
-    expect(redactWorkflowFormPath('/forms/the-form-link-id')).toBe('/forms/[formLinkId]');
+describe('getStableWorkflowFormPath', () => {
+  it('returns the stable path of a form, without the form link ID', () => {
+    expect(getStableWorkflowFormPath('/forms/the-form-link-id')).toBe('/forms/[formLinkId]');
   });
 
-  it('removes the form link id from a path that the form route does not accept', () => {
-    expect(redactWorkflowFormPath('/forms/the-form-link-id/more#hash')).toBe('/forms/[formLinkId]');
+  it('returns the stable form path for a path that the form route does not accept', () => {
+    expect(getStableWorkflowFormPath('/forms/the-form-link-id/more#hash')).toBe(
+      '/forms/[formLinkId]'
+    );
   });
 
-  it('removes the execution id and the step id from a resume form path', () => {
-    expect(redactWorkflowFormPath('/forms/resume/exec-1/step-1')).toBe(
+  it('returns the stable path of a resume form, without the execution ID and the step ID', () => {
+    expect(getStableWorkflowFormPath('/forms/resume/exec-1/step-1')).toBe(
       '/forms/resume/[executionId]/[stepId]'
     );
   });
 
   it('returns undefined for a path outside the forms app', () => {
-    expect(redactWorkflowFormPath('/app/workflows')).toBeUndefined();
-    expect(redactWorkflowFormPath('/formsets/abc')).toBeUndefined();
+    expect(getStableWorkflowFormPath('/app/workflows')).toBeUndefined();
+    expect(getStableWorkflowFormPath('/formsets/abc')).toBeUndefined();
   });
 });

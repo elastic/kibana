@@ -19,10 +19,11 @@ export const parseWorkflowFormPath = (path: string): string | undefined =>
   FORM_PATH_PATTERN.exec(path)?.[1];
 
 /**
- * Replaces a forms app path with a fixed path that is safe for telemetry. The real path holds the
- * form link id, which is the form secret. Returns `undefined` for a path outside the forms app.
+ * Returns one stable path per forms page type, so telemetry events group by page and do not store
+ * the form link ID, the execution ID or the step ID. Returns `undefined` for a path outside the
+ * forms app.
  */
-export const redactWorkflowFormPath = (path: string): string | undefined => {
+export const getStableWorkflowFormPath = (path: string): string | undefined => {
   if (!path.startsWith(`${WORKFLOW_FORM_APP_ROUTE}/`)) {
     return undefined;
   }
