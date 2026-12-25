@@ -5,8 +5,11 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
+import { createUsageCollectionSetupMock } from '@kbn/usage-collection-plugin/server/mocks';
 import {
   createFakeStore,
   createFormAuditMock,
@@ -17,16 +20,19 @@ import {
   WORKFLOW_CREATED_AT,
 } from './fake_form_store.mock';
 import { getWorkflowFormSavedObjectId, WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
-import type { WorkflowFormKey, WorkflowFormOperation } from './types';
+import type { WorkflowFormDto, WorkflowFormKey, WorkflowFormOperation } from './types';
 import { WorkflowFormNotFoundError } from './workflow_form_not_found_error';
 import { WorkflowFormPrivilegesError } from './workflow_form_privileges_error';
 import type { WorkflowFormsClient } from './workflow_forms_client';
 import { WorkflowFormsClientImpl } from './workflow_forms_client';
 import { WorkflowFormsSystemClientImpl } from './workflow_forms_system_client';
 import { WorkflowFormsUnavailableError } from './workflow_forms_unavailable_error';
+import type { WorkflowFormStatus } from '../../common/forms';
 
 const ref = formRef;
 const key: WorkflowFormKey = { workflowId: ref.workflowId, formId: ref.formId };
+/** Lets the background publish count finish. */
+const flushCounts = () => new Promise((resolve) => setImmediate(resolve));
 
 const setup = async ({
   canEncrypt = true,
@@ -59,6 +65,16 @@ const setup = async ({
   const assertWorkflowAccess = jest.fn(async () => {});
   const assertCanPublish = jest.fn(async () => {});
   const request: KibanaRequest = httpServerMock.createKibanaRequest();
+  const usageCounter = createUsageCollectionSetupMock().createUsageCounter('test');
+  // The real status also reads the workflow. Here only the form switches decide.
+  const getFormStatus = jest.fn(
+    async ({ access, enabled }: WorkflowFormDto): Promise<WorkflowFormStatus> => {
+      const reasons: WorkflowFormStatus['reasons'] = [];
+      if (!access) reasons.push('no_access_level');
+      if (!enabled) reasons.push('form_disabled');
+      return { online: reasons.length === 0, reasons };
+    }
+  );
   const client = new WorkflowFormsClientImpl({
     request,
     spaceId,
@@ -70,6 +86,8 @@ const setup = async ({
     assertWorkflowAccess,
     assertCanPublish,
     audit,
+    usageCounter,
+    getFormStatus,
   });
   return {
     ref: spaceRef,
@@ -81,6 +99,8 @@ const setup = async ({
     request,
     assertWorkflowAccess,
     assertCanPublish,
+    usageCounter,
+    getFormStatus,
     storedForm: () => getStoredForm(store, spaceRef),
   };
 };
@@ -244,6 +264,112 @@ describe('WorkflowFormsClient', () => {
         ...ref,
         enabled: false,
         error: undefined,
+      });
+    });
+
+    it('counts the publish, the rotation, and only the unpublish that takes a published form offline', async () => {
+      const { client, usageCounter } = await setup();
+
+      await client.setAccess(key, null);
+      await client.setAccess(key, { level: 'secret_link' });
+      await flushCounts();
+      await client.rotateSecret(key);
+      await client.setAccess(key, null);
+
+      expect(jest.mocked(usageCounter.incrementCounter).mock.calls).toEqual([
+        [{ counterName: 'form', counterType: 'published' }],
+        [{ counterName: 'form_secret', counterType: 'rotated' }],
+        [{ counterName: 'form', counterType: 'unpublished' }],
+      ]);
+    });
+
+    describe('publish counters', () => {
+      const counted = async (usageCounter: UsageCounter) => {
+        await flushCounts();
+        return jest.mocked(usageCounter.incrementCounter).mock.calls.map(([counter]) => counter);
+      };
+
+      it('counts the first publish, and not a repeated publish of an online form', async () => {
+        const { client, usageCounter } = await setup();
+
+        await client.setAccess(key, { level: 'secret_link' });
+        await client.setAccess(key, { level: 'secret_link' });
+        await client.setEnabled(key, true);
+
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form', counterType: 'published' },
+        ]);
+      });
+
+      it('counts a publish through the form switch', async () => {
+        const { client, usageCounter } = await setup();
+        await client.setAccess(key, { level: 'secret_link' });
+        await client.setEnabled(key, false);
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+
+        await client.setEnabled(key, true);
+
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form', counterType: 'published' },
+        ]);
+      });
+
+      it('counts each offline reason once per blocked publish call', async () => {
+        const { client, usageCounter, getFormStatus } = await setup();
+        getFormStatus.mockResolvedValue({
+          online: false,
+          reasons: ['workflow_private', 'service_account_missing'],
+        });
+
+        await client.setAccess(key, { level: 'secret_link' });
+        await client.setEnabled(key, true);
+
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form_publish_blocked', counterType: 'workflow_private' },
+          { counterName: 'form_publish_blocked', counterType: 'service_account_missing' },
+          { counterName: 'form_publish_blocked', counterType: 'workflow_private' },
+          { counterName: 'form_publish_blocked', counterType: 'service_account_missing' },
+        ]);
+      });
+
+      it('counts no_privilege when the caller cannot bind the service account', async () => {
+        const { client, usageCounter, assertCanPublish } = await setup();
+        assertCanPublish.mockRejectedValue(Boom.forbidden('requires manage_security'));
+
+        await expect(client.setAccess(key, { level: 'secret_link' })).rejects.toThrow();
+        await expect(client.setAccess(key, null)).rejects.toThrow();
+        // A failed privilege check is not a denial.
+        assertCanPublish.mockRejectedValue(new Error('request timed out'));
+        await expect(client.setAccess(key, { level: 'secret_link' })).rejects.toThrow();
+
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form_publish_blocked', counterType: 'no_privilege' },
+        ]);
+      });
+
+      it('does not count disabling a form or a failed status read', async () => {
+        const { client, usageCounter, getFormStatus } = await setup();
+        getFormStatus.mockRejectedValue(new Error('workflow not found'));
+
+        await expect(client.setAccess(key, { level: 'secret_link' })).resolves.toEqual(
+          expect.objectContaining({ online: true })
+        );
+        await client.setEnabled(key, false);
+
+        expect(await counted(usageCounter)).toEqual([]);
+      });
+
+      it('does not count system actions', async () => {
+        const { client, systemClient, usageCounter } = await setup();
+        await client.setAccess(key, { level: 'secret_link' });
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+
+        // An invalid save unpublishes the form through the system client.
+        await systemClient.unpublishWorkflowForms(ref);
+
+        expect(await counted(usageCounter)).toEqual([]);
       });
     });
 

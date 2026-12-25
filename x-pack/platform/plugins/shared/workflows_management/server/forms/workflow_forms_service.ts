@@ -12,10 +12,11 @@ import type {
   EncryptedSavedObjectsPluginStart,
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { registerWorkflowFormType, WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import type { AssertWorkflowAccess, WorkflowFormAuditLog, WorkflowFormOperation } from './types';
-import type { WorkflowFormsClient } from './workflow_forms_client';
+import type { WorkflowFormsClient, WorkflowFormsClientDeps } from './workflow_forms_client';
 import { WorkflowFormsClientImpl } from './workflow_forms_client';
 import type { WorkflowFormsSystemClient } from './workflow_forms_system_client';
 import { WorkflowFormsSystemClientImpl } from './workflow_forms_system_client';
@@ -29,6 +30,7 @@ const FORM_OPERATIONS: readonly WorkflowFormOperation[] = ['readForm', 'manageFo
 export interface WorkflowFormsServiceSetupDeps {
   savedObjects: SavedObjectsServiceSetup;
   encryptedSavedObjects: EncryptedSavedObjectsPluginSetup;
+  usageCounter?: UsageCounter;
 }
 
 export interface WorkflowFormsServiceStartDeps {
@@ -40,6 +42,8 @@ export interface WorkflowFormsServiceStartDeps {
   assertWorkflowAccess: AssertWorkflowAccess;
   audit: WorkflowFormAuditLog;
   logger: Logger;
+  /** Lists every reason a form does not serve. The publish counters read it. */
+  getFormStatus: WorkflowFormsClientDeps['getFormStatus'];
 }
 
 export interface WorkflowFormsServiceStart {
@@ -54,15 +58,29 @@ export interface WorkflowFormsServiceStart {
 /** Owns the `workflow-form` saved objects. Exists only with `workflowsManagement.forms.enabled`. */
 export class WorkflowFormsService {
   private canEncrypt = false;
+  private usageCounter?: UsageCounter;
 
-  setup({ savedObjects, encryptedSavedObjects }: WorkflowFormsServiceSetupDeps): void {
+  setup({
+    savedObjects,
+    encryptedSavedObjects,
+    usageCounter,
+  }: WorkflowFormsServiceSetupDeps): void {
     this.canEncrypt = encryptedSavedObjects.canEncrypt;
+    this.usageCounter = usageCounter;
     registerWorkflowFormType({ savedObjects, encryptedSavedObjects });
   }
 
   start(deps: WorkflowFormsServiceStartDeps): WorkflowFormsServiceStart {
-    const { core, encryptedSavedObjects, authz, getSpaceId, assertWorkflowAccess, audit, logger } =
-      deps;
+    const {
+      core,
+      encryptedSavedObjects,
+      authz,
+      getSpaceId,
+      assertWorkflowAccess,
+      audit,
+      logger,
+      getFormStatus,
+    } = deps;
     // Every call passes its namespace. The spaces extension would check the space against a
     // fake request without credentials, and Elasticsearch rejects that `_has_privileges` call.
     const internalClient = core.savedObjects.getUnsafeInternalClient({
@@ -127,6 +145,8 @@ export class WorkflowFormsService {
             await ensureWorkflowServiceAccountMutationAuthorized(core, request);
           },
           audit,
+          usageCounter: this.usageCounter,
+          getFormStatus,
         });
       },
       getSystemClient: () => systemClient,
