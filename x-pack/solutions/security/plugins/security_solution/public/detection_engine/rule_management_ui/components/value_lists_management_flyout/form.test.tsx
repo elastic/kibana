@@ -6,7 +6,7 @@
  */
 
 import type { FormEvent } from 'react';
-import React from 'react';
+import React, { useState } from 'react';
 import type { ReactWrapper } from 'enzyme';
 import { mount } from 'enzyme';
 import { waitFor } from '@testing-library/react';
@@ -69,6 +69,48 @@ describe('ValueListsForm', () => {
     container.find('button[data-test-subj="value-lists-form-import-action"]').simulate('click');
 
     expect(mockImportList).toHaveBeenCalledWith(expect.objectContaining({ file: mockFile }));
+  });
+
+  it('aborts the import and resets the form when Cancel is clicked', async () => {
+    let signal: AbortSignal | undefined;
+    mockUseImportList.mockImplementation(() => {
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      const [loading, setLoading] = useState(false);
+      return {
+        loading,
+        start: (params: { signal: AbortSignal }) => {
+          signal = params.signal;
+          setLoading(true);
+          // like the real hook, stop loading once the request is aborted
+          params.signal.addEventListener('abort', () => setLoading(false));
+        },
+      };
+    });
+
+    const onError = jest.fn();
+    const container = mount(
+      <TestProviders>
+        <ValueListsForm onError={onError} onSuccess={jest.fn()} />
+      </TestProviders>
+    );
+    const importButton = () =>
+      container.update().find('button[data-test-subj="value-lists-form-import-action"]');
+    const cancelButton = () =>
+      container.update().find('button[data-test-subj="value-lists-form-cancel-action"]');
+
+    await mockSelectFile(container, mockFile);
+    expect(importButton().prop('disabled')).toEqual(false);
+
+    importButton().simulate('click');
+    expect(signal?.aborted).toBe(false);
+
+    cancelButton().simulate('click');
+
+    expect(signal?.aborted).toBe(true);
+    expect(cancelButton()).toHaveLength(0);
+    // the selected file is dropped, so there is nothing to import
+    expect(importButton().prop('disabled')).toEqual(true);
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('calls onError if import fails', async () => {
