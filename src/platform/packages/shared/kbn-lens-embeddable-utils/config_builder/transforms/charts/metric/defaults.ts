@@ -26,3 +26,18 @@ export const DEFAULT_SECONDARY_LABEL_VISIBLE = false;
 export const DEFAULT_SECONDARY_LABEL_PLACEMENT = 'before' as const;
 export const DEFAULT_SECONDARY_VALUE_ALIGNMENT = 'right' as const;
 export const DEFAULT_SECONDARY_COMPARE_TO_PALETTE = 'compare_to' as const;
+
+export const SECONDARY_COMPARE_PALETTES = [
+  // Editor choices and existing saved configurations must round-trip too.
+  DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
+  'complementary',
+  'temperature',
+  'status',
+  // Previously documented API values.
+  'default',
+  'elastic_line_optimized',
+  'severity',
+  'eui_amsterdam',
+  'kibana_v7_legacy',
+  'elastic_brand_2023',
+] as const;
