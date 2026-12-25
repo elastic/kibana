@@ -69,6 +69,8 @@ export interface CasePersistedAttributes {
    * a response, and only the write codec for new cases keeps it.
    */
   extract_observables_source?: string;
+  /** Absent means not private. */
+  private?: boolean;
 }
 
 type CasePersistedCustomFields = Array<{
