@@ -82,6 +82,10 @@ const extractSnError = (err: unknown): string | undefined => {
   return detail ? `${message}: ${detail}` : message;
 };
 
+// An instance URL typed with a trailing slash would double the one before `/api`.
+const getInstanceUrl = ({ instanceUrl }: { instanceUrl: string }): string =>
+  instanceUrl.replace(/\/+$/, '');
+
 export const ServicenowSearch: ConnectorSpec = {
   metadata: {
     id: '.servicenow_search',
@@ -148,7 +152,7 @@ export const ServicenowSearch: ConnectorSpec = {
       description: 'Search ServiceNow records using full-text search across a given table',
       input: SearchInputSchema,
       handler: async (ctx, input: SearchInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(input.table)}`;
         const limit = input.limit ?? 20;
 
@@ -179,7 +183,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'For knowledge articles (kb_knowledge table), request fields: sys_id,number,short_description,text,topic,category,author,sys_created_on,sys_updated_on,workflow_state,kb_knowledge_base,kb_category',
       input: GetRecordInputSchema,
       handler: async (ctx, input: GetRecordInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(
           input.table
         )}/${encodeURIComponent(input.sysId)}`;
@@ -201,18 +205,23 @@ export const ServicenowSearch: ConnectorSpec = {
       description: 'List records from a ServiceNow table with optional encoded query filter',
       input: ListRecordsInputSchema,
       handler: async (ctx, input: ListRecordsInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(input.table)}`;
         const limit = input.limit ?? 20;
+        // The Table API has no ordering parameter: it orders by the ORDERBY and ORDERBYDESC
+        // clauses of the encoded query.
+        const orderClause = input.orderBy?.startsWith('-')
+          ? `ORDERBYDESC${input.orderBy.slice(1)}`
+          : input.orderBy && `ORDERBY${input.orderBy}`;
+        const query = [input.encodedQuery, orderClause].filter(Boolean).join('^');
 
         const response = await ctx.client.get(url, {
           params: {
             sysparm_limit: limit,
             sysparm_display_value: 'true',
-            ...(input.encodedQuery && { sysparm_query: input.encodedQuery }),
+            ...(query && { sysparm_query: query }),
             ...(input.fields && { sysparm_fields: input.fields }),
             ...(input.offset !== undefined && { sysparm_offset: input.offset }),
-            ...(input.orderBy && { sysparm_orderby: input.orderBy }),
           },
         });
 
@@ -227,7 +236,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'List available ServiceNow tables with their labels and descriptions. Use this to discover what tables exist in the instance before querying them.',
       input: ListTablesInputSchema,
       handler: async (ctx, input: ListTablesInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/sys_db_object`;
         const limit = input.limit ?? 50;
 
@@ -254,7 +263,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'List available ServiceNow knowledge bases with their titles and descriptions. Use this to discover what knowledge bases exist before searching for articles.',
       input: ListKnowledgeBasesInputSchema,
       handler: async (ctx, input: ListKnowledgeBasesInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/kb_knowledge_base`;
         const limit = input.limit ?? 20;
 
@@ -280,7 +289,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'Returns journal entries in chronological order. Call this after retrieving a record to understand its history.',
       input: GetCommentsInputSchema,
       handler: async (ctx, input: GetCommentsInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/sys_journal_field`;
         const limit = input.limit ?? 20;
 
@@ -315,7 +324,7 @@ export const ServicenowSearch: ConnectorSpec = {
         })
       ),
       handler: async (ctx, input: GetAttachmentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
 
         // First get attachment metadata
         const metaResponse = await ctx.client.get(
@@ -348,7 +357,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'querying it — for example, to know which fields to request or filter on.',
       input: DescribeTableInputSchema,
       handler: async (ctx, input: DescribeTableInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         // The /api/now/doc/table/schema endpoint returns the full flattened schema
         // including inherited fields from parent tables, and is accessible to non-admin users.
         const url = `${instanceUrl}/api/now/doc/table/schema/${encodeURIComponent(input.table)}`;
@@ -372,7 +381,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'for ITOM events use createEvent. Use this action for all other tables.',
       input: CreateRecordInputSchema,
       handler: async (ctx, input: CreateRecordInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(input.table)}`;
 
         const response = await ctx.client.post(url, input.fields, {
@@ -393,7 +402,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'For ITSM incidents use updateIncident; use this action for all other tables.',
       input: UpdateRecordInputSchema,
       handler: async (ctx, input: UpdateRecordInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(
           input.table
         )}/${encodeURIComponent(input.sysId)}`;
@@ -421,7 +430,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'Use getChoices to discover valid values for category, impact, and urgency.',
       input: CreateIncidentInputSchema,
       handler: async (ctx, input: CreateIncidentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/incident`;
 
         const response = await ctx.client.post(url, input, {
@@ -442,7 +451,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'To resolve or close an incident use closeIncident instead.',
       input: UpdateIncidentInputSchema,
       handler: async (ctx, input: UpdateIncidentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const { sysId, ...fields } = input;
         const url = `${instanceUrl}/api/now/table/incident/${encodeURIComponent(sysId)}`;
 
@@ -463,7 +472,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'Use addWorkNote for internal-only notes that should not be visible to the end user.',
       input: AddCommentInputSchema,
       handler: async (ctx, input: AddCommentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(
           input.table
         )}/${encodeURIComponent(input.sysId)}`;
@@ -491,7 +500,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'Use addComment for customer-facing journal entries.',
       input: AddWorkNoteInputSchema,
       handler: async (ctx, input: AddWorkNoteInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(
           input.table
         )}/${encodeURIComponent(input.sysId)}`;
@@ -515,7 +524,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'Use getChoices with tableName=incident, fieldName=close_code to see valid close codes for the instance.',
       input: CloseIncidentInputSchema,
       handler: async (ctx, input: CloseIncidentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const { sysId, closeCode, closeNotes, state } = input;
         const url = `${instanceUrl}/api/now/table/incident/${encodeURIComponent(sysId)}`;
 
@@ -538,7 +547,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'Returns the created incident with its sys_id.',
       input: CreateSecurityIncidentInputSchema,
       handler: async (ctx, input: CreateSecurityIncidentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/sn_si_incident`;
 
         try {
@@ -566,7 +575,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'update the existing alert instead of creating a new one.',
       input: CreateEventInputSchema,
       handler: async (ctx, input: CreateEventInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/global/em/jsonv2`;
 
         const { additional_info, ...eventFields } = input;
@@ -599,7 +608,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'To retrieve existing attachments use getAttachment.',
       input: UploadAttachmentInputSchema,
       handler: async (ctx, input: UploadAttachmentInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/attachment/file`;
         const buffer = Buffer.from(input.base64Content, 'base64');
 
@@ -628,7 +637,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'prefer updating state to "Cancelled" or "Closed" over deleting business records.',
       input: DeleteRecordInputSchema,
       handler: async (ctx, input: DeleteRecordInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/${encodeURIComponent(
           input.table
         )}/${encodeURIComponent(input.sysId)}`;
@@ -648,7 +657,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'and other choice-list fields. Returns values with their display labels.',
       input: GetChoicesInputSchema,
       handler: async (ctx, input: GetChoicesInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/sys_choice`;
 
         const response = await ctx.client.get(url, {
@@ -675,7 +684,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'before creating or updating an incident.',
       input: QueryUsersInputSchema,
       handler: async (ctx, input: QueryUsersInput) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/sys_user`;
         const limit = input.limit ?? 20;
 
@@ -705,7 +714,7 @@ export const ServicenowSearch: ConnectorSpec = {
         'or confirm which account is performing write operations.',
       input: WhoAmIInputSchema,
       handler: async (ctx) => {
-        const { instanceUrl } = ctx.config as { instanceUrl: string };
+        const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
         const url = `${instanceUrl}/api/now/table/sys_user`;
 
         const response = await ctx.client.get(url, {
@@ -778,7 +787,7 @@ export const ServicenowSearch: ConnectorSpec = {
       defaultMessage: 'Verifies ServiceNow connection by fetching the current user record',
     }),
     handler: async (ctx) => {
-      const { instanceUrl } = ctx.config as { instanceUrl: string };
+      const instanceUrl = getInstanceUrl(ctx.config as { instanceUrl: string });
       // Fetch a minimal record from sys_user — readable by any authenticated user
       // regardless of role. Avoids relying on admin-only tables like sys_properties.
       const response = await ctx.client.get(`${instanceUrl}/api/now/table/sys_user`, {
