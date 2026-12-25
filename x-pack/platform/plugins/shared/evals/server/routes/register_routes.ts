@@ -22,6 +22,8 @@ import { registerGetExperimentDatasetExamplesRoute } from './experiments/get_exp
 import { registerGetExperimentExampleDetailsRoute } from './experiments/get_experiment_example_details';
 import { registerGetExperimentExampleTranscriptRoute } from './experiments/get_experiment_example_transcript';
 import { registerCompareExperimentsRoute } from './experiments/compare_experiments';
+import { registerGetLeaderboardRoute } from './leaderboard/get_leaderboard';
+import { registerGetLeaderboardExamplesRoute } from './leaderboard/get_leaderboard_examples';
 import { registerGetExampleScoresRoute } from './examples/get_example_scores';
 import { registerGetTraceRoute } from './traces/get_trace';
 import { registerGetTraceEvidenceRoute } from './traces/get_trace_evidence';
@@ -37,6 +39,7 @@ import { registerDeleteExampleRoute } from './datasets/delete_example';
 import { registerUpsertDatasetRoute } from './datasets/upsert_dataset';
 import { registerResolveDatasetRoute } from './datasets/resolve_dataset';
 import { registerRemoteConfigsRoutes } from './remotes/register_routes';
+import { registerCiRunsRoutes, type CiRunsRouteDependencies } from './ci_runs/register_routes';
 import { registerGetTracingProjectsRoute } from './tracing/get_projects';
 import { registerGetProjectTracesRoute } from './tracing/get_project_traces';
 import { registerIngestScoresRoute } from './scores/ingest_scores';
@@ -72,6 +75,7 @@ export interface RouteDependencies extends SpaceDependencies {
   getCurrentUsername?: (request: KibanaRequest) => Promise<string | undefined>;
   taskProviderRegistry?: TaskProviderRegistry;
   workflowsManagement?: EvalsWorkflowsManagementSetup;
+  ciRuns?: CiRunsRouteDependencies;
 }
 
 export const registerRoutes = (dependencies: RouteDependencies) => {
@@ -84,6 +88,8 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerGetExperimentExampleDetailsRoute(dependencies);
   registerGetExperimentExampleTranscriptRoute(dependencies);
   registerCompareExperimentsRoute(dependencies);
+  registerGetLeaderboardRoute(dependencies);
+  registerGetLeaderboardExamplesRoute(dependencies);
   registerGetExampleScoresRoute(dependencies);
   registerGetTraceRoute(dependencies);
   registerGetTraceEvidenceRoute(dependencies);
@@ -122,4 +128,5 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerGetExperimentExecutionRoute(dependencies);
   registerCancelExperimentExecutionRoute(dependencies);
   registerRemoteConfigsRoutes(dependencies);
+  registerCiRunsRoutes(dependencies);
 };
