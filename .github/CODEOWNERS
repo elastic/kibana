@@ -2710,7 +2710,9 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/cortex_xdr_advan
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_jwt_bearer* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_password* @elastic/workflows-eng
+x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/oauth_jwt_bearer_strategy* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/pagerduty_integration_key* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/webhook.* @elastic/workflows-eng
 
