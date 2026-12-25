@@ -22,6 +22,8 @@ To add more files into the final bundle, edit the appropriate `oas_docs/scripts/
 
 Apply any final overalys to the document that might include examples or final tweaks (see the ["Scripts"](#scripts) section for more details).
 
+`make api-docs-overlay` applies the overlays with a pinned build of [BinkyLabs' OpenAPI overlay tool](https://github.com/BinkyLabs/openapi-overlays-dotnet). `scripts/install_overlay_tool.sh` downloads it into `oas_docs/.tools` and checks its sha256. The version and checksums are in `overlay-tool.env`. To use a copy you installed yourself, run `make api-docs-overlay CLIO=<path>`.
+
 ## Scripts
 
 The `oas_docs/scripts` folder contains scripts that point to the source domain-specific OpenAPI bundles and specify additional parameters for producing the final output bundle. Currently, there are the following scripts:
