@@ -33,6 +33,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
     Navigation: props.navigation || null,
     Banner: props.banner || null,
     Footer: props.footer || null,
+    Secondary: props.secondary || null,
     Sidebar: props.sidebar || null,
     ApplicationTopBar: props.applicationTopBar || null,
     ApplicationBottomBar: props.applicationBottomBar || null,
@@ -40,6 +41,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
 
   const hasBanner = !!slots.Banner;
   const hasFooter = !!slots.Footer;
+  const hasSecondary = !!slots.Secondary;
   const hasSidebar = !!slots.Sidebar;
   const hasHeader = !!slots.Header;
   const hasNavigation = !!slots.Navigation;
@@ -55,6 +57,8 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
     headerHeight: hasHeader ? (layoutConfig.headerHeight ?? 0) : 0,
     hasNavigation,
     navigationWidth: hasNavigation ? (layoutConfig.navigationWidth ?? 0) : 0,
+    hasSecondary,
+    secondaryWidth: hasSecondary ? (layoutConfig.secondaryWidth ?? 0) : 0,
     hasSidebar,
     sidebarWidth: hasSidebar ? (layoutConfig.sidebarWidth ?? 0) : 0,
     hasApplicationTopBar,
