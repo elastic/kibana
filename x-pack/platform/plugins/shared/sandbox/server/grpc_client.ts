@@ -54,6 +54,11 @@ function encodeStringField(field: number, value: string): Buffer {
   return Buffer.concat([encodeTag(field, 2), encodeVarint(payload.length), payload]);
 }
 
+function encodeRepeatedStringField(field: number, value: string): Buffer {
+  const payload = Buffer.from(value, 'utf8');
+  return Buffer.concat([encodeTag(field, 2), encodeVarint(payload.length), payload]);
+}
+
 function encodeBytesField(field: number, value: Buffer): Buffer {
   return Buffer.concat([encodeTag(field, 2), encodeVarint(value.length), value]);
 }
@@ -111,10 +116,14 @@ function collectNestedBuffers(buf: Buffer, fieldNumber: number): Buffer[] {
   return results;
 }
 
-/** Marks an env key as a secret that the credential proxy only sends to `allowed_hosts`. */
+/**
+ * Marks an env key as a secret that the credential proxy only sends to `allowed_hosts`
+ * and (when specified) only substitutes into `allowed_headers`.
+ */
 export interface SecretEnvKey {
   key: string;
   allowed_hosts: string[];
+  allowed_headers?: string[];
 }
 
 export interface RunCommandParams {
@@ -143,10 +152,15 @@ interface RunCommandRequestProto {
   allowed_hosts?: string[];
 }
 
-function serializeSecretEnvKey({ key, allowed_hosts: allowedHosts }: SecretEnvKey): Buffer {
+function serializeSecretEnvKey({
+  key,
+  allowed_hosts: allowedHosts,
+  allowed_headers: allowedHeaders,
+}: SecretEnvKey): Buffer {
   return Buffer.concat([
     encodeStringField(1, key),
     ...allowedHosts.map((host) => encodeStringField(2, host)),
+    ...(allowedHeaders ?? []).map((header) => encodeRepeatedStringField(3, header)),
   ]);
 }
 

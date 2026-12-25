@@ -136,10 +136,12 @@ describe('buildConnectorEnv', () => {
       {
         key: 'CONNECTOR_HEADER_AUTHORIZATION',
         allowed_hosts: ['api.github.com', 'api.githubcopilot.com'],
+        allowed_headers: ['Authorization'],
       },
       {
         key: 'CONNECTOR_HEADER_X_API_KEY',
         allowed_hosts: ['api.github.com', 'api.githubcopilot.com'],
+        allowed_headers: ['X-Api-Key'],
       },
     ]);
   });
@@ -201,6 +203,78 @@ describe('buildConnectorEnv', () => {
       expect.arrayContaining(['ghp_topsecrettokenvalue', 'override-api-key-1'])
     );
   });
+
+  it('skips blank, wildcard, or invalid HTTP header names while keeping their values redacted', () => {
+    const maxLenHeader = 'X-' + 'a'.repeat(126);
+    const overLenHeader = 'X-' + 'a'.repeat(127);
+    const { env, secretValues, secretEnvKeys } = buildConnectorEnv({
+      connectorId: CONNECTOR_ID,
+      actionTypeId: '.http',
+      config: {},
+      headers: {
+        '': 'empty-name-secret',
+        '   ': 'blank-name-secret',
+        '*': 'wildcard-name-secret',
+        'Bad Header': 'space-in-name-secret',
+        'Bad:Name': 'colon-in-name-secret',
+        [overLenHeader]: 'over-length-secret',
+        [maxLenHeader]: 'max-length-secret',
+        ' Authorization ': BEARER_AUTHORIZATION,
+      },
+      hosts: ['api.example.com'],
+    });
+
+    expect(env).toEqual({
+      CONNECTOR_ID,
+      CONNECTOR_TYPE: '.http',
+      [`CONNECTOR_HEADER_${maxLenHeader.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase()}`]:
+        'max-length-secret',
+      CONNECTOR_HEADER_AUTHORIZATION: BEARER_AUTHORIZATION,
+    });
+    expect(secretValues).toEqual(
+      expect.arrayContaining([
+        'empty-name-secret',
+        'wildcard-name-secret',
+        'over-length-secret',
+        BEARER_AUTHORIZATION,
+        'ghp_topsecrettokenvalue',
+      ])
+    );
+    expect(secretEnvKeys).toEqual([
+      {
+        key: `CONNECTOR_HEADER_${maxLenHeader.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase()}`,
+        allowed_hosts: ['api.example.com'],
+        allowed_headers: [maxLenHeader],
+      },
+      {
+        key: 'CONNECTOR_HEADER_AUTHORIZATION',
+        allowed_hosts: ['api.example.com'],
+        allowed_headers: ['Authorization'],
+      },
+    ]);
+  });
+
+  it('binds colliding normalized header names only to the winning header name', () => {
+    const { env, secretEnvKeys } = buildConnectorEnv({
+      connectorId: CONNECTOR_ID,
+      actionTypeId: '.http',
+      config: {},
+      headers: {
+        'X-Api-Key': 'first-secret-value',
+        X_API_KEY: 'winning-secret-value',
+      },
+      hosts: ['api.example.com'],
+    });
+
+    expect(env.CONNECTOR_HEADER_X_API_KEY).toBe('winning-secret-value');
+    expect(secretEnvKeys).toEqual([
+      {
+        key: 'CONNECTOR_HEADER_X_API_KEY',
+        allowed_hosts: ['api.example.com'],
+        allowed_headers: ['X_API_KEY'],
+      },
+    ]);
+  });
 });
 
 describe('deriveAuthorizationSecretValues', () => {
@@ -261,7 +335,13 @@ describe('createConnectorCredentialResolver', () => {
         CONNECTOR_HEADER_AUTHORIZATION: BEARER_AUTHORIZATION,
       },
       secretValues: [BEARER_AUTHORIZATION, 'ghp_topsecrettokenvalue'],
-      secretEnvKeys: [{ key: 'CONNECTOR_HEADER_AUTHORIZATION', allowed_hosts: ['api.github.com'] }],
+      secretEnvKeys: [
+        {
+          key: 'CONNECTOR_HEADER_AUTHORIZATION',
+          allowed_hosts: ['api.github.com'],
+          allowed_headers: ['Authorization'],
+        },
+      ],
       allowedHosts: ['api.github.com'],
     });
     expect(actionsClient.getSandboxCredentials).toHaveBeenCalledWith({ id: CONNECTOR_ID });
@@ -329,7 +409,11 @@ describe('createConnectorCredentialResolver', () => {
       },
       secretValues: [BEARER_AUTHORIZATION, 'ghp_topsecrettokenvalue'],
       secretEnvKeys: [
-        { key: 'CONNECTOR_HEADER_AUTHORIZATION', allowed_hosts: ['api.example.com'] },
+        {
+          key: 'CONNECTOR_HEADER_AUTHORIZATION',
+          allowed_hosts: ['api.example.com'],
+          allowed_headers: ['Authorization'],
+        },
       ],
       allowedHosts: ['api.example.com'],
     });
