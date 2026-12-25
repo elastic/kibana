@@ -68,18 +68,12 @@ describe('AgentBuilderDashboardsPlugin', () => {
       { origin: 'dashboard-1', origin_snapshot_at: '2025-01-01T00:00:00.000Z' } as never,
       attachmentContext
     );
-    await smlType.getSmlEntry('dashboard-1', smlContext);
     await smlType.toAttachment(
       { references: [{ uri: 'dashboard://dashboard-1', relation: 'derived_from' }] } as never,
       smlContext
     );
 
     const expectedReadArgs = [savedObjectsClient, 'dashboard-1', { isDashboardAppRequest: true }];
-    expect(read.mock.calls).toEqual([
-      expectedReadArgs,
-      expectedReadArgs,
-      expectedReadArgs,
-      expectedReadArgs,
-    ]);
+    expect(read.mock.calls).toEqual([expectedReadArgs, expectedReadArgs, expectedReadArgs]);
   });
 });
