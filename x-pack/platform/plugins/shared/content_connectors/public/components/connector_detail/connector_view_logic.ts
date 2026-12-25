@@ -8,12 +8,17 @@
 import type { MakeLogicType } from 'kea';
 import { kea } from 'kea';
 
+import { i18n } from '@kbn/i18n';
+
 import type {
   Connector,
+  ConnectorSyncJob,
   ElasticsearchViewIndex,
   IngestionMethod,
   IngestPipelineParams,
 } from '@kbn/search-connectors';
+
+import { getStreamingSyncJobId } from '@kbn/search-connectors';
 
 import type { HttpSetup } from '@kbn/core/public';
 import type {
@@ -31,6 +36,13 @@ import type {
 import { GetConnectorAgentlessPolicyApiLogic } from '../../api/connector/get_connector_agentless_policy_api_logic';
 import type { PostConnectorConfigurationActions } from '../../api/connector/update_connector_configuration_api_logic';
 import { ConnectorConfigurationApiLogic } from '../../api/connector/update_connector_configuration_api_logic';
+import type {
+  FetchStreamingSyncJobActions,
+  FetchStreamingSyncJobResponse,
+} from '../../api/connector/fetch_streaming_sync_job_api_logic';
+import { FetchStreamingSyncJobApiLogic } from '../../api/connector/fetch_streaming_sync_job_api_logic';
+import type { InstallDeadLetterTemplateActions } from '../../api/connector/install_dead_letter_template_api_logic';
+import { InstallDeadLetterTemplateApiLogic } from '../../api/connector/install_dead_letter_template_api_logic';
 import type { FetchIndexActions } from '../../api/index/fetch_index_api_logic';
 import { FetchIndexApiLogic } from '../../api/index/fetch_index_api_logic';
 
@@ -41,6 +53,11 @@ import {
   hasIncrementalSyncFeature,
 } from '../../utils/connector_helpers';
 import { getConnectorLastSeenError, isLastSeenOld } from '../../utils/connector_status_helpers';
+import {
+  hasDeadLetterConfiguration,
+  hasStreamingConfiguration,
+} from '../../utils/streaming_helpers';
+import { flashSuccessToast, toastAPIErrors } from '../shared/flash_messages';
 
 import type { ConnectorNameAndDescriptionActions } from './connector_name_and_description_logic';
 import { ConnectorNameAndDescriptionLogic } from './connector_name_and_description_logic';
@@ -57,10 +74,14 @@ export interface ConnectorViewActions {
   fetchIndexApiError: FetchIndexActions['apiError'];
   fetchIndexApiReset: FetchIndexActions['apiReset'];
   fetchIndexApiSuccess: FetchIndexActions['apiSuccess'];
+  fetchStreamingSyncJob: FetchStreamingSyncJobActions['makeRequest'];
   generateApiKeySuccess: GenerateConnectorApiKeyApiLogicActions['apiSuccess'];
   generateConfigurationSuccess: DeploymentLogicActions['generateConfigurationSuccess'];
   getConnectorAgentlessPolicy: GetConnectorAgentlessPolicyApiLogicActions['makeRequest'];
   getConnectorAgentlessPolicyApiSuccess: GetConnectorAgentlessPolicyApiLogicActions['apiSuccess'];
+  installDeadLetterTemplate: InstallDeadLetterTemplateActions['makeRequest'];
+  installDeadLetterTemplateError: InstallDeadLetterTemplateActions['apiError'];
+  installDeadLetterTemplateSuccess: InstallDeadLetterTemplateActions['apiSuccess'];
   nameAndDescriptionApiError: ConnectorNameAndDescriptionActions['apiError'];
   nameAndDescriptionApiSuccess: ConnectorNameAndDescriptionActions['apiSuccess'];
   startConnectorPoll: CachedFetchConnectorByIdApiLogicActions['startPolling'];
@@ -97,6 +118,8 @@ export interface ConnectorViewValues {
   lastUpdated: string | null;
   pipelineData: IngestPipelineParams | undefined;
   recheckIndexLoading: boolean;
+  streamingSyncJob: ConnectorSyncJob | null;
+  streamingSyncJobData: FetchStreamingSyncJobResponse | undefined;
   syncTriggeredLocally: boolean; // holds local value after update so UI updates correctly
   updateConnectorConfigurationStatus: Status;
 }
@@ -145,6 +168,14 @@ export const ConnectorViewLogic = kea<
         'makeRequest as getConnectorAgentlessPolicy',
         'apiSuccess as getConnectorAgentlessPolicySuccess',
       ],
+      FetchStreamingSyncJobApiLogic,
+      ['makeRequest as fetchStreamingSyncJob'],
+      InstallDeadLetterTemplateApiLogic,
+      [
+        'makeRequest as installDeadLetterTemplate',
+        'apiError as installDeadLetterTemplateError',
+        'apiSuccess as installDeadLetterTemplateSuccess',
+      ],
     ],
     values: [
       CachedFetchConnectorByIdApiLogic,
@@ -155,6 +186,8 @@ export const ConnectorViewLogic = kea<
       ['status as updateConnectorConfigurationStatus'],
       GetConnectorAgentlessPolicyApiLogic,
       ['data as connectorAgentlessPolicy', 'status as getConnectorAgentlessPolicyStatus'],
+      FetchStreamingSyncJobApiLogic,
+      ['data as streamingSyncJobData'],
     ],
     keys: [CachedFetchConnectorByIdApiLogic, ['http'], ConnectorNameAndDescriptionLogic],
   },
@@ -171,6 +204,22 @@ export const ConnectorViewLogic = kea<
       }
       if (connector?.id && connector.is_native) {
         actions.getConnectorAgentlessPolicy({ connectorId: connector.id, http: props.http });
+      }
+      if (connector?.id && hasStreamingConfiguration(connector)) {
+        actions.fetchStreamingSyncJob({ connectorId: connector.id, http: props.http });
+      }
+    },
+    installDeadLetterTemplateError: (error) => {
+      toastAPIErrors(error);
+    },
+    installDeadLetterTemplateSuccess: (result) => {
+      if (result?.installed) {
+        flashSuccessToast(
+          i18n.translate('xpack.contentConnectors.deadLetterTemplate.installedToast.title', {
+            defaultMessage: 'Installed the index template {templateName}',
+            values: { templateName: result.templateName },
+          })
+        );
       }
     },
     generateApiKeySuccess: () => {
@@ -191,9 +240,12 @@ export const ConnectorViewLogic = kea<
     nameAndDescriptionApiSuccess: ({ name, description }) => {
       actions.updateConnectorData({ name, description });
     },
-    updateConnectorConfigurationSuccess: () => {
+    updateConnectorConfigurationSuccess: ({ configuration }) => {
       if (values.connectorId) {
         actions.fetchConnector({ connectorId: values.connectorId, http: props.http });
+        if (configuration && hasDeadLetterConfiguration({ configuration })) {
+          actions.installDeadLetterTemplate({ connectorId: values.connectorId, http: props.http });
+        }
       }
     },
   }),
@@ -274,6 +326,19 @@ export const ConnectorViewLogic = kea<
     pipelineData: [
       () => [selectors.connector],
       (connector: Connector | undefined) => connector?.pipeline ?? undefined,
+    ],
+    streamingSyncJob: [
+      () => [selectors.connector, selectors.streamingSyncJobData],
+      (connector: Connector | undefined, data: FetchStreamingSyncJobResponse | undefined) => {
+        const syncJob = data?.syncJob;
+        if (!connector || !syncJob) {
+          return null;
+        }
+        return syncJob.id === getStreamingSyncJobId(connector.id) ||
+          syncJob.connector?.id === connector.id
+          ? syncJob
+          : null;
+      },
     ],
   }),
 });

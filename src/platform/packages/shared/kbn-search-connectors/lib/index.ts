@@ -17,6 +17,8 @@ export * from './delete_connector';
 export * from './delete_connector_secret';
 export * from './fetch_connectors';
 export * from './fetch_sync_jobs';
+export * from './fetch_streaming_sync_job';
+export * from './install_dead_letter_template';
 export * from './generate_connector_name';
 export * from './update_filtering';
 export * from './update_filtering_draft';

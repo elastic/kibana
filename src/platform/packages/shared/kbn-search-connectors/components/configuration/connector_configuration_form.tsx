@@ -23,7 +23,13 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { isCategoryEntry } from '../../utils';
+import {
+  DEAD_LETTER_DATA_STREAM_FIELD,
+  ELASTIC_MANAGED_INDEX_PREFIX,
+  getDeadLetterSettings,
+  isCategoryEntry,
+  isOutsideElasticManagedPrefix,
+} from '../../utils';
 import { sortAndFilterConnectorConfiguration } from '../../utils/connector_configuration_utils';
 import type { ConnectorConfiguration } from '../../types';
 import type { ConfigView } from './connector_configuration';
@@ -35,13 +41,14 @@ interface ConnectorConfigurationForm {
   hasDocumentLevelSecurity: boolean;
   isLoading: boolean;
   isNative: boolean;
+  indexName?: string | null;
   saveConfig: (config: Record<string, string | number | boolean | null>) => void;
   saveAndSync?: (config: Record<string, string | number | boolean | null>) => void;
   stackManagementHref?: string;
   subscriptionLink?: string;
 }
 
-function configViewToConfigValues(
+export function configViewToConfigValues(
   configView: ConfigView
 ): Record<string, string | number | boolean | null> {
   const result: Record<string, string | number | boolean | null> = {};
@@ -60,6 +67,7 @@ export const ConnectorConfigurationForm: React.FC<ConnectorConfigurationForm> = 
   hasDocumentLevelSecurity,
   isLoading,
   isNative,
+  indexName,
   saveConfig,
   saveAndSync,
 }) => {
@@ -75,6 +83,24 @@ export const ConnectorConfigurationForm: React.FC<ConnectorConfigurationForm> = 
   useEffect(() => {
     setConfigView(sortAndFilterConnectorConfiguration(localConfig, isNative));
   }, [localConfig, isNative]);
+
+  const deadLetterDataStream = isNative
+    ? getDeadLetterSettings({ configuration: localConfig, index_name: indexName ?? null })
+        ?.dataStream
+    : undefined;
+  const fieldWarnings =
+    deadLetterDataStream && isOutsideElasticManagedPrefix(deadLetterDataStream)
+      ? {
+          [DEAD_LETTER_DATA_STREAM_FIELD]: i18n.translate(
+            'searchConnectors.configurationConnector.config.deadLetterPrefixWarning',
+            {
+              defaultMessage:
+                'An Elastic managed connector can only write to names that start with {prefix}. Rejected documents will not be stored in {dataStream}.',
+              values: { dataStream: deadLetterDataStream, prefix: ELASTIC_MANAGED_INDEX_PREFIX },
+            }
+          ),
+        }
+      : undefined;
 
   return (
     <EuiForm
@@ -145,6 +171,7 @@ export const ConnectorConfigurationForm: React.FC<ConnectorConfigurationForm> = 
             <ConnectorConfigurationFormItems
               isLoading={isLoading}
               items={configView.advancedConfigurations}
+              fieldWarnings={fieldWarnings}
               hasDocumentLevelSecurityEnabled={hasDocumentLevelSecurity}
               setConfigEntry={(key, value) => {
                 const entry = localConfig[key];

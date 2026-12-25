@@ -34,7 +34,7 @@ export interface ConnectorContentSchedulingProps {
   isDisabled?: boolean;
   setHasChanges: (hasChanges: boolean) => void;
   setHasSyncTypeChanges: (state: boolean) => void;
-  type: SyncJobType;
+  type: Exclude<SyncJobType, SyncJobType.STREAMING>;
   updateConnectorStatus: boolean;
   updateScheduling: (configuration: SchedulingConfiguraton) => void;
 }

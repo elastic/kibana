@@ -62,4 +62,32 @@ describe('cancelSync lib function', () => {
       },
     });
   });
+
+  it('should leave the streaming job running', async () => {
+    (fetchSyncJobs as jest.Mock)
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({
+        data: [
+          { id: 'connectorId-streaming', job_type: 'full' },
+          { id: 'job_4', job_type: 'streaming' },
+          { id: 'job_5', job_type: 'full' },
+        ],
+      })
+      .mockResolvedValueOnce({ data: [] });
+
+    await cancelSyncs(mockClient as unknown as ElasticsearchClient, 'connectorId');
+
+    expect(mockClient.transport.request).toHaveBeenCalledWith({
+      method: 'PUT',
+      path: '/_connector/_sync_job/job_5/_cancel',
+    });
+    expect(mockClient.transport.request).not.toHaveBeenCalledWith({
+      method: 'PUT',
+      path: '/_connector/_sync_job/connectorId-streaming/_cancel',
+    });
+    expect(mockClient.transport.request).not.toHaveBeenCalledWith({
+      method: 'PUT',
+      path: '/_connector/_sync_job/job_4/_cancel',
+    });
+  });
 });

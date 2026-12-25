@@ -9,7 +9,7 @@
 
 import React from 'react';
 
-import { EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiIconTip, EuiPanel } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiIconTip, EuiPanel, EuiText } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
 
@@ -22,12 +22,14 @@ interface ConnectorConfigurationFormItemsProps {
   hasDocumentLevelSecurityEnabled: boolean;
   isLoading: boolean;
   items: ConfigEntryView[];
+  fieldWarnings?: Record<string, string>;
   setConfigEntry: (key: string, value: string | number | boolean | null) => void;
 }
 
 export const ConnectorConfigurationFormItems: React.FC<ConnectorConfigurationFormItemsProps> = ({
   isLoading,
   items,
+  fieldWarnings,
   hasDocumentLevelSecurityEnabled,
   setConfigEntry,
 }) => {
@@ -50,12 +52,27 @@ export const ConnectorConfigurationFormItems: React.FC<ConnectorConfigurationFor
           return null;
         }
 
-        const helpText = defaultValue
+        const defaultValueText = defaultValue
           ? i18n.translate('searchConnectors.configurationConnector.config.defaultValue', {
               defaultMessage: 'If left empty, the default value {defaultValue} will be used.',
               values: { defaultValue },
             })
           : '';
+        const warning = fieldWarnings?.[key];
+        const helpText = warning ? (
+          <>
+            {defaultValueText}
+            <EuiText
+              size="xs"
+              color="warning"
+              data-test-subj={`entSearchContent-connector-configuration-warning-${key}`}
+            >
+              {warning}
+            </EuiText>
+          </>
+        ) : (
+          defaultValueText
+        );
         // toggle and sensitive textarea labels go next to the element, not in the row
         const rowLabel =
           display === DisplayType.TOGGLE || (display === DisplayType.TEXTAREA && sensitive) ? (
