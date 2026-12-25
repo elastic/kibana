@@ -65,7 +65,7 @@ const mockItem: ArrayItem = {
 const renderComponent = () =>
   render(
     <IntlProvider locale="en">
-      <OsqueryResponseAction item={mockItem} />
+      <OsqueryResponseAction item={mockItem} readDefaultValueOnForm={!mockItem.isNew} />
     </IntlProvider>
   );
 

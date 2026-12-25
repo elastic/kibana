@@ -76,11 +76,17 @@ jest.mock('./osquery/osquery_response_action', () => {
   };
 
   return {
-    OsqueryResponseAction: ({ item }: { item: { path: string; isNew: boolean } }) => (
+    OsqueryResponseAction: ({
+      item,
+      readDefaultValueOnForm,
+    }: {
+      item: { path: string };
+      readDefaultValueOnForm: boolean;
+    }) => (
       <UseField
         path={`${item.path}.params`}
         component={QueryField}
-        readDefaultValueOnForm={!item.isNew}
+        readDefaultValueOnForm={readDefaultValueOnForm}
       />
     ),
   };
@@ -213,6 +219,48 @@ describe('ResponseActionsList: removing a card', () => {
 
       expect(mockMountedOsqueryBodies).toEqual([]);
       expect(form.getFormData().responseActions).toEqual(expected);
+    });
+  });
+
+  describe('saved rule: fields mounted after a card above is removed', () => {
+    it.each([
+      ['suspend-process', { overwrite: true }],
+      ['kill-process', { overwrite: true, kill_descendants: false }],
+    ])(
+      'uses the defaults, not the removed card settings, when the command changes to %s',
+      async (command, expectedConfig) => {
+        renderCards([killProcess, isolate]);
+        await run();
+        await removeCard(0);
+
+        await setValue('responseActions[0].params.command', command);
+
+        expect(screen.getByTestId('config-overwrite-toggle')).toBeChecked();
+        expect(form.getFormData().responseActions[0].params.config).toEqual(expectedConfig);
+      }
+    );
+
+    it('keeps the saved settings of a card that has not moved when its fields remount', async () => {
+      renderCards([isolate, killProcess]);
+      await run();
+
+      await setValue('responseActions[1].params.command', 'isolate');
+      await setValue('responseActions[1].params.command', 'kill-process');
+
+      expect(screen.getByTestId('config-overwrite-toggle')).not.toBeChecked();
+      expect(form.getFormData().responseActions[1].params.config).toEqual(
+        killProcess.params.config
+      );
+    });
+    it('uses the defaults for a moved card whose fields remount, not its own saved settings', async () => {
+      renderCards([isolate, killProcess]);
+      await run();
+      await removeCard(0);
+
+      await setValue('responseActions[0].params.command', 'isolate');
+      await setValue('responseActions[0].params.command', 'kill-process');
+
+      expect(screen.getByTestId('config-overwrite-toggle')).toBeChecked();
     });
   });
 

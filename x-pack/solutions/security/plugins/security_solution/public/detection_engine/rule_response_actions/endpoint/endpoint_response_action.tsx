@@ -21,6 +21,8 @@ export interface EndpointCardRenderProps {
 
 interface EndpointResponseActionProps {
   item: ArrayItem;
+  /** Whether the fields may read the saved values of the form, see `useReadDefaultValueOnForm`. */
+  readDefaultValueOnForm: boolean;
   /**
    * Wraps the fields in the card. The card needs the permissions of the selected command, which are
    * only known inside the command field, see `ActionTypeField`.
@@ -29,7 +31,7 @@ interface EndpointResponseActionProps {
 }
 
 export const EndpointResponseAction = React.memo(
-  ({ item, renderCard }: EndpointResponseActionProps) => {
+  ({ item, readDefaultValueOnForm, renderCard }: EndpointResponseActionProps) => {
     const paramsPath = `${item.path}.params`;
 
     // Stable, so the memoized ActionTypeField can skip renders when nothing it uses has changed
@@ -47,22 +49,22 @@ export const EndpointResponseAction = React.memo(
                 basePath={paramsPath}
                 command={command}
                 disabled={editDisabled}
-                readDefaultValueOnForm={!item.isNew}
+                readDefaultValueOnForm={readDefaultValueOnForm}
               />
 
               <CommentField
                 basePath={paramsPath}
                 disabled={editDisabled}
-                readDefaultValueOnForm={!item.isNew}
+                readDefaultValueOnForm={readDefaultValueOnForm}
               />
             </>
           ),
         }),
-      [item.isNew, paramsPath, renderCard]
+      [paramsPath, readDefaultValueOnForm, renderCard]
     );
 
     return (
-      <ActionTypeField basePath={paramsPath} readDefaultValueOnForm={!item.isNew}>
+      <ActionTypeField basePath={paramsPath} readDefaultValueOnForm={readDefaultValueOnForm}>
         {renderFields}
       </ActionTypeField>
     );

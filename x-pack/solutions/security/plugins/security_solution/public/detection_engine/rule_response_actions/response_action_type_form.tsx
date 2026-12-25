@@ -23,6 +23,7 @@ import { EndpointResponseAction } from './endpoint/endpoint_response_action';
 import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
 import { OsqueryResponseAction } from './osquery/osquery_response_action';
 import { getActionDetails } from './constants';
+import { useReadDefaultValueOnForm } from './use_read_default_value_on_form';
 import type { ArrayItem } from '../../shared_imports';
 
 interface ResponseActionTypeFormProps {
@@ -126,6 +127,8 @@ const ResponseActionTypeFormComponent = ({
   actionTypeId,
   onDeleteAction,
 }: ResponseActionTypeFormProps) => {
+  const readDefaultValueOnForm = useReadDefaultValueOnForm(item);
+
   const renderEndpointCard = useCallback(
     ({ editDisabled, children }: EndpointCardRenderProps) => (
       <ResponseActionCard
@@ -142,7 +145,13 @@ const ResponseActionTypeFormComponent = ({
 
   if (actionTypeId === ResponseActionTypesEnum['.endpoint']) {
     // The permissions of the card depend on the selected command, which is only known to its field
-    return <EndpointResponseAction item={item} renderCard={renderEndpointCard} />;
+    return (
+      <EndpointResponseAction
+        item={item}
+        readDefaultValueOnForm={readDefaultValueOnForm}
+        renderCard={renderEndpointCard}
+      />
+    );
   }
 
   return (
@@ -153,7 +162,7 @@ const ResponseActionTypeFormComponent = ({
       onDeleteAction={onDeleteAction}
     >
       {actionTypeId === ResponseActionTypesEnum['.osquery'] ? (
-        <OsqueryResponseAction item={item} />
+        <OsqueryResponseAction item={item} readDefaultValueOnForm={readDefaultValueOnForm} />
       ) : null}
     </ResponseActionCard>
   );
