@@ -20,7 +20,12 @@ import { appContextService } from './app_context';
 import { getInstallations } from './epm/packages';
 import { setupUpgradeManagedPackagePolicies } from './setup/managed_package_policies';
 import { getPreconfiguredDeleteUnenrolledAgentsSettingFromConfig } from './preconfiguration/delete_unenrolled_agent_setting';
-import { _runSetupWithLock, setupFleet } from './setup';
+import {
+  runWithSetupLock,
+  getLastSetupResult,
+  getPreconfiguredAndAutoUpdatePackages,
+  setupFleet,
+} from './setup';
 import { isPackageInstalled } from './epm/packages/install';
 import { upgradeAgentPolicySchemaVersion } from './setup/upgrade_agent_policy_schema_version';
 import { removeDeniedAgentPolicyOverrides } from './setup/remove_denied_agent_policy_overrides';
@@ -174,6 +179,44 @@ describe('setupFleet', () => {
     expect(outputService.ensureDefaultOutput).toHaveBeenCalledWith(soClient, esClient);
   });
 
+  it('should store a completed result with formatted non fatal errors', async () => {
+    const soClient = getMockedSoClient();
+    (removeDeniedAgentPolicyOverrides as jest.Mock).mockRejectedValueOnce(
+      new Error('point in time failed')
+    );
+
+    await setupFleet(soClient, esClient);
+
+    expect(getLastSetupResult()).toEqual({
+      status: 'completed',
+      nonFatalErrors: [{ name: 'Error', message: 'point in time failed' }],
+    });
+  });
+
+  it('should store a failed result when setup throws', async () => {
+    const soClient = getMockedSoClient();
+    mockedMethodThrowsError(setupUpgradeManagedPackagePolicies as jest.Mock);
+
+    await expect(setupFleet(soClient, esClient)).rejects.toThrow('SO method mocked to throw');
+
+    expect(getLastSetupResult()).toEqual({ status: 'failed', nonFatalErrors: [] });
+  });
+
+  it('should schedule the recurring upgrade of packages that track latest', async () => {
+    const soClient = getMockedSoClient();
+
+    await setupFleet(soClient, esClient);
+
+    const taskManagerStart = mockedAppContextService.getTaskManagerStart();
+    expect(taskManagerStart?.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'fleet:upgrade_latest_packages:1.0.0',
+        taskType: 'fleet:upgrade_latest_packages',
+        schedule: { interval: '60m' },
+      })
+    );
+  });
+
   it('should strip heavy ES connection metadata from ResponseError stored in nonFatalErrors', async () => {
     const soClient = getMockedSoClient();
 
@@ -264,7 +307,7 @@ describe('setupFleet', () => {
   });
 });
 
-describe('_runSetupWithLock', () => {
+describe('runWithSetupLock', () => {
   let mockedWithLock: jest.Mock<any, any, any>;
   beforeEach(() => {
     mockedWithLock = jest.fn();
@@ -282,7 +325,7 @@ describe('_runSetupWithLock', () => {
       });
 
     const setupFn = jest.fn();
-    await _runSetupWithLock(setupFn);
+    await runWithSetupLock(setupFn);
 
     expect(setupFn).toHaveBeenCalled();
     expect(mockedWithLock).toHaveBeenCalledTimes(2);
@@ -296,9 +339,38 @@ describe('_runSetupWithLock', () => {
     const setupFn = jest.fn();
     setupFn.mockRejectedValue(new Error('test'));
 
-    await expect(_runSetupWithLock(setupFn)).rejects.toThrow(/test/);
+    await expect(runWithSetupLock(setupFn)).rejects.toThrow(/test/);
 
     expect(setupFn).toHaveBeenCalled();
     expect(mockedWithLock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('getPreconfiguredAndAutoUpdatePackages', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should return the configured packages and the installed auto-update packages', async () => {
+    const soClient = getMockedSoClient();
+    mockedAppContextService.getConfig.mockReturnValue({
+      packages: [
+        { name: 'endpoint', version: '8.0.0' },
+        { name: 'nginx', version: 'latest' },
+      ],
+    } as ReturnType<typeof appContextService.getConfig>);
+    (isPackageInstalled as jest.Mock).mockImplementation(
+      async ({ pkgName }: { pkgName: string }) => pkgName !== 'synthetics'
+    );
+
+    const packages = await getPreconfiguredAndAutoUpdatePackages(soClient);
+
+    expect(packages).toEqual([
+      { name: 'endpoint', version: '8.0.0' },
+      { name: 'nginx', version: 'latest' },
+      { name: 'apm', version: 'latest' },
+      { name: 'cloud_security_posture', version: 'latest' },
+      { name: 'cloud_asset_inventory', version: 'latest' },
+    ]);
   });
 });

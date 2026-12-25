@@ -10,8 +10,14 @@ export interface PostFleetSetupResponse {
   nonFatalErrors: Array<{ name: string; message: string }>;
 }
 
+export type FleetSetupRunStatus = 'in_progress' | 'completed' | 'failed';
+
 export interface GetFleetStatusResponse {
   isReady: boolean;
+  setup?: {
+    status: FleetSetupRunStatus;
+    non_fatal_errors: Array<{ name: string; message: string }>;
+  };
   missing_requirements: Array<
     'security_required' | 'tls_required' | 'api_keys' | 'fleet_admin_user' | 'fleet_server'
   >;
