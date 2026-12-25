@@ -9,6 +9,7 @@ import dedent from 'dedent';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ASSESSMENT_NOTE_ROLE_RULE,
+  CONFIDENCE_CONTRACT_RULE,
   NO_RAW_SENSITIVE_VALUES_RULE,
   SEVERITY_OPTIONS,
   SUMMARY_ROLE_RULE,
@@ -28,7 +29,7 @@ export const TRIAGER_ANSWER_LIMITS = {
   max_gaps: 20,
   max_evidence_ids: 10,
   max_row_refs: 10,
-  /** Evidence ids are short tokens (`E<n>`); `detection_read_case_evidence` takes the same bound. */
+  /** Evidence ids are short tokens (`E<n>`); the grounding tools' evidence scope takes the same bound. */
   evidence_id_max_length: 64,
   /** Engine event ids; longer than any id the engine writes. */
   event_id_max_length: 128,
@@ -45,12 +46,16 @@ export const TRIAGER_SEVERITIES: readonly Severity[] = [...SEVERITY_OPTIONS].rev
 
 export const IMPACT_ROLES = ['origin', 'affected', 'unknown'] as const;
 
+/** Starts the ref set of one read of a source or a sample: `logs-` and six hex digits of its query hash. */
+export const LOGS_REF_SET_PREFIX = 'logs-';
+
 /**
- * A row the triager cites: `E<n>#<index>`, the index 1-based, as `detection_read_case_evidence` returned it. The
- * groups capture the evidence id and the index; neither takes a leading zero, so `E01#1` cannot
- * stand in for `E1#1`.
+ * A row or pattern the triager cites: `<set>#<index>`, the index 1-based, as a grounding tool
+ * returned it, such as `E1-pattern#2` or `logs-1a2b3c#2`. The groups capture the set and
+ * the index; neither takes a leading zero, so `E01-pattern#1` cannot stand in for `E1-pattern#1`.
  */
-export const ROW_REF_PATTERN = /^(E[1-9][0-9]*)#([1-9][0-9]*)$/;
+export const ROW_REF_PATTERN =
+  /^(E[1-9][0-9]*-(?:pattern|example)|logs-[0-9a-f]{6})#([1-9][0-9]*)$/;
 
 const rowRefsSchema = lazySchema(() =>
   z.array(z.string().regex(ROW_REF_PATTERN)).max(TRIAGER_ANSWER_LIMITS.max_row_refs)
@@ -92,6 +97,10 @@ export const TRIAGER_FIELD_CONTRACTS = dedent`
 
   ${ASSESSMENT_NOTE_ROLE_RULE}
 
+  ### confidence
+
+  ${CONFIDENCE_CONTRACT_RULE}
+
   ### verdict notes
 
   ${VERDICT_NOTE_RULE}
@@ -127,7 +136,7 @@ const triagerImpactSchema = lazySchema(() =>
           name: z.string().min(1).max(256),
           kind: z.string().max(64),
           role: z.enum(IMPACT_ROLES),
-          /** Copied from the case's `lookup_service_topology` result; absent when the name was not looked up. */
+          /** Copied from the lookup of this name in the case's source; absent without a lookup. */
           in_topology: z.boolean().nullable().optional(),
           evidence_ids: evidenceIdsSchema,
         })
@@ -166,7 +175,7 @@ export const triagerAnswerSchema = lazySchema(() =>
     join_reason: textSchema.optional(),
     severity: z.enum(TRIAGER_SEVERITIES),
     severity_reason: textSchema,
-    /** The rows behind a severity below the floor or `critical`, as `detection_read_case_evidence` returned them. */
+    /** The rows behind a severity below the floor or `critical`, as the grounding tools returned them. */
     severity_row_refs: rowRefsSchema.optional(),
     title: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.title_max_length),
     // The contracts live once in the instructions (FIELD_CONTRACTS), not here: the schema is sent on every turn.
@@ -195,8 +204,9 @@ export const TRIAGER_BATCH_MAX = 10 as const;
 
 /**
  * What the triager answers for one case of a batch: the single-case answer, keyed by the case it
- * answers. Its `join_event_id` names one of that case's candidates, which in a batch are the
- * earlier cases it was scored against: the candidate's event id is that case's `detection_id`.
+ * answers. Its `join_event_id` names an earlier case of the batch by its `detection_id`: one of the
+ * case's candidates, which are the earlier cases it was scored against, or any other earlier case
+ * whose rows the triager read as connected.
  */
 export const triagerBatchAnswerSchema = lazySchema(() =>
   triagerAnswerSchema.extend({

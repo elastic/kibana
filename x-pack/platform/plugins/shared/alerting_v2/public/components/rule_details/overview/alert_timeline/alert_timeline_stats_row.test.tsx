@@ -28,8 +28,8 @@ const baseSummary: AlertTimelineSummary = {
 describe('AlertTimelineStatsRow', () => {
   it('renders all four stat values', () => {
     wrap(baseSummary);
-    expect(screen.getByTestId('alertTimelineStatEpisodesOpen')).toHaveTextContent('4');
-    expect(screen.getByTestId('alertTimelineStatEpisodesStarted')).toHaveTextContent('12');
+    expect(screen.getByTestId('alertTimelineStatAlertsOpen')).toHaveTextContent('4');
+    expect(screen.getByTestId('alertTimelineStatAlertsStarted')).toHaveTextContent('12');
     expect(screen.getByTestId('alertTimelineStatRecovered')).toHaveTextContent('8');
     expect(screen.getByTestId('alertTimelineStatMedianDuration')).toHaveTextContent('1h');
   });
@@ -51,8 +51,8 @@ describe('AlertTimelineStatsRow', () => {
 
   it('renders zero counts correctly', () => {
     wrap({ episodesStarted: 0, recovered: 0, stillOpen: 0, medianDurationMs: 0 });
-    expect(screen.getByTestId('alertTimelineStatEpisodesStarted')).toHaveTextContent('0');
+    expect(screen.getByTestId('alertTimelineStatAlertsStarted')).toHaveTextContent('0');
     expect(screen.getByTestId('alertTimelineStatRecovered')).toHaveTextContent('0');
-    expect(screen.getByTestId('alertTimelineStatEpisodesOpen')).toHaveTextContent('0');
+    expect(screen.getByTestId('alertTimelineStatAlertsOpen')).toHaveTextContent('0');
   });
 });

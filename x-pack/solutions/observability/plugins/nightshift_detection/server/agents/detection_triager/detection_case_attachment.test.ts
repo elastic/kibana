@@ -11,7 +11,7 @@ import type {
   AttachmentStateManager,
 } from '@kbn/agent-builder-server/attachments';
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../common/detection_case';
-import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
+import { TRIAGER_ANSWER_LIMITS, TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import {
   attachmentsOf,
@@ -108,6 +108,50 @@ describe('detection case attachment', () => {
     expect(
       await attachmentType.validate(detectionBatchData([detectionCaseData(), detectionCaseData()]))
     ).toMatchObject({ valid: false });
+  });
+
+  it.each([
+    ['a kind over 64 characters', { kind: 'x'.repeat(65) }],
+    [
+      'too many evidence items',
+      {
+        evidence: Array.from({ length: TRIAGER_ANSWER_LIMITS.max_verdicts + 1 }, (_, index) => ({
+          id: `E${index + 1}`,
+        })),
+      },
+    ],
+    [
+      'an evidence id over the limit',
+      { evidence: [{ id: 'x'.repeat(TRIAGER_ANSWER_LIMITS.evidence_id_max_length + 1) }] },
+    ],
+    ['a query over the case limit', { evidence: [{ id: 'E1', query: 'x'.repeat(120_001) }] }],
+  ])('refuses a case with %s', async (_name, override) => {
+    const { attachmentType } = setup();
+    const { case: judgeCase } = detectionCaseData();
+
+    expect(
+      await attachmentType.validate(
+        detectionBatchData([detectionCaseData({ case: { ...judgeCase, ...override } as never })])
+      )
+    ).toMatchObject({ valid: false });
+  });
+
+  it('accepts an earlier batch whose skipped item has no query', async () => {
+    const { attachmentType } = setup();
+    const { case: judgeCase } = detectionCaseData();
+
+    expect(
+      await attachmentType.validate(
+        detectionBatchData([
+          detectionCaseData({
+            case: {
+              ...judgeCase,
+              evidence: [...judgeCase.evidence, { id: 'E9', result: 'skipped' } as never],
+            },
+          }),
+        ])
+      )
+    ).toMatchObject({ valid: true });
   });
 });
 

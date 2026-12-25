@@ -18,6 +18,7 @@ import {
   fullSnapshotEvent,
   metaEvent,
   mutationEvent,
+  videoSegmentEvent,
 } from './test_helpers/replay_events';
 import type { ReplayEvent, ReplayRecording, SessionReplayPlayerHandle } from './types';
 
@@ -748,6 +749,56 @@ describe('SessionReplayPlayer', () => {
       const notice = await screen.findByTestId('sessionReplayLoadFailedNotice');
 
       expect(radiusOf(notice)).toMatch(/^0(px)?$/);
+    });
+  });
+
+  describe('Android B2 video recordings', () => {
+    beforeEach(() => {
+      jest.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+      jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+      jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('renders and plays multi-segment MP4/H.264 recordings via same-origin URLs without loading rrweb', async () => {
+      const seg0Url =
+        '/internal/digital_experience/applications/trailmap/sessions/android-session-1/replay/video/seg-0/0';
+      const seg1Url =
+        '/internal/digital_experience/applications/trailmap/sessions/android-session-1/replay/video/seg-0/1';
+      const videoEvents = [
+        videoSegmentEvent({
+          startTimestamp: T0,
+          endTimestamp: T0 + 15_000,
+          width: 540,
+          height: 1200,
+          url: seg0Url,
+        }),
+        videoSegmentEvent({
+          startTimestamp: T0 + 15_000,
+          endTimestamp: T0 + 30_000,
+          width: 540,
+          height: 1200,
+          url: seg1Url,
+        }),
+      ];
+      const loader = createInMemoryLoader(videoEvents, { pageSize: 10 });
+      const { container, unmount } = render(
+        <SessionReplayPlayerForTests
+          sessionId="android-session-1"
+          recording={{ status: 'available', loadEvents: loader.loadEvents }}
+        />
+      );
+
+      await waitFor(() => expect(container.querySelector('video')).toBeInTheDocument());
+      expect(container.querySelector('video')?.getAttribute('src')).toBe(seg0Url);
+      expect(slider()).toHaveAttribute('aria-valuemax', '30000');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+      unmount();
     });
   });
 });

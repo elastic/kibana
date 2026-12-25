@@ -9,7 +9,8 @@ import { LOCAL_INDICES, resolveClusterIndices } from '../../../common/indices';
 import { encodeSessionFacets } from '../../../common/session_facets';
 import { isBoom } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
-import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { coreMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   SESSIONS_LOOKBACK_DAYS,
@@ -53,7 +54,7 @@ import type { SessionsServices } from '../create_digital_experience_server_route
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getSession, getSessionVisits } from './get_session';
 import { getSessionsHistogram, listSessions } from './list_sessions';
-import { getSessionReplayEvents } from './session_replay';
+import { getSessionReplayEvents, getSessionReplayVideo } from './session_replay';
 import {
   SESSIONS_DISABLE_ENDPOINT,
   SESSIONS_ENABLE_ENDPOINT,
@@ -63,6 +64,7 @@ import {
   SESSIONS_STATUS_ENDPOINT,
   SESSION_DETAIL_ENDPOINT,
   SESSION_REPLAY_EVENTS_ENDPOINT,
+  SESSION_REPLAY_VIDEO_ENDPOINT,
   SESSION_VISITS_ENDPOINT,
   sessionsRouteRepository,
 } from './route';
@@ -71,6 +73,7 @@ jest.mock('./get_session');
 jest.mock('./session_replay', () => ({
   ...jest.requireActual('./session_replay'),
   getSessionReplayEvents: jest.fn(),
+  getSessionReplayVideo: jest.fn(),
 }));
 jest.mock('./list_sessions');
 jest.mock('../../lib/apdex/apdex_thresholds');
@@ -142,6 +145,8 @@ const runHandler = (
   endpoint: Endpoint,
   {
     params = {},
+    headers,
+    basePath,
     authzResult,
     services = {
       taskManager: taskManagerMock.createStart(),
@@ -153,6 +158,8 @@ const runHandler = (
     configureCore,
   }: {
     params?: Record<string, unknown>;
+    headers?: Record<string, string | string[] | undefined>;
+    basePath?: string;
     authzResult?: Record<string, boolean>;
     services?: SessionsServices;
     sessionsSetUpBackoff?: SessionsSetUpBackoff;
@@ -165,14 +172,16 @@ const runHandler = (
   coreContext.featureFlags.getBooleanValue.mockResolvedValue(true);
   configureCore?.(coreContext);
   const logger = loggingSystemMock.createLogger();
+  const response = httpServerMock.createResponseFactory();
   const handler = sessionsRouteRepository[endpoint].handler as unknown as (
     resources: unknown
   ) => Promise<unknown>;
-  const request = { authzResult };
+  const request = { authzResult, headers, basePath };
   const result = handler({
     params,
     context: { core: Promise.resolve(coreContext) },
     request,
+    response,
     logger,
     isCrossProjectSearch: () => false,
     getSessionsSettings: async () => settings,
@@ -181,7 +190,7 @@ const runHandler = (
     plugins,
     isServerless: true,
   });
-  return { result, coreContext, logger, request, services };
+  return { result, coreContext, logger, request, response, services };
 };
 
 /** The client error a handler threw: status code, message and attributes. */
@@ -1257,6 +1266,19 @@ describe('sessions routes', () => {
       }
     });
 
+    it('reads the session ids of a journey step, and rejects a list the app does not write', () => {
+      expect(querySchemaOf().parse({ ...range, sessionIds: 'a,b' })).toMatchObject({
+        sessionIds: ['a', 'b'],
+      });
+      expect(querySchemaOf().safeParse({ ...range, sessionIds: 'a,,b' }).success).toBe(false);
+      expect(
+        querySchemaOf().safeParse({
+          ...range,
+          sessionIds: Array.from({ length: 101 }, (_, index) => `s${index}`).join(','),
+        }).success
+      ).toBe(false);
+    });
+
     it('accepts an environment up to 1024 characters', () => {
       const withEnvironment = (length: number) =>
         querySchemaOf().safeParse({ ...range, environment: 'x'.repeat(length) }).success;
@@ -1486,6 +1508,189 @@ describe('sessions routes', () => {
         }).result
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
       expect(getSessionReplayEvents).not.toHaveBeenCalled();
+    });
+
+    it('forwards request basePath and cluster for same-origin video URLs', async () => {
+      await runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {
+        params: { path: PATH, query: { cluster: 'eu-west' } },
+        basePath: '/kbn/s/obs',
+        configureCore: selectClusters,
+      }).result;
+
+      expect(getSessionReplayEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          ...PATH,
+          basePath: '/kbn/s/obs',
+          cluster: 'eu-west',
+        })
+      );
+    });
+  });
+
+  describe('replay video', () => {
+    const VIDEO_PATH = { serviceName: 'shop', sessionId: 'abc', segmentId: 'seg-1', sequence: 0 };
+    const SAMPLE_VIDEO = Buffer.from('0123456789abcdef', 'ascii');
+
+    const selectClusters = (
+      coreContext: ReturnType<typeof coreMock.createRequestHandlerContext>
+    ) => {
+      coreContext.savedObjects.client.get.mockResolvedValue({
+        id: 'digital-experience-settings',
+        type: 'digital-experience-settings',
+        references: [],
+        attributes: {
+          useAllRemoteClusters: false,
+          selectedRemoteClusters: ['eu-west'],
+        },
+      });
+      coreContext.elasticsearch.client.asInternalUser.cluster.remoteInfo.mockResolvedValue({
+        'eu-west': {
+          connected: true,
+          mode: 'sniff' as const,
+          seeds: ['127.0.0.1:9300'],
+          num_nodes_connected: 1,
+          max_connections_per_cluster: 3,
+          initial_connect_timeout: '30s',
+          skip_unavailable: true,
+        },
+      });
+    };
+
+    beforeEach(() => {
+      jest.mocked(getSessionReplayVideo).mockResolvedValue(SAMPLE_VIDEO);
+    });
+
+    it('is registered as an internal route requiring digital experience read privilege', () => {
+      const route = sessionsRouteRepository[SESSION_REPLAY_VIDEO_ENDPOINT];
+      expect(route).toMatchObject({ options: { access: 'internal' } });
+      expect(route.security).toEqual({
+        authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
+      });
+    });
+
+    it('returns 200 OK with full MP4 bytes and cache/range headers when no Range header is sent', async () => {
+      const { result, response } = runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+        params: { path: VIDEO_PATH },
+      });
+      await result;
+
+      expect(getSessionReplayVideo).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ...VIDEO_PATH, indices: LOCAL_INDICES })
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: SAMPLE_VIDEO,
+        headers: {
+          'content-type': 'video/mp4',
+          'content-length': String(SAMPLE_VIDEO.byteLength),
+          'accept-ranges': 'bytes',
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    });
+
+    it('returns 206 Partial Content for explicit, open-ended, and suffix byte ranges', async () => {
+      const explicit = runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+        params: { path: VIDEO_PATH },
+        headers: { range: 'bytes=0-3' },
+      });
+      await explicit.result;
+      expect(explicit.response.custom).toHaveBeenCalledWith({
+        statusCode: 206,
+        body: Buffer.from('0123', 'ascii'),
+        headers: {
+          'content-type': 'video/mp4',
+          'content-range': 'bytes 0-3/16',
+          'content-length': '4',
+          'accept-ranges': 'bytes',
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+
+      const openEnded = runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+        params: { path: VIDEO_PATH },
+        headers: { range: 'bytes=12-' },
+      });
+      await openEnded.result;
+      expect(openEnded.response.custom).toHaveBeenCalledWith(
+        expect.objectContaining({
+          statusCode: 206,
+          body: Buffer.from('cdef', 'ascii'),
+          headers: expect.objectContaining({
+            'content-range': 'bytes 12-15/16',
+            'content-length': '4',
+          }),
+        })
+      );
+
+      const suffix = runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+        params: { path: VIDEO_PATH },
+        headers: { range: 'bytes=-2' },
+      });
+      await suffix.result;
+      expect(suffix.response.custom).toHaveBeenCalledWith(
+        expect.objectContaining({
+          statusCode: 206,
+          body: Buffer.from('ef', 'ascii'),
+          headers: expect.objectContaining({
+            'content-range': 'bytes 14-15/16',
+            'content-length': '2',
+          }),
+        })
+      );
+    });
+
+    it('returns 416 Range Not Satisfiable for invalid or out-of-bounds byte ranges', async () => {
+      for (const range of ['bytes=16-', 'bytes=8-4', 'bytes=0-1, 2-3', 'items=0-3']) {
+        const { result, response } = runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+          params: { path: VIDEO_PATH },
+          headers: { range },
+        });
+        await result;
+        expect(response.custom).toHaveBeenCalledWith({
+          statusCode: 416,
+          body: '',
+          bypassErrorFormat: true,
+          headers: {
+            'content-range': 'bytes */16',
+            'accept-ranges': 'bytes',
+            'cache-control': 'private, no-store',
+          },
+        });
+      }
+    });
+
+    it('returns 404 Not Found when the video segment does not exist', async () => {
+      jest.mocked(getSessionReplayVideo).mockResolvedValue(null);
+
+      await expect(
+        runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+          params: { path: VIDEO_PATH },
+        }).result
+      ).rejects.toMatchObject({ output: { statusCode: 404 } });
+    });
+
+    it('routes to a permitted remote cluster and refuses an unsearched cluster', async () => {
+      await runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+        params: { path: VIDEO_PATH, query: { cluster: 'eu-west' } },
+        configureCore: selectClusters,
+      }).result;
+      expect(getSessionReplayVideo).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ...VIDEO_PATH, indices: resolveClusterIndices('eu-west') })
+      );
+
+      jest.mocked(getSessionReplayVideo).mockClear();
+      await expect(
+        runHandler(SESSION_REPLAY_VIDEO_ENDPOINT, {
+          params: { path: VIDEO_PATH, query: { cluster: 'ap-south' } },
+          configureCore: selectClusters,
+        }).result
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(getSessionReplayVideo).not.toHaveBeenCalled();
     });
   });
 });

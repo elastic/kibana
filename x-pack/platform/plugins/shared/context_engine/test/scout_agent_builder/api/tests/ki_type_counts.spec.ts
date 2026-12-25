@@ -179,7 +179,7 @@ apiTest.describe('context engine KI type counts', { tag: tags.stateful.classic }
       expect(typeCounts).toHaveStatusCode(200);
       expect(Array.isArray(typeCounts.body.types)).toBe(true);
 
-      const one = await apiClient.get(`${kiListPath(AI_INDEX_ID)}/alpha-1?index=${DEST}`, {
+      const one = await apiClient.get(`${kiListPath(AI_INDEX_ID)}/alpha-1`, {
         headers: adminInternalHeaders,
         responseType: 'json',
       });

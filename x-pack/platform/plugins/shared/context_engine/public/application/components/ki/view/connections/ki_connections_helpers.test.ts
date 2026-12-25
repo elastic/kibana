@@ -9,7 +9,7 @@ import type { KiConnection } from '../../../../../../common/http_api/knowledge_i
 import { getKiRelationLabel, splitKiConnections } from './ki_connections_helpers';
 
 const connection = (relation: string, id: string, type?: string): KiConnection => ({
-  relationship: { id: `rel-${id}`, index: 'backing-1' },
+  relationship: { id: `rel-${id}` },
   relation,
   ki: { id, index: 'backing-1', status: 'active', ...(type !== undefined ? { type } : {}) },
 });

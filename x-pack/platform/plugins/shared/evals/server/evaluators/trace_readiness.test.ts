@@ -302,18 +302,36 @@ describe('awaitTraceReady', () => {
     extractEvidenceMock.mockResolvedValue(buildExtraction(partialRound));
 
     await expect(run()).resolves.toEqual(
-      expect.objectContaining({ round: partialRound, readiness: 'best_effort' })
+      expect.objectContaining({
+        round: partialRound,
+        readiness: 'best_effort',
+        shortfall: 'no_response_text',
+      })
     );
-    expect(hasRootSpanMock).not.toHaveBeenCalled();
   });
 
   it('returns best-effort evidence when a root span never arrives', async () => {
     hasRootSpanMock.mockResolvedValue(false);
 
     await expect(run()).resolves.toEqual(
-      expect.objectContaining({ round: READY_ROUND, readiness: 'best_effort' })
+      expect.objectContaining({
+        round: READY_ROUND,
+        readiness: 'best_effort',
+        shortfall: 'no_root_span',
+      })
     );
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('best-effort'));
+  });
+
+  it('reports unstable evidence when the round still changes once the root span is indexed', async () => {
+    let poll = 0;
+    extractEvidenceMock.mockImplementation(async () =>
+      buildExtraction({ ...READY_ROUND, steps: [{ tool_id: `tool-${poll++}` }] })
+    );
+
+    await expect(run()).resolves.toEqual(
+      expect.objectContaining({ readiness: 'best_effort', shortfall: 'unstable' })
+    );
   });
 
   it('returns partial auto-profile evidence as best effort after the wait budget', async () => {
@@ -332,6 +350,7 @@ describe('awaitTraceReady', () => {
         profile: 'elastic-inference',
         round: partialRound,
         readiness: 'best_effort',
+        shortfall: 'no_profile',
       })
     );
     expect(extractProfilesEvidenceMock).toHaveBeenCalledTimes((FAST_BUDGET.retries ?? 0) + 1);
@@ -407,7 +426,11 @@ describe('awaitTraceReady', () => {
       .mockRejectedValue(searchFailure);
 
     await expect(run()).resolves.toEqual(
-      expect.objectContaining({ round: READY_ROUND, readiness: 'best_effort' })
+      expect.objectContaining({
+        round: READY_ROUND,
+        readiness: 'best_effort',
+        shortfall: 'search_errors',
+      })
     );
     expect(extractEvidenceMock).toHaveBeenCalledTimes((FAST_BUDGET.retries ?? 0) + 1);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('best-effort'));
@@ -456,6 +479,7 @@ describe('awaitTraceReady', () => {
         profile: 'elastic-inference',
         round: READY_ROUND,
         readiness: 'best_effort',
+        shortfall: 'late_evidence',
       })
     );
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('best-effort'));
@@ -498,7 +522,13 @@ describe('awaitTraceReady', () => {
         { mode: 'stable', profile: 'elastic-inference' },
         { ...FAST_BUDGET, stabilityWindowMs: 20 }
       )
-    ).resolves.toEqual(expect.objectContaining({ round: changedRound, readiness: 'best_effort' }));
+    ).resolves.toEqual(
+      expect.objectContaining({
+        round: changedRound,
+        readiness: 'best_effort',
+        shortfall: 'unstable',
+      })
+    );
   });
 
   it('re-probes auto-detection and resets when an earlier profile appears', async () => {

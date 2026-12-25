@@ -21,6 +21,8 @@ import {
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
+  SESSIONS_LIST_MAX_SESSION_IDS,
+  decodeSessionIds,
   SESSIONS_LIST_MAX_PAGE,
   SESSIONS_LIST_MAX_PER_PAGE,
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
@@ -81,7 +83,13 @@ import { getIndices } from '../../lib/helpers/get_indices';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { getSessionsHistogram, listSessions } from './list_sessions';
-import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
+import {
+  InvalidReplayCursorError,
+  REPLAY_SEGMENT_ID_MAX_LENGTH,
+  getSessionReplayEvents,
+  getSessionReplayVideo,
+  parseByteRange,
+} from './session_replay';
 import { withBackendSpans } from './with_backend_spans';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
@@ -97,6 +105,8 @@ export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
 export const SESSION_REPLAY_EVENTS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events';
+export const SESSION_REPLAY_VIDEO_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/video/{segmentId}/{sequence}';
 export const SESSION_VISITS_ENDPOINT =
   'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visits';
 export const SESSION_VISIT_MATCHES_ENDPOINT =
@@ -498,6 +508,18 @@ const sessionFilterFields = () => ({
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  sessionIds: z
+    .string()
+    .max(SESSIONS_LIST_MAX_SESSION_IDS * (SESSIONS_MAX_ID_LENGTH + 1))
+    .transform((value, ctx) => {
+      const ids = decodeSessionIds(value);
+      if (!ids) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid session ids' });
+        return z.NEVER;
+      }
+      return ids;
+    })
+    .optional(),
   minDurationMs: durationMs(),
   maxDurationMs: durationMs(),
 });
@@ -547,6 +569,7 @@ const filterParamsOf = ({
   frustrationTarget,
   frustrationPage,
   visitedPage,
+  sessionIds,
   minDurationMs,
   maxDurationMs,
   ...rest
@@ -572,6 +595,7 @@ const filterParamsOf = ({
       frustrationTarget,
       frustrationPage,
       visitedPage,
+      sessionIds,
       minDurationMs,
       maxDurationMs,
     },
@@ -796,6 +820,32 @@ const visitMatchesRoute = createDigitalExperienceServerRoute({
 /** A cursor holds a tab id and the sort values of one record, far below this. */
 const REPLAY_CURSOR_MAX_LENGTH = 2048;
 
+const replayClusterParam = () =>
+  z
+    .string()
+    .min(1)
+    .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
+    .regex(REMOTE_CLUSTER_NAME_PATTERN)
+    .optional();
+
+/**
+ * Ensures a requested remote cluster is searched by the current space. Under cross-project search
+ * the name is the prefix of a linked project, which the space's routing scopes, so there is no
+ * list of clusters to check it against.
+ */
+const assertReplayClusterAllowed = (
+  indices: Awaited<ReturnType<typeof getIndices>>,
+  cluster: string | undefined
+) => {
+  if (
+    cluster !== undefined &&
+    !indices.isCrossProjectSearch &&
+    !searchesCluster(indices, cluster)
+  ) {
+    throw badRequest(`The space does not search the cluster [${cluster}]`);
+  }
+};
+
 const replayEventsRoute = createDigitalExperienceServerRoute({
   endpoint: SESSION_REPLAY_EVENTS_ENDPOINT,
   options: { access: 'internal' },
@@ -811,37 +861,23 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
         .object({
           cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional(),
           /** The remote cluster the session lives on, whose records the recording is read from. */
-          cluster: z
-            .string()
-            .min(1)
-            .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
-            .regex(REMOTE_CLUSTER_NAME_PATTERN)
-            .optional(),
+          cluster: replayClusterParam(),
         })
         .optional(),
     })
   ),
-  handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
+  handler: async ({ context, params, request, logger }): Promise<SessionReplayEventsResponse> => {
     const { elasticsearch } = await context.core;
     const indices = await getIndices(context.core, logger);
     const cluster = params.query?.cluster;
-    // A session lives on one cluster, so its recording is read from that one alone: another
-    // cluster being down must not fail it, a session of this cluster included, which names none.
-    // Only a cluster the space searches can be named. Under
-    // cross-project search the name is the prefix of a linked project, which the space's routing
-    // scopes, so there is no list of clusters to hold it against.
-    if (
-      cluster !== undefined &&
-      !indices.isCrossProjectSearch &&
-      !searchesCluster(indices, cluster)
-    ) {
-      throw badRequest(`The space does not search the cluster [${cluster}]`);
-    }
+    assertReplayClusterAllowed(indices, cluster);
     try {
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
         indices: indicesOfSession(indices, cluster),
         cursor: params.query?.cursor,
+        basePath: request.basePath ?? '',
+        cluster,
         logger,
       });
     } catch (error) {
@@ -850,6 +886,92 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
       }
       throw toReadError(error, logger, `the replay of session [${params.path.sessionId}]`);
     }
+  },
+});
+
+const VIDEO_CACHE_CONTROL = 'private, no-store';
+
+const replayVideoRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_REPLAY_VIDEO_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+        segmentId: z.string().min(1).max(REPLAY_SEGMENT_ID_MAX_LENGTH),
+        sequence: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+      }),
+      query: z
+        .object({
+          cluster: replayClusterParam(),
+        })
+        .optional(),
+    })
+  ),
+  handler: async ({ context, params, request, response, logger }) => {
+    const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    const cluster = params.query?.cluster;
+    assertReplayClusterAllowed(indices, cluster);
+
+    let video: Buffer | null;
+    try {
+      video = await getSessionReplayVideo(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        indices: indicesOfSession(indices, cluster),
+      });
+    } catch (error) {
+      throw toReadError(error, logger, `the replay video of session [${params.path.sessionId}]`);
+    }
+
+    if (!video) {
+      throw notFound('Replay video segment not found');
+    }
+
+    const rawRange = request.headers?.range;
+    const rangeHeader = Array.isArray(rawRange) ? rawRange[0] : rawRange;
+    if (rangeHeader === undefined) {
+      return response.ok({
+        body: video,
+        headers: {
+          'content-type': 'video/mp4',
+          'content-length': String(video.byteLength),
+          'accept-ranges': 'bytes',
+          'cache-control': VIDEO_CACHE_CONTROL,
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    }
+
+    const parsedRange = parseByteRange(rangeHeader, video.byteLength);
+    if (parsedRange.kind === 'unsatisfiable') {
+      return response.custom({
+        statusCode: 416,
+        body: '',
+        bypassErrorFormat: true,
+        headers: {
+          'content-range': `bytes */${video.byteLength}`,
+          'accept-ranges': 'bytes',
+          'cache-control': 'private, no-store',
+        },
+      });
+    }
+
+    const slice = video.subarray(parsedRange.start, parsedRange.end + 1);
+    return response.custom({
+      statusCode: 206,
+      body: slice,
+      headers: {
+        'content-type': 'video/mp4',
+        'content-range': `bytes ${parsedRange.start}-${parsedRange.end}/${video.byteLength}`,
+        'content-length': String(slice.byteLength),
+        'accept-ranges': 'bytes',
+        'cache-control': VIDEO_CACHE_CONTROL,
+        'x-content-type-options': 'nosniff',
+      },
+    });
   },
 });
 
@@ -863,6 +985,7 @@ export const sessionsRouteRepository = {
   ...histogramRoute,
   ...detailRoute,
   ...replayEventsRoute,
+  ...replayVideoRoute,
   ...visitsRoute,
   ...visitMatchesRoute,
 };

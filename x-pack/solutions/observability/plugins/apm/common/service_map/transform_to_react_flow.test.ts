@@ -477,6 +477,83 @@ describe('transformToReactFlow', () => {
     });
   });
 
+  describe('when keeping the other direction of a bidirectional edge', () => {
+    it('keeps one service → service edge and the discarded direction', () => {
+      const result = transformToReactFlow(
+        createMockRawResponse({
+          servicesData: [
+            createServiceData('service-a', 'java'),
+            createServiceData('service-b', 'python'),
+          ],
+          spans: [
+            createServiceSpan('service-a', 'java', {
+              serviceName: 'service-b',
+              agentName: 'python',
+            }),
+            createServiceSpan('service-b', 'python', {
+              serviceName: 'service-a',
+              agentName: 'java',
+            }),
+          ],
+        })
+      );
+
+      const edgesBetweenAB = result.edges.filter(
+        (edge) =>
+          (edge.source === 'service-a' && edge.target === 'service-b') ||
+          (edge.source === 'service-b' && edge.target === 'service-a')
+      );
+
+      expect(edgesBetweenAB).toHaveLength(1);
+      expect(edgesBetweenAB[0].data).toEqual(
+        expect.objectContaining({
+          isBidirectional: true,
+          reverse: expect.objectContaining({
+            sourceLabel: 'service-b',
+            targetLabel: 'service-a',
+            resources: ['service-a'],
+            sourceData: expect.objectContaining({ 'service.name': 'service-b' }),
+            targetData: expect.objectContaining({ 'service.name': 'service-a' }),
+          }),
+        })
+      );
+    });
+
+    it('keeps one service → queue edge and the discarded direction', () => {
+      const result = transformToReactFlow(
+        createMockRawResponse({
+          servicesData: [createServiceData('orders', 'java')],
+          spans: [
+            {
+              serviceName: 'orders',
+              agentName: 'java',
+              spanId: 'span-publish',
+              spanType: 'messaging',
+              spanSubtype: 'kafka',
+              spanDestinationServiceResource: 'kafka/orders',
+              destinationService: { serviceName: 'orders', agentName: 'java' },
+            },
+          ],
+        })
+      );
+
+      const edges = result.edges.filter(
+        (edge) =>
+          (edge.source === 'orders' && edge.target === '>kafka/orders') ||
+          (edge.source === '>kafka/orders' && edge.target === 'orders')
+      );
+
+      expect(edges).toHaveLength(1);
+      expect(edges[0].data?.isBidirectional).toBe(true);
+
+      const forwardResources = edges[0].data?.resources ?? [];
+      const reverseResources = edges[0].data?.reverse?.resources ?? [];
+      expect([forwardResources, reverseResources].sort()).toEqual([[], ['kafka/orders']]);
+      expect(edges[0].data?.reverse?.sourceData).toBeDefined();
+      expect(edges[0].data?.reverse?.targetData).toBeDefined();
+    });
+  });
+
   describe('when transforming complex service maps', () => {
     it('handles a realistic service map with multiple services and dependencies', () => {
       const rawResponse = createMockRawResponse({
