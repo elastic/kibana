@@ -187,6 +187,20 @@ describe('selectTestsForSubset', () => {
 });
 
 describe('resolveSubset', () => {
+  const originalSubset = process.env.SCOUT_SUBSET;
+
+  beforeEach(() => {
+    delete process.env.SCOUT_SUBSET;
+  });
+
+  afterEach(() => {
+    if (originalSubset === undefined) {
+      delete process.env.SCOUT_SUBSET;
+    } else {
+      process.env.SCOUT_SUBSET = originalSubset;
+    }
+  });
+
   it('resolves to undefined when nothing is asked for', () => {
     expect(resolveSubset(undefined)).toBeUndefined();
     expect(resolveSubset('')).toBeUndefined();
@@ -199,6 +213,27 @@ describe('resolveSubset', () => {
 
   it('throws on an unknown subset', () => {
     expect(() => resolveSubset('nonsense')).toThrow(/valid subsets: stagingGate/);
+  });
+
+  it('falls back to SCOUT_SUBSET when no flag value is given', () => {
+    process.env.SCOUT_SUBSET = 'stagingGate';
+
+    expect(resolveSubset(undefined)).toBe('stagingGate');
+    expect(resolveSubset('')).toBe('stagingGate');
+  });
+
+  it('lets a flag value win over the environment', () => {
+    // A bogus env value proves precedence: if the environment were consulted at all when a
+    // flag is present, resolution would throw instead of returning the flag value.
+    process.env.SCOUT_SUBSET = 'nonsense';
+
+    expect(resolveSubset('stagingGate')).toBe('stagingGate');
+  });
+
+  it('throws on an unknown subset in the environment', () => {
+    process.env.SCOUT_SUBSET = 'nonsense';
+
+    expect(() => resolveSubset(undefined)).toThrow(/valid subsets: stagingGate/);
   });
 });
 

@@ -467,6 +467,14 @@ node scripts/scout run-tests --location cloud --arch stateful --domain classic \
 
 Omitting the flag changes nothing, which is why existing pipelines are unaffected. With it, the target tag and the subset tag are composed into the one `--grep` Playwright accepts, so a test needs both to run. Configs left without a runnable test drop out of discovery entirely, so a pipeline that creates a deployment per config does not create one that would run nothing.
 
+Both commands fall back to the `SCOUT_SUBSET` environment variable when the flag is omitted, the way `--targetAttribute` falls back to `SCOUT_TARGET_ATTRIBUTES`:
+
+```bash
+export SCOUT_SUBSET=stagingGate
+```
+
+This is how an external runner such as `qaf` asks for a subset. It drives discovery and execution in one place, so the two cannot disagree, and a Kibana branch that predates subsets ignores the variable rather than failing on an unknown flag. An empty value means no subset, so a caller can turn the subset off without building a different command.
+
 Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`; tagging tests for an existing subset touches only the test files.
 
 #### Target attributes in test events and runtime statistics

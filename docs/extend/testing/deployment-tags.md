@@ -212,7 +212,7 @@ A subset narrows a deployment selection rather than being one, so Scout rejects 
 
 ### How subsets are applied [scout-deployment-tags-subset-runs]
 
-A run asks for a subset with `--subset <name>`, which Scout composes with the deployment tag into the single pattern Playwright filters on, so a suite needs **both** tags to run. Omitting the flag changes nothing, which is why pipelines that don't ask for a subset are unaffected. See [Run tests](./run-scout-tests.md#scout-run-tests-subset).
+A run asks for a subset with `--subset <name>`, or with the `SCOUT_SUBSET` environment variable when no flag is given, which Scout composes with the deployment tag into the single pattern Playwright filters on, so a suite needs **both** tags to run. Omitting both changes nothing, which is why pipelines that don't ask for a subset are unaffected. See [Run tests](./run-scout-tests.md#scout-run-tests-subset).
 
 Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`. Tagging suites for a subset that already exists touches only the test files.
 
