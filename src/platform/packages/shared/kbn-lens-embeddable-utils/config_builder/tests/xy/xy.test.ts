@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { XYDataLayerConfig, XYVisualizationState } from '@kbn/lens-common';
+import { cloneDeep } from 'lodash';
+import type {
+  StaticValueIndexPatternColumn,
+  XYDataLayerConfig,
+  XYVisualizationState,
+} from '@kbn/lens-common';
 import {
   xyConfigSchema,
   type DataLayerType,
@@ -168,6 +173,39 @@ describe('XY', () => {
     });
 
     describe('Reference lines', () => {
+      it('omits a reference line layer with no accessors', () => {
+        const builder = new LensConfigBuilder(undefined, true);
+        const attributes = cloneDeep(referenceLineXY);
+        const { layers } = attributes.state.visualization as XYVisualizationState;
+        const reference = layers[1];
+        if (reference.layerType !== 'referenceLine') {
+          throw new Error('Expected a reference line layer');
+        }
+        reference.accessors = [];
+
+        const api = xyConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(api.layers).toHaveLength(1);
+        expect(api.layers[0].type).toBe('line');
+      });
+
+      it('omits a blank static reference line and preserves an explicit zero', () => {
+        const builder = new LensConfigBuilder(undefined, true);
+        const attributes = cloneDeep(esqlChartWithReferenceLineLayer);
+        const [layer] = Object.values(attributes.state.datasourceStates.formBased?.layers ?? {});
+        const column = layer.columns[layer.columnOrder[0]] as StaticValueIndexPatternColumn;
+
+        column.params.value = '';
+        const blank = xyConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(blank.layers).toHaveLength(1);
+
+        column.params.value = '0';
+        const zero = xyConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(zero.layers[1]).toMatchObject({
+          type: 'reference_lines',
+          thresholds: [{ operation: 'static_value', value: 0 }],
+        });
+      });
+
       for (const type of ['bar', 'line', 'area'] as const) {
         it(`should work for a reference line with a ${type} chart`, () => {
           validator.xy.fromState(setSeriesType(referenceLineXY, type));

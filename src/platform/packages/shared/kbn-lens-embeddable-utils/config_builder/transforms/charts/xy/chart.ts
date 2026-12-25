@@ -495,18 +495,22 @@ function buildXYLayerAPI(
   const apiLayers: XYLayer[] = [];
   for (const visLayer of visualization.layers) {
     if (visLayer.layerType === 'referenceLine') {
+      if (!visLayer.accessors?.length) {
+        continue;
+      }
       const datasourceLayer = layers[visLayer.layerId];
       if (isTextBasedLayer(datasourceLayer) || isFormBasedLayer(datasourceLayer)) {
-        apiLayers.push(
-          buildAPIReferenceLinesLayer(
-            visLayer,
-            datasourceLayer,
-            adHocDataViews,
-            resolveAxisId,
-            references,
-            adhocReferences
-          )
+        const referenceLayer = buildAPIReferenceLinesLayer(
+          visLayer,
+          datasourceLayer,
+          adHocDataViews,
+          resolveAxisId,
+          references,
+          adhocReferences
         );
+        if (referenceLayer.thresholds.length > 0) {
+          apiLayers.push(referenceLayer);
+        }
       }
     }
     if (isLensStateDataLayer(visLayer)) {

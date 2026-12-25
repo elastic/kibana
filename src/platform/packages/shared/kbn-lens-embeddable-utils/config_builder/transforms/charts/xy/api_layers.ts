@@ -22,6 +22,7 @@ import type {
 import type {
   FormBasedLayer,
   SeriesType,
+  StaticValueIndexPatternColumn,
   TextBasedLayer,
   XYAnnotationLayerConfig,
   XYByValueAnnotationLayerConfig,
@@ -326,6 +327,14 @@ function convertReferenceLineLayerToAPI(
       // this is very annoying as TS cannot seem to narrow the type correctly here
       // if we move this check outside the loop
       if (isFormBasedLayer(layer)) {
+        const column = layer.columns[accessor];
+        if (column?.operationType === 'static_value') {
+          // Check before numeric conversion turns a blank input into zero.
+          const value = (column as StaticValueIndexPatternColumn).params?.value;
+          if (value == null || String(value).trim() === '') {
+            return undefined;
+          }
+        }
         const op = operationFromColumn(accessor, layer);
         if (op == null || isAPIColumnOfBucketType(op) || isAPIColumnOfReferenceType(op)) {
           return undefined;
