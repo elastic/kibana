@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import type { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import Papa from 'papaparse';
 import rison from '@kbn/rison';
 import { apiTest, tags, type ApiClientFixture, type RoleApiCredentials } from '@kbn/scout';
@@ -24,6 +25,53 @@ const absoluteTimeRange = { from: day(2), to: day(5) };
 const field = (name: string) => ({ field: name, include_unmapped: true });
 const asc = (name: string) => ({ [name]: { order: 'asc', unmapped_type: 'boolean' } });
 const desc = (name: string) => ({ [name]: { order: 'desc', unmapped_type: 'boolean' } });
+
+const getReportDiagnostics = async (
+  esClient: ElasticsearchClient,
+  reportIds: string[],
+  searchSourceCsv: string,
+  csvV2: string
+): Promise<string> => {
+  if (csvV2 === searchSourceCsv) {
+    return '';
+  }
+
+  try {
+    const reports = await esClient.search<{
+      jobtype: string;
+      status: string;
+      metrics?: { csv?: { rows?: number } };
+      output?: {
+        size?: number;
+        content?: string;
+        warnings?: string[];
+      };
+    }>({
+      index: '.reporting-*,.kibana-reporting*',
+      query: { ids: { values: reportIds } },
+      _source: [
+        'jobtype',
+        'status',
+        'metrics.csv.rows',
+        'output.size',
+        'output.content',
+        'output.warnings',
+      ],
+    });
+    const diagnostics = reports.hits.hits.map(({ _id, _source }) => ({
+      id: _id,
+      type: _source?.jobtype,
+      status: _source?.status,
+      size: _source?.output?.size,
+      contentLength: _source?.output?.content?.length,
+      rows: _source?.metrics?.csv?.rows,
+      warnings: _source?.output?.warnings,
+    }));
+    return `Job diagnostics: ${JSON.stringify(diagnostics)}`;
+  } catch (error) {
+    return `Could not read report diagnostics: ${String(error)}`;
+  }
+};
 
 /**
  * Discover exports used to go through csv_searchsource, with the search source built in the browser, and now go
@@ -154,23 +202,25 @@ apiTest.describe.skip(
       expect(generated).toHaveStatusCode(200);
       reportIds.push(generated.body.job.id);
       const downloadPath = generated.body.path;
+      let csv = '';
 
       await expect
         .poll(
           async () => {
-            const response = await apiClient.get(downloadPath, { headers, responseType: 'text' });
+            const response = await apiClient.get<string>(downloadPath, {
+              headers,
+              responseType: 'text',
+            });
+            if (response.statusCode === 200) {
+              csv = response.body;
+            }
             return response.statusCode;
           },
           { timeout: REPORT_GENERATION_TIMEOUT, intervals: [1000] }
         )
         .toBe(200);
 
-      const download = await apiClient.get<string>(downloadPath, {
-        headers,
-        responseType: 'text',
-      });
-      expect(download).toHaveStatusCode(200);
-      return download.body;
+      return csv;
     };
 
     const parse = (csv: string) => {
@@ -353,7 +403,7 @@ apiTest.describe.skip(
 
     apiTest(
       'exports the same CSV with both report types when no columns are selected',
-      async ({ apiClient }) => {
+      async ({ apiClient, esClient }) => {
         const [searchSourceCsv, csvV2] = await Promise.all([
           exportCsv(apiClient, 'csv_searchsource', {
             searchSource: {
@@ -383,7 +433,13 @@ apiTest.describe.skip(
           }),
         ]);
 
-        expect(csvV2).toBe(searchSourceCsv);
+        const diagnosticMessage = await getReportDiagnostics(
+          esClient,
+          reportIds.slice(-2),
+          searchSourceCsv,
+          csvV2
+        );
+        expect(csvV2, diagnosticMessage).toBe(searchSourceCsv);
         const [header, ...rows] = parse(csvV2);
         // all the fields of the documents are exported, newest first
         expect(header).toStrictEqual(
