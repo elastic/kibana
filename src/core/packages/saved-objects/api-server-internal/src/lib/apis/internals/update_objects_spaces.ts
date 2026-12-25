@@ -38,6 +38,8 @@ import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal'
 import {
   getBulkOperationError,
   getExpectedVersionProperties,
+  isFoundGetResponse,
+  isMgetDoc,
   rawDocExistsInNamespace,
 } from '../utils';
 import { DEFAULT_REFRESH_SETTING } from '../../constants';
@@ -173,11 +175,11 @@ export async function updateObjectsSpaces({
   const authObjects: AuthorizeObjectWithExistingSpaces[] = validObjects.map((element) => {
     const { type, id, esRequestIndex: index } = element.value;
     const preflightResult = index !== undefined ? bulkGetResponse?.body.docs[index] : undefined;
+    const preflightDoc = isMgetDoc(preflightResult) ? preflightResult : undefined;
     return {
       type,
       id,
-      // @ts-expect-error MultiGetHit._source is optional
-      existingNamespaces: preflightResult?._source?.namespaces ?? [],
+      existingNamespaces: preflightDoc?._source?.namespaces ?? [],
     };
   });
 
@@ -206,8 +208,8 @@ export async function updateObjectsSpaces({
     const doc = bulkGetResponse!.body.docs[esRequestIndex];
     if (
       isMgetError(doc) ||
-      !doc?.found ||
-      // @ts-expect-error MultiGetHit._source is optional
+      !doc ||
+      !isFoundGetResponse(doc) ||
       !rawDocExistsInNamespace(registry, doc, namespace)
     ) {
       const error = errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id));
@@ -215,7 +217,6 @@ export async function updateObjectsSpaces({
     }
 
     const currentSpaces = doc._source?.namespaces ?? [];
-    // @ts-expect-error MultiGetHit._source is optional
     const versionProperties = getExpectedVersionProperties(version, doc);
 
     const { updatedSpaces, removedSpaces, isUpdateRequired } = analyzeSpaceChanges(
