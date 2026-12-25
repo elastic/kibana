@@ -311,20 +311,19 @@ export default function (program) {
 
   command.action(async function (opts) {
     const unknownOptions = this.getUnknownOptions();
+    const cliServerless = opts.serverless || unknownOptions.serverless;
     const configs = compileConfigStack({
       configOverrides: opts.config,
       devConfig: opts.devConfig,
       dev: opts.dev,
-      serverless: opts.serverless || unknownOptions.serverless,
+      serverless: cliServerless,
       unknownOptions,
     });
 
-    const configsEvaluated = getConfigFromFiles(configs);
-    const isServerlessMode = !!(
-      configsEvaluated.serverless ||
-      opts.serverless ||
-      unknownOptions.serverless
-    );
+    const configsEvaluated = cliServerless
+      ? getConfigFromFiles(configs, { expandEnvVars: false })
+      : getConfigFromFiles(configs);
+    const isServerlessMode = !!(configsEvaluated.serverless || cliServerless);
 
     const isServerlessSamlSupported = isServerlessMode && opts.ssl !== false;
     const cliArgs = {

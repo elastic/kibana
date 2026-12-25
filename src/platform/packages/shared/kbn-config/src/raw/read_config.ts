@@ -16,12 +16,32 @@ import { splitKey, getUnsplittableKey, replaceEnvVarRefs } from './utils';
 
 const readYaml = (path: string) => parse(readFileSync(path, 'utf8'));
 
+export interface GetConfigFromFilesOptions {
+  expandEnvVars?: boolean;
+}
+
 interface YamlEntry {
   path: string[];
   value: any;
 }
 
-const listEntries = (root: Record<string, any>): YamlEntry[] => {
+const isServerlessConfig = (parsedYamls: readonly unknown[]): boolean => {
+  let serverless: unknown;
+  for (const yaml of parsedYamls) {
+    if (
+      typeof yaml === 'object' &&
+      yaml !== null &&
+      isPlainObject(yaml) &&
+      Object.prototype.hasOwnProperty.call(yaml, 'serverless') &&
+      'serverless' in yaml
+    ) {
+      serverless = yaml.serverless;
+    }
+  }
+  return Boolean(serverless);
+};
+
+const listEntries = (root: Record<string, any>, expandEnvVars: boolean): YamlEntry[] => {
   const entries: YamlEntry[] = [];
 
   const recursiveListEntries = (currentLevel: any, currentPath: string[]) => {
@@ -33,7 +53,7 @@ const listEntries = (root: Record<string, any>): YamlEntry[] => {
     } else if (currentPath.length) {
       entries.push({
         path: currentPath,
-        value: processEntryValue(currentLevel),
+        value: processEntryValue(currentLevel, expandEnvVars),
       });
     }
   };
@@ -52,33 +72,35 @@ const mergeEntries = (entries: YamlEntry[]): Record<string, any> => {
   return root;
 };
 
-function processEntryValue(value: any) {
+function processEntryValue(value: any, expandEnvVars: boolean) {
   if (isPlainObject(value) || Array.isArray(value)) {
     for (const [subKey, subVal] of Object.entries(value)) {
       const unsplitKey = getUnsplittableKey(subKey);
       if (unsplitKey) {
         delete value[subKey];
-        set(value, [unsplitKey], processEntryValue(subVal));
+        set(value, [unsplitKey], processEntryValue(subVal, expandEnvVars));
       } else {
         const subKeySplits = splitKey(subKey);
         if (subKeySplits.length > 1) delete value[subKey];
-        set(value, subKeySplits, processEntryValue(subVal));
+        set(value, subKeySplits, processEntryValue(subVal, expandEnvVars));
       }
     }
   } else if (typeof value === 'string') {
-    return replaceEnvVarRefs(value);
+    return expandEnvVars ? replaceEnvVarRefs(value) : value;
   }
   return value;
 }
 
-export const getConfigFromFiles = (configFiles: readonly string[]) => {
+export const getConfigFromFiles = (
+  configFiles: readonly string[],
+  options?: GetConfigFromFilesOptions
+): Record<string, any> => {
+  const parsedYamls = configFiles.map(readYaml).filter(Boolean);
+  const expandEnvVars = options?.expandEnvVars ?? !isServerlessConfig(parsedYamls);
   const yamlEntries: YamlEntry[] = [];
 
-  for (const configFile of configFiles) {
-    const yaml = readYaml(configFile);
-    if (yaml) {
-      yamlEntries.push(...listEntries(yaml));
-    }
+  for (const yaml of parsedYamls) {
+    yamlEntries.push(...listEntries(yaml, expandEnvVars));
   }
 
   for (const entry of yamlEntries) {

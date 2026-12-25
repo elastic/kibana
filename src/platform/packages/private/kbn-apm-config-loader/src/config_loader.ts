@@ -8,7 +8,12 @@
  */
 
 import type { AgentConfigOptions } from 'elastic-apm-node';
-import { getConfigurationFilePaths, getConfigFromFiles, applyConfigOverrides } from './utils';
+import {
+  getConfigurationFilePaths,
+  getConfigFromFiles,
+  applyConfigOverrides,
+  isServerlessArgv,
+} from './utils';
 import { ApmConfiguration } from './config';
 
 let apmConfig: ApmConfiguration | undefined;
@@ -27,7 +32,9 @@ export const loadConfiguration = (
   isDistributable: boolean
 ): ApmConfiguration => {
   const configPaths = getConfigurationFilePaths(argv);
-  const rawConfiguration = getConfigFromFiles(configPaths);
+  const rawConfiguration = isServerlessArgv(argv)
+    ? getConfigFromFiles(configPaths, { expandEnvVars: false })
+    : getConfigFromFiles(configPaths);
   applyConfigOverrides(rawConfiguration, argv);
 
   apmConfig = new ApmConfiguration(rootDir, rawConfiguration, isDistributable);

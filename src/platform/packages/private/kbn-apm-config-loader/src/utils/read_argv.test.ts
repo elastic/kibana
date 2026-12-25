@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAllArgKeysValueWithPrefix, getArgValue, getArgValues } from './read_argv';
+import {
+  getAllArgKeysValueWithPrefix,
+  getArgValue,
+  getArgValues,
+  isServerlessArgv,
+} from './read_argv';
 
 describe('getArgValues', () => {
   it('retrieve the arg value from the provided argv arguments', () => {
@@ -120,5 +125,23 @@ describe('getAllArgKeysValueWithPrefix', () => {
       ['unicorn.name', 'Bob'],
       ['unicorn.madeOf', 'chocolate'],
     ]);
+  });
+});
+
+describe('isServerlessArgv', () => {
+  it.each([
+    [['--serverless'], true],
+    [['--serverless', '--dev'], true],
+    [['--serverless=es'], true],
+    [['--serverless', 'oblt'], true],
+    [['--serverless=false'], false],
+    [['--serverless', 'false'], false],
+    [['--serverless='], false],
+    [['--serverless=es', '--no-serverless'], false],
+    [['--serverless.foo=bar'], false],
+    [['-c', 'serverless.yml'], false],
+    [[], false],
+  ])('returns %s for %j', (argv, expected) => {
+    expect(isServerlessArgv(argv)).toBe(expected);
   });
 });

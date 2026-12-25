@@ -41,6 +41,15 @@ describe('loadConfiguration', () => {
     expect(getConfigFromFilesMock).toHaveBeenCalledWith(configPaths);
   });
 
+  it('disables env var expansion when `--serverless` is passed in argv', () => {
+    const configPaths = ['/path/to/config'];
+    getConfigurationFilePathsMock.mockReturnValue(configPaths);
+
+    loadConfiguration(['--serverless=es', '-c', '/path/to/config'], rootDir, isDistributable);
+    expect(getConfigFromFilesMock).toHaveBeenCalledTimes(1);
+    expect(getConfigFromFilesMock).toHaveBeenCalledWith(configPaths, { expandEnvVars: false });
+  });
+
   it('calls `applyConfigOverrides` with the correct arguments', () => {
     const config = { server: { uuid: 'uuid' } };
     getConfigFromFilesMock.mockReturnValue(config);

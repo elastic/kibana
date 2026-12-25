@@ -47,7 +47,11 @@ export async function bootstrap({ configs, cliArgs, applyConfigOverrides }: Boot
     repoPackages: getPackages(REPO_ROOT),
   });
 
-  const rawConfigService = new RawConfigService(env.configs, applyConfigOverrides);
+  const rawConfigService = new RawConfigService(
+    env.configs,
+    applyConfigOverrides,
+    env.cliArgs.serverless ? { expandEnvVars: false } : undefined
+  );
   rawConfigService.loadConfig();
 
   const root = new Root(rawConfigService, env, handleRootShutdown);

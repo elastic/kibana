@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { relative, resolve } from 'path';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, relative, resolve } from 'path';
 import { getConfigFromFiles } from './read_config';
 
 const fixtureFile = (name: string) => resolve(__dirname, '..', '__fixtures__', name);
@@ -72,5 +74,92 @@ describe('different cwd()', () => {
     const relativePath = relative(resolve(__dirname, '..', '..'), fixtureFile('one.yml'));
     const config = getConfigFromFiles([relativePath]);
     expect(config).toStrictEqual({});
+  });
+});
+
+describe('serverless environment variable expansion', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'kbn-apm-read-config-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+    delete process.env.KBN_SERVERLESS_TEST_VAR;
+  });
+
+  const writeTempYaml = (name: string, content: string) => {
+    const filePath = join(tempDir, name);
+    writeFileSync(filePath, content, 'utf8');
+    return filePath;
+  };
+
+  test('does not expand unset or set environment variables when serverless is enabled in yaml', () => {
+    process.env.KBN_SERVERLESS_TEST_VAR = 'env-value';
+    const file = writeTempYaml(
+      'kibana.yml',
+      [
+        'serverless: es',
+        'custom.label: "literal-${KBN_UNSET_VAR}"',
+        'nested.labels:',
+        '  name: "pre-${KBN_SERVERLESS_TEST_VAR}-post"',
+      ].join('\n')
+    );
+
+    const config = getConfigFromFiles([file]);
+
+    expect(config).toEqual({
+      serverless: 'es',
+      custom: {
+        label: 'literal-${KBN_UNSET_VAR}',
+      },
+      nested: {
+        labels: {
+          name: 'pre-${KBN_SERVERLESS_TEST_VAR}-post',
+        },
+      },
+    });
+  });
+
+  test('does not expand environment variables when expandEnvVars is false', () => {
+    process.env.KBN_SERVERLESS_TEST_VAR = 'env-value';
+    const file = writeTempYaml(
+      'kibana.yml',
+      [
+        'custom.label: "literal-${KBN_UNSET_VAR}"',
+        'nested.labels:',
+        '  name: "${KBN_SERVERLESS_TEST_VAR}"',
+      ].join('\n')
+    );
+
+    const config = getConfigFromFiles([file], { expandEnvVars: false });
+
+    expect(config).toEqual({
+      custom: {
+        label: 'literal-${KBN_UNSET_VAR}',
+      },
+      nested: {
+        labels: {
+          name: '${KBN_SERVERLESS_TEST_VAR}',
+        },
+      },
+    });
+  });
+
+  test('still expands environment variables when a later file sets serverless to false', () => {
+    process.env.KBN_SERVERLESS_TEST_VAR = 'expanded-val';
+    const baseFile = writeTempYaml(
+      'base.yml',
+      'serverless: es\nvalue: "${KBN_SERVERLESS_TEST_VAR}"\n'
+    );
+    const overrideFile = writeTempYaml('override.yml', 'serverless: false\n');
+
+    const config = getConfigFromFiles([baseFile, overrideFile]);
+
+    expect(config).toEqual({
+      serverless: false,
+      value: 'expanded-val',
+    });
   });
 });
