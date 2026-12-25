@@ -15,7 +15,6 @@ import { MAX_KI_PAGE_SIZE } from '../../../../../../common/constants';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
 import { useListKi } from '../../../../hooks/use_list_ki';
 import { getErrorMessage } from '../../../../utils/get_error_message';
-import { KiFormattedDate } from '../../../ki/shared/ki_formatted_date';
 import { kiLabelCapitalizeCss } from '../../../ki/shared/ki_type_display';
 import { GROUP_COLORS, LEVELS } from '../../graph/levels';
 import { getParentLabel } from '../../graph/canvas/hover_card/hover_card_context';
@@ -25,6 +24,7 @@ import type { DiscoveryLayout, TypeNode } from '../../types';
 import { DetailsHeader } from '../shared/header';
 import { DetailsList } from '../shared/list';
 import { DetailsSectionTitle } from '../shared/section_title';
+import { DetailsUpdatedAt } from '../shared/updated_at';
 
 interface TypeViewProps {
   aiIndexId: string;
@@ -87,14 +87,7 @@ export const TypeView = ({
     title: title ?? id,
     shape: LEVELS.ki.shape,
     color: groupColor,
-    meta:
-      updatedAt !== undefined ? (
-        <FormattedMessage
-          id="xpack.contextEngine.discoveryGraph.details.updatedAt"
-          defaultMessage="Updated {relativeTime}"
-          values={{ relativeTime: <KiFormattedDate value={updatedAt} /> }}
-        />
-      ) : null,
+    meta: updatedAt !== undefined ? <DetailsUpdatedAt value={updatedAt} /> : null,
     'data-test-subj': 'contextDiscoveryGraphDetailsKiRow',
   }));
 
