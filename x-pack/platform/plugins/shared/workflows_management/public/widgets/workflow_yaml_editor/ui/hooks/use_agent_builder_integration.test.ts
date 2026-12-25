@@ -187,12 +187,19 @@ const expectedAttachment = (yaml: string, overrides?: { workflowId?: string; nam
 
 const WORKFLOW_EDITOR_GREETING = 'What do you want to automate?';
 
+const SAVED_WORKFLOW_STARTERS = [
+  expect.objectContaining({ label: 'Explain this workflow' }),
+  expect.objectContaining({ label: 'Test with sample inputs' }),
+];
+
 const expectedChatConfig = (
   attachment: ReturnType<typeof expectedAttachment>,
   attachmentId: string = MOCK_UUID
 ) => ({
   sessionTag: `workflow-editor:${attachmentId}`,
   greetingMessage: WORKFLOW_EDITOR_GREETING,
+  // A new workflow keeps the Agent Builder default starters.
+  conversationStarters: attachmentId === MOCK_UUID ? undefined : SAVED_WORKFLOW_STARTERS,
   attachments: [attachment],
 });
 
@@ -1025,6 +1032,7 @@ describe('useAgentBuilderIntegration', () => {
       expect(agentBuilder.openChat).toHaveBeenCalledWith({
         sessionTag: 'workflow-editor:wf-456',
         greetingMessage: WORKFLOW_EDITOR_GREETING,
+        conversationStarters: SAVED_WORKFLOW_STARTERS,
         initialMessage: undefined,
         autoSendInitialMessage: undefined,
         newConversation: undefined,
