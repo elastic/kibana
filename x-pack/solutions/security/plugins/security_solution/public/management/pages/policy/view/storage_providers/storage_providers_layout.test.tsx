@@ -16,17 +16,22 @@ import {
   setExportProviders,
 } from '../../../../../../common/endpoint/models/export_providers';
 import { MAX_EXPORT_PROVIDERS_PER_POLICY } from '../../../../../../common/endpoint/service/response_actions/export_providers';
+import { EXPORT_PROVIDER_KEY_STATUS_ROUTE } from '../../../../../../common/endpoint/constants';
 import type {
   ExportProvider,
+  ExportProviderKeyStatusItem,
+  ExportProviderKeyUnusableReason,
   PolicyConfig,
   PolicyData,
 } from '../../../../../../common/endpoint/types';
+import { resolvePathVariables } from '../../../../../common/utils/resolve_path_variables';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useUserPrivileges as _useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { getUserPrivilegesMockDefaultValue } from '../../../../../common/components/user_privileges/__mocks__';
 import { getEndpointPrivilegesInitialStateMock } from '../../../../../common/components/user_privileges/endpoint/mocks';
 import {
+  exportProviderKeyStatusHttpMock,
   fleetPutEndpointPackagePolicyHttpMock,
   setExportProviderKeyHttpMock,
 } from '../../../../mocks';
@@ -80,6 +85,28 @@ const createConflictError = () =>
     },
   });
 
+const KEY_UNUSABLE_MESSAGES: Readonly<Record<ExportProviderKeyUnusableReason, string>> = {
+  other_policy:
+    'This key was saved for another Elastic Defend policy, for example the one this agent policy was copied from. Exports to this provider fail until you replace the key.',
+  key_not_found:
+    'The saved key no longer exists, for example after a Fleet package rollback. Exports to this provider fail until you replace the key.',
+  other_destination:
+    'This key was saved for a different storage account, container or service URL. Exports to this provider fail until you replace the key.',
+  encryption_unavailable:
+    "Kibana can't use saved keys because encryption for saved objects isn't set up. Exports to this provider fail until it is.",
+};
+
+/** The status item the server returns for a provider whose key can't be used for `reason` */
+const createUnusableKeyStatus = (
+  providerId: string,
+  reason: ExportProviderKeyUnusableReason
+): ExportProviderKeyStatusItem => ({
+  provider_id: providerId,
+  status: 'unusable',
+  reason,
+  ...(reason === 'other_destination' ? { destination_field: 'container' as const } : {}),
+});
+
 const POLICY_CONFLICT_MESSAGE = "This policy was changed elsewhere, so your change wasn't saved.";
 const PROVIDER_CHANGED_MESSAGE =
   "This storage provider was changed elsewhere, so your change wasn't saved. The form now shows the latest version. Make your change again.";
@@ -94,6 +121,7 @@ describe('When rendering the StorageProvidersLayout', () => {
   let mockedContext: AppContextTestRender;
   let apiMocks: ReturnType<typeof fleetPutEndpointPackagePolicyHttpMock>;
   let keyApiMocks: ReturnType<typeof setExportProviderKeyHttpMock>;
+  let keyStatusApiMocks: ReturnType<typeof exportProviderKeyStatusHttpMock>;
   let policy: PolicyData;
   let renderResult: ReturnType<AppContextTestRender['render']>;
   /** Package policies returned by the Fleet GET API, by id */
@@ -145,6 +173,23 @@ describe('When rendering the StorageProvidersLayout', () => {
     waitFor(() => {
       expect(keyApiMocks.responseProvider.setExportProviderKey).toHaveBeenCalled();
     });
+
+  /** Overrides the key status route mock to respond with `items` */
+  const mockKeyStatusResponse = (items: ExportProviderKeyStatusItem[]) => {
+    keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mockImplementation(() => ({
+      items,
+    }));
+  };
+
+  /** Waits until the key status route was requested at least `minCalls` times and settled */
+  const waitForKeyStatusRequests = async (minCalls: number = 1) => {
+    await waitFor(() => {
+      expect(
+        keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mock.calls.length
+      ).toBeGreaterThanOrEqual(minCalls);
+    });
+    await keyStatusApiMocks.waitForApi();
+  };
 
   /** The path and body of the one key-route request sent so far */
   const getSentKeyRequest = (): {
@@ -235,6 +280,18 @@ describe('When rendering the StorageProvidersLayout', () => {
       return serverPolicy
         ? Promise.resolve({ item: cloneDeep(serverPolicy) })
         : Promise.reject(new Error(`API not mocked: ${String(path)}`));
+    });
+    // Registered after the GET mock above, which it falls back to for other routes
+    keyStatusApiMocks = exportProviderKeyStatusHttpMock(mockedContext.coreStart.http);
+    // Like the server for a key saved through this policy: every reference of the store's policy
+    // is usable
+    keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mockImplementation(() => {
+      const { policyItem } = mockedContext.store.getState().management.policyDetails;
+      return {
+        items: (policyItem ? getExportProviders(policyItem.inputs[0].config.policy.value) : [])
+          .filter(({ credentials }) => credentials !== undefined)
+          .map(({ id }) => ({ provider_id: id, status: 'stored' as const })),
+      };
     });
   });
 
@@ -1922,6 +1979,235 @@ describe('When rendering the StorageProvidersLayout', () => {
     });
   });
 
+  describe('and the key status is shown', () => {
+    const withKey = (id: string): ExportProvider =>
+      createProvider(id, { credentials: { type: 'account_key', key_id: `key-${id}` } });
+
+    beforeEach(() => {
+      // Like production's `SecuritySolutionQueryClient`, which keeps a query's previous data
+      const { queryClient } = mockedContext;
+      const defaultOptions = queryClient.getDefaultOptions();
+      queryClient.setDefaultOptions({
+        ...defaultOptions,
+        queries: { ...defaultOptions.queries, keepPreviousData: true },
+      });
+    });
+
+    it('should request the status of the policy and show "Stored" for a usable key', async () => {
+      await render([withKey('azure-1'), createProvider('azure-2')]);
+      await waitForKeyStatusRequests();
+
+      const [[{ path, version }]] =
+        keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mock.calls;
+      expect(path).toBe(
+        resolvePathVariables(EXPORT_PROVIDER_KEY_STATUS_ROUTE, { package_policy_id: policy.id })
+      );
+      expect(version).toBe('1');
+      expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+        'Stored'
+      );
+      expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-2')).toHaveTextContent(
+        'Missing'
+      );
+    });
+
+    it.each(Object.keys(KEY_UNUSABLE_MESSAGES) as ExportProviderKeyUnusableReason[])(
+      'should show "Not usable" with the %s reason in a tooltip',
+      async (reason) => {
+        mockKeyStatusResponse([createUnusableKeyStatus('azure-1', reason)]);
+        await render([withKey('azure-1')]);
+
+        await waitFor(() => {
+          expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+            'Not usable'
+          );
+        });
+        await userEvent.hover(renderResult.getByTestId('storageProvidersKeyColumn-azure-1'));
+        expect(await renderResult.findByRole('tooltip')).toHaveTextContent(
+          KEY_UNUSABLE_MESSAGES[reason]
+        );
+      }
+    );
+
+    it('should show "Stored", with no error toast, when the status request fails', async () => {
+      keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mockImplementation(() => {
+        throw new Error('Internal Server Error');
+      });
+      await render([withKey('azure-1')]);
+      await waitForKeyStatusRequests();
+
+      expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+        'Stored'
+      );
+      expect(mockedContext.coreStart.notifications.toasts.addDanger).not.toHaveBeenCalled();
+      expect(renderResult.getByTestId('storageProvidersAddButton')).toBeEnabled();
+    });
+
+    it('should show "Stored" for a provider missing from the status response', async () => {
+      mockKeyStatusResponse([createUnusableKeyStatus('azure-1', 'other_policy')]);
+      await render([withKey('azure-1'), withKey('azure-2')]);
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+          'Not usable'
+        );
+      });
+      expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-2')).toHaveTextContent(
+        'Stored'
+      );
+    });
+
+    it('should show "Stored", not "Not usable", when refreshing the status fails', async () => {
+      mockKeyStatusResponse([createUnusableKeyStatus('azure-1', 'other_policy')]);
+      await render([withKey('azure-1')]);
+      await waitFor(() => {
+        expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+          'Not usable'
+        );
+      });
+      const { length: callsBeforeRefresh } =
+        keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mock.calls;
+      keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mockImplementation(() => {
+        throw new Error('Internal Server Error');
+      });
+
+      // The same policy version: the query still has the previous, successful response
+      await act(async () => {
+        await mockedContext.queryClient.refetchQueries({
+          queryKey: ['get-export-provider-key-status'],
+        });
+      });
+      await waitForKeyStatusRequests(callsBeforeRefresh + 1);
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+          'Stored'
+        );
+      });
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await renderResult.findByTestId('storageProviderFlyout');
+      expect(renderResult.queryByTestId('storageProviderFlyout-keyUnusable')).toBeNull();
+    });
+
+    it('should show "Stored", not the replaced key\'s status, while the saved key\'s status loads', async () => {
+      const existing = withKey('azure-1');
+      mockKeyStatusResponse([createUnusableKeyStatus('azure-1', 'other_policy')]);
+      await render([existing], 'policy-version-1');
+      await waitFor(() => {
+        expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+          'Not usable'
+        );
+      });
+      const { mockDelay } = keyStatusApiMocks.responseProvider.getExportProviderKeyStatus;
+      const { length: callsBeforeSave } = mockDelay.mock.calls;
+      const statusResponse = getDeferred();
+      mockDelay.mockReturnValue(statusResponse.promise);
+      mockKeyStatusResponse([{ provider_id: 'azure-1', status: 'stored' }]);
+      mockKeyRouteResponse([existing], 'policy-version-2');
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitForKeyRequest();
+      // The status of the new policy version is requested, and its response is still pending
+      await waitFor(() => {
+        expect(mockDelay.mock.calls.length).toBeGreaterThan(callsBeforeSave);
+      });
+
+      expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+        'Stored'
+      );
+      await act(async () => {
+        statusResponse.resolve();
+      });
+      await keyStatusApiMocks.waitForApi();
+    });
+
+    it('should not request the status when no provider has a key', async () => {
+      await render([createProvider('azure-1')]);
+
+      expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+        'Missing'
+      );
+      expect(keyStatusApiMocks.responseProvider.getExportProviderKeyStatus).not.toHaveBeenCalled();
+    });
+
+    it('should request the status again after a key was saved', async () => {
+      const existing = withKey('azure-1');
+      await render([existing], 'policy-version-1');
+      await waitForKeyStatusRequests();
+      const { length: callsBeforeSave } =
+        keyStatusApiMocks.responseProvider.getExportProviderKeyStatus.mock.calls;
+      mockKeyRouteResponse([existing], 'policy-version-2');
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton'));
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitForKeyRequest();
+
+      await waitForKeyStatusRequests(callsBeforeSave + 1);
+    });
+
+    it.each(['other_policy', 'key_not_found', 'other_destination'] as const)(
+      'should show the %s reason and the key input in the flyout, and save the entered key',
+      async (reason) => {
+        const existing = withKey('azure-1');
+        mockKeyStatusResponse([createUnusableKeyStatus('azure-1', reason)]);
+        await render([existing], 'policy-version-3');
+        await waitForKeyStatusRequests();
+
+        await clickRowAction('azure-1', 'storageProvidersEditAction');
+        expect(
+          await renderResult.findByTestId('storageProviderFlyout-keyUnusable')
+        ).toHaveTextContent(KEY_UNUSABLE_MESSAGES[reason]);
+        expect(renderResult.getByTestId('storageProviderFlyout-accountKeyInput')).toHaveValue('');
+        expect(renderResult.queryByTestId('storageProviderFlyout-storedKey')).toBeNull();
+        expect(renderResult.queryByTestId('storageProviderFlyout-replaceKeyButton')).toBeNull();
+        // An empty key still keeps the reference, as on any edit, so nothing is there to save yet
+        expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
+
+        await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+        await waitForKeyRequest();
+
+        expect(getSentKeyRequest()).toEqual({
+          packagePolicyId: policy.id,
+          providerId: 'azure-1',
+          packagePolicyVersion: 'policy-version-3',
+          accountKey: VALID_ACCOUNT_KEY,
+        });
+        expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should show the encryption reason above the hidden key in the flyout', async () => {
+      mockKeyStatusResponse([createUnusableKeyStatus('azure-1', 'encryption_unavailable')]);
+      await render([withKey('azure-1')]);
+      await waitForKeyStatusRequests();
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      expect(
+        await renderResult.findByTestId('storageProviderFlyout-keyUnusable')
+      ).toHaveTextContent(KEY_UNUSABLE_MESSAGES.encryption_unavailable);
+      expect(renderResult.getByTestId('storageProviderFlyout-storedKey')).toHaveTextContent(
+        'The saved key is hidden. You can only replace it.'
+      );
+      expect(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton')).toBeEnabled();
+      expect(renderResult.queryByTestId('storageProviderFlyout-accountKeyInput')).toBeNull();
+    });
+
+    it('should not show a key callout in the flyout for a usable key', async () => {
+      await render([withKey('azure-1')]);
+      await waitForKeyStatusRequests();
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await renderResult.findByTestId('storageProviderFlyout');
+      expect(renderResult.queryByTestId('storageProviderFlyout-keyUnusable')).toBeNull();
+      expect(renderResult.getByTestId('storageProviderFlyout-storedKey')).toBeInTheDocument();
+    });
+  });
+
   describe('and the user can only read policies', () => {
     beforeEach(() => {
       useUserPrivilegesMock.mockReturnValue({
@@ -1941,6 +2227,23 @@ describe('When rendering the StorageProvidersLayout', () => {
       expect(renderResult.queryByTestId('storageProvidersAddButton')).not.toBeInTheDocument();
       expect(renderResult.queryByTestId('storageProvidersEditAction')).not.toBeInTheDocument();
       expect(renderResult.queryByTestId('storageProvidersDeleteAction')).not.toBeInTheDocument();
+    });
+
+    it('should show the key status', async () => {
+      mockKeyStatusResponse([createUnusableKeyStatus('azure-1', 'other_policy')]);
+      await render([
+        createProvider('azure-1', { credentials: { type: 'account_key', key_id: 'key-1' } }),
+      ]);
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('storageProvidersKeyColumn-azure-1')).toHaveTextContent(
+          'Not usable'
+        );
+      });
+      await userEvent.hover(renderResult.getByTestId('storageProvidersKeyColumn-azure-1'));
+      expect(await renderResult.findByRole('tooltip')).toHaveTextContent(
+        KEY_UNUSABLE_MESSAGES.other_policy
+      );
     });
 
     it('should show the empty state without the add button', async () => {

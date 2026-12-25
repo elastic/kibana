@@ -48,3 +48,14 @@ export interface SetExportProviderKeyResponse {
   /** The updated package policy; it holds only the key reference */
   item: PolicyData;
 }
+
+/** Request schema of `GET EXPORT_PROVIDER_KEY_STATUS_ROUTE` */
+export const GetExportProviderKeyStatusRequestSchema = {
+  params: schema.object({
+    package_policy_id: schema.savedObjectId(),
+  }),
+};
+
+export type GetExportProviderKeyStatusRequestParams = TypeOf<
+  typeof GetExportProviderKeyStatusRequestSchema.params
+>;
