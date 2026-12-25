@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { ServiceMapNode } from '../../../../common/service_map';
+import {
+  isServiceGroupBoxNode,
+  isServiceGroupNode,
+  type ServiceGroupingSource,
+  type ServiceMapNode,
+} from '../../../../common/service_map';
 
 export interface SwitchedGroup {
   id: string;
@@ -14,35 +19,44 @@ export interface SwitchedGroup {
   isOpened: boolean;
 }
 
+/** How a group was drawn: closed (`serviceGroup`) or open (`serviceGroupBox`), and its strategy. */
+export interface GroupState {
+  type: 'serviceGroup' | 'serviceGroupBox';
+  groupingSource: ServiceGroupingSource;
+}
+
 export interface GroupSwitchResult {
-  /** The type of every group in `nodes`: `serviceGroup` when closed, `serviceGroupBox` when open. */
-  currentTypes: Map<string, string>;
+  /** The state of every group in `nodes`, by id. */
+  currentGroups: Map<string, GroupState>;
   /** The group that switched, or the last one if several did. */
   switchedGroup?: SwitchedGroup;
 }
 
 /**
- * Tells which group was opened or closed, from the type each group had before (`previousTypes`, the
- * `currentTypes` of the last call) and the nodes now. A group keeps its id when it switches, so
- * only its type tells.
+ * Tells which group was opened or closed, from the state each group had before (`previousGroups`,
+ * the `currentGroups` of the last call) and the nodes now. A group keeps its id when it switches, so
+ * only its type tells. Ids only name one group within a strategy, so a group of another strategy
+ * with the same id, such as `noValue` after Group by changes, is not a switch.
  */
 export const getSwitchedGroup = (
-  previousTypes: ReadonlyMap<string, string>,
+  previousGroups: ReadonlyMap<string, GroupState>,
   nodes: readonly ServiceMapNode[]
 ): GroupSwitchResult => {
-  const currentTypes = new Map<string, string>();
+  const currentGroups = new Map<string, GroupState>();
   let switchedGroup: SwitchedGroup | undefined;
 
-  for (const { id, type, data } of nodes) {
-    if (type !== 'serviceGroup' && type !== 'serviceGroupBox') {
+  for (const node of nodes) {
+    if (!isServiceGroupNode(node) && !isServiceGroupBoxNode(node)) {
       continue;
     }
-    currentTypes.set(id, type);
-    const previousType = previousTypes.get(id);
-    if (previousType && previousType !== type) {
+    const { id, data } = node;
+    const type = isServiceGroupBoxNode(node) ? 'serviceGroupBox' : 'serviceGroup';
+    currentGroups.set(id, { type, groupingSource: data.groupingSource });
+    const previous = previousGroups.get(id);
+    if (previous && previous.groupingSource === data.groupingSource && previous.type !== type) {
       switchedGroup = { id, label: data.label || id, isOpened: type === 'serviceGroupBox' };
     }
   }
 
-  return { currentTypes, switchedGroup };
+  return { currentGroups, switchedGroup };
 };

@@ -352,4 +352,52 @@ describe('ServiceMapGraph - Controls', () => {
     );
     expect(screen.getByTestId('serviceMapDiagnosticButton')).toBeInTheDocument();
   });
+
+  it('labels the layout direction buttons Layout', () => {
+    render(
+      <ReactFlowProvider>
+        <ServiceMapGraph {...defaultProps} />
+      </ReactFlowProvider>
+    );
+
+    // A visible label, and a legend that says the same, which screen readers name the group by.
+    const label = screen.getByTestId('serviceMapLayoutRow').querySelector('label');
+    expect(label).toBeVisible();
+    expect(label).not.toBeEmptyDOMElement();
+    expect(screen.getByTestId('serviceMapLayoutOrientationButtonGroup')).toHaveAccessibleName(
+      label?.textContent ?? ''
+    );
+  });
+
+  describe('Group by', () => {
+    const groupBy = {
+      value: 'automatic' as const,
+      automatic: 'calls' as const,
+      strategies: [{ source: 'calls' as const, passes: true }],
+      isLoading: false,
+      onChange: jest.fn(),
+    };
+
+    it('is in the presentation settings of the options panel on a grouped map', () => {
+      render(
+        <ReactFlowProvider>
+          <ServiceMapGraph {...defaultProps} groupBy={groupBy} />
+        </ReactFlowProvider>
+      );
+
+      const select = screen.getByTestId('serviceMapGroupBySelect');
+      expect(screen.getByTestId('serviceMapOptionsPanel')).toContainElement(select);
+    });
+
+    it('is not shown on a map that is not grouped', () => {
+      render(
+        <ReactFlowProvider>
+          <ServiceMapGraph {...defaultProps} />
+        </ReactFlowProvider>
+      );
+
+      expect(screen.getByTestId('serviceMapOptionsPanel')).toBeInTheDocument();
+      expect(screen.queryByTestId('serviceMapGroupBySelect')).not.toBeInTheDocument();
+    });
+  });
 });
