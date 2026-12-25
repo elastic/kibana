@@ -26,7 +26,6 @@ import {
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
 } from '../../common/constants';
 import { CLOUD_CONNECTOR_DEFAULT_ACCOUNT_TYPE } from '../../common/constants/cloud_connector';
-import type { ExperimentalFeatures } from '../../common/experimental_features';
 import { PackagePolicyMocks } from '../mocks/package_policy.mocks';
 import { PackagePolicyAgentVersionIncompatibleError } from '../errors';
 
@@ -488,9 +487,7 @@ describe('Package policy service', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    } as any);
+    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     clearStaleInputsSpy = jest
       .spyOn(packagePolicyService as any, 'clearStaleInputsForVersions')
       .mockResolvedValue(false);
@@ -7825,17 +7822,6 @@ describe('Package policy service', () => {
           when: 'a stale inputs_for_versions cache was cleared on the same package version',
           setup: () => clearStaleInputsSpy.mockResolvedValue(true),
           expected: false,
-        },
-        {
-          when: 'version specific policies are disabled and the package version is unchanged',
-          old: { package_agent_version_condition: '>=9.3.0' },
-          setup: () => {
-            jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-              enableVersionSpecificPolicies: false,
-            } as ExperimentalFeatures);
-            mockPackageWithAgentVersionCondition();
-          },
-          expected: true,
         },
       ])(
         'sets agentVersionConditionsUnchanged to $expected when $when',
@@ -17017,9 +17003,7 @@ describe('compilePackagePolicyForVersions()', () => {
 
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    } as any);
+    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
     mockRecompileInputsWithAgentVersion.mockResolvedValue([]);
   });
@@ -17195,23 +17179,6 @@ describe('compilePackagePolicyForVersions()', () => {
       expect(mockRecompileInputsWithAgentVersion).not.toHaveBeenCalled();
       expect(soClient.update).not.toHaveBeenCalled();
     });
-
-    it('does nothing when the feature flag is disabled', async () => {
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-        enableVersionSpecificPolicies: false,
-      } as any);
-      const soClient = makeSoClient({});
-
-      await packagePolicyService.compilePackagePolicyForVersions(
-        soClient,
-        { ...mockPackageInfo, conditions: { agent: { version: '^9.3.0' } } } as PackageInfo,
-        versionConditionAssetsMap,
-        mockPackagePolicy
-      );
-
-      expect(mockRecompileInputsWithAgentVersion).not.toHaveBeenCalled();
-      expect(soClient.update).not.toHaveBeenCalled();
-    });
   });
 });
 
@@ -17243,9 +17210,7 @@ describe('clearStaleInputsForVersions()', () => {
 
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    } as any);
+    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
   });
 
@@ -17367,50 +17332,18 @@ describe('clearStaleInputsForVersions()', () => {
     expect(result).toBe(false);
     expect(soClient.bulkGet).not.toHaveBeenCalled();
   });
-
-  it('does no I/O when the feature flag is disabled', async () => {
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableVersionSpecificPolicies: false,
-    } as any);
-    const soClient = makeSoClient({ a: { '9.5': [] } });
-
-    const result = await clear(soClient, [
-      {
-        packagePolicyId: 'a',
-        packageInfo: noConditionPackageInfo,
-        assetsMap: noConditionAssetsMap,
-      },
-    ]);
-
-    expect(result).toBe(false);
-    expect(soClient.bulkGet).not.toHaveBeenCalled();
-  });
 });
 
 describe('getCompiledVersionsForAgentPolicy()', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    } as any);
+    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
   });
 
   afterEach(() => {
     appContextService.stop();
     jest.clearAllMocks();
-  });
-
-  it('returns empty array when feature flag is disabled', async () => {
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableVersionSpecificPolicies: false,
-    } as any);
-    const soClient = savedObjectsClientMock.create();
-
-    const result = await getCompiledVersionsForAgentPolicy(soClient, 'agent-policy-1');
-
-    expect(result).toEqual([]);
-    expect(soClient.find).not.toHaveBeenCalled();
   });
 
   it('uses NOT latest_revision:false filter so 8.x policies are included', async () => {

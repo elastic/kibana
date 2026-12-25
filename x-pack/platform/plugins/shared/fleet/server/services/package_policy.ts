@@ -385,9 +385,6 @@ export async function getCompiledVersionsForAgentPolicy(
   soClient: SavedObjectsClientContract,
   agentPolicyId: string
 ): Promise<string[]> {
-  if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-    return [];
-  }
   const savedObjectType = await getPackagePolicySavedObjectType();
   const packagePolicySOs = await soClient.find<PackagePolicySOAttributes>({
     type: savedObjectType,
@@ -928,8 +925,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     packagePolicy: PackagePolicy,
     agentVersions?: string[]
   ) {
-    // Covers both manifest level (`conditions.agent.version`) and template level conditions, and
-    // checks the `enableVersionSpecificPolicies` feature flag.
+    // Covers both manifest level (`conditions.agent.version`) and template level conditions.
     if (!hasAgentVersionCondition(packageInfo, assetsMap)) {
       return;
     }
@@ -1013,9 +1009,6 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       assetsMap: PackagePolicyAssetsMap;
     }>
   ): Promise<boolean> {
-    if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-      return false;
-    }
     const withoutCondition = candidates.filter(
       ({ packageInfo, assetsMap }) => !hasAgentVersionCondition(packageInfo, assetsMap)
     );

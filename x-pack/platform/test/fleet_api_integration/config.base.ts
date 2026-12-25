@@ -94,7 +94,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enableAgentPrivilegeLevelChange: true,
           enableAgentRollback: true,
           enableSloTemplates: true,
-          enableVersionSpecificPolicies: true,
           enableOpAMP: true,
           installIntegrationsKnowledge: false,
           // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;
