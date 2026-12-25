@@ -77,6 +77,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
         return createAddToChatAction({
           agentBuilder: plugins.agentBuilder,
           analytics: core.analytics,
+          canWriteDashboards,
           dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
           linkedDashboard$,
         });

@@ -13,7 +13,7 @@ export type CustomContentDatasetExample = Example<
     question: string;
     /** Second turn in the same conversation; evaluators compare the panel before and after it. */
     followUp?: string;
-    /** Sent with the first turn, as the UI sends them: a panel context for "Refine with chat". */
+    /** Sent with the first turn, as the UI sends them: a dashboard and a panel added to chat from it. */
     attachments?: AgentBuilderConverseAttachment[];
   },
   {
@@ -24,7 +24,7 @@ export type CustomContentDatasetExample = Example<
     /** How many queries the panel ends up with: an exact number, or a lower bound. */
     queryCount?: number | { min: number };
     /** Where the panel must be stored. When omitted, any place is fine. */
-    storedIn?: 'visualization' | 'dashboard' | 'panel_context';
+    storedIn?: 'visualization' | 'dashboard';
     /** Labels the executed query must return as rows, in this order (for example funnel steps). */
     rowOrder?: string[];
     /** `style` keeps the query and changes the template; `data` changes the query. */

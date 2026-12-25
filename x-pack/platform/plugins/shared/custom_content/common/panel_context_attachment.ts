@@ -26,13 +26,6 @@ export const MAX_PREVIEW_HEIGHT = 1200;
 /** Ceiling for the identifier- and label-sized strings in this schema. */
 export const MAX_SHORT_FIELD_LENGTH = 256;
 
-/**
- * Serialized-size budget for the opaque fetch context (`filters`, `query`, `esql_variables` etc).
- * A normal dashboard's filters are well under 1KB; past this the preview drops them and
- * renders unfiltered rather than carrying an unbounded payload into the conversation.
- */
-export const MAX_FETCH_CONTEXT_BYTES = 10_000;
-
 export const customContentContextAttachmentDataSchema = lazySchema(() =>
   z
     .object({

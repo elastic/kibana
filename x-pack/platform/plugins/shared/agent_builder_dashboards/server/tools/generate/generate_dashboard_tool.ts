@@ -10,13 +10,19 @@ import { v4 as uuidv4 } from 'uuid';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import { getLatestVersion, isAttachmentActive } from '@kbn/agent-builder-common/attachments';
 import { getToolResultId } from '@kbn/agent-builder-server';
+import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+import type { Logger } from '@kbn/logging';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import {
   DASHBOARD_ATTACHMENT_TYPE,
   isSection,
+  panelToVisualizationData,
   type DashboardAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
+import type { VisualizationAttachmentData } from '@kbn/agent-builder-visualizations-common';
+import { getCustomContentFingerprint, type CustomContentState } from '@kbn/custom-content-common';
 
 import {
   arrangeDashboardLayout,
@@ -25,6 +31,7 @@ import {
   hasValidNewDashboardMetadata,
   upsertDashboardSchema,
   type DashboardValidator,
+  type ResolvePanelContent,
 } from '@kbn/dashboard-agent-authoring';
 import {
   dashboardTools,
@@ -32,7 +39,10 @@ import {
   type DashboardUpdatedUiEventData,
 } from '../../../common';
 import { retrieveLatestVersion } from './attachment_state';
-import { createAttachmentPanelResolver } from './resolvers/attachment_panel_resolver';
+import {
+  createAttachmentPanelResolver,
+  toPanelContent,
+} from './resolvers/attachment_panel_resolver';
 import { createControlFieldCapabilitiesResolver } from './resolvers/control_field_capabilities_resolver';
 import { createEsqlControlColumnTypeResolver } from './resolvers/esql_control_column_type_resolver';
 import { createLayoutArranger } from './layout_arranger';
@@ -80,6 +90,101 @@ const getConfigTitle = (config: unknown): string | undefined =>
   typeof config === 'object' && config !== null && 'title' in config
     ? asString(config.title)
     : undefined;
+
+const getLinkedCopyData = (
+  attachments: AttachmentStateManager,
+  dashboardAttachmentId: string,
+  panelId: string
+): VisualizationAttachmentData | undefined => {
+  const record = attachments.getAttachmentRecord(`panel-${dashboardAttachmentId}-${panelId}`);
+  return record && isAttachmentActive(record)
+    ? (getLatestVersion(record)?.data as VisualizationAttachmentData | undefined)
+    : undefined;
+};
+
+const isDraftOf = (copy: VisualizationAttachmentData, panel: { config: unknown }): boolean =>
+  Boolean(copy.context?.draft) &&
+  copy.context?.draft === getCustomContentFingerprint(panel.config as CustomContentState);
+
+/**
+ * Edits of a panel whose linked copy is a draft from the panel editor start from the draft, unless
+ * the panel changed since the draft was made.
+ */
+const withLinkedDrafts =
+  (
+    resolvePanelContent: ResolvePanelContent,
+    attachments: AttachmentStateManager,
+    dashboardAttachmentId: string
+  ): ResolvePanelContent =>
+  (request) => {
+    const { existingPanel } = request;
+    const copy =
+      existingPanel && getLinkedCopyData(attachments, dashboardAttachmentId, existingPanel.id);
+    if (!existingPanel || !copy || !isDraftOf(copy, existingPanel)) {
+      return resolvePanelContent(request);
+    }
+    const { type, config } = toPanelContent(copy);
+    if (type !== existingPanel.type) return resolvePanelContent(request);
+    const { title, ...draftConfig } = config as Record<string, unknown>;
+    return resolvePanelContent({
+      ...request,
+      existingPanel: { ...existingPanel, config: { ...existingPanel.config, ...draftConfig } },
+    });
+  };
+
+/**
+ * Writes a new version of the chat's linked copy of each updated panel, from the panel's new config.
+ * The copy keeps its query, time range and context. A draft the update left unused stays as it is.
+ * Returns the copies that changed.
+ */
+const syncLinkedCopies = async ({
+  attachments,
+  logger,
+  dashboardAttachmentId,
+  dashboardData,
+  updated,
+}: {
+  attachments: AttachmentStateManager;
+  logger: Logger;
+  dashboardAttachmentId: string;
+  dashboardData: DashboardAttachmentData;
+  updated: string[];
+}): Promise<Array<{ attachment_id: string; version: number }>> => {
+  const updatedPanels = dashboardData.panels
+    .flatMap((widget) => (isSection(widget) ? widget.panels : [widget]))
+    .filter(({ id }) => updated.includes(id));
+  const copies = [];
+  for (const panel of updatedPanels) {
+    const copyId = `panel-${dashboardAttachmentId}-${panel.id}`;
+    const record = attachments.getAttachmentRecord(copyId);
+    const previousVersion =
+      record && isAttachmentActive(record) ? getLatestVersion(record) : undefined;
+    const previous = previousVersion?.data as VisualizationAttachmentData | undefined;
+    if (!previousVersion || !previous || isDraftOf(previous, panel)) continue;
+    const { query, time_range: timeRange, context: previousContext } = previous;
+    const { draft, ...context } = previousContext ?? {};
+    try {
+      const copy = await attachments.update(copyId, {
+        data: {
+          ...panelToVisualizationData(panel, {
+            title:
+              getConfigTitle(panel.config) ??
+              getConfigTitle(previous.renderer === 'embeddable' ? previous : previous.visualization),
+            query,
+            time_range: timeRange,
+          }),
+          ...(previousContext && { context }),
+        },
+      });
+      if (copy && copy.current_version > previousVersion.version) {
+        copies.push({ attachment_id: copyId, version: copy.current_version });
+      }
+    } catch (error) {
+      logger.warn(`Could not sync the linked copy "${copyId}": ${getErrorMessage(error)}`);
+    }
+  }
+  return copies;
+};
 
 /**
  * Compact projection of a dashboard payload, returned in the tool result.
@@ -195,12 +300,11 @@ Changes are applied one by one: failed ones are listed in \`failures\` with the 
           dashboardData: latestVersion?.data,
           upsert,
           logger,
-          resolvePanelContent: createPanelResolver({
-            logger,
-            modelProvider,
-            events,
-            esClient,
-          }),
+          resolvePanelContent: withLinkedDrafts(
+            createPanelResolver({ logger, modelProvider, events, esClient }),
+            attachments,
+            dashboardAttachmentId
+          ),
           resolveAttachmentPanel: createAttachmentPanelResolver({ attachments }),
           resolveControlFieldCapabilities: createControlFieldCapabilitiesResolver({
             esClient: esClient.asCurrentUser,
@@ -228,7 +332,8 @@ Changes are applied one by one: failed ones are listed in \`failures\` with the 
         const toDashboardResult = (
           dashboardData: DashboardAttachmentData,
           attachmentId: string,
-          version: number
+          version: number,
+          copies: Array<{ attachment_id: string; version: number }> = []
         ) => ({
           results: [
             {
@@ -249,6 +354,7 @@ Changes are applied one by one: failed ones are listed in \`failures\` with the 
                 created,
                 updated,
                 removed,
+                copies: copies.length > 0 ? copies : undefined,
                 failures: failures.length > 0 ? failures : undefined,
               },
             },
@@ -323,7 +429,20 @@ Changes are applied one by one: failed ones are listed in \`failures\` with the 
           }
         );
 
-        return toDashboardResult(dashboardData, attachment.id, attachment.current_version ?? 1);
+        const copies = await syncLinkedCopies({
+          attachments,
+          logger,
+          dashboardAttachmentId: attachment.id,
+          dashboardData,
+          updated,
+        });
+
+        return toDashboardResult(
+          dashboardData,
+          attachment.id,
+          attachment.current_version ?? 1,
+          copies
+        );
       } catch (error) {
         const errorMessage = getErrorMessage(error);
         logger.error(`Error in generate_dashboard tool: ${errorMessage}`);
