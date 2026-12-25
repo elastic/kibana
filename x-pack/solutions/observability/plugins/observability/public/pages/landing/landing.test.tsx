@@ -85,4 +85,31 @@ describe('LandingPage redirect precedence', () => {
     expect(navigate[LOGS_LOCATOR_ID]).not.toHaveBeenCalled();
     expect(navigate[APM_APP_LOCATOR_ID]).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['complete', true],
+    ['logs essentials', false],
+  ])(
+    'does not redirect (%s tier) when unmounted before the data check resolves',
+    async (_tier, hasCompleteLandingPage) => {
+      setup({ hasLogs: true, hasApm: true });
+      isFeatureAvailable.mockReturnValue(hasCompleteLandingPage);
+      let resolveStatus: (status: { hasData: boolean }) => void = () => {};
+      getStatus.mockReturnValue(
+        new Promise((resolve) => {
+          resolveStatus = resolve;
+        })
+      );
+
+      const { unmount } = render(<LandingPage />);
+      await waitFor(() => expect(getStatus).toHaveBeenCalled());
+      unmount();
+      resolveStatus({ hasData: true });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(navigate[LOGS_LOCATOR_ID]).not.toHaveBeenCalled();
+      expect(navigate[APM_APP_LOCATOR_ID]).not.toHaveBeenCalled();
+      expect(navigate[OBSERVABILITY_ONBOARDING_LOCATOR]).not.toHaveBeenCalled();
+    }
+  );
 });
