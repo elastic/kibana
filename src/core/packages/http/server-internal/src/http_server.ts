@@ -67,6 +67,7 @@ import { BasePath } from './base_path_service';
 import { getEcsResponseLog, getSlimInfoResponseLog } from './logging';
 import { type InternalStaticAssets, StaticAssets } from './static_assets';
 import { createSelfCallPreHandler, createSelfCallPreResponseHandler } from './self_client_observer';
+import { getRouteCspHeaders } from './csp/route_csp';
 
 /**
  * Adds ELU timings for the executed function to the current's context transaction
@@ -1090,6 +1091,13 @@ export class HttpServer {
   }
 
   private configureRoute(route: RouterRoute) {
+    if (route.options.csp) {
+      getRouteCspHeaders(
+        this.config!.csp.header,
+        route.options.csp,
+        this.config!.csp.disableEmbedding
+      );
+    }
     const optionsLogger = this.log.get('options');
     this.log.debug(`registering route handler for [${route.path}]`);
     // Hapi does not allow payload validation to be specified for 'head' or 'get' requests
@@ -1109,6 +1117,7 @@ export class HttpServer {
           excludeFromRateLimiter: route.options.excludeFromRateLimiter,
           httpResponseLogLevel: route.options.httpResponseLogLevel,
           httpResponseLogRedact: route.options.httpResponseLogRedact,
+          csp: route.options.csp,
         },
         isNil
       ),

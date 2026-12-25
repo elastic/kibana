@@ -45,6 +45,7 @@ export type VersionedRouteConfig<Method extends RouteMethod> = Omit<
     | 'excludeFromRateLimiter'
     | 'httpResource'
     | 'httpResponseLogLevel'
+    | 'csp'
     | 'availability'
   >;
   /** See {@link RouteConfigOptions<RouteMethod>['access']} */

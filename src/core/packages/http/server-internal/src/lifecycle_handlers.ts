@@ -23,6 +23,7 @@ import type { Logger } from '@kbn/logging';
 import { KIBANA_BUILD_NR_HEADER } from '@kbn/core-http-common';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import type { HttpConfig } from './http_config';
+import { getRouteCspHeaders } from './csp/route_csp';
 
 const VERSION_HEADER = 'kbn-version';
 const XSRF_HEADER = 'kbn-xsrf';
@@ -158,7 +159,23 @@ export const createCustomHeadersPreResponseHandler = (config: HttpConfig): OnPre
   };
 
   return (request, response, toolkit) => {
-    return toolkit.next({ headers: additionalHeaders });
+    const routeCsp = request.route?.options.csp;
+    if (!routeCsp) {
+      return toolkit.next({ headers: additionalHeaders });
+    }
+
+    const { csp, xFrameOptions } = getRouteCspHeaders(
+      cspHeader,
+      routeCsp,
+      config.csp.disableEmbedding
+    );
+    return toolkit.next({
+      headers: {
+        ...additionalHeaders,
+        'Content-Security-Policy': csp,
+        ...(xFrameOptions ? { 'X-Frame-Options': xFrameOptions } : {}),
+      },
+    });
   };
 };
 
