@@ -128,7 +128,7 @@ describe('useFetchGraphData', () => {
     });
   });
 
-  describe('aiSummaryMode', () => {
+  describe('entityViewMode and includeOriginDetails', () => {
     const baseReq = {
       query: {
         originEventIds: [],
@@ -138,35 +138,45 @@ describe('useFetchGraphData', () => {
     };
 
     it.each(['single', 'resolved'] as const)(
-      'sends aiSummaryMode %s in the request body',
-      async (aiSummaryMode) => {
+      'sends entityViewMode %s and includeOriginDetails in the request body',
+      async (entityViewMode) => {
         mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
-        renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode } }));
+        renderHook(() =>
+          useFetchGraphData({ req: { ...baseReq, entityViewMode, includeOriginDetails: true } })
+        );
 
         await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
 
         const [, { body }] = mockHttpPost.mock.calls[0];
-        expect(JSON.parse(body).aiSummaryMode).toBe(aiSummaryMode);
+        expect(JSON.parse(body)).toEqual(
+          expect.objectContaining({ entityViewMode, includeOriginDetails: true })
+        );
       }
     );
 
-    it('does not send aiSummaryMode when it is not requested', async () => {
+    it('sends neither when they are not requested', async () => {
       mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
       renderHook(() => useFetchGraphData({ req: baseReq }));
 
       await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
 
       const [, { body }] = mockHttpPost.mock.calls[0];
-      expect(JSON.parse(body)).not.toHaveProperty('aiSummaryMode');
+      expect(JSON.parse(body)).not.toHaveProperty('entityViewMode');
+      expect(JSON.parse(body)).not.toHaveProperty('includeOriginDetails');
     });
 
-    it('keeps requests with different modes in separate cache entries', () => {
+    it('keeps requests with different modes or details in separate cache entries', () => {
       renderHook(() => useFetchGraphData({ req: baseReq }));
-      renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode: 'single' } }));
-      renderHook(() => useFetchGraphData({ req: { ...baseReq, aiSummaryMode: 'resolved' } }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, entityViewMode: 'single' } }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, entityViewMode: 'resolved' } }));
+      renderHook(() =>
+        useFetchGraphData({
+          req: { ...baseReq, entityViewMode: 'resolved', includeOriginDetails: true },
+        })
+      );
 
       const keys = mockUseQuery.mock.calls.map(([key]) => JSON.stringify(key));
-      expect(new Set(keys).size).toBe(3);
+      expect(new Set(keys).size).toBe(4);
     });
   });
 

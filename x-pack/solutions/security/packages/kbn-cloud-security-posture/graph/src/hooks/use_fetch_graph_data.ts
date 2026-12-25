@@ -87,9 +87,10 @@ export const useFetchGraphData = ({
 }: UseFetchGraphDataParams): UseFetchGraphDataResult => {
   const queryClient = useQueryClient();
   const { esQuery, originEventIds, entityIds, start, end, pinnedIds, projectRouting } = req.query;
-  // Part of the key: a response fetched without a summary must not be served to a caller that
-  // asks for one (the graph preview and the interactive graph can share a query client).
-  const { aiSummaryMode } = req;
+  // Part of the key: a response fetched without the origin details, or in another mode, must not be
+  // served to a caller that asks for them (the graph preview and the interactive graph can share a
+  // query client).
+  const { entityViewMode, includeOriginDetails } = req;
   const {
     services: { http },
   } = useKibana();
@@ -103,9 +104,20 @@ export const useFetchGraphData = ({
       esQuery,
       pinnedIds,
       projectRouting,
-      aiSummaryMode,
+      entityViewMode,
+      includeOriginDetails,
     ],
-    [end, entityIds, esQuery, originEventIds, start, pinnedIds, projectRouting, aiSummaryMode]
+    [
+      end,
+      entityIds,
+      esQuery,
+      originEventIds,
+      start,
+      pinnedIds,
+      projectRouting,
+      entityViewMode,
+      includeOriginDetails,
+    ]
   );
 
   const { isLoading, isError, data, isFetching, error } = useQuery<GraphResponse>(

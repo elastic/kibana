@@ -1,0 +1,71 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { getDisplayedEntityRisk } from './get_displayed_entity_risk';
+
+const SINCE = '2026-12-19T13:30:00.000Z';
+const riskScore = { min: 72, max: 72 };
+const withEntity = (entity: Record<string, unknown>) => [
+  { id: 'e1', type: 'entity' as const, entity },
+];
+
+describe('getDisplayedEntityRisk', () => {
+  it('returns the score and the level derived from it for the origin entity', () => {
+    expect(getDisplayedEntityRisk({ interactive: true, isOrigin: true, riskScore })).toEqual({
+      score: 72,
+      level: 'High',
+      change: undefined,
+      changeSince: undefined,
+    });
+  });
+
+  it('prefers the level and change the server sent', () => {
+    expect(
+      getDisplayedEntityRisk({
+        interactive: true,
+        isOrigin: true,
+        riskScore,
+        documentsData: withEntity({
+          riskLevel: 'Critical',
+          riskScoreChange: 12,
+          riskScoreChangeSince: SINCE,
+        }),
+      })
+    ).toEqual({ score: 72, level: 'Critical', change: 12, changeSince: SINCE });
+  });
+
+  it('returns the risk of an origin event actor, which carries risk details but no isOrigin', () => {
+    expect(
+      getDisplayedEntityRisk({
+        interactive: true,
+        riskScore,
+        documentsData: withEntity({ riskLevel: 'High' }),
+      })
+    ).toEqual(expect.objectContaining({ score: 72, level: 'High' }));
+  });
+
+  it('drops the change time when there is no change', () => {
+    expect(
+      getDisplayedEntityRisk({
+        interactive: true,
+        isOrigin: true,
+        riskScore,
+        documentsData: withEntity({ riskScoreChangeSince: SINCE }),
+      })?.changeSince
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['not interactive', { interactive: false, isOrigin: true, riskScore }],
+    ['interactive flag is absent', { isOrigin: true, riskScore }],
+    ['grouped', { interactive: true, isOrigin: true, riskScore, count: 2 }],
+    ['neither the origin nor carrying risk details', { interactive: true, riskScore }],
+    ['without a risk score', { interactive: true, isOrigin: true }],
+  ])('returns undefined for a node %s', (_label, node) => {
+    expect(getDisplayedEntityRisk(node)).toBeUndefined();
+  });
+});

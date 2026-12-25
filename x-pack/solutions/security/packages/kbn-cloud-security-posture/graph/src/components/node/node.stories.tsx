@@ -22,7 +22,7 @@ const storybookToolbarItems = () => [
   { iconType: 'cluster', label: 'Show entity relationships', onClick: () => {} },
   { iconType: 'sortRight', label: "Show this entity's actions", onClick: () => {} },
   { iconType: 'sortLeft', label: 'Show actions done to this entity', onClick: () => {} },
-  { iconType: 'analyzeEvent', label: 'Show related events', onClick: () => {} },
+  { iconType: 'cube', label: 'Show related events', onClick: () => {} },
   {
     iconType: 'maximize',
     label: 'Show entity details',
@@ -122,6 +122,74 @@ export const OriginHighlight: StoryObj<NodeViewModel> = {
   args: {
     isOrigin: true,
     count: 1,
+  },
+};
+
+const riskScoreChangeSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+const riskUseCases = {
+  'No risk score': {},
+  'Score and level': { riskScore: { min: 45, max: 45 } },
+  'Score increase': {
+    riskScore: { min: 93, max: 93 },
+    documentsData: [
+      {
+        id: 'risk-up',
+        type: 'entity',
+        entity: { riskLevel: 'Critical', riskScoreChange: 24, riskScoreChangeSince },
+      },
+    ],
+  },
+  'Score decrease': {
+    riskScore: { min: 32.5, max: 32.5 },
+    documentsData: [
+      {
+        id: 'risk-down',
+        type: 'entity',
+        entity: { riskScoreChange: -8.25, riskScoreChangeSince },
+      },
+    ],
+  },
+  'No change': {
+    riskScore: { min: 72, max: 72 },
+    documentsData: [
+      { id: 'risk-flat', type: 'entity', entity: { riskScoreChange: 0, riskScoreChangeSince } },
+    ],
+  },
+};
+
+/** Origin risk score section with the score, level and change since its first score. */
+export const RiskScoreChange: StoryObj = {
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => {
+    const nodes = Object.entries(riskUseCases).map(([useCaseName, props], index) => ({
+      id: useCaseName,
+      type: 'entity',
+      data: {
+        id: useCaseName,
+        label: 'alice@example.com',
+        tag: 'User',
+        kind: 'entity',
+        color: 'primary',
+        icon: 'user',
+        interactive: true,
+        isOrigin: true,
+        ...props,
+      },
+      position: { x: 0, y: index * 340 },
+    }));
+
+    return (
+      <>
+        <ReactFlow fitView attributionPosition={undefined} nodeTypes={nodeTypes} nodes={nodes}>
+          <Controls />
+          <Background />
+        </ReactFlow>
+        <GlobalGraphStyles />
+      </>
+    );
   },
 };
 
