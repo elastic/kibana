@@ -22,5 +22,7 @@ export {
 } from './scope';
 export type { ResolvedScopeConfig } from './scope';
 export { deriveScoreName, composeScopedScoreName, MAX_SCORE_NAME_LENGTH } from './naming';
+export { limitTranscriptSize, MAX_TRANSCRIPT_BYTES } from './limit_transcript_size';
+export type { LimitTranscriptResult } from './limit_transcript_size';
 export { combineTurnValues } from './combine';
 export type { TurnValueCombine } from './combine';

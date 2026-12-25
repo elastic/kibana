@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Transcript, TranscriptTurn } from '@kbn/evals-common';
+import { Transcript, type TranscriptTurn } from '@kbn/evals-common';
 import { limitTranscriptSize } from './limit_transcript_size';
 
 const buildTurn = (id: string, overrides: Partial<TranscriptTurn> = {}): TranscriptTurn => ({
@@ -36,6 +36,30 @@ describe('limitTranscriptSize', () => {
     const transcript = { ...buildTranscript([buildTurn('t1')]), truncated: true };
     const result = limitTranscriptSize(transcript, 10_000);
     expect(result).toMatchObject({ status: 'ok', transcript, truncated: true });
+  });
+
+  it('fits the fields of a small transcript to the limits of its schema', () => {
+    const transcript = buildTranscript([
+      buildTurn('t1', {
+        message: 'm'.repeat(70_000),
+        reply: 'r'.repeat(300_000),
+        steps: Array.from({ length: 501 }, () => ({ type: 'reasoning' })),
+        trace_ids: Array.from({ length: 51 }, (_, index) => `trace-${index}`),
+      }),
+      buildTurn('t2'),
+    ]);
+    expect(Transcript.safeParse(transcript).success).toBe(false);
+
+    const result = limitTranscriptSize(transcript);
+
+    if (result.status !== 'ok') throw new Error('expected the transcript to fit');
+    expect(Transcript.safeParse(result.transcript).success).toBe(true);
+    expect(result.truncated).toBe(true);
+    expect(result.transcript.truncated).toBe(true);
+    const [first, second] = getTurns(result.transcript);
+    expect(first.truncated).toBe(true);
+    expect(first.steps).toHaveLength(500);
+    expect(second).toEqual(buildTurn('t2'));
   });
 
   it('shortens large tool results first and marks the turns that changed', () => {
