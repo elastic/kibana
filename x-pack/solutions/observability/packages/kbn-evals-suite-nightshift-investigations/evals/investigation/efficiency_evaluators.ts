@@ -11,6 +11,7 @@ import type { InvestigationExample, InvestigationTaskOutput } from './types';
 export const UNCACHED_INPUT_TOKENS_EVALUATOR = 'uncached_input_tokens';
 export const OUTPUT_TOKENS_EVALUATOR = 'output_tokens';
 export const LATENCY_SECONDS_EVALUATOR = 'latency_seconds';
+export const TIME_TO_REPORT_SECONDS_EVALUATOR = 'time_to_report_seconds';
 export const TOOL_CALLS_TOTAL_EVALUATOR = 'tool_calls_total';
 export const SANDBOX_EGRESS_DENIED_EVALUATOR = 'sandbox_egress_denied';
 export const DECISION_TREES_ACCESSED_EVALUATOR = 'decision_trees_accessed';
@@ -73,6 +74,29 @@ export const latencySecondsEvaluator: InvestigationEvaluator = {
   },
 };
 
+/** Wall-clock time from the request until the run saw the investigation finished, queueing included. */
+export const timeToReportSecondsEvaluator: InvestigationEvaluator = {
+  name: TIME_TO_REPORT_SECONDS_EVALUATOR,
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output }) => {
+    const ms = output?.time_to_report_ms;
+    if (ms === undefined) {
+      return {
+        score: null,
+        label: 'n/a',
+        explanation: 'The investigation did not finish within the run, so it never reported.',
+      };
+    }
+    const seconds = Math.round(ms) / 1000;
+    return {
+      score: seconds,
+      label: 'seconds',
+      explanation: `The investigation reported ${seconds} seconds after it was requested.`,
+    };
+  },
+};
+
 export const toolCallsTotalEvaluator: InvestigationEvaluator = {
   name: TOOL_CALLS_TOTAL_EVALUATOR,
   kind: 'CODE',
@@ -124,6 +148,7 @@ export const efficiencyEvaluators: InvestigationEvaluator[] = [
   uncachedInputTokensEvaluator,
   outputTokensEvaluator,
   latencySecondsEvaluator,
+  timeToReportSecondsEvaluator,
   toolCallsTotalEvaluator,
   sandboxEgressDeniedEvaluator,
   decisionTreesAccessedEvaluator,

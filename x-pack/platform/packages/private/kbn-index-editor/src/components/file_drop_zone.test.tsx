@@ -15,7 +15,7 @@
  */
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { FileDropzone } from './file_drop_zone';
 import { useFileUploadContext, STATUS } from '@kbn/file-upload';
@@ -151,17 +151,17 @@ describe('FileDropzone', () => {
 
   describe('Drag and Drop', () => {
     const file = new File(['a,b,c\n1,2,3'], 'test.csv', { type: 'text/csv' });
+    const dataTransfer = {
+      files: [file],
+      items: [{ kind: 'file', type: file.type, getAsFile: () => file }],
+      types: ['Files'],
+    };
 
     it('handles file drop, gets confirmation, and adds file', async () => {
       const { container } = renderWithI18n(<TestComponent />);
       const dropzone = container.firstChild as HTMLElement;
 
-      fireEvent.drop(dropzone, {
-        dataTransfer: {
-          files: [file],
-          types: ['Files'],
-        },
-      });
+      fireEvent.drop(dropzone, { dataTransfer });
 
       await waitFor(() => {
         expect(mockGetOverrideConfirmation).toHaveBeenCalled();
@@ -175,17 +175,26 @@ describe('FileDropzone', () => {
       const { container } = renderWithI18n(<TestComponent />);
       const dropzone = container.firstChild as HTMLElement;
 
-      fireEvent.drop(dropzone, {
-        dataTransfer: {
-          files: [file],
-          types: ['Files'],
-        },
-      });
+      fireEvent.drop(dropzone, { dataTransfer });
 
       await waitFor(() => {
         expect(mockGetOverrideConfirmation).toHaveBeenCalled();
       });
       expect(mockIndexUpdateService.discardUnsavedChanges).not.toHaveBeenCalled();
+      expect(mockFileUploadManager.addFiles).not.toHaveBeenCalled();
+    });
+
+    it('ignores pasted files', async () => {
+      const { container } = renderWithI18n(<TestComponent />);
+      const dropzone = container.firstChild as HTMLElement;
+
+      await act(async () => {
+        fireEvent.paste(dropzone, {
+          clipboardData: { files: [file], items: dataTransfer.items, types: ['Files'] },
+        });
+      });
+
+      expect(mockGetOverrideConfirmation).not.toHaveBeenCalled();
       expect(mockFileUploadManager.addFiles).not.toHaveBeenCalled();
     });
   });
