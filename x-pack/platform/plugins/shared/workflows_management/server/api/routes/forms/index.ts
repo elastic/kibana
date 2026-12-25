@@ -56,8 +56,8 @@ const FORM_SECURITY = {
   },
 } as const;
 
-// The visitor's answers and the form definition must not stay in a shared cache.
-const JSON_NO_STORE_HEADERS = { 'cache-control': 'no-store' };
+// The form page, the visitor's answers, and the form definition must not stay in a cache.
+const NO_STORE_HEADERS = { 'cache-control': 'no-store' };
 
 // The license and offering gate of the other workflow routes. A form answers it with the same 404.
 const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boolean> => {
@@ -72,27 +72,27 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
 const respondJson = (response: KibanaResponseFactory, result: FormResult): IKibanaResponse => {
   switch (result.status) {
     case 'definition':
-      return response.ok({ body: result.definition, headers: JSON_NO_STORE_HEADERS });
+      return response.ok({ body: result.definition, headers: NO_STORE_HEADERS });
     case 'submitted':
       // The visitor gets no execution id: it names a run they cannot see.
-      return response.ok({ body: { submitted: true }, headers: JSON_NO_STORE_HEADERS });
+      return response.ok({ body: { submitted: true }, headers: NO_STORE_HEADERS });
     case 'invalid': {
       const attributes: WorkflowFormSubmitErrorAttributes = { issues: result.issues };
       return response.badRequest({
         body: { message: FORM_INVALID_INPUT_MESSAGE, attributes },
-        headers: JSON_NO_STORE_HEADERS,
+        headers: NO_STORE_HEADERS,
       });
     }
     case 'rate_limited':
       return response.customError({
         statusCode: 429,
         body: { message: FORM_RATE_LIMITED_MESSAGE },
-        headers: { ...JSON_NO_STORE_HEADERS, 'retry-after': String(result.retryAfterSeconds) },
+        headers: { ...NO_STORE_HEADERS, 'retry-after': String(result.retryAfterSeconds) },
       });
     default:
       return response.notFound({
         body: { message: FORM_NOT_FOUND_MESSAGE },
-        headers: JSON_NO_STORE_HEADERS,
+        headers: NO_STORE_HEADERS,
       });
   }
 };
@@ -174,7 +174,8 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
       );
       if (result.status === 'shell') {
         // No session is read here, so every visitor gets the anonymous app, also a Kibana user.
-        return response.renderAnonymousCoreApp();
+        // The form app sets the referrer policy: core replaces the `Referrer-Policy` header.
+        return response.renderAnonymousCoreApp({ headers: NO_STORE_HEADERS });
       }
       if (result.status === 'rate_limited') {
         return response.custom({
