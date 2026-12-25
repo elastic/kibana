@@ -160,7 +160,24 @@ describe('WorkflowFormsService', () => {
       } as never);
       const client = await start.getClient({ request: httpServerMock.createKibanaRequest() });
 
-      await expect(client.canPublish()).resolves.toBe(hasAll);
+      await expect(client.canPublish()).resolves.toEqual(
+        hasAll
+          ? { canPublish: true }
+          : { canPublish: false, cannotPublishReason: 'missing_privilege' }
+      );
+    });
+
+    it.each([
+      ['security is off', undefined],
+      ['the request does not use RBAC', createAuthz([], false).authz],
+    ])('tells every user that publishing needs security when %s', async (_, authz) => {
+      const { start } = setup({ authz });
+      const client = await start.getClient({ request: httpServerMock.createKibanaRequest() });
+
+      await expect(client.canPublish()).resolves.toEqual({
+        canPublish: false,
+        cannotPublishReason: 'security_disabled',
+      });
     });
 
     it.each([

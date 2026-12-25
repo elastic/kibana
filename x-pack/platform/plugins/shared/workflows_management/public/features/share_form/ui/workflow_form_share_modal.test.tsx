@@ -211,6 +211,102 @@ describe('WorkflowFormShareModal', () => {
     expect(services.http.put).not.toHaveBeenCalled();
   });
 
+  it('says that Elasticsearch security is missing, not an administrator, when security is off', async () => {
+    setup({
+      access: null,
+      status: { online: false, reasons: ['no_access_level'] },
+      canPublish: false,
+      cannotPublishReason: 'security_disabled',
+    });
+
+    expect(await screen.findByTestId('workflowFormSharePublishPrivilege')).toHaveTextContent(
+      'Publishing needs Elasticsearch security.'
+    );
+    expect(screen.queryByText(/security administrator/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('workflowFormSharePublish')).toBeDisabled();
+  });
+
+  it.each([
+    ['no_service_account', 'Set settings.run_as to a service account, then save the workflow.'],
+    ['service_account_missing', 'Create it, or change settings.run_as.'],
+    ['not_bound', 'Save the workflow to bind its service account.'],
+    ['workflow_invalid', 'Fix the errors in the workflow, then save it.'],
+  ] as const)(
+    'tells a user without the publish privilege who can fix %s, on a form never published',
+    async (reason, hint) => {
+      setup({
+        access: null,
+        status: { online: false, reasons: ['no_access_level', reason] },
+        canPublish: false,
+        cannotPublishReason: 'missing_privilege',
+      });
+
+      expect(await screen.findByTestId('workflowFormShareBlockers')).toHaveTextContent(hint);
+      expect(screen.getByTestId('workflowFormShareBlockersPrivilege')).toHaveTextContent(
+        'These changes need a security administrator.'
+      );
+      expect(screen.queryByTestId('workflowFormSharePublish')).not.toBeInTheDocument();
+    }
+  );
+
+  it('says who can publish when a blocker of a form never published needs no save', async () => {
+    setup({
+      access: null,
+      status: { online: false, reasons: ['no_access_level', 'service_accounts_disabled'] },
+      canPublish: false,
+      cannotPublishReason: 'missing_privilege',
+    });
+
+    expect(await screen.findByTestId('workflowFormShareBlockersPrivilege')).toHaveTextContent(
+      'Publishing needs a security administrator. Ask one to publish this form.'
+    );
+  });
+
+  it('adds the sentence once on a published form, with the blockers', async () => {
+    setup({
+      status: { online: false, reasons: ['workflow_disabled', 'no_service_account'] },
+      canPublish: false,
+    });
+
+    expect(await screen.findByTestId('workflowFormShareBlockersPrivilege')).toHaveTextContent(
+      'These changes need a security administrator.'
+    );
+    expect(screen.getByTestId('workflowFormShareOfflineReasons')).toBeVisible();
+    expect(screen.queryByTestId('workflowFormShareOfflinePrivilege')).not.toBeInTheDocument();
+    expect(screen.getByTestId('workflowFormShareEnabled')).toBeEnabled();
+    expect(screen.getByTestId('workflowFormShareRotate')).toBeEnabled();
+  });
+
+  it('adds the sentence to the offline hint when the workflow is disabled', async () => {
+    setup({ status: { online: false, reasons: ['workflow_disabled'] }, canPublish: false });
+
+    expect(await screen.findByTestId('workflowFormShareOfflineReasons')).toHaveTextContent(
+      'The workflow is disabled. Enable it to accept submissions. These changes need a security administrator.'
+    );
+    expect(screen.getByTestId('workflowFormShareOfflinePrivilege')).toHaveTextContent(
+      'These changes need a security administrator.'
+    );
+  });
+
+  it.each([
+    ['may publish', { canPublish: true }, {}],
+    [
+      'has no security',
+      { canPublish: false, cannotPublishReason: 'security_disabled' as const },
+      {},
+    ],
+    ['may not manage forms', { canPublish: false }, { canManage: false }],
+  ])('adds no sentence to the hints when the user %s', async (_, check, options) => {
+    setup(
+      { status: { online: false, reasons: ['workflow_disabled', 'no_service_account'] }, ...check },
+      options
+    );
+
+    expect(await screen.findByTestId('workflowFormShareBlockers')).toBeVisible();
+    expect(screen.queryByTestId('workflowFormShareBlockersPrivilege')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workflowFormShareOfflinePrivilege')).not.toBeInTheDocument();
+  });
+
   it('disables only Unpublish without the publish privilege, and says why', async () => {
     setup({ canPublish: false });
 

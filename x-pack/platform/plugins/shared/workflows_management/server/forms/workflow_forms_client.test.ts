@@ -387,20 +387,30 @@ describe('WorkflowFormsClient', () => {
 
     it('canPublish says whether the caller passes the publish check', async () => {
       const { client, assertCanPublish } = await setup();
-      await expect(client.canPublish()).resolves.toBe(true);
+      await expect(client.canPublish()).resolves.toEqual({ canPublish: true });
 
       assertCanPublish.mockRejectedValue(Boom.forbidden('requires manage_security'));
-      await expect(client.canPublish()).resolves.toBe(false);
+      await expect(client.canPublish()).resolves.toEqual({
+        canPublish: false,
+        cannotPublishReason: 'missing_privilege',
+      });
+    });
 
+    it('canPublish names missing security, because then no user can publish', async () => {
+      const { client, assertCanPublish } = await setup();
       assertCanPublish.mockRejectedValue(new WorkflowFormsUnavailableError('needs security'));
-      await expect(client.canPublish()).resolves.toBe(false);
+
+      await expect(client.canPublish()).resolves.toEqual({
+        canPublish: false,
+        cannotPublishReason: 'security_disabled',
+      });
     });
 
     it('canPublish does not fail the read when the check itself fails', async () => {
       const { client, assertCanPublish } = await setup();
       assertCanPublish.mockRejectedValue(new Error('Elasticsearch is down'));
 
-      await expect(client.canPublish()).resolves.toBe(true);
+      await expect(client.canPublish()).resolves.toEqual({ canPublish: true });
     });
 
     it('checks the publish rights only for setAccess', async () => {

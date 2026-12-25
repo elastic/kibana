@@ -33,6 +33,7 @@ import { getFormOrUndefined, namespaceOf, toFormDto, toFormError } from './utils
 import { WorkflowFormNotFoundError } from './workflow_form_not_found_error';
 import { WorkflowFormPrivilegesError } from './workflow_form_privileges_error';
 import { WorkflowFormsUnavailableError } from './workflow_forms_unavailable_error';
+import type { WorkflowFormPublishCheck } from '../../common/forms';
 
 /**
  * The workflow ACL operation that every form operation needs. Anyone who can run the
@@ -57,7 +58,7 @@ export interface WorkflowFormsClient {
    */
   setAccess(key: WorkflowFormKey, access: WorkflowFormAccess | null): Promise<WorkflowFormDto>;
   /** Whether `setAccess` passes its publish check for the caller. A hint for the UI only. */
-  canPublish(): Promise<boolean>;
+  canPublish(): Promise<WorkflowFormPublishCheck>;
   /** Enables or disables the form. A kill switch, so it needs no service account rights. */
   setEnabled(key: WorkflowFormKey, enabled: boolean): Promise<WorkflowFormDto>;
 }
@@ -170,17 +171,21 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     );
   }
 
-  async canPublish(): Promise<boolean> {
+  async canPublish(): Promise<WorkflowFormPublishCheck> {
     try {
       // The same check as `setAccess`, so the hint cannot drift from the gate.
       await this.deps.assertCanPublish();
-      return true;
+      return { canPublish: true };
     } catch (error) {
+      // Without security the gate refuses every user, so an administrator is no help.
+      if (error instanceof WorkflowFormsUnavailableError) {
+        return { canPublish: false, cannotPublishReason: 'security_disabled' };
+      }
+      if (Boom.isBoom(error) && error.output.statusCode === 403) {
+        return { canPublish: false, cannotPublishReason: 'missing_privilege' };
+      }
       // Only a refusal counts. After any other error the user can still try, and the gate answers.
-      const refused =
-        error instanceof WorkflowFormsUnavailableError ||
-        (Boom.isBoom(error) && error.output.statusCode === 403);
-      return !refused;
+      return { canPublish: true };
     }
   }
 

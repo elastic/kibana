@@ -30,8 +30,18 @@ export interface WorkflowFormStatus {
   reasons: WorkflowFormOfflineReason[];
 }
 
+/** Why the current user may not publish. Without security, no user may. */
+export type WorkflowFormCannotPublishReason = 'missing_privilege' | 'security_disabled';
+
+/** Whether the current user may publish and unpublish. A fact about the user, not the form. */
+export interface WorkflowFormPublishCheck {
+  canPublish: boolean;
+  /** Set only when `canPublish` is false. */
+  cannotPublishReason?: WorkflowFormCannotPublishReason;
+}
+
 /** The response of `GET` on the form API. */
-export interface WorkflowFormResponse {
+export interface WorkflowFormResponse extends WorkflowFormPublishCheck {
   workflowId: string;
   formId: string;
   access: { level: 'secret_link' } | null;
@@ -40,6 +50,4 @@ export interface WorkflowFormResponse {
   /** The form URL, with the server base path and the space prefix. Null without an encryption key. */
   url: string | null;
   status: WorkflowFormStatus;
-  /** Whether the current user may publish and unpublish. A fact about the user, not the form. */
-  canPublish: boolean;
 }
