@@ -13,10 +13,14 @@ import type { CoreStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
+import type { KqlPluginSetup } from '@kbn/kql/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 
 import type { ControlsPluginStartDeps } from '../types';
 
+export let autocompleteSettings: ReturnType<
+  KqlPluginSetup['autocomplete']['getAutocompleteSettings']
+>;
 export let coreServices: CoreStart;
 export let dataService: DataPublicPluginStart;
 export let dataViewsService: DataViewsPublicPluginStart;
@@ -24,6 +28,11 @@ export let fieldFormatsService: FieldFormatsStart;
 export let uiActionsService: UiActionsStart;
 
 const servicesReady$ = new BehaviorSubject(false);
+
+/** Keeps the KQL autocomplete limits available to controls after setup. */
+export const setAutocompleteSettings = (settings: typeof autocompleteSettings) => {
+  autocompleteSettings = settings;
+};
 
 export const setKibanaServices = (kibanaCore: CoreStart, deps: ControlsPluginStartDeps) => {
   coreServices = kibanaCore;

@@ -8,7 +8,7 @@
  */
 
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
-import type { OptionsListRequestBody } from '../../../common/options_list/types';
+import type { OptionsListRequestBody } from '../../types';
 import { getExactMatchAggregationBuilder } from './options_list_exact_match';
 
 describe('options list exact match search query', () => {
@@ -72,6 +72,21 @@ describe('options list exact match search query', () => {
   });
 
   describe('parsing', () => {
+    test('returns an empty list when a timed out search has no aggregations', () => {
+      const response = {
+        took: 1000,
+        timed_out: true,
+        hits: { hits: [] },
+        _shards: { total: 1, successful: 0, failed: 0 },
+      };
+      const request = { fieldName: 'host', size: 10, searchString: 'web' };
+
+      expect(getExactMatchAggregationBuilder().parse(response, request)).toEqual({
+        suggestions: [],
+        totalCardinality: 0,
+      });
+    });
+
     test('parses keyword result', () => {
       const optionsListRequestBodyMock: OptionsListRequestBody = {
         size: 10,

@@ -10,11 +10,8 @@
 import { getFieldSubtypeNested } from '@kbn/data-views-plugin/common';
 import { get } from 'lodash';
 
-import { isValidSearch } from '../../../common/options_list/is_valid_search';
-import type {
-  OptionsListRequestBody,
-  OptionsListSuggestions,
-} from '../../../common/options_list/types';
+import { isValidSearch } from '../../is_valid_search';
+import type { OptionsListRequestBody, OptionsListSuggestions } from '../../types';
 import type { EsBucket, OptionsListSuggestionAggregationBuilder } from '../types';
 
 /**
@@ -82,7 +79,7 @@ const exactMatchAggregationBuilder: OptionsListSuggestionAggregationBuilder = {
     )?.reduce((acc: OptionsListSuggestions, suggestion: EsBucket) => {
       acc.push({ value: suggestion.key, docCount: suggestion.doc_count });
       return acc;
-    }, []);
+    }, []) ?? []; // The SearchInterceptor fallback has no aggregations.
 
     return {
       suggestions,

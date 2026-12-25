@@ -15,8 +15,8 @@ import type {
   OptionsListSortingType,
 } from '@kbn/controls-schemas';
 
-import { coreServices, dataService } from '../../../services/kibana_services';
-import { setStubKibanaServices } from '../../../services/mocks';
+import { dataService } from '../../../services/kibana_services';
+import { emptyDslResponse, setStubKibanaServices } from '../../../services/mocks';
 import type { FilterableField, FilterableSource } from '@kbn/data-source';
 
 import type { ValuesSourceFetchPlan } from '../types';
@@ -301,21 +301,18 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
 });
 
 describe('fetchAndValidate$ execution context', () => {
-  let httpFetchSpy: jest.SpyInstance;
+  let dslSpy: jest.SpyInstance;
 
   beforeAll(() => {
     setStubKibanaServices();
   });
 
   beforeEach(() => {
-    httpFetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
-      suggestions: [],
-      totalCardinality: 0,
-    });
+    dslSpy = jest.spyOn(dataService.search, 'dsl').mockResolvedValue(emptyDslResponse);
   });
 
   afterEach(() => {
-    httpFetchSpy.mockRestore();
+    dslSpy.mockRestore();
   });
 
   const dslDataSource: FilterableSource = {
@@ -327,7 +324,6 @@ describe('fetchAndValidate$ execution context', () => {
   };
   const dslField: FilterableField = { name: 'host', type: 'string', toSpec: () => ({}) as any };
 
-  /** Runs one fetch and returns the `context` option that was passed to `http.fetch`. */
   const getFetchContext = async ({
     parentExecutionContext,
     title,
@@ -341,7 +337,6 @@ describe('fetchAndValidate$ execution context', () => {
       filters$: new BehaviorSubject<unknown>([]),
       parentQuery$: new BehaviorSubject<unknown>(undefined),
     });
-    // the execution context is only sent by the DSL route, so give the control a DSL plan with a usable field
     api.valuesSourceFetchPlan$.next({ fetchMode: 'dsl' });
     api.dataSources$.next([dslDataSource]);
     api.field$.next(dslField);
@@ -361,8 +356,9 @@ describe('fetchAndValidate$ execution context', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     subscription.unsubscribe();
 
-    expect(httpFetchSpy).toHaveBeenCalledTimes(1);
-    return httpFetchSpy.mock.calls[0][1].context;
+    expect(dslSpy).toHaveBeenCalledTimes(1);
+
+    return dslSpy.mock.calls[0][1].executionContext;
   };
 
   const controlContext = (description: string) => ({

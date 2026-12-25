@@ -9,10 +9,7 @@
 
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { OptionsListSelection } from '@kbn/controls-schemas';
-import type {
-  OptionsListParsedSuggestions,
-  OptionsListRequestBody,
-} from '../../common/options_list/types';
+import type { OptionsListParsedSuggestions, OptionsListRequestBody } from '../types';
 
 export interface EsBucket {
   key: OptionsListSelection;
