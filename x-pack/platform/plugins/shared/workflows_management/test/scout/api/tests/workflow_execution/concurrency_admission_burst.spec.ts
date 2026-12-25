@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { WorkflowExecutionDto } from '@kbn/workflows/types/latest';
-import { ExecutionStatus } from '@kbn/workflows/types/latest';
+import { ExecutionStatus, TerminalExecutionStatuses } from '@kbn/workflows/types/latest';
 import type { WorkflowsApiService } from '../../../common/apis/workflows';
 import { waitForConditionOrThrow } from '../../../common/utils/wait_for_condition';
 import { spaceTest } from '../../fixtures';
@@ -18,6 +18,8 @@ const BURST_SIZE = 50;
 /** Covers serialized admission of the whole burst plus the winner reaching its hold step. */
 const BURST_TEST_TIMEOUT_MS = 180_000;
 const ADMISSION_SETTLE_TIMEOUT_MS = 30_000;
+/** Covers admitted runs executing one at a time after the burst has been decided. */
+const QUEUE_DRAIN_TIMEOUT_MS = 90_000;
 
 /**
  * Statuses that mean this burst has finished deciding. The winner stays on
@@ -57,6 +59,25 @@ steps:
     type: waitForInput
     with:
       message: hold the slot for the burst
+`;
+
+const queueBurstWorkflowYaml = (isolationKey: string) => `
+name: Scout concurrency queue burst
+enabled: true
+description: A burst of short runs shares one queue group
+triggers:
+  - type: manual
+settings:
+  concurrency:
+    key: "queue-burst-${isolationKey}"
+    strategy: queue
+    max: 1
+    queue-size: 1
+steps:
+  - name: sync
+    type: console
+    with:
+      message: synced
 `;
 
 const rejectionMessage = (reason: unknown): string =>
@@ -118,6 +139,69 @@ spaceTest.describe(
           [ExecutionStatus.WAITING_FOR_INPUT]: 1,
           [ExecutionStatus.SKIPPED]: BURST_SIZE - 1,
         });
+      }
+    );
+
+    spaceTest(
+      'queue runs admitted runs one at a time and leaves none queued when fifty short runs start together',
+      async ({ apiServices }, testInfo) => {
+        spaceTest.setTimeout(BURST_TEST_TIMEOUT_MS);
+        const workflowsApi: WorkflowsApiService = apiServices.workflowsApi;
+        const workflow = await workflowsApi.create(queueBurstWorkflowYaml(randomUUID()));
+
+        const startedAt = Date.now();
+        const results = await Promise.allSettled(
+          Array.from({ length: BURST_SIZE }, () => workflowsApi.run(workflow.id, {}))
+        );
+        const elapsedMs = Date.now() - startedAt;
+        const failures = results
+          .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+          .map((result) => rejectionMessage(result.reason));
+
+        testInfo.annotations.push({
+          type: 'burst',
+          description: `${BURST_SIZE} runs returned in ${elapsedMs}ms, ${failures.length} request failures`,
+        });
+
+        expect(
+          failures,
+          `A burst of ${BURST_SIZE} returned ${failures.length} request failures in ${elapsedMs}ms`
+        ).toStrictEqual([]);
+
+        const page = await waitForConditionOrThrow({
+          action: () => workflowsApi.getExecutions(workflow.id, { size: 100 }),
+          condition: (next) =>
+            next.results.length === BURST_SIZE &&
+            next.results.every((execution) => TerminalExecutionStatuses.includes(execution.status)),
+          interval: 500,
+          timeout: QUEUE_DRAIN_TIMEOUT_MS,
+          errorMessage: (next) =>
+            `Queue did not drain for ${BURST_SIZE} runs after ${elapsedMs}ms. Last counts: ${JSON.stringify(
+              countByStatus(next.results)
+            )}`,
+        });
+
+        const completedIds = page.results
+          .filter(({ status }) => status === ExecutionStatus.COMPLETED)
+          .map(({ id }) => id);
+        // The first admitted run and the run queued behind it always complete.
+        expect(completedIds.length).toBeGreaterThanOrEqual(2);
+        expect(countByStatus(page.results)).toStrictEqual({
+          [ExecutionStatus.COMPLETED]: completedIds.length,
+          [ExecutionStatus.SKIPPED]: BURST_SIZE - completedIds.length,
+        });
+
+        const completed = (
+          await Promise.all(completedIds.map((id) => workflowsApi.getExecution(id)))
+        ).filter((execution): execution is WorkflowExecutionDto => execution != null);
+        const byStart = [...completed].sort((left, right) =>
+          left.startedAt.localeCompare(right.startedAt)
+        );
+        for (const [index, run] of byStart.slice(1).entries()) {
+          expect(new Date(run.startedAt).getTime()).toBeGreaterThanOrEqual(
+            new Date(byStart[index].finishedAt).getTime()
+          );
+        }
       }
     );
   }

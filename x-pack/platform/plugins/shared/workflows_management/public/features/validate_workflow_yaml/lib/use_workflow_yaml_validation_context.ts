@@ -15,9 +15,11 @@ import type {
 import { useGetPropertyHandler } from './property_handlers/use_get_property_handler';
 import { createWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry';
 import { useAvailableConnectors } from '../../../entities/connectors/model/use_available_connectors';
+import { useEditorSecrets } from '../../../entities/secrets';
 import { useServiceAccountDirectory } from '../../../entities/service_accounts';
 import {
   selectConnectorsLoadState,
+  selectSchema,
   selectWorkflow,
   selectWorkflows,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
@@ -44,6 +46,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
   const connectorsLoadState = useSelector(selectConnectorsLoadState);
   const workflows = useSelector(selectWorkflows);
   const isManaged = useSelector(selectWorkflow)?.managed === true;
+  const workflowZodSchema = useSelector(selectSchema);
   const { application, http, data, licensing, workflowsExtensions } = useKibana().services;
   const registry = useMemo(
     () =>
@@ -62,10 +65,12 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
   esqlCallbacksRef.current = esqlCallbacks;
   const getPropertyHandler = useGetPropertyHandler();
   const serviceAccountDirectory = useServiceAccountDirectory();
+  const secrets = useEditorSecrets();
 
   return useMemo(
     () => ({
       registry,
+      workflowZodSchema,
       connectorTypes: getConnectorTypesValidationState(connectorsData, connectorsLoadState),
       connectorsManagementUrl: application.getUrlForApp('management', {
         deepLinkId: 'triggersActionsConnectors',
@@ -78,6 +83,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
       workflows,
       isManaged,
       lookupServiceAccount: serviceAccountDirectory.lookup,
+      secrets,
       getPropertyHandler,
       esqlCallbacks: esqlCallbacksRef.current,
     }),
@@ -87,8 +93,10 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
       connectorsLoadState,
       getPropertyHandler,
       registry,
+      secrets,
       serviceAccountDirectory,
       workflows,
+      workflowZodSchema,
       isManaged,
     ]
   );

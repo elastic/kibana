@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ExperienceCounts } from '../common/experience_score';
+import type { FreezeKind } from '../common/mobile/fields';
 import type {
   ApplicationSource,
   ApplicationTabId,
@@ -171,6 +172,9 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
     defaultMessage: 'Network',
   }),
   sessions: SESSIONS_LABEL,
+  journeys: i18n.translate('xpack.digitalExperience.application.tabs.journeys', {
+    defaultMessage: 'Journeys',
+  }),
   reports: i18n.translate('xpack.digitalExperience.application.tabs.reports', {
     defaultMessage: 'Reports',
   }),
@@ -195,6 +199,16 @@ export const OPEN_IN_DISCOVER_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.openInDiscoverLabel',
   { defaultMessage: 'Open in Discover' }
 );
+
+/** What a mobile freeze is called, by its kind. */
+export const FREEZE_KIND_LABELS: Record<FreezeKind, string> = {
+  anr: i18n.translate('xpack.digitalExperience.mobile.freezeKind.anr', {
+    defaultMessage: 'ANR',
+  }),
+  hang: i18n.translate('xpack.digitalExperience.mobile.freezeKind.hang', {
+    defaultMessage: 'Hang',
+  }),
+};
 
 /** What a mobile crash rate counts: crashed sessions over sessions, excluding ANRs and hangs. */
 export const MOBILE_CRASH_RATE_DESCRIPTION = i18n.translate(

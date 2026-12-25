@@ -1,0 +1,39 @@
+# Two sources and two destinations. Errors from either source are copied to a dedicated
+# data stream as well as the main one, the way an on-call team might split them out.
+sources:
+  - id: storefront-logs
+    type: otlp
+    supported_telemetry: [logs]
+  - id: backend-logs
+    type: otlp
+    supported_telemetry: [logs]
+destinations:
+  - id: es-all
+    description: Every log record from both sources.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-default
+      - name: api_key
+        value: { credential: es-all-api-key }
+  - id: es-errors
+    description: ERROR and FATAL records only.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.errors.otel-default
+      - name: api_key
+        value: { credential: es-errors-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [storefront-logs, backend-logs]
+      - name: routes
+        value:
+          - when: 'severity_number >= SEVERITY_NUMBER_ERROR'
+            destinations: [es-all, es-errors]
+          - destinations: [es-all]

@@ -20,13 +20,6 @@ const mockPrivileges = (config: Partial<EndpointPrivileges>) => {
 };
 
 describe('useCheckEndpointPermissions', () => {
-  const action = {
-    actionTypeId: '.endpoint' as const,
-    params: {
-      command: 'isolate' as const,
-      comment: 'test',
-    },
-  };
   describe('with privileges', () => {
     beforeAll(() => {
       mockPrivileges({
@@ -37,28 +30,17 @@ describe('useCheckEndpointPermissions', () => {
         canSuspendProcess: true,
       });
     });
+
     it('returns false when user has privileges for isolate', () => {
-      const result = useCheckEndpointPermissions(action);
-
-      expect(result).toBe(false);
+      expect(useCheckEndpointPermissions('isolate')).toBe(false);
     });
+
     it('returns false when user has privileges for kill-process', () => {
-      const result = useCheckEndpointPermissions({
-        ...action,
-        params: { command: 'kill-process', config: { overwrite: true, field: '' } },
-      });
-
-      expect(result).toBe(false);
+      expect(useCheckEndpointPermissions('kill-process')).toBe(false);
     });
 
-    it('returns undefined when actionTypeId is not a registered action', () => {
-      const result = useCheckEndpointPermissions({
-        ...action,
-        // @ts-expect-error wrong value just for testing purposes
-        actionTypeId: 'notEndpoint',
-      });
-
-      expect(result).toBe(undefined);
+    it('returns false when no command is selected yet', () => {
+      expect(useCheckEndpointPermissions('')).toBe(false);
     });
   });
 
@@ -73,19 +55,16 @@ describe('useCheckEndpointPermissions', () => {
       });
     });
 
-    it('return true if user has no privilege to execute a command', () => {
-      const result = useCheckEndpointPermissions(action);
-
-      expect(result).toBe(true);
+    it('returns true if user has no privilege to execute a command', () => {
+      expect(useCheckEndpointPermissions('isolate')).toBe(true);
     });
 
-    it('returns false when action is not endpoint command', () => {
-      const result = useCheckEndpointPermissions({
-        ...action,
-        // @ts-expect-error wrong value just for testing purposes
-        actionTypeId: 'notEndpoint',
-      });
-      expect(result).toBe(undefined);
+    it('returns true for a command that is not known', () => {
+      expect(useCheckEndpointPermissions('unknown-command')).toBe(true);
+    });
+
+    it('returns false when no command is selected yet', () => {
+      expect(useCheckEndpointPermissions('')).toBe(false);
     });
   });
 });

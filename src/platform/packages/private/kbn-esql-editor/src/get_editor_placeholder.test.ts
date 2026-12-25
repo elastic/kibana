@@ -11,19 +11,19 @@ import { getEditorPlaceholder } from './get_editor_placeholder';
 
 describe('getEditorPlaceholder', () => {
   it('points at the source when a visor is rendered next to the editor', () => {
-    expect(getEditorPlaceholder({ hasExternalVisor: true, isNlToEsqlEnabled: true })).toBe(
+    expect(getEditorPlaceholder({ hasExternalVisor: true, isAiAvailable: true })).toBe(
       'Start typing ES|QL, beginning with FROM to choose a source'
     );
-    expect(getEditorPlaceholder({ hasExternalVisor: true, isNlToEsqlEnabled: false })).toBe(
+    expect(getEditorPlaceholder({ hasExternalVisor: true, isAiAvailable: false })).toBe(
       'Start typing ES|QL, beginning with FROM to choose a source'
     );
   });
 
   it('advertises the comment shortcut when AI is enabled and there is no visor', () => {
-    expect(getEditorPlaceholder({ isNlToEsqlEnabled: true })).toMatch(/\+J to generate the query$/);
+    expect(getEditorPlaceholder({ isAiAvailable: true })).toMatch(/\+J to generate the query$/);
   });
 
   it('falls back to the basic placeholder without AI or visor', () => {
-    expect(getEditorPlaceholder({ isNlToEsqlEnabled: false })).toBe('Start typing ES|QL');
+    expect(getEditorPlaceholder({ isAiAvailable: false })).toBe('Start typing ES|QL');
   });
 });

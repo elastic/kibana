@@ -20,7 +20,7 @@ import { createDiscoverServicesMock } from '../../../../../__mocks__/services';
 import { dataViewMockWithTimeField } from '@kbn/discover-utils/src/__mocks__';
 import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import { getPersistedTabMock } from '../__mocks__/internal_state.mocks';
-import { createTabItem } from '../utils';
+import { createTabItem } from '../../../../../utils/create_tab_item';
 import {
   createRuntimeStateManager,
   selectAllTabs,

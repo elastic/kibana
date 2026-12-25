@@ -25,6 +25,17 @@ export const locationOf = ({ geo }: Pick<SessionSummary, 'geo'>): string | null 
 /** The first characters of a session ID, as the breadcrumb shows it: enough to tell sessions apart. */
 export const shortSessionId = (sessionId: string): string => sessionId.slice(0, 8);
 
+/** A build ID up to this long is shown whole: `418`, or a short commit hash. */
+const WHOLE_BUILD_ID_MAX_LENGTH = 12;
+
+/**
+ * A build ID for a list: the first characters of a long one, such as the 64-character hash some
+ * apps send, as git shortens a commit; a short one is as it was sent. The full ID is for a tooltip
+ * and the session's page.
+ */
+export const shortBuildId = (buildId: string): string =>
+  buildId.length > WHOLE_BUILD_ID_MAX_LENGTH ? buildId.slice(0, 8) : buildId;
+
 /** Pages a journey shows before the rest are counted, e.g. "/a → /b → /c +2". */
 const JOURNEY_PAGES_SHOWN = 3;
 

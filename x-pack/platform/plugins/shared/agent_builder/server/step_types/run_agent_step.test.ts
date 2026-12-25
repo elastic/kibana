@@ -1106,6 +1106,27 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       expect(context.logger.warn).not.toHaveBeenCalled();
     });
 
+    it('runs without a reasoning level when a templated reasoning-level renders empty', async () => {
+      const events$ = of({
+        type: ChatEventType.roundComplete,
+        data: { round: { id: 'r-1', response: { message: 'ok' } } },
+      });
+      const execution = createExecutionMock(events$);
+      const serviceManager = {
+        internalStart: { execution, ...createFeatureServicesMock([]) },
+      } as unknown as ServiceManager;
+      const context = createContext({
+        input: { message: 'hello' },
+        config: { 'connector-id': 'explicit-connector', 'reasoning-level': '' },
+      });
+
+      const res = await getRunAgentStepDefinition(serviceManager).handler(context);
+
+      expect(res.error).toBeUndefined();
+      const [[{ params }]] = execution.executeAgent.mock.calls;
+      expect(params).not.toHaveProperty('reasoningLevel');
+    });
+
     it('does not call executeAgent when connector-id-by-feature conflicts with connector-id at runtime', async () => {
       const events$ = of({
         type: ChatEventType.roundComplete,

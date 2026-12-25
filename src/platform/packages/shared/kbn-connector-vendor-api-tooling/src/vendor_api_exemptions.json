@@ -1,4 +1,9 @@
 {
+  ".cisa_kev": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "CISA publishes only a static JSON file of the Known Exploited Vulnerabilities catalog (https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json) with a JSON Schema for the file (known_exploited_vulnerabilities_schema.json). There is no OpenAPI/Swagger description and no API: one unauthenticated GET of the file, with no parameters, is the only request the connector sends."
+  },
   ".check_point_firewall": {
     "category": "permanent",
     "apiType": "no_public_spec",
@@ -39,6 +44,11 @@
     "blockedBy": 310909,
     "apiType": "no_public_spec",
     "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication (https://{env}.live.dynatrace.com/rest/v2/spec.json returns 401 without a token). There is no public copy on docs.dynatrace.com, in the Dynatrace GitHub org or on APIs.guru; the only downloadable files are community dumps of tenant specs, which are not vendor-published."
+  },
+  ".f5_big_ip": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "F5 publishes no public machine-readable specification for the BIG-IP iControl REST API (/mgmt/tm). The reference at clouddocs.f5.com/api/icontrol-rest is HTML only, stops at BIG-IP 12.1 and has no page for the ASM endpoints, and common openapi/swagger paths on the docs site return the HTML shell. No OpenAPI or Swagger file for the tm/ltm, tm/security or tm/asm APIs exists in the F5Networks or f5devcentral GitHub organisations. The connector is written against the HTML reference, the iControl REST API User Guide (16.1+) and behaviour confirmed on a live BIG-IP 17.1 device."
   },
   ".forescout_dex": {
     "category": "permanent",
@@ -121,9 +131,19 @@
     "apiType": "not_an_api_client",
     "reason": "Signs Security Event Tokens (OpenID Shared Signals Framework) locally with a key Kibana manages, through ctx.signJwt. It sends no requests to a vendor API, so there is no spec to pin; the caller delivers the token to the receiver it configures."
   },
+  ".palo_alto_ngfw": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "The PAN-OS XML API (/api/ with type=config, op, commit, user-id and log requests) has no public OpenAPI or Swagger spec: Palo Alto Networks documents it in HTML only (docs.paloaltonetworks.com PAN-OS XML API guide) and through the API browser on each device (/api), whose XPath and command tree differs per PAN-OS release and installed content. The published OpenAPI documents cover the separate REST API (/restapi/) only, which this connector does not call. Requests are form posts whose XML payload no OpenAPI schema describes."
+  },
   ".netskope": {
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".tenable_sc": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Tenable publishes no machine-readable OpenAPI/Swagger spec for the Security Center REST API (/rest), so there is no public spec URL to record against. It is documented only as HTML pages and a PDF of the same pages (https://docs.tenable.com/security-center/api/index.htm); the OpenAPI files on developer.tenable.com cover other Tenable products, and the vendor GitHub organisation has none."
   }
 }
