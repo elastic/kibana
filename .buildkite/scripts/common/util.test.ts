@@ -14,6 +14,7 @@ import Path from 'path';
 import { spawnSync } from 'child_process';
 
 const UTIL_PATH = Path.resolve(__dirname, './util.sh');
+const REPLICATE_STEP = Path.resolve(__dirname, '../steps/replicate_build_artifact.sh');
 const BUILD_ID = 'current-build';
 const BUCKET = 'kibana-ci-artifacts-us-central1';
 
@@ -99,6 +100,7 @@ const setupSandbox = () => {
       {
         cwd: dirs.checkout,
         encoding: 'utf-8',
+        timeout: 30000,
         env: {
           ...process.env,
           PATH: `${dirs.bin}:${process.env.PATH ?? ''}`,
@@ -110,6 +112,7 @@ const setupSandbox = () => {
           GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES: '1',
           BUILDKITE_AGENT_GCP_REGION: 'us-central1',
           BUILDKITE_BUILD_ID: BUILD_ID,
+          BUILDKITE_RETRY_COUNT: '0',
           ...env,
         },
       }
@@ -282,6 +285,74 @@ describe('tmp artifact helpers', () => {
     expect(Fs.readFileSync(Path.join(dirs.checkout, 'run_order.json'), 'utf-8')).toBe('v2');
     expect(Fs.existsSync(gcsObjectPath(BUILD_ID, sha256('v1'), 'run_order.json'))).toBe(true);
     expect(download.calls.some((call) => call.includes('artifact download'))).toBe(false);
+  });
+
+  it('hands off the completed local upload to a worker in a different region', () => {
+    const { dirs, run } = sandbox;
+    const localPath = Path.join(dirs.root, 'kibana-default.tar.zst');
+    Fs.writeFileSync(localPath, 'archive');
+    run(
+      'buildkite-agent meta-data set build-artifact-replication-deadline "$(( $(date +%s) + 600 ))"'
+    );
+    const upload = run(`upload_tmp_artifact "${localPath}" kibana-default.tar.zst "${BUILD_ID}"`, {
+      GCS_ASYNC_BUILD_REPLICATION: 'true',
+    });
+    expect(upload.status).toBe(0);
+    const source = `gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256('archive')}/kibana-default.tar.zst`;
+    const copy = `gcloud storage cp --if-generation-match=0 ${localPath} ${source}`;
+    expect(upload.calls.filter((call) => call.startsWith('gcloud storage cp'))).toEqual([copy]);
+    expect(
+      upload.calls.indexOf('buildkite-agent meta-data set build-artifact-region us-central1')
+    ).toBeGreaterThan(upload.calls.indexOf(copy));
+
+    const worker = run(`"${REPLICATE_STEP}"`, { BUILDKITE_AGENT_GCP_REGION: 'us-west1' });
+    expect(worker.status).toBe(0);
+    const calls = worker.calls.slice(upload.calls.length);
+    expect(calls.some((call) => call.startsWith(`gcloud storage cp ${source} `))).toBe(true);
+    expect(
+      calls.filter((call) => call.startsWith('gcloud storage cp --if-generation-match=0'))
+    ).toHaveLength(6);
+    expect(calls.some((call) => call.includes('artifact download'))).toBe(false);
+    expect(calls.some((call) => call.includes('meta-data set tmp-artifact-sha256'))).toBe(false);
+    const download = run(`download_tmp_artifact kibana-default.tar.zst . "${BUILD_ID}" false`, {
+      BUILDKITE_AGENT_GCP_REGION: 'us-west1',
+    });
+    expect(download.status).toBe(0);
+  });
+
+  it.each([
+    { reason: 'the worker is not ready', deadline: '', retry: '0' },
+    { reason: 'the worker timed out', deadline: '1', retry: '0' },
+    { reason: 'the build was retried', deadline: '4102444800', retry: '1' },
+  ])('uploads to all regions inline if $reason', ({ deadline, retry }) => {
+    const { dirs, run } = sandbox;
+    const localPath = Path.join(dirs.root, 'kibana-default.tar.zst');
+    Fs.writeFileSync(localPath, 'archive');
+    if (deadline) {
+      run(`buildkite-agent meta-data set build-artifact-replication-deadline ${deadline}`);
+    }
+    const upload = run(`upload_tmp_artifact "${localPath}" kibana-default.tar.zst "${BUILD_ID}"`, {
+      GCS_ASYNC_BUILD_REPLICATION: 'true',
+      BUILDKITE_RETRY_COUNT: retry,
+    });
+    expect(upload.status).toBe(0);
+    expect(upload.calls.filter((call) => call.startsWith('gcloud storage cp'))).toHaveLength(7);
+    expect(upload.calls).toContain('buildkite-agent meta-data set build-artifact-region skip');
+  });
+
+  it('stops the waiting worker when the build fails before upload', () => {
+    const { dirs, run } = sandbox;
+    const scripts = Path.join(dirs.checkout, '.buildkite/scripts');
+    Fs.mkdirSync(scripts, { recursive: true });
+    writeExecutable(Path.join(scripts, 'bootstrap.sh'), '#!/usr/bin/env bash\nexit 42\n');
+    const build = run(`"${Path.resolve(__dirname, '../steps/build_kibana.sh')}"`, {
+      GCS_ASYNC_BUILD_REPLICATION: 'true',
+    });
+    expect(build.status).toBe(42);
+    expect(build.calls).toContain('buildkite-agent meta-data set build-artifact-region failed');
+    const worker = run(`"${REPLICATE_STEP}"`);
+    expect(worker.status).toBe(0);
+    expect(worker.calls.some((call) => call.startsWith('gcloud storage cp'))).toBe(false);
   });
 
   it('ignores recorded checksums that are not sha256 digests', () => {
