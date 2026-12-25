@@ -26,7 +26,7 @@ import {
   PackagePolicyActionsMenu,
 } from '../../../../../../components';
 
-import { Persona } from '../persona';
+import { useUpdatedByColumn } from '../persona';
 
 import { PackagePolicyAgentsCell } from './package_policy_agents_cell';
 import { PackagePolicyUpgradeCell } from './package_policy_upgrade_cell';
@@ -60,6 +60,7 @@ export const AgentBasedPackagePoliciesTable = ({
   /** The page the edit, copy and upgrade pages return to. */
   returnTarget: PackagePolicyReturnTarget;
 }) => {
+  const updatedByColumn = useUpdatedByColumn();
   const { getHref } = useLink();
   const getOnboardingInstanceUrl = useOnboardingInstanceUrl();
   const { search } = useLocation();
@@ -227,16 +228,7 @@ export const AgentBasedPackagePoliciesTable = ({
               );
             },
           },
-          {
-            field: 'packagePolicy.updated_by',
-            name: i18n.translate('xpack.fleet.epm.packageDetails.integrationList.updatedBy', {
-              defaultMessage: 'Last updated by',
-            }),
-            truncateText: true,
-            render(updatedBy: PackagePolicy['updated_by']) {
-              return <Persona size="s" name={updatedBy} />;
-            },
-          },
+          updatedByColumn,
           {
             field: 'packagePolicy.updated_at',
             name: i18n.translate('xpack.fleet.epm.packageDetails.integrationList.updatedAt', {
