@@ -67,6 +67,7 @@ describe('TabPreview', () => {
     const previewContainer = screen.getByTestId(previewTestSubj);
     expect(previewContainer).toBeInTheDocument();
     expect(previewContainer).toHaveStyle('opacity: 1');
+    expect(previewContainer).toHaveStyle('pointer-events: none');
 
     const tabElement = screen.getByText('Tab Example');
     fireEvent.mouseLeave(tabElement);

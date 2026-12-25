@@ -15,7 +15,7 @@ import type { SuggestionsAbstraction } from '@kbn/kql/public';
 import type { FilterableSource } from '@kbn/data-source';
 import { FiltersBuilderContextType } from './context';
 import { FilterGroup } from './filter_group';
-import { FiltersBuilderReducer } from './reducer';
+import { type FiltersBuilderActions, FiltersBuilderReducer } from './reducer';
 import { getPathInArray } from './utils';
 import type { FilterLocation } from './types';
 import { filtersBuilderCss } from './filters_builder.styles';
@@ -49,9 +49,27 @@ export function FiltersBuilder({
   filtersCount,
 }: FiltersBuilderProps) {
   const filtersRef = useRef(filters);
-  const [state, dispatch] = useReducer(FiltersBuilderReducer, { filters });
+  const [state, rawDispatch] = useReducer(FiltersBuilderReducer, { filters });
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const [dropTarget, setDropTarget] = useState('');
   const sPaddingSize = useEuiPaddingSize('s');
+
+  // Notify the parent synchronously inside the event handler instead of from a passive useEffect:
+  // under createRoot, state updates triggered from passive effects run at default priority and can
+  // commit after a follow-up discrete event in the same user gesture (e.g. input blur then Save click).
+  const dispatch = useCallback((action: FiltersBuilderActions) => {
+    const nextState = FiltersBuilderReducer(stateRef.current, action);
+    stateRef.current = nextState;
+    rawDispatch(action);
+    if (nextState.filters !== filtersRef.current) {
+      filtersRef.current = nextState.filters;
+      onChangeRef.current(nextState.filters);
+    }
+  }, []);
+
   useEffect(() => {
     if (
       !compareFilters(filters, filtersRef.current, {
@@ -63,16 +81,10 @@ export function FiltersBuilder({
       })
     ) {
       filtersRef.current = filters;
-      dispatch({ type: 'updateFilters', payload: { filters } });
+      stateRef.current = { filters };
+      rawDispatch({ type: 'updateFilters', payload: { filters } });
     }
   }, [filters]);
-
-  useEffect(() => {
-    if (state.filters !== filtersRef.current) {
-      filtersRef.current = state.filters;
-      onChange(state.filters);
-    }
-  }, [onChange, state.filters]);
 
   const handleMoveFilter = useCallback(
     (from: FilterLocation, to: FilterLocation, booleanRelation: BooleanRelation) => {
@@ -90,7 +102,7 @@ export function FiltersBuilder({
         },
       });
     },
-    [dataView]
+    [dataView, dispatch]
   );
 
   const onDragEnd: DragDropContextProps['onDragEnd'] = (args) => {
