@@ -12,6 +12,32 @@ import type { AuthenticatedPrincipal, AuthenticatedUser } from '@kbn/core-securi
 import type { APIKeysType } from './authentication';
 
 /**
+ * A short-lived UIAM token for the user on a request, for a call to a service outside Kibana.
+ *
+ * @public
+ * `unauthenticated` when the request has no session. `missing` when the session has no UIAM access
+ * token. `token` is the ephemeral token. `clientAuthentication` is `Assertion <jwt>` for
+ * `X-Client-Authentication`. The session access token stays inside Core.
+ */
+export type UiamEphemeralTokenResult =
+  | { status: 'unauthenticated' }
+  | { status: 'missing' }
+  | { status: 'present'; token: string; clientAuthentication: string };
+
+/**
+ * UIAM authentication for the user on a request.
+ *
+ * @public
+ */
+export interface CoreUiamAuthentication {
+  /**
+   * Mints a short-lived UIAM token for the user on this request. Other plugins use it to call an
+   * external service, such as Cloud, without receiving the session access token.
+   */
+  getEphemeralToken(request: KibanaRequest): Promise<UiamEphemeralTokenResult>;
+}
+
+/**
  * Core's authentication service
  *
  * @public
@@ -46,6 +72,10 @@ export interface CoreAuthenticationService {
    */
   getRedactedSessionId(request: KibanaRequest): Promise<string | undefined>;
   apiKeys: APIKeysType;
+  /**
+   * UIAM authentication for the user on a request, or `null` when UIAM is not configured.
+   */
+  uiam: CoreUiamAuthentication | null;
 }
 
 /**
