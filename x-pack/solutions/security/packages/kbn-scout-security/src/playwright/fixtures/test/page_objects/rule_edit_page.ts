@@ -7,6 +7,7 @@
 
 import type { Locator, ScoutPage } from '@kbn/scout';
 import { APP_LOAD_TIMEOUT_MS } from '../../../constants/timeouts';
+import { KqlQueryBar } from './helpers/kql_query_bar';
 import { getSaveWithErrorsModal } from './helpers/save_with_errors_modal';
 
 /**
@@ -18,6 +19,7 @@ export class RuleEditPage {
   readonly saveWithWarningsModal: Locator;
   readonly saveWithWarningsConfirmButton: Locator;
   readonly ruleDetailsAboutSection: Locator;
+  readonly kqlQueryBar: KqlQueryBar;
 
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('ruleEditSubmitButton');
@@ -26,6 +28,12 @@ export class RuleEditPage {
     this.saveWithWarningsModal = modal;
     this.saveWithWarningsConfirmButton = confirmButton;
     this.ruleDetailsAboutSection = this.page.testSubj.locator('aboutRule');
+    this.kqlQueryBar = new KqlQueryBar(this.page);
+  }
+
+  /** The toasts of the global toast list. */
+  public get toasts(): Locator {
+    return this.page.components.toast().toasts;
   }
 
   async navigate(ruleId: string): Promise<void> {
@@ -33,7 +41,9 @@ export class RuleEditPage {
     await this.saveButton.waitFor({ state: 'visible', timeout: APP_LOAD_TIMEOUT_MS });
   }
 
+  /** Toasts sit on top of the submit button, so they are dismissed before saving. */
   async save(): Promise<void> {
+    await this.page.components.toast().closeAll();
     await this.saveButton.click();
   }
 

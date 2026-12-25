@@ -141,13 +141,20 @@ export const QueryBarField = ({
         (savedId != null && savedQuery != null && savedId !== savedQuery.id) ||
         (savedId != null && savedQuery == null)
       ) {
+        // Drop the result when the saved query was replaced in the meantime.
         try {
           const mySavedQuery = await savedQueryServices.getSavedQuery(savedId);
-          if (isSubscribed && mySavedQuery != null) {
+          if (!isSubscribed) {
+            return;
+          }
+          if (mySavedQuery != null) {
             setSavedQuery(mySavedQuery);
           }
           setIsSavedQueryFailedToLoad(false);
         } catch {
+          if (!isSubscribed) {
+            return;
+          }
           setSavedQuery(undefined);
           setIsSavedQueryFailedToLoad(true);
         }
