@@ -221,6 +221,7 @@ export const defaultConfig: ScoutServerConfig = {
       // Allow dynamic config overrides in tests
       `--coreApp.allowDynamicConfigOverrides=true`,
       '--xpack.fleet.productVersionsApiTimeoutMs=5000',
+      '--xpack.fleet.experimentalFeatures.installIntegrationsKnowledge=false',
       `--xpack.fleet.fleetServerHosts=${JSON.stringify([
         {
           id: 'default-fleet-server',
