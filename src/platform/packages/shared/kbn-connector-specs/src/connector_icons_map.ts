@@ -699,4 +699,8 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.upwind',
+    lazy(() => import(/* webpackChunkName: "connectorIconUpwind" */ './specs/upwind/icon')),
+  ],
 ]);

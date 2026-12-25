@@ -1,0 +1,276 @@
+{
+  "operations": {
+    "_test": [],
+    "createMalwareIndicators": [
+      {
+        "method": "post",
+        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/bulk",
+        "source": "v2"
+      }
+    ],
+    "getAsset": [
+      {
+        "method": "get",
+        "path": "/v2/organizations/{organization-id}/inventory/catalog/assets/{id}",
+        "source": "v2"
+      }
+    ],
+    "getConfigurationFinding": [
+      {
+        "method": "get",
+        "path": "/v2/organizations/{organization-id}/configurations/findings/{finding-id}",
+        "source": "v2"
+      }
+    ],
+    "getDetection": [
+      {
+        "method": "get",
+        "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
+        "source": "v1"
+      }
+    ],
+    "getStory": [
+      {
+        "method": "get",
+        "path": "/v2/organizations/{organization-id}/threats/stories/{story-id}",
+        "source": "v2"
+      }
+    ],
+    "getVulnerabilityFinding": [
+      {
+        "method": "get",
+        "path": "/v1/organizations/{organization-id}/vulnerability-findings/{finding-id}",
+        "source": "v1"
+      }
+    ],
+    "listDetections": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/v1/organizations/{organization-id}/threat-detections",
+        "source": "v1"
+      }
+    ],
+    "listPolicies": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/threats/policies/search",
+        "source": "v2"
+      }
+    ],
+    "listThreatEvents": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "per-page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "page"
+        },
+        "path": "/v1/organizations/{organization-id}/threat-events",
+        "source": "v1"
+      }
+    ],
+    "listVulnerabilityFindings": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/vulnerabilities/findings/search",
+        "source": "v2"
+      }
+    ],
+    "searchApiEndpoints": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/api-security/endpoints/search",
+        "source": "v2"
+      }
+    ],
+    "searchAsmFindings": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/asm/findings/search",
+        "source": "v2"
+      }
+    ],
+    "searchAssets": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/inventory/catalog/assets/search",
+        "source": "v2"
+      }
+    ],
+    "searchConfigurationFindings": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/configurations/findings/search",
+        "source": "v2"
+      }
+    ],
+    "searchMalwareIndicators": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/search",
+        "source": "v2"
+      }
+    ],
+    "searchStories": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "metadata.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/organizations/{organization-id}/threats/stories/search",
+        "source": "v2"
+      }
+    ],
+    "updateAsset": [
+      {
+        "method": "patch",
+        "path": "/v2/organizations/{organization-id}/inventory/assets/{id}",
+        "source": "v2"
+      }
+    ],
+    "updateDetection": [
+      {
+        "method": "patch",
+        "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
+        "source": "v1"
+      }
+    ],
+    "updatePolicy": [
+      {
+        "method": "patch",
+        "path": "/v2/organizations/{organization-id}/threats/policies/bulk",
+        "source": "v2"
+      }
+    ],
+    "updateStories": [
+      {
+        "method": "patch",
+        "path": "/v2/organizations/{organization-id}/threats/stories/bulk",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "v1": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-11-25T18:29:20.368Z",
+      "format": "openapi",
+      "url": "https://docs.upwind.io/restapi/management/v1/openapi.yaml"
+    },
+    "v2": {
+      "apiVersion": "2.0",
+      "fetchedAt": "2026-11-26T03:56:40.218Z",
+      "format": "openapi",
+      "url": "https://docs.upwind.io/restapi/management/v2/openapi.yaml"
+    }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v2/organizations/{organization-id}/threats/stories",
+        "reason": "The connection test lists one threat story with GET /threats/stories?limit=1 to check the credentials, region and organization ID; the published v2 spec only describes POST /threats/stories/search and GET /threats/stories/{story-id}, so no spec lists this read"
+      }
+    ]
+  }
+}
