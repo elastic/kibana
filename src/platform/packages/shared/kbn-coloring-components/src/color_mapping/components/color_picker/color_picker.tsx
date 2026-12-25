@@ -16,6 +16,14 @@ import type { ColorMapping } from '@kbn/coloring';
 import { PaletteColors } from './palette_colors';
 import { RGBPicker } from './rgb_picker';
 
+// Maximum swatches placed on a single row; larger palettes (10 or 12 colors) split evenly across two rows.
+const MAX_SWATCHES_SINGLE_ROW = 6;
+// EuiColorPicker's inline layout is fixed to 5 swatch columns.
+const CUSTOM_PICKER_COLUMNS = 5;
+
+const getPaletteSwatchesPerRow = (colorCount: number): number =>
+  colorCount <= MAX_SWATCHES_SINGLE_ROW ? colorCount : Math.ceil(colorCount / 2);
+
 export function ColorPicker({
   color,
   palette,
@@ -33,13 +41,21 @@ export function ColorPicker({
 }) {
   const [tab, setTab] = useState(
     color.type === 'categorical' &&
-      (color.paletteId === palette.id || color.paletteId === KbnPalette.Neutral)
+      (palettes.get(color.paletteId).id === palette.id || color.paletteId === KbnPalette.Neutral)
       ? 'palette'
       : 'custom'
   );
 
+  const columns =
+    tab === 'palette' ? getPaletteSwatchesPerRow(palette.colorCount) : CUSTOM_PICKER_COLUMNS;
+
   return (
-    <div css={{ width: 168, position: 'relative' }}>
+    <div
+      css={({ euiTheme }) => ({
+        width: `calc(${euiTheme.size.l} * ${columns} + ${euiTheme.size.s} * ${columns + 1})`,
+        position: 'relative',
+      })}
+    >
       <EuiPopoverTitle
         paddingSize="none"
         css={{

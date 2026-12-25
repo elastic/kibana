@@ -10,11 +10,17 @@
 import { KbnPalettes } from '../classes/palettes';
 import {
   elasticPalette,
-  elasticLineOptimizedPalette,
+  elasticLinesPalette,
   getNeutralPalette,
   severityPalette,
 } from './categorical';
-import { elasticClassicPalette, kibana4Palette, kibana7Palette } from './legacy/categorical';
+import {
+  elastic10Palette,
+  elasticClassicPalette,
+  elasticLineOptimizedLegacyPalette,
+  kibana4Palette,
+  kibana7Palette,
+} from './legacy/categorical';
 import {
   compareToPalette,
   complementaryPalette,
@@ -31,7 +37,9 @@ export { logLevelPalette } from './semantic';
 const darkKbnPalettes = new KbnPalettes(
   [
     elasticPalette,
-    elasticLineOptimizedPalette,
+    elastic10Palette,
+    elasticLinesPalette,
+    elasticLineOptimizedLegacyPalette,
     severityPalette,
     kibana7Palette,
     kibana4Palette,
@@ -53,7 +61,9 @@ const darkKbnPalettes = new KbnPalettes(
 const lightKbnPalettes = new KbnPalettes(
   [
     elasticPalette,
-    elasticLineOptimizedPalette,
+    elastic10Palette,
+    elasticLinesPalette,
+    elasticLineOptimizedLegacyPalette,
     severityPalette,
     kibana7Palette,
     kibana4Palette,
@@ -74,6 +84,7 @@ const lightKbnPalettes = new KbnPalettes(
 
 export const getPalettes = (darkMode: boolean) => (darkMode ? darkKbnPalettes : lightKbnPalettes);
 
-export { elasticPalette, elasticLineOptimizedPalette } from './categorical';
+export { elasticPalette, elasticLinesPalette } from './categorical';
+export { elastic10Palette, elasticLineOptimizedLegacyPalette } from './legacy/categorical';
 export { getLegacyKbnPalettes } from './legacy';
 export * from './get_kbn_palettes';
