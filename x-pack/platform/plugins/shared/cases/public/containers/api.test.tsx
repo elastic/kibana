@@ -41,7 +41,7 @@ import {
   deleteFileAttachments,
   getCategories,
   replaceCustomField,
-  postObservable,
+  bulkCreateObservables,
   getSimilarCases,
   patchObservable,
   deleteObservable,
@@ -1432,51 +1432,41 @@ describe('Cases API', () => {
     });
   });
 
-  describe('postObservable', () => {
+  describe('bulkCreateObservables', () => {
+    const observable = {
+      typeKey: '18b62f19-8c60-415e-8a08-706d1078c556',
+      value: 'test value',
+      description: '',
+    };
+    const response = {
+      added: [],
+      skipped_duplicates: [{ ...observable, description: null }],
+      skipped_over_limit: [],
+      total_observables: 1,
+    };
+
     beforeEach(() => {
       fetchMock.mockClear();
-      fetchMock.mockResolvedValue(basicCaseSnake);
+      fetchMock.mockResolvedValue(response);
     });
 
     it('should be called with correct check url, method, signal', async () => {
-      await postObservable(
-        {
-          observable: {
-            typeKey: '18b62f19-8c60-415e-8a08-706d1078c556',
-            value: 'test value',
-            description: '',
-          },
-        },
-        mockCase.id,
-        abortCtrl.signal
-      );
+      await bulkCreateObservables(mockCase.id, [observable], abortCtrl.signal);
 
-      expect(fetchMock).toHaveBeenCalledWith(`${CASES_INTERNAL_URL}/${mockCase.id}/observables`, {
-        method: 'POST',
-        body: JSON.stringify({
-          observable: {
-            typeKey: '18b62f19-8c60-415e-8a08-706d1078c556',
-            value: 'test value',
-            description: '',
-          },
-        }),
-        signal: abortCtrl.signal,
-      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${CASES_INTERNAL_URL}/${mockCase.id}/observables/_bulk_create`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ observables: [observable] }),
+          signal: abortCtrl.signal,
+        }
+      );
     });
 
-    it('should return correct response', async () => {
-      const resp = await postObservable(
-        {
-          observable: {
-            typeKey: '18b62f19-8c60-415e-8a08-706d1078c556',
-            value: 'test value',
-            description: '',
-          },
-        },
-        mockCase.id,
-        abortCtrl.signal
+    it('should return the added and skipped observables', async () => {
+      expect(await bulkCreateObservables(mockCase.id, [observable], abortCtrl.signal)).toEqual(
+        response
       );
-      expect(resp).toEqual(basicCase);
     });
   });
 

@@ -14,6 +14,8 @@ import { useKibana, useToasts } from './lib/kibana';
 import { generateCaseViewPath } from './navigation';
 import type { CaseAttachmentsWithoutOwner, ServerError } from '../types';
 import {
+  CASE_ALERT_OBSERVABLES_LIMIT_TEXT,
+  CASE_ALERT_SYNC_AND_OBSERVABLES_LIMIT_TEXT,
   CASE_ALERT_SUCCESS_SYNC_TEXT,
   CASE_ALERT_SUCCESS_OBSERVABLES_TEXT,
   CASE_ALERT_SUCCESS_SYNC_AND_EXTRACT_TEXT,
@@ -24,6 +26,11 @@ import {
 import { OWNER_INFO } from '../../common/constants';
 import { useApplication } from './lib/kibana/use_application';
 import { isAlertAttachmentType } from '../../common/utils/attachments';
+import {
+  getTotalObservables,
+  isAtObservablesLimit,
+  useObservablesLimit,
+} from '../components/observables/observables_limit';
 
 function getAlertsCount(attachments: CaseAttachmentsWithoutOwner): number {
   return attachments.reduce((alertsCount, attachment) => {
@@ -60,35 +67,59 @@ function getToastTitle({
   return CASE_SUCCESS_TOAST(theCase.title);
 }
 
+/**
+ * The toast text, and whether it says that no observables were added from the alerts. Alerts
+ * attached to a case already at its observables limit add none, though extraction is on. A
+ * caller's own text is kept, followed by that sentence.
+ */
 function getToastContent({
   theCase,
   content,
   attachments,
+  observablesLimit,
 }: {
   theCase: CaseUI;
   content?: string;
   attachments?: CaseAttachmentsWithoutOwner;
-}): string | undefined {
+  observablesLimit: number;
+}): { text?: string; isObservablesLimitReached: boolean } {
+  const hasAlerts = attachments?.some(({ type }) => isAlertAttachmentType(type)) ?? false;
+  const { syncAlerts, extractObservables } = theCase.settings;
+  const isObservablesLimitReached =
+    hasAlerts &&
+    Boolean(extractObservables) &&
+    isAtObservablesLimit(getTotalObservables(theCase), observablesLimit);
+
   if (content !== undefined) {
-    return content;
+    return {
+      text: isObservablesLimitReached
+        ? `${content} ${CASE_ALERT_OBSERVABLES_LIMIT_TEXT(observablesLimit)}`
+        : content,
+      isObservablesLimitReached,
+    };
+  }
+
+  if (isObservablesLimitReached) {
+    return {
+      text: syncAlerts
+        ? CASE_ALERT_SYNC_AND_OBSERVABLES_LIMIT_TEXT(observablesLimit)
+        : CASE_ALERT_OBSERVABLES_LIMIT_TEXT(observablesLimit),
+      isObservablesLimitReached,
+    };
   }
 
   let toastContent;
-  if (attachments !== undefined) {
-    for (const attachment of attachments) {
-      if (isAlertAttachmentType(attachment.type)) {
-        if (theCase.settings.syncAlerts && theCase.settings.extractObservables) {
-          toastContent = CASE_ALERT_SUCCESS_SYNC_AND_EXTRACT_TEXT;
-        } else if (theCase.settings.syncAlerts) {
-          toastContent = CASE_ALERT_SUCCESS_SYNC_TEXT;
-        } else if (theCase.settings.extractObservables) {
-          toastContent = CASE_ALERT_SUCCESS_OBSERVABLES_TEXT;
-        }
-      }
+  if (hasAlerts) {
+    if (syncAlerts && extractObservables) {
+      toastContent = CASE_ALERT_SUCCESS_SYNC_AND_EXTRACT_TEXT;
+    } else if (syncAlerts) {
+      toastContent = CASE_ALERT_SUCCESS_SYNC_TEXT;
+    } else if (extractObservables) {
+      toastContent = CASE_ALERT_SUCCESS_OBSERVABLES_TEXT;
     }
   }
 
-  return toastContent;
+  return { text: toastContent, isObservablesLimitReached };
 }
 
 const isServerError = (error: Error | ServerError): error is ServerError =>
@@ -116,6 +147,7 @@ export const useCasesToast = () => {
   const { getUrlForApp, navigateToUrl } = services.application;
 
   const toasts = useToasts();
+  const observablesLimit = useObservablesLimit();
 
   return useMemo(
     () => ({
@@ -149,10 +181,16 @@ export const useCasesToast = () => {
         };
 
         const renderTitle = getToastTitle({ theCase, title, attachments });
-        const renderContent = getToastContent({ theCase, content, attachments });
-
-        return toasts.addSuccess({
-          'data-test-subj': 'cases-toast-success-attach',
+        const { text: renderContent, isObservablesLimitReached } = getToastContent({
+          theCase,
+          content,
+          attachments,
+          observablesLimit,
+        });
+        const toast: ToastInputFields = {
+          'data-test-subj': isObservablesLimitReached
+            ? 'cases-toast-warning-attach'
+            : 'cases-toast-success-attach',
           title: renderTitle,
           text: renderContent,
           ...(url != null
@@ -166,7 +204,10 @@ export const useCasesToast = () => {
                 },
               }
             : {}),
-        });
+        };
+
+        // The attach succeeded, but a warning says that the extraction the case asks for added nothing.
+        return isObservablesLimitReached ? toasts.addWarning(toast) : toasts.addSuccess(toast);
       },
       showErrorToast: (error: Error | ServerError, opts?: ErrorToastOptions) => {
         if (error.name !== 'AbortError') {
@@ -179,6 +220,9 @@ export const useCasesToast = () => {
         actionProps?: ToastInputFields['actionProps']
       ) => {
         toasts.addSuccess({ title, text, actionProps, className: 'eui-textBreakWord' });
+      },
+      showWarningToast: (title: string, text?: string) => {
+        toasts.addWarning({ title, text, className: 'eui-textBreakWord' });
       },
       showDangerToast: (title: string, text?: React.ReactNode) => {
         // Rich (non-string) content must be rendered via a mount point.
@@ -205,6 +249,6 @@ export const useCasesToast = () => {
         );
       },
     }),
-    [appId, getUrlForApp, navigateToUrl, toasts, services.rendering]
+    [appId, getUrlForApp, navigateToUrl, toasts, services.rendering, observablesLimit]
   );
 };

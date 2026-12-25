@@ -433,6 +433,20 @@ export const CASE_ALERT_SUCCESS_OBSERVABLES_TEXT = i18n.translate(
   }
 );
 
+export const CASE_ALERT_OBSERVABLES_LIMIT_TEXT = (limit: number) =>
+  i18n.translate('xpack.cases.actions.caseAlertObservablesLimitText', {
+    values: { limit },
+    defaultMessage:
+      'No observables were added from the alerts because the case reached its limit of {limit, number} observables.',
+  });
+
+export const CASE_ALERT_SYNC_AND_OBSERVABLES_LIMIT_TEXT = (limit: number) =>
+  i18n.translate('xpack.cases.actions.caseAlertSyncAndObservablesLimitText', {
+    values: { limit },
+    defaultMessage:
+      "Alert statuses were synced with the case's status. No observables were added from the alerts because the case reached its limit of {limit, number} observables.",
+  });
+
 export const CASE_ALERT_SUCCESS_SYNC_AND_EXTRACT_TEXT = i18n.translate(
   'xpack.cases.actions.caseAlertSuccessSyncAndExtractText',
   {

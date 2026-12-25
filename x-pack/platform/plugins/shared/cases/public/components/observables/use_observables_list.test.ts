@@ -310,6 +310,30 @@ describe('useObservablesList', () => {
     });
   });
 
+  describe('isFiltered', () => {
+    it('is not set without a search or type filter', () => {
+      const { result } = renderHook(() => useObservablesList({ caseId: CASE_ID, enabled: true }));
+
+      expect(result.current.isFiltered).toBe(false);
+    });
+
+    it('is set while a search is set', () => {
+      const { result } = renderHook(() =>
+        useObservablesList({ caseId: CASE_ID, searchTerm: '10.0', enabled: true })
+      );
+
+      expect(result.current.isFiltered).toBe(true);
+    });
+
+    it('is set while a type filter is chosen', () => {
+      const { result } = renderHook(() => useObservablesList({ caseId: CASE_ID, enabled: true }));
+
+      act(() => result.current.setSelectedTypeKeys(['observable-type-ipv4']));
+
+      expect(result.current.isFiltered).toBe(true);
+    });
+  });
+
   it('does not request anything while disabled', () => {
     renderHook(() => useObservablesList({ caseId: CASE_ID, enabled: false }));
 
