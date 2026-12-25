@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
+import { httpServerMock, httpServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { RequestHandlerContext, RequestHandler } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 
@@ -45,6 +45,7 @@ describe('GET privileges', () => {
 
     registerPrivilegesRoute({
       router,
+      logger: loggingSystemMock.createLogger(),
       config: {
         isSecurityEnabled: () => true,
         isLegacyTemplatesEnabled: true,
@@ -120,6 +121,7 @@ describe('GET privileges', () => {
 
       registerPrivilegesRoute({
         router,
+        logger: loggingSystemMock.createLogger(),
         config: {
           isSecurityEnabled: () => false,
           isLegacyTemplatesEnabled: true,

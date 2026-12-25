@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { IScopedClusterClient } from '@kbn/core/server';
+import { errors } from '@elastic/elasticsearch';
+import type { IScopedClusterClient, Logger } from '@kbn/core/server';
 import type { IndexDataEnricher } from '../services';
 import type { Index } from '..';
 import type { RouteDependencies } from '../types';
@@ -18,6 +19,7 @@ interface MeteringStatsResponse {
 async function fetchIndicesCall(
   client: IScopedClusterClient,
   config: RouteDependencies['config'],
+  logger: Logger,
   indexNames?: string[]
 ): Promise<Index[]> {
   const indexNamesString = indexNames && indexNames.length ? indexNames.join(',') : '*';
@@ -49,12 +51,25 @@ async function fetchIndicesCall(
   const indicesNames = Object.keys(indices);
 
   if (config.isIndexStatsEnabled) {
-    const { indices: indicesStats } = await client.asCurrentUser.indices.stats({
-      index: indexNamesString,
-      expand_wildcards: ['hidden', 'all'],
-      forbid_closed_indices: false,
-      metric: ['docs', 'store'],
-    });
+    let indicesStats: Awaited<ReturnType<typeof client.asCurrentUser.indices.stats>>['indices'];
+    try {
+      ({ indices: indicesStats } = await client.asCurrentUser.indices.stats({
+        index: indexNamesString,
+        expand_wildcards: ['hidden', 'all'],
+        forbid_closed_indices: false,
+        metric: ['docs', 'store'],
+      }));
+    } catch (error) {
+      // Users without the privileges to read index stats can still list their indices,
+      // they just don't get the stats (health, status, document count and size).
+      // Any other error is unexpected and re-thrown so the route's error handler surfaces it.
+      if (!(error instanceof errors.ResponseError && error.statusCode === 403)) {
+        throw error;
+      }
+      logger.debug(
+        `Unable to fetch index stats, returning the indices without stats: ${error.message}`
+      );
+    }
 
     return indicesNames.map((indexName: string) => {
       const indexData = indices[indexName];
@@ -150,13 +165,15 @@ export const fetchIndices = async ({
   client,
   indexDataEnricher,
   config,
+  logger,
   indexNames,
 }: {
   client: IScopedClusterClient;
   indexDataEnricher: IndexDataEnricher;
   config: RouteDependencies['config'];
+  logger: Logger;
   indexNames?: string[];
 }) => {
-  const indices = await fetchIndicesCall(client, config, indexNames);
+  const indices = await fetchIndicesCall(client, config, logger, indexNames);
   return await indexDataEnricher.enrichIndices(indices, client);
 };
