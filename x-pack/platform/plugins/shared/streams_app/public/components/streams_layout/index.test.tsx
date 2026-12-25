@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { AppHeaderTab } from '@kbn/app-header';
+import { useKibana } from '../../hooks/use_kibana';
 import { useStreamsAppParams } from '../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../hooks/use_streams_app_router';
 import { CLASSIC_TAB_ORIGIN_KEY } from '../../hooks/use_streams_home_link';
@@ -19,6 +20,7 @@ import { StreamsLayout } from '.';
 const mockTabMounted = jest.fn();
 const mockHeaderProps = jest.fn();
 
+jest.mock('../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('../../hooks/use_streams_app_params', () => ({ useStreamsAppParams: jest.fn() }));
 jest.mock('../../hooks/use_streams_app_router', () => ({ useStreamsAppRouter: jest.fn() }));
 jest.mock('../../hooks/use_streams_privileges', () => ({ useStreamsPrivileges: jest.fn() }));
@@ -78,6 +80,12 @@ jest.mock('../streams_app_page_template', () => ({
   },
 }));
 
+const telemetryClient = {
+  setUnitContext: jest.fn(),
+  clearUnitContext: jest.fn(),
+  trackPageViewed: jest.fn(),
+};
+
 const link = jest.fn((path: string, params: unknown) => JSON.stringify({ path, params }));
 
 const setup = ({
@@ -86,12 +94,14 @@ const setup = ({
   check = 'ready',
   v2 = true,
   legacy = true,
+  manage = false,
 }: {
   unitId?: string;
   tab?: string;
   check?: UnitCheck;
   v2?: boolean;
   legacy?: boolean;
+  manage?: boolean;
 }) => {
   jest
     .mocked(useStreamsAppParams)
@@ -104,8 +114,12 @@ const setup = ({
     .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now' } as ReturnType<typeof useTimeRange>);
   jest.mocked(useStreamsPrivileges).mockReturnValue({
     access: { v2, legacy },
+    v2: { manage },
   } as unknown as ReturnType<typeof useStreamsPrivileges>);
   jest.mocked(useUnitCheck).mockReturnValue(check);
+  jest.mocked(useKibana).mockReturnValue({
+    services: { telemetryClient },
+  } as unknown as ReturnType<typeof useKibana>);
 };
 
 const renderLayout = (options: Parameters<typeof setup>[0]) => {
@@ -124,12 +138,16 @@ describe('StreamsLayout', () => {
 
   it('redirects to / without V2 access', () => {
     renderLayout({ v2: false });
+    expect(telemetryClient.trackPageViewed).not.toHaveBeenCalled();
+    expect(telemetryClient.setUnitContext).not.toHaveBeenCalled();
 
     expect(screen.getByTestId('redirectTo')).toHaveAttribute('data-path', '/');
   });
 
   it('shows a spinner and no tabs while the unit is checked', () => {
     renderLayout({ check: 'checking' });
+    expect(telemetryClient.trackPageViewed).not.toHaveBeenCalled();
+    expect(telemetryClient.setUnitContext).not.toHaveBeenCalled();
 
     expect(screen.getByTestId('streamsUnitCheckLoading')).toBeInTheDocument();
     expect(screen.getByTestId('streamsLayoutHeader')).toHaveTextContent('0');
@@ -138,6 +156,8 @@ describe('StreamsLayout', () => {
 
   it('shows the not-found prompt and no tabs for a missing unit', () => {
     renderLayout({ check: 'notFound', unitId: 'edge' });
+    expect(telemetryClient.trackPageViewed).not.toHaveBeenCalled();
+    expect(telemetryClient.setUnitContext).not.toHaveBeenCalled();
 
     expect(screen.getByTestId('streamsUnitNotFoundPrompt')).toHaveTextContent('edge');
     expect(screen.getByTestId('streamsLayoutHeader')).toHaveTextContent('0');
@@ -165,6 +185,7 @@ describe('StreamsLayout', () => {
 
   it('renders the classic tab with its own header and without a unit check', () => {
     renderLayout({ tab: 'classic', check: 'checking' });
+    expect(telemetryClient.trackPageViewed).toHaveBeenCalledWith({ page: 'classic' });
 
     expect(screen.getByTestId('streamsLayoutTabContent-classic')).toHaveTextContent('4');
     expect(screen.queryByTestId('streamsLayoutHeader')).not.toBeInTheDocument();
@@ -233,5 +254,42 @@ describe('StreamsLayout', () => {
     rerender(<StreamsLayout />);
 
     expect(mockTabMounted).toHaveBeenCalledTimes(2);
+  });
+
+  it('updates context on unit change and clears it when leaving Streams', () => {
+    setup({ unitId: 'edge', tab: 'sources', manage: true });
+    const { rerender, unmount } = render(<StreamsLayout />);
+    setup({ unitId: 'default', tab: 'sources', manage: false });
+    rerender(<StreamsLayout />);
+    expect(telemetryClient.setUnitContext.mock.calls).toEqual([
+      [{ unitId: 'edge', canManage: true }],
+      [{ unitId: 'default', canManage: false }],
+    ]);
+
+    telemetryClient.clearUnitContext.mockClear();
+    unmount();
+    expect(telemetryClient.clearUnitContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts return visits but ignores rerenders and repeated unit checks', () => {
+    setup({ tab: 'map' });
+    const { rerender } = render(<StreamsLayout />, { wrapper: React.StrictMode });
+    setup({ tab: 'map', check: 'checking' });
+    rerender(<StreamsLayout />);
+    setup({ tab: 'map' });
+    rerender(<StreamsLayout />);
+    expect(telemetryClient.trackPageViewed).toHaveBeenCalledTimes(1);
+
+    setup({ unitId: 'missing', tab: 'map', check: 'notFound' });
+    rerender(<StreamsLayout />);
+    setup({ tab: 'map' });
+    rerender(<StreamsLayout />);
+    setup({ tab: 'sources' });
+    rerender(<StreamsLayout />);
+    expect(telemetryClient.trackPageViewed.mock.calls).toEqual([
+      [{ page: 'map' }],
+      [{ page: 'map' }],
+      [{ page: 'sources' }],
+    ]);
   });
 });

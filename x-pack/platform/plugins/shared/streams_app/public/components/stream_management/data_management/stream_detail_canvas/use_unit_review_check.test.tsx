@@ -112,10 +112,20 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['bad condition'],
         warnings: ['Slow condition'],
+        codes: ['E050'],
+        errorCount: 2,
       })
     );
     expect(onDiagnostics).toHaveBeenCalledTimes(1);
     expect(onDiagnostics).toHaveBeenCalledWith([routeError, routeError]);
+  });
+
+  it('carries no error diagnostics and no request failure for an invalid verdict without errors', async () => {
+    const { result } = renderCheck(verdict({ valid: false, diagnostics: [] }));
+    await waitFor(() =>
+      expect(result.current).toMatchObject({ status: 'invalid', codes: [], errorCount: 0 })
+    );
+    expect(result.current).not.toHaveProperty('requestFailed', true);
   });
 
   it('shows a 400 from the route as an error', async () => {
@@ -127,6 +137,9 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['Credential [local-es-api-key] has no secret.'],
         warnings: [],
+        codes: [],
+        errorCount: 1,
+        requestFailed: true,
       })
     );
     expect(onDiagnostics).not.toHaveBeenCalled();
@@ -141,6 +154,9 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['Missing privileges'],
         warnings: [],
+        codes: [],
+        errorCount: 1,
+        requestFailed: true,
       })
     );
   });
@@ -157,6 +173,9 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['The map is too large to save. Remove some components and try again.'],
         warnings: [],
+        codes: [],
+        errorCount: 1,
+        requestFailed: true,
       })
     );
   });

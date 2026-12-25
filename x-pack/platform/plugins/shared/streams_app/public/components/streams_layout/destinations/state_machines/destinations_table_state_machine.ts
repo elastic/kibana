@@ -23,6 +23,9 @@ import {
   type UnitRepository,
 } from '../../../../services/unit_repository';
 import { getFormattedError } from '../../../../util/errors';
+import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import { safeTrack } from '../../../../telemetry/safe_track';
+import { trackCreatedComponents } from '../../track_created_components';
 
 export interface DestinationsTableSortingColumn {
   id: string;
@@ -37,6 +40,7 @@ export interface DestinationsTablePagination {
 export interface DestinationsTableStateInput extends DestinationsTimeDeps {
   unitDefinition?: Unit;
   toasts: CoreStart['notifications']['toasts'];
+  telemetryClient: StreamsTelemetryClient;
   apiKeyGenerationDeps: DestinationApiKeyGenerationDeps;
   loadUnitDefinition: UnitRepository['load'];
   persistUnitDefinition: UnitRepository['persist'];
@@ -49,6 +53,7 @@ export interface DestinationsTableStateContext {
   pendingIntent?: 'create' | 'delete';
   pendingSecrets?: StreamsUnit.Secrets;
   destinationsRef: DestinationsActorRef;
+  telemetryClient: StreamsTelemetryClient;
   query: string;
   selectedTypes: DestinationType[];
   sortingColumns: DestinationsTableSortingColumn[];
@@ -126,6 +131,21 @@ export const destinationsTableStateMachine = setup({
       pendingSecrets: undefined,
       error: undefined,
     }),
+    trackCreatedComponents: ({ context, event }) => {
+      if (
+        context.pendingIntent !== 'create' ||
+        event.type !== 'xstate.done.actor.persistUnitDefinition'
+      ) {
+        return;
+      }
+      safeTrack(() =>
+        trackCreatedComponents(
+          context.telemetryClient,
+          context.unitDefinition,
+          event.output.unitDefinition
+        )
+      );
+    },
     storePersistedUnitDefinition: assign({
       unitDefinition: ({ context, event }) =>
         event.type === 'xstate.done.actor.persistUnitDefinition'
@@ -243,6 +263,7 @@ export const destinationsTableStateMachine = setup({
       visibleColumnIds: ['name', 'type', 'indices'],
       loadUnitDefinition: input.loadUnitDefinition,
       persistUnitDefinition: input.persistUnitDefinition,
+      telemetryClient: input.telemetryClient,
       error: undefined,
       destinationsRef: spawn(
         destinationsStateMachine.provide(
@@ -331,7 +352,11 @@ export const destinationsTableStateMachine = setup({
         }),
         onDone: {
           target: 'ready',
-          actions: ['storePersistedUnitDefinition', 'syncPersistedUnitDefinition'],
+          actions: [
+            'trackCreatedComponents',
+            'storePersistedUnitDefinition',
+            'syncPersistedUnitDefinition',
+          ],
         },
         onError: {
           target: 'failed',

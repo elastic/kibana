@@ -11,6 +11,8 @@ import type { TimeState } from '@kbn/es-query';
 import { EMPTY } from 'rxjs';
 import { createActor, waitFor, type Actor } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
+import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import { withUnitDestinations } from '../destination_models';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../types';
 import { destinationsTableStateMachine } from './destinations_table_state_machine';
@@ -32,6 +34,7 @@ const waitForReady = (actor: TableActor) => waitFor(actor, (snapshot) => snapsho
 
 describe('destinationsTableStateMachine', () => {
   const unit = createDefaultUnit();
+  const telemetryClient = { trackSourceCreated: jest.fn(), trackDestinationCreated: jest.fn() };
   let actor: TableActor;
   let load: jest.Mock;
   let persist: jest.Mock;
@@ -40,11 +43,13 @@ describe('destinationsTableStateMachine', () => {
     const fetch = jest.fn(async (endpoint: string) =>
       endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : {}
     );
+    telemetryClient.trackDestinationCreated.mockReset();
     load = jest.fn().mockResolvedValue(unit);
     persist = jest.fn(async (unitDefinition) => unitDefinition);
     actor = createActor(destinationsTableStateMachine, {
       input: {
         toasts: coreMock.createStart().notifications.toasts,
+        telemetryClient: telemetryClient as unknown as StreamsTelemetryClient,
         apiKeyGenerationDeps: {
           streamsRepositoryClient: { fetch },
           unitId: STREAMS_DEFAULT_UNIT_ID,
@@ -64,6 +69,10 @@ describe('destinationsTableStateMachine', () => {
   });
 
   it('passes event secrets to persist and clears them after', async () => {
+    const saved = withUnitDestinations(unit, [
+      { id: 's3-archive', type: 's3', supported_telemetry: ['logs'] },
+    ]);
+    persist.mockResolvedValueOnce(saved);
     actor.send({
       type: 'unit.changed',
       unitDefinition: unit,
@@ -72,6 +81,9 @@ describe('destinationsTableStateMachine', () => {
       secrets: { 's3-archive-access-key-id': 'AKIA' },
     });
     await waitForReady(actor);
+    expect(telemetryClient.trackDestinationCreated.mock.calls).toEqual([
+      [{ storage_type: 'external', destinations_of_type: 1 }],
+    ]);
     expect(persist).toHaveBeenCalledWith(unit, { 's3-archive-access-key-id': 'AKIA' });
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
   });
@@ -88,6 +100,7 @@ describe('destinationsTableStateMachine', () => {
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
     expect(actor.getSnapshot().context.error).toBeUndefined();
+    expect(telemetryClient.trackDestinationCreated).not.toHaveBeenCalled();
   });
 
   it.each([

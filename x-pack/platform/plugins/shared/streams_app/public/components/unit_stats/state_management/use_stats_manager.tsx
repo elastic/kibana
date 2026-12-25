@@ -225,6 +225,9 @@ export const useSlotStats = ({
   return useMemo(() => getSlotStats(stableRef, entries), [stableRef, entries]);
 };
 
+/** Read stats without registering a consumer. */
+export const useStatsManagerActorRef = () => StatsManagerContext.useActorRef();
+
 /** For a refresh button. A refresh asks again for everything shown, and restarts polling. */
 export const useStatsRefresh = () => {
   const actorRef = StatsManagerContext.useActorRef();

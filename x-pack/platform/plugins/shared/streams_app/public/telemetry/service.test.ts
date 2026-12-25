@@ -1,0 +1,69 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { BehaviorSubject } from 'rxjs';
+import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
+import { StreamsTelemetryService } from './service';
+import { UNIT_EVENT_TYPES } from './unit_constants';
+
+const setup = () => {
+  const analytics = {
+    registerEventType: jest.fn(),
+    registerContextProvider: jest.fn(),
+    reportEvent: jest.fn(),
+  };
+  const service = new StreamsTelemetryService();
+  service.setup(analytics as unknown as AnalyticsServiceSetup);
+  return { analytics, service };
+};
+
+describe('StreamsTelemetryService', () => {
+  it('registers each unit event once', () => {
+    const { analytics } = setup();
+    const types = analytics.registerEventType.mock.calls.map(([{ eventType }]) => eventType);
+    expect(types).toEqual(expect.arrayContaining(Object.values(UNIT_EVENT_TYPES)));
+    expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('shares hashed unit context across clients and clears it on exit', () => {
+    const { analytics, service } = setup();
+    const [provider] = analytics.registerContextProvider.mock.calls[0];
+    const emitted: unknown[] = [];
+    provider.context$.subscribe((value: unknown) => emitted.push(value));
+
+    service.getClient().setUnitContext({ unitId: 'default', canManage: false });
+    service.getClient().clearUnitContext();
+
+    expect(emitted).toEqual([
+      {},
+      {
+        unit_id: '37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f',
+        user_role: 'viewer',
+      },
+      {},
+    ]);
+  });
+
+  it('attributes only the first page view to the previous app', () => {
+    const { analytics, service } = setup();
+    const currentAppId$ = new BehaviorSubject<string | undefined>('discover');
+    service.start({ currentAppId$ });
+    currentAppId$.next(undefined);
+    currentAppId$.next('streams');
+    const client = service.getClient();
+    client.trackPageViewed({ page: 'map' });
+    client.trackPageViewed({ page: 'sources' });
+
+    expect(analytics.reportEvent.mock.calls).toEqual([
+      [
+        UNIT_EVENT_TYPES.pageViewed,
+        { page: 'map', entry_point: 'navigation', from_app: 'discover' },
+      ],
+      [UNIT_EVENT_TYPES.pageViewed, { page: 'sources', entry_point: 'in_app' }],
+    ]);
+  });
+});

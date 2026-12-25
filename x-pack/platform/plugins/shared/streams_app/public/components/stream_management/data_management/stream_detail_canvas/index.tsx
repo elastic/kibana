@@ -56,6 +56,9 @@ import {
 } from './canvas_unsaved_marks';
 import { UnitReviewModal } from './unit_review_modal';
 import { useUnitReviewCheck } from './use_unit_review_check';
+import { useTrackMapViewed } from './use_track_map_viewed';
+import { useTrackReview } from './use_track_review';
+import { useTrackNodeOpened } from './use_track_node_opened';
 import { UnitDiscardModal } from './unit_discard_modal';
 import { CanvasSaveArea } from './canvas_save_area';
 import { getUnitProblems } from '../../../../services/unit_problems';
@@ -201,6 +204,7 @@ export function StreamsCanvas() {
         streams: { streamsRepositoryClient },
       },
     },
+    services: { telemetryClient },
   } = useKibana();
   const { timeState, timeState$ } = useTimefilter();
   const unitId = useUnitId();
@@ -223,6 +227,7 @@ export function StreamsCanvas() {
       loadSourceEnvironment={loadSourceEnvironment}
       loadUnitDefinition={unitDefinitionRepository.load}
       persistUnitDefinition={unitDefinitionRepository.persist}
+      telemetryClient={telemetryClient}
     >
       <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
         <CanvasUnsavedMarksProvider>
@@ -295,6 +300,13 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     validate: validateUnit,
     onDiagnostics: markCheckDiagnostics,
   });
+  const saveFromReviewTracked = useTrackReview({
+    isReviewOpen,
+    changes: unitChanges,
+    problems: reviewProblems,
+    check: reviewCheck,
+    saveFromReview,
+  });
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [discardStarted, setDiscardStarted] = useState(false);
   const openDiscard = useCallback(() => setIsDiscardOpen(true), []);
@@ -351,6 +363,14 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     openCreateModal: openCreateDestinationModal,
     closeCreateModal: closeCreateDestinationModal,
   } = destinationsController;
+
+  const trackNodeOpened = useTrackNodeOpened({
+    openSourceId: selectedSource?.id,
+    flyoutName: flyoutName ?? null,
+    flyoutKind: flyoutKind ?? null,
+    processingSlot: processingFlyout?.slot,
+    routingTarget: routingFlyout?.target,
+  });
 
   const openIndexFlyout = useCallback(
     (name: string, initialTab: IndexInspectTabId = 'overview') => {
@@ -730,32 +750,50 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     [stageComponentDeletes]
   );
 
+  const openNode = useCallback(
+    (node: ClassicCanvasNode): boolean => {
+      if (node.type === PROCESSING_NODE_TYPE) {
+        trackNodeOpened(node);
+        openProcessingFlyout(node.data.ref);
+        return true;
+      }
+      if (node.type === ROUTING_NODE_TYPE) {
+        trackNodeOpened(node);
+        openRoutingFlyout({ kind: 'pipeline', pipelineId: node.data.pipelineId }, readOnly);
+        return true;
+      }
+      if (node.type === SOURCE_NODE_TYPE && node.data.sourceId) {
+        trackNodeOpened(node);
+        openSourceFlyout(node.data.sourceId);
+        return true;
+      }
+      if (node.type === DESTINATION_NODE_TYPE && node.data.destinationId) {
+        trackNodeOpened(node);
+        openDestinationFlyout(node.data.destinationId);
+        return true;
+      }
+      return false;
+    },
+    [
+      openDestinationFlyout,
+      openProcessingFlyout,
+      openRoutingFlyout,
+      openSourceFlyout,
+      readOnly,
+      trackNodeOpened,
+    ]
+  );
+
   const onNodeClick = useCallback<NodeMouseHandler<ClassicCanvasNode>>(
     (event, node) => {
       if (event.target instanceof Element && event.target.closest('.react-flow__handle')) {
         return;
       }
-      if (node.type === PROCESSING_NODE_TYPE && !event.shiftKey) {
+      if (!event.shiftKey && openNode(node)) {
         event.preventDefault();
-        openProcessingFlyout(node.data.ref);
-        return;
-      }
-      if (node.type === ROUTING_NODE_TYPE && !event.shiftKey) {
-        event.preventDefault();
-        openRoutingFlyout({ kind: 'pipeline', pipelineId: node.data.pipelineId }, readOnly);
-        return;
-      }
-      if (node.type === SOURCE_NODE_TYPE && node.data.sourceId && !event.shiftKey) {
-        event.preventDefault();
-        openSourceFlyout(node.data.sourceId);
-        return;
-      }
-      if (node.type === DESTINATION_NODE_TYPE && node.data.destinationId && !event.shiftKey) {
-        event.preventDefault();
-        openDestinationFlyout(node.data.destinationId);
       }
     },
-    [openDestinationFlyout, openProcessingFlyout, openRoutingFlyout, openSourceFlyout, readOnly]
+    [openNode]
   );
 
   const reopenContextMenu = useCallback(
@@ -818,28 +856,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     const selected = nodes.filter((node) => node.selected);
     // Disregard if more than one node is selected for whatever reason.
     if (selected.length === 1) {
-      const selectedNode = selected[0];
-      if (selectedNode.type === PROCESSING_NODE_TYPE) {
-        openProcessingFlyout(selectedNode.data.ref);
-      }
-      if (selectedNode.type === ROUTING_NODE_TYPE) {
-        openRoutingFlyout({ kind: 'pipeline', pipelineId: selectedNode.data.pipelineId }, readOnly);
-      }
-      if (selectedNode.type === SOURCE_NODE_TYPE && selectedNode.data.sourceId) {
-        openSourceFlyout(selectedNode.data.sourceId);
-      }
-      if (selectedNode.type === DESTINATION_NODE_TYPE && selectedNode.data.destinationId) {
-        openDestinationFlyout(selectedNode.data.destinationId);
-      }
+      openNode(selected[0]);
     }
-  }, [
-    nodes,
-    openDestinationFlyout,
-    openProcessingFlyout,
-    openRoutingFlyout,
-    openSourceFlyout,
-    readOnly,
-  ]);
+  }, [nodes, openNode]);
 
   useCanvasKeyboardShortcuts({
     onUndo: readOnly ? noop : handleUndo,
@@ -866,6 +885,14 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const renderSearchBar = (append?: ReactNode) => (
     <CanvasSearchBar query={query ?? ''} onQueryChange={changeSearchQuery} append={append} />
   );
+
+  useTrackMapViewed({
+    unit: savedUnit,
+    savedConnectedDestinationIds,
+    nodeCount: graph.nodes.length,
+    readOnly,
+    isUnitLoaded: !isCanvasLoading && !isUnitUnavailable,
+  });
 
   if (isCanvasLoading) {
     return (
@@ -929,7 +956,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
           diagnostics={reviewSaveStarted ? saveDiagnostics : []}
           check={reviewCheck}
           onCancel={closeReview}
-          onSave={saveFromReview}
+          onSave={saveFromReviewTracked}
         />
       )}
       {isDiscardOpen && (
@@ -1050,6 +1077,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
               {!readOnly && isCreateDestinationModalOpen && (
                 <CreateDestinationModal
                   destinations={destinationsController}
+                  entryPoint="map"
                   onClose={closeCreateDestinationModal}
                 />
               )}

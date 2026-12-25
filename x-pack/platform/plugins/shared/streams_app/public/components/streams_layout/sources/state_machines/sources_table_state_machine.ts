@@ -22,6 +22,9 @@ import {
   type UnitRepository,
 } from '../../../../services/unit_repository';
 import { getFormattedError } from '../../../../util/errors';
+import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import { safeTrack } from '../../../../telemetry/safe_track';
+import { trackCreatedComponents } from '../../track_created_components';
 
 export interface SourcesTableSortingColumn {
   id: string;
@@ -38,6 +41,7 @@ export interface SourcesTableStateInput {
   metadataBySourceId?: Record<string, SourceRuntimeMetadata>;
   apiKeyGenerationDeps: SourceApiKeyGenerationDeps;
   toasts: CoreStart['notifications']['toasts'];
+  telemetryClient: StreamsTelemetryClient;
   loadSourceEnvironment?: SourceEnvironmentLoader;
   loadUnitDefinition: UnitRepository['load'];
   persistUnitDefinition: UnitRepository['persist'];
@@ -49,6 +53,7 @@ export interface SourcesTableStateContext {
   pendingSourceIds?: string[];
   pendingIntent?: 'create' | 'delete';
   sourcesRef: SourcesActorRef;
+  telemetryClient: StreamsTelemetryClient;
   query: string;
   selectedSourceIds: string[];
   selectedTypes: SourceType[];
@@ -131,6 +136,21 @@ export const sourcesTableStateMachine = setup({
       },
       error: undefined,
     }),
+    trackCreatedComponents: ({ context, event }) => {
+      if (
+        context.pendingIntent !== 'create' ||
+        event.type !== 'xstate.done.actor.persistUnitDefinition'
+      ) {
+        return;
+      }
+      safeTrack(() =>
+        trackCreatedComponents(
+          context.telemetryClient,
+          context.unitDefinition,
+          event.output.unitDefinition
+        )
+      );
+    },
     storePersistedUnitDefinition: assign({
       unitDefinition: ({ context, event }) =>
         event.type === 'xstate.done.actor.persistUnitDefinition'
@@ -248,6 +268,7 @@ export const sourcesTableStateMachine = setup({
       visibleColumnIds: ['name', 'type', 'destinations'],
       loadUnitDefinition: input.loadUnitDefinition,
       persistUnitDefinition: input.persistUnitDefinition,
+      telemetryClient: input.telemetryClient,
       error: undefined,
       sourcesRef: spawn(
         sourcesStateMachine.provide(
@@ -336,7 +357,11 @@ export const sourcesTableStateMachine = setup({
         }),
         onDone: {
           target: 'ready',
-          actions: ['storePersistedUnitDefinition', 'syncPersistedUnitDefinition'],
+          actions: [
+            'trackCreatedComponents',
+            'storePersistedUnitDefinition',
+            'syncPersistedUnitDefinition',
+          ],
         },
         onError: {
           target: 'failed',

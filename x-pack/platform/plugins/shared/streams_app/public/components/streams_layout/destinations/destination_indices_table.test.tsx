@@ -10,6 +10,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { DestinationIndicesTable } from './destination_indices_table';
 
+const mockTelemetryClient = { trackDestinationExistingOpened: jest.fn() };
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: { telemetryClient: mockTelemetryClient },
+    dependencies: { start: { share: { url: { locators: { get: jest.fn() } } } } },
+  }),
+}));
 const mockRouterLink = jest.fn((..._args: unknown[]) => '/app/streams/v2/unit/unit-1/map');
 const mockRouterPush = jest.fn();
 jest.mock('../../../hooks/use_streams_app_router', () => ({
@@ -53,7 +60,7 @@ const renderWithoutIndices = ({
   );
 
 describe('DestinationIndicesTable with indices', () => {
-  it('shows what the destination wrote to every index, regular ones too, and index stats only for data streams', () => {
+  const renderIndex = () =>
     render(
       <I18nProvider>
         <DestinationIndicesTable
@@ -69,6 +76,21 @@ describe('DestinationIndicesTable with indices', () => {
       </I18nProvider>
     );
 
+  it('reports modified index clicks and lets the browser open the new tab', () => {
+    renderIndex();
+    const notPrevented = fireEvent.click(screen.getByTestId('streamsDestinationIndexLink'), {
+      metaKey: true,
+    });
+
+    expect(notPrevented).toBe(true);
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    expect(mockTelemetryClient.trackDestinationExistingOpened.mock.calls).toEqual([
+      [{ target: 'index' }],
+    ]);
+  });
+
+  it('shows what the destination wrote to every index, regular ones too, and index stats only for data streams', () => {
+    renderIndex();
     const row = screen.getByRole('row', { name: /logs-regular/ });
     expect(row).toHaveTextContent('1,234');
     expect(screen.getByTestId('streamsDestinationIndexIngestion')).toHaveTextContent('2.0 docs/s');

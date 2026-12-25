@@ -51,6 +51,7 @@ import {
 } from '../../stream_list_view/translations';
 import { formatRateParts } from '../../../services/unit_stats_client/format_stats';
 import { useStreamsAppRouter } from '../../../hooks/use_streams_app_router';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useStreamsPrivileges } from '../../../hooks/use_streams_privileges';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { useUnitId } from '../../../hooks/use_unit_id';
@@ -274,6 +275,9 @@ export const DestinationIndicesTable = ({
   const router = useStreamsAppRouter();
   const { rangeFrom, rangeTo } = useTimeRange();
   const unitId = useUnitId();
+  const {
+    services: { telemetryClient },
+  } = useKibana();
   const viewerId = useGeneratedHtmlId({ prefix: 'destinationIndicesTable' });
   const { stats, status: statsStatus } = useDestinationIndexStats(destinationDetailRef);
   const [query, setQuery] = useState('');
@@ -321,6 +325,7 @@ export const DestinationIndicesTable = ({
         query: { rangeFrom, rangeTo, unitId },
       }),
       onClick: (event: React.MouseEvent) => {
+        telemetryClient.trackDestinationExistingOpened({ target: 'index' });
         if (isModifiedClick(event)) {
           return;
         }
@@ -525,6 +530,7 @@ export const DestinationIndicesTable = ({
     rangeFrom,
     rangeTo,
     router,
+    telemetryClient,
     unitId,
   ]);
 

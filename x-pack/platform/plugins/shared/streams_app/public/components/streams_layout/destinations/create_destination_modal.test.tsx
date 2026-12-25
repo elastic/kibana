@@ -39,6 +39,15 @@ const savedConfig = (elasticsearch: ElasticsearchDestinationFormData) =>
     ...getDestinationCreateSpec(elasticsearch),
   }).config;
 
+const mockTelemetryClient = {
+  trackDestinationCreateStarted: jest.fn(),
+  trackDestinationCreateCancelled: jest.fn(),
+};
+
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { telemetryClient: mockTelemetryClient } }),
+}));
+
 type ModalDestinations = React.ComponentProps<typeof CreateDestinationModal>['destinations'];
 
 const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
@@ -60,6 +69,7 @@ const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
           isCreateFailed: false,
           ...destinationOverrides,
         }}
+        entryPoint="destinations_tab"
         onClose={jest.fn()}
       />
     </I18nProvider>
@@ -812,5 +822,16 @@ describe('CreateDestinationModal', () => {
       screen.queryByText('A destination with this name already exists.')
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
+  });
+
+  it('reports the selected storage type when cancelling a create', () => {
+    mockTelemetryClient.trackDestinationCreateCancelled.mockClear();
+    renderModal();
+    click('streamsCreateDestinationExternalStorage');
+    click('streamsCreateDestinationCancel');
+
+    expect(mockTelemetryClient.trackDestinationCreateCancelled.mock.calls).toEqual([
+      [{ storage_type: 'external', last_step: 'form' }],
+    ]);
   });
 });

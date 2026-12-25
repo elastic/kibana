@@ -210,7 +210,10 @@ export const SourceDetailsFlyout = ({
                 )}
                 {revealedApiKey && (
                   <>
-                    <RevealedApiKeyCallout apiKey={revealedApiKey.encoded} />
+                    <RevealedApiKeyCallout
+                      apiKey={revealedApiKey.encoded}
+                      sourceType={source.type}
+                    />
                     <EuiSpacer size="m" />
                   </>
                 )}

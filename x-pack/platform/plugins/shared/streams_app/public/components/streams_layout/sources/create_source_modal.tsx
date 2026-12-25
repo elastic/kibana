@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Controller, FormProvider } from 'react-hook-form';
 import {
   EuiButton,
@@ -30,6 +30,8 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import { useKibana } from '../../../hooks/use_kibana';
+import { toSourceType } from '../../../telemetry/unit_value_sets';
 import type { SourceType } from './types';
 import type { SourcesController } from './sources_context';
 import { SOURCE_TYPE_CONFIGS, SOURCE_TYPE_CONFIG_BY_TYPE } from './source_type_config';
@@ -53,6 +55,7 @@ interface CreateSourceModalProps {
     | 'isCreatingSource'
     | 'isSavingSource'
     | 'isCreateFailed'
+    | 'isCreatePersistFailed'
   >;
   onClose: () => void;
   addsToMap?: boolean;
@@ -76,6 +79,7 @@ export const CreateSourceModal = ({
     isCreatingSource,
     isSavingSource,
     isCreateFailed,
+    isCreatePersistFailed,
   } = sources;
   const {
     methods,
@@ -89,6 +93,27 @@ export const CreateSourceModal = ({
     availableSourceTypes,
   });
   const formId = useGeneratedHtmlId({ prefix: 'streamsCreateSourceForm' });
+  const {
+    services: { telemetryClient },
+  } = useKibana();
+
+  const hasReportedStart = useRef(false);
+  useEffect(() => {
+    if (hasReportedStart.current) return;
+    hasReportedStart.current = true;
+    telemetryClient.trackSourceCreateStarted({ entry_point: addsToMap ? 'map' : 'sources_tab' });
+  }, [telemetryClient, addsToMap]);
+
+  // API key generation can fail after the source is saved.
+  const handleClose = () => {
+    if (!createdSource || isCreatePersistFailed) {
+      telemetryClient.trackSourceCreateCancelled({
+        source_type: toSourceType(sourceType),
+        last_step: isCreateFailed || apiKeyError ? 'error' : 'form',
+      });
+    }
+    onClose();
+  };
 
   const sourceTypeOptions = useMemo(
     () =>
@@ -124,7 +149,7 @@ export const CreateSourceModal = ({
   return (
     <EuiModal
       aria-labelledby={modalTitleId}
-      onClose={isCreatingSource ? () => {} : onClose}
+      onClose={isCreatingSource ? () => {} : handleClose}
       maxWidth={isSetup ? 620 : 480}
     >
       <EuiModalHeader>
@@ -182,7 +207,10 @@ export const CreateSourceModal = ({
             {revealedApiKey && (
               <>
                 <EuiSpacer size="m" />
-                <RevealedApiKeyCallout apiKey={revealedApiKey.encoded} />
+                <RevealedApiKeyCallout
+                  apiKey={revealedApiKey.encoded}
+                  sourceType={createdSource.type}
+                />
               </>
             )}
           </>
@@ -250,20 +278,24 @@ export const CreateSourceModal = ({
       </EuiModalBody>
       <EuiModalFooter>
         {isCreateFailed ? (
-          <EuiButton fill onClick={onClose} data-test-subj="streamsCreateSourceErrorCloseButton">
+          <EuiButton
+            fill
+            onClick={handleClose}
+            data-test-subj="streamsCreateSourceErrorCloseButton"
+          >
             {i18n.translate('xpack.streams.sources.closeButtonLabel', {
               defaultMessage: 'Close',
             })}
           </EuiButton>
         ) : isSetup ? (
-          <EuiButton fill onClick={onClose} data-test-subj="streamsCreateSourceDoneButton">
+          <EuiButton fill onClick={handleClose} data-test-subj="streamsCreateSourceDoneButton">
             {i18n.translate('xpack.streams.sources.doneButtonLabel', {
               defaultMessage: 'Done',
             })}
           </EuiButton>
         ) : (
           <>
-            <EuiButtonEmpty onClick={onClose} isDisabled={isCreatingSource}>
+            <EuiButtonEmpty onClick={handleClose} isDisabled={isCreatingSource}>
               {i18n.translate('xpack.streams.sources.cancelButtonLabel', {
                 defaultMessage: 'Cancel',
               })}
