@@ -527,6 +527,28 @@ export const PagerdutyConnector: ConnectorSpec = {
     },
   },
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'browse_activity',
+    'browse_alert_grouping',
+    'browse_change_events',
+    'browse_escalation_policies',
+    'browse_event_orchestrations',
+    'browse_incidents',
+    'browse_schedules',
+    'browse_services',
+    'browse_status_pages',
+    'browse_teams',
+    'browse_users',
+    'manage_alert_grouping',
+    'manage_event_orchestrations',
+    'manage_incidents',
+    'manage_schedules',
+    'manage_services',
+    'manage_status_pages',
+    'manage_teams',
+  ],
+
   test: {
     enabled: true,
     description: i18n.translate('connectorSpecs.pagerduty.test.description', {

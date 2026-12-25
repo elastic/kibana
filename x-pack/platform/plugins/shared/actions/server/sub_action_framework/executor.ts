@@ -9,6 +9,7 @@ import { z } from '@kbn/zod/v4';
 import type { Logger } from '@kbn/core/server';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import type { ActionsConfigurationUtilities } from '../actions_config';
+import { UNKNOWN_SUB_ACTION } from '../lib/connector_metrics';
 import type { ExecutorType } from '../types';
 import type { ExecutorParams, SubActionConnectorType } from './types';
 
@@ -45,6 +46,9 @@ export const buildExecutor = <
     const subAction = params.subAction;
     const subActionParams = params.subActionParams;
 
+    // `params.subAction` is caller-supplied text; it is reported only once it matches a registered one.
+    connectorUsageCollector.setSubAction(UNKNOWN_SUB_ACTION);
+
     const service = connector.getService({
       connector: { id: actionId, type: connector.id },
       config,
@@ -70,6 +74,8 @@ export const buildExecutor = <
         `Sub action "${subAction}" is not registered. ${getConnectorErrorMsg(actionId, connector)}`
       );
     }
+
+    connectorUsageCollector.setSubAction(subAction);
 
     const method = action.method;
 

@@ -97,6 +97,8 @@ Follow the GitHub and Tavily connectors as reference:
    },
    ```
 
+   Also set `mcpTools` on the spec to the vendor's tool names: every tool in `vendor_api/snapshots/mcp.mcp.json`, plus any the `callTool` description names. A failed `callTool` is reported in usage telemetry by tool name only when it is listed there, and as `other` otherwise, so never build the list from request data. A contract test fails when the snapshot has a tool the list is missing.
+
 4. **Connection test**: Include a test handler that validates the MCP connection:
    ```typescript
    test: {

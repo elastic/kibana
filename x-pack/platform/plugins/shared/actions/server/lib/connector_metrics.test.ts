@@ -14,6 +14,7 @@ import {
   connectorExecuteDuration,
   connectorRedirectCounter,
   getConnectorAuthInitiateErrorType,
+  getBoundedConnectorFailure,
   getConnectorAuthType,
   getConnectorCreateErrorType,
   getConnectorExecuteOrigin,
@@ -117,6 +118,42 @@ describe('connector metrics', () => {
         success: false,
         'error.type': 'conflict',
       });
+    });
+  });
+
+  describe('getBoundedConnectorFailure', () => {
+    it('reports known values as themselves', () => {
+      expect(
+        getBoundedConnectorFailure({
+          failureClass: 'handler',
+          statusCode: 404,
+          errorName: 'TypeError',
+        })
+      ).toEqual({ failureClass: 'handler', statusCode: '404', errorName: 'TypeError' });
+    });
+
+    it('bounds a status code and an error name that are not known', () => {
+      expect(
+        getBoundedConnectorFailure({
+          failureClass: 'handler',
+          statusCode: 418,
+          errorName: 'VendorSpecificError',
+        })
+      ).toEqual({ failureClass: 'handler', statusCode: 'unknown', errorName: 'unknown' });
+    });
+
+    it('leaves out the error name for classes the status already explains', () => {
+      expect(
+        getBoundedConnectorFailure({
+          failureClass: 'vendor_5xx',
+          statusCode: 503,
+          errorName: 'AxiosError',
+        })
+      ).toEqual({ failureClass: 'vendor_5xx', statusCode: '503' });
+    });
+
+    it('returns nothing when nothing is known', () => {
+      expect(getBoundedConnectorFailure({})).toEqual({});
     });
   });
 

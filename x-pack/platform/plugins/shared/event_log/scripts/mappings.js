@@ -395,6 +395,30 @@ exports.EcsCustomPropertyMappings = {
                 ignore_above: 1024,
                 type: 'keyword',
               },
+              sub_action: {
+                ignore_above: 1024,
+                type: 'keyword',
+              },
+              failure: {
+                properties: {
+                  class: {
+                    ignore_above: 1024,
+                    type: 'keyword',
+                  },
+                  status_code: {
+                    ignore_above: 1024,
+                    type: 'keyword',
+                  },
+                  name: {
+                    ignore_above: 1024,
+                    type: 'keyword',
+                  },
+                  source: {
+                    ignore_above: 1024,
+                    type: 'keyword',
+                  },
+                },
+              },
               gen_ai: {
                 properties: {
                   usage: {

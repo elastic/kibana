@@ -289,6 +289,23 @@ export const Supabase: ConnectorSpec = {
 
   events: supabaseEvents,
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'execute_sql',
+    'generate_typescript_types',
+    'get_edge_function',
+    'get_issues',
+    'get_project',
+    'list_edge_functions',
+    'list_extensions',
+    'list_migrations',
+    'list_organizations',
+    'list_projects',
+    'list_tables',
+    'query_logs',
+    'search_docs',
+  ],
+
   test: {
     enabled: true,
     description: i18n.translate('connectorSpecs.supabase.test.description', {

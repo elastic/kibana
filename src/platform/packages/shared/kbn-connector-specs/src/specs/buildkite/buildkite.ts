@@ -567,6 +567,28 @@ export const Buildkite: ConnectorSpec = {
     'For tools not covered by a named action (clusters, agents, pipeline schedules, Test Engine, artifact downloads, log search), use `listTools` to discover available Buildkite MCP tools, then call them with `callTool`.',
   ].join('\n'),
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'access_token',
+    'cancel_build',
+    'create_annotation',
+    'create_build',
+    'current_user',
+    'get_artifact',
+    'get_build',
+    'get_pipeline',
+    'list_annotations',
+    'list_artifacts_for_build',
+    'list_builds',
+    'list_jobs',
+    'list_pipelines',
+    'read_logs',
+    'rebuild_build',
+    'retry_job',
+    'search_logs',
+    'unblock_job',
+  ],
+
   test: {
     enabled: true,
     description: i18n.translate('connectorSpecs.buildkite.test.description', {
