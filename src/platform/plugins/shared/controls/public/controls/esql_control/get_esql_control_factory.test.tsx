@@ -20,7 +20,7 @@ import { getESQLControlFactory } from './get_esql_control_factory';
 import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import type { ESQLControlApi } from './types';
 
-const mockGetESQLSingleColumnValues = jest.fn(() => ({ options: ['option1', 'option2'] }));
+const mockGetESQLSingleColumnValues = jest.fn();
 const mockIsSuccess = jest.fn(() => true);
 
 const mockFetch$ = new BehaviorSubject({});
@@ -164,6 +164,45 @@ describe('ESQLControlApi', () => {
   });
 
   describe('changing the dropdown', () => {
+    test.each([
+      [EsqlControlType.STATIC_VALUES, true] as const,
+      [EsqlControlType.STATIC_VALUES, false] as const,
+      [EsqlControlType.VALUES_FROM_QUERY, true] as const,
+      [EsqlControlType.VALUES_FROM_QUERY, false] as const,
+    ])('selects "" for %s with singleSelect=%s', async (controlType, singleSelect) => {
+      mockGetESQLSingleColumnValues.mockReturnValue({
+        column: { type: 'keyword' },
+        values: ['jpg', ''],
+      });
+      mockIsSuccess.mockReturnValue(true);
+      const { Component, api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+          selected_options: ['jpg'],
+          ...(controlType === EsqlControlType.STATIC_VALUES
+            ? { available_options: ['jpg', ''] }
+            : { esql_query: 'FROM kibana_sample_data_logs | STATS BY extension.keyword' }),
+          single_select: singleSelect,
+          variable_name: 'extension',
+          variable_type: 'values',
+          control_type: controlType,
+        },
+        finalizeApi,
+        uuid,
+        parentApi: dashboardApi,
+      });
+
+      const { findByTestId } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTestId('optionsList-control-selection-'));
+
+      expect(api.serializeState()).toMatchObject({
+        selected_options: singleSelect ? [''] : ['jpg', ''],
+      });
+      expect(api.esqlVariable$.value).toMatchObject({ value: singleSelect ? '' : ['jpg', ''] });
+    });
+
     test('should publish new ES|QL variable', async () => {
       const initialState: OptionsListESQLControlState = {
         ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
