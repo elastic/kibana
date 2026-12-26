@@ -26,8 +26,10 @@ export class ArtifactNotFoundError extends Error {
  */
 export const checkArtifactAvailable = async (
   fileUrl: string,
-  artifactRepositoryProxyUrl?: string
+  artifactRepositoryProxyUrl?: string,
+  signal?: AbortSignal
 ): Promise<void> => {
+  signal?.throwIfAborted();
   const parsedUrl = new URL(fileUrl);
   if (parsedUrl.protocol === 'file:') {
     try {
@@ -41,7 +43,7 @@ export const checkArtifactAvailable = async (
     return;
   }
   const fetchOptions = getFetchOptions(fileUrl, artifactRepositoryProxyUrl);
-  const res = await fetch(fileUrl, { ...fetchOptions, method: 'HEAD' } as RequestInit);
+  const res = await fetch(fileUrl, { ...fetchOptions, method: 'HEAD', signal } as RequestInit);
   assertArtifactResponse(res, fileUrl);
 };
 
@@ -62,8 +64,10 @@ const assertArtifactResponse = (res: Response, fileUrl: string): void => {
 export const downloadToDisk = async (
   fileUrl: string,
   filePathAtVolume: string,
-  artifactRepositoryProxyUrl?: string
+  artifactRepositoryProxyUrl?: string,
+  signal?: AbortSignal
 ): Promise<string> => {
+  signal?.throwIfAborted();
   const parsedUrl = new URL(fileUrl);
   if (parsedUrl.protocol === 'file:') {
     return resolveLocalArtifactsPath(parsedUrl);
@@ -71,7 +75,7 @@ export const downloadToDisk = async (
 
   const { fullPath: artifactFullPath } = getSafePath(filePathAtVolume);
   const fetchOptions = getFetchOptions(fileUrl, artifactRepositoryProxyUrl);
-  const res = await fetch(fileUrl, fetchOptions as RequestInit);
+  const res = await fetch(fileUrl, { ...fetchOptions, signal } as RequestInit);
   assertArtifactResponse(res, fileUrl);
 
   if (!res.body) {
@@ -79,7 +83,7 @@ export const downloadToDisk = async (
   }
   const readStream = Readable.fromWeb(res.body as WebReadableStream);
   const writeStream = createWriteStream(filePathAtVolume);
-  await pipeline(readStream, writeStream);
+  await pipeline(readStream, writeStream, { signal });
 
   return artifactFullPath;
 };

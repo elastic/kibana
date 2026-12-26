@@ -98,4 +98,19 @@ describe('ConversationsPopoverView — New chat button', () => {
     expect(setConversationId).toHaveBeenCalledWith(undefined);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('shows the new chat agent while a chat of another agent is open', () => {
+    mockUseConversationContext.mockReturnValue({
+      agentId: 'team-agent',
+      setConversationId,
+      resetAttachments,
+      conversationActions: {} as never,
+      isEmbeddedContext: true,
+    });
+    mockUseAgentId.mockReturnValue('elastic-ai-agent');
+
+    renderView();
+
+    expect(mockUseResolvedAgent).toHaveBeenCalledWith('team-agent');
+  });
 });

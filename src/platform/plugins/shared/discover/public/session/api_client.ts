@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { buildPath, isHttpFetchError, type IHttpFetchError } from '@kbn/core-http-browser';
+import { buildPath, isHttpFetchError } from '@kbn/core-http-browser';
 import type { HttpStart } from '@kbn/core/public';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { SavedSearchType, type DiscoverSession } from '@kbn/saved-search-plugin/common';
@@ -149,7 +149,12 @@ const requestWithReadableError = async <T>(
 };
 
 /** Returns the human-readable message included in an HTTP error response. */
-const getResponseErrorMessage = ({ body }: IHttpFetchError): string | undefined => {
+export const getResponseErrorMessage = (error: unknown): string | undefined => {
+  if (!isHttpFetchError(error)) {
+    return undefined;
+  }
+
+  const { body } = error;
   if (!body || typeof body !== 'object' || !('message' in body)) {
     return undefined;
   }

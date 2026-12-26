@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { EsWorkflowExecution } from '@kbn/workflows';
+import type { ConcurrencySettings, EsWorkflowExecution } from '@kbn/workflows';
 import {
   ConcurrencySlotOccupyingExecutionStatuses,
   ExecutionStatus,
@@ -24,6 +24,21 @@ import type { WorkflowExecutionRepository as WorkflowExecutionRepositoryType } f
 export class WorkflowExecutionRepositoryMock implements Required<WorkflowExecutionRepositoryType> {
   public workflowExecutions = new Map<string, EsWorkflowExecution>();
   private revisions = new Map<string, number>();
+
+  public countQuotaUsage: WorkflowExecutionRepositoryType['countQuotaUsage'] = async (buckets) =>
+    buckets.map(
+      ({ spaceId, workflowId, workflowUid, key, start, resetsAt }) =>
+        Array.from(this.workflowExecutions.values()).filter(
+          (run) =>
+            run.spaceId === spaceId &&
+            run.workflowId === workflowId &&
+            (!workflowUid || run.workflowUid === workflowUid) &&
+            run.quotaKey === key &&
+            run.status !== ExecutionStatus.SKIPPED &&
+            run.createdAt >= start &&
+            run.createdAt < resetsAt
+        ).length
+    );
 
   public getWorkflowExecutionById(
     workflowExecutionId: string,
@@ -355,6 +370,33 @@ export class WorkflowExecutionRepositoryMock implements Required<WorkflowExecuti
         return byCreated !== 0 ? byCreated : a.id.localeCompare(b.id);
       });
     return sorted[0]?.id ?? null;
+  }
+
+  public async getQueuedConcurrencyGroups(): Promise<
+    Array<{
+      spaceId: string;
+      concurrencyGroupKey: string;
+      concurrencySettings: ConcurrencySettings;
+    }>
+  > {
+    const oldestByGroup = new Map<string, EsWorkflowExecution>();
+    for (const exec of this.workflowExecutions.values()) {
+      if (exec.status === ExecutionStatus.QUEUED && exec.concurrencyGroupKey) {
+        const groupId = `${exec.spaceId}\0${exec.concurrencyGroupKey}`;
+        const oldest = oldestByGroup.get(groupId);
+        if (!oldest || exec.createdAt < oldest.createdAt) {
+          oldestByGroup.set(groupId, exec);
+        }
+      }
+    }
+    return [...oldestByGroup.values()].flatMap(
+      ({ spaceId, concurrencyGroupKey, workflowDefinition }) => {
+        const concurrencySettings = workflowDefinition?.settings?.concurrency;
+        return concurrencyGroupKey && concurrencySettings
+          ? [{ spaceId, concurrencyGroupKey, concurrencySettings }]
+          : [];
+      }
+    );
   }
 
   public async tryCasPromoteQueuedWorkflowExecutionToPending(params: {

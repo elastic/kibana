@@ -14,8 +14,10 @@ export interface BoostUsage {
   storageSizeInBytes?: number;
 }
 
+export const isApplied = ({ outrankedByRuleName }: BoostRuleMatch): boolean => !outrankedByRuleName;
+
 export const getUsage = (matches: readonly BoostRuleMatch[]): BoostUsage => {
-  const applied = matches.filter(({ outrankedByRuleName }) => !outrankedByRuleName);
+  const applied = matches.filter(isApplied);
   return {
     appliesTo: applied.length,
     storageSizeInBytes: applied.some(({ storageSizeInBytes }) => storageSizeInBytes === undefined)

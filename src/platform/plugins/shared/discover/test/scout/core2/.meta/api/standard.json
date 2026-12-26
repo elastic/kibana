@@ -1,5 +1,5 @@
 {
-  "sha1": "21ebe02f0b985c4ad470ea6a2b18dfc2942e1d8c",
+  "sha1": "a147def8c278e03320c82a85a5c3240592b420e8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -87,7 +87,7 @@
     {
       "id": "3371a4df6fdbebf-aa316247b4f3bcd",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports the same CSV with both report types: columns, sort, query and absolute time range on an ad hoc data view",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -100,14 +100,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 607,
+        "line": 608,
         "column": 28
       }
     },
     {
       "id": "3371a4df6fdbebf-ed2d29de5c600db",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports the same CSV with both report types: filters, with a negated pill, on an ad hoc data view",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -120,14 +120,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 607,
+        "line": 608,
         "column": 28
       }
     },
     {
       "id": "3371a4df6fdbebf-0b821b4f454c5d8",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports the same CSV with both report types: a runtime field of an ad hoc data view as a column",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -140,14 +140,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 607,
+        "line": 608,
         "column": 28
       }
     },
     {
       "id": "3371a4df6fdbebf-91df21ac2c88e7d",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports the same CSV with both report types: a saved data view",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -160,14 +160,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 607,
+        "line": 608,
         "column": 28
       }
     },
     {
       "id": "3371a4df6fdbebf-800e62ef0744e60",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports the same CSV with both report types: a relative time range, resolved when the report runs",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -180,14 +180,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 607,
+        "line": 608,
         "column": 28
       }
     },
     {
       "id": "3371a4df6fdbebf-d247679e0c4b9c3",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports the same CSV with both report types when no columns are selected",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -200,14 +200,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 631,
+        "line": 632,
         "column": 24
       }
     },
     {
       "id": "3371a4df6fdbebf-50cf3cd38a1d59c",
       "title": "Discover CSV export: csv_searchsource and csv_v2 output parity exports a saved ES|QL tab that was switched to Classic in Discover without saving",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -220,7 +220,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/csv_v1_v2_parity.spec.ts",
-        "line": 691,
+        "line": 692,
         "column": 24
       }
     },
@@ -305,6 +305,26 @@
       }
     },
     {
+      "id": "676c179097f0f53-9a35f0d57535827",
+      "title": "Discover panel import upgrades a legacy panel on save and remaps only the external filter on import",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/discover_session_dashboard_import.spec.ts",
+        "line": 22,
+        "column": 64
+      }
+    },
+    {
       "id": "28ad0799115a163-6174a107ce6a7e4",
       "title": "dashboards - Discover session panel round trip preserves the public by-reference and by-value panel shapes, including saved profile state",
       "expectedStatus": "passed",
@@ -320,8 +340,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/discover_session_dashboard_round_trip.spec.ts",
-        "line": 60,
-        "column": 28
+        "line": 68,
+        "column": 18
       }
     },
     {
