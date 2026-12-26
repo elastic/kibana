@@ -87,6 +87,8 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
     return updateGlobalSettings({
       repository: globalSettingsRepository,
       resourceInstallState,
+      taskManager: await plugins.taskManager.start(),
+      logger,
       override: config.sliRetention,
       settings: params.body,
     });

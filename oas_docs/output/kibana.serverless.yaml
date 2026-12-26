@@ -70780,6 +70780,68 @@ paths:
                 title: Forbidden
                 type: object
           description: Forbidden response
+        '409':
+          content:
+            application/json:
+              examples:
+                roundingScheduleFullExample:
+                  summary: SLI index rounding schedule is full
+                  value:
+                    error: Conflict
+                    message: The SLI index rounding schedule is full, the rounding cannot change
+                    statusCode: 409
+              schema:
+                properties:
+                  error:
+                    example: Conflict
+                    type: string
+                  message:
+                    example: SLO [d077e940-1515-11ee-9c50-9d096392f520] already exists
+                    type: string
+                  statusCode:
+                    example: 409
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Conflict
+                type: object
+          description: Conflict - The SLI index rounding schedule is full, so the rounding cannot change. Nothing is saved.
+        '503':
+          content:
+            application/json:
+              examples:
+                resourcesBeingInstalledExample:
+                  summary: SLO resources are being installed by another process
+                  value:
+                    error: Service Unavailable
+                    message: SLO resources are being installed by another process
+                    statusCode: 503
+                roundingNotAppliedExample:
+                  summary: SLI index rounding saved but not applied yet
+                  value:
+                    error: Service Unavailable
+                    message: SLO resources are not installed yet, try again later
+                    statusCode: 503
+              schema:
+                properties:
+                  error:
+                    example: Service Unavailable
+                    type: string
+                  message:
+                    example: Operation did not complete within 60000ms
+                    type: string
+                  statusCode:
+                    example: 503
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Service unavailable
+                type: object
+          description: Service unavailable - The SLO resources are being installed by another process, and nothing is saved; or the SLI index rounding could not be applied after the save, and the next reconcile run applies it.
       summary: Update the global SLO settings
       tags:
         - slo

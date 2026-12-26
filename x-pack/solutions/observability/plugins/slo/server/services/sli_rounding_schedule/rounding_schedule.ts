@@ -124,6 +124,16 @@ export const convergeRoundingSchedule = (
     : [...schedule, { from: getNextSegmentStart(now), rounding: target }];
 };
 
+/** Tells whether the converged schedule applies the target rounding: false only when the schedule is full. */
+export const canApplyRounding = (
+  schedule: RoundingSchedule,
+  target: DatedSliIndexRounding,
+  now: Date
+): boolean => {
+  const converged = convergeRoundingSchedule(schedule, target, now);
+  return converged[converged.length - 1].rounding === target;
+};
+
 /** Tells whether only the first segment has a null start and may be `legacy`, and the starts increase. */
 export const isValidRoundingSchedule = (schedule: RoundingSchedule): boolean =>
   schedule.length > 0 &&

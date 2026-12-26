@@ -8,6 +8,7 @@
 import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../../common/constants';
 import type { RoundingSchedule, RoundingSegment } from './rounding_schedule';
 import {
+  canApplyRounding,
   convergeRoundingSchedule,
   createRoundingSchedule,
   getCutover,
@@ -310,6 +311,55 @@ describe('convergeRoundingSchedule with a full schedule', () => {
     expect(convergeRoundingSchedule(schedule, 'd', new Date('2026-12-10T10:00:00.000Z'))).toBe(
       schedule
     );
+  });
+});
+
+describe('canApplyRounding', () => {
+  const NOW = new Date('2026-12-10T10:00:00.000Z');
+  const scheduleOf = (length: number, lastFrom?: string): RoundingSchedule =>
+    Array.from({ length }, (_, index) => ({
+      from:
+        index === 0
+          ? null
+          : index === length - 1 && lastFrom !== undefined
+            ? lastFrom
+            : new Date(Date.UTC(2026, 0, index)).toISOString(),
+      rounding: index % 2 === 0 ? 'M' : 'w',
+    }));
+
+  it.each([
+    [
+      'a schedule with room for a new segment',
+      scheduleOf(MAX_ROUNDING_SCHEDULE_SEGMENTS - 1),
+      'd',
+      true,
+    ],
+    [
+      'a full schedule already ending with the target',
+      scheduleOf(MAX_ROUNDING_SCHEDULE_SEGMENTS),
+      'w',
+      true,
+    ],
+    [
+      'a full schedule whose pending segment is changed in place',
+      scheduleOf(MAX_ROUNDING_SCHEDULE_SEGMENTS, '2026-12-11T00:00:00.000Z'),
+      'd',
+      true,
+    ],
+    [
+      'a full schedule needing a new segment',
+      scheduleOf(MAX_ROUNDING_SCHEDULE_SEGMENTS),
+      'd',
+      false,
+    ],
+    [
+      'a full schedule whose pending segment starts within 5 minutes',
+      scheduleOf(MAX_ROUNDING_SCHEDULE_SEGMENTS, '2026-12-10T10:04:59.999Z'),
+      'd',
+      false,
+    ],
+  ] as const)('tells %s', (_, schedule, target, expected) => {
+    expect(canApplyRounding(schedule, target, NOW)).toBe(expected);
   });
 });
 

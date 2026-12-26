@@ -307,6 +307,16 @@ describe('ResourceInstallState', () => {
       expect(installer.install).not.toHaveBeenCalled();
     });
 
+    it('passes the clock read by the callback to the convergence', async () => {
+      const { installer, state } = setup();
+      installer.installRoundingSchedule.mockResolvedValue(SCHEDULE);
+      const now = new Date('2026-12-10T23:56:00.000Z');
+
+      await state.runWithInstallLock((applyRoundingSchedule) => applyRoundingSchedule(now));
+
+      expect(installer.installRoundingSchedule).toHaveBeenCalledWith(undefined, now);
+    });
+
     it('runs on every call, even once the resources are installed', async () => {
       const { installer, lockManager, state } = setup();
       installer.install.mockResolvedValue();

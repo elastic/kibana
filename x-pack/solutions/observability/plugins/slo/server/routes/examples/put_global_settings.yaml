@@ -107,3 +107,35 @@ responses:
               statusCode: 403
               error: Forbidden
               message: 'Updating global SLO settings requires the "delete_index" privilege on .slo-observability.sli-* indices'
+  '409':
+    description: Conflict - The SLI index rounding schedule is full, so the rounding cannot change. Nothing is saved.
+    content:
+      application/json:
+        schema:
+          $ref: ../oas_error_schemas.yaml#/409_response
+        examples:
+          roundingScheduleFullExample:
+            summary: SLI index rounding schedule is full
+            value:
+              statusCode: 409
+              error: Conflict
+              message: 'The SLI index rounding schedule is full, the rounding cannot change'
+  '503':
+    description: Service unavailable - The SLO resources are being installed by another process, and nothing is saved; or the SLI index rounding could not be applied after the save, and the next reconcile run applies it.
+    content:
+      application/json:
+        schema:
+          $ref: ../oas_error_schemas.yaml#/503_response
+        examples:
+          resourcesBeingInstalledExample:
+            summary: SLO resources are being installed by another process
+            value:
+              statusCode: 503
+              error: Service Unavailable
+              message: 'SLO resources are being installed by another process'
+          roundingNotAppliedExample:
+            summary: SLI index rounding saved but not applied yet
+            value:
+              statusCode: 503
+              error: Service Unavailable
+              message: 'SLO resources are not installed yet, try again later'

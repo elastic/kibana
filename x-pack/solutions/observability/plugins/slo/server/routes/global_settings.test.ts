@@ -20,6 +20,11 @@ describe('global SLO settings routes', () => {
         settings: {},
         internal: { defaultRounding: 'w', roundingSchedule: [{ from: null, rounding: 'M' }] },
       }),
+      getRoundingState: jest.fn().mockResolvedValue({
+        requested: undefined,
+        internal: { defaultRounding: 'w', roundingSchedule: [{ from: null, rounding: 'M' }] },
+        version: 'v1',
+      }),
       save: jest.fn(),
     };
     const applyRoundingSchedule = jest.fn().mockResolvedValue([{ from: null, rounding: 'M' }]);
@@ -39,6 +44,7 @@ describe('global SLO settings routes', () => {
         security: {
           setup: { authz: { mode: { useRbacForRequest: () => false } } },
         },
+        taskManager: { start: jest.fn().mockResolvedValue({ runSoon: jest.fn() }) },
       },
       resourceInstallState,
       getScopedClients: jest.fn().mockResolvedValue({ globalSettingsRepository }),
@@ -155,5 +161,30 @@ describe('global SLO settings routes', () => {
       message: 'SLO resources are being installed by another process',
     });
     expect(globalSettingsRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('PUT answers 409 and saves nothing when the SLI index rounding schedule is full', async () => {
+    const { globalSettingsRepository, resources, applyRoundingSchedule } = createResources();
+    const roundingSchedule = Array.from({ length: 100 }, (_, index) => ({
+      from: index === 0 ? null : new Date(Date.UTC(2000, 0, index)).toISOString(),
+      rounding: index % 2 === 0 ? 'M' : 'w',
+    }));
+    globalSettingsRepository.getRoundingState.mockResolvedValue({
+      requested: 'weekly',
+      internal: { defaultRounding: 'M', roundingSchedule },
+      version: 'v1',
+    });
+
+    await expect(
+      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
+        ...resources,
+        params: { body: { sliIndexRounding: { rounding: 'daily' } } },
+      } as never)
+    ).rejects.toMatchObject({
+      output: { statusCode: 409 },
+      message: 'The SLI index rounding schedule is full, the rounding cannot change',
+    });
+    expect(globalSettingsRepository.save).not.toHaveBeenCalled();
+    expect(applyRoundingSchedule).not.toHaveBeenCalled();
   });
 });

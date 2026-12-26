@@ -86,19 +86,22 @@ export class ResourceInstallState {
   /**
    * Waits for the install lock like ensureInstalled, then runs the callback while this node holds it.
    * The callback gets `applyRoundingSchedule`, which converges the SLI index rounding schedule and the
-   * routing pipeline toward the saved rounding and returns the schedule. Throws SLOResourcesNotInstalled,
+   * routing pipeline toward the saved rounding and returns the schedule; it uses the given clock, read
+   * under the lock, or reads one. Throws SLOResourcesNotInstalled,
    * without running the callback, when the lock stays held by another process. Errors of the callback
    * itself are rethrown as they are.
    */
   public async runWithInstallLock<T>(
-    callback: (applyRoundingSchedule: () => Promise<RoundingSchedule>) => Promise<T>,
+    callback: (applyRoundingSchedule: (now?: Date) => Promise<RoundingSchedule>) => Promise<T>,
     retryOptions: RetryOptions = REQUEST_RETRY_OPTIONS
   ): Promise<T> {
     const outcome = await this.waitForLockAndRun<CallbackOutcome<T>>(
       retryOptions,
       async (installer, signal) => {
         try {
-          return { value: await callback(() => this.applyRoundingSchedule(installer, signal)) };
+          return {
+            value: await callback((now) => this.applyRoundingSchedule(installer, signal, now)),
+          };
         } catch (error) {
           return { error };
         }
@@ -113,10 +116,11 @@ export class ResourceInstallState {
   // An install failure: the detail stays in the logs, API clients only get a generic message.
   private async applyRoundingSchedule(
     installer: ResourceInstaller,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    now?: Date
   ): Promise<RoundingSchedule> {
     try {
-      return await installer.installRoundingSchedule(signal);
+      return await installer.installRoundingSchedule(signal, now);
     } catch (err) {
       if (signal?.aborted && isAbortError(err)) {
         throw err;

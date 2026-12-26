@@ -29,8 +29,12 @@ import {
   SUMMARY_TEMP_INDEX_NAME,
 } from '../../common/constants';
 import { getSLIRoutingPipelineTemplate } from '../assets/ingest_templates/sli_routing_pipeline_template';
+import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { DefaultResourceInstaller } from './resource_installer';
-import type { SLOGlobalSettingsRepository } from './global_settings/slo_global_settings_repository';
+import type {
+  InternalRoundingState,
+  SLOGlobalSettingsRepository,
+} from './global_settings/slo_global_settings_repository';
 import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
 
 type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -360,5 +364,153 @@ describe('resourceInstaller', () => {
     await expect(createInstaller(esClient).install()).rejects.toThrow(
       `Failed to install SLO resource [${SLI_COMPONENT_TEMPLATE_SETTINGS_NAME}]: boom`
     );
+  });
+
+  describe('when the routing pipeline update fails after the schedule write', () => {
+    const PREVIOUS: InternalRoundingState = { defaultRounding: 'M', roundingSchedule: SCHEDULE };
+    const CONVERGED: RoundingSchedule = [SCHEDULE[0], { ...SCHEDULE[1], rounding: 'd' }];
+
+    // The stored installer state with a version check on every write, like the saved objects client.
+    const createStoredState = () => {
+      const stored = { internal: PREVIOUS, version: 1 };
+      const settingsRepository = createSettingsRepository();
+      settingsRepository.getRoundingState.mockImplementation(async () => ({
+        requested: 'daily',
+        internal: stored.internal,
+        version: `v${stored.version}`,
+      }));
+      settingsRepository.saveInternal.mockImplementation(async (internal, version) => {
+        if (version !== `v${stored.version}`) {
+          throw SavedObjectsErrorHelpers.createConflictError('slo-global-settings', 'singleton');
+        }
+        stored.internal = internal;
+        stored.version++;
+        return `v${stored.version}`;
+      });
+      return { stored, settingsRepository };
+    };
+
+    // The installed routing pipeline; `failPut` decides whether a put fails, before or after it applies.
+    const createPipelineStore = (failPut: (attempt: number) => 'before' | 'after' | undefined) => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      const pipeline = { schedule: SCHEDULE };
+      let attempt = 0;
+      esClient.ingest.getPipeline.mockImplementation(async () =>
+        installedRoutingPipeline(pipeline.schedule)
+      );
+      esClient.ingest.putPipeline.mockImplementation(async (template) => {
+        const failure = failPut(++attempt);
+        if (failure === 'before') {
+          throw new Error('pipeline rejected');
+        }
+        const isConverged =
+          JSON.stringify(template) === JSON.stringify(getSLIRoutingPipelineTemplate(CONVERGED));
+        pipeline.schedule = isConverged ? CONVERGED : SCHEDULE;
+        if (failure === 'after') {
+          throw new Error('answer lost');
+        }
+        return { acknowledged: true };
+      });
+      return { esClient, pipeline };
+    };
+
+    it('restores the previous schedule, so the schedule and the pipeline keep the old rounding', async () => {
+      const { stored, settingsRepository } = createStoredState();
+      const { esClient, pipeline } = createPipelineStore(() => 'before');
+
+      await expect(
+        createInstaller(esClient, settingsRepository).installRoundingSchedule()
+      ).rejects.toThrow(
+        `Failed to install SLO resource [${SLI_ROUTING_PIPELINE_NAME}]: pipeline rejected`
+      );
+
+      expect(stored.internal).toEqual(PREVIOUS);
+      expect(pipeline.schedule).toEqual(SCHEDULE);
+      // The restore is checked against the version of the write it undoes.
+      expect(settingsRepository.saveInternal).toHaveBeenLastCalledWith(PREVIOUS, 'v2');
+    });
+
+    it('renders the pipeline from the restored schedule when the failed update applied', async () => {
+      const { stored, settingsRepository } = createStoredState();
+      const { esClient, pipeline } = createPipelineStore((attempt) =>
+        attempt === 1 ? 'after' : undefined
+      );
+
+      await expect(
+        createInstaller(esClient, settingsRepository).installRoundingSchedule()
+      ).rejects.toThrow('answer lost');
+
+      expect(stored.internal).toEqual(PREVIOUS);
+      expect(pipeline.schedule).toEqual(SCHEDULE);
+    });
+
+    it('logs an error and still fails with the pipeline error when the restore fails', async () => {
+      const { settingsRepository } = createStoredState();
+      const { esClient } = createPipelineStore(() => 'before');
+      const logger = loggerMock.create();
+      settingsRepository.saveInternal
+        .mockResolvedValueOnce('v2')
+        .mockRejectedValueOnce(new Error('restore failed'));
+      const installer = new DefaultResourceInstaller(esClient, logger, {
+        settingsRepository,
+        now: () => NOW,
+      });
+
+      await expect(installer.installRoundingSchedule()).rejects.toThrow('pipeline rejected');
+
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('restore failed'));
+    });
+
+    it('writes nothing when the schedule was not changed', async () => {
+      const settingsRepository = createSettingsRepository();
+      const { esClient } = createPipelineStore(() => 'before');
+      esClient.ingest.getPipeline.mockResolvedValue({});
+
+      await expect(
+        createInstaller(esClient, settingsRepository).installRoundingSchedule()
+      ).rejects.toThrow('pipeline rejected');
+
+      expect(settingsRepository.saveInternal).not.toHaveBeenCalled();
+    });
+
+    it('does not restore the schedule once the install is cancelled', async () => {
+      const { stored, settingsRepository } = createStoredState();
+      const controller = new AbortController();
+      const { esClient } = createPipelineStore(() => {
+        controller.abort();
+        return 'before';
+      });
+
+      await expect(
+        createInstaller(esClient, settingsRepository).installRoundingSchedule(controller.signal)
+      ).rejects.toThrow();
+
+      expect(stored.internal.roundingSchedule).toEqual(CONVERGED);
+      expect(settingsRepository.saveInternal).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('converges with the clock given by the caller', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue({});
+    const now = jest.fn(() => NOW);
+    const settingsRepository = createSettingsRepository();
+    settingsRepository.getRoundingState.mockResolvedValue({
+      requested: 'daily',
+      internal: { defaultRounding: 'M', roundingSchedule: [{ from: null, rounding: 'M' }] },
+      version: 'v1',
+    });
+    const installer = new DefaultResourceInstaller(esClient, loggerMock.create(), {
+      settingsRepository,
+      now,
+    });
+
+    await expect(
+      installer.installRoundingSchedule(undefined, new Date('2026-12-10T23:56:00.000Z'))
+    ).resolves.toEqual([
+      { from: null, rounding: 'M' },
+      { from: '2026-12-12T00:00:00.000Z', rounding: 'd' },
+    ]);
+    expect(now).not.toHaveBeenCalled();
   });
 });
