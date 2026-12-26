@@ -7,7 +7,9 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiPanel, EuiSpacer } from '@elastic/eui';
+import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
 import type {
+  AlertsTableProps,
   BulkActionsConfig,
   ContentPanelConfig,
   RenderContentPanelProps,
@@ -19,6 +21,7 @@ import { MarkdownEditor } from '../../../common/components/markdown_editor';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { bulkCreateAlertNotes } from '../../../notes/api/api';
+import { toBulkCloseRuntimeMappings } from '../../../common/components/toolbar/bulk_actions/runtime_mappings_for_bulk_close';
 import * as i18n from './translations';
 
 export const BULK_ADD_NOTE_ACTION_ID = 'bulk-add-alert-note';
@@ -27,11 +30,12 @@ const BULK_ADD_NOTE_PANEL_WIDTH = 400;
 const MAX_FAILED_IDS_SHOWN = 10;
 
 interface BulkAddNotePanelProps extends RenderContentPanelProps {
-  onSubmit: (note: string, alertIds: string[]) => Promise<void>;
+  onSubmit: (note: string, alertIds: string[], isAllSelected: boolean) => Promise<void>;
 }
 
 const BulkAddNotePanel = ({
   alertItems,
+  isAllSelected = false,
   setIsBulkActionsLoading,
   clearSelection,
   refresh,
@@ -50,7 +54,8 @@ const BulkAddNotePanel = ({
     try {
       await onSubmit(
         note,
-        alertItems.map(({ _id }) => _id)
+        alertItems.map(({ _id }) => _id),
+        isAllSelected
       );
     } finally {
       setIsBulkActionsLoading(false);
@@ -61,6 +66,7 @@ const BulkAddNotePanel = ({
     alertItems,
     clearSelection,
     closePopoverMenu,
+    isAllSelected,
     note,
     onSubmit,
     refresh,
@@ -100,16 +106,32 @@ export interface UseBulkAddNotePanelResult {
   addNotePanels: ContentPanelConfig[];
 }
 
+export interface UseBulkAddNotePanelProps {
+  /** The query the alerts table runs. A "select all" adds the note to the alerts it matches. */
+  tableQuery: AlertsTableProps['query'];
+  runtimeMappings?: MappingRuntimeFields;
+}
+
 /** Bulk action that adds one note to each selected alert. */
-export const useBulkAddNotePanel = (): UseBulkAddNotePanelResult => {
+export const useBulkAddNotePanel = ({
+  tableQuery,
+  runtimeMappings,
+}: UseBulkAddNotePanelProps): UseBulkAddNotePanelResult => {
   const {
     notesPrivileges: { crud: canWriteNotes },
   } = useUserPrivileges();
   const { addSuccess, addWarning, addError } = useAppToasts();
 
+  const bulkRuntimeMappings = useMemo(
+    () => toBulkCloseRuntimeMappings(runtimeMappings),
+    [runtimeMappings]
+  );
+
   const submit = useCallback(
-    async (note: string, alertIds: string[]) => {
-      const request: BulkCreateAlertNotesRequestBody = { notes: [{ alert_ids: alertIds, note }] };
+    async (note: string, alertIds: string[], isAllSelected: boolean) => {
+      const request: BulkCreateAlertNotesRequestBody = isAllSelected
+        ? { query: tableQuery, runtime_mappings: bulkRuntimeMappings, note }
+        : { notes: [{ alert_ids: alertIds, note }] };
       try {
         const { created, errors } = await bulkCreateAlertNotes(request);
         if (errors.length === 0) {
@@ -133,7 +155,7 @@ export const useBulkAddNotePanel = (): UseBulkAddNotePanelResult => {
         addError(error, { title: i18n.BULK_ADD_NOTE_FAILURE });
       }
     },
-    [addError, addSuccess, addWarning]
+    [addError, addSuccess, addWarning, bulkRuntimeMappings, tableQuery]
   );
 
   const renderContent = useCallback(
@@ -152,7 +174,7 @@ export const useBulkAddNotePanel = (): UseBulkAddNotePanelResult => {
                 label: i18n.BULK_ADD_NOTE,
                 name: i18n.BULK_ADD_NOTE,
                 panel: BULK_ADD_NOTE_PANEL_ID,
-                disableOnQuery: true,
+                disableOnQuery: false,
                 selectionLimit: {
                   max: BULK_CREATE_ALERT_NOTES_LIMIT,
                   reason: i18n.BULK_ADD_NOTE_SELECTION_TOO_LARGE(BULK_CREATE_ALERT_NOTES_LIMIT),
