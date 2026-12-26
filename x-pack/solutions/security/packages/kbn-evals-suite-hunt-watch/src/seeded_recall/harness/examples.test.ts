@@ -88,6 +88,14 @@ describe('buildExamples', () => {
     ).toThrow(/expected 42 examples, got 41/);
   });
 
+  it('holds a limited sweep to its own count', () => {
+    const records = fullRecords().slice(0, 6);
+    const build = (some: HuntRunRecord[]) =>
+      buildExamples({ records: some, labels, buckets, failures: [], c3b: true, expectedCount: 6 });
+    expect(build(records)).toHaveLength(6);
+    expect(() => build(records.slice(1))).toThrow(/expected 6 examples, got 5/);
+  });
+
   it('attaches only the control failures whose cells include the example', () => {
     const failures: ControlFailure[] = [
       { control: 'C3a', detail: 'd', cells: [cellKey('E+', 'R-ioc[0]')] },

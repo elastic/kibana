@@ -18,6 +18,7 @@ import {
   corpusGateWait,
   phaseOrder,
 } from '../src/seeded_recall/harness/phases';
+import { HUNT_WATCH_CHAINS_ENV, selectChains } from '../src/seeded_recall/harness/select_chains';
 import { sleep, spacePath } from '../src/kibana_api';
 import { alertsIndexForSpace, huntWatchSpaceId } from '../src/seeded_recall/harness/space';
 import { PhaseSeeder, type PhaseBuckets } from '../src/seeded_recall/harness/seeder';
@@ -96,7 +97,8 @@ const corpusGateWaitOneRuleInterval = async (
  * fixture pins both alertzero inference tiers (Efficient and Frontier) to the
  * connector under test, so every model call in a hunt resolves to it. The Worker passes tier2_when='always' (HUNT_WORKER_DEFAULTS).
  *
- * INVALID cells: the experiment always has METRICS_EXAMPLE_COUNT examples. A
+ * INVALID cells: the experiment always has METRICS_EXAMPLE_COUNT examples, or
+ * reports x phases when HUNT_WATCH_CHAINS limits the sweep to some chains. A
  * report with no coordinator output, a per-batch candidates violation, or a
  * failed C1/C2/C3a control makes the affected cells INVALID — every evaluator
  * returns score null for them — and never shrinks the denominator.
@@ -119,13 +121,22 @@ evaluate(
     const manifest = loadManifest();
     const samples = loadSamples();
     const labels = buildLabels({ manifest, samples });
-    const specs = buildReportSpecs(manifest, samples, 'A');
+    const allSpecs = buildReportSpecs(manifest, samples, 'A');
     const phaseList = phaseOrder();
     const seeder = new PhaseSeeder(esClient, samples);
 
-    if (specs.length !== HUNT_REPORTS_PER_PHASE) {
+    if (allSpecs.length !== HUNT_REPORTS_PER_PHASE) {
       throw new Error(
-        `report plan has ${specs.length} reports, expected ${HUNT_REPORTS_PER_PHASE}`
+        `report plan has ${allSpecs.length} reports, expected ${HUNT_REPORTS_PER_PHASE}`
+      );
+    }
+    const { specs, chains } = selectChains(allSpecs, process.env[HUNT_WATCH_CHAINS_ENV]);
+    const exampleCount = specs.length * phaseList.length;
+    if (chains) {
+      log.warning(
+        `[hunt-watch] ${HUNT_WATCH_CHAINS_ENV} limits this sweep to ${chains.join(
+          ', '
+        )}: ${exampleCount} hunts, no decoys. Do not compare it with a full sweep.`
       );
     }
 
@@ -244,16 +255,25 @@ evaluate(
       if (c3a) failures.push(c3a);
       const c3b = c3bHolds(records);
 
-      const examples = buildExamples({ records, labels, buckets, failures, c3b });
+      const examples = buildExamples({
+        records,
+        labels,
+        buckets,
+        failures,
+        c3b,
+        expectedCount: exampleCount,
+      });
 
       await executorClient.runExperiment(
         {
           name: 'hunt_watch: seeded-recall sweep',
           datasets: [
             {
-              name: 'hunt_watch: seeded-recall',
-              description:
-                'ad2-v1 seeded-recall corpus. CODE-scored: M1 seeded-hit recall (T1/T2 separate), M2 false-hit rate, M3 clean validity (E0 only). Always 42 examples; INVALID cells score null.',
+              // A limited sweep gets its own dataset, so it never replaces the full one.
+              name: chains
+                ? `hunt_watch: seeded-recall (${chains.join(', ')})`
+                : 'hunt_watch: seeded-recall',
+              description: `ad2-v1 seeded-recall corpus. CODE-scored: M1 seeded-hit recall (T1/T2 separate), M2 false-hit rate, M3 clean validity (E0 only). Always ${exampleCount} examples; INVALID cells score null.`,
               examples,
             },
           ],
@@ -263,6 +283,7 @@ evaluate(
             control_failures: failures.map(({ control, detail }) => ({ control, detail })),
             c3b,
             corpus_version: 'ad2-v1',
+            ...(chains && { chains }),
           },
           task: async ({ output }) => output as HuntRunRecord,
         },

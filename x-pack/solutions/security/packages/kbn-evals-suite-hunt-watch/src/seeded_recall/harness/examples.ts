@@ -166,18 +166,19 @@ export const buildExamples = ({
   buckets,
   failures,
   c3b,
+  expectedCount = METRICS_EXAMPLE_COUNT,
 }: {
   records: HuntRunRecord[];
   labels: CorpusLabels;
   buckets: Record<Phase, PhaseBuckets>;
   failures: ControlFailure[];
   c3b: boolean;
+  /** Reports x phases of a sweep limited to some chains; the full sweep when omitted. */
+  expectedCount?: number;
 }): Array<{ id: string; output: HuntRunRecord; metadata: HuntMetadata }> => {
   // The denominator is fixed: a shortfall is a harness bug, not a smaller experiment.
-  if (records.length !== METRICS_EXAMPLE_COUNT) {
-    throw new Error(
-      `[hunt-watch] expected ${METRICS_EXAMPLE_COUNT} examples, got ${records.length}`
-    );
+  if (records.length !== expectedCount) {
+    throw new Error(`[hunt-watch] expected ${expectedCount} examples, got ${records.length}`);
   }
   return records.map((record, i) => {
     const key = cellKey(record.phase, record.runKey);

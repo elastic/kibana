@@ -206,6 +206,17 @@ node scripts/evals start --suite hunt-watch --profile local --skip-server --grep
   --judge eis-google-gemini-3-1-pro --model eis-google-gemini-3-1-pro
 ```
 
+The seeded-recall sweep runs 42 hunts and is the most expensive part of the suite.
+`HUNT_WATCH_CHAINS` limits it to the reports of the named attack chains, for example 6 hunts for
+one chain. It leaves out the decoys and writes to its own dataset, so use it to check that a sweep
+completes, not to compare models. Pick `bits-mshta` or `encoded-powershell` to get a Tier 1 recall
+score too; the other chains plant no indicator, so theirs is always null:
+
+```bash
+HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch --profile local \
+  --skip-server --grep "seeded-recall sweep" --judge <connector> --model <connector>
+```
+
 A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
 `concurrency: 1` because the Worker's per-space
 `concurrency: { strategy: drop, max: 1 }` silently drops a trigger that races another sweep.
