@@ -29,6 +29,8 @@ const REQUIRED_SERVER_ARGS = [
   '--uiSettings.overrides.securitySolution:enableAlertZero=true',
   // It also 404s outside a Security solution space (#300822); this makes Default one at boot.
   '--xpack.spaces.defaultSolution=security',
+  // A slow judge call must not be cut off at Kibana's 120 s default.
+  '--server.socketTimeout=900000',
 ];
 
 describe('evals_detection_watch_rule_tuning Scout config set', () => {

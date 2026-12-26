@@ -44,6 +44,9 @@ const ENABLE_EXPERIMENTAL_PREFIX = '--xpack.securitySolution.enableExperimental=
 const REQUIRED_EXPERIMENTAL_FEATURES = ['investigateRuleSkill'];
 const ENABLE_ALERTZERO_ARG = '--uiSettings.overrides.securitySolution:enableAlertZero=true';
 const DEFAULT_SECURITY_SOLUTION_ARG = '--xpack.spaces.defaultSolution=security';
+// A judge's /internal/inference/prompt call can outlast the 120 s default, and the dropped socket
+// fails the whole experiment, so the fixtures already graded lose their scores too.
+const SOCKET_TIMEOUT_ARG = '--server.socketTimeout=900000';
 
 const inheritedArgs = ruleCreationConfig.kbnTestServer.serverArgs;
 const inheritedExperimental = inheritedArgs
@@ -63,6 +66,7 @@ export const servers: ScoutServerConfig = {
       ),
       ENABLE_ALERTZERO_ARG,
       DEFAULT_SECURITY_SOLUTION_ARG,
+      SOCKET_TIMEOUT_ARG,
       ...serviceAccountsServerArgs,
       `${ENABLE_EXPERIMENTAL_PREFIX}${JSON.stringify([
         ...new Set([...inheritedExperimental, ...REQUIRED_EXPERIMENTAL_FEATURES]),
