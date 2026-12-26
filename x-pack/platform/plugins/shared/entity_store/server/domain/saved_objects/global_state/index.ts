@@ -13,6 +13,7 @@ import {
   EntityStoreGlobalStateOverrides,
   HistorySnapshotState,
   LogExtractionConfig,
+  truncateErrorMessage,
   type LogExtractionOverride,
 } from './constants';
 import { EntityStoreGlobalStateTypeName } from './types';
@@ -22,7 +23,7 @@ import { applyOverrides } from '../apply_overrides';
 
 const getLogsExtractionOverrides = (attrs: EntityStoreGlobalStateOverrides) =>
   attrs.defaultsVersion === 'latest'
-    ? attrs.logsExtraction ?? {}
+    ? (attrs.logsExtraction ?? {})
     : getLegacyLogExtractionOverrides(attrs.logsExtraction ?? {});
 
 /** Write-path partial for historySnapshot. `undefined` = leave alone; `null` = clear the field. */
@@ -67,6 +68,24 @@ const getWithLatestDefaults = (state: EntityStoreGlobalStateOverrides): EntitySt
     logsExtraction: LogExtractionConfig.parse(getLogsExtractionOverrides(state)),
     excludedUserNames: state.excludedUserNames ?? [],
   });
+
+/** 9.5 stored `lastError.message` without the limit added in 9.6. Cut it on read, so it cannot make the whole global state unreadable. */
+const withValidLastError = (
+  attrs: EntityStoreGlobalStateOverrides
+): EntityStoreGlobalStateOverrides => {
+  const { historySnapshot } = attrs;
+  if (historySnapshot?.lastError == null) {
+    return attrs;
+  }
+  const { lastError } = historySnapshot;
+  return {
+    ...attrs,
+    historySnapshot: {
+      ...historySnapshot,
+      lastError: { ...lastError, message: truncateErrorMessage(lastError.message) },
+    },
+  };
+};
 
 export class EntityStoreGlobalStateClient {
   /**
@@ -186,7 +205,7 @@ export class EntityStoreGlobalStateClient {
     if (so === undefined) {
       return undefined;
     }
-    return { attributes: so.attributes, version: so.version };
+    return { attributes: withValidLastError(so.attributes), version: so.version };
   }
 
   private async getSO(): Promise<SavedObject<EntityStoreGlobalStateOverrides> | undefined> {

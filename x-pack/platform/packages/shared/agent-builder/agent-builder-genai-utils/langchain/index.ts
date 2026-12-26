@@ -15,6 +15,8 @@ export {
   createTextChunkEvent,
   createMessageEvent,
   createReasoningEvent,
+  createModelReasoningChunkEvent,
+  createModelReasoningEvent,
   createToolCallEvent,
   createBrowserToolCallEvent,
   createToolResultEvent,
@@ -25,6 +27,7 @@ export {
 } from './graph_events';
 export {
   extractTextContent,
+  extractReasoningContent,
   extractToolCalls,
   extractToolCallsWithIntent,
   extractToolReturn,
@@ -39,7 +42,9 @@ export {
 } from './messages';
 export {
   toolToLangchain,
+  serializeToolResults,
   renderDynamicToolDefinition,
+  getToolLlmDescription,
   INTENT_PARAM,
   toolIdentifierFromToolCall,
   sanitizeToolId,

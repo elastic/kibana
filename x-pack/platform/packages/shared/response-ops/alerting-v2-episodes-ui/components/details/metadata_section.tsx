@@ -43,7 +43,7 @@ export interface AlertEpisodeMetadataSectionProps {
    */
   decreaseAvailableHeightBy?: number;
   calloutMarginSize?: AlertEpisodeMetadataTableProps['calloutMarginSize'];
-  controlsPaddingSize?: AlertEpisodeMetadataTableProps['controlsPaddingSize'];
+  paddingSize?: AlertEpisodeMetadataTableProps['paddingSize'];
 }
 
 export const AlertEpisodeMetadataSection = ({
@@ -51,7 +51,7 @@ export const AlertEpisodeMetadataSection = ({
   services,
   decreaseAvailableHeightBy,
   calloutMarginSize,
-  controlsPaddingSize,
+  paddingSize,
 }: AlertEpisodeMetadataSectionProps) => {
   const { data: episode, isLoading: isLoadingEpisode } = useFetchEpisodeQuery({
     episodeId,
@@ -76,12 +76,18 @@ export const AlertEpisodeMetadataSection = ({
       dataViews: services.dataViews,
       http: services.http,
     });
+  // Without a rule (or when its data view can't be built) the field types are guessed from
+  // the `data` values.
   const dataView = useMemo(
     () =>
-      sourceDataView
-        ? createDataContainerDataView(sourceDataView, services.data.fieldFormats)
+      eventData
+        ? createDataContainerDataView({
+            sourceDataView,
+            data: eventData.data,
+            fieldFormats: services.data.fieldFormats,
+          })
         : undefined,
-    [services.data.fieldFormats, sourceDataView]
+    [eventData, services.data.fieldFormats, sourceDataView]
   );
 
   const tableDocView = useMemo(
@@ -140,10 +146,6 @@ export const AlertEpisodeMetadataSection = ({
     );
   }
 
-  if (!isRuleLoaded(ruleState)) {
-    return null;
-  }
-
   if (!hit || !dataView || !eventData) {
     return (
       <EuiText size="s" color="subdued" data-test-subj="alertingV2EpisodeMetadataTabEmpty">
@@ -161,7 +163,7 @@ export const AlertEpisodeMetadataSection = ({
       dataTimestamp={eventData.dataTimestamp}
       dateFormat={services.uiSettings.get('dateFormat') ?? undefined}
       calloutMarginSize={calloutMarginSize}
-      controlsPaddingSize={controlsPaddingSize}
+      paddingSize={paddingSize}
     />
   );
 };

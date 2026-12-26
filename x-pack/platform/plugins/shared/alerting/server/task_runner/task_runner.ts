@@ -27,9 +27,9 @@ import type {
 import { getDeleteRuleTaskRunResult } from './types';
 import { getExecutorServices } from './get_executor_services';
 import { isAlertStatusChangedEnabled } from '../lib/workflow_extensions/alert_status_changed_opt_in';
-import { getNextRun, isRuleSnoozed, ruleExecutionStatusToRaw } from '../lib';
+import { getNextRuleRun, isRuleSnoozed, ruleExecutionStatusToRaw } from '../lib';
+import type { RuleSchedule } from '../../common';
 import type {
-  IntervalSchedule,
   RawRuleExecutionStatus,
   RawRuleLastRun,
   RawRuleMonitoring,
@@ -94,8 +94,6 @@ import type { AlertStatusChangedV1Payload } from '../../common/workflows/trigger
 import { ALERT_STATUS_CHANGED_EVENT_TYPE } from '../lib/workflow_extensions/events';
 import { translations } from '../constants/translations';
 
-const FALLBACK_RETRY_INTERVAL = '5m';
-
 /**
  * The severity of an alert as the alerts client built it for this run, or null when the rule type
  * sets none or the alert has no built document (rule types on the legacy alerts client).
@@ -113,7 +111,7 @@ interface TaskRunnerConstructorParams<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > {
   context: TaskRunnerContext;
   inMemoryMetrics: InMemoryMetrics;
@@ -140,7 +138,7 @@ export class TaskRunner<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > {
   private context: TaskRunnerContext;
   private logger: Logger;
@@ -433,6 +431,8 @@ export class TaskRunner<
           snoozedInstances: activeInstances,
         },
         ruleType: this.ruleType as UntypedNormalizedRuleType,
+        // The task state here is the rule's own, which the ad hoc task runner cannot offer.
+        shouldUntrackOrphanedAlerts: true,
         startedAt: this.taskInstance.startedAt,
         taskInstance: this.taskInstance,
       })
@@ -547,6 +547,7 @@ export class TaskRunner<
       taskRunnerContext: this.context,
       taskInstance: this.taskInstance,
       ruleRunMetricsStore,
+      ruleResultService: this.ruleResult,
       apiKey: effectiveApiKey,
       // Carry the UIAM key id so the connector tasks are visible to the API key invalidation
       // task's in-use guard, which cannot see the encrypted key material itself.
@@ -893,22 +894,23 @@ export class TaskRunner<
     schedule,
     runRuleResult,
   }: {
-    schedule: Result<IntervalSchedule, Error>;
+    schedule: Result<RuleSchedule, Error>;
     runRuleResult: Result<RunRuleResult, Error>;
   }) {
     const result = await this.timer.runWithTimer(TaskRunnerTimerSpan.ProcessRuleRun, async () => {
       const {
         params: { alertId: ruleId },
         startedAt,
+        runAt,
         schedule: taskSchedule,
       } = this.taskInstance;
 
       let nextRun: string | null = null;
       if (isOk(schedule)) {
-        nextRun = getNextRun({ startDate: startedAt, interval: schedule.value.interval });
+        nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: schedule.value });
       } else if (taskSchedule) {
-        // rules cannot use rrule for scheduling yet
-        nextRun = getNextRun({ startDate: startedAt, interval: taskSchedule.interval });
+        // the rule could not be loaded, fall back to the schedule stored on the task
+        nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: taskSchedule });
       }
 
       const { executionStatus, executionMetrics, lastRun, outcome } = processRunResults({
@@ -1048,7 +1050,7 @@ export class TaskRunner<
     });
 
     let runRuleResult: Result<RunRuleResult, Error>;
-    let schedule: Result<IntervalSchedule, Error>;
+    let schedule: Result<RuleSchedule, Error>;
     let shouldDisableTask = false;
     try {
       const validatedRuleData = await this.prepareToRun();
@@ -1111,11 +1113,11 @@ export class TaskRunner<
         originalState,
         persistedAlertsState: this.persistedAlertsState,
       }),
-      schedule: getSchedule({
+      ...getSchedule({
         schedule,
+        taskSchedule,
         ruleId,
         spaceId,
-        retryInterval: taskSchedule?.interval ?? FALLBACK_RETRY_INTERVAL,
         logger: this.logger,
       }),
       ...getTaskRunError({
@@ -1143,6 +1145,7 @@ export class TaskRunner<
       params: { alertId: ruleId, consumer },
       schedule: taskSchedule,
       startedAt,
+      runAt,
     } = this.taskInstance;
 
     if (consumer && !this.ruleConsumer) {
@@ -1164,8 +1167,7 @@ export class TaskRunner<
 
     let nextRun: string | null = null;
     if (taskSchedule) {
-      // rules cannot use rrule for scheduling yet
-      nextRun = getNextRun({ startDate: startedAt, interval: taskSchedule.interval });
+      nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: taskSchedule });
     }
 
     const outcomeMsg = [

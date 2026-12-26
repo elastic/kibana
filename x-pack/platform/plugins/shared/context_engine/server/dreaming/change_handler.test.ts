@@ -27,8 +27,11 @@ const dreaming = { enabled: true, facts: [{ type: 'preference' }] };
 describe('createDreamingChangeHandler', () => {
   const request = httpServerMock.createKibanaRequest();
   const scheduleService: jest.Mocked<DreamingScheduleService> = {
-    reconcile: jest.fn().mockResolvedValue(undefined),
+    reconcile: jest.fn().mockResolvedValue({ installed: [] }),
     remove: jest.fn().mockResolvedValue(undefined),
+    installMissingBatchWorkflows: jest.fn().mockResolvedValue('installed'),
+    getWorkflowIds: jest.fn().mockReturnValue([]),
+    run: jest.fn(),
   };
   const notifier = new AiIndexChangeNotifier(loggingSystemMock.createLogger());
   let dreamingAvailable: boolean;
@@ -54,6 +57,7 @@ describe('createDreamingChangeHandler', () => {
       aiIndex: current,
       spaceId: 'default',
       request,
+      previous: expect.anything(),
     });
   });
 
@@ -134,6 +138,7 @@ describe('createDreamingChangeHandler', () => {
       aiIndex: current,
       spaceId: 'default',
       request,
+      previous: expect.anything(),
     });
   });
 });

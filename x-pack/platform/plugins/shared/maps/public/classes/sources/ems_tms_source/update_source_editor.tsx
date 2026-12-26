@@ -11,16 +11,17 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmsTmsSourceConfig } from './tile_service_select';
 import { TileServiceSelect } from './tile_service_select';
 import type { OnSourceChangeArgs } from '../source';
+import type { EMSTMSSourceDescriptor } from '../../../../common/descriptor_types';
 
 interface Props {
-  onChange: (...args: OnSourceChangeArgs[]) => Promise<void>;
+  onChange: (...args: OnSourceChangeArgs<EMSTMSSourceDescriptor>[]) => Promise<void>;
   config: EmsTmsSourceConfig;
 }
 
 export function UpdateSourceEditor({ onChange, config }: Props) {
-  const _onTileSelect = ({ id, isAutoSelect }: EmsTmsSourceConfig) => {
+  const _onTileSelect = ({ id, is_auto_select: isAutoSelect }: EmsTmsSourceConfig) => {
     onChange({ propName: 'id', value: id });
-    onChange({ propName: 'isAutoSelect', value: isAutoSelect });
+    onChange({ propName: 'is_auto_select', value: isAutoSelect });
   };
 
   return (

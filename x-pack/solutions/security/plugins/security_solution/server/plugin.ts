@@ -26,6 +26,7 @@ import type { ILicense } from '@kbn/licensing-types';
 import type { NewPackagePolicy, UpdatePackagePolicyWithId } from '@kbn/fleet-plugin/common';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 
+import { ATTACK_FINGERPRINT_AI_INDEX_ID } from '@kbn/alertzero-plugin/common/ai_indices';
 import { registerScriptsLibraryRoutes } from './endpoint/routes/scripts_library';
 import { registerCustomYaraSignaturesRoutes } from './endpoint/routes/custom_yara_signatures';
 import { registerAttachments } from './agent_builder/attachments/register_attachments';
@@ -35,12 +36,14 @@ import { migrateEndpointDataToSupportSpaces } from './endpoint/migrations/space_
 import { SavedObjectsClientFactory } from './endpoint/services/saved_objects';
 import { ensureIndicesExistsForPolicies } from './endpoint/migrations/ensure_indices_exists_for_policies';
 import { CompleteExternalResponseActionsTask } from './endpoint/lib/response_actions';
+import { ExportProviderKeyCleanupTask } from './endpoint/lib/export_provider_keys';
 import { registerAgentRoutes } from './endpoint/routes/agent';
 import { endpointPackagePoliciesStatsSearchStrategyProvider } from './search_strategy/endpoint_package_policies_stats';
 import { turnOffPolicyProtectionsIfNotSupported } from './endpoint/migrations/turn_off_policy_protections';
 import { endpointSearchStrategyProvider } from './search_strategy/endpoint';
 import { getScheduleNotificationResponseActionsService } from './lib/detection_engine/rule_response_actions/schedule_notification_response_actions';
 import { registerAlertUpdateAuthorizationAudit } from './lib/detection_engine/routes/common/operations/audit_alert_update_authz';
+import { registerExportProviderKeyAuthorizationAudit } from './endpoint/routes/policy/export_provider_key_authz_audit';
 import {
   createEqlAlertType,
   createEsqlAlertType,
@@ -68,6 +71,7 @@ import {
 import { initUiSettings } from './ui_settings';
 import { registerDeprecations } from './deprecations';
 import {
+  ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
   APP_ID,
   APP_UI_ID,
   DEFAULT_ALERTS_INDEX,
@@ -146,8 +150,8 @@ import {
   ENDPOINT_SEARCH_STRATEGY,
 } from '../common/endpoint/constants';
 
-import { registerPrivilegeMonitoringTask } from './lib/entity_analytics/privilege_monitoring/tasks/privilege_monitoring_task';
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
+import { removeRetiredPrivmonTasks } from './lib/entity_analytics/utils/remove_retired_privmon_tasks';
 import { ProductFeaturesService } from './lib/product_features_service/product_features_service';
 import { registerRiskScoreMaintainer } from './lib/entity_analytics/risk_score/maintainer/register_risk_score_maintainer';
 import { accessesFrequentlyMaintainer } from './lib/entity_analytics/maintainers/accesses';
@@ -186,6 +190,7 @@ import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capab
 import { securityAlertsProfileInitializer } from './lib/anonymization';
 import { registerWorkflowSteps } from './workflows/step_types';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
+import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
 import {
   registerSecurityManagedWorkflowOwner,
@@ -200,6 +205,7 @@ import { forwardCasesAlertStatusToSecuritySolution } from './workflows/triggers/
 import { registerWatchlistMaintainer } from './lib/entity_analytics/watchlists/maintainer/register_watchlist_maintainer';
 import { registerEndpointExceptionsRoutes } from './endpoint/routes/endpoint_exceptions_per_policy_opt_in';
 import { initializeEndpointExceptionsPerPolicyOptInStatus } from './endpoint/lib/reference_data';
+import { getAttackDiscoveryInferenceFeature } from './lib/attack_discovery_inference_feature';
 
 export type { SetupPlugins, StartPlugins, PluginSetup, PluginStart } from './plugin_contract';
 
@@ -229,6 +235,7 @@ export class Plugin implements ISecuritySolutionPlugin {
 
   private manifestTask: ManifestTask | undefined;
   private completeExternalResponseActionsTask: CompleteExternalResponseActionsTask;
+  private exportProviderKeyCleanupTask: ExportProviderKeyCleanupTask;
   private checkMetadataTransformsTask: CheckMetadataTransformsTask | undefined;
   private telemetryUsageCounter?: UsageCounter;
   private endpointContext: EndpointAppContext;
@@ -244,6 +251,8 @@ export class Plugin implements ISecuritySolutionPlugin {
   private platformCpsEnabled = false;
   /** The `defendCrossProjectSearch` experimental flag; AND-ed with `cps.isCpsActive` per request */
   private defendCpsFeatureFlagEnabled = false;
+  /** `canEncrypt` of the encryptedSavedObjects setup contract, captured in `setup()` for `start()` */
+  private canEncryptSavedObjects = false;
 
   /** Cross-lifecycle state for the threat-intel supply pipeline. */
   private threatIntelRuntime: ThreatIntelRuntime = createThreatIntelRuntime();
@@ -290,6 +299,9 @@ export class Plugin implements ISecuritySolutionPlugin {
       experimentalFeatures: this.config.experimentalFeatures,
     };
     this.completeExternalResponseActionsTask = new CompleteExternalResponseActionsTask({
+      endpointAppContext: this.endpointContext,
+    });
+    this.exportProviderKeyCleanupTask = new ExportProviderKeyCleanupTask({
       endpointAppContext: this.endpointContext,
     });
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
@@ -375,6 +387,13 @@ export class Plugin implements ISecuritySolutionPlugin {
       getAuditLogger: (request) => plugins.security?.audit.asScoped(request),
     });
 
+    if (this.config.experimentalFeatures.responseActionsEndpointFileExport) {
+      registerExportProviderKeyAuthorizationAudit({
+        http: core.http,
+        getAuditLogger: (request) => plugins.security?.audit.asScoped(request),
+      });
+    }
+
     if (plugins.share) {
       plugins.share.url.locators.create(new AIValueReportLocatorDefinition());
     }
@@ -384,6 +403,7 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     this.platformCpsEnabled = plugins.cps?.getCpsEnabled() ?? false;
     this.defendCpsFeatureFlagEnabled = experimentalFeatures.defendCrossProjectSearch;
+    this.canEncryptSavedObjects = plugins.encryptedSavedObjects?.canEncrypt === true;
 
     initSavedObjects(core.savedObjects, experimentalFeatures, this.logger.get('initSavedObjects'));
     initEncryptedSavedObjects({
@@ -442,16 +462,6 @@ export class Plugin implements ISecuritySolutionPlugin {
     plugins.entityStore?.registerEntityMaintainer(supervisesMaintainer);
     plugins.entityStore?.registerEntityMaintainer(ownsMaintainer);
 
-    registerPrivilegeMonitoringTask({
-      getStartServices: core.getStartServices,
-      taskManager: plugins.taskManager,
-      logger: this.logger,
-      telemetry: core.analytics,
-      kibanaVersion: pluginContext.env.packageInfo.version,
-      experimentalFeatures,
-      config: this.config,
-    });
-
     registerLeadGenerationTask({
       getStartServices: core.getStartServices,
       taskManager: plugins.taskManager,
@@ -489,6 +499,15 @@ export class Plugin implements ISecuritySolutionPlugin {
 
       plugins.searchInferenceEndpoints.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
+        featureId: ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
+        featureName: 'Alert AI Summary',
+        featureDescription: 'Alert AI Summary inference endpoint configuration',
+        taskType: 'chat_completion',
+        recommendedEndpoints: [],
+      });
+
+      plugins.searchInferenceEndpoints.features.register({
+        parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         featureId: 'defend_insights',
         featureName: 'Automatic Troubleshooting',
         featureDescription: 'Automatic Troubleshooting inference endpoint configuration',
@@ -496,14 +515,11 @@ export class Plugin implements ISecuritySolutionPlugin {
         recommendedEndpoints: [],
       });
 
-      plugins.searchInferenceEndpoints.features.register({
-        parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
-        featureId: 'attack_discovery',
-        featureName: 'Attack Discovery',
-        featureDescription: 'Attack Discovery inference endpoint configuration',
-        taskType: 'chat_completion',
-        recommendedEndpoints: [],
-      });
+      plugins.searchInferenceEndpoints.features.register(
+        getAttackDiscoveryInferenceFeature({
+          parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
+        })
+      );
 
       if (experimentalFeatures.leadGenerationEnabled) {
         plugins.searchInferenceEndpoints.features.register({
@@ -767,13 +783,13 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     if (plugins.taskManager) {
       this.completeExternalResponseActionsTask.setup({ taskManager: plugins.taskManager });
+      this.exportProviderKeyCleanupTask.setup({ taskManager: plugins.taskManager });
     }
 
     core
       .getStartServices()
       .then(async ([coreStart, depsStart]) => {
         appClientFactory.setup({
-          getSpaceId: depsStart.spaces?.spacesService?.getSpaceId,
           config,
           kibanaVersion: pluginContext.env.packageInfo.version,
           kibanaBranch: pluginContext.env.packageInfo.branch,
@@ -799,7 +815,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         const securitySolutionSearchStrategy = securitySolutionSearchStrategyProvider(
           depsStart.data,
           this.endpointContext,
-          depsStart.spaces?.spacesService?.getSpaceId,
+          (request: KibanaRequest) => request.spaceId,
           ruleDataClient
         );
 
@@ -913,6 +929,12 @@ export class Plugin implements ISecuritySolutionPlugin {
         },
         endpointAppContextService: this.endpointAppContextService,
       });
+      registerResponseActionWorkflowSteps(plugins.workflowsExtensions, {
+        experimentalFeatures: config.experimentalFeatures,
+        productFeaturesService,
+        getStartServices: core.getStartServices,
+        logger: this.logger.get('responseActionWorkflowSteps'),
+      });
       registerSecurityWorkflowTriggers(plugins.workflowsExtensions);
       registerSecurityManagedWorkflowOwner(plugins.workflowsExtensions);
     }
@@ -948,7 +970,9 @@ export class Plugin implements ISecuritySolutionPlugin {
   ): SecuritySolutionPluginStart {
     if (plugins.alertzero) {
       const alertzero = plugins.alertzero;
-      setFingerprintCreateAllowed(() => alertzero.attackFingerprintWritesAllowed);
+      setFingerprintCreateAllowed(() =>
+        alertzero.isAiIndexWritable(ATTACK_FINGERPRINT_AI_INDEX_ID)
+      );
     }
 
     const { config, logger, productFeaturesService } = this;
@@ -1086,6 +1110,8 @@ export class Plugin implements ISecuritySolutionPlugin {
       spacesService: plugins.spaces?.spacesService,
       agentBuilder: plugins.agentBuilder,
       getExceptionListClient: this.lists?.getExceptionListClient,
+      encryptedSavedObjects: plugins.encryptedSavedObjects,
+      canEncryptSavedObjects: this.canEncryptSavedObjects,
     });
 
     if (this.lists && plugins.taskManager && plugins.fleet) {
@@ -1152,6 +1178,27 @@ export class Plugin implements ISecuritySolutionPlugin {
           esClient: core.elasticsearch.client.asInternalUser,
         })
         .catch(() => {}); // it shouldn't refuse, but just in case
+      this.exportProviderKeyCleanupTask.start({ taskManager: plugins.taskManager }).catch(() => {}); // it shouldn't refuse, but just in case
+
+      // The privilege monitoring task type is no longer registered. Remove any
+      // leftover Task Manager documents so they don't linger as orphans after upgrade.
+      // This does not block startup, and anything it misses is retried on the next start.
+      // Remove this call together with the legacy privilege monitoring saved object types and
+      // API keys (step 3c of https://github.com/elastic/kibana/issues/290283).
+      removeRetiredPrivmonTasks({
+        taskRepo: core.savedObjects.createInternalRepository(['task']),
+        logger: this.logger,
+      })
+        .then((removed) => {
+          if (removed > 0) {
+            this.logger.info(`Removed ${removed} leftover privilege monitoring task document(s)`);
+          }
+        })
+        .catch((error) => {
+          this.logger.warn(
+            `Failed to remove leftover privilege monitoring task documents: ${error.message}`
+          );
+        });
     }
 
     const uiSettingsClient = core.uiSettings.asScopedToClient(
@@ -1313,9 +1360,8 @@ export class Plugin implements ISecuritySolutionPlugin {
       const workflowsExtensions = plugins.workflowsExtensions;
       const tiLogger = this.logger.get('threatIntel');
       plugins.alertzero.registerThreatIntelSupplyWorkflowInstaller(async ({ spaceId }) => {
-        const managedWorkflowsClient = await initSecurityManagedWorkflowsClient(
-          workflowsExtensions
-        );
+        const managedWorkflowsClient =
+          await initSecurityManagedWorkflowsClient(workflowsExtensions);
         await ensureThreatIntelSupplyWorkflowsForSpace({
           managedWorkflowsClient,
           spaceId,
@@ -1338,6 +1384,7 @@ export class Plugin implements ISecuritySolutionPlugin {
     this.telemetryWatcher?.stop();
     this.endpointAppContextService.stop();
     this.completeExternalResponseActionsTask.stop().catch(() => {});
+    this.exportProviderKeyCleanupTask.stop().catch(() => {});
     this.siemMigrationsService.stop();
     securityWorkflowInsightsService.stop();
     licenseService.stop();

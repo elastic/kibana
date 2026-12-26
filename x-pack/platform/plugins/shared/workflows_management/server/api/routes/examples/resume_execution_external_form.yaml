@@ -1,0 +1,16 @@
+responses:
+  302:
+    description: 'Redirects to the form app, which renders the form for submitting external input to a paused waitForInput step'
+    headers:
+      Location:
+        description: 'The URL of the external input form. It includes the Kibana base path and the space prefix, if applicable. For example, `/s/marketing/forms/resume/{executionId}/{stepId}?token={resumeToken}`.'
+        schema:
+          type: string
+x-codeSamples:
+  - lang: curl
+    source: |
+      curl \
+        -X GET "${KIBANA_URL}/api/workflows/executions/{executionId}/steps/{stepId}/resume/external/form?token=${RESUME_TOKEN}"
+  - lang: Console
+    source: |
+      GET kbn://api/workflows/executions/{executionId}/steps/{stepId}/resume/external/form?token={resumeToken}

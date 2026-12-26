@@ -36,5 +36,37 @@ describe('getESQLWithSafeLimit()', () => {
     expect(getESQLWithSafeLimit('from logs* // | STATS MIN(a) BY b', LIMIT)).toBe(
       'from logs* \n| LIMIT 10000 // | STATS MIN(a) BY b'
     );
+
+    expect(getESQLWithSafeLimit('EQL logs "any where true" | KEEP a', LIMIT)).toBe(
+      'EQL logs "any where true" \n| LIMIT 10000 | KEEP a'
+    );
+  });
+
+  it('adds the limit to the main source when a LET repeats its text', () => {
+    expect(
+      getESQLWithSafeLimit(
+        'LET selected = (FROM logs* | WHERE bytes > 0); FROM logs* | STATS count()',
+        LIMIT
+      )
+    ).toBe(
+      'LET selected = (FROM logs* | WHERE bytes > 0); FROM logs* \n| LIMIT 10000 | STATS count()'
+    );
+  });
+
+  it('adds the limit after the main SORT when a LET repeats the source and SORT', () => {
+    expect(
+      getESQLWithSafeLimit(
+        'LET selected = (FROM logs* | SORT @timestamp | LIMIT 5); FROM logs* | SORT @timestamp | STATS count()',
+        LIMIT
+      )
+    ).toBe(
+      'LET selected = (FROM logs* | SORT @timestamp | LIMIT 5); FROM logs* | SORT @timestamp \n| LIMIT 10000 | STATS count()'
+    );
+  });
+
+  it('preserves dollar sequences in the source command', () => {
+    expect(getESQLWithSafeLimit('FROM (ROW value = "$& $$")', LIMIT)).toBe(
+      'FROM (ROW value = "$& $$") \n| LIMIT 10000'
+    );
   });
 });

@@ -150,6 +150,19 @@ describe('WorkflowApi', () => {
     });
   });
 
+  describe('getTriggerQuotaUsage', () => {
+    it('should call POST /internal/workflows/quotas with ids and the abort signal', async () => {
+      const { signal } = new AbortController();
+      await api.getTriggerQuotaUsage({ ids: ['wf-1', 'wf-2'], signal });
+
+      expect(http.post).toHaveBeenCalledWith('/internal/workflows/quotas', {
+        body: JSON.stringify({ ids: ['wf-1', 'wf-2'] }),
+        version: INTERNAL_VERSION,
+        signal,
+      });
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // Workflow operations
   // ---------------------------------------------------------------------------
@@ -532,6 +545,35 @@ describe('WorkflowApi', () => {
       expect(http.get).toHaveBeenCalledWith(
         '/internal/workflows/library/templates/slug%2Fwith%2Fslashes',
         { version: INTERNAL_VERSION }
+      );
+    });
+  });
+
+  describe('createWorkflowFromTemplateRemix', () => {
+    it('should call POST /internal/workflows/library/templates/{slug}/remix with the YAML and version', async () => {
+      await api.createWorkflowFromTemplateRemix({
+        yaml: 'name: Remixed',
+        template: { slug: 'ip-reputation-check', version: '1.2.0' },
+      });
+
+      expect(http.post).toHaveBeenCalledWith(
+        '/internal/workflows/library/templates/ip-reputation-check/remix',
+        {
+          body: JSON.stringify({ yaml: 'name: Remixed', version: '1.2.0' }),
+          version: INTERNAL_VERSION,
+        }
+      );
+    });
+
+    it('should encode the slug', async () => {
+      await api.createWorkflowFromTemplateRemix({
+        yaml: 'name: Remixed',
+        template: { slug: 'slug/with/slashes', version: '1.0.0' },
+      });
+
+      expect(http.post).toHaveBeenCalledWith(
+        '/internal/workflows/library/templates/slug%2Fwith%2Fslashes/remix',
+        expect.anything()
       );
     });
   });

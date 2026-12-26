@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ApplicationSummary } from '../../../../common/types/applications';
+import type { WebApplicationSummary } from '../../../../common/types/applications';
 import {
   pageLoadsOfSources,
   sessionsOfSource,
@@ -16,7 +16,7 @@ const noVital = { sampleCount: 0, ratings: null };
 
 const app = ({
   serviceName = 'shop',
-  source = 'otel' as ApplicationSummary['source'],
+  source = 'otel' as WebApplicationSummary['source'],
   pageLoads = 10,
   jsErrors = 0,
   requests = 0,
@@ -25,12 +25,14 @@ const app = ({
   inp = null as number | null,
   cls = null as number | null,
   sessions = null as number | null,
-} = {}): ApplicationSummary => ({
+} = {}): WebApplicationSummary => ({
   serviceName,
   source,
+  applicationType: 'web',
   environments: [],
   pageLoads: { count: pageLoads },
   sessions: sessions === null ? null : { count: sessions },
+  experience: null,
   webVitals: {
     lcp: { p75Ms: lcp, ...noVital },
     inp: { p75Ms: inp, ...noVital },
@@ -83,7 +85,7 @@ describe('summarizeApplications', () => {
       ).toBe(7);
     });
 
-    it('has no total when the applications were read from the raw events', () => {
+    it('has no total when no application has its sessions counted', () => {
       expect(
         summarizeApplications([
           app({ serviceName: 'shop', sessions: null }),

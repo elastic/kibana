@@ -11,58 +11,42 @@ import type { DiscoverSession } from '@kbn/saved-search-plugin/common';
 import type {
   SaveDiscoverSessionOptions,
   SaveDiscoverSessionParams,
-  SavedSearchPublicPluginStart,
 } from '@kbn/saved-search-plugin/public';
 import type { DiscoverSessionWarning } from '../../server';
 import type { DiscoverSessionInternalResponse } from '../../server/api/internal_schema';
 import type { DiscoverSessionClient } from './api_client';
-import { normalizeSessionFilters } from './normalize_session_filters';
 import {
   fromDiscoverSessionApiResponse,
   getDiscoverSessionReferences,
   toDiscoverSessionApiData,
 } from './session_conversions';
 
-// Coordinates session loading and saving through HTTP or the legacy client, selected by the flag.
-// HTTP loads convert the API response and return its warnings without showing UI.
+// Loads convert the API response and return its warnings without showing UI.
 // Internal routes preserve inline Data View IDs; tab restoration fills any missing IDs.
-// HTTP saves convert the session into a create or upsert request, then keep the submitted tabs
+// Saves convert the session into a create or upsert request, then keep the submitted tabs
 // and update only the session ID, metadata, and references from the response.
-
-type LegacyDiscoverSessionClient = Pick<
-  SavedSearchPublicPluginStart,
-  'getDiscoverSession' | 'saveDiscoverSession'
->;
 
 interface DiscoverSessionLoadResult {
   session: DiscoverSession;
   warnings: DiscoverSessionWarning[];
 }
 
-// Keep the legacy save types while callers use the existing save flow.
-// Revisit those types when the legacy path is removed; the session service can remain.
 export interface DiscoverSessionService {
   get: (id: string) => Promise<DiscoverSessionLoadResult>;
+  hasLibraryItemWithTitle: (title: string) => Promise<boolean>;
   save: (
     session: SaveDiscoverSessionParams,
     options: SaveDiscoverSessionOptions
   ) => Promise<DiscoverSession | undefined>;
+  delete: (id: string) => Promise<void>;
 }
 
-/** Selects the REST or legacy path for loading and saving Discover sessions. */
+/** Converts Discover sessions to and from the HTTP API and checks for duplicate library titles. */
 export const createDiscoverSessionService = ({
   apiClient,
-  legacyClient,
-  useHttpApi,
 }: {
   apiClient: DiscoverSessionClient;
-  legacyClient: LegacyDiscoverSessionClient;
-  useHttpApi: boolean;
 }): DiscoverSessionService => {
-  if (!useHttpApi) {
-    return createLegacyDiscoverSessionService(legacyClient);
-  }
-
   return {
     get: async (id) => {
       const response = await apiClient.get(id);
@@ -70,6 +54,14 @@ export const createDiscoverSessionService = ({
         session: fromDiscoverSessionApiResponse(response, response.resolve),
         warnings: response.warnings ?? [],
       };
+    },
+    hasLibraryItemWithTitle: async (title) => {
+      const phrase = JSON.stringify(title);
+      const normalizedTitle = title.toLowerCase();
+      // Check only the most relevant results so the duplicate warning takes one request.
+      const { data: sessions } = await apiClient.search({ query: phrase });
+
+      return sessions.some(({ data }) => data.title.toLowerCase() === normalizedTitle);
     },
     save: async (session, options) => {
       const data = toDiscoverSessionApiData(session);
@@ -91,16 +83,6 @@ export const createDiscoverSessionService = ({
         references: getDiscoverSessionReferences(response.data),
       };
     },
+    delete: (id) => apiClient.delete(id),
   };
 };
-
-// Remove this fallback and the flag once Discover uses only HTTP.
-const createLegacyDiscoverSessionService = (
-  legacyClient: LegacyDiscoverSessionClient
-): DiscoverSessionService => ({
-  get: async (id) => ({
-    session: normalizeSessionFilters(await legacyClient.getDiscoverSession(id)),
-    warnings: [],
-  }),
-  save: (session, options) => legacyClient.saveDiscoverSession(session, options),
-});

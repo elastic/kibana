@@ -104,5 +104,12 @@ export const createStartContract = (container: Container): AlertingV2PublicStart
       })),
     container
   ),
+  ExternalSourcesPage: lazyPageWithContainer(
+    () =>
+      import('./application/composable_pages').then((m) => ({
+        default: m.AlertingV2ExternalSourcesPage,
+      })),
+    container
+  ),
   createAlertingV2HostApp,
 });

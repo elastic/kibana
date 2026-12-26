@@ -47,6 +47,7 @@ export default ({ getService }: FtrProviderContext) => {
   const esArchiver = getService('esArchiver');
   const es = getService('es');
   const log = getService('log');
+  const kibanaServer = getService('kibanaServer');
   const entityStoreV2 = EntityStoreV2EnrichmentSetup(getService);
   const { indexEnhancedDocuments } = dataGeneratorFactory({
     es,
@@ -1513,6 +1514,10 @@ export default ({ getService }: FtrProviderContext) => {
         await esArchiver.load(
           'x-pack/solutions/security/test/fixtures/es_archives/security_solution/ecs_compliant'
         );
+        await setAdvancedSettings(supertest, {
+          [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: ['namespace1', 'namespace2'],
+        });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
       });
 
       after(async () => {
@@ -1523,6 +1528,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: [],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
       });
 
       it('should only include documents from specified namespaces when filter is configured', async () => {
@@ -1576,11 +1582,6 @@ export default ({ getService }: FtrProviderContext) => {
             ruleExecutionDocNamespace2,
             ruleExecutionDocNamespace3,
           ],
-        });
-
-        // Set UI setting to include only namespace1 and namespace2
-        await setAdvancedSettings(supertest, {
-          [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: ['namespace1', 'namespace2'],
         });
 
         const rule: NewTermsRuleCreateProps = {

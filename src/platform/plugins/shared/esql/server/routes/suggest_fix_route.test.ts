@@ -9,7 +9,7 @@
 
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { registerSuggestFixRoute } from './suggest_fix_route';
-import { SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
+import { NO_AI_CONNECTOR_ERROR_CODE, SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
 import type { EsqlServerPluginStart } from '../types';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => ({
@@ -106,7 +106,30 @@ describe('registerSuggestFixRoute', () => {
     request.body = { queryString: 'FROM index', errorMessage: 'syntax error' };
     await handler(requestHandlerContext, request, response);
 
-    expect(response.badRequest).toHaveBeenCalled();
+    // The client recognizes a missing connector by this code
+    expect(response.badRequest).toHaveBeenCalledWith({
+      body: expect.objectContaining({ attributes: { code: NO_AI_CONNECTOR_ERROR_CODE } }),
+    });
+    expect(generateEsql).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 when the inference plugin is unavailable', async () => {
+    const { router, handler, requestHandlerContext, request, response, context } = buildMocks();
+    const getStartServices = jest.fn().mockResolvedValue([{}, {}]);
+    registerSuggestFixRoute(
+      router,
+      getStartServices as unknown as CoreSetup<EsqlServerPluginStart>['getStartServices'],
+      context
+    );
+
+    request.body = { queryString: 'FROM index', errorMessage: 'syntax error' };
+    await handler(requestHandlerContext, request, response);
+
+    expect(response.customError).toHaveBeenCalledWith({
+      statusCode: 503,
+      body: { message: 'Inference plugin is unavailable.' },
+    });
+    expect(resolveConnectorId).not.toHaveBeenCalled();
     expect(generateEsql).not.toHaveBeenCalled();
   });
 
@@ -145,10 +168,40 @@ describe('registerSuggestFixRoute', () => {
     await handler(requestHandlerContext, request, response);
 
     expect(generateEsql).toHaveBeenCalledWith(
-      expect.objectContaining({ execute: 'none', includeDatasets: true, includeViews: true })
+      expect.objectContaining({
+        execute: 'none',
+        includeDatasets: true,
+        includeViews: true,
+        // The failing query's sources and source command are kept for the fix
+        currentQuery: 'FROM kibana_sample_data_flights | SORT avg DESCENGING',
+        sourceResolution: 'cascade',
+        allowSourceCommandChange: false,
+        sourceSwitching: false,
+      })
     );
     expect(response.ok).toHaveBeenCalledWith({
       body: { content: 'FROM kibana_sample_data_flights | SORT avg DESC' },
     });
+  });
+
+  it.each([
+    'aggregate function [RATE(bytes)] can only be used with the TS command',
+    'time_series aggregate[rate(bytes)] can only be used in a time-series query',
+    'Function BUCKET is not supported in time series (TS) pipelines',
+  ])('lets the fix change the source command for "%s"', async (errorMessage) => {
+    const { router, handler, requestHandlerContext, request, response, getStartServices, context } =
+      buildMocks();
+    registerSuggestFixRoute(router, getStartServices, context);
+
+    resolveConnectorId.mockResolvedValue('connector-1');
+    createScopedModel.mockResolvedValue({});
+    generateEsql.mockResolvedValue({ query: 'TS metrics-* | STATS RATE(bytes)' });
+
+    request.body = { queryString: 'FROM metrics-* | STATS RATE(bytes)', errorMessage };
+    await handler(requestHandlerContext, request, response);
+
+    expect(generateEsql).toHaveBeenCalledWith(
+      expect.objectContaining({ allowSourceCommandChange: true, sourceSwitching: false })
+    );
   });
 });

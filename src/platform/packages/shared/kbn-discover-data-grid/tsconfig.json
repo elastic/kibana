@@ -6,6 +6,8 @@
       "jest",
       "node",
       "react",
+      "@emotion/jest",
+      "@testing-library/jest-dom",
       "@kbn/ambient-ui-types",
       "@kbn/ambient-storybook-types"
     ]

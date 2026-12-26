@@ -17,6 +17,9 @@ project:
   owner: '@elastic/kibana-security'
   sourceRoot: x-pack/platform/plugins/shared/security
 dependsOn:
+  - '@kbn/ols'
+  - '@kbn/core-test-helpers-kbn-server'
+  - '@kbn/test'
   - '@kbn/app-header'
   - '@kbn/cloud-plugin'
   - '@kbn/cps'
@@ -58,6 +61,7 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-test-helpers-model-versions'
+  - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/utility-types-jest'
   - '@kbn/es-errors'
   - '@kbn/logging'
@@ -101,6 +105,7 @@ dependsOn:
   - '@kbn/doc-links'
   - '@kbn/core-capabilities-server'
   - '@kbn/core-elasticsearch-server'
+  - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-http-server-utils'
   - '@kbn/core-user-profile-browser-mocks'
   - '@kbn/react-kibana-context-theme'
@@ -134,12 +139,14 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
   - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
+    - integration_tests/**/*
     - test/**/*
     - __mocks__/**/*
     - '!target/**/*'

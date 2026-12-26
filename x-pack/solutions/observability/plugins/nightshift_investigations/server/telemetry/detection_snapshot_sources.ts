@@ -15,13 +15,25 @@ import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plu
 import type { AlertingServerStart as AlertingV2ServerStart } from '@kbn/alerting-v2-plugin/server';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import { asSpaceId } from '@kbn/core-spaces-common';
+import { dayKey, NIGHTSHIFT_SOURCE_SO_TYPE, resolveDailyWindow } from '@kbn/nightshift-shared';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { UNIVERSAL_ALERT_SOURCE } from '../../common/automation_limits';
+import {
+  INVESTIGATION_QUOTA_GROUPS,
+  isInvestigationQuotaReached,
+} from '../../common/investigation_quotas';
+import { createDecisionTreeStore } from '../decision_trees/store';
+import {
+  readInvestigationQuotaLedger,
+  readInvestigationQuotaSettings,
+} from '../lib/investigation_quotas/repository';
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
 import { createMemoryStore } from '../memory/register_memory';
 import {
   NIGHTSHIFT_AUTOMATION_SO_TYPE,
   NIGHTSHIFT_CUSTOM_CONTEXT_SO_TYPE,
+  NIGHTSHIFT_INVESTIGATION_QUOTA_LEDGER_SO_TYPE,
+  NIGHTSHIFT_INVESTIGATION_QUOTA_SETTINGS_SO_TYPE,
   NIGHTSHIFT_SANDBOX_ALLOWLIST_SO_TYPE,
   type NightshiftCustomContextAttributes,
   type NightshiftSandboxAllowlistAttributes,
@@ -33,12 +45,11 @@ export const DETECTION_SNAPSHOT_SO_TYPES = [
   NIGHTSHIFT_AUTOMATION_SO_TYPE,
   NIGHTSHIFT_CUSTOM_CONTEXT_SO_TYPE,
   NIGHTSHIFT_SANDBOX_ALLOWLIST_SO_TYPE,
+  NIGHTSHIFT_INVESTIGATION_QUOTA_SETTINGS_SO_TYPE,
+  NIGHTSHIFT_INVESTIGATION_QUOTA_LEDGER_SO_TYPE,
+  NIGHTSHIFT_SOURCE_SO_TYPE,
 ];
 
-// Connector types a managed workflow translates into alerts, mapped to the source it writes.
-const EXTERNAL_ALERT_SOURCE_BY_CONNECTOR_TYPE_ID: Readonly<Record<string, string>> = {
-  '.datadog': 'datadog',
-};
 const ELIGIBLE_RULES_FILTER = 'kind: alert and enabled: true';
 const AUTOMATIONS_PAGE_SIZE = 1000;
 
@@ -56,6 +67,7 @@ export const createDetectionSnapshotSources = ({
   alertingVTwo,
   actions,
   isMemoryEnabled,
+  isDecisionTreesEnabled,
   contributor,
   logger,
 }: {
@@ -69,6 +81,7 @@ export const createDetectionSnapshotSources = ({
   alertingVTwo?: AlertingV2ServerStart;
   actions?: ActionsPluginStart;
   isMemoryEnabled: boolean;
+  isDecisionTreesEnabled: boolean;
   contributor?: DetectionSnapshotContributor;
   logger: Logger;
 }): DetectionSnapshotSources => ({
@@ -110,13 +123,13 @@ export const createDetectionSnapshotSources = ({
     };
   },
 
-  listExternalConnectorSources: async (spaceId) => {
+  listConnectors: async (spaceId) => {
     if (!actions) return [];
     const connectors = await actions.getUnsecuredActionsClient().getAll(asSpaceId(spaceId));
-    return connectors.flatMap(({ actionTypeId, isInboundEventsEnabled }) => {
-      const source = EXTERNAL_ALERT_SOURCE_BY_CONNECTOR_TYPE_ID[actionTypeId];
-      return source && isInboundEventsEnabled ? [source] : [];
-    });
+    return connectors.map(({ actionTypeId, isInboundEventsEnabled }) => ({
+      actionTypeId,
+      isInboundEventsEnabled,
+    }));
   },
 
   getAlertActivity: async (spaceId, connectorSources, signal) => {
@@ -193,8 +206,26 @@ export const createDetectionSnapshotSources = ({
     return total;
   },
 
-  getSettings: async (spaceId) => {
-    const [customContext, sandboxAllowlist] = await Promise.all([
+  getSettings: async (spaceId, signal) => {
+    const countSources = async (filter?: string) =>
+      (
+        await soRepository.find({
+          type: NIGHTSHIFT_SOURCE_SO_TYPE,
+          namespaces: [spaceId],
+          perPage: 0,
+          filter,
+        })
+      ).total;
+    const date = dayKey(resolveDailyWindow());
+    const [
+      customContext,
+      sandboxAllowlist,
+      quotaSettings,
+      quotaLedgers,
+      decisionTrees,
+      sourcesTotal,
+      sourcesEnabled,
+    ] = await Promise.all([
       soRepository.find<NightshiftCustomContextAttributes>({
         type: NIGHTSHIFT_CUSTOM_CONTEXT_SO_TYPE,
         namespaces: [spaceId],
@@ -205,10 +236,48 @@ export const createDetectionSnapshotSources = ({
         namespaces: [spaceId],
         perPage: 1,
       }),
+      readInvestigationQuotaSettings(soRepository),
+      Promise.all(
+        INVESTIGATION_QUOTA_GROUPS.map((group) =>
+          readInvestigationQuotaLedger(soRepository, date, group)
+        )
+      ),
+      isDecisionTreesEnabled
+        ? createDecisionTreeStore({ esClient, logger, spaceId, signal })
+            .list()
+            .catch((error: Error) => {
+              if (signal.aborted) throw error;
+              logger.warn(`Failed to count decision trees in "${spaceId}": ${error.message}`);
+              return undefined;
+            })
+        : undefined,
+      countSources(),
+      countSources(`${NIGHTSHIFT_SOURCE_SO_TYPE}.attributes.enabled: true`),
     ]);
+    const { enabled, limits } = quotaSettings;
     return {
       custom_context_snippets: customContext.saved_objects[0]?.attributes.snippets.length ?? 0,
       sandbox_allowlist_hosts: sandboxAllowlist.saved_objects[0]?.attributes.hosts.length ?? 0,
+      quota_enabled: enabled,
+      ...(limits.automatic_investigation !== null
+        ? { quota_limit_automatic: limits.automatic_investigation }
+        : {}),
+      ...(limits.manual_investigation !== null
+        ? { quota_limit_manual: limits.manual_investigation }
+        : {}),
+      ...(limits.total_investigation !== null
+        ? { quota_limit_total: limits.total_investigation }
+        : {}),
+      quota_limit_reached_today: INVESTIGATION_QUOTA_GROUPS.some((group, index) =>
+        isInvestigationQuotaReached({
+          enabled,
+          limit: limits[group],
+          count: quotaLedgers[index].count,
+        })
+      ),
+      ...(decisionTrees ? { decision_trees: decisionTrees.length } : {}),
+      nightshift_sources_total: sourcesTotal,
+      nightshift_sources_enabled: sourcesEnabled,
     };
   },
 

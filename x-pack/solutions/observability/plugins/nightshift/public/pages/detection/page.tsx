@@ -17,9 +17,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
-import { i18n } from '@kbn/i18n';
 import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { KbnDangerCallout } from '@kbn/ui-callout';
@@ -44,6 +42,7 @@ import {
 } from '../../common/url_params';
 import { useDetectionOverview } from '../../data/detection_overview/use_detection_overview';
 import { useMaintenanceStatus } from '../../data/maintenance/use_significant_events_maintenance';
+import { useIsMobile, usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
 import { useDeveloperMode } from '../../hooks/use_developer_mode';
 import type { DetectionTabId } from './detection_tabs';
@@ -86,13 +85,11 @@ const TopologyTab = lazy(() =>
 
 export type DetectionPageHeaderProps = Pick<
   NightshiftAppHeaderProps,
-  | 'onSourcesClick'
-  | 'sourcesHref'
-  | 'onKnowledgeClick'
-  | 'knowledgeHref'
-  | 'onSettingsClick'
-  | 'settingsHref'
->;
+  'onSourcesClick' | 'sourcesHref' | 'onSettingsClick' | 'settingsHref'
+> & {
+  onKnowledgeClick?: () => void;
+  knowledgeHref?: string;
+};
 
 export const DetectionPage = ({
   headerProps,
@@ -101,10 +98,13 @@ export const DetectionPage = ({
   headerProps: DetectionPageHeaderProps;
   tab: DetectionTabId;
 }): React.ReactElement => {
+  const { knowledgeHref, onKnowledgeClick, ...appHeaderProps } = headerProps;
   const { application } = useKibana().services;
   const history = useHistory();
   const location = useLocation();
   const { euiTheme } = useEuiTheme();
+  const isMobile = useIsMobile();
+  const sectionPaddingSize = usePageSectionPaddingSize();
   const maintenanceStatus = useMaintenanceStatus();
   const { isDeveloperMode } = useDeveloperMode();
   const { timeRange, setTimeRange } = useDetectionTimeRange();
@@ -114,7 +114,8 @@ export const DetectionPage = ({
   const { view, onCreationStateChange, retryHistoryLookup } = useDetectionOnboardingState();
   const { canManageAndConfigure } = getNightshiftCapabilities(application.capabilities.nightshift);
   const selection = useEntitySelection();
-  const [isOverviewCompact, setIsOverviewCompact] = useState(false);
+  const [isOverviewScrolledCompact, setIsOverviewCompact] = useState(false);
+  const isOverviewCompact = isMobile || isOverviewScrolledCompact;
   const fullOverviewSlotRef = useRef<HTMLDivElement>(null);
   useEffect(() => setIsOverviewCompact(false), [tab]);
   const handleTabBodyScroll = useCallback(
@@ -161,7 +162,8 @@ export const DetectionPage = ({
     margin-block-end: ${expanded && spaceAfter ? euiTheme.size.m : 0};
 
     ${euiCanAnimate} {
-      transition: grid-template-rows ${euiTheme.animation.normal} ${euiTheme.animation.resistance},
+      transition:
+        grid-template-rows ${euiTheme.animation.normal} ${euiTheme.animation.resistance},
         opacity ${euiTheme.animation.normal} ${euiTheme.animation.resistance},
         margin-block-end ${euiTheme.animation.normal} ${euiTheme.animation.resistance},
         visibility 0s linear ${expanded ? '0s' : euiTheme.animation.normal};
@@ -184,23 +186,19 @@ export const DetectionPage = ({
       data-test-subj="nightshiftDetectionPage"
     >
       <NightshiftAppHeader
-        {...headerProps}
+        {...appHeaderProps}
         hideMenu={view.type !== 'workspace'}
         page="detection"
-        back={{
-          href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
-          label: i18n.translate('xpack.nightshift.detectionPage.backToNightshiftLabel', {
-            defaultMessage: 'nightshift',
-          }),
-        }}
       />
       <EuiPageTemplate.Section
         component="div"
+        color="transparent"
         restrictWidth={false}
+        paddingSize={sectionPaddingSize}
         grow
         css={css`
           min-height: 0;
-          overflow: hidden;
+          ${isMobile ? '' : 'overflow: hidden;'}
         `}
         contentProps={{
           css: css`
@@ -248,9 +246,11 @@ export const DetectionPage = ({
               <div
                 css={css`
                   flex: ${view.sourceCreation === 'enabled' ? '0 1 auto' : '1 1 auto'};
-                  max-block-size: ${view.sourceCreation === 'enabled' ? '40vh' : 'none'};
+                  max-block-size: ${
+                    view.sourceCreation === 'enabled' && !isMobile ? '40vh' : 'none'
+                  };
                   min-height: 0;
-                  overflow: auto;
+                  ${isMobile ? '' : 'overflow: auto;'}
                   margin-block-end: ${view.sourceCreation === 'enabled' ? euiTheme.size.m : 0};
                 `}
               >
@@ -291,7 +291,7 @@ export const DetectionPage = ({
                   <EuiFlexItem
                     grow={false}
                     css={css`
-                      width: ${euiTheme.base * 16}px;
+                      width: ${isMobile ? '100%' : `${euiTheme.base * 16}px`};
                       min-height: 0;
                     `}
                   >
@@ -307,8 +307,8 @@ export const DetectionPage = ({
                     <EntitiesPanel
                       timeRange={timeRange}
                       selection={selection}
-                      knowledgeHref={headerProps.knowledgeHref}
-                      onKnowledgeClick={headerProps.onKnowledgeClick}
+                      knowledgeHref={knowledgeHref}
+                      onKnowledgeClick={onKnowledgeClick}
                     />
                   </EuiFlexItem>
                   <EuiFlexItem

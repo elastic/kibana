@@ -19,10 +19,7 @@ import { getCategory } from '@kbn/response-ops-alerts-fields-browser/helpers';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { EVENT_KIND } from '@kbn/rule-data-utils';
-import {
-  TABLE_TAB_CONTENT_TEST_ID,
-  TABLE_TAB_SEARCH_INPUT_TEST_ID,
-} from '../../../../flyout/document_details/right/tabs/test_ids';
+import { TABLE_TAB_CONTENT_TEST_ID, TABLE_TAB_SEARCH_INPUT_TEST_ID } from './test_ids';
 import { getAllFieldsByName } from '../../../../common/containers/source';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
 import { timelineDefaults } from '../../../../timelines/store/defaults';
@@ -38,9 +35,11 @@ import { getTimelineEventsDetailsFromRecord } from '../utils/get_timeline_events
 import { useRuleWithFallback } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
+import { useSecurityDefaultDataView } from '../../../../data_view_manager/hooks/use_security_default_data_view';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import type { OpenFlyoutLinkRenderer } from '../../../shared/components/open_flyout_link';
 import { EventKind } from '../constants/event_kinds';
+import type { FlyoutType } from '../../../../common/lib/telemetry';
 
 const COUNT_PER_PAGE_OPTIONS = [25, 50, 100];
 
@@ -136,13 +135,17 @@ export interface TableTabProps {
    * relevant system flyout. When omitted, the value cell falls back to the `PreviewLink` preview panel.
    */
   renderFlyoutLink?: OpenFlyoutLinkRenderer;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }
 
 /**
  * Table view displayed in the document details flyout Table tab
  */
 export const TableTab = memo(
-  ({ hit, scopeId = '', renderCellActions, renderFlyoutLink }: TableTabProps) => {
+  ({ hit, scopeId = '', renderCellActions, renderFlyoutLink, flyoutType }: TableTabProps) => {
     const smallFontSize = useEuiFontSize('xs').fontSize;
     const { euiTheme } = useEuiTheme();
     const {
@@ -158,6 +161,7 @@ export const TableTab = memo(
 
     const { dataView } = useDataView(getSourcererScopeId(scopeId));
     const browserFields = useBrowserFields(dataView);
+    const formatDataView = useSecurityDefaultDataView();
 
     const isAlert = useMemo(
       () => (getFieldValue(hit, EVENT_KIND) as string) === EventKind.signal,
@@ -313,23 +317,27 @@ export const TableTab = memo(
           browserFields,
           eventId,
           scopeId,
+          flyoutType,
           getLinkValue,
           ruleId,
           onTogglePinned,
           renderCellActions,
           hit,
           renderFlyoutLink,
+          formatDataView,
         }),
       [
         browserFields,
         eventId,
         scopeId,
+        flyoutType,
         getLinkValue,
         ruleId,
         onTogglePinned,
         renderCellActions,
         hit,
         renderFlyoutLink,
+        formatDataView,
       ]
     );
 

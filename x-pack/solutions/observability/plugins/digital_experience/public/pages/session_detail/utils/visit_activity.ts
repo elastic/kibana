@@ -6,23 +6,36 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import {
+  EVENT_DEAD_CLICK,
+  EVENT_ERROR_CLICK,
+  EVENT_RAGE_CLICK,
+} from '../../../../common/otel_data';
 import { formatDurationMs } from '../../../utils/format_duration';
-import type {
-  SessionPageLoad,
-  SessionPageVisit,
-  SessionRequest,
-  SessionTimelineEvent,
+import {
+  SESSION_ACTIVITY_KINDS,
+  type SessionActivityKind,
+  type SessionPageLoad,
+  type SessionPageVisit,
+  type SessionRequest,
+  type SessionTimelineEvent,
 } from '../../../../common/sessions';
 
 /** What the journey can be filtered to. */
-export const ACTIVITY_KINDS = ['request', 'click', 'error', 'web_vital'] as const;
-export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export const ACTIVITY_KINDS = SESSION_ACTIVITY_KINDS;
+export type ActivityKind = SessionActivityKind;
 
 export interface ActivityFilters {
   kinds: ReadonlySet<ActivityKind>;
   /** Matched, case-insensitively, against URLs, selectors, names and messages. */
   search: string;
 }
+
+/** Every kind of activity, with no search: nothing hidden. */
+export const ALL_ACTIVITY_FILTERS: ActivityFilters = {
+  kinds: new Set(ACTIVITY_KINDS),
+  search: '',
+};
 
 /**
  * Rows a page shows before "Show all": the page scrolls as a whole, so a busy page stays compact
@@ -43,6 +56,39 @@ export type ActivityRow =
       requests: SessionRequest[];
     }
   | { type: 'event'; key: string; startMs: number; endMs: number; event: SessionTimelineEvent };
+
+/** The issues a page's badges lead to: a failed request, an error, a frustration signal. */
+export type IssueKind = 'failed' | 'error' | 'frustration';
+
+/** Where an issue is among the rows of a page: its row, and for a run of repeated requests, which. */
+export interface IssueTarget {
+  key: string;
+  /** The position of the row, which tells whether it is past the rows shown at first. */
+  index: number;
+  /** The request of a repeated run that failed. */
+  innerIndex?: number;
+}
+
+/**
+ * The rows with an issue of a kind, in time order: one for each failed request, error or
+ * frustration signal, so a badge can lead to each of them in turn.
+ */
+export const findIssueTargets = (rows: ActivityRow[], kind: IssueKind): IssueTarget[] =>
+  rows.flatMap((row, index): IssueTarget[] => {
+    const { key } = row;
+    if (row.type === 'event') {
+      return row.event.kind === kind ? [{ key, index }] : [];
+    }
+    if (kind !== 'failed') {
+      return [];
+    }
+    if (row.type === 'request') {
+      return row.request.failed ? [{ key, index }] : [];
+    }
+    return row.requests.flatMap((request, innerIndex) =>
+      request.failed ? [{ key, index, innerIndex }] : []
+    );
+  });
 
 export interface LoadMilestone {
   id: 'first_byte' | 'dom_content_loaded' | 'load';
@@ -195,7 +241,40 @@ export const displayUrl = (url: string, pageOrigin: string | null): string => {
 export const urlWithoutQuery = (url: string): string => url.split(/[?#]/)[0];
 
 const kindOfEvent = ({ kind }: SessionTimelineEvent): ActivityKind | null =>
-  kind === 'click' || kind === 'error' || kind === 'web_vital' ? kind : null;
+  kind === 'click' || kind === 'error' || kind === 'frustration' || kind === 'web_vital'
+    ? kind
+    : null;
+
+const DEAD_CLICK_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.deadClickLabel', {
+  defaultMessage: 'Dead click',
+});
+const ERROR_CLICK_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.errorClickLabel', {
+  defaultMessage: 'Error click',
+});
+const FRUSTRATION_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.frustrationLabel', {
+  defaultMessage: 'Frustration',
+});
+
+/** What a frustration event reads as, e.g. `Rage click (5 clicks)`, rather than its raw name. */
+export const frustrationLabelOf = ({ name, clickCount }: SessionTimelineEvent): string => {
+  switch (name) {
+    case EVENT_RAGE_CLICK:
+      return clickCount === null || clickCount <= 0
+        ? i18n.translate('xpack.digitalExperience.sessionDetail.rageClickLabel', {
+            defaultMessage: 'Rage click',
+          })
+        : i18n.translate('xpack.digitalExperience.sessionDetail.rageClickCountLabel', {
+            defaultMessage: 'Rage click ({count, plural, one {# click} other {# clicks}})',
+            values: { count: clickCount },
+          });
+    case EVENT_DEAD_CLICK:
+      return DEAD_CLICK_LABEL;
+    case EVENT_ERROR_CLICK:
+      return ERROR_CLICK_LABEL;
+    default:
+      return FRUSTRATION_LABEL;
+  }
+};
 
 const matchesSearch = (search: string, ...values: Array<string | null>): boolean =>
   search.length === 0 || values.some((value) => value?.toLowerCase().includes(search));
@@ -209,7 +288,16 @@ const eventMatches = (event: SessionTimelineEvent, { kinds, search }: ActivityFi
   if (kind === null) {
     return event.kind === 'page_view' && search.length === 0;
   }
-  return kinds.has(kind) && matchesSearch(search, event.name, event.detail);
+  return (
+    kinds.has(kind) &&
+    matchesSearch(
+      search,
+      event.name,
+      event.detail,
+      event.exception?.type ?? null,
+      event.exception?.message ?? null
+    )
+  );
 };
 
 const rankOf = ({ type }: ActivityRow): number => (type === 'event' ? 0 : 1);

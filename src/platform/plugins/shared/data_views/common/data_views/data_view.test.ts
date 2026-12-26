@@ -12,7 +12,7 @@ import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import type { RuntimeField, RuntimePrimitiveTypes, FieldSpec, DataViewSpec } from '../types';
 import { stubLogstashFields } from '../field.stub';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
-import { CharacterNotAllowedInField } from '@kbn/kibana-utils-plugin/common';
+import { CharacterNotAllowedInField } from '@kbn/kibana-utils-common';
 import { last, map } from 'lodash';
 import { stubbedSavedObjectIndexPattern } from '../data_view.stub';
 import type { DataViewField } from '../fields';
@@ -471,8 +471,6 @@ describe('IndexPattern', () => {
           name: 'scriptedFieldWithEmptyFormatter',
           type: 'number',
           esTypes: ['long'],
-          searchable: true,
-          aggregatable: true,
         })
       ).toEqual(
         expect.objectContaining({
@@ -487,8 +485,6 @@ describe('IndexPattern', () => {
           name: 'durationSeconds',
           type: 'number',
           esTypes: ['long'],
-          searchable: true,
-          aggregatable: true,
           defaultFormatter: 's',
         })
       ).toBeInstanceOf(MockFieldFormatter);

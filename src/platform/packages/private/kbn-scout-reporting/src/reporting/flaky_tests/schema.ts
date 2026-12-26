@@ -45,6 +45,14 @@ export const FlakyTestErrorPipelineSchema = lazySchema(() =>
     buildsCount: z.int(),
     /** Buildkite build ids, sorted; lets a consumer count builds across several tests. */
     buildIds: z.array(z.string()),
+    /**
+     * The newest failure with the error on this pipeline, its build and Buildkite job: lets a
+     * consumer link a build of a pipeline it trusts rather than the newest of any. Absent in
+     * reports written before the fields existed.
+     */
+    lastFailedAt: z.optional(z.coerce.date()),
+    lastFailedBuildUrl: z.optional(z.string()),
+    lastFailedJobId: z.optional(z.string()),
   })
 );
 
@@ -98,7 +106,8 @@ export type FlakyTestLatestRun = z.infer<typeof FlakyTestLatestRunSchema>;
 
 /**
  * Build counts of one test on one branch, breakages included; the entry-level counts are the sum
- * over branches less the builds of its breakages.
+ * over branches less the builds of its breakages. A build where the test failed on infrastructure
+ * only counts as a build, not as a failed build, here as in the entry-level counts.
  */
 export const FlakyTestBranchStatsSchema = lazySchema(() =>
   z.object({
@@ -130,6 +139,19 @@ export const FlakyTestBranchStatsSchema = lazySchema(() =>
     failedDaysAgo: z.optional(z.array(z.int())),
     /** Days of the window with an execution on this branch, counted as `failedDaysAgo`. */
     ranDaysAgo: z.optional(z.array(z.int())),
+    /**
+     * Days of the window with a build that failed every attempt of the test in a setup, a
+     * Buildkite retry of the job included: the failures no retry rescued, counted as
+     * `failedDaysAgo`. Absent when unknown: in reports written before the field existed, and for
+     * tests that were not checked for breakages.
+     */
+    unrecoveredDaysAgo: z.optional(z.array(z.int())),
+    /**
+     * The branch's newest builds, at most `thresholds.recentBuilds`, and those the test failed in
+     * without its breakages and infra failures. Absent when the test was not checked on them.
+     */
+    recentBuilds: z.optional(z.int()),
+    recentFailedBuilds: z.optional(z.int()),
   })
 );
 export type FlakyTestBranchStats = z.infer<typeof FlakyTestBranchStatsSchema>;
@@ -150,6 +172,8 @@ export const FlakyTestTargetStatsSchema = lazySchema(() =>
      * absent for the counts over the pipelines judged together.
      */
     pipeline: z.optional(z.string()),
+    /** The run scope these counts are of, for a pipeline judged on its own. */
+    scope: z.optional(z.string()),
     builds: z.int(),
     failedBuilds: z.int(),
     /** `failedBuilds / builds` on this target. */
@@ -165,7 +189,7 @@ export type FlakyTestTargetStats = z.infer<typeof FlakyTestTargetStatsSchema>;
 
 /**
  * The branch that qualified a test: the one with the highest build failure rate among the
- * branches that clear every threshold on their own, so that a clean branch cannot dilute a
+ * branches that clear the thresholds on their own, so that a clean branch cannot dilute a
  * flaky one.
  */
 export const FlakyTestFlakiestBranchSchema = lazySchema(() =>
@@ -177,6 +201,9 @@ export const FlakyTestFlakiestBranchSchema = lazySchema(() =>
     failedBuilds: z.int(),
     /** `failedBuilds / builds` on this branch. */
     buildFailRate: z.number(),
+    /** As in `FlakyTestBranchStats`: what a branch below `minFailRate` qualified on. */
+    recentBuilds: z.optional(z.int()),
+    recentFailedBuilds: z.optional(z.int()),
   })
 );
 export type FlakyTestFlakiestBranch = z.infer<typeof FlakyTestFlakiestBranchSchema>;
@@ -248,27 +275,38 @@ export const FlakyTestEntrySchema = lazySchema(() =>
 export type FlakyTestEntry = z.infer<typeof FlakyTestEntrySchema>;
 
 /** Build counts on one Buildkite pipeline, any branch, for the tests of one file. */
-export const FlakyTestPipelineStatsSchema = z.object({
-  pipeline: z.string(),
-  builds: z.int(),
-  failedBuilds: z.int(),
-  /** `failedBuilds / builds` on this pipeline. */
-  buildFailRate: z.number(),
-  /** Distinct branches with at least one failed execution. */
-  failedBranches: z.int(),
-  /**
-   * Names of those branches, sorted; pull request builds record the head ref as `owner:branch`.
-   * Absent in reports written before the field existed.
-   */
-  failedBranchNames: z.optional(z.array(z.string())),
-  lastFailedAt: z.optional(z.coerce.date()),
-  /** The most recent build with a failure. */
-  lastFailedBuildUrl: z.optional(z.string()),
-  /** Buildkite job of that failure; `<lastFailedBuildUrl>#<lastFailedJobId>` opens its log. */
-  lastFailedJobId: z.optional(z.string()),
-  /** Label of the Buildkite step that failure ran in. */
-  lastFailedStepLabel: z.optional(z.string()),
-});
+export const FlakyTestPipelineStatsSchema = lazySchema(() =>
+  z.object({
+    pipeline: z.string(),
+    builds: z.int(),
+    failedBuilds: z.int(),
+    /** `failedBuilds / builds` on this pipeline. */
+    buildFailRate: z.number(),
+    /** Distinct branches with at least one failed execution. */
+    failedBranches: z.int(),
+    /**
+     * Names of those branches, sorted; pull request builds record the head ref as `owner:branch`.
+     * Absent in reports written before the field existed.
+     */
+    failedBranchNames: z.optional(z.array(z.string())),
+    lastFailedAt: z.optional(z.coerce.date()),
+    /** The most recent build with a failure. */
+    lastFailedBuildUrl: z.optional(z.string()),
+    /** Buildkite job of that failure; `<lastFailedBuildUrl>#<lastFailedJobId>` opens its log. */
+    lastFailedJobId: z.optional(z.string()),
+    /** Label of the Buildkite step that failure ran in. */
+    lastFailedStepLabel: z.optional(z.string()),
+    /**
+     * Days of the window with a failed build, as `FlakyTestBranchStats.failedDaysAgo`. Absent in
+     * reports written before the field existed.
+     */
+    failedDaysAgo: z.optional(z.array(z.int())),
+    /** Days of the window with a build, counted as `failedDaysAgo`. */
+    ranDaysAgo: z.optional(z.array(z.int())),
+    /** Days of the window with a build no retry rescued, as `FlakyTestBranchStats.unrecoveredDaysAgo`. */
+    unrecoveredDaysAgo: z.optional(z.array(z.int())),
+  })
+);
 export type FlakyTestPipelineStats = z.infer<typeof FlakyTestPipelineStatsSchema>;
 
 /**
@@ -288,21 +326,30 @@ export type FlakyTestFileStats = z.infer<typeof FlakyTestFileStatsSchema>;
 /**
  * A test qualifies when a single branch clears all three build thresholds on its own: a test
  * flaky on `9.5` but clean on `main` is judged on its `9.5` numbers, not on the diluted total.
+ * A branch with `minBuilds` also qualifies it on its newest builds alone (`recentBuilds`).
  */
-export const FlakyTestReportThresholdsSchema = z.object({
-  /** Branches on which the test was seen in fewer builds than this cannot qualify it. */
-  minBuilds: z.int().min(1),
-  /** Branches on which the test failed in fewer builds than this cannot qualify it. */
-  minFailedBuilds: z.int().min(1),
-  /**
-   * Branches on which `failedBuilds / builds` is below this fraction cannot qualify the test
-   * (`0.03` for 3%); `0` keeps every test that clears the build counts. The schema default is
-   * `0` only so that reports written before the field existed, without a rate gate, still parse.
-   */
-  minFailRate: z.number().min(0).max(1).default(0),
-  /** Maximum number of tests kept per list. */
-  maxTests: z.int().min(1),
-});
+export const FlakyTestReportThresholdsSchema = lazySchema(() =>
+  z.object({
+    /** Branches on which the test was seen in fewer builds than this cannot qualify it. */
+    minBuilds: z.int().min(1),
+    /** Branches on which the test failed in fewer builds than this cannot qualify it. */
+    minFailedBuilds: z.int().min(1),
+    /**
+     * Branches on which `failedBuilds / builds` is below this fraction cannot qualify the test
+     * (`0.03` for 3%); `0` keeps every test that clears the build counts. The schema default is
+     * `0` only so that reports written before the field existed, without a rate gate, still parse.
+     */
+    minFailRate: z.number().min(0).max(1).default(0),
+    /**
+     * A branch also qualifies the test when it failed in at least `minRecentFailedBuilds` of its
+     * newest `recentBuilds` builds, whatever its rate. Off when either is `0` or absent.
+     */
+    recentBuilds: z.optional(z.int().min(0)),
+    minRecentFailedBuilds: z.optional(z.int().min(0)),
+    /** Maximum number of tests kept per list. */
+    maxTests: z.int().min(1),
+  })
+);
 export type FlakyTestReportThresholds = z.infer<typeof FlakyTestReportThresholdsSchema>;
 
 export interface FlakyTestReportOptions {
@@ -335,6 +382,8 @@ export const DEFAULT_FLAKY_TEST_REPORT_OPTIONS: Omit<FlakyTestReportOptions, 'no
     minBuilds: 10,
     minFailedBuilds: 2,
     minFailRate: 0.03,
+    recentBuilds: 15,
+    minRecentFailedBuilds: 3,
     maxTests: 200,
   },
   samplesPerTest: 3,

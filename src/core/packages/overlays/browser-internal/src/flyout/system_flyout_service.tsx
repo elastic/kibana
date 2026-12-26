@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { flushSync, render } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { v4 as uuidV4 } from 'uuid';
 
 import type { EuiFlyoutMenuProps, EuiFlyoutProps } from '@elastic/eui';
@@ -152,12 +153,13 @@ interface SystemFlyoutServiceStart {
 
 /** Shared plumbing needed by both `open` and `openTemplate` to build a managed flyout. */
 interface ManagedFlyout {
-  flyoutContainer: HTMLDivElement;
   flyoutRef: SystemFlyoutRef;
   /** The id the rendered flyout must carry for the cascade-close subscription to match it. */
   flyoutElementId?: string;
   /** Wraps the consumer's `onClose`, then always closes the ref. Pass as the rendered element's `onClose`. */
   onCloseFlyout: () => void;
+  /** Mounts the flyout element into the container via `createRoot` or legacy `ReactDOM.render`. */
+  renderFlyout: (element: React.ReactElement) => void;
 }
 
 /**
@@ -183,10 +185,12 @@ export class SystemFlyoutService {
     session = 'start',
     id,
     onClose,
+    concurrentRoot = false,
   }: {
     session?: EuiFlyoutProps['session'];
     id?: string;
     onClose?: () => void;
+    concurrentRoot?: boolean;
   }): ManagedFlyout {
     const flyoutId = `system-flyout-${uuidV4()}`;
 
@@ -195,7 +199,15 @@ export class SystemFlyoutService {
     flyoutContainer.setAttribute('data-system-flyout', flyoutId);
     this.targetDomElement!.appendChild(flyoutContainer);
 
-    const flyoutRef = new SystemFlyoutRef(flyoutContainer);
+    const root = concurrentRoot ? createRoot(flyoutContainer) : undefined;
+    const flyoutRef = new SystemFlyoutRef(flyoutContainer, root);
+    const renderFlyout = (element: React.ReactElement) => {
+      if (root) {
+        root.render(element);
+      } else {
+        render(element, flyoutContainer);
+      }
+    };
     this.activeFlyouts.set(flyoutId, flyoutRef);
 
     // Handle close events
@@ -259,7 +271,7 @@ export class SystemFlyoutService {
       });
     }
 
-    return { flyoutContainer, flyoutRef, flyoutElementId, onCloseFlyout };
+    return { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout };
   }
 
   public start({
@@ -279,26 +291,49 @@ export class SystemFlyoutService {
           title,
           defaultSize,
           onResize,
+          concurrentRoot,
           ...options
         }: OverlaySystemFlyoutOpenOptions = {}
-      ): OverlayRef => {
+      ): SystemFlyoutRef => {
         const { flyoutMenuProps } = options;
-        const { flyoutContainer, flyoutRef, flyoutElementId, onCloseFlyout } =
+        const { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout } =
           this.createManagedFlyout({
             session,
             id: options.id,
             onClose: options.onClose,
+            concurrentRoot,
           });
 
-        // title and other flyoutMenuProps: flyoutMenuProps.title takes precedence over top-level title
-        let mergedFlyoutMenuProps: EuiFlyoutMenuProps | undefined;
-        if (title || flyoutMenuProps) {
-          mergedFlyoutMenuProps = { title, ...flyoutMenuProps };
-        }
+        // Mutable title so `flyoutRef.setTitle` can retitle the open flyout.
+        let currentTitle = title;
+        const titleListeners = new Set<() => void>();
+        const subscribeTitle = (listener: () => void) => {
+          titleListeners.add(listener);
+          return () => {
+            titleListeners.delete(listener);
+          };
+        };
+        const getTitle = () => currentTitle;
+        flyoutRef.titleSetter = (next) => {
+          if (next === currentTitle) return;
+          currentTitle = next;
+          titleListeners.forEach((listener) => listener());
+        };
+        const TitleBound = ({
+          children,
+        }: {
+          children: (menuProps: EuiFlyoutMenuProps | undefined) => React.ReactElement;
+        }) => {
+          const liveTitle = React.useSyncExternalStore(subscribeTitle, getTitle);
+          // flyoutMenuProps.title takes precedence over top-level title
+          return children(
+            liveTitle || flyoutMenuProps ? { title: liveTitle, ...flyoutMenuProps } : undefined
+          );
+        };
 
         // Render the flyout content using EuiFlyout with session management
         // This ensures full EUI Flyout System integration
-        render(
+        renderFlyout(
           <KibanaRenderContextProvider
             analytics={analytics}
             i18n={i18n}
@@ -315,24 +350,27 @@ export class SystemFlyoutService {
               onResize={onResize}
             >
               {({ type, size, onResize: handleResize }) => (
-                <EuiFlyout
-                  {...options}
-                  id={flyoutElementId}
-                  type={type}
-                  size={size}
-                  onResize={handleResize}
-                  flyoutMenuProps={mergedFlyoutMenuProps}
-                  session={session}
-                  onClose={onCloseFlyout}
-                  aria-label={options['aria-label']}
-                  aria-labelledby={options['aria-labelledby']}
-                >
-                  {content}
-                </EuiFlyout>
+                <TitleBound>
+                  {(mergedFlyoutMenuProps) => (
+                    <EuiFlyout
+                      {...options}
+                      id={flyoutElementId}
+                      type={type}
+                      size={size}
+                      onResize={handleResize}
+                      flyoutMenuProps={mergedFlyoutMenuProps}
+                      session={session}
+                      onClose={onCloseFlyout}
+                      aria-label={options['aria-label']}
+                      aria-labelledby={options['aria-labelledby']}
+                    >
+                      {content}
+                    </EuiFlyout>
+                  )}
+                </TitleBound>
               )}
             </SystemFlyoutController>
-          </KibanaRenderContextProvider>,
-          flyoutContainer
+          </KibanaRenderContextProvider>
         );
 
         return flyoutRef;
@@ -344,12 +382,13 @@ export class SystemFlyoutService {
       ): OverlayRef => {
         // `session` is read but not consumed: `FlyoutTemplate` applies its own default and
         // forwards it down, so it stays on the spread.
-        const { onClose, ...templateProps } = options;
-        const { flyoutContainer, flyoutRef, flyoutElementId, onCloseFlyout } =
+        const { onClose, concurrentRoot, ...templateProps } = options;
+        const { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout } =
           this.createManagedFlyout({
             session: templateProps.session,
             id: templateProps.id,
             onClose,
+            concurrentRoot,
           });
 
         // `onClose` is deliberately absent: the template keeps it a required element prop, fed
@@ -359,7 +398,7 @@ export class SystemFlyoutService {
           close: onCloseFlyout,
         };
 
-        render(
+        renderFlyout(
           <KibanaRenderContextProvider
             analytics={analytics}
             i18n={i18n}
@@ -371,8 +410,7 @@ export class SystemFlyoutService {
                 <Content onClose={onCloseFlyout} />
               </FlyoutMountGuard>
             </FlyoutTemplateManagedProvider>
-          </KibanaRenderContextProvider>,
-          flyoutContainer
+          </KibanaRenderContextProvider>
         );
 
         return flyoutRef;

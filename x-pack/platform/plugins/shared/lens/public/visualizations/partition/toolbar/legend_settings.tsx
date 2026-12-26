@@ -18,7 +18,7 @@ import type {
 import { PartitionChartsMeta } from '../partition_charts_meta';
 import { LegendDisplay } from '../../../../common/constants';
 import { getDefaultVisualValuesForLayer } from '../../../shared_components/datasource_default_values';
-import { getLegendStats } from '../render_helpers';
+import { getLegendStats, MAX_PARTITION_LEGEND_STATS } from '../render_helpers';
 import { LegendSettings } from '../../../shared_components';
 
 export const PartitionLegendSettings = ({
@@ -74,7 +74,11 @@ export const PartitionLegendSettings = ({
 
   const onLegendStatsChange = useCallback(
     (legendStats: unknown) => {
-      onStateChange({ legendStats });
+      onStateChange({
+        legendStats: Array.isArray(legendStats)
+          ? legendStats.slice(0, MAX_PARTITION_LEGEND_STATS)
+          : legendStats,
+      });
     },
     [onStateChange]
   );
@@ -86,7 +90,6 @@ export const PartitionLegendSettings = ({
 
   return (
     <LegendSettings<PartitionLegendValue>
-      groupPosition={'none'}
       legendOptions={legendOptions}
       mode={layer.legendDisplay}
       onDisplayChange={onLegendDisplayChange}
@@ -115,7 +118,7 @@ export const PartitionLegendSettings = ({
   );
 };
 
-export const partitionLegendValues = [
+const partitionLegendValues = [
   {
     value: LegendValue.Value,
     label: i18n.translate('xpack.lens.shared.legendValues.value', {
@@ -124,7 +127,7 @@ export const partitionLegendValues = [
   },
 ];
 
-export const legendOptions: Array<{
+const legendOptions: Array<{
   value: SharedPieLayerState['legendDisplay'];
   label: string;
   id: string;

@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ESQLCallbacks } from '@kbn/esql-types';
-import type { ESQLAstAllCommands, ESQLCommand } from '@elastic/esql/types';
-import { Walker } from '@elastic/esql';
+import type { ESQLAstAllCommands, ESQLCommand, ESQLSource } from '@elastic/esql/types';
+import { isSource, Walker } from '@elastic/esql';
+import { getSourceNamesToCheck } from '../../commands/definitions/utils/validation';
+import { INDEX_PATTERN_COMMANDS } from '../../constants';
 import type { ESQLPolicy } from '../../commands/registry/types';
 import { getPolicyHelper, getSourcesHelper } from '../shared/resources_helpers';
 
@@ -36,16 +38,29 @@ export async function retrievePolicies(
   return createMapFromList(policies);
 }
 
+const getCommandSources = ({ args }: ESQLCommand): ESQLSource[] =>
+  args.filter((arg): arg is ESQLSource => !Array.isArray(arg) && isSource(arg));
+
 export async function retrieveSources(
   commands: ESQLAstAllCommands[],
   callbacks?: ESQLCallbacks
 ): Promise<Set<string>> {
-  if (!callbacks || commands.length < 1) {
+  // Only FROM, TS and EQL validate their sources, also inside subqueries.
+  const sourceCommands = Walker.matchAll(commands, {
+    type: 'command',
+    name: INDEX_PATTERN_COMMANDS,
+  }) as ESQLCommand[];
+  if (!callbacks || !sourceCommands.length) {
     return new Set();
   }
-  if (['row', 'show', 'meta'].includes(commands[0].name)) {
-    return new Set();
+
+  const { getSourcesByName } = callbacks;
+  if (!getSourcesByName) {
+    const sources = await getSourcesHelper(callbacks)();
+    return new Set(sources.map(({ name }) => name));
   }
-  const sources = await getSourcesHelper(callbacks)();
+
+  const names = [...new Set(getSourceNamesToCheck(sourceCommands.flatMap(getCommandSources)))];
+  const sources = names.length ? await getSourcesByName(names) : [];
   return new Set(sources.map(({ name }) => name));
 }

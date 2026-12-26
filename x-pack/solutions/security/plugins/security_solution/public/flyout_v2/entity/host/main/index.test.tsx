@@ -8,18 +8,14 @@
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { TestProviders } from '../../../../common/mock';
-import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../../../flyout/entity_details/shared/components/right/test_ids';
-import {
-  mockEntityRecord,
-  mockHostRiskScoreState,
-  mockObservedHostData,
-} from '../../../../flyout/entity_details/mocks';
+import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../shared/components/test_ids';
+import { mockEntityRecord, mockHostRiskScoreState, mockObservedHostData } from '../../shared/mocks';
 import type { HostEntity } from '../../../../../common/api/entity_analytics';
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import { Host } from '.';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { createFlyoutApiMock } from '../../../use_flyout_api.mock';
-import type { EntityDetailsPath } from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import type { EntityDetailsPath } from '../../../shared/components/left_panel_header';
 
 const mockProps = {
   hostName: 'test',
@@ -50,7 +46,7 @@ const mockContentProps = jest.fn();
 jest.mock('./content', () => {
   const actual = jest.requireActual('./content');
   const { CspInsightLeftPanelSubTab, EntityDetailsLeftPanelTab } = jest.requireActual(
-    '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header'
+    '../../../shared/components/left_panel_header'
   );
   const Content = (props: {
     openDetailsPanel: (path: EntityDetailsPath) => void;
@@ -100,10 +96,8 @@ jest.mock('./hooks/use_observed_host', () => ({
 }));
 
 const mockedUseEntityFromStore = jest.fn();
-jest.mock('../../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => {
-  const actual = jest.requireActual(
-    '../../../../flyout/entity_details/shared/hooks/use_entity_from_store'
-  );
+jest.mock('../../../shared/hooks/use_entity_from_store', () => {
+  const actual = jest.requireActual('../../../shared/hooks/use_entity_from_store');
   return {
     ...actual,
     useEntityFromStore: (...args: unknown[]) => mockedUseEntityFromStore(...args),
@@ -519,6 +513,63 @@ describe('<Host />', () => {
             scopeId: 'test-scope-id',
             entryPoint: 'entity_flyout',
           })
+        );
+      });
+
+      it('passes the resolved panel mode to the graph view', () => {
+        mockIsEntityStoreV2Enabled = true;
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+          expect.objectContaining({ mode: 'resolved' })
+        );
+      });
+
+      it('opens the graph origin entity details in the flyout mode when the graph reports one', () => {
+        mockIsEntityStoreV2Enabled = true;
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        const [{ onShowEntity }] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+
+        onShowEntity({
+          engineType: 'host',
+          entityId: 'origin-entity-id',
+          entityName: 'origin',
+          mode: 'resolved',
+        });
+
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith({
+          engineType: 'host',
+          entityId: 'origin-entity-id',
+          entityName: 'origin',
+          scopeId: 'test-scope-id',
+          origin: 'graph_node',
+          mode: 'resolved',
+        });
+      });
+
+      it('opens a related entity from the graph without a mode', () => {
+        mockIsEntityStoreV2Enabled = true;
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        const [{ onShowEntity }] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+
+        onShowEntity({ engineType: 'user', entityId: 'related-id', entityName: 'related' });
+
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledTimes(1);
+        expect(mockFlyoutApi.openEntityDetailsAsChild.mock.calls[0][0].mode).toBeUndefined();
+      });
+
+      it('downgrades the graph view mode to single when the new entity analytics page is off', () => {
+        mockIsEntityStoreV2Enabled = true;
+        mockedUseNewEntityAnalyticsPage.mockReturnValue(false);
+        withStoreRecords(targetRecord);
+        const { getByTestId } = render(
+          <TestProviders>
+            <Host {...mockProps} entityId={targetEntityId} mode="resolved" />
+          </TestProviders>
+        );
+
+        fireEvent.click(getByTestId('openGraphView'));
+        expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+          expect.objectContaining({ mode: 'single' })
         );
       });
 

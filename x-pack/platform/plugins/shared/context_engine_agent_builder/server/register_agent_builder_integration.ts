@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { CoreSetup } from '@kbn/core/server';
-import { takesMemories } from '@kbn/context-engine-plugin/common/memory';
+import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { hasContextEngineReadPrivilege } from './agent_builder/has_context_engine_read_privilege';
@@ -24,6 +23,7 @@ export const registerContextEngineAgentBuilderIntegration = ({
   coreSetup,
   agentBuilder,
   workflowsManagement,
+  logger,
 }: {
   coreSetup: CoreSetup<
     ContextEngineAgentBuilderStartDependencies,
@@ -31,6 +31,7 @@ export const registerContextEngineAgentBuilderIntegration = ({
   >;
   agentBuilder: AgentBuilderPluginSetup;
   workflowsManagement: WorkflowsManagementApi;
+  logger: Logger;
 }): void => {
   registerAttachmentTypes(agentBuilder);
   registerContextEngineAgent(agentBuilder);
@@ -43,18 +44,28 @@ export const registerContextEngineAgentBuilderIntegration = ({
       return [];
     }
 
-    // Same rule as the list route; only requested ids are probed.
     const aiIndices = await contextEngine
       .getAiIndexDataReadService({
         esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
       })
-      .list(ids);
+      .listByIds(ids);
+    // A failed write check only turns memory off for the run; the AI indices stay readable.
+    const memoryWritableIds = await contextEngine
+      .getSessionMemoryClient(request)
+      .getMemoryWritableAiIndexIds(aiIndices)
+      .catch((error: unknown): ReadonlySet<string> => {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn(
+          `Failed to check which AI indices the caller can write memories to, treating none as writable: ${message}`
+        );
+        return new Set();
+      });
     return aiIndices.map((aiIndex) => ({
       id: aiIndex.id,
       esqlTarget: aiIndex.dest.value,
       description: aiIndex.description,
-      memoryEnabled: takesMemories(aiIndex),
+      canWriteMemories: memoryWritableIds.has(aiIndex.id),
     }));
   });
 

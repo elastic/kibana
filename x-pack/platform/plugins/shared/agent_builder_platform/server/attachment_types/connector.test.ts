@@ -12,23 +12,71 @@ import {
   type ConnectorAttachmentData,
 } from '@kbn/agent-builder-common/attachments';
 import type { AgentFormattedAttachment } from '@kbn/agent-builder-server/attachments';
-import { getConnectorSpec } from '@kbn/connector-specs';
 import { formatSchemaForLlm } from '@kbn/agent-builder-server';
-import { z } from '@kbn/zod/v4';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { createConnectorAttachmentType } from './connector';
 import { renderSurface, surfaceContext } from './test_utils';
-
-jest.mock('@kbn/connector-specs', () => ({
-  ...jest.requireActual('@kbn/connector-specs'),
-  getConnectorSpec: jest.fn(),
-}));
 
 jest.mock('@kbn/agent-builder-server', () => ({
   ...jest.requireActual('@kbn/agent-builder-server'),
   formatSchemaForLlm: jest.fn(),
 }));
 
-const getConnectorSpecMock = getConnectorSpec as jest.MockedFunction<typeof getConnectorSpec>;
+const mockListTypes = jest.fn();
+const mockGetConnectorSpec = jest.fn();
+
+interface TestAction {
+  name: string;
+  isTool: boolean;
+  scope?: 'read' | 'write' | 'destroy';
+  description?: string;
+}
+
+/** Makes the actions registry serve a spec for the type, and the client serve its action detail. */
+const givenSpec = ({
+  id,
+  displayName,
+  description,
+  skill,
+  actions,
+}: {
+  id: string;
+  displayName: string;
+  description: string;
+  skill?: string;
+  actions: TestAction[];
+}) => {
+  const summaries = actions.map(({ name, isTool, scope = 'read', description: actionText }) => ({
+    name,
+    isTool,
+    scope,
+    ...(actionText !== undefined ? { description: actionText } : {}),
+  }));
+  mockListTypes.mockReturnValue([
+    {
+      id,
+      specSummary: {
+        id,
+        displayName,
+        description,
+        isTechnicalPreview: false,
+        authTypeIds: [],
+        isEarsExperimental: false,
+        actions: summaries,
+      },
+    },
+  ]);
+  mockGetConnectorSpec.mockResolvedValue({
+    ...(skill !== undefined ? { skill } : {}),
+    actions: summaries.map((action) => ({ ...action, inputSchema: {} })),
+  });
+};
+
+/** Makes the actions registry serve no spec for any type. */
+const givenNoSpec = () => {
+  mockListTypes.mockReturnValue([{ id: '.github' }]);
+};
+
 const formatSchemaForLlmMock = formatSchemaForLlm as jest.MockedFunction<typeof formatSchemaForLlm>;
 
 const createAttachment = (
@@ -52,12 +100,24 @@ const formatContext = {
 
 describe('connector attachment type', () => {
   const soClient = { get: jest.fn() };
+  const getActionsClientWithRequestMock = jest.fn(async () => ({
+    getConnectorSpec: mockGetConnectorSpec,
+  }));
+  const getActionsStartMock = jest.fn(
+    async () =>
+      ({
+        getActionsClientWithRequest: getActionsClientWithRequestMock,
+        listTypes: mockListTypes,
+      }) as unknown as ActionsPluginStart
+  );
   const connectorType = createConnectorAttachmentType({
     getActionSavedObjectsClient: async () => soClient as never,
+    getActionsStart: getActionsStartMock,
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
+    givenNoSpec();
   });
 
   describe('validate', () => {
@@ -86,16 +146,40 @@ describe('connector attachment type', () => {
   });
 
   describe('format', () => {
+    it('does no spec lookup and creates no actions client until a representation is requested', async () => {
+      givenNoSpec();
+
+      await connectorType.format(createAttachment(validData), formatContext);
+
+      expect(getActionsStartMock).not.toHaveBeenCalled();
+      expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
+      expect(mockListTypes).not.toHaveBeenCalled();
+      expect(mockGetConnectorSpec).not.toHaveBeenCalled();
+      expect(soClient.get).not.toHaveBeenCalled();
+    });
+
+    it('creates no actions client when the connector type has no spec', async () => {
+      givenNoSpec();
+      const formatted = (await connectorType.format(
+        createAttachment(validData),
+        formatContext
+      )) as AgentFormattedAttachment;
+
+      await formatted.getRepresentation!();
+
+      expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
+    });
+
     describe('getRepresentation', () => {
-      it('returns text with connector name and description when no spec is found', () => {
-        getConnectorSpecMock.mockReturnValue(undefined);
+      it('returns text with connector name and description when no spec is found', async () => {
+        givenNoSpec();
 
         const attachment = createAttachment(validData);
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!();
+        )) as AgentFormattedAttachment;
+        const representation = await formatted.getRepresentation!();
 
         expect(representation).toEqual({
           type: 'text',
@@ -109,80 +193,59 @@ describe('connector attachment type', () => {
         );
       });
 
-      it('uses metadata.description from connector spec when available', () => {
-        getConnectorSpecMock.mockReturnValue({
-          metadata: {
-            id: '.github',
-            displayName: 'GitHub',
-            description: 'Generic GitHub connector',
-            minimumLicense: 'enterprise',
-            supportedFeatureIds: [],
-          },
-          actions: {},
-          test: { handler: jest.fn(), enabled: false },
+      it('uses metadata.description from connector spec when available', async () => {
+        givenSpec({
+          id: '.github',
+          displayName: 'GitHub',
+          description: 'Generic GitHub connector',
+          actions: [],
         });
 
         const attachment = createAttachment(validData);
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('Generic GitHub connector');
         expect(representation.value).toContain('platform.core.execute_connector_sub_action');
       });
 
-      it('falls back to connector_type when no spec is found', () => {
-        getConnectorSpecMock.mockReturnValue(undefined);
+      it('falls back to connector_type when no spec is found', async () => {
+        givenNoSpec();
 
         const attachment = createAttachment(validData);
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('Description: .github');
         expect(representation.value).toContain('"connectorId":"connector-123"');
       });
 
-      it('lists sub-actions from ConnectorSpec when available', () => {
-        const inputSchema = z.object({
-          query: z.string().describe('Search query'),
-        });
-        getConnectorSpecMock.mockReturnValue({
-          metadata: {
-            id: '.slack2',
-            displayName: 'Slack',
-            description: 'Search and send Slack messages',
-            minimumLicense: 'enterprise',
-            supportedFeatureIds: [],
-          },
-          actions: {
-            searchMessages: {
+      it('lists sub-actions from ConnectorSpec when available', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Search and send Slack messages',
+          actions: [
+            {
+              name: 'searchMessages',
               isTool: true,
-              scope: 'read' as const,
+              scope: 'read',
               description: 'Search Slack messages',
-              input: inputSchema,
-              handler: jest.fn(),
             },
-            sendMessage: {
+            {
+              name: 'sendMessage',
               isTool: true,
-              scope: 'read' as const,
+              scope: 'read',
               description: 'Send a message to a channel',
-              input: inputSchema,
-              handler: jest.fn(),
             },
-            internalAction: {
-              isTool: false,
-              scope: 'read' as const,
-              description: 'Internal only',
-              input: inputSchema,
-              handler: jest.fn(),
-            },
-          },
-          test: { handler: jest.fn(), enabled: false },
+            { name: 'internalAction', isTool: false, scope: 'read', description: 'Internal only' },
+          ],
         });
         formatSchemaForLlmMock.mockReturnValue('query (string, required): Search query');
 
@@ -190,11 +253,11 @@ describe('connector attachment type', () => {
           ...validData,
           connector_type: '.slack2',
         });
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('execute_connector_sub_action');
         expect(representation.value).toContain('searchMessages: Search Slack messages');
@@ -207,40 +270,26 @@ describe('connector attachment type', () => {
         );
       });
 
-      it('filters sub-actions by selected_actions allowlist', () => {
-        const inputSchema = z.object({ query: z.string() });
-        getConnectorSpecMock.mockReturnValue({
-          metadata: {
-            id: '.slack2',
-            displayName: 'Slack',
-            description: 'Slack connector',
-            minimumLicense: 'enterprise',
-            supportedFeatureIds: [],
-          },
-          actions: {
-            searchMessages: {
+      it('filters sub-actions by selected_actions allowlist', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
+          actions: [
+            {
+              name: 'searchMessages',
               isTool: true,
-              scope: 'read' as const,
+              scope: 'read',
               description: 'Search Slack messages',
-              input: inputSchema,
-              handler: jest.fn(),
             },
-            sendMessage: {
+            {
+              name: 'sendMessage',
               isTool: true,
-              scope: 'read' as const,
+              scope: 'read',
               description: 'Send a message to a channel',
-              input: inputSchema,
-              handler: jest.fn(),
             },
-            internalAction: {
-              isTool: false,
-              scope: 'read' as const,
-              description: 'Internal only',
-              input: inputSchema,
-              handler: jest.fn(),
-            },
-          },
-          test: { handler: jest.fn(), enabled: false },
+            { name: 'internalAction', isTool: false, scope: 'read', description: 'Internal only' },
+          ],
         });
         formatSchemaForLlmMock.mockReturnValue('query (string, required): Search query');
 
@@ -249,38 +298,26 @@ describe('connector attachment type', () => {
           connector_type: '.slack2',
           selected_actions: ['sendMessage', 'internalAction'],
         });
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('sendMessage: Send a message to a channel');
         expect(representation.value).not.toContain('internalAction');
         expect(representation.value).not.toContain('searchMessages');
       });
 
-      it('includes skill content when spec has skill', () => {
-        const inputSchema = z.object({});
-        getConnectorSpecMock.mockReturnValue({
-          metadata: {
-            id: '.slack2',
-            displayName: 'Slack',
-            description: 'Slack connector',
-            minimumLicense: 'enterprise',
-            supportedFeatureIds: [],
-          },
-          actions: {
-            sendMessage: {
-              isTool: true,
-              scope: 'read' as const,
-              description: 'Send a message',
-              input: inputSchema,
-              handler: jest.fn(),
-            },
-          },
-          test: { handler: jest.fn(), enabled: false },
+      it('includes skill content when spec has skill', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
           skill: 'Always resolve channel ID before sending a message.',
+          actions: [
+            { name: 'sendMessage', isTool: true, scope: 'read', description: 'Send a message' },
+          ],
         });
         formatSchemaForLlmMock.mockReturnValue('No parameters');
 
@@ -288,11 +325,11 @@ describe('connector attachment type', () => {
           ...validData,
           connector_type: '.slack2',
         });
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain(
           'Always resolve channel ID before sending a message.'
@@ -300,27 +337,15 @@ describe('connector attachment type', () => {
         expect(representation.value).not.toContain('Note: not every action may be available');
       });
 
-      it('prepends a cross-reference note before skill content when selected_actions is restricted', () => {
-        const inputSchema = z.object({});
-        getConnectorSpecMock.mockReturnValue({
-          metadata: {
-            id: '.slack2',
-            displayName: 'Slack',
-            description: 'Slack connector',
-            minimumLicense: 'enterprise',
-            supportedFeatureIds: [],
-          },
-          actions: {
-            sendMessage: {
-              isTool: true,
-              scope: 'read' as const,
-              description: 'Send a message',
-              input: inputSchema,
-              handler: jest.fn(),
-            },
-          },
-          test: { handler: jest.fn(), enabled: false },
+      it('prepends a cross-reference note before skill content when selected_actions is restricted', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
           skill: 'Always resolve channel ID before sending a message.',
+          actions: [
+            { name: 'sendMessage', isTool: true, scope: 'read', description: 'Send a message' },
+          ],
         });
         formatSchemaForLlmMock.mockReturnValue('No parameters');
 
@@ -329,11 +354,11 @@ describe('connector attachment type', () => {
           connector_type: '.slack2',
           selected_actions: ['sendMessage'],
         });
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain(
           'Note: not every action may be available on this instance.'
@@ -345,46 +370,37 @@ describe('connector attachment type', () => {
       });
 
       describe('annotation hints', () => {
-        const inputSchema = z.object({ channel: z.string().describe('Channel name') });
-
         beforeEach(() => {
           formatSchemaForLlmMock.mockReturnValue('channel (string, required): Channel name');
         });
 
-        it('shows [WRITE] for a write-scoped action', () => {
-          getConnectorSpecMock.mockReturnValue({
-            metadata: {
-              id: '.slack2',
-              displayName: 'Slack',
-              description: 'Slack connector',
-              minimumLicense: 'enterprise',
-              supportedFeatureIds: [],
-            },
-            actions: {
-              sendMessage: {
+        it('shows [WRITE] for a write-scoped action', async () => {
+          givenSpec({
+            id: '.slack2',
+            displayName: 'Slack',
+            description: 'Slack connector',
+            actions: [
+              {
+                name: 'sendMessage',
                 isTool: true,
                 scope: 'write',
                 description: 'Send a message to a channel',
-                input: inputSchema,
-                handler: jest.fn(),
               },
-              searchMessages: {
+              {
+                name: 'searchMessages',
                 isTool: true,
-                scope: 'read' as const,
+                scope: 'read',
                 description: 'Search messages',
-                input: inputSchema,
-                handler: jest.fn(),
               },
-            },
-            test: { handler: jest.fn(), enabled: false },
+            ],
           });
 
           const attachment = createAttachment({ ...validData, connector_type: '.slack2' });
-          const formatted = connectorType.format(
+          const formatted = (await connectorType.format(
             attachment,
             formatContext
-          ) as AgentFormattedAttachment;
-          const representation = formatted.getRepresentation!() as { value: string };
+          )) as AgentFormattedAttachment;
+          const representation = (await formatted.getRepresentation!()) as { value: string };
 
           expect(representation.value).toContain(
             'sendMessage [WRITE]: Send a message to a channel'
@@ -393,64 +409,52 @@ describe('connector attachment type', () => {
           expect(representation.value).not.toContain('searchMessages [');
         });
 
-        it('shows [DESTROY] for a destroy-scoped action', () => {
-          getConnectorSpecMock.mockReturnValue({
-            metadata: {
-              id: '.slack2',
-              displayName: 'Slack',
-              description: 'Slack connector',
-              minimumLicense: 'enterprise',
-              supportedFeatureIds: [],
-            },
-            actions: {
-              deleteMessage: {
+        it('shows [DESTROY] for a destroy-scoped action', async () => {
+          givenSpec({
+            id: '.slack2',
+            displayName: 'Slack',
+            description: 'Slack connector',
+            actions: [
+              {
+                name: 'deleteMessage',
                 isTool: true,
                 scope: 'destroy',
                 description: 'Delete a message',
-                input: inputSchema,
-                handler: jest.fn(),
               },
-            },
-            test: { handler: jest.fn(), enabled: false },
+            ],
           });
 
           const attachment = createAttachment({ ...validData, connector_type: '.slack2' });
-          const formatted = connectorType.format(
+          const formatted = (await connectorType.format(
             attachment,
             formatContext
-          ) as AgentFormattedAttachment;
-          const representation = formatted.getRepresentation!() as { value: string };
+          )) as AgentFormattedAttachment;
+          const representation = (await formatted.getRepresentation!()) as { value: string };
 
           expect(representation.value).toContain('deleteMessage [DESTROY]: Delete a message');
         });
 
-        it('shows no hint tag for a read-only action with no annotations', () => {
-          getConnectorSpecMock.mockReturnValue({
-            metadata: {
-              id: '.slack2',
-              displayName: 'Slack',
-              description: 'Slack connector',
-              minimumLicense: 'enterprise',
-              supportedFeatureIds: [],
-            },
-            actions: {
-              searchMessages: {
+        it('shows no hint tag for a read-only action with no annotations', async () => {
+          givenSpec({
+            id: '.slack2',
+            displayName: 'Slack',
+            description: 'Slack connector',
+            actions: [
+              {
+                name: 'searchMessages',
                 isTool: true,
-                scope: 'read' as const,
+                scope: 'read',
                 description: 'Search messages',
-                input: inputSchema,
-                handler: jest.fn(),
               },
-            },
-            test: { handler: jest.fn(), enabled: false },
+            ],
           });
 
           const attachment = createAttachment({ ...validData, connector_type: '.slack2' });
-          const formatted = connectorType.format(
+          const formatted = (await connectorType.format(
             attachment,
             formatContext
-          ) as AgentFormattedAttachment;
-          const representation = formatted.getRepresentation!() as { value: string };
+          )) as AgentFormattedAttachment;
+          const representation = (await formatted.getRepresentation!()) as { value: string };
 
           expect(representation.value).toMatch(/- searchMessages: Search messages/);
           expect(representation.value).not.toContain('searchMessages [');
@@ -459,46 +463,34 @@ describe('connector attachment type', () => {
     });
 
     describe('getBoundedTools', () => {
-      it('always returns empty array', () => {
-        getConnectorSpecMock.mockReturnValue(undefined);
+      it('always returns empty array', async () => {
+        givenNoSpec();
 
         const attachment = createAttachment(validData);
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
+        )) as AgentFormattedAttachment;
         const boundedTools = formatted.getBoundedTools!();
 
         expect(boundedTools).toEqual([]);
       });
 
-      it('returns empty array when spec has sub-actions', () => {
-        const inputSchema = z.object({});
-        getConnectorSpecMock.mockReturnValue({
-          metadata: {
-            id: '.slack2',
-            displayName: 'Slack',
-            description: 'Slack connector',
-            minimumLicense: 'enterprise',
-            supportedFeatureIds: [],
-          },
-          actions: {
-            searchMessages: {
-              isTool: true,
-              scope: 'read' as const,
-              description: 'Search messages',
-              input: inputSchema,
-              handler: jest.fn(),
-            },
-          },
-          test: { handler: jest.fn(), enabled: false },
+      it('returns empty array when spec has sub-actions', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
+          actions: [
+            { name: 'searchMessages', isTool: true, scope: 'read', description: 'Search messages' },
+          ],
         });
 
         const attachment = createAttachment(validData);
-        const formatted = connectorType.format(
+        const formatted = (await connectorType.format(
           attachment,
           formatContext
-        ) as AgentFormattedAttachment;
+        )) as AgentFormattedAttachment;
         const boundedTools = formatted.getBoundedTools!();
 
         expect(boundedTools).toEqual([]);
@@ -550,25 +542,24 @@ describe('connector attachment type', () => {
 
 describe('connector toSurfaceComposition', () => {
   const connectorType = createConnectorAttachmentType({
-    getActionSavedObjectsClient: async () => ({} as never),
+    getActionSavedObjectsClient: async () => ({}) as never,
+    getActionsStart: async () =>
+      ({
+        getActionsClientWithRequest: async () => ({}),
+        listTypes: mockListTypes,
+      }) as unknown as ActionsPluginStart,
   });
-  const spec = {
-    metadata: {
+
+  it('shows the spec description, and the type and actions as fields', async () => {
+    givenSpec({
       id: '.github',
       displayName: 'GitHub',
       description: 'Generic GitHub connector',
-      minimumLicense: 'enterprise' as const,
-      supportedFeatureIds: [],
-    },
-    actions: {
-      searchIssues: { isTool: true, input: z.object({}), handler: jest.fn() },
-      createIssue: { isTool: true, input: z.object({}), handler: jest.fn() },
-    },
-    test: { handler: jest.fn(), enabled: false },
-  };
-
-  it('shows the spec description, and the type and actions as fields', async () => {
-    getConnectorSpecMock.mockReturnValue(spec as unknown as ReturnType<typeof getConnectorSpec>);
+      actions: [
+        { name: 'searchIssues', isTool: true },
+        { name: 'createIssue', isTool: true },
+      ],
+    });
 
     const composition = await connectorType.toSurfaceComposition?.(
       createAttachment({ ...validData, selected_actions: ['searchIssues'] }),
@@ -593,7 +584,7 @@ describe('connector toSurfaceComposition', () => {
   });
 
   it('shows the type id without a spec', async () => {
-    getConnectorSpecMock.mockReturnValue(undefined);
+    givenNoSpec();
 
     const composition = await connectorType.toSurfaceComposition?.(
       createAttachment(validData),

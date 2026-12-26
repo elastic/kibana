@@ -20,14 +20,16 @@ export type GeneratedFileGroup = (typeof GENERATED_FILE_GROUPS)[number];
 const RENDERERS: Readonly<Record<GeneratedFileGroup, ReadonlyArray<() => GeneratedFile[]>>> = {
   // Definitions consumed by @kbn/esql-language
   definitions: [renderFunctionDefinitions, renderCommandDefinitions, renderSettings],
-  // Inline docs consumed by @kbn/language-documentation
+  // Inline docs consumed by @kbn/esql-editor
   documentation: [renderCommandDocs, renderFunctionDocs],
 };
 
-/** Renders the final (license header + prettier formatted) files of the given groups. */
+/** Renders the final (license header + oxfmt formatted) files of the given groups. */
 export const renderGeneratedFiles = (
   groups: readonly GeneratedFileGroup[] = GENERATED_FILE_GROUPS
-): GeneratedFile[] =>
-  groups
-    .flatMap((group) => RENDERERS[group].flatMap((render) => render()))
-    .map(formatGeneratedFile);
+): Promise<GeneratedFile[]> =>
+  Promise.all(
+    groups
+      .flatMap((group) => RENDERERS[group].flatMap((render) => render()))
+      .map(formatGeneratedFile)
+  );

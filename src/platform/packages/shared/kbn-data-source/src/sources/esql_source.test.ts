@@ -14,6 +14,7 @@ import {
   clearESQLSourceInfoCache,
   ESQL_SOURCE_INFO_CACHE_TTL,
   getESQLAdHocDataviewId,
+  type ESQLSourceInfo,
 } from '@kbn/esql-utils';
 import { EsqlSource } from './esql_source';
 
@@ -459,6 +460,44 @@ describe('EsqlSource', () => {
     });
   });
 
+  describe('getEmptyColumnNames', () => {
+    it('returns the names of the columns marked as empty, in column order', async () => {
+      const source = await EsqlSource.create({
+        query: 'FROM logs-*',
+        resultColumns: [
+          { ...makeColumn('empty_a', 'string'), isNull: true },
+          makeColumn('host', 'string'),
+          { ...makeColumn('empty_b', 'string'), isNull: true },
+        ],
+      });
+
+      expect(source.getEmptyColumnNames()).toEqual(['empty_a', 'empty_b']);
+    });
+
+    it('returns an empty list when no column is empty', async () => {
+      const source = await EsqlSource.create({
+        query: 'FROM logs-*',
+        resultColumns: [makeColumn('host', 'string')],
+      });
+
+      expect(source.getEmptyColumnNames()).toEqual([]);
+    });
+
+    it('follows the columns given to withColumns', async () => {
+      const original = await EsqlSource.create({
+        query: 'FROM logs-*',
+        resultColumns: [makeColumn('host', 'string')],
+      });
+      const updated = original.withColumns([
+        makeColumn('host', 'string'),
+        { ...makeColumn('empty', 'string'), isNull: true },
+      ]);
+
+      expect(original.getEmptyColumnNames()).toEqual([]);
+      expect(updated.getEmptyColumnNames()).toEqual(['empty']);
+    });
+  });
+
   describe('withColumns', () => {
     it('returns a new instance with the same identity and updated result columns', async () => {
       const originalCols = [makeColumn('message', 'string')];
@@ -517,7 +556,7 @@ describe('EsqlSource', () => {
       (http.post as jest.Mock).mock.calls.map((call) => call[0] as string);
 
     const createHttp = (overrides?: {
-      sourceInfo?: { columns: Array<{ name: string; esType: string }> };
+      sourceInfo?: ESQLSourceInfo;
       timeField?: string;
       sourceInfoError?: Error;
     }): HttpStart => {
@@ -537,7 +576,61 @@ describe('EsqlSource', () => {
       } as unknown as HttpStart;
     };
 
-    it('resolves time field and LIMIT 0 schema in parallel', async () => {
+    it('resolves the schema and the time field in one request', async () => {
+      const http = createHttp({
+        sourceInfo: {
+          columns: [{ name: 'message', esType: 'keyword' }],
+          timeField: '@timestamp',
+        },
+      });
+
+      const source = await EsqlSource.create({ query: 'FROM logs-http-one-request-*', http });
+
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+      expect(JSON.parse((http.post as jest.Mock).mock.calls[0][1].body).includeTimeField).toBe(
+        true
+      );
+      expect(source.timeFieldName).toBe('@timestamp');
+      expect(source.getColumns()).toEqual([
+        { name: 'message', type: 'string', esType: 'keyword', source: 'index' },
+      ]);
+    });
+
+    it('resolves the fields of the dataset in the same request when asked to', async () => {
+      const http = createHttp({
+        sourceInfo: {
+          columns: [{ name: 'count', esType: 'long' }],
+          datasetColumns: [
+            { name: '@timestamp', esType: 'date' },
+            { name: 'message', esType: 'keyword' },
+          ],
+          timeField: '@timestamp',
+        },
+      });
+
+      const source = await EsqlSource.create({
+        query: 'FROM logs-http-dataset-* | STATS count = COUNT(*)',
+        http,
+        includeDataset: true,
+      });
+      const fields = await source.getFilterableFields(http);
+
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+      expect(JSON.parse((http.post as jest.Mock).mock.calls[0][1].body).includeDataset).toBe(true);
+      expect(source.getColumns().map(({ name }) => name)).toEqual(['count']);
+      expect(fields.map(({ name }) => name)).toEqual(['@timestamp', 'message']);
+    });
+
+    it('creates a source without a time field when the schema request finds none', async () => {
+      const http = createHttp({ sourceInfo: { columns: [], timeField: null } });
+
+      const source = await EsqlSource.create({ query: 'FROM logs-http-no-time-*', http });
+
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+      expect(source.timeFieldName).toBeUndefined();
+    });
+
+    it('asks the time field route when the schema request does not answer the time field', async () => {
       const http = createHttp({
         timeField: '@timestamp',
         sourceInfo: {
@@ -576,6 +669,30 @@ describe('EsqlSource', () => {
       expect(source.getColumns()).toEqual([
         { name: 'avg_bytes', type: 'number', esType: 'double', source: 'esql-result' },
       ]);
+    });
+
+    it('keeps the column metadata of the described schema as esMeta', async () => {
+      // As DESCRIBE has it. The `bucket` object only comes with the columns of an executed query.
+      const columnMeta = { role: 'time', origin: 'computed', interval: '1 hour', time_zone: 'UTC' };
+      const http = createHttp({
+        timeField: '@timestamp',
+        sourceInfo: {
+          columns: [
+            { name: 'count', esType: 'long' },
+            { name: 'b', esType: 'date', columnMeta },
+          ],
+        },
+      });
+
+      const source = await EsqlSource.create({
+        query: 'FROM logs-http-bucket-* | STATS count = COUNT(*) BY b = BUCKET(@timestamp, 1 hour)',
+        http,
+        timeFieldName: '@timestamp',
+      });
+
+      const [countColumn, bucketColumn] = source.resultColumns;
+      expect(countColumn.meta.esMeta).toBeUndefined();
+      expect(bucketColumn.meta.esMeta).toEqual(columnMeta);
     });
 
     it('skips source_info when resultColumns is already provided', async () => {
@@ -688,6 +805,34 @@ describe('EsqlSource', () => {
 
       expect(await columnNames()).toEqual(['a', 'b']);
     });
+
+    it('keeps the time field and the dataset of a source created without resolving it', async () => {
+      let now = performance.now();
+      jest.spyOn(performance, 'now').mockImplementation(() => now);
+      const http = {
+        post: jest.fn(async () => ({
+          columns: [{ name: 'a', esType: 'keyword' }],
+          timeField: '@timestamp',
+        })),
+      } as unknown as HttpStart;
+      const { datasetId } = await EsqlSource.create({
+        query: 'FROM ttl-dataset-* | LIMIT 10',
+        http,
+      });
+
+      now += ESQL_SOURCE_INFO_CACHE_TTL + 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      // As the KQL suggestions of the editor ask for the fields of the dataset.
+      const dataset = await EsqlSource.create({
+        query: 'FROM ttl-dataset-*',
+        http,
+        resolveTimeField: false,
+      });
+
+      expect(dataset.timeFieldName).toBe('@timestamp');
+      expect(dataset.datasetId).toBe(datasetId);
+    });
   });
 
   describe('resolveTimeField', () => {
@@ -696,7 +841,7 @@ describe('EsqlSource', () => {
         post: jest.fn(async (path: string) =>
           path === TIMEFIELD_ROUTE ? { timeField: '@timestamp' } : { columns: [] }
         ),
-      } as unknown as HttpStart);
+      }) as unknown as HttpStart;
 
     it('skips the time field request when set to false', async () => {
       const http = createHttp();
@@ -761,7 +906,7 @@ describe('EsqlSource', () => {
         post: jest.fn(async (path: string) =>
           path === TIMEFIELD_ROUTE ? { timeField: '@timestamp' } : { columns: [] }
         ),
-      } as unknown as HttpStart);
+      }) as unknown as HttpStart;
 
     it('resolves the time field without requesting the schema', async () => {
       const http = createHttp();
@@ -846,7 +991,7 @@ describe('EsqlSource', () => {
                 ],
               }
         ),
-      } as unknown as HttpStart);
+      }) as unknown as HttpStart;
 
     const bodyPostedTo = (http: HttpStart, route: string) =>
       JSON.parse(
@@ -890,7 +1035,7 @@ describe('EsqlSource', () => {
           const { query } = JSON.parse(body) as { query: string };
           return { columns: (schemas[query] ?? []).map((name) => ({ name, esType: 'keyword' })) };
         }),
-      } as unknown as HttpStart);
+      }) as unknown as HttpStart;
 
     const names = (columns: ReadonlyArray<{ name: string }>) => columns.map(({ name }) => name);
 
@@ -934,6 +1079,26 @@ describe('EsqlSource', () => {
 
       expect(await source.getFilterableFields()).toEqual([]);
       expect(names(await source.getFilterableFields(http))).toEqual(['host']);
+    });
+
+    it('returns the fields without http when create resolved the time field of a source command', async () => {
+      const http = createSchemaHttp({ 'FROM resolved-*': ['@timestamp', 'extension'] });
+      const source = await EsqlSource.create({ query: 'FROM resolved-*', http });
+
+      expect(source.timeFieldName).toBe('@timestamp');
+      expect(names(await source.getFilterableFields())).toEqual(['@timestamp', 'extension']);
+    });
+
+    it('returns a source that resolved its time field to a create with that time field', async () => {
+      const http = createSchemaHttp({ 'FROM shared-*': ['@timestamp', 'extension'] });
+      const resolved = await EsqlSource.create({ query: 'FROM shared-*', http });
+
+      const explicit = await EsqlSource.create({
+        query: 'FROM shared-*',
+        timeFieldName: '@timestamp',
+      });
+
+      expect(explicit).toBe(resolved);
     });
 
     it('does not request the time field for the dataset of a source without one', async () => {

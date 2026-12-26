@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -66,8 +67,8 @@ describe('ProfilesTab', () => {
 
     await waitFor(() =>
       expect(getRows()).toEqual([
-        ['_performant_data_streamsManaged', 'Data streams', '1', '1', '1'],
-        ['_performant_indicesManaged', 'Indices', '1', '1', '1'],
+        [`${LABELED_PROFILE_NAME.defaultDataStreams7d}Managed`, 'Data streams', '1', '1', '1'],
+        [`${LABELED_PROFILE_NAME.defaultIndices}Managed`, 'Indices', '1', '1', '1'],
         ['archive-cheap', 'Indices', '0', '0.25', '1'],
         ['catalog-fast', 'Indices', '2', '8.5', '1'],
         ['logs-recent-week', 'Data streams', '1.5', '5,000', '2'],
@@ -105,14 +106,16 @@ describe('ProfilesTab', () => {
     const user = userEvent.setup();
     renderProfilesTab();
 
-    await user.type(await screen.findByPlaceholderText('Search boost profiles'), 'performant');
+    await user.type(await screen.findByPlaceholderText('Search boost profiles'), 'boost');
     await waitFor(() =>
       expect(screen.getByTestId('searchBoostTypeFilter-indices')).toHaveTextContent('1')
     );
 
     await user.click(screen.getByTestId('searchBoostTypeFilter-data_streams'));
     await waitFor(() =>
-      expect(getRows().map(([name]) => name)).toEqual(['_performant_data_streamsManaged'])
+      expect(getRows().map(([name]) => name)).toEqual([
+        `${LABELED_PROFILE_NAME.defaultDataStreams7d}Managed`,
+      ])
     );
   });
 
@@ -152,7 +155,7 @@ describe('ProfilesTab', () => {
       expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     });
 
-    it('calls back to create and edit, with edit disabled on managed profiles', async () => {
+    it('calls back to create and edit, offering edit on custom profiles only', async () => {
       const user = userEvent.setup();
       const onCreate = jest.fn();
       const onEdit = jest.fn();
@@ -162,8 +165,10 @@ describe('ProfilesTab', () => {
       expect(onCreate).toHaveBeenCalled();
 
       expect(
-        within(await getRow('_performant_indices')).getByRole('button', { name: 'Edit' })
-      ).toHaveAttribute('aria-disabled', 'true');
+        within(await getRow(LABELED_PROFILE_NAME.defaultIndices)).queryByRole('button', {
+          name: 'Edit',
+        })
+      ).toBeNull();
 
       await user.click(within(await getRow('catalog-fast')).getByRole('button', { name: 'Edit' }));
       expect(onEdit).toHaveBeenCalledWith(findProfile('catalog-fast'));
@@ -174,9 +179,11 @@ describe('ProfilesTab', () => {
       renderProfilesTab({ canEdit: true, onDuplicate });
 
       await userEvent.click(
-        within(await getRow('_performant_indices')).getByRole('button', { name: 'Duplicate' })
+        within(await getRow(LABELED_PROFILE_NAME.defaultIndices)).getByRole('button', {
+          name: 'Duplicate',
+        })
       );
-      expect(onDuplicate).toHaveBeenCalledWith(findProfile('_performant_indices'));
+      expect(onDuplicate).toHaveBeenCalledWith(findProfile(LABELED_PROFILE_NAME.defaultIndices));
     });
 
     it('offers delete on custom profiles only', async () => {
@@ -185,7 +192,9 @@ describe('ProfilesTab', () => {
       renderProfilesTab({ canEdit: true, onDelete });
 
       expect(
-        within(await getRow('_performant_indices')).queryByRole('button', { name: 'Delete' })
+        within(await getRow(LABELED_PROFILE_NAME.defaultIndices)).queryByRole('button', {
+          name: 'Delete',
+        })
       ).toBeNull();
 
       await user.click(
@@ -200,7 +209,7 @@ describe('ProfilesTab', () => {
         onDelete: jest.fn(),
         rules: [
           {
-            name: '_default_indices',
+            name: LABELED_PROFILE_NAME.defaultIndices,
             index_pattern: '*',
             boost_profile: 'catalog-fast',
             priority: -100,

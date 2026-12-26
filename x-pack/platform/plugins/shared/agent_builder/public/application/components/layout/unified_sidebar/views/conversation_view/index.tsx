@@ -124,7 +124,10 @@ export const ConversationSidebarView: React.FC = () => {
     fetchNextPage: fetchNextPinnedPage,
     isFetchingNextPage: isFetchingNextPinnedPage,
   } = useConversationList({ agentId, pinned: true });
-  const { total: unpinnedTotal } = useConversationList({ agentId, pinned: false });
+  const { total: unpinnedTotal } = useConversationList({
+    agentId,
+    pinned: false,
+  });
   // Enable the Search button when any conversations exist across either list.
   const hasConversations = unpinnedTotal > 0 || pinnedTotal > 0;
 
@@ -149,8 +152,8 @@ export const ConversationSidebarView: React.FC = () => {
       hoveredDroppableId === id
         ? euiTheme.colors.backgroundLightPrimary
         : draggingFromId !== null
-        ? euiTheme.colors.backgroundBasePrimary
-        : 'transparent';
+          ? euiTheme.colors.backgroundBasePrimary
+          : 'transparent';
     return {
       [DROPPABLE_IDS.PINNED]: bg(DROPPABLE_IDS.PINNED),
       [DROPPABLE_IDS.CHATS]: bg(DROPPABLE_IDS.CHATS),

@@ -10,6 +10,7 @@ import type {
   ToolCallWithResult,
   ConversationRoundStepMixin,
   ReasoningStep,
+  ModelReasoningStep,
   CompactionStep,
   SubstitutionStep,
   InjectedContextStep,
@@ -18,6 +19,8 @@ import type {
   RelevantSkillsStep,
   PreExecutionWorkflowStep,
   SubagentRosterUpdatedStep,
+  DeliveredMessageStep,
+  InterimAnswerStep,
   ConversationRoundStepType,
   Conversation,
 } from '@kbn/agent-builder-common/chat/conversation';
@@ -25,17 +28,19 @@ import type {
   ConversationAccessControl,
   ConversationInternalState,
 } from '@kbn/agent-builder-common/chat';
+import type { ThreadEntryPoint } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 import type { AgentNodeState } from '@kbn/agent-builder-common/chat/round_state';
 import type {
   ConversationEvent,
   ConversationWriteSource,
+  EventActor,
   TimelineEvent,
   UserIdAndName,
+  UserMessageEvent,
 } from '@kbn/agent-builder-common';
 import type { ExecutionPeek } from '../../execution/persistence';
-import type { ConversationWithoutRoundsWithPermissions } from '../../../../common/http_api/conversations';
 
 export type ConversationCreateRequest = Omit<
   Conversation,
@@ -55,6 +60,8 @@ export type ConversationCreateRequest = Omit<
 export interface AcquireActiveExecution {
   action: 'acquire';
   executionId: string;
+  /** The timeline id the execution writes its events under; steers sent to it are stamped with it. */
+  timelineExecutionId: string;
 }
 
 /** Clears the conversation's active execution when this execution still holds it. */
@@ -77,8 +84,6 @@ export type ConversationUpdatableFields = Pick<Conversation, 'id'> &
       | 'attachments'
       | 'state'
       | 'status'
-      | 'read'
-      | 'pinned'
       | 'workspace_id'
       | 'access_control'
       | 'feedback'
@@ -91,7 +96,7 @@ export type ConversationUpdatableFields = Pick<Conversation, 'id'> &
 
 export type ConversationUpdateRequest = Pick<
   ConversationUpdatableFields,
-  'id' | 'title' | 'attachments' | 'read' | 'metadata' | 'template_id' | 'template_version'
+  'id' | 'title' | 'attachments' | 'metadata' | 'template_id' | 'template_version'
 >;
 
 export interface GetEventsOptions {
@@ -127,6 +132,31 @@ export interface AppendEventsRequest {
   activeExecution?: ActiveExecutionUpdate;
   /** Drops this background execution from the pending list in the same write; refused once it is gone. */
   consumeBackgroundExecution?: string;
+  /** How the write changes `read_by`; by default the conversation becomes unread for everyone. */
+  readBy?: ReadByUpdate;
+}
+
+/** `reset` marks it unread for everyone; `keepForUserId` keeps that user's read entry. */
+export type ReadByUpdate = 'reset' | { keepForUserId: string };
+
+export interface AppendSteerRequest {
+  id: string;
+  message: string;
+  /** Client-generated idempotency key: a retry after a lost response stores nothing twice. */
+  eventId: string;
+  actor: EventActor;
+}
+
+export interface AppendSteerResult {
+  event: UserMessageEvent;
+  /** True when an earlier request already stored this `eventId`. */
+  alreadyStored: boolean;
+}
+
+export interface ConversationWithVersion {
+  conversation: Conversation;
+  seqNo: number;
+  primaryTerm: number;
 }
 
 export interface ReplaceRoundEventsRequest {
@@ -157,19 +187,6 @@ export interface ReplaceRoundEventsRequest {
   activeExecution?: ActiveExecutionUpdate;
 }
 
-export interface ConversationListOptions {
-  agentId?: string;
-  page?: number;
-  perPage?: number;
-  sortOrder?: 'asc' | 'desc';
-  pinned?: boolean;
-}
-
-export interface ConversationListResult {
-  results: ConversationWithoutRoundsWithPermissions[];
-  total: number;
-}
-
 /**
  * A version of ToolCallWithResult where 'results' is a serialized string.
  */
@@ -191,6 +208,7 @@ export type PersistentToolCallStep = ConversationRoundStepMixin<
 export type PersistentConversationRoundStep =
   | PersistentToolCallStep
   | ReasoningStep
+  | ModelReasoningStep
   | CompactionStep
   | BackgroundAgentCompleteStep
   | AskUserQuestionStep
@@ -198,7 +216,9 @@ export type PersistentConversationRoundStep =
   | PreExecutionWorkflowStep
   | SubagentRosterUpdatedStep
   | SubstitutionStep
-  | InjectedContextStep;
+  | InjectedContextStep
+  | DeliveredMessageStep
+  | InterimAnswerStep;
 
 /**
  * Legacy fields that may exist in old persisted documents.
@@ -258,4 +278,13 @@ export type NormalizedConversation = Conversation & {
 export interface ConversationWriteOptions {
   /** The code path performing the write, recorded on the trigger event. */
   source: ConversationWriteSource;
+}
+
+export interface CreateThreadRequest {
+  parentConversationId: string;
+  threadId?: string;
+  cutEventId?: string;
+  title?: string;
+  /** Where the thread was started from, reported to telemetry. `api` when absent. */
+  entryPoint?: ThreadEntryPoint;
 }

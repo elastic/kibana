@@ -909,7 +909,25 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -917,6 +935,13 @@
           {
             "in": "query",
             "name": "userIp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -931,87 +956,9 @@
           },
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeMin",
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sharedExtendedProperty",
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "in": "query",
-            "name": "alwaysIncludeEmail",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "singleEvents",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "syncToken",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showDeleted",
-            "schema": {
-              "type": "boolean"
             }
           },
           {
@@ -1023,8 +970,9 @@
           },
           {
             "in": "query",
-            "name": "iCalUID",
+            "name": "timeMin",
             "schema": {
+              "format": "date-time",
               "type": "string"
             }
           },
@@ -1048,30 +996,23 @@
           },
           {
             "in": "query",
-            "name": "showHiddenInvitations",
+            "name": "singleEvents",
             "schema": {
               "type": "boolean"
             }
           },
           {
             "in": "query",
-            "name": "privateExtendedProperty",
+            "name": "q",
             "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "orderBy",
+            "name": "alwaysIncludeEmail",
             "schema": {
-              "enum": [
-                "startTime",
-                "updated"
-              ],
-              "type": "string"
+              "type": "boolean"
             }
           },
           {
@@ -1086,18 +1027,26 @@
           },
           {
             "in": "query",
-            "name": "timeZone",
+            "name": "showHiddenInvitations",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncToken",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "maxAttendees",
+            "name": "sharedExtendedProperty",
             "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           {
@@ -1113,6 +1062,57 @@
             "name": "timeMax",
             "schema": {
               "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "privateExtendedProperty",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "iCalUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showDeleted",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxAttendees",
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderBy",
+            "schema": {
+              "enum": [
+                "startTime",
+                "updated"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeZone",
+            "schema": {
               "type": "string"
             }
           }
@@ -1131,14 +1131,46 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/calendar",
-              "https://www.googleapis.com/auth/calendar.app.created",
-              "https://www.googleapis.com/auth/calendar.events",
-              "https://www.googleapis.com/auth/calendar.events.freebusy",
-              "https://www.googleapis.com/auth/calendar.events.owned",
-              "https://www.googleapis.com/auth/calendar.events.owned.readonly",
-              "https://www.googleapis.com/auth/calendar.events.public.readonly",
-              "https://www.googleapis.com/auth/calendar.events.readonly",
+              "https://www.googleapis.com/auth/calendar"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.app.created"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.freebusy"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.owned"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.owned.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.public.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/calendar.readonly"
             ]
           }
@@ -1167,7 +1199,25 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1175,6 +1225,13 @@
           {
             "in": "query",
             "name": "userIp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -1189,41 +1246,18 @@
           },
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "maxAttendees",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeZone",
-            "schema": {
-              "type": "string"
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -1235,11 +1269,9 @@
           },
           {
             "in": "query",
-            "name": "maxAttendees",
+            "name": "timeZone",
             "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -1257,14 +1289,46 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/calendar",
-              "https://www.googleapis.com/auth/calendar.app.created",
-              "https://www.googleapis.com/auth/calendar.events",
-              "https://www.googleapis.com/auth/calendar.events.freebusy",
-              "https://www.googleapis.com/auth/calendar.events.owned",
-              "https://www.googleapis.com/auth/calendar.events.owned.readonly",
-              "https://www.googleapis.com/auth/calendar.events.public.readonly",
-              "https://www.googleapis.com/auth/calendar.events.readonly",
+              "https://www.googleapis.com/auth/calendar"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.app.created"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.freebusy"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.owned"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.owned.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.public.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/calendar.readonly"
             ]
           }
@@ -1277,7 +1341,25 @@
         "parameters": [
           {
             "in": "query",
-            "name": "fields",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1285,6 +1367,13 @@
           {
             "in": "query",
             "name": "userIp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -1299,32 +1388,7 @@
           },
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1353,9 +1417,21 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/calendar",
-              "https://www.googleapis.com/auth/calendar.events.freebusy",
-              "https://www.googleapis.com/auth/calendar.freebusy",
+              "https://www.googleapis.com/auth/calendar"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.events.freebusy"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.freebusy"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/calendar.readonly"
             ]
           }
@@ -1368,7 +1444,25 @@
         "parameters": [
           {
             "in": "query",
-            "name": "fields",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1376,6 +1470,13 @@
           {
             "in": "query",
             "name": "userIp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -1390,34 +1491,18 @@
           },
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "maxResults",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -1425,6 +1510,13 @@
             "name": "showDeleted",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncToken",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1443,18 +1535,9 @@
           },
           {
             "in": "query",
-            "name": "syncToken",
+            "name": "showOwnOrganizationOnly",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
+              "type": "boolean"
             }
           },
           {
@@ -1469,13 +1552,6 @@
             "name": "pageToken",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showOwnOrganizationOnly",
-            "schema": {
-              "type": "boolean"
             }
           }
         ],
@@ -1493,9 +1569,21 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/calendar",
-              "https://www.googleapis.com/auth/calendar.calendarlist",
-              "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+              "https://www.googleapis.com/auth/calendar"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.calendarlist"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/calendar.readonly"
             ]
           }

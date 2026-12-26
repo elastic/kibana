@@ -44,7 +44,6 @@
       "sessionView",
       "spaces",
       "taskManager",
-      "timelines",
       "triggersActionsUi",
       "uiActions",
       "unifiedSearch",
@@ -85,6 +84,7 @@
       "automaticImport",
       "serverless",
       "agentBuilder",
+      "workflowsManagement",
       "llmTasks",
       "mitreAttack",
       "cps",
@@ -96,7 +96,6 @@
     "requiredBundles": [
       "esUiShared",
       "fleet",
-      "kibanaUtils",
       "kibanaReact",
       "usageCollection",
       "lists",

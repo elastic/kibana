@@ -16,6 +16,8 @@ import { cloudConnectorService } from '../../services';
 import { packagePolicyService } from '../../services';
 import { createSecrets, deleteSecrets } from '../../services/secrets';
 
+import { CloudConnectorNotFoundError } from '../../errors';
+
 import { registerRoutes } from '.';
 import {
   createCloudConnectorHandler,
@@ -768,6 +770,22 @@ describe('Cloud Connector API', () => {
           message: 'Saved object [cloud-connector/non-existent-id] not found',
         },
       });
+    });
+
+    it('answers 404 when the identity does not exist', async () => {
+      mockCloudConnectorService.getById.mockRejectedValue(
+        new CloudConnectorNotFoundError('deleted-id')
+      );
+      const request = httpServerMock.createKibanaRequest({
+        params: { cloudConnectorId: 'deleted-id' },
+      });
+
+      await getCloudConnectorHandler(context, request, response);
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('deleted-id') },
+      });
+      expect(response.customError).not.toHaveBeenCalled();
     });
 
     it('should handle missing cloud connector ID parameter', async () => {

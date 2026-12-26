@@ -1,5 +1,5 @@
 {
-  "sha1": "0a5a461ece2240e6ab2b5bf7b0769a7f7aebaec4",
+  "sha1": "7f16d0483e6fbadbfafded00d5dd9de880665697",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1483,8 +1483,8 @@
       }
     },
     {
-      "id": "eb7459c1c419b1b-5a31a36958608ff",
-      "title": "Index templates API updates a deprecated index template",
+      "id": "eb7459c1c419b1b-e149cf987f1b1a9",
+      "title": "Index templates API creates and updates a data stream template with data_stream_options",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1500,6 +1500,26 @@
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/api/tests/index_templates/index_templates.spec.ts",
         "line": 308,
         "column": 25
+      }
+    },
+    {
+      "id": "eb7459c1c419b1b-5a31a36958608ff",
+      "title": "Index templates API updates a deprecated index template",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/index_management/test/scout/api/tests/index_templates/index_templates.spec.ts",
+        "line": 343,
+        "column": 7
       }
     },
     {
@@ -1652,8 +1672,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/api/tests/indices/indices_actions.spec.ts",
-        "line": 61,
-        "column": 47
+        "line": 59,
+        "column": 5
       }
     },
     {
@@ -1666,8 +1686,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/api/tests/indices/indices_actions.spec.ts",
-        "line": 62,
-        "column": 27
+        "line": 61,
+        "column": 49
       }
     },
     {
@@ -1680,7 +1700,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/api/tests/indices/indices_actions.spec.ts",
-        "line": 67,
+        "line": 63,
         "column": 12
       }
     },

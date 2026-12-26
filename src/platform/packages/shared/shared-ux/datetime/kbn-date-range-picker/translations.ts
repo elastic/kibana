@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 
+import type { AutoRefreshIntervalUnit } from './types';
+
 export const timeWindowButtonsTexts = {
   legend: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.legend', {
     defaultMessage: 'Time window actions',
@@ -236,30 +238,6 @@ export const settingsPanelTexts = {
   heading: i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.heading', {
     defaultMessage: 'Settings',
   }),
-  autoRefreshLabel: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshLabel',
-    { defaultMessage: 'Refresh every' }
-  ),
-  autoRefreshIntervalCountAriaLabel: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshIntervalCountAriaLabel',
-    { defaultMessage: 'Refresh interval count' }
-  ),
-  autoRefreshIntervalUnitAriaLabel: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshIntervalUnitAriaLabel',
-    { defaultMessage: 'Refresh interval unit' }
-  ),
-  autoRefreshUnitSeconds: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshUnitSeconds',
-    { defaultMessage: 'seconds' }
-  ),
-  autoRefreshUnitMinutes: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshUnitMinutes',
-    { defaultMessage: 'minutes' }
-  ),
-  autoRefreshUnitHours: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshUnitHours',
-    { defaultMessage: 'hours' }
-  ),
   roundRelativeTimeLabel: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.roundRelativeTimeLabel',
     { defaultMessage: 'Round relative time ranges' }
@@ -276,13 +254,13 @@ export const settingsPanelTexts = {
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionMilliseconds',
     { defaultMessage: 'Milliseconds' }
   ),
-  timePrecisionNone: i18n.translate(
+  timePrecisionMinutes: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionNone',
     { defaultMessage: 'Minutes' }
   ),
-  timeFormatHeading: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.timeFormatHeading',
-    { defaultMessage: 'Time format and zone' }
+  timeZoneHeading: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneHeading',
+    { defaultMessage: 'Time zone' }
   ),
   timeFormatDescription: (timeZoneLabel: string) =>
     i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.timeFormatDescription', {
@@ -290,6 +268,18 @@ export const settingsPanelTexts = {
         'Time zone is set to {timeZoneLabel} by your administrator. This applies to all users in this space.',
       values: { timeZoneLabel },
     }),
+  timeZoneUnsetBrowserDescription: (timeZoneLabel: string) =>
+    i18n.translate(
+      'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneUnsetBrowserDescription',
+      {
+        defaultMessage: "Time zone is unset. Your browser's default is {timeZoneLabel}.",
+        values: { timeZoneLabel },
+      }
+    ),
+  timeZoneUnsetDescription: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneUnsetDescription',
+    { defaultMessage: "Time zone is unset. Your browser's default is used." }
+  ),
   timeZoneBrowserLocale: (abbreviation: string) =>
     i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.timeZoneBrowserLocale', {
       defaultMessage: "your browser's locale ({abbreviation})",
@@ -306,6 +296,32 @@ export const settingsPanelTexts = {
   timePrecisionPrompt: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionPrompt',
     { defaultMessage: 'Show timestamps with precision of:' }
+  ),
+  defaultDateFormatDescription: (example: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.defaultDateFormatDescription', {
+      defaultMessage: 'Dates are shown as `{example}`, the default format.',
+      values: { example },
+    }),
+  customDateFormatDescription: (example: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.customDateFormatDescription', {
+      defaultMessage: 'Dates are shown as `{example}`, a custom format set by your administrator.',
+      values: { example },
+    }),
+  incompatibleDateFormatDescription: (example: string, customFormat: string) =>
+    i18n.translate(
+      'sharedUXPackages.dateRangePicker.settingsPanel.incompatibleDateFormatDescription',
+      {
+        defaultMessage:
+          "Dates are shown as `{example}`, the default format. The custom format set by your administrator (`{customFormat}`) is not compatible with this time picker because it's missing important parts.",
+        values: { example, customFormat },
+      }
+    ),
+  timePrecisionCustomDateFormat: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionCustomDateFormat',
+    {
+      defaultMessage:
+        "Time precision cannot be changed because it's determined by the custom format.",
+    }
   ),
   advancedSettingsLink: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.advancedSettingsLink',
@@ -328,6 +344,35 @@ export const autoRefreshButtonTexts = {
     }),
 };
 
+export const refreshIntervalTexts = {
+  label: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.label', {
+    defaultMessage: 'Refresh every',
+  }),
+  intervalCountAriaLabel: i18n.translate(
+    'sharedUXPackages.dateRangePicker.refreshInterval.intervalCountAriaLabel',
+    { defaultMessage: 'Refresh interval count' }
+  ),
+  intervalUnitAriaLabel: i18n.translate(
+    'sharedUXPackages.dateRangePicker.refreshInterval.intervalUnitAriaLabel',
+    { defaultMessage: 'Refresh interval unit' }
+  ),
+  unitSeconds: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.unitSeconds', {
+    defaultMessage: 'seconds',
+  }),
+  unitMinutes: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.unitMinutes', {
+    defaultMessage: 'minutes',
+  }),
+  unitHours: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.unitHours', {
+    defaultMessage: 'hours',
+  }),
+};
+
+export const autoRefreshPanelTexts = {
+  doneButton: i18n.translate('sharedUXPackages.dateRangePicker.autoRefreshPanel.doneButton', {
+    defaultMessage: 'Done',
+  }),
+};
+
 export const mainPanelTexts = {
   presetsLabel: i18n.translate('sharedUXPackages.dateRangePicker.mainPanel.presetsLabel', {
     defaultMessage: 'Presets',
@@ -342,6 +387,19 @@ export const mainPanelTexts = {
   customTimeRangePanelTitle: i18n.translate(
     'sharedUXPackages.dateRangePicker.mainPanel.customTimeRangePanelTitle',
     { defaultMessage: 'Custom range' }
+  ),
+  autoRefreshPanelTitle: i18n.translate(
+    'sharedUXPackages.dateRangePicker.mainPanel.autoRefreshPanelTitle',
+    { defaultMessage: 'Auto-refresh' }
+  ),
+  autoRefreshEveryLabel: (count: number, unit: AutoRefreshIntervalUnit) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.mainPanel.autoRefreshEveryLabel', {
+      defaultMessage: 'Every {count} {unit, select, s {sec} m {min} h {hr} other {}}',
+      values: { count, unit },
+    }),
+  autoRefreshDisabledLabel: i18n.translate(
+    'sharedUXPackages.dateRangePicker.mainPanel.autoRefreshDisabledLabel',
+    { defaultMessage: 'Disabled' }
   ),
   savePresetTooltip: i18n.translate(
     'sharedUXPackages.dateRangePicker.mainPanel.savePresetTooltip',

@@ -99,7 +99,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           expect(queries.length).to.eql(1);
           expect(queries[0]).to.eql({
             id: 'aaa',
-            type: 'match',
             title: 'OOM Error',
             description: '',
             esql: { query: esqlQuery },
@@ -286,14 +285,14 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 },
               }
             : isIlmLifecycle(lifecycle)
-            ? {
-                settings: {
-                  'index.default_pipeline': 'logs@default-pipeline',
-                  'index.lifecycle.prefer_ilm': true,
-                  'index.lifecycle.name': lifecycle.ilm.policy,
-                },
-              }
-            : undefined,
+              ? {
+                  settings: {
+                    'index.default_pipeline': 'logs@default-pipeline',
+                    'index.lifecycle.prefer_ilm': true,
+                    'index.lifecycle.name': lifecycle.ilm.policy,
+                  },
+                }
+              : undefined,
         });
         await esClient.indices.createDataStream({ name });
 
@@ -333,7 +332,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           expect(queries.length).to.eql(1);
           expect(queries[0]).to.eql({
             id: 'aaa',
-            type: 'match',
             title: 'OOM Error',
             description: '',
             esql: { query: esqlQuery },

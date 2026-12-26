@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { mergeConfigHeadersWithSecretHeaders } from './merge_config_headers_with_secret_headers';
+import {
+  getSentSecretHeaderNames,
+  mergeConfigHeadersWithSecretHeaders,
+} from './merge_config_headers_with_secret_headers';
 
 describe('mergeConfigHeadersWithSecretHeaders', () => {
   it('merges config headers and secret headers correctly', () => {
@@ -51,5 +54,43 @@ describe('mergeConfigHeadersWithSecretHeaders', () => {
     expect(mergeConfigHeadersWithSecretHeaders({ configKey: 'configValue' }, undefined)).toEqual({
       configKey: 'configValue',
     });
+  });
+});
+
+describe('getSentSecretHeaderNames', () => {
+  it('returns the secret headers sent with their secret value', () => {
+    expect(
+      getSentSecretHeaderNames(
+        { 'X-Token': 'secret', 'X-Other': 'other-secret' },
+        { 'X-Token': 'secret', 'X-Other': 'public' }
+      )
+    ).toEqual(['X-Token']);
+  });
+
+  it('ignores secret headers that are not sent', () => {
+    expect(
+      getSentSecretHeaderNames({ 'X-Token': 'secret' }, { Accept: 'application/json' })
+    ).toEqual([]);
+    expect(getSentSecretHeaderNames({ 'X-Token': 'secret' }, null)).toEqual([]);
+  });
+
+  it('matches header names after trimming and ignoring case', () => {
+    expect(getSentSecretHeaderNames({ ' X-Token ': 'secret' }, { 'x-token': 'secret' })).toEqual([
+      ' X-Token ',
+    ]);
+    expect(getSentSecretHeaderNames({ 'X-Token': 'secret' }, { 'x-token': 'public' })).toEqual([]);
+  });
+
+  it('keeps a secret marked while any spelling of its name still carries it', () => {
+    // Which spelling axios sends depends on its merge order, so the public value may not win.
+    expect(
+      getSentSecretHeaderNames({ Accept: 'secret' }, { Accept: 'secret', accept: 'text/plain' })
+    ).toEqual(['Accept']);
+    expect(
+      getSentSecretHeaderNames(
+        { Accept: 'secret', ' Accept ': 'secret' },
+        { Accept: 'secret', ' Accept ': 'secret', accept: 'public' }
+      )
+    ).toEqual(['Accept', ' Accept ']);
   });
 });

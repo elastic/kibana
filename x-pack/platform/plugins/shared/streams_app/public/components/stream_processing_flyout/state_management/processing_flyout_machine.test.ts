@@ -9,6 +9,8 @@ import { createActor, setup } from 'xstate';
 import type { DraftProcessor, UnitProcessor } from '../../../services/unit_processing';
 import {
   processingFlyoutMachine,
+  type ProcessingFlyoutActorRef,
+  type ProcessingFlyoutEvent,
   type ProcessingFlyoutInput,
   type ProcessingSaveRequest,
 } from './processing_flyout_machine';
@@ -198,5 +200,191 @@ describe('processingFlyoutMachine', () => {
     flyout.send({ type: 'step.deleteAll' });
     expect(flyout.getSnapshot().context.steps).toHaveLength(1);
     expect(flyout.getSnapshot().context.hasChanges).toBe(false);
+  });
+
+  describe('changes not committed from the editor yet', () => {
+    const hasEditorChanges = (flyout: ProcessingFlyoutActorRef) =>
+      flyout.getSnapshot().context.hasEditorChanges;
+
+    const editWithChanges = () => {
+      const { flyout } = startFlyout({
+        processors: [savedProcessor, { ...savedProcessor, id: 'add-fields-2' }],
+      });
+      flyout.send({ type: 'step.edit', key: 'step-0' });
+      flyout.send({ type: 'step.change' });
+      return flyout;
+    };
+
+    it('has none for a processor opened in the editor', () => {
+      const { flyout } = startFlyout();
+      flyout.send({ type: 'step.edit', key: 'step-0' });
+      expect(hasEditorChanges(flyout)).toBe(false);
+    });
+
+    it('has none for a processor the flyout opened straight into creating', () => {
+      const { flyout } = startFlyout({ initialCreate: { position: 'start' } });
+      expect(hasEditorChanges(flyout)).toBe(false);
+    });
+
+    it('has them once the editor reports a change', () => {
+      expect(hasEditorChanges(editWithChanges())).toBe(true);
+    });
+
+    it('ignores a change reported while no editor is open', () => {
+      const { flyout } = startFlyout();
+      flyout.send({ type: 'step.change' });
+      expect(hasEditorChanges(flyout)).toBe(false);
+    });
+
+    it.each<[string, ProcessingFlyoutEvent]>([
+      ['cancelled', { type: 'step.cancel' }],
+      ['committed', { type: 'step.commit', processor: processor('renamed') }],
+      ['deleted', { type: 'step.delete', key: 'step-0' }],
+      ['deleted with all the others', { type: 'step.deleteAll' }],
+      ['left for another processor', { type: 'step.edit', key: 'step-1' }],
+      ['left for a new processor', { type: 'step.create' }],
+    ])('drops them once the processor is %s', (_, event) => {
+      const flyout = editWithChanges();
+      flyout.send(event);
+      expect(hasEditorChanges(flyout)).toBe(false);
+    });
+  });
+
+  describe('the processor whose output the preview shows', () => {
+    const selectedKey = (flyout: ProcessingFlyoutActorRef) =>
+      flyout.getSnapshot().context.selectedKey;
+
+    const startWithTwo = (overrides: Partial<Omit<ProcessingFlyoutInput, 'parentRef'>> = {}) =>
+      startFlyout({
+        processors: [savedProcessor, { ...savedProcessor, id: 'add-fields-2' }],
+        ...overrides,
+      }).flyout;
+
+    it('is none at first, which is the output of the last processor', () => {
+      expect(selectedKey(startWithTwo())).toBeUndefined();
+    });
+
+    it('is selected, changed and selected off again, without changing the list', () => {
+      const flyout = startWithTwo();
+
+      flyout.send({ type: 'step.select', key: 'step-0' });
+      expect(selectedKey(flyout)).toBe('step-0');
+      flyout.send({ type: 'step.select', key: 'step-1' });
+      expect(selectedKey(flyout)).toBe('step-1');
+      flyout.send({ type: 'step.select', key: 'step-1' });
+      expect(selectedKey(flyout)).toBeUndefined();
+
+      expect(flyout.getSnapshot().context.hasChanges).toBe(false);
+    });
+
+    it('can be selected on a node that cannot be edited', () => {
+      const flyout = startWithTwo({ editable: false });
+      flyout.send({ type: 'step.select', key: 'step-0' });
+
+      expect(selectedKey(flyout)).toBe('step-0');
+    });
+
+    it('ignores a key that is not in the list', () => {
+      const flyout = startWithTwo();
+      flyout.send({ type: 'step.select', key: 'gone' });
+
+      expect(selectedKey(flyout)).toBeUndefined();
+    });
+
+    it('stays selected while processors are moved, duplicated and others deleted', () => {
+      const flyout = startWithTwo();
+      flyout.send({ type: 'step.select', key: 'step-0' });
+
+      flyout.send({ type: 'step.reorder', from: 0, to: 1 });
+      flyout.send({ type: 'step.duplicate', key: 'step-0' });
+      flyout.send({ type: 'step.delete', key: 'step-1' });
+
+      expect(selectedKey(flyout)).toBe('step-0');
+    });
+
+    it.each<[string, ProcessingFlyoutEvent]>([
+      ['a processor is edited', { type: 'step.edit', key: 'step-1' }],
+      ['a processor is created', { type: 'step.create' }],
+    ])('is none again once %s, and stays none after the editor closes', (_, event) => {
+      const flyout = startWithTwo();
+      flyout.send({ type: 'step.select', key: 'step-0' });
+
+      flyout.send(event);
+      expect(selectedKey(flyout)).toBeUndefined();
+
+      flyout.send({ type: 'step.cancel' });
+      expect(selectedKey(flyout)).toBeUndefined();
+    });
+
+    it.each<[string, ProcessingFlyoutEvent[]]>([
+      ['deleted', [{ type: 'step.delete', key: 'step-0' }]],
+      [
+        'deleted from its editor',
+        [
+          { type: 'step.edit', key: 'step-0' },
+          { type: 'step.delete', key: 'step-0' },
+        ],
+      ],
+      ['deleted with all the others', [{ type: 'step.deleteAll' }]],
+    ])('is none again once the processor is %s', (_, events) => {
+      const flyout = startWithTwo();
+      flyout.send({ type: 'step.select', key: 'step-0' });
+      events.forEach((event) => flyout.send(event));
+
+      expect(selectedKey(flyout)).toBeUndefined();
+    });
+  });
+
+  describe('the processor as the editor has it', () => {
+    const editorDraft = (flyout: ProcessingFlyoutActorRef) =>
+      flyout.getSnapshot().context.editorDraft;
+    const draft = processor('draft');
+
+    const editWithDraft = () => {
+      const { flyout } = startFlyout({
+        processors: [savedProcessor, { ...savedProcessor, id: 'add-fields-2' }],
+      });
+      flyout.send({ type: 'step.edit', key: 'step-0' });
+      flyout.send({ type: 'step.change' });
+      flyout.send({ type: 'step.draft', draft });
+      return flyout;
+    };
+
+    it('is kept while the editor is open, and is not a change of the list', () => {
+      const flyout = editWithDraft();
+
+      expect(editorDraft(flyout)).toBe(draft);
+      expect(flyout.getSnapshot().context.steps[0].processor).toEqual({ ...savedProcessor });
+      expect(flyout.getSnapshot().context.hasChanges).toBe(false);
+    });
+
+    it('is dropped when the editor cannot make a processor any more', () => {
+      const flyout = editWithDraft();
+      flyout.send({ type: 'step.draft', draft: undefined });
+
+      expect(editorDraft(flyout)).toBeUndefined();
+      expect(flyout.getSnapshot().context.hasEditorChanges).toBe(true);
+    });
+
+    it('is ignored while no editor is open', () => {
+      const { flyout } = startFlyout();
+      flyout.send({ type: 'step.draft', draft });
+
+      expect(editorDraft(flyout)).toBeUndefined();
+    });
+
+    it.each<[string, ProcessingFlyoutEvent]>([
+      ['cancelled', { type: 'step.cancel' }],
+      ['committed', { type: 'step.commit', processor: processor('renamed') }],
+      ['deleted', { type: 'step.delete', key: 'step-0' }],
+      ['deleted with all the others', { type: 'step.deleteAll' }],
+      ['left for another processor', { type: 'step.edit', key: 'step-1' }],
+      ['left for a new processor', { type: 'step.create' }],
+    ])('is dropped once the processor is %s', (_, event) => {
+      const flyout = editWithDraft();
+      flyout.send(event);
+
+      expect(editorDraft(flyout)).toBeUndefined();
+    });
   });
 });

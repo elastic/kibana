@@ -24,6 +24,7 @@ import {
   CONVERSATION_SCHEMA_VERSION,
   ConversationAccessControlMode,
   ConversationOriginType,
+  ConversationParentRelation,
   ConversationRoundStatus,
   ConversationRoundStepType,
   EventActorType,
@@ -322,6 +323,7 @@ describe('conversations utils', () => {
     const activeExecution: AcquireActiveExecution = {
       action: 'acquire',
       executionId: 'exec-1',
+      timelineExecutionId: 'round-1::execution',
     };
 
     it('passes the active execution to create on CREATE', async () => {
@@ -333,6 +335,41 @@ describe('conversations utils', () => {
       const [createArgs] = conversationClient.create.mock.calls[0];
       expect(createArgs.activeExecution).toBe(activeExecution);
       expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+    });
+
+    it('creates a persistent sub-agent conversation as the parent user', async () => {
+      const conversationClient = createConversationClientMock();
+      const parentUser = { id: 'parent-user-id', username: 'parent-user' };
+      const conversation = withOperation(
+        createEmptyConversation({
+          id: 'conv-1',
+          user: parentUser,
+          parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+        }),
+        'CREATE'
+      );
+
+      await runReceipt({ conversation, conversationClient });
+
+      const [createArgs] = conversationClient.create.mock.calls[0];
+      expect(createArgs.user).toEqual(parentUser);
+    });
+
+    it('does not create a conversation linked to a parent as a thread as the parent user', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(
+        createEmptyConversation({
+          id: 'conv-1',
+          user: { id: 'parent-user-id', username: 'parent-user' },
+          parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        }),
+        'CREATE'
+      );
+
+      await runReceipt({ conversation, conversationClient });
+
+      const [createArgs] = conversationClient.create.mock.calls[0];
+      expect(createArgs).not.toHaveProperty('user');
     });
 
     it('passes the active execution to the append on UPDATE', async () => {
@@ -597,7 +634,7 @@ describe('conversations utils', () => {
       expect(args.activeExecution).toEqual({ action: 'release', executionId: 'exec-1' });
     });
 
-    it('writes attachment_events where they happened among the projected round events', async () => {
+    it('writes notice_events where they happened among the projected round events', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
       const round = createRound({
@@ -624,7 +661,7 @@ describe('conversations utils', () => {
         conversationClient,
         roundCompleteEvent: {
           type: ChatEventType.roundComplete,
-          data: { round, resumed: false, attachment_events: [input, produced] },
+          data: { round, resumed: false, notice_events: [input, produced] },
         },
       });
 
@@ -989,7 +1026,7 @@ describe('conversations utils', () => {
       expect(args.activeExecution).toEqual({ action: 'release', executionId: 'exec-1' });
     });
 
-    it('writes attachment_events re-stamped with the resume execution id, inputs after the prompt_response', async () => {
+    it('writes notice_events re-stamped with the resume execution id, inputs after the prompt_response', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = pausedConversation();
       conversationClient.appendEvents.mockResolvedValue(conversation);
@@ -1006,7 +1043,7 @@ describe('conversations utils', () => {
           round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
           resumed: true,
           resume_execution: { follow_up_round: followUpRound() },
-          attachment_events: [input, leftover],
+          notice_events: [input, leftover],
         },
       });
 
@@ -1448,7 +1485,7 @@ describe('conversations utils', () => {
         error: new Error('boom'),
         interrupted: interruptedData({
           attachments,
-          attachment_events: [chatInput, produced],
+          notice_events: [chatInput, produced],
           workspace_id: 'ws-1',
         }),
       });
@@ -1655,7 +1692,7 @@ describe('conversations utils', () => {
         error: new Error('boom'),
         interrupted: interruptedData({
           attachments,
-          attachment_events: [
+          notice_events: [
             { ...attachmentAddedEvent('att-evt-1'), trigger_event_id: 'r1::prompt_response::1' },
           ],
           workspace_id: 'ws-1',

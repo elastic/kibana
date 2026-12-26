@@ -6,14 +6,14 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { MarkerType } from '@xyflow/react';
+import type { MarkerType } from '@xyflow/react';
 import type {
   Connection,
   ConnectionNode,
   ExternalConnectionNode,
   ServiceConnectionNode,
 } from './types';
-import type { EdgeMarker } from './types';
+import type { EdgeMarker, ServiceMapEdgeDirection } from './types';
 import {
   AGENT_NAME,
   SERVICE_ENVIRONMENT,
@@ -109,6 +109,17 @@ export function getEdgeId(sourceId: string, destinationId: string) {
   return `${sourceId}~${destinationId}`;
 }
 
+/** The ends of an edge, kept as the `reverse` of the opposite edge it is merged into. */
+export function getEdgeDirection({
+  sourceLabel,
+  targetLabel,
+  sourceData,
+  targetData,
+  resources,
+}: ServiceMapEdgeDirection): ServiceMapEdgeDirection {
+  return { sourceLabel, targetLabel, sourceData, targetData, resources };
+}
+
 export function getExitSpanNodeId(span: ExternalConnectionNode) {
   return `>${span[SPAN_DESTINATION_SERVICE_RESOURCE]}`;
 }
@@ -122,7 +133,7 @@ export function toDisplayName(id: string): string {
  */
 export function createEdgeMarker(color: string = DEFAULT_EDGE_COLOR): EdgeMarker {
   return {
-    type: MarkerType.ArrowClosed,
+    type: 'arrowclosed' as MarkerType.ArrowClosed,
     width: DEFAULT_MARKER_SIZE,
     height: DEFAULT_MARKER_SIZE,
     color,

@@ -75,6 +75,16 @@ export const triggerLabels = {
   messageContains: i18n.translate('xpack.nightshift.automations.flyout.messageContains', {
     defaultMessage: 'Message contains…',
   }),
+  messageMatches: i18n.translate('xpack.nightshift.automations.flyout.messageMatches', {
+    defaultMessage: 'Regular expression, for example ^FIRING',
+  }),
+  useRegex: i18n.translate('xpack.nightshift.automations.flyout.useRegex', {
+    defaultMessage: 'Use regex',
+  }),
+  regexHelp: i18n.translate('xpack.nightshift.automations.flyout.regexHelp', {
+    defaultMessage:
+      'Matches anywhere in the message, case sensitive. Start with (?i) to ignore case.',
+  }),
   anyone: i18n.translate('xpack.nightshift.automations.flyout.anyone', {
     defaultMessage: 'Anyone',
   }),
@@ -84,6 +94,10 @@ export const triggerLabels = {
   }),
   searchApps: i18n.translate('xpack.nightshift.automations.flyout.searchApps', {
     defaultMessage: 'Exact app name, app ID or bot ID…',
+  }),
+  slackMentionHelp: i18n.translate('xpack.nightshift.automations.flyout.slackMentionHelp', {
+    defaultMessage:
+      "Messages that mention @Elastic are answered as questions and don't start this automation.",
   }),
   slackDailyLimitHelp: i18n.translate('xpack.nightshift.automations.flyout.slackDailyLimitHelp', {
     defaultMessage:
@@ -211,6 +225,18 @@ export const triggerLabels = {
       defaultMessage:
         'A limit of {limit} allows up to {limit} automation runs per day. Runs can consume investigation credits — consider staying at or below {softLimit} unless you expect sustained high volume.',
       values: { limit, softLimit },
+    }),
+  limitBelowScheduleTitle: i18n.translate(
+    'xpack.nightshift.automations.flyout.limitBelowSchedule',
+    {
+      defaultMessage: 'Limit is lower than the schedule',
+    }
+  ),
+  getLimitBelowScheduleBody: (runs: number, limit: number) =>
+    i18n.translate('xpack.nightshift.automations.flyout.limitBelowScheduleBody', {
+      defaultMessage:
+        'This schedule runs up to {runs} times a day, but the daily trigger limit is {limit}. Runs above the limit are skipped.',
+      values: { runs, limit },
     }),
   getPlanLimitBody: (max: number) =>
     i18n.translate('xpack.nightshift.automations.flyout.planLimitBody', {

@@ -36,7 +36,6 @@ export interface SearchKnowledgeIndicatorsInput {
   /**
    * Optional query filters.
    */
-  query_types?: Array<StreamQuery['type']>;
   query_ids?: string[];
   rule_ids?: string[];
   rule_backed?: boolean;

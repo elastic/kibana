@@ -18,12 +18,12 @@ import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
 import { EVALS_APP_ID } from '@kbn/deeplinks-evals';
 import {
   getAlertsNavPanel,
-  NightshiftNavigationIcon,
+  getNightshiftNavPanel,
   shouldIncludeStackManagementRules,
 } from '@kbn/observability-plugin/public';
 
 export function filterForFeatureAvailability<
-  T extends RootNodeDefinition<AppDeepLinkId> | PanelOpenerChildDefinition<AppDeepLinkId>
+  T extends RootNodeDefinition<AppDeepLinkId> | PanelOpenerChildDefinition<AppDeepLinkId>,
 >(node: T, featureFlag: boolean = false): T[] {
   if (!featureFlag) {
     return [];
@@ -52,13 +52,7 @@ export const createNavigationTree = ({
 }): NavigationTreeDefinition => {
   return {
     body: [
-      ...filterForFeatureAvailability(
-        {
-          link: 'nightshift' as const,
-          icon: NightshiftNavigationIcon,
-        },
-        significantEventsAvailable
-      ),
+      ...(significantEventsAvailable ? getNightshiftNavPanel(core) : []),
       {
         id: 'observability_project_nav',
         ...(overviewAvailable
@@ -237,6 +231,12 @@ export const createNavigationTree = ({
             title: i18n.translate('xpack.serverlessObservability.nav.profiling', {
               defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // links below when there is no profiling data (or profiling is disabled). They are not
+            // nav deep links, so without this the parent panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 title: i18n.translate(

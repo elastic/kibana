@@ -26,6 +26,7 @@ import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments'
 import { DASHBOARD_UPDATED_UI_EVENT, type DashboardUpdatedUiEventData } from '../../common';
 import type { ActiveConversation } from '@kbn/agent-builder-browser/events';
 import { createIdGenerator, registerDashboardAttachmentUiDefinition } from '.';
+import type { LinkedDashboard } from './dashboard_integration/dashboard_app_integration';
 
 jest.mock('@kbn/dashboard-plugin/public', () => ({
   DashboardRenderer: jest.fn(() => null),
@@ -187,6 +188,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
     const agentBuilder: AgentBuilderPluginStart = {
       attachments: { addAttachmentType },
       addAttachment: mockAddAttachment,
+      removeAttachment: jest.fn(),
       updateAttachmentOrigin,
       events: {
         getChatEvents$: jest.fn((conversationId: string) =>
@@ -205,6 +207,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
     const dashboardPlugin: DashboardStart = {
       dashboardAppClientApi$,
       findDashboardsService,
+      areEqual: jest.fn().mockResolvedValue(false),
     } as unknown as DashboardStart;
 
     const data = dataPluginMock.createStartContract();
@@ -232,6 +235,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
       },
       currentAppId$,
       draftAttachmentId: createIdGenerator(),
+      linkedDashboard$: new BehaviorSubject<LinkedDashboard | undefined>(undefined),
       toasts: notificationServiceMock.createStartContract().toasts,
     };
   };
@@ -306,6 +310,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
       agentBuilder: {
         attachments: { addAttachmentType },
         addAttachment: jest.fn(),
+        removeAttachment: jest.fn(),
         updateAttachmentOrigin: jest.fn().mockResolvedValue(undefined),
         events: {
           getChatEvents$: jest.fn(() => new Subject<ChatEvent>().asObservable()),
@@ -326,12 +331,14 @@ describe('registerDashboardAttachmentUiDefinition', () => {
       dashboardPlugin: {
         dashboardAppClientApi$,
         findDashboardsService,
+        areEqual: jest.fn().mockResolvedValue(false),
       } as unknown as DashboardStart,
       data: dataPluginMock.createStartContract(),
       unifiedSearch: {
         ui: { SearchBar: jest.fn() },
       } as unknown as UnifiedSearchPublicPluginStart,
       draftAttachmentId: createIdGenerator(),
+      linkedDashboard$: new BehaviorSubject<LinkedDashboard | undefined>(undefined),
       toasts: notificationServiceMock.createStartContract().toasts,
     };
 

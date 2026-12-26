@@ -46,6 +46,9 @@ const toTriggerRow = (
       ...(trigger.users.length ? { users: trigger.users } : {}),
       ...(trigger.bots.length ? { bots: trigger.bots } : {}),
       ...(messageFilter ? { messageFilter } : {}),
+      ...(messageFilter && trigger.messageFilterRegex
+        ? { messageFilterMatchMode: 'regex' as const }
+        : {}),
     };
   }
   return {
@@ -72,8 +75,8 @@ export const toAutomationRequestBody = (
     completions: !values.slackAction
       ? []
       : values.slackAction.target === 'thread'
-      ? [{ action: 'post_to_slack', targetMode: 'thread' }]
-      : [{ action: 'post_to_slack', targetMode: values.slackAction.target, destination }],
+        ? [{ action: 'post_to_slack', targetMode: 'thread' }]
+        : [{ action: 'post_to_slack', targetMode: values.slackAction.target, destination }],
     runtime:
       values.dailyDispatchLimit === UNLIMITED_DAILY_LIMIT
         ? {}

@@ -72,7 +72,11 @@ const setup = (serverless: boolean) => {
     spaces,
     agentBuilder,
     proposals: {},
-    agenticInvestigations: { registerImpactEntityOpener: jest.fn(), InvestigationCard: () => null },
+    agenticInvestigations: {
+      registerImpactEntityOpener: jest.fn(),
+      registerInvestigationOverviewCallout: jest.fn(() => jest.fn()),
+      InvestigationCard: () => null,
+    },
   });
   if (serverless) contract.setServerlessTierAvailable(true);
   return { plugin, agentBuilder, license$, setting$, contract };
@@ -131,8 +135,8 @@ describe.each(['threat', 'event'] as const)('%s registered content', (surface) =
           change === 'setting'
             ? 'AlertZero is not enabled'
             : change === 'tier'
-            ? 'Upgrade your subscription'
-            : 'Upgrade your license'
+              ? 'Upgrade your subscription'
+              : 'Upgrade your license'
         )
       ).toBeInTheDocument();
       mockRequest.mockClear();

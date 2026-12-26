@@ -50,9 +50,11 @@ function ZoomButton({
         border: none;
         cursor: pointer;
         color: ${euiTheme.colors.textParagraph};
-        ${hasTopBorder
-          ? `border-top: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};`
-          : ''}
+        ${
+          hasTopBorder
+            ? `border-top: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};`
+            : ''
+        }
         &:hover {
           background-color: ${euiTheme.colors.backgroundBaseSubdued};
         }
@@ -103,7 +105,7 @@ export function CanvasZoomControls({ isDisabled = false }: CanvasZoomControlsPro
         flex-direction: column;
         align-items: center;
         overflow: hidden;
-        border-radius: ${euiTheme.border.radius.medium};
+        border-radius: ${euiTheme.border.radius.control};
       `}
     >
       <ZoomButton

@@ -7,7 +7,11 @@
 
 import type { PresetSchedule } from '@kbn/nightshift-investigations-plugin/common';
 import type { Automation } from '../../../../data/automations/use_automations';
-import { toAutomationFormValues, toPresetSchedule } from './automation_form_values';
+import {
+  getScheduledRunsPerDay,
+  toAutomationFormValues,
+  toPresetSchedule,
+} from './automation_form_values';
 
 describe('automation form values', () => {
   it.each(['invalid', '25:00'])('ignores invalid schedules when loading the form: %s', (time) => {
@@ -53,6 +57,27 @@ describe('automation form values', () => {
     expect(toPresetSchedule(trigger)).toEqual(schedule);
   });
 
+  it.each<[PresetSchedule, number]>([
+    [{ schedulePreset: 'hourly', timezone: 'UTC' }, 24],
+    [{ schedulePreset: 'hourly', hourWindow: { start: 9, end: 17 }, timezone: 'UTC' }, 9],
+    [{ schedulePreset: 'daily', time: '09:30', timezone: 'UTC' }, 1],
+  ])('counts the runs per day of a schedule: %j', (schedule, runs) => {
+    const { trigger } = toAutomationFormValues({
+      id: 'automation-1',
+      name: 'Scheduled',
+      automationType: 'custom',
+      isEnabled: true,
+      trigger: { rows: [{ kind: 'schedule', ...schedule }] },
+      execution: {},
+      completions: [],
+      runtime: {},
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      author: 'elastic',
+    });
+    expect(trigger && getScheduledRunsPerDay(trigger)).toBe(runs);
+  });
+
   it('maps an automation back to its edit form values', () => {
     const automation: Automation = {
       id: 'automation-1',
@@ -91,11 +116,34 @@ describe('automation form values', () => {
         users: ['U1'],
         bots: ['A1'],
         messageFilter: 'outage',
+        messageFilterRegex: false,
       },
       dailyDispatchLimit: '12',
       instructions: 'Investigate',
       slackAction: { target: 'self', destination: '@me' },
       isEnabled: true,
+    });
+  });
+
+  it('maps a regex message filter back to the regex switch', () => {
+    const automation = {
+      trigger: {
+        rows: [
+          {
+            kind: 'slack',
+            event: 'message',
+            messageFilter: '^FIRING',
+            messageFilterMatchMode: 'regex',
+          },
+        ],
+      },
+      execution: {},
+      completions: [],
+      runtime: {},
+    } as unknown as Parameters<typeof toAutomationFormValues>[0];
+    expect(toAutomationFormValues(automation).trigger).toMatchObject({
+      messageFilter: '^FIRING',
+      messageFilterRegex: true,
     });
   });
 

@@ -13,8 +13,10 @@ import {
   DEFAULT_COLOR_STEPS,
   LEGACY_COMPLIMENTARY_PALETTE,
   COMPLEMENTARY_PALETTE,
+  SINGLE_VALUE_PALETTE_RANGE_FACTOR,
 } from '@kbn/coloring';
 import type { KbnPaletteId } from '@kbn/palettes';
+import { getPalettes } from '@kbn/palettes';
 import type {
   AllColoringTypes,
   AutoColorType,
@@ -63,38 +65,35 @@ export function getContinuity(
   return rangeMin === null && rangeMax === null
     ? 'all'
     : rangeMax === null
-    ? 'above'
-    : rangeMin === null
-    ? 'below'
-    : 'none';
+      ? 'above'
+      : rangeMin === null
+        ? 'below'
+        : 'none';
 }
 
 /**
  * Merges a trailing same-color continuation step that was added by
- * `fromColorByValueLensStateToAPI` to encode an open upper bound for
- * single-stop palettes (continuity 'all' or 'above').
+ * `fromColorByValueLensStateToAPI` to split a single band open at both ends (continuity 'all').
  *
  * This only applies to the exact two-step shape produced for a single logical
- * stop. Genuine multi-stop palettes whose last two bands happen to share a color
- * and have an open upper bound must be preserved as-is.
+ * stop. When the first step has an explicit lower bound, preserve both steps
+ * even if they share a color: the boundary can mark a gauge tick.
  *
  * The trailing step is identified as: same color as the previous step,
  * contiguous boundary (`gte` === prev `lt`/`lte`), and no upper bound.
  */
 function mergeTrailingSameColorStep(steps: ColorByValueStep[]): ColorByValueStep[] {
-  if (steps.length !== 2) return steps;
+  if (steps.length !== 2 || steps[0].gte != null) return steps;
 
-  const last = steps.at(-1)!;
-  const prev = steps.at(-2)!;
-
+  const [first, last] = steps;
   const isTrailingContinuation =
     last.lt == null &&
     last.lte == null &&
-    last.color === prev.color &&
+    last.color === first.color &&
     last.gte != null &&
-    last.gte === (prev.lt ?? prev.lte);
+    last.gte === (first.lt ?? first.lte);
 
-  return isTrailingContinuation ? steps.slice(0, -1) : steps;
+  return isTrailingContinuation ? [first] : steps;
 }
 
 /**
@@ -140,7 +139,8 @@ function buildNamedPaletteLensState({
  * API -> Lens state for a `distributed_palette` or the deprecated `legacy_dynamic`.
  * - `continuity` is always `all`; opening both bounds keeps values outside the effective range
  *   (e.g. above a metric's user-defined max) colored with the nearest band.
- * - `numberOfBands` is the per-chart default band count used to split the domain.
+ * - `numberOfBands` is the per-chart default band count used to split the domain, unless the
+ *   config carries its own `steps`.
  * - `useNumericRange` defaults to `false` (`percent`). Single-value charts (metric without
  *   a max or breakdown, and legacy metric) pass `true` (`number`) instead, since they color a
  *   single value across an absolute range where percentages are meaningless.
@@ -153,7 +153,8 @@ function fromColorByValuePaletteAPIToLensState(
   const { palette } = config;
   return buildNamedPaletteLensState({
     palette,
-    numberOfBands,
+    numberOfBands:
+      (config.type === 'distributed_palette' ? config.steps : undefined) ?? numberOfBands,
     useNumericRange,
   });
 }
@@ -185,22 +186,21 @@ export function fromColorByValueAPIToLensState(
   const rangeMax = rawLast?.lt ?? rawLast?.lte ?? null;
 
   const effectiveSteps = mergeTrailingSameColorStep(config.steps);
+  const isSingleBand = effectiveSteps.length === 1;
 
-  const stops = effectiveSteps.map(
-    ({ lt, lte, color }): ColorStop => ({
-      color,
-      // @ts-expect-error - This can be null
-      stop: lt ?? lte ?? null,
-    })
-  );
+  const stops = effectiveSteps.map(({ gte, lt, lte, color }): ColorStop => ({
+    color,
+    // A single band with no upper bound stores its lower bound: a `null` stop renders as 0, which
+    // the gauge draws as a band edge. State -> API reads a single band's bounds from the range.
+    // @ts-expect-error - This can be null
+    stop: lt ?? lte ?? (isSingleBand ? gte : null) ?? null,
+  }));
 
-  const colorStops = effectiveSteps.map(
-    ({ gte, color }): ColorStop => ({
-      color,
-      // @ts-expect-error - This can be null
-      stop: gte ?? null,
-    })
-  );
+  const colorStops = effectiveSteps.map(({ gte, color }): ColorStop => ({
+    color,
+    // @ts-expect-error - This can be null
+    stop: gte ?? null,
+  }));
 
   return {
     type: 'palette',
@@ -226,15 +226,53 @@ export function getRangeValue(value?: number | null): number | null {
 }
 
 /**
+ * State -> API steps for a custom palette with a single band. Its bounds are `rangeMin` and
+ * `rangeMax`, not the data max the editor stores in the stop at edit time.
+ * A band open at both ends has no bound to write, so it is split at its stop (or 0 if there
+ * was no data) into two steps of the same color, which API -> state merges back.
+ */
+function getSingleBandSteps(
+  { stop, color }: ColorStop,
+  {
+    rangeMin,
+    rangeMax,
+    isOpenBelow,
+    isOpenAbove,
+  }: {
+    rangeMin: number | null;
+    rangeMax: number | null;
+    isOpenBelow: boolean;
+    isOpenAbove: boolean;
+  }
+): ColorByValueStep[] {
+  const gte = isOpenBelow ? null : rangeMin;
+  // A closed upper bound falls back to the stop for older states that do not store `rangeMax`
+  const lte = isOpenAbove ? null : (rangeMax ?? getRangeValue(stop));
+
+  if (gte === null && lte === null) {
+    const split = getRangeValue(stop) ?? 0;
+    return [
+      { lt: split, color },
+      { gte: split, color },
+    ];
+  }
+
+  return [{ ...(gte !== null && { gte }), ...(lte !== null && { lte }), color }];
+}
+
+/**
  * Lens state -> API for color by value; inverse of {@link fromColorByValueAPIToLensState}.
  * - A named (non-custom) palette becomes a `distributed_palette`: per-band stops are dropped
- *   since the palette service owns the band distribution.
+ *   since the palette service owns the band distribution. Its band count (`steps`) is kept
+ *   unless it equals `defaultBandCount`, the chart's default that API -> state applies.
  * - A custom palette becomes a `dynamic` config, rematerializing each stop as a
  *   `{ gte, lt | lte, color }` step. The stored stops already own the color order, so the
- *   historical `reverse` flag is ignored.
+ *   historical `reverse` flag is ignored. A single band takes its bounds from the range, see
+ *   {@link getSingleBandSteps}.
  */
 export function fromColorByValueLensStateToAPI(
-  config: PaletteOutput<CustomPaletteParams> | undefined
+  config: PaletteOutput<CustomPaletteParams> | undefined,
+  defaultBandCount?: number
 ): Exclude<ColorByValueType, { type: 'legacy_dynamic' }> | undefined {
   const colorParams = config?.params;
 
@@ -245,7 +283,8 @@ export function fromColorByValueLensStateToAPI(
   const rangeMax = getRangeValue(colorParams.rangeMax);
 
   // A named (non-custom) palette maps to a `distributed_palette`, where the palette
-  // service owns the individual bands, so the per-band stops are dropped.
+  // service owns the individual bands, so the per-band stops are dropped. Only the band
+  // count (`steps`) is kept.
   if (palette !== CUSTOM_PALETTE) {
     // `complimentary` is the legacy misspelling of `complementary`
     // (https://github.com/elastic/kibana/issues/161194). Runtime canonicalizes it before rendering,
@@ -258,6 +297,9 @@ export function fromColorByValueLensStateToAPI(
     return {
       type: 'distributed_palette',
       palette: canonicalPalette,
+      // `steps` is only written when it differs from the chart default, which API -> SO restores
+      ...(colorParams.steps != null &&
+        colorParams.steps !== defaultBandCount && { steps: colorParams.steps }),
     };
   }
 
@@ -275,7 +317,16 @@ export function fromColorByValueLensStateToAPI(
   const isOpenAbove = continuity === 'above' || continuity === 'all';
 
   const range = paletteRangeCompat.toAPI(rangeType) ?? LENS_DEFAULT_COLOR_BY_VALUE_RANGE_TYPE;
-  const mappedSteps = stops.map((step, i): ColorByValueStep => {
+
+  if (stops.length === 1) {
+    return {
+      type: 'dynamic',
+      range,
+      steps: getSingleBandSteps(stops[0], { rangeMin, rangeMax, isOpenBelow, isOpenAbove }),
+    };
+  }
+
+  const steps = stops.map((step, i): ColorByValueStep => {
     const { stop: currentStop, color } = step;
     if (i === 0) {
       return {
@@ -302,27 +353,56 @@ export function fromColorByValueLensStateToAPI(
     };
   });
 
-  // For single-stop palettes the i===0 branch always emits a closed `lt`, which prevents
-  // the last-step branch from running. When the upper bound is open (continuity 'all'/'above')
-  // append a trailing open step (`gte` with no upper bound) to encode that openness;
-  // the reverse transform merges it back into the single stop. For a closed upper bound
-  // ('none'/'below') the single `lt` step already fully describes the range.
-  const steps: ColorByValueStep[] =
-    stops.length === 1 && isOpenAbove
-      ? [
-          ...mappedSteps,
-          {
-            gte: stops[0].stop,
-            color: stops[0].color,
-          },
-        ]
-      : mappedSteps;
-
   return {
     type: 'dynamic',
     range,
     steps,
   };
+}
+
+/**
+ * Where a single value with no max and no breakdown sits in the palette's percent range: the
+ * metric runtime colors it against bounds of `[0, SINGLE_VALUE_PALETTE_RANGE_FACTOR * value]`
+ * (see `getDataBoundsForPalette`), so the value is always at the same percent of the range.
+ */
+const SINGLE_VALUE_PERCENT = 100 / SINGLE_VALUE_PALETTE_RANGE_FACTOR;
+
+/**
+ * The color a percent-ranged palette paints a single value. Such a palette can't respond to the
+ * data, so it is equivalent to a static color.
+ * - custom: the band that contains 50%.
+ * - named: the band that contains 50% when `steps` uniform bands span the range.
+ *
+ * This is a best-effort conversion and is not theme-aware: named palette colors come from the
+ * default (Borealis) palettes, so another theme's variants (e.g. legacy `amsterdam`) are not
+ * reflected. It returns `undefined`, and the caller falls back to no color, when there is no
+ * palette, the palette can't be resolved, or 50% falls outside every band.
+ */
+export function getSingleValuePercentColor(
+  palette: PaletteOutput<CustomPaletteParams> | undefined
+): string | undefined {
+  const colorByValue = fromColorByValueLensStateToAPI(palette);
+
+  if (colorByValue?.type === 'distributed_palette') {
+    const bands = palette?.params?.steps || palette?.params?.stops?.length || DEFAULT_COLOR_STEPS;
+    const colors = getPalettes(false).query(colorByValue.palette)?.colors(bands);
+    if (!colors?.length) {
+      return;
+    }
+    // Same rule as the runtime's uniform band lookup (`findColorSegment`)
+    const step = 100 / colors.length;
+    return colors[colors.findIndex((_, i) => SINGLE_VALUE_PERCENT <= (1 + i) * step)];
+  }
+
+  if (colorByValue?.type !== 'dynamic') {
+    return;
+  }
+
+  return colorByValue.steps.find(
+    ({ gte, lt, lte }) =>
+      (gte == null || gte <= SINGLE_VALUE_PERCENT) &&
+      (lt != null ? SINGLE_VALUE_PERCENT < lt : lte == null || SINGLE_VALUE_PERCENT <= lte)
+  )?.color;
 }
 
 export function fromStaticColorLensStateToAPI(
@@ -461,8 +541,8 @@ function fromRulesLensStateToAPI(rules: ColorMapping.ColorRule[]): SerializableV
       isRawRule(rule)
         ? mapSerializedValueToAPI(rule.value)
         : rule.matchCase
-        ? rule.pattern
-        : rule.pattern.toLowerCase()
+          ? rule.pattern
+          : rule.pattern.toLowerCase()
     );
 }
 

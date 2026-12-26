@@ -7,13 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
+import {
+  AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+  AS_CODE_DATA_VIEW_SPEC_TYPE,
+} from '@kbn/as-code-data-views-schema';
 import type { MetricVisualizationState, TermsIndexPatternColumn } from '@kbn/lens-common';
 
 import { validator } from '../utils/validator';
 import { DEFAULT_LAYER_ID } from '../../constants';
 import { metricConfigSchema, type MetricConfig } from '../../schema/charts/metric';
 import { AUTO_COLOR, NO_COLOR } from '../../schema/color';
+import { getPalettes } from '@kbn/palettes';
 import { LensConfigBuilder } from '../../config_builder';
 import {
   simpleMetricAttributes,
@@ -23,6 +27,8 @@ import {
   selectorColorByValueAttributes,
   defaultColorByValueAttributes,
   dynamicColorsMetricAttributes,
+  singleBandMetricAttributes,
+  tsvbSingleRuleMetricAttributes,
 } from './lens_state_config.mock';
 import {
   simpleMetricAPIAttributes,
@@ -109,6 +115,43 @@ describe('Metric', () => {
     });
   });
 
+  describe('icon decoration', () => {
+    const icons = [
+      ['article', 'article'],
+      ['branch', 'branch'],
+      ['calendar', 'calendar'],
+      ['document', 'document'],
+      ['documents', 'documents'],
+      ['money', 'money'],
+      ['payment', 'payment'],
+      ['product_agent', 'productAgent'],
+      ['server', 'server'],
+      ['user', 'user'],
+      ['users', 'users'],
+    ] as const;
+
+    it.each(icons)('should convert the "%s" icon from the API', (apiName) => {
+      validator.metric.fromApi({
+        ...simpleMetricAPIAttributes,
+        styling: {
+          ...simpleMetricAPIAttributes.styling,
+          icon: { name: apiName, alignment: 'right' },
+        },
+      });
+    });
+
+    it.each(icons)('should convert the "%s" icon from the state', (_apiName, stateName) => {
+      const visualization = simpleMetricAttributes.state.visualization as MetricVisualizationState;
+      validator.metric.fromState({
+        ...simpleMetricAttributes,
+        state: {
+          ...simpleMetricAttributes.state,
+          visualization: { ...visualization, icon: stateName, iconAlign: 'right' },
+        },
+      });
+    });
+  });
+
   describe('trendline persistence', () => {
     it('should preserve an ESQL metric trendline when serializing renderable Lens state', () => {
       const builder = new LensConfigBuilder(undefined, true);
@@ -168,7 +211,7 @@ describe('Metric', () => {
     it('derives the trendline from the FORK branch producing the metric column', () => {
       const builder = new LensConfigBuilder(undefined, true);
       const query =
-        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | FORK (STATS `Total Flights` = COUNT(*)) (STATS `Flight Count` = COUNT(*) BY `Time Bucket` = BUCKET(timestamp, 75, ?_tstart, ?_tend))';
+        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | FORK (STATS `Total Flights` = COUNT(*)) (STATS `Flight Count` = COUNT(*) BY `Time Bucket` = BUCKET(timestamp, 100, ?_tstart, ?_tend))';
       const lensState = builder.fromAPIFormat({
         type: 'metric',
         title: 'FORK metric with trendline',
@@ -193,13 +236,13 @@ describe('Metric', () => {
 
       const trendlineLayer = lensState.state.datasourceStates.textBased?.layers[trendlineLayerId];
       expect(trendlineLayer?.query?.esql).toBe(
-        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | STATS `Total Flights` = COUNT(*) BY BUCKET(timestamp, 75, ?_tstart, ?_tend)'
+        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | STATS `Total Flights` = COUNT(*) BY BUCKET(timestamp, 100, ?_tstart, ?_tend)'
       );
       expect(trendlineLayer?.query?.esql).not.toContain('FORK');
       expect(
         trendlineLayer?.columns.find(({ columnId }) => columnId === trendlineTimeAccessor)
           ?.fieldName
-      ).toBe('BUCKET(timestamp, 75, ?_tstart, ?_tend)');
+      ).toBe('BUCKET(timestamp, 100, ?_tstart, ?_tend)');
     });
   });
 
@@ -359,7 +402,7 @@ describe('Metric', () => {
           },
         ],
         ...(label ? { styling: { secondary: { label } } } : {}),
-      } satisfies MetricConfig);
+      }) satisfies MetricConfig;
 
     const convert = (config: MetricConfig) => {
       const builder = new LensConfigBuilder();
@@ -469,6 +512,53 @@ describe('Metric', () => {
     });
   });
 
+  describe('hidden bar', () => {
+    const getBackgroundChart = (config: MetricConfig) => {
+      const [primaryMetric] = config.metrics;
+      return 'background_chart' in primaryMetric ? primaryMetric.background_chart : undefined;
+    };
+
+    it('(SO -> API) keeps the bar and its max when showBar is set', () => {
+      const attributes = structuredClone(complexMetricAttributes);
+      (attributes.state.visualization as MetricVisualizationState).showBar = true;
+
+      const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+
+      expect(getBackgroundChart(apiOutput)).toMatchObject({ type: 'bar' });
+    });
+
+    it('(SO -> API) drops the bar when the max is set but showBar is false', () => {
+      // The editor's supporting visualization None/Trend keeps the max and sets showBar to false
+      const attributes = structuredClone(complexMetricAttributes);
+      (attributes.state.visualization as MetricVisualizationState).showBar = false;
+
+      const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+
+      expect(getBackgroundChart(apiOutput)).toBeUndefined();
+    });
+
+    it('(SO -> API) drops the bar when showBar is missing, like the runtime', () => {
+      const attributes = structuredClone(complexMetricAttributes);
+      delete (attributes.state.visualization as MetricVisualizationState).showBar;
+
+      const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+
+      expect(getBackgroundChart(apiOutput)).toBeUndefined();
+    });
+
+    it('(SO -> API -> SO) does not show a bar for a hidden one', () => {
+      const attributes = structuredClone(complexMetricAttributes);
+      (attributes.state.visualization as MetricVisualizationState).showBar = false;
+
+      const builder = new LensConfigBuilder();
+      const so = builder.fromAPIFormat(builder.toAPIFormat(attributes));
+      const viz = so.state.visualization as MetricVisualizationState;
+
+      expect(viz.showBar).toBe(false);
+      expect(viz.maxAccessor).toBeUndefined();
+    });
+  });
+
   describe('color by value named palette', () => {
     it('(API -> SO -> API) round-trips a named palette on a single-value metric as a numeric range', () => {
       const config = {
@@ -519,6 +609,51 @@ describe('Metric', () => {
 
       expect(viz.palette?.params?.rangeType).toBe('percent');
       expect(apiOutput.metrics[0].color).toEqual(config.metrics[0].color);
+    });
+
+    it('(SO -> API) turns a single-value custom percent palette into the static color at 50%', () => {
+      const attributes = structuredClone(defaultColorByValueAttributes);
+      const viz = attributes.state.visualization as MetricVisualizationState;
+      viz.palette = {
+        type: 'palette',
+        name: 'custom',
+        params: {
+          name: 'custom',
+          reverse: false,
+          rangeType: 'percent',
+          rangeMin: 0,
+          continuity: 'above',
+          stops: [
+            { color: '#f6726a', stop: 50 },
+            { color: '#24c292', stop: 100 },
+          ],
+          colorStops: [
+            { color: '#f6726a', stop: 0 },
+            { color: '#24c292', stop: 50 },
+          ],
+        },
+      };
+
+      const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+
+      expect(apiOutput.metrics[0].color).toEqual({ type: 'static', color: '#24c292' });
+    });
+
+    it('(SO -> API) turns a single-value named percent palette into the static color at 50%', () => {
+      const attributes = structuredClone(defaultColorByValueAttributes);
+      const viz = attributes.state.visualization as MetricVisualizationState;
+      viz.palette = {
+        type: 'palette',
+        name: 'status',
+        params: { name: 'status', rangeType: 'percent', steps: 3, continuity: 'all' },
+      };
+
+      const apiOutput = new LensConfigBuilder().toAPIFormat(attributes) as MetricConfig;
+
+      expect(apiOutput.metrics[0].color).toEqual({
+        type: 'static',
+        color: getPalettes(false).get('status').colors(3)[1],
+      });
     });
 
     it('(SO -> API -> SO) keeps the numeric range of a single-value named palette ', () => {
@@ -584,6 +719,77 @@ describe('Metric', () => {
       expect(outViz.palette?.params?.continuity).toBe('all');
       expect(outViz.palette?.params?.stops).toBeUndefined();
       expect(outViz.palette?.params?.colorStops).toBeUndefined();
+    });
+  });
+
+  describe('single band color by value', () => {
+    const builder = new LensConfigBuilder();
+
+    it.each([
+      ['above', { gte: 2000 }],
+      ['none', { gte: 2000, lte: 3000 }],
+      ['below', { lte: 3000 }],
+    ] as const)(
+      '(SO -> API) exports a band made in the editor with continuity %s as one step',
+      (continuity, step) => {
+        const attributes = singleBandMetricAttributes[continuity];
+        validator.metric.fromState(attributes);
+        const apiOutput = metricConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(apiOutput.metrics[0].color).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ ...step, color: '#24c292' }],
+        });
+      }
+    );
+
+    it('(SO -> API -> SO) keeps the max typed in the editor, as a dashboard save does', () => {
+      const { state } = builder.fromAPIFormat(builder.toAPIFormat(singleBandMetricAttributes.none));
+
+      expect(state.visualization).toMatchObject({
+        palette: { params: { continuity: 'none', rangeMin: 2000, rangeMax: 3000 } },
+      });
+    });
+
+    it('(SO -> API) exports a TSVB color rule converted to Lens as one step', () => {
+      validator.metric.fromState(tsvbSingleRuleMetricAttributes);
+      const apiOutput = metricConfigSchema.parse(
+        builder.toAPIFormat(tsvbSingleRuleMetricAttributes)
+      );
+      expect(apiOutput.metrics[0].color).toEqual({
+        type: 'dynamic',
+        range: 'absolute',
+        steps: [{ gte: 1000, color: '#24c292' }],
+      });
+    });
+
+    it('(API -> SO -> API) keeps a single step with no upper bound', () => {
+      // The panel from the issue, as the dashboards API parses it
+      const config = metricConfigSchema.parse({
+        type: 'metric',
+        data_source: {
+          type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+          ref_id: '90943e30-9a47-11e8-b64d-95841ca0b247',
+        },
+        metrics: [
+          {
+            empty_as_null: true,
+            operation: 'count',
+            type: 'primary',
+            color: { type: 'dynamic', range: 'absolute', steps: [{ gte: 11, color: '#24c292' }] },
+            apply_color_to: 'value',
+          },
+        ],
+        breakdown_by: {
+          operation: 'terms',
+          fields: ['agent.keyword'],
+          limit: 9,
+          rank_by: { type: 'metric', metric_index: 0, direction: 'desc' },
+          columns: 3,
+        },
+      });
+
+      validator.metric.fromApi(config);
     });
   });
 

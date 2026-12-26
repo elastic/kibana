@@ -7,6 +7,8 @@
 
 import React from 'react';
 import {
+  EuiButtonIcon,
+  EuiCopy,
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
@@ -16,8 +18,10 @@ import {
   EuiStat,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { SessionSummary as Session } from '../../../../common/sessions';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import { clientOf, locationOf } from '../../../utils/describe_session';
@@ -85,6 +89,30 @@ export function SessionSummary({
         }
       ),
     },
+    {
+      id: 'frustration',
+      title: formatNumber(session.frustration.total),
+      titleColor: session.frustration.total > 0 ? ('danger' as const) : undefined,
+      description: i18n.translate(
+        'xpack.digitalExperience.sessionDetail.summary.frustrationLabel',
+        {
+          defaultMessage: 'Frustration signals',
+        }
+      ),
+      breakdown:
+        session.frustration.total === 0
+          ? i18n.translate('xpack.digitalExperience.sessionDetail.summary.frustrationHint', {
+              defaultMessage: 'None. Reported by EDOT Browser with frustration detection.',
+            })
+          : i18n.translate('xpack.digitalExperience.sessionDetail.summary.frustrationBreakdown', {
+              defaultMessage: '{rage} rage, {dead} dead, {error} error clicks',
+              values: {
+                rage: formatNumber(session.frustration.rageClicks),
+                dead: formatNumber(session.frustration.deadClicks),
+                error: formatNumber(session.frustration.errorClicks),
+              },
+            }),
+    },
   ];
 
   // The user, start, environment and outcome are in the page header.
@@ -93,7 +121,34 @@ export function SessionSummary({
       title: i18n.translate('xpack.digitalExperience.sessionDetail.summary.sessionIdLabel', {
         defaultMessage: 'Session ID',
       }),
-      description: session.sessionId,
+      description: (
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+          <EuiFlexItem grow={false} css={{ minWidth: 0, wordBreak: 'break-all' }}>
+            {session.sessionId}
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiCopy textToCopy={session.sessionId}>
+              {(copy) => (
+                <EuiButtonIcon
+                  size="xs"
+                  color="text"
+                  iconType="copy"
+                  aria-label={i18n.translate(
+                    'xpack.digitalExperience.sessionDetail.summary.copySessionIdLabel',
+                    { defaultMessage: 'Copy session ID' }
+                  )}
+                  data-test-subj="digitalExperienceSessionCopyId"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_SESSION_ID,
+                    element: SESSIONS_EBT_ELEMENTS.COPY_SESSION_ID,
+                  })}
+                  onClick={copy}
+                />
+              )}
+            </EuiCopy>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ),
     },
     {
       title: i18n.translate('xpack.digitalExperience.sessionDetail.summary.endTimeLabel', {
@@ -124,7 +179,7 @@ export function SessionSummary({
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceSessionSummary">
       <EuiFlexGroup gutterSize="l" wrap responsive={false}>
-        {stats.map(({ id, title, titleColor, description }) => (
+        {stats.map(({ id, title, titleColor, description, breakdown }) => (
           <EuiFlexItem key={id} grow={false} css={{ minWidth: 120 }}>
             <EuiStat
               data-test-subj={`digitalExperienceSessionStat-${id}`}
@@ -133,6 +188,15 @@ export function SessionSummary({
               titleSize="s"
               description={description}
             />
+            {breakdown && (
+              <EuiText
+                size="xs"
+                color="subdued"
+                data-test-subj={`digitalExperienceSessionStatBreakdown-${id}`}
+              >
+                {breakdown}
+              </EuiText>
+            )}
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>

@@ -18,17 +18,20 @@ import {
   createMockLiveRow,
   createMockPackLiveRow,
   createMockRuleRow,
+  createMockWorkflowRow,
   createMockScheduledRow,
   defaultPermissions,
   noRunPermissions,
   resetMockCounter,
 } from './__test_helpers__/mock_data';
+import { allowedExperimentalValues } from '../../common/experimental_features';
 
 const renderWithProviders = (element: React.ReactElement) =>
   render(element, { wrapper: TestProviders });
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+let mockSearch = '';
 const mockUseKibana = jest.fn();
 
 jest.mock('../common/lib/kibana', () => ({
@@ -44,7 +47,7 @@ jest.mock('react-router-dom', () => ({
     replace: mockReplace,
     location: { search: '', pathname: '/history' },
   }),
-  useLocation: () => ({ search: '', pathname: '/history' }),
+  useLocation: () => ({ search: mockSearch, pathname: '/history' }),
 }));
 
 jest.mock('@elastic/eui', () => ({
@@ -111,6 +114,7 @@ const mockHistory = ({
 describe('UnifiedHistoryTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSearch = '';
     resetMockCounter();
     mockKibana();
     mockPacks();
@@ -158,6 +162,41 @@ describe('UnifiedHistoryTable', () => {
     renderWithProviders(<UnifiedHistoryTable />);
 
     expect(screen.getByTestId('history-toolbar-search')).toBeInTheDocument();
+  });
+
+  describe('workflow source filter', () => {
+    const renderWithWorkflowSteps = (workflowsExtensionsEnabled: boolean) =>
+      render(<UnifiedHistoryTable />, {
+        wrapper: ({ children }) => (
+          <TestProviders
+            experimentalFeatures={{ ...allowedExperimentalValues, workflowsExtensionsEnabled }}
+          >
+            {children}
+          </TestProviders>
+        ),
+      });
+
+    it.each([true, false])(
+      'requests workflow rows from the URL whether workflow steps are enabled (%p)',
+      (workflowsExtensionsEnabled) => {
+        mockSearch = '?sources=workflow,live';
+        mockHistory({ data: [] });
+
+        renderWithWorkflowSteps(workflowsExtensionsEnabled);
+
+        expect(useUnifiedHistoryMock).toHaveBeenLastCalledWith(
+          expect.objectContaining({ sourceFilters: ['workflow', 'live'] })
+        );
+      }
+    );
+
+    it('still labels existing workflow rows as Workflow when workflow steps are disabled', () => {
+      mockHistory({ data: [createMockWorkflowRow()] });
+
+      renderWithWorkflowSteps(false);
+
+      expect(screen.getByText('Workflow')).toBeInTheDocument();
+    });
   });
 
   it('calls useUnifiedHistory with expected parameters', () => {
@@ -254,6 +293,15 @@ describe('UnifiedHistoryTable', () => {
     expect(screen.getByText('Rule')).toBeInTheDocument();
   });
 
+  it('source column shows Workflow for workflow row', () => {
+    const row = createMockWorkflowRow();
+    mockHistory({ data: [row] });
+
+    renderWithProviders(<UnifiedHistoryTable />);
+
+    expect(screen.getByText('Workflow')).toBeInTheDocument();
+  });
+
   it('run by column shows Elastic for rule row', () => {
     const row = createMockRuleRow();
     mockHistory({ data: [row] });
@@ -300,6 +348,102 @@ describe('UnifiedHistoryTable', () => {
     renderWithProviders(<UnifiedHistoryTable />);
 
     expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+  });
+
+  describe('single query re-run action', () => {
+    const singleQueryPermissions = (overrides: Record<string, boolean>) => ({
+      ...noRunPermissions,
+      ...overrides,
+    });
+
+    it('hides re-run for runSavedQueries without readSavedQueries', () => {
+      mockKibana(
+        singleQueryPermissions({ runSavedQueries: true, readSavedQueries: false, readPacks: true })
+      );
+      mockHistory({ data: [createMockLiveRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('shows re-run for runSavedQueries with readSavedQueries', () => {
+      mockKibana(singleQueryPermissions({ runSavedQueries: true, readSavedQueries: true }));
+      mockHistory({ data: [createMockLiveRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+  });
+
+  describe('pack row re-run action', () => {
+    const packRow = () => createMockPackLiveRow({ packId: 'pack-1' });
+    const existingPack = [{ id: 'pack-1', saved_object_id: 'pack-1' }];
+    const permissionsFor = (overrides: Record<string, boolean>) => ({
+      ...noRunPermissions,
+      ...overrides,
+    });
+
+    it('shows re-run with writeLiveQueries and readPacks without runSavedQueries', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+
+    it('shows re-run with runSavedQueries and readPacks without writeLiveQueries', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: false, runSavedQueries: true, readPacks: true })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.getAllByLabelText('Run query')).toHaveLength(1);
+    });
+
+    it('hides re-run with readPacks but neither writeLiveQueries nor runSavedQueries', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: false, runSavedQueries: false, readPacks: true })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('hides re-run without readPacks', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: true, readPacks: false })
+      );
+      mockPacks(existingPack);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
+
+    it('hides re-run when the pack no longer exists', () => {
+      mockKibana(
+        permissionsFor({ writeLiveQueries: true, runSavedQueries: false, readPacks: true })
+      );
+      mockPacks([]);
+      mockHistory({ data: [packRow()] });
+
+      renderWithProviders(<UnifiedHistoryTable />);
+
+      expect(screen.queryAllByLabelText('Run query')).toHaveLength(0);
+    });
   });
 
   it('search submits on Enter key and updates URL', () => {

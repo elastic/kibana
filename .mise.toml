@@ -3,11 +3,33 @@ idiomatic_version_file_enable_tools = ["node"]
 
 [tools]
 # Keep in sync with package.json engines.pnpm (and corepack prepare elsewhere).
-pnpm = "11.27.0"
+pnpm = "12.17.0"
 
 [tasks.bootstrap]
 description = "Install and link Kibana dependencies"
 run = "pnpm kbn bootstrap"
+
+# Services for cloud agent sandboxes. Services can't declare ordering on
+# bootstrap, so wait until the @kbn/* workspaces are linked; otherwise
+# `pnpm es` fails with "Cannot find module '@kbn/setup-node-env'".
+[tasks."sandbox:wait-for-bootstrap"]
+description = "Wait until bootstrap has linked the @kbn/* workspaces"
+run = """
+until node -e "require.resolve('@kbn/setup-node-env')" 2>/dev/null; do
+  echo "Waiting for bootstrap to finish..."
+  sleep 5
+done
+"""
+
+[tasks."sandbox:es"]
+description = "Run the Elasticsearch snapshot for a cloud agent sandbox"
+depends = ["sandbox:wait-for-bootstrap"]
+run = "pnpm es snapshot"
+
+[tasks."sandbox:kibana"]
+description = "Run Kibana for a cloud agent sandbox"
+depends = ["sandbox:wait-for-bootstrap"]
+run = "pnpm start --no-base-path --server.host=0.0.0.0 --csp.strict=false --telemetry.optIn=false --telemetry.allowChangingOptInStatus=false"
 
 [tasks."river:prebuild"]
 description = "Prebuild River sandbox image"

@@ -16,27 +16,30 @@ import {
   CRITICALITY_FIELD,
   ENTITY_ID_FIELD,
   RESOLVED_TO_FIELD,
+  WATCHLISTS_FIELD,
   getEntityId,
   getEntityIds,
 } from '../common';
 import type { QueryArgs, Row } from '../common';
 import {
-  ENTITY_TYPE_FILTER,
   ESQL_MAX_RESULT_ROWS,
   buildFilterClause,
-  buildLookupJoinClause,
   buildRowFieldsSteps,
   buildStatsByEntityClause,
   fetchPerIdChunk,
+} from './esql';
+import {
+  ENTITY_TYPE_FILTER,
+  SET_UNMAPPED_NULLIFY,
+  buildLookupJoinClause,
   getEntityAlias,
   toList,
-} from './esql';
+} from './esql_fragments';
 import type { EntityAggregation } from './esql';
 import { buildSearchedTargetsQuery } from './entities_in_view';
 import type { EsqlRunner } from './types';
 
 export const SOURCE_FIELD = 'entity.source';
-export const WATCHLISTS_FIELD = 'entity.attributes.watchlists';
 const FIRST_SEEN_FIELD = 'entity.lifecycle.first_seen';
 const LAST_SEEN_FIELD = '`@timestamp`';
 
@@ -365,6 +368,7 @@ export const withEntityAliases = async (
   do {
     const afterId = aliases.length ? getEntityId(aliases[aliases.length - 1]) : undefined;
     page = await runQuery([
+      SET_UNMAPPED_NULLIFY,
       `FROM ${getEntityAlias(args.namespace)}`,
       `| WHERE ${ENTITY_TYPE_FILTER} AND ${RESOLVED_TO_FIELD} IN (${toList(ids)})`,
       ...buildFilterClause(afterId && `${ENTITY_ID_FIELD} > ${escapeStringValue(afterId)}`),

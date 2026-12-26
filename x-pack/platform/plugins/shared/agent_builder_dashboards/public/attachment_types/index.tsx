@@ -6,7 +6,15 @@
  */
 
 import React from 'react';
-import { combineLatest, EMPTY, from, switchMap } from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatest,
+  distinctUntilChanged,
+  EMPTY,
+  from,
+  map,
+  switchMap,
+} from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import { i18n } from '@kbn/i18n';
 import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
@@ -23,6 +31,10 @@ import type {
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { DashboardCanvasAttachmentProps } from './async_services';
+import type {
+  LinkedDashboard,
+  ShownAttachmentVersion,
+} from './dashboard_integration/dashboard_app_integration';
 
 export interface IdGenerator {
   readonly current: string;
@@ -59,6 +71,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin,
   canWriteDashboards,
   draftAttachmentId,
+  linkedDashboard$,
   toasts,
 }: {
   agentBuilder: AgentBuilderPluginStart;
@@ -69,6 +82,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin: DashboardStart;
   canWriteDashboards: boolean;
   draftAttachmentId: IdGenerator;
+  linkedDashboard$: BehaviorSubject<LinkedDashboard | undefined>;
   toasts: NotificationsStart['toasts'];
 }): (() => void) => {
   let dashboardApi: DashboardApi | undefined;
@@ -90,6 +104,10 @@ export const registerDashboardAttachmentUiDefinition = ({
     (origin: string) => Promise<UpdateOriginResponse | undefined>
   >();
 
+  const shownAttachmentVersion$ = new BehaviorSubject<ShownAttachmentVersion | undefined>(
+    undefined
+  );
+
   const dashboardAppApiSubscription = combineLatest([
     dashboardPlugin.dashboardAppClientApi$,
     chrome.sidebar.getCurrentAppId$(),
@@ -106,11 +124,14 @@ export const registerDashboardAttachmentUiDefinition = ({
                 createDashboardAppIntegration$({
                   agentBuilder,
                   api,
+                  areEqual: dashboardPlugin.areEqual,
                   canWriteDashboards,
                   dashboardLocator,
                   toasts,
                   draftAttachmentId,
                   checkSavedDashboardExist,
+                  setShownAttachmentVersion: (shown) => shownAttachmentVersion$.next(shown),
+                  setLinkedDashboard: (linked) => linkedDashboard$.next(linked),
                   getUpdateOrigin: (attachmentId) => updateOriginByAttachmentId.get(attachmentId),
                 })
               )
@@ -142,6 +163,15 @@ export const registerDashboardAttachmentUiDefinition = ({
         />
       </React.Suspense>
     ),
+    getPreviewState$: ({ id, versionData }) =>
+      shownAttachmentVersion$.pipe(
+        map((shown) =>
+          shown?.attachmentId === id && shown.version === versionData?.version
+            ? 'previewing'
+            : 'none'
+        ),
+        distinctUntilChanged()
+      ),
     getActionButtons: ({ attachment, openCanvas, isCanvas, isSidebar, updateOrigin }) => {
       // Capture the framework-provided updater keyed by attachment id so that
       // dashboard-save origin sync (outside the React tree) can reuse it.
@@ -182,5 +212,6 @@ export const registerDashboardAttachmentUiDefinition = ({
     dashboardAppApiSubscription.unsubscribe();
     dashboardApi = undefined;
     updateOriginByAttachmentId.clear();
+    shownAttachmentVersion$.complete();
   };
 };

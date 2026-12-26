@@ -7,24 +7,24 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isObject } from 'lodash';
-import { v4 as uuid } from 'uuid';
-import type { ControlPanelsState } from '@kbn/control-group-renderer';
+import { isObject, mapValues } from 'lodash';
+import type { ControlPanelState, ControlPanelsState } from '@kbn/control-group-renderer';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
+import { toAsCodeEsqlControl, transformControlType } from '@kbn/controls-transforms';
+import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import type { DataViewListItem, SerializedSearchSourceFields } from '@kbn/data-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
-import { i18n } from '@kbn/i18n';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
-import { getNextTabNumber, type TabItem } from '@kbn/unified-tabs';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { createAsyncThunk, miniSerializeError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
+import { getResponseErrorMessage } from '../../../../session/api_client';
 import type {
   InternalStateDependencies,
   InternalStateDispatch,
   TabActionPayload,
 } from './internal_state';
-import type { DiscoverInternalState, TabState } from './types';
+import type { DiscoverInternalState } from './types';
 import type { RuntimeStateManager } from './runtime_state';
 
 // For some reason if this is not explicitly typed, TypeScript fails with the following error:
@@ -45,10 +45,16 @@ export const createInternalStateAsyncThunk: CreateInternalStateAsyncThunk = ((
     serializeError: (error) => {
       return error instanceof SavedObjectNotFound
         ? error
-        : options?.serializeError?.(error) ?? miniSerializeError(error);
+        : (options?.serializeError?.(error) ?? miniSerializeError(error));
     },
   });
 }) as CreateInternalStateAsyncThunk;
+
+/** Preserves the server message alongside the standard Redux error fields. */
+export const serializeSessionError = (error: unknown) => ({
+  ...miniSerializeError(error),
+  responseMessage: getResponseErrorMessage(error),
+});
 
 type WithoutTabId<TPayload extends TabActionPayload> = Omit<TPayload, 'tabId'>;
 type VoidIfEmpty<T> = keyof T extends never ? void : T;
@@ -61,20 +67,6 @@ export const createTabActionInjector =
   };
 
 export type TabActionInjector = ReturnType<typeof createTabActionInjector>;
-
-const DEFAULT_TAB_LABEL = i18n.translate('discover.defaultTabLabel', {
-  defaultMessage: 'Untitled',
-});
-
-export const createTabItem = (allTabs: TabState[]): TabItem => {
-  const id = uuid();
-  const baseLabel = DEFAULT_TAB_LABEL;
-
-  const nextNumber = getNextTabNumber(allTabs, baseLabel);
-  const label = nextNumber ? `${baseLabel} ${nextNumber}` : baseLabel;
-
-  return { id, label };
-};
 
 /**
  * Gets a minimal representation of the data view in a serialized
@@ -132,18 +124,31 @@ export const parseControlGroupJson = (
       return {};
     }
 
-    for (const panel of Object.values(controlGroup)) {
-      // Migrate legacy control type if necessary
-      if (panel.type === 'esqlControl') {
-        panel.type = ESQL_CONTROL;
-      }
-    }
-
-    return controlGroup;
+    return normalizeControlPanels(controlGroup);
   } catch (e) {
     return {};
   }
 };
+
+const normalizeControlPanel = (
+  panel: ControlPanelState<OptionsListESQLControlState>
+): ControlPanelState<OptionsListESQLControlState> => {
+  const type = transformControlType(panel.type);
+
+  if (type !== ESQL_CONTROL) {
+    return panel;
+  }
+
+  // snake casing the whole panel keeps layout as is and drops the old camelCase keys
+  const storedPanel = convertCamelCasedKeysToSnakeCase(panel);
+  return { ...storedPanel, type, ...toAsCodeEsqlControl(storedPanel) };
+};
+
+/** Converts control panels from local storage, URLs or saved sessions to the current shape. */
+export const normalizeControlPanels = (
+  controlGroup: ControlPanelsState<OptionsListESQLControlState>
+): ControlPanelsState<OptionsListESQLControlState> =>
+  mapValues(controlGroup, normalizeControlPanel);
 
 /**
  * @param panels - The control panels state, which may be null.
@@ -167,7 +172,7 @@ export const extractEsqlVariables = (
       acc.push({
         key: panel.variable_name,
         type: panel.variable_type as ESQLVariableType,
-        value: isSingleSelect ? selectedValues[0] ?? '' : selectedValues,
+        value: isSingleSelect ? (selectedValues[0] ?? '') : selectedValues,
       });
     }
     return acc;

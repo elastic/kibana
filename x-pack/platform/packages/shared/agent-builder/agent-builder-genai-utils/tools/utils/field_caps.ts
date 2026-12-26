@@ -20,15 +20,19 @@ export const fetchFieldCaps = async ({
   index,
   esClient,
   includeFrozen = false,
+  projectRouting,
 }: {
   index: string;
   esClient: ElasticsearchClient;
   includeFrozen?: boolean;
+  /** CPS project routing, e.g. the `SET project_routing` of the query the fields are for. */
+  projectRouting?: string;
 }): Promise<FieldCapsResponse> => {
   return esClient.fieldCaps({
     index,
     fields: ['*'],
     ...(includeFrozen ? {} : { index_filter: excludeFrozenTierQuery() }),
+    ...(projectRouting ? { project_routing: projectRouting } : {}),
   });
 };
 
@@ -108,8 +112,8 @@ export const processFieldCapsResponsePerIndex = (
         capability.indices == null
           ? allIndices
           : Array.isArray(capability.indices)
-          ? (capability.indices as string[])
-          : [capability.indices as string];
+            ? (capability.indices as string[])
+            : [capability.indices as string];
 
       for (const idx of targetIndices) {
         result[idx]?.push(field);
@@ -124,10 +128,13 @@ const extractMeta = (fieldCaps: FieldCapsFieldCapability): Record<string, string
   if (!fieldCaps.meta) {
     return {};
   }
-  return Object.entries(fieldCaps.meta).reduce((acc, [key, value]) => {
-    acc[key] = Array.isArray(value) ? value.join(',') : `${value}`;
-    return acc;
-  }, {} as Record<string, string>);
+  return Object.entries(fieldCaps.meta).reduce(
+    (acc, [key, value]) => {
+      acc[key] = Array.isArray(value) ? value.join(',') : `${value}`;
+      return acc;
+    },
+    {} as Record<string, string>
+  );
 };
 
 const processField = (

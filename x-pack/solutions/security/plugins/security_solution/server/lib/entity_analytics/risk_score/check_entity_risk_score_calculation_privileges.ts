@@ -14,10 +14,9 @@ import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../common/entity_analytics/risk_engine';
 import { getAlertsIndex } from '../../../../common/entity_analytics/utils';
-import { getConfiguration } from '../risk_engine/utils/saved_object_configuration';
+import { getConfiguration } from './configuration/saved_object_configuration';
 import { checkAndFormatPrivileges } from '../utils/check_and_format_privileges';
 import { getRiskInputsIndex } from './get_risk_inputs_index';
-import { getLookupIndexName } from './maintainer/lookup/lookup_index';
 
 export const MISSING_INDEX_PRIVILEGES_MESSAGE =
   'You do not have the index privileges required to calculate risk scores.';
@@ -27,7 +26,6 @@ export const MISSING_INDEX_PRIVILEGES_MESSAGE =
  * it runs as that user:
  * - alerts index: `read` to search, `view_index_metadata` for the `indices.exists` check
  * - risk score index: `read`, `write`
- * - risk score lookup index: `read` (resolution search and ES|QL `LOOKUP JOIN`)
  * - entity store: `read`, `write`, plus `view_index_metadata` on the latest index, which the
  *   `indices.exists` check in `bulkUpdateEntity` needs. That check targets one concrete index, either
  *   the neutral or the legacy Security-scoped name, so the metadata privilege must be held on the
@@ -77,7 +75,6 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
           index: {
             ...alertsIndexPrivileges,
             ...RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
-            [getLookupIndexName(namespace)]: ['read'],
           },
         },
       },

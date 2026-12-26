@@ -12,6 +12,8 @@ import {
   chanceOfFailingInARow,
   describeBreakage,
   findBreakages,
+  unrecoveredDaysByScope,
+  type BuildOutcome,
   type SetupBuilds,
 } from './breakages';
 
@@ -21,14 +23,23 @@ const SETUP = 'kibana-on-merge a.config.ts stateful-classic local';
 const FIRST_BUILD_AT = Date.UTC(2026, 9, 1);
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Builds numbered from `first` on, oldest first: `x` failed, `.` passed. */
+const OUTCOMES: Readonly<Record<string, BuildOutcome>> = {
+  x: 'failed',
+  r: 'recovered',
+  '.': 'passed',
+};
+
+/**
+ * Builds numbered from `first` on, oldest first: `x` failed every attempt, `r` failed then passed
+ * on a retry, `.` passed.
+ */
 const setupBuilds = (pattern: string, first = 1, branch = 'main'): SetupBuilds => ({
   branch,
   setup: SETUP,
-  builds: [...pattern].map((outcome, index) => ({
+  builds: [...pattern].map((mark, index) => ({
     buildId: `build-${first + index}`,
     buildNumber: first + index,
-    failed: outcome === 'x',
+    outcome: OUTCOMES[mark],
     ranAt: new Date(FIRST_BUILD_AT + (first + index) * HOUR_MS),
   })),
 });
@@ -84,6 +95,34 @@ describe('findBreakages', () => {
 
   it('finds none without builds', () => {
     expect(findBreakages(setupBuilds(''))).toEqual([]);
+  });
+
+  it('finds none in builds where a retry passed, however many in a row', () => {
+    // The test still works in those builds: it fails its first attempt in nearly all of them
+    expect(findBreakages(setupBuilds(`.${'r'.repeat(84)}`))).toEqual([]);
+    expect(findBreakages(setupBuilds('r'.repeat(40)))).toEqual([]);
+  });
+
+  it('ends a breakage at a build where a retry passed', () => {
+    const setup = setupBuilds(`${'.'.repeat(60)}${'x'.repeat(10)}r`);
+
+    const [breakage, ...others] = findBreakages(setup);
+
+    expect(others).toEqual([]);
+    expect(breakage.ongoing).toBe(false);
+    expect(numbers(breakage)).toEqual(numbers(setup).slice(60, 70));
+  });
+
+  it('judges the chance of a run by the builds failing every attempt only', () => {
+    // 3 of 62 builds failed every attempt, all in a row: under a 1% chance at that rate, while
+    // counting the 15 builds where a retry passed too would make the run likely
+    const pattern = `${'r.'.repeat(15)}xxx${'.'.repeat(29)}`;
+
+    const breakages = findBreakages(setupBuilds(pattern));
+
+    expect(breakages).toHaveLength(1);
+    expect(breakages[0].ongoing).toBe(false);
+    expect(numbers(breakages[0])).toEqual([31, 32, 33]);
   });
 });
 
@@ -146,7 +185,47 @@ describe('describeBreakage', () => {
     const [breakage] = findBreakages(setupBuilds(`${'.'.repeat(50)}xxxxx`, 113400));
 
     expect(describeBreakage(breakage)).toBe(
-      `5 failed builds in a row on main (#113450 to #113454) in ${SETUP}`
+      `5 builds in a row failing every attempt on main (#113450 to #113454) in ${SETUP}`
     );
+  });
+});
+
+describe('unrecoveredDaysByScope', () => {
+  const build = (buildNumber: number, outcome: BuildOutcome, failedDaysAgo?: number[]) => ({
+    buildId: `build-${buildNumber}`,
+    buildNumber,
+    outcome,
+    ranAt: new Date('2026-10-01T00:00:00.000Z'),
+    ...(failedDaysAgo ? { failedDaysAgo } : {}),
+  });
+
+  it('lists the days of the builds no retry rescued, per branch and pipeline judged on its own', () => {
+    const days = unrecoveredDaysByScope([
+      {
+        branch: 'main',
+        setup: SETUP,
+        builds: [
+          build(1, 'failed', [0]),
+          build(2, 'recovered', [1]),
+          // the retry failed the day after the first attempt: both days count
+          build(3, 'failed', [2, 3]),
+          build(4, 'failed', [0]),
+        ],
+      },
+      // another setup on the same branch adds to its days
+      { branch: 'main', setup: 'other', builds: [build(5, 'failed', [6])] },
+      {
+        branch: 'main',
+        pipeline: 'kibana-fips',
+        setup: 'fips',
+        builds: [build(6, 'recovered', [4, 5])],
+      },
+    ]);
+
+    expect([...days]).toEqual([
+      ['main', [0, 2, 3, 6]],
+      // a test only rescued by retries there has none
+      ['main\nkibana-fips', []],
+    ]);
   });
 });

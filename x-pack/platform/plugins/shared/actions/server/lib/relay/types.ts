@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { AgentBuilderRunContext } from '../action_execution_source';
+
 interface RelayInstallRequestBase {
   kibana_url: string;
   kibana_version: string;
@@ -98,10 +100,12 @@ export interface RelayBindingsPage {
 export interface RelayAvailableChannel {
   scope_id: string;
   display_name: string;
+  requires_join?: true;
 }
 
 export interface RelayAvailableChannelsPage {
   channels: RelayAvailableChannel[];
+  can_autojoin?: true;
   /** True when the Relay stopped listing early, so some channels are missing. */
   truncated: boolean;
 }
@@ -179,6 +183,8 @@ export interface RelayClientContract {
   readonly uiamEnabled: boolean;
   startInstall(body: RelayInstallRequest): Promise<RelayInstallResponse>;
   fetchClaim(claimId: string): Promise<RelayClaimResponse>;
+  /** Cancel a pending install claim so a later OAuth completion is refused. 409 if it already completed, expired, or is unknown. */
+  cancelInstall(claimId: string): Promise<void>;
   /** Unbind a single workspace binding identified by its tenant key. */
   unbind(tenantKey: string): Promise<void>;
   /**
@@ -188,10 +194,15 @@ export interface RelayClientContract {
    * read subsequent pages of the cursor-paginated endpoint.
    */
   listBindings(tenantKey: string, options?: RelayListBindingsOptions): Promise<RelayBindingsPage>;
-  /** Public channels the bot is in that no deployment has bound. 429 if Slack throttled the listing. */
-  listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage>;
-  /** Claim an unclaimed channel for this deployment (put-if-absent; 409 if already claimed). */
-  bind(tenantKey: string, channelId: string): Promise<void>;
+  /** Whether this deployment owns the channel's binding. Only a 404 with reason `not_bound` means no; any other failure throws. */
+  isChannelBound(tenantKey: string, channelId: string): Promise<boolean>;
+  /** Public channels no deployment has bound: the ones the bot is in, plus with `autojoin` the ones it can join. 429 if Slack throttled the listing. */
+  listAvailableChannels(
+    tenantKey: string,
+    options?: { autojoin?: boolean }
+  ): Promise<RelayAvailableChannelsPage>;
+  /** Claim an unclaimed channel for this deployment (put-if-absent; 409 if already claimed). With `autojoin`, the bot first joins a public channel it is not in. */
+  bind(tenantKey: string, channelId: string, options?: { autojoin?: boolean }): Promise<void>;
   /** Release a channel binding owned by this deployment (404 if none; 403 if owned by another). */
   unbindChannel(tenantKey: string, channelId: string): Promise<void>;
   /** Post to a bound channel. `channel` is an id or a connected name. 403 if not bound; 409 if uninstalled; 429 if Slack throttled the lookup. */
@@ -202,4 +213,9 @@ export interface RelayClientContract {
   readThread(input: RelayReadThreadInput): Promise<RelayReadResponse>;
   isRelayOrigin(url: string): boolean;
   postCallback(url: string, body: unknown, signal: AbortSignal): Promise<RelayCallbackResponse>;
+  /**
+   * A client scoped to one run: every request carries its conversation id, and reads and posts
+   * carry its execution id.
+   */
+  withRunContext(runContext: AgentBuilderRunContext): RelayClientContract;
 }

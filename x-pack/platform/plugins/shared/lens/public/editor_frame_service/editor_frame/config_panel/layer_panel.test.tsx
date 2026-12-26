@@ -46,8 +46,8 @@ jest.mock('./esql_editor', () => ({
   ESQLEditor: jest.fn(() => <div data-test-subj="mockESQLEditor" />),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const original = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const original = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...original,
     Storage: class Storage {
@@ -1172,7 +1172,7 @@ describe('LayerPanel', () => {
     const makeTextBasedAttributes = (layers: Record<string, unknown>) =>
       ({
         state: { datasourceStates: { textBased: { layers } } },
-      } as unknown as LayerPanelProps['attributes']);
+      }) as unknown as LayerPanelProps['attributes'];
 
     it('renders the shared reference-line query editor in the default layer view', () => {
       mockVisualization.getLayerType.mockReturnValue('referenceLine');
@@ -1682,12 +1682,12 @@ describe('LayerPanel', () => {
         columns: [],
         rows,
         meta: { type: 'esql' },
-      } as unknown as Datatable);
+      }) as unknown as Datatable;
 
     const makeLensAdapters = (tables: Record<string, Datatable>) =>
       ({
         tables: { tables },
-      } as unknown as ReturnType<LensInspector['getInspectorAdapters']>);
+      }) as unknown as ReturnType<LensInspector['getInspectorAdapters']>;
 
     const makeMultiLayerFrameAPI = (): FramePublicAPI => {
       const secondDatasource = createMockDatasource('formBased');

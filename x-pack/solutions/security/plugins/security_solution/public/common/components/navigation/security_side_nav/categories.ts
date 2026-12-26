@@ -16,7 +16,11 @@ export const getNavCategories = (
   const categories: SeparatorLinkCategory[] = [
     {
       type: LinkCategoryType.separator,
-      linkIds: [SecurityPageName.externalLinkDiscover, SecurityPageName.dashboards],
+      linkIds: [
+        SecurityPageName.externalLinkAlertZero,
+        SecurityPageName.externalLinkDiscover,
+        SecurityPageName.dashboards,
+      ],
     },
     {
       type: LinkCategoryType.separator,
@@ -39,6 +43,7 @@ export const getNavCategories = (
       type: LinkCategoryType.separator,
       linkIds: [
         SecurityPageName.entityAnalyticsHomePage,
+        SecurityPageName.entityAnalyticsLanding,
         SecurityPageName.exploreLanding,
         SecurityPageName.timelines,
         SecurityPageName.threatIntelligence,

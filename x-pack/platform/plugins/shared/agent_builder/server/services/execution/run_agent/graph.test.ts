@@ -17,6 +17,7 @@ import {
   ExecutionStatus,
   ToolCallInvocation,
   createInjectedContextStep,
+  isToolCallStep,
   type ConversationRoundStep,
 } from '@kbn/agent-builder-common';
 import { AgentExecutionErrorCode } from '@kbn/agent-builder-common/agents';
@@ -25,10 +26,11 @@ import type { AgentEventEmitter } from '@kbn/agent-builder-server';
 import type { ToolManager } from '@kbn/agent-builder-server/runner';
 import { createAgentGraph } from './graph';
 import type { BackgroundExecutionService } from './background_execution_service';
+import type { IncomingMessages } from './incoming_messages';
 import type { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import { stepUpdates } from './step_state';
 import type { PromptFactory } from './prompts';
-import type { RunAttachmentEvents } from './run_attachment_events';
+import type { RunNoticeEvents } from './run_notice_events';
 import { RunTracker, type ToolExecutionBuffer } from './run_tracker';
 import type { StateType } from './state';
 import type { ProcessedConversation } from './utils/prepare_conversation';
@@ -59,18 +61,20 @@ const createTestGraph = ({
   sessionId,
   cacheControl,
   toolExecutionBuffer,
-  runAttachmentEvents,
+  runNoticeEvents,
   cycleHooks,
   backgroundExecutionService,
+  incomingMessages,
 }: {
   structuredOutput?: boolean;
   outputSchema?: Record<string, unknown>;
   sessionId?: string;
   cacheControl?: ChatCompleteCacheControl;
   toolExecutionBuffer?: ToolExecutionBuffer;
-  runAttachmentEvents?: RunAttachmentEvents;
+  runNoticeEvents?: RunNoticeEvents;
   cycleHooks?: CycleHookRuntime;
   backgroundExecutionService?: BackgroundExecutionService;
+  incomingMessages?: IncomingMessages;
 } = {}) => {
   const researchInvoke = jest.fn();
   const structuredInvoke = jest.fn();
@@ -81,13 +85,14 @@ const createTestGraph = ({
     bindTools: jest.fn(() => ({
       withConfig: researchWithConfig,
     })),
+    // the forced answer calls the model without tools
+    withConfig: researchWithConfig,
     withStructuredOutput: jest.fn(() => ({
       withConfig: jest.fn(() => ({ invoke: structuredInvoke })),
     })),
   } as unknown as InferenceChatModel;
   const toolManager = {
     list: jest.fn(() => []),
-    recordToolUse: jest.fn(),
     getToolIdMapping: jest.fn(
       () =>
         new Map([
@@ -109,7 +114,7 @@ const createTestGraph = ({
     configuration: {
       instructions: '',
       aiIndices: [],
-      capabilities: { attachmentTools: true, apiTools: true },
+      capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
     },
     logger: {} as Logger,
     events: { emit: jest.fn() } as unknown as AgentEventEmitter,
@@ -121,9 +126,10 @@ const createTestGraph = ({
     sessionId,
     cacheControl,
     toolExecutionBuffer,
-    runAttachmentEvents,
+    runNoticeEvents,
     cycleHooks,
     backgroundExecutionService,
+    incomingMessages,
     contextManagement: {
       connector: { connectorId: 'test-connector' } as InferenceConnector,
       resultStore: createToolResultStoreMock(),
@@ -181,7 +187,7 @@ describe('createAgentGraph', () => {
   });
 
   it('preserves valid tool-call and handover behavior', async () => {
-    const { graph, researchInvoke, toolManager } = createTestGraph();
+    const { graph, researchInvoke } = createTestGraph();
     researchInvoke
       .mockResolvedValueOnce(
         new AIMessage({
@@ -193,9 +199,99 @@ describe('createAgentGraph', () => {
 
     const result = await graph.invoke({ cycleLimit: 10 });
 
-    expect(toolManager.recordToolUse).toHaveBeenCalledWith('test-tool');
     expect(result.finalAnswer).toBe('answer after tool call');
     expect(result.errorCount).toBe(0);
+  });
+
+  describe('a message that arrives while the answer is written', () => {
+    const steer = (eventId: string) => ({
+      event_id: eventId,
+      author: { type: 'user' as const, id: 'user-1' },
+      is_run_owner: true,
+      message: `m-${eventId}`,
+      delivered_at: '2026-01-01T00:00:00.000Z',
+      cycle: 1,
+      after_answer: true,
+    });
+
+    it('keeps the answer as an interim step, reads the message and answers again in the same run', async () => {
+      const drain = jest
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([steer('s1')]);
+      drain.mockResolvedValue([]);
+      const { graph, researchInvoke, promptFactory } = createTestGraph({
+        incomingMessages: { drain },
+      });
+      researchInvoke
+        .mockResolvedValueOnce(new AIMessage({ content: 'first answer' }))
+        .mockResolvedValueOnce(new AIMessage({ content: 'second answer' }));
+
+      const result = await graph.invoke({ cycleLimit: 10 });
+
+      expect(result.finalAnswer).toBe('second answer');
+      expect(result.steps).toEqual([
+        { type: ConversationRoundStepType.interimAnswer, message: 'first answer' },
+        { type: ConversationRoundStepType.deliveredMessage, ...steer('s1') },
+      ]);
+      expect(drain.mock.calls.map(([args]) => args)).toEqual([
+        { cycle: 0, lastToolCallGroupId: undefined },
+        { cycle: 1, lastToolCallGroupId: undefined, afterAnswer: true },
+        { cycle: 2, lastToolCallGroupId: undefined, afterAnswer: true },
+      ]);
+      expect(promptFactory.getMainPrompt).toHaveBeenLastCalledWith({
+        run: expect.objectContaining({ steps: result.steps }),
+      });
+      expect(researchInvoke).toHaveBeenCalledTimes(2);
+    });
+
+    it('ends the run as before when nothing arrived during the answer', async () => {
+      const drain = jest.fn().mockResolvedValue([]);
+      const { graph, researchInvoke } = createTestGraph({ incomingMessages: { drain } });
+      researchInvoke.mockResolvedValueOnce(new AIMessage({ content: 'the answer' }));
+
+      const result = await graph.invoke({ cycleLimit: 10 });
+
+      expect(result.finalAnswer).toBe('the answer');
+      expect(result.steps).toEqual([]);
+      expect(drain).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks the tool calls a forced answer abandons as interrupted', async () => {
+      const drain = jest.fn().mockResolvedValue([steer('s1')]);
+      const { graph, researchInvoke } = createTestGraph({ incomingMessages: { drain } });
+      researchInvoke
+        .mockResolvedValueOnce(
+          new AIMessage({
+            content: 'looking',
+            tool_calls: [{ id: 'c1', name: 'my_tool', args: { q: 1 } }],
+          })
+        )
+        .mockResolvedValueOnce(new AIMessage({ content: 'answer' }));
+
+      const result = await graph.invoke({ cycleLimit: 0 });
+
+      expect(result.finalAnswer).toBe('answer');
+      expect(result.pendingToolCallIds).toEqual([]);
+      expect(result.steps.find(isToolCallStep)).toMatchObject({
+        tool_call_id: 'c1',
+        results: [],
+        interrupted: true,
+      });
+    });
+
+    it('does not check again once the cycle budget is spent', async () => {
+      const drain = jest.fn().mockResolvedValue([steer('s1')]);
+      const { graph, researchInvoke } = createTestGraph({ incomingMessages: { drain } });
+      researchInvoke.mockResolvedValue(new AIMessage({ content: 'answer' }));
+
+      // cycle 0: the first pass reads s1; the answer at cycle 1 is past the budget of 0
+      const result = await graph.invoke({ cycleLimit: 0 });
+
+      expect(result.finalAnswer).toBe('answer');
+      expect(drain).toHaveBeenCalledTimes(1);
+      expect(researchInvoke).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('checks pending background work on the first pass of a run resumed mid-cycle', async () => {
@@ -267,7 +363,7 @@ describe('createAgentGraph', () => {
     const event = { id: 'att-evt', type: 'attachment_added' } as unknown as AttachmentTimelineEvent;
     const drainToolCalls = jest.fn(() => [event]);
     const { graph, researchInvoke, promptFactory } = createTestGraph({
-      runAttachmentEvents: { drainToolCalls } as unknown as RunAttachmentEvents,
+      runNoticeEvents: { drainToolCalls } as unknown as RunNoticeEvents,
     });
     researchInvoke
       .mockResolvedValueOnce(
@@ -281,9 +377,9 @@ describe('createAgentGraph', () => {
     const result = await graph.invoke({ cycleLimit: 5 });
 
     expect(drainToolCalls).toHaveBeenCalledWith(['c1']);
-    expect(result.attachmentEvents).toEqual([event]);
+    expect(result.noticeEvents).toEqual([event]);
     expect(promptFactory.getMainPrompt).toHaveBeenLastCalledWith({
-      run: expect.objectContaining({ attachmentEvents: [event] }),
+      run: expect.objectContaining({ noticeEvents: [event] }),
     });
   });
 
@@ -361,7 +457,7 @@ describe('createAgentGraph', () => {
     });
   });
 
-  it('spans five nodes per tool-calling cycle: a run that spends its whole budget fits in 5n + 7', async () => {
+  it('spans five nodes per tool-calling cycle: a run that spends its whole budget fits in 5n + 8', async () => {
     // `getRecursionLimit` in run_chat_agent relies on this count; adding a node to the cycle must bump it.
     const cycleLimit = 3;
     const { graph, researchInvoke } = createTestGraph();
@@ -375,8 +471,9 @@ describe('createAgentGraph', () => {
           })
         : new AIMessage({ content: 'done' });
     });
-    // the hidden start node counts, then init, the cycles, the answering cycle and finalize
-    const nodes = 5 * cycleLimit + 7;
+    // the hidden start node counts, then init, the cycles, the answering cycle, the check after
+    // the answer and finalize
+    const nodes = 5 * cycleLimit + 8;
 
     await expect(graph.invoke({ cycleLimit }, { recursionLimit: nodes - 1 })).rejects.toThrow(
       /recursion limit/i
@@ -853,7 +950,7 @@ describe('createAgentGraph - execute_dynamic_tool', () => {
   });
 
   it('interrupts the run on a prompt from the inner tool, with the step keyed on the inner tool', async () => {
-    const { graph, researchInvoke, toolManager } = createTestGraph();
+    const { graph, researchInvoke } = createTestGraph();
     researchInvoke.mockResolvedValueOnce(
       new AIMessage({ content: '', tool_calls: [dynamicCall('c1')] })
     );
@@ -877,8 +974,6 @@ describe('createAgentGraph - execute_dynamic_tool', () => {
       toolName: internalTools.executeDynamicTool,
       kind: 'server',
     });
-    // the outer call is what reached the tool node
-    expect(toolManager.recordToolUse).toHaveBeenCalledWith(internalTools.executeDynamicTool);
   });
 
   it('resolves the result under the inner tool id and completes the run', async () => {
@@ -905,5 +1000,39 @@ describe('createAgentGraph - execute_dynamic_tool', () => {
       results,
     });
     expect(result.pendingToolCallIds).toEqual([]);
+  });
+});
+
+describe('createAgentGraph attachment events of a tool batch', () => {
+  it('waits for the drain, which may be async, before the next prompt is built', async () => {
+    const event = { id: 'att-evt', type: 'attachment_added' } as unknown as AttachmentTimelineEvent;
+    let drained = false;
+    const drainToolCalls = jest.fn(async () => {
+      await Promise.resolve();
+      drained = true;
+      return [event];
+    });
+    const { graph, researchInvoke, promptFactory } = createTestGraph({
+      runNoticeEvents: { drainToolCalls } as unknown as RunNoticeEvents,
+    });
+    // the drain must be done by the time the second prompt is built
+    const drainedAtPrompt: boolean[] = [];
+    promptFactory.getMainPrompt.mockImplementation(async () => {
+      drainedAtPrompt.push(drained);
+      return [];
+    });
+    researchInvoke
+      .mockResolvedValueOnce(
+        new AIMessage({ content: '', tool_calls: [{ id: 'c1', name: 'my_tool', args: {} }] })
+      )
+      .mockResolvedValueOnce(new AIMessage({ content: 'done' }));
+    mockToolNodeOnce([
+      new ToolMessage({ tool_call_id: 'c1', content: '{}', artifact: { results: [] } }),
+    ]);
+
+    const result = await graph.invoke({ cycleLimit: 5 });
+
+    expect(drainedAtPrompt).toEqual([false, true]);
+    expect(result.noticeEvents).toEqual([event]);
   });
 });

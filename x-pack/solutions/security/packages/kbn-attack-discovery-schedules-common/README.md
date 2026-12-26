@@ -32,8 +32,7 @@ kbn-attack-discovery-schedules-common/
 │   │   ├── convert_schedule_actions_to_alerting_actions.ts
 │   │   ├── create_schedule_execution_summary.ts
 │   │   └── transform_to_alert_documents/     # Alert document generation + hashing
-│   │       ├── get_alert_risk_score/
-│   │       └── get_alert_url/
+│   │       └── get_alert_risk_score/
 │   ├── types.ts                              # Type aliases for alerting rule types
 │   ├── update_alerts_with_attack_ids/        # Updates security alerts with attack IDs
 │   └── __mocks__/                            # Test mocks
@@ -51,7 +50,6 @@ kbn-attack-discovery-schedules-common/
 |--------|-------------|
 | `ATTACK_DISCOVERY_ALERTS_AAD_CONFIG` | Alerts-as-data configuration for the attack discovery rule type |
 | `ATTACK_DISCOVERY_ALERTS_CONTEXT` | Alert context identifier (`'security.attack.discovery'`) |
-| `SECURITY_APP_PATH` | Path to the security app (`'/app/security'`) |
 | `ALERTS_INDEX_PATTERN` | Security alerts index pattern base (`'.alerts-security.alerts-'`); exported from `impl/update_alerts_with_attack_ids`, not `impl/constants.ts` |
 
 ### Data client

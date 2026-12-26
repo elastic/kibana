@@ -12,9 +12,16 @@ import { act, renderHook } from '@testing-library/react';
 import type { Filter } from '@kbn/es-query';
 import { coreMock } from '@kbn/core/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { EntityInventoryEntityCategory } from '../../types';
 import { DEFAULT_TIME_RANGE } from '../constants';
 import { INVALID_QUERY_TOAST_TITLE, TIME_RANGE_NOT_ALLOWED_TOAST_TITLE } from '../translations';
 import { createPublicConfigMock } from '../../mocks';
+import {
+  EntityInventoryDateRangeProvider,
+  useEntityInventoryDateRange,
+} from './date_range_context';
+import { ATTRIBUTE_VALUES_QUERY_KEY } from '../filters/utils/attribute_values_cache';
 import { EntityInventorySearchProvider, useEntityInventorySearch } from './search_context';
 
 const renderSearchHook = (
@@ -24,17 +31,42 @@ const renderSearchHook = (
   const core = coreMock.createStart();
   const config = createPublicConfigMock({ timeRangeLimitDisabled });
   const history = createMemoryHistory({ initialEntries: [initialEntry] });
+  const queryClient = new QueryClient();
+  let entityCategory: EntityInventoryEntityCategory = 'kubernetes';
+  let dateRangeContext: ReturnType<typeof useEntityInventoryDateRange>;
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <KibanaContextProvider services={{ ...core, config }}>
-      <Router history={history}>
-        <EntityInventorySearchProvider entityCategory="kubernetes">
-          {children}
-        </EntityInventorySearchProvider>
-      </Router>
+      <QueryClientProvider client={queryClient}>
+        <Router history={history}>
+          <EntityInventoryDateRangeProvider>
+            <EntityInventorySearchProvider entityCategory={entityCategory}>
+              {children}
+            </EntityInventorySearchProvider>
+          </EntityInventoryDateRangeProvider>
+        </Router>
+      </QueryClientProvider>
     </KibanaContextProvider>
   );
+  const hook = renderHook(
+    () => {
+      dateRangeContext = useEntityInventoryDateRange();
+      return useEntityInventorySearch();
+    },
+    { wrapper }
+  );
+  const changeCategory = (next: EntityInventoryEntityCategory) => {
+    entityCategory = next;
+    hook.rerender();
+  };
 
-  return { core, history, ...renderHook(() => useEntityInventorySearch(), { wrapper }) };
+  return {
+    core,
+    history,
+    queryClient,
+    getDateRangeContext: () => dateRangeContext,
+    changeCategory,
+    ...hook,
+  };
 };
 
 const kuery = (query: string) => ({ language: 'kuery', query });
@@ -247,12 +279,137 @@ describe('EntityInventorySearchProvider', () => {
     expect(result.current.refreshToken).not.toBe(tokenAfterFirstSubmit);
   });
 
+  describe('refreshing the attribute values', () => {
+    it('refetches the stale attribute values when the same range is submitted', () => {
+      const { result, queryClient } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      act(() => {
+        result.current.submit({ dateRange: result.current.dateRange });
+      });
+
+      expect(refetchQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ATTRIBUTE_VALUES_QUERY_KEY, type: 'active' }),
+        { cancelRefetch: false }
+      );
+    });
+
+    it('does not refetch them when a different range is submitted', () => {
+      const { result, queryClient } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-1h', to: 'now' } });
+      });
+
+      expect(refetchQueries).not.toHaveBeenCalled();
+    });
+
+    it('does not refetch them when only the entity category changes', () => {
+      const { queryClient, changeCategory } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      changeCategory('hosts');
+
+      expect(refetchQueries).not.toHaveBeenCalled();
+    });
+
+    it('does not refetch them when the submitted range is not accepted', () => {
+      const { result, queryClient } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-5x', to: 'now' } });
+      });
+
+      expect(refetchQueries).not.toHaveBeenCalled();
+    });
+  });
+
   it('throws a descriptive error when used outside the provider', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
 
     expect(() => renderHook(() => useEntityInventorySearch())).toThrow(
       'useEntityInventorySearch must be used within an EntityInventorySearchProvider'
     );
+  });
+
+  it('throws a descriptive error when the date range provider is missing', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const history = createMemoryHistory();
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <KibanaContextProvider
+        services={{ ...coreMock.createStart(), config: createPublicConfigMock() }}
+      >
+        <Router history={history}>
+          <EntityInventorySearchProvider entityCategory="kubernetes">
+            {children}
+          </EntityInventorySearchProvider>
+        </Router>
+      </KibanaContextProvider>
+    );
+
+    expect(() => renderHook(() => useEntityInventorySearch(), { wrapper })).toThrow(
+      'useEntityInventoryDateRange must be used within an EntityInventoryDateRangeProvider'
+    );
+  });
+
+  describe('across pages', () => {
+    it('hands the committed range to the date range provider', () => {
+      const { result, getDateRangeContext } = renderSearchHook();
+
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-1h', to: 'now' } });
+      });
+
+      expect(getDateRangeContext().dateRange).toEqual({ from: 'now-1h', to: 'now' });
+    });
+
+    it('starts a page without state from the range of the date range provider', () => {
+      const { result, history } = renderSearchHook();
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-1h', to: 'now' } });
+      });
+
+      act(() => {
+        history.push('/hosts');
+      });
+
+      expect(result.current.dateRange).toEqual({ from: 'now-1h', to: 'now' });
+      expect(history.location.search).toContain('now-1h');
+    });
+
+    it('keeps the range of a URL that has a state', () => {
+      const { result, history } = renderSearchHook();
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-1h', to: 'now' } });
+      });
+
+      act(() => {
+        history.push('/hosts?_a=(dateRange:(from:now-2h,to:now))');
+      });
+
+      expect(result.current.dateRange).toEqual({ from: 'now-2h', to: 'now' });
+    });
+
+    it('asks for a refresh when the entity category changes', () => {
+      const { result, changeCategory } = renderSearchHook();
+      const tokenBefore = result.current.refreshToken;
+
+      changeCategory('hosts');
+
+      expect(result.current.entityCategory).toBe('hosts');
+      expect(result.current.refreshToken).toBe(tokenBefore + 1);
+    });
+
+    it('does not ask for a refresh when it renders again with the same category', () => {
+      const { result, rerender } = renderSearchHook();
+      const tokenBefore = result.current.refreshToken;
+
+      rerender();
+
+      expect(result.current.refreshToken).toBe(tokenBefore);
+    });
   });
 
   describe('URL state', () => {

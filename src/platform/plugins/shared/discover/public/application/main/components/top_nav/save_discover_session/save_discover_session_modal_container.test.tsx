@@ -100,11 +100,11 @@ const setup = async ({
     persistedDiscoverSession === false
       ? undefined
       : additionalPersistedTabs
-      ? {
-          ...persistedDiscoverSession,
-          tabs: [...persistedDiscoverSession.tabs, ...additionalPersistedTabs],
-        }
-      : persistedDiscoverSession;
+        ? {
+            ...persistedDiscoverSession,
+            tabs: [...persistedDiscoverSession.tabs, ...additionalPersistedTabs],
+          }
+        : persistedDiscoverSession;
 
   const allDataViews = [
     ...(initialTabDataView ? [initialTabDataView] : []),
@@ -233,7 +233,7 @@ describe('DiscoverSessionSaveModalContainer', () => {
 
       expect(modalProps).toEqual({
         description: 'description',
-        hasLibraryItemWithTitle: expect.any(Function),
+        hasLibraryItemWithTitle: services.discoverSessionService.hasLibraryItemWithTitle,
         hideDashboardOptions: true,
         initialTags: [],
         initialTimeRestore: false,

@@ -25,10 +25,9 @@ import type {
 import { configMock } from '../../../../config.mock';
 import { getRiskInputsIndex } from '../get_risk_inputs_index';
 import { riskScoreEntityCalculationRouteV2 } from './entity_calculation_v2';
-import { riskEnginePrivilegesMock } from '../../risk_engine/routes/risk_engine_privileges.mock';
+import { riskEnginePrivilegesMock } from './risk_engine_privileges.mock';
 import { MISSING_INDEX_PRIVILEGES_MESSAGE } from '../check_entity_risk_score_calculation_privileges';
-import { getLookupIndexName } from '../maintainer/lookup/lookup_index';
-import { getConfiguration } from '../../risk_engine/utils/saved_object_configuration';
+import { getConfiguration } from '../configuration/saved_object_configuration';
 import { scoreBaseEntities } from '../maintainer/steps/score_base_entities';
 import { runResolutionScoringStep } from '../maintainer/steps/run_resolution_scoring_step';
 import { fetchWatchlistConfigs } from '../maintainer/utils/fetch_watchlist_configs';
@@ -50,7 +49,7 @@ jest.mock('@kbn/entity-store/common/euid_helpers', () => ({
     .getBuiltInEntityDefinition,
 }));
 jest.mock('../get_risk_inputs_index');
-jest.mock('../../risk_engine/utils/saved_object_configuration');
+jest.mock('../configuration/saved_object_configuration');
 jest.mock('../maintainer/steps/score_base_entities');
 jest.mock('../maintainer/steps/run_resolution_scoring_step');
 jest.mock('../maintainer/utils/fetch_watchlist_configs');
@@ -209,6 +208,7 @@ describe('entity risk score V2 calculation route', () => {
           entitiesCreated: 0,
           entityCreationsSkipped: 0,
           entityCreationsFailed: 0,
+          alertSources: {},
         };
       });
       jest.mocked(runResolutionScoringStep).mockImplementationOnce(async ({ pageTimings }) => {
@@ -245,13 +245,12 @@ describe('entity risk score V2 calculation route', () => {
         index: {
           'default-alerts-index': ['read', 'view_index_metadata'],
           ...RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
-          [getLookupIndexName(context.securitySolution.getSpaceId())]: ['read'],
         },
       },
     });
   });
 
-  it('returns 403 and skips scoring when the user lacks the risk score or lookup index privileges', async () => {
+  it('returns 403 and skips scoring when the user lacks the risk score index privileges', async () => {
     getStartServicesMock.mockResolvedValue([
       {},
       { security: riskEnginePrivilegesMock.createMockSecurityStartWithNoRiskEngineAccess() },

@@ -5,27 +5,11 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
-import {
-  Axis,
-  BarSeries,
-  Chart,
-  Position,
-  ScaleType,
-  Settings,
-  Tooltip,
-  TooltipStickTo,
-  niceTimeFormatter,
-} from '@elastic/charts';
-import type { BrushEndListener, XYBrushEvent } from '@elastic/charts';
+import React, { useMemo } from 'react';
 import { useEuiTheme } from '@elastic/eui';
-import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
-import { useKibana } from '../../../hooks/use_kibana';
 import type { DeliverySeriesView } from '../../../services/unit_stats_client/types';
-import { getChartTimeZone } from '../../stream_detail_overview/ingest_rate_chart';
-
-const CHART_HEIGHT = 200;
+import { StackedBucketsChart } from '../charts/stacked_buckets_chart';
 
 interface DeliveryBucket {
   x: number;
@@ -64,11 +48,8 @@ export const toDeliveryBuckets = ({
 };
 
 /**
- * What was attempted in each bucket of the window, as stacked bars: what was delivered, then the
- * authentication and authorization failures, then the failures of other causes. It follows the
- * documents chart of the flyout, so the two read alike: the same height, axes and tooltip, and
- * the delivered bars in the same color. `onBrushEnd` is called with the range that the user selects
- * by dragging over the chart, to change the time range of the page.
+ * What was attempted per bucket. The delivered bars have the color of the documents chart, so the
+ * two read alike.
  */
 export function DeliveryChart({
   series,
@@ -80,27 +61,7 @@ export function DeliveryChart({
   dataTestSubj?: string;
 }) {
   const { euiTheme } = useEuiTheme();
-  const chartBaseTheme = useElasticChartsTheme();
-  const {
-    core: { uiSettings },
-  } = useKibana();
-
-  const timeZone = useMemo(() => getChartTimeZone(uiSettings), [uiSettings]);
-  const data = useMemo(() => toDeliveryBuckets(series), [series]);
-
-  const start = Date.parse(series.window.start);
-  const end = Date.parse(series.window.end);
-  const xFormatter = niceTimeFormatter([start, end]);
-
-  const handleBrushEnd = useCallback<BrushEndListener>(
-    (brushEvent) => {
-      const { x } = brushEvent as XYBrushEvent;
-      if (!x || !onBrushEnd) return;
-      const [min, max] = x;
-      onBrushEnd({ from: new Date(min).toISOString(), to: new Date(max).toISOString() });
-    },
-    [onBrushEnd]
-  );
+  const buckets = useMemo(() => toDeliveryBuckets(series), [series]);
 
   const bars = [
     {
@@ -134,48 +95,13 @@ export function DeliveryChart({
   ] as const;
 
   return (
-    <div data-test-subj={dataTestSubj}>
-      <Chart size={{ width: '100%', height: CHART_HEIGHT }}>
-        <Settings
-          showLegend
-          legendPosition={Position.Right}
-          xDomain={{ min: start, max: end, minInterval: series.bucketMs }}
-          locale={i18n.getLocale()}
-          baseTheme={chartBaseTheme}
-          onBrushEnd={onBrushEnd ? handleBrushEnd : undefined}
-          allowBrushingLastHistogramBin
-        />
-        <Tooltip stickTo={TooltipStickTo.Top} headerFormatter={({ value }) => xFormatter(value)} />
-        <Axis
-          id="x-axis"
-          position={Position.Bottom}
-          showOverlappingTicks
-          tickFormat={xFormatter}
-          gridLine={{ visible: false }}
-        />
-        <Axis
-          id="y-axis"
-          ticks={3}
-          position={Position.Left}
-          tickFormat={(value) => String(value)}
-        />
-        {bars.map(({ id, name, color }) => (
-          <BarSeries
-            key={id}
-            id={id}
-            name={name}
-            color={color}
-            timeZone={timeZone}
-            xScaleType={ScaleType.Time}
-            yScaleType={ScaleType.Linear}
-            xAccessor="x"
-            yAccessors={[id]}
-            stackAccessors={['x']}
-            data={data}
-            enableHistogramMode
-          />
-        ))}
-      </Chart>
-    </div>
+    <StackedBucketsChart
+      buckets={buckets}
+      bars={bars}
+      window={series.window}
+      bucketMs={series.bucketMs}
+      onBrushEnd={onBrushEnd}
+      dataTestSubj={dataTestSubj}
+    />
   );
 }

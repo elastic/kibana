@@ -14,17 +14,15 @@ import {
   getLegacySecurityLatestEntityIndexPattern,
 } from '@kbn/entity-store/common';
 import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
-import { getConfiguration } from '../risk_engine/utils/saved_object_configuration';
+import { getConfiguration } from './configuration/saved_object_configuration';
 import { getRiskInputsIndex } from './get_risk_inputs_index';
-import { getLookupIndexName } from './maintainer/lookup/lookup_index';
 import { checkEntityRiskScoreCalculationPrivileges } from './check_entity_risk_score_calculation_privileges';
 
 jest.mock('@kbn/entity-store/server', () => ({ checkEntityStoreIndexPrivileges: jest.fn() }));
-jest.mock('../risk_engine/utils/saved_object_configuration');
+jest.mock('./configuration/saved_object_configuration');
 jest.mock('./get_risk_inputs_index');
 
 const ALERTS_INDEX = '.alerts-security.alerts-default';
-const LOOKUP_INDEX = getLookupIndexName('default');
 const ENTITY_STORE_LATEST = getLatestEntityIndexPattern('default');
 const ENTITY_STORE_LATEST_LEGACY = getLegacySecurityLatestEntityIndexPattern('default');
 
@@ -33,7 +31,6 @@ type Granted = Record<string, string[]>;
 const fullGrants: Granted = {
   [ALERTS_INDEX]: ['read', 'view_index_metadata'],
   'risk-score.risk-score-*': ['read', 'write'],
-  [LOOKUP_INDEX]: ['read'],
   [ENTITY_STORE_LATEST]: ['view_index_metadata'],
 };
 
@@ -107,10 +104,6 @@ describe('checkEntityRiskScoreCalculationPrivileges', () => {
 
   it('is false when write is missing on the risk score index', async () => {
     expect(await run({ ...fullGrants, 'risk-score.risk-score-*': ['read'] })).toBe(false);
-  });
-
-  it('is false when read is missing on the lookup index', async () => {
-    expect(await run({ ...fullGrants, [LOOKUP_INDEX]: [] })).toBe(false);
   });
 
   it.each([
@@ -189,7 +182,7 @@ describe('checkEntityRiskScoreCalculationPrivileges', () => {
     const check = (security.authz.checkPrivilegesDynamicallyWithRequest as jest.Mock).mock
       .results[0].value;
     expect(Object.keys(check.mock.calls[0][0].elasticsearch.index).sort()).toEqual(
-      [ALERTS_INDEX, LOOKUP_INDEX, 'risk-score.risk-score-*'].sort()
+      [ALERTS_INDEX, 'risk-score.risk-score-*'].sort()
     );
   });
 });

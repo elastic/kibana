@@ -14,7 +14,7 @@
 // const {
 //   makeLensEmbeddableFactory,
 // } = require('@kbn/lens-plugin/server/embeddable/make_lens_embeddable_factory');
-// const { migrateToLatest } = require('@kbn/kibana-utils-plugin/common');
+// const { migrateToLatest } = require('@kbn/kibana-utils-common');
 
 const fs = require('fs').promises;
 const path = require('path');

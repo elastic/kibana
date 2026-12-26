@@ -16,8 +16,6 @@ import {
   type ESQLControlsContext,
   ControlTriggerSource,
   type ESQLControlVariable,
-  type ESQLSourceResult,
-  type IndexAutocompleteItem,
 } from '@kbn/esql-types';
 import type { CoreStart } from '@kbn/core/public';
 import type { ESQLEditorDeps } from './types';
@@ -34,11 +32,7 @@ export interface MonacoCommandDependencies {
   esqlVariables: React.RefObject<ESQLControlVariable[] | undefined>;
   controlsContext: React.RefObject<ESQLControlsContext | undefined>;
   openTimePickerPopover: () => void;
-  openIndicesBrowser?: (options?: {
-    openedFrom?: IndicesBrowserOpenMode;
-    preloadedSources?: ESQLSourceResult[];
-    preloadedTimeSeriesSources?: IndexAutocompleteItem[];
-  }) => void;
+  openIndicesBrowser?: (options?: { openedFrom?: IndicesBrowserOpenMode }) => void;
   openFieldsBrowser?: (options?: {
     preloadedFields?: Array<{ name: string; type?: string }>;
   }) => void;
@@ -125,7 +119,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Command to redirect users to the index management page
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.policies.create', (...args) => {
+    monaco.editor.registerCommand('esql.policies.create', () => {
       application?.navigateToApp('management', {
         path: 'data/index_management/enrich_policies/create',
         openInNewTab: true,
@@ -135,7 +129,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Choose timepicker command
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.timepicker.choose', (...args) => {
+    monaco.editor.registerCommand('esql.timepicker.choose', () => {
       openTimePickerPopover();
     })
   );
@@ -156,34 +150,8 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
   // Open indices browser command
   if (openIndicesBrowser) {
     commandDisposables.push(
-      monaco.editor.registerCommand('esql.indicesBrowser.open', (...args) => {
-        const [, payload] = args;
-        let preloadedSources: ESQLSourceResult[] | undefined;
-        let preloadedTimeSeriesSources: IndexAutocompleteItem[] | undefined;
-
-        if (payload?.sources) {
-          try {
-            preloadedSources = JSON.parse(payload.sources) as ESQLSourceResult[];
-          } catch {
-            preloadedSources = undefined;
-          }
-        }
-
-        if (payload?.timeSeriesSources) {
-          try {
-            preloadedTimeSeriesSources = JSON.parse(
-              payload.timeSeriesSources
-            ) as IndexAutocompleteItem[];
-          } catch {
-            preloadedTimeSeriesSources = undefined;
-          }
-        }
-
-        openIndicesBrowser({
-          openedFrom: IndicesBrowserOpenMode.Autocomplete,
-          preloadedSources,
-          preloadedTimeSeriesSources,
-        });
+      monaco.editor.registerCommand('esql.indicesBrowser.open', () => {
+        openIndicesBrowser({ openedFrom: IndicesBrowserOpenMode.Autocomplete });
       })
     );
   }
@@ -372,6 +340,24 @@ export const addEditorKeyBindings = (
 
   return disposables;
 };
+
+/**
+ * An action, not a command: `addCommand` keybindings are page-wide and fire while another editor
+ * on the page has focus.
+ */
+export const addCommentLineAction = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+  onCommentLine: () => void
+): monaco.IDisposable =>
+  editor.addAction({
+    id: 'esql.commentLine',
+    label: i18n.translate('esqlEditor.query.commentLineLabel', {
+      defaultMessage: 'Toggle line comment',
+    }),
+    // eslint-disable-next-line no-bitwise
+    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash],
+    run: onCommentLine,
+  });
 
 export const addTabKeybindingRules = () => {
   // When both inline and suggestion widget are visible,

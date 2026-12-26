@@ -60,6 +60,10 @@ jest.mock('../../../pipelines/evals/eval_pipeline.ts', () => ({
   getEvalTriggerStep: mockGetEvalTriggerStep,
 }));
 
+jest.mock('../../../pipelines/nightshift_evals/nightshift_evals_pipeline.ts', () => ({
+  getNightshiftEvalTriggerStep: jest.fn().mockReturnValue(null),
+}));
+
 const ORIGINAL_ENV = process.env;
 
 const importPipelineModule = async () => {
@@ -275,7 +279,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'workflows schema path',
-    changedFiles: ['src/platform/plugins/shared/workflows_management/common/schema/index.ts'],
+    changedFiles: ['x-pack/platform/plugins/shared/workflows_management/common/schema/index.ts'],
   },
   {
     name: 'workflows oom testing step definition path',

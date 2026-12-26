@@ -764,8 +764,12 @@ describe('prepareConversation', () => {
   });
 
   describe('ProcessedAttachmentVersionRef type field and conversation attachmentTypes', () => {
-    const makeStateManager = (attachments: VersionedAttachment[]) =>
+    const makeStateManager = (
+      attachments: VersionedAttachment[],
+      parentConversationAttachments?: VersionedAttachment[]
+    ) =>
       createAttachmentStateManager(attachments, {
+        parentConversationAttachments,
         getTypeDefinition: (type: string) => ({
           id: type,
           validate: (input: unknown) => ({ valid: true, data: input }),
@@ -833,6 +837,93 @@ describe('prepareConversation', () => {
       expect(result.attachmentTypes).toEqual([
         { type: 'text', description: 'A text attachment type' },
       ]);
+    });
+
+    describe("a thread's refs copied from its parent", () => {
+      const parentAttachment: VersionedAttachment = {
+        id: 'parent-1',
+        type: 'text',
+        active: true,
+        description: 'Parent notes',
+        current_version: 1,
+        versions: [
+          {
+            version: 1,
+            data: { content: 'v1' },
+            created_at: '2024-01-01T00:00:00.000Z',
+            content_hash: 'hash-v1',
+            estimated_tokens: 1,
+          },
+        ],
+      };
+
+      const copiedRound = () =>
+        createRound({
+          input: {
+            message: 'Copied from the parent',
+            attachment_refs: [
+              {
+                attachment_id: 'parent-1',
+                version: 1,
+                operation: 'created',
+                actor: 'user' as const,
+              },
+            ],
+            attachment_context:
+              '<attachments count="1"><note>Use attachment_read(attachment_id) to access content.</note></attachments>',
+          },
+        });
+
+      it("resolves their type from the parent's attachments and keeps the stored context", async () => {
+        mockContext.attachmentStateManager = makeStateManager([], [parentAttachment]);
+        mockAttachmentsService.getTypeDefinition.mockReturnValue({
+          id: 'text',
+          validate: jest.fn(),
+          format: jest.fn(),
+          getAgentDescription: () => 'A text attachment type',
+        });
+
+        const result = await prepareConversation({
+          previousRounds: [copiedRound()],
+          nextInput: { message: 'New message' },
+          context: mockContext,
+        });
+
+        const { input } = result.previousRounds[0];
+
+        expect(input.attachment_refs![0]).toMatchObject({
+          attachment_id: 'parent-1',
+          type: 'text',
+        });
+        expect(input.attachment_context).toBe(copiedRound().input.attachment_context);
+        expect(result.attachmentTypes).toEqual([
+          { type: 'text', description: 'A text attachment type' },
+        ]);
+        expect(mockContext.attachmentStateManager.getAll()).toEqual([]);
+      });
+
+      it('leaves the stored context alone when the parent is not available', async () => {
+        const result = await prepareConversation({
+          previousRounds: [copiedRound()],
+          nextInput: { message: 'New message' },
+          context: mockContext,
+        });
+
+        const { input } = result.previousRounds[0];
+
+        expect(input.attachment_refs).toEqual([
+          {
+            attachment_id: 'parent-1',
+            version: 1,
+            operation: 'created',
+            actor: 'user',
+            type: undefined,
+          },
+        ]);
+        expect(input.attachment_context).toBe(
+          '<attachments count="1"><note>Use attachment_read(attachment_id) to access content.</note></attachments>'
+        );
+      });
     });
 
     it('deduplicates types across rounds — all refs get type set, but attachmentTypes lists each type once', async () => {
@@ -1166,6 +1257,39 @@ describe('prepareConversation', () => {
     });
   });
 
+  describe('steers', () => {
+    const steer = {
+      id: 'steer-1',
+      type: 'user_message',
+      created_at: '2024-01-02T00:00:00.000Z',
+      actor: { type: 'user', id: 'u1' },
+      data: { message: 'use a table', steer: { execution_id: 'exec-0' } },
+    } as unknown as TimelineEvent;
+    const timeline = [...timelineFromRounds([{ id: 'r0', input: { message: 'first' } }]), steer];
+
+    it('leaves a steer out of history unless it was settled unread', async () => {
+      const result = await prepareConversationFromTimeline({
+        timeline,
+        nextInput: { message: 'next' },
+        context: mockContext,
+      });
+
+      expect(result.timeline.map((event) => event.id)).not.toContain('steer-1');
+    });
+
+    it('keeps a steer its run never read as history, marked as such', async () => {
+      const result = await prepareConversationFromTimeline({
+        timeline,
+        nextInput: { message: 'next' },
+        context: mockContext,
+        unreadSteerIds: new Set(['steer-1']),
+      });
+
+      const kept = result.timeline.find((event) => event.id === 'steer-1');
+      expect(kept).toMatchObject({ unread_steer: true, data: { message: 'use a table' } });
+    });
+  });
+
   describe('custom conversation events', () => {
     const noteDefinition = (
       format?: ConversationEventTypeDefinition['format']
@@ -1174,7 +1298,7 @@ describe('prepareConversation', () => {
         type: 'text_note',
         payloadSchema: {} as ConversationEventTypeDefinition['payloadSchema'],
         ...(format ? { format } : {}),
-      } as ConversationEventTypeDefinition);
+      }) as ConversationEventTypeDefinition;
 
     const timelineWithNote = () => [
       ...timelineFromRounds([

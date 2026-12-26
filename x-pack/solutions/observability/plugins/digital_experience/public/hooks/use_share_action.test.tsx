@@ -9,6 +9,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
 import { DIGITAL_EXPERIENCE_LOCATOR_ID } from '../../common/locator';
+import { mobileFiltersParam } from '../../common/mobile/mobile_filters';
 import { getShareParams, useShareAction } from './use_share_action';
 import { useKibanaServices } from './use_kibana_services';
 
@@ -43,6 +44,14 @@ beforeEach(() => {
 describe('getShareParams', () => {
   const base = { serviceName: 'storefront-web', source: 'otel', tab: 'overview' } as const;
 
+  it('names the open report', () => {
+    expect(getShareParams({ ...base, tab: 'reports', report: 'scorecard', search: '' })).toEqual({
+      ...base,
+      tab: 'reports',
+      report: 'scorecard',
+    });
+  });
+
   it('keeps the params the locator lists, as the URL has them, with the page it names', () => {
     expect(
       getShareParams({
@@ -56,6 +65,46 @@ describe('getShareParams', () => {
       percentile: '95',
       kuery: 'a : b',
       withJsErrors: 'true',
+    });
+  });
+
+  it("keeps a mobile application's filters and Compare, so its short URL opens the same page", () => {
+    const mobileFilters =
+      mobileFiltersParam.encode({ release: [{ value: '2.0.0', exclude: false }] }) ?? '';
+    expect(
+      getShareParams({
+        ...base,
+        search: `?${new URLSearchParams({
+          applicationType: 'mobile',
+          mobileFilters,
+          compare: 'true',
+          rangeFrom: 'now-1h',
+        })}`,
+      })
+    ).toEqual({
+      ...base,
+      applicationType: 'mobile',
+      mobileFilters,
+      compare: 'true',
+      rangeFrom: 'now-1h',
+    });
+  });
+
+  it("keeps the Crashes tab's KQL query apart from the Overview's", () => {
+    expect(
+      getShareParams({
+        ...base,
+        tab: 'crashes',
+        search: `?${new URLSearchParams({
+          kuery: 'os.name : "Android"',
+          crashesKuery: 'release : "1.0.0"',
+        })}`,
+      })
+    ).toEqual({
+      ...base,
+      tab: 'crashes',
+      kuery: 'os.name : "Android"',
+      crashesKuery: 'release : "1.0.0"',
     });
   });
 

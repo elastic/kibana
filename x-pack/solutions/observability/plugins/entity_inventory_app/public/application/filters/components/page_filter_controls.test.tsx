@@ -6,24 +6,22 @@
  */
 
 import React from 'react';
-import { Router } from '@kbn/shared-ux-router';
 import { createMemoryHistory } from 'history';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { coreMock } from '@kbn/core/public/mocks';
-import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { EntityInventoryEntityCategory } from '../../../types';
-import { createPublicConfigMock } from '../../../mocks';
-import { EntityInventorySearchProvider } from '../../context/search_context';
+import { createPublicConfigMock, MockEntityInventoryProvider } from '../../../mocks';
 import { useEntityInventoryDataView } from '../../hooks/use_entity_inventory_data_view';
 import { typesFixture as mockTypes } from '../../__fixtures__/types';
 import { EntityInventoryPageFilterControls } from './page_filter_controls';
 
-jest.mock('../../hooks/use_entity_inventory_types', () => ({
-  useEntityInventoryTypes: () => ({ types: mockTypes }),
+jest.mock('../../context/entity_types_context', () => ({
+  useEntityTypes: () => ({ data: mockTypes, loading: false }),
 }));
+const mockUseAttributeValues = jest.fn();
 jest.mock('../hooks/use_attribute_values', () => ({
-  useAttributeValues: () => ({ values: ['one', 'two'], invalidSelections: [], isLoading: false }),
+  useAttributeValues: (params: unknown) => mockUseAttributeValues(params),
 }));
 
 // Reads the data view like the search bar does, from the same shared selection.
@@ -36,25 +34,32 @@ const renderControls = (entityCategory: EntityInventoryEntityCategory, initialEn
   const history = createMemoryHistory({ initialEntries: [initialEntry] });
   const dataViewsCreate = jest.fn().mockResolvedValue({});
   const result = render(
-    <KibanaContextProvider
+    <MockEntityInventoryProvider
+      entityCategory={entityCategory}
       services={{
         ...coreMock.createStart(),
         config: createPublicConfigMock(),
         dataViews: { create: dataViewsCreate },
       }}
+      history={history}
     >
-      <Router history={history}>
-        <EntityInventorySearchProvider entityCategory={entityCategory}>
-          <EntityInventoryPageFilterControls />
-          <DataViewProbe />
-        </EntityInventorySearchProvider>
-      </Router>
-    </KibanaContextProvider>
+      <EntityInventoryPageFilterControls />
+      <DataViewProbe />
+    </MockEntityInventoryProvider>
   );
   return { history, dataViewsCreate, ...result };
 };
 
 describe('EntityInventoryPageFilterControls', () => {
+  beforeEach(() => {
+    mockUseAttributeValues.mockReset();
+    mockUseAttributeValues.mockReturnValue({
+      values: ['one', 'two'],
+      invalidSelections: [],
+      isLoading: false,
+    });
+  });
+
   it('shows the category filter on the all resources page', () => {
     renderControls('all');
 
@@ -79,6 +84,57 @@ describe('EntityInventoryPageFilterControls', () => {
 
     expect(screen.getByTestId('entityInventoryCategoryFilter')).toHaveTextContent('Kubernetes');
     expect(screen.getByTestId('entityInventoryTypeFilter')).toBeInTheDocument();
+  });
+
+  describe('the query of the search bar', () => {
+    const lastQuery = () =>
+      mockUseAttributeValues.mock.calls[mockUseAttributeValues.mock.calls.length - 1][0].searchBar
+        ?.query;
+
+    it('narrows the values of the dropdowns', () => {
+      renderControls('hosts', "/hosts?_a=(query:(language:kuery,query:'os.type: linux'))");
+
+      expect(lastQuery()).toEqual({ language: 'kuery', query: 'os.type: linux' });
+    });
+
+    it('is an empty query when the search bar has none', () => {
+      renderControls('hosts', '/hosts');
+
+      expect(lastQuery()).toEqual({ language: 'kuery', query: '' });
+    });
+  });
+
+  describe('the pills of the search bar', () => {
+    const lastPills = () =>
+      mockUseAttributeValues.mock.calls[mockUseAttributeValues.mock.calls.length - 1][0].searchBar
+        ?.filters;
+
+    it('narrow the values of the dropdowns', () => {
+      renderControls(
+        'hosts',
+        '/hosts?_a=(filters:!((meta:(alias:!n,disabled:!f,key:host.name,negate:!f,params:(query:web-1),type:phrase),query:(match_phrase:(host.name:web-1)))))'
+      );
+
+      expect(lastPills()).toEqual([
+        {
+          meta: {
+            alias: null,
+            disabled: false,
+            key: 'host.name',
+            negate: false,
+            params: { query: 'web-1' },
+            type: 'phrase',
+          },
+          query: { match_phrase: { 'host.name': 'web-1' } },
+        },
+      ]);
+    });
+
+    it('are an empty list when the search bar has none', () => {
+      renderControls('hosts', '/hosts');
+
+      expect(lastPills()).toEqual([]);
+    });
   });
 
   describe('a stale selection in the URL', () => {

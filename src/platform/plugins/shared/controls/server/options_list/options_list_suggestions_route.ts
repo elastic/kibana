@@ -13,7 +13,8 @@ import type { SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, ElasticsearchClient } from '@kbn/core/server';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
-import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-server';
+import type { ISearchMethods } from '@kbn/search-types';
 import type { PluginSetup as KqlPluginSetup } from '@kbn/kql/server';
 
 import { SELECTIONS_MAX } from '@kbn/controls-constants';
@@ -26,7 +27,7 @@ import type {
   OptionsListRequestBody,
   OptionsListResponse,
 } from '../../common/options_list/types';
-import { esqlColumnValuesToOptionsListResponse } from './options_list_esql_response';
+import { esqlColumnValuesToOptionsListResponse } from '../../common/options_list/options_list_esql_response';
 import { getValidationAggregationBuilder } from './options_list_validation_queries';
 import { getSuggestionAggregationBuilder } from './suggestion_queries';
 
@@ -65,6 +66,7 @@ const dslFetchBodySchema = optionsListFetchBodyCommonSchema.extends({
   runPastTimeout: schema.maybe(schema.boolean()),
 });
 
+// TODO: Remove the ES|QL branch of this route once browsers loaded before the client switched to the search service are gone.
 const esqlFetchBodySchema = optionsListFetchBodyCommonSchema.extends({
   kind: schema.literal('esql'),
   esql: schema.string(),
@@ -220,17 +222,16 @@ const getOptionsListEsqlSuggestions = async ({
 }: {
   request: OptionsListESQLFetchBody;
   abortedEvent$: Observable<void>;
-  searchAsScoped: { search: import('@kbn/search-types').ISearchGeneric };
+  searchAsScoped: Pick<ISearchMethods, 'esql'>;
   uiSettingsClient: { get: <T = unknown>(key: string) => Promise<T> };
 }): Promise<OptionsListResponse> => {
   const abortController = new AbortController();
   abortedEvent$.subscribe(() => abortController.abort());
-
   const timezone = (await uiSettingsClient.get(UI_SETTINGS.DATEFORMAT_TZ)) as string | undefined;
 
   const result = await getESQLSingleColumnValues({
     query: request.esql,
-    search: searchAsScoped.search,
+    search: searchAsScoped,
     signal: abortController.signal,
     timeRange: request.timeRange,
     filter: request.filter,

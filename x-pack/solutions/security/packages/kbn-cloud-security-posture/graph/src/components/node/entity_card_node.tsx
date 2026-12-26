@@ -38,6 +38,7 @@ import {
   GRAPH_TAG_TEXT_ID,
   GRAPH_TAG_COUNT_ID,
 } from '../test_ids';
+import { EntityCardAiSummary } from './ai_summary/entity_card_ai_summary';
 import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
 import { showStackedShape } from '../utils';
@@ -106,7 +107,9 @@ const EntityCardWrapper = styled.div<{
     `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`};
   border-radius: ${NODE_BORDER_RADIUS}px;
   overflow: hidden;
-  transition: border-color 0.2s ease, border-style 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    border-style 0.2s ease;
 
   /* Show dashed primary border on hover (interactive only) */
   .react-flow__node:not(.non-interactive) ${NodeShapeContainer}:hover & {
@@ -953,6 +956,12 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                 euiTheme={euiTheme}
               />
             </EntityCardHeader>
+
+            {/* AI summary panel — same visibility rules as the metadata panel */}
+            <EntityCardAiSummary
+              node={{ interactive, count, documentsData }}
+              toolbarItems={toolbarItems}
+            />
 
             {/* Metadata panel — hidden in preview (non-interactive) mode and for grouped nodes */}
             {interactive && !isGrouped && (

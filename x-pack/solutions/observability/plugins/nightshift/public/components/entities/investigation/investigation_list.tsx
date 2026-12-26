@@ -67,6 +67,8 @@ export interface InvestigationListHandle {
 export interface InvestigationListProps {
   sections: InvestigationSectionState[];
   selectedInvestigationId?: string;
+  /** Finished investigations the user started and has not viewed yet; their cards are marked new. */
+  newInvestigationIds?: ReadonlySet<string>;
   onInvestigationClick?: (investigation: InvestigationSummary) => void;
   /** Opens the start-investigation modal from the empty prompt. */
   onStartInvestigation?: () => void;
@@ -81,6 +83,7 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
     {
       sections,
       selectedInvestigationId,
+      newInvestigationIds,
       onInvestigationClick,
       onStartInvestigation,
       onCreateAutomation,
@@ -95,6 +98,12 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
     const [collapsedSections = [], setCollapsedSections] = useLocalStorage<
       InvestigationSectionId[]
     >(getCollapsedSectionsStorageKey(http.basePath.get()), []);
+
+    // Closed is opt-in, including for returning users with existing severity preferences.
+    const [closedExpanded = false, setClosedExpanded] = useLocalStorage<boolean>(
+      `nightshift.investigations.closedExpanded:${http.basePath.get() || 'default'}`,
+      false
+    );
 
     // EUI's accordion can hold on to an older `onToggle`, and the setter's updater form would then
     // read an older list, so the next list is built from the latest one instead.
@@ -117,12 +126,16 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
 
     const setSectionOpen = useCallback(
       (id: InvestigationSectionId, isOpen: boolean) => {
+        if (id === 'closed') {
+          setClosedExpanded(isOpen);
+          return;
+        }
         const others = collapsedSectionsRef.current.filter((collapsedId) => collapsedId !== id);
         const next = isOpen ? others : [...others, id];
         collapsedSectionsRef.current = next;
         setCollapsedSections(next);
       },
-      [setCollapsedSections]
+      [setCollapsedSections, setClosedExpanded]
     );
 
     useImperativeHandle(ref, () => ({
@@ -260,8 +273,11 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
               onShowMore={section.fetchNextPage}
               onRetry={section.refetch}
               selectedInvestigationId={selectedInvestigationId}
+              newInvestigationIds={newInvestigationIds}
               onInvestigationClick={onInvestigationClick}
-              isOpen={!collapsedSections.includes(section.id)}
+              isOpen={
+                section.id === 'closed' ? closedExpanded : !collapsedSections.includes(section.id)
+              }
               onToggle={(isOpen) => setSectionOpen(section.id, isOpen)}
               isHighlighted={section.id === highlightedSection}
               isLoadingNewFilters={section.isPreviousData}

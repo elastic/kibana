@@ -7,20 +7,19 @@
 
 import {
   ABOUT_RELATIONSHIP_TYPE,
+  ENTITY_TYPE_PREFIX,
   dreamingTypesOf,
   type AiIndexDreamingConfig,
 } from '../../common/dreaming';
 import type { DreamRelationshipChangeSet } from '../../common/step_types/apply_dream_relationships';
 import { citedMemoryIds, kindOf, type DreamedKi } from './dreamed_ki';
-import { relationshipId, relationshipKey } from './ids';
+import { relationshipId } from './ids';
 import { samePermissions, type KiPermissions } from './permissions';
 import type { DeleteOperation, ResolvedChangeSet } from './resolve_change_set';
 
 export interface UpsertRelationshipOperation {
   op: 'upsert_relationship';
   id: string;
-  /** `<from id>|<relationship type>|<to id>`. */
-  key: string;
   relation: string;
   from: Pick<DreamedKi, 'id' | 'title'>;
   to: Pick<DreamedKi, 'id' | 'title'>;
@@ -35,8 +34,14 @@ export interface ResolvedRelationships {
   rejected: ResolvedChangeSet['rejected'];
 }
 
+/** The KI types each end of a relationship type may have; a missing end takes any entity. */
+export interface RelationshipEndTypes {
+  from?: ReadonlySet<string>;
+  to?: ReadonlySet<string>;
+}
+
 export interface ResolveRelationshipsContext {
-  relationshipTypes: ReadonlySet<string>;
+  relationshipTypes: ReadonlyMap<string, RelationshipEndTypes>;
   /** The permissions of each memory of the batch, by id. */
   memoryPermissions: ReadonlyMap<string, KiPermissions | undefined>;
   /** The facts and entities the relationships may link, by id. */
@@ -47,11 +52,21 @@ export interface ResolveRelationshipsContext {
   items?: ReadonlySet<string>;
 }
 
-export const relationshipTypesOf = (config: AiIndexDreamingConfig): ReadonlySet<string> =>
-  new Set(dreamingTypesOf(config).relationships.map(({ type }) => type));
+const kiTypesOf = (entityTypes: string[] | undefined): ReadonlySet<string> | undefined =>
+  entityTypes && new Set(entityTypes.map((type) => `${ENTITY_TYPE_PREFIX}${type}`));
+
+export const relationshipTypesOf = (
+  config: AiIndexDreamingConfig
+): ReadonlyMap<string, RelationshipEndTypes> =>
+  new Map(
+    dreamingTypesOf(config).relationships.map(({ type, from, to }) => [
+      type,
+      { from: kiTypesOf(from), to: kiTypesOf(to) },
+    ])
+  );
 
 const idOf = ({ from, relation, to }: DreamRelationshipChangeSet['relationships'][number]) =>
-  relationshipId(relationshipKey(from, relation, to));
+  relationshipId(from, relation, to);
 
 /** The ids of the facts and entities a change set links, and of the relationships it names. */
 export const relationshipRefsOf = ({
@@ -139,6 +154,13 @@ export const resolveRelationships = (
         operations.push({ op: 'delete', id });
         continue;
       }
+      const { from: fromTypes, to: toTypes } = relationshipTypes.get(relation) ?? {};
+      if (fromTypes && !fromTypes.has(from.type)) {
+        reject(`'${relation}' goes from ${[...fromTypes].join(' or ')}, not ${from.type}`);
+      }
+      if (toTypes && !toTypes.has(to.type)) {
+        reject(`'${relation}' goes to ${[...toTypes].join(' or ')}, not ${to.type}`);
+      }
       const description = relationship.description ?? current?.description;
       if (!description) {
         reject('a new relationship needs a description');
@@ -156,7 +178,6 @@ export const resolveRelationships = (
       operations.push({
         op: 'upsert_relationship',
         id,
-        key: relationshipKey(fromRef, relation, toRef),
         relation,
         from: { id: from.id, title: from.title },
         to: { id: to.id, title: to.title },

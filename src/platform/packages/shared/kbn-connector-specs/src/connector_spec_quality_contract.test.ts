@@ -13,6 +13,8 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import { z, normalizeJsonSchemaTypeArrays } from '@kbn/zod/v4';
 import * as connectorsSpecs from './all_specs';
 import type { ConnectorSpec } from './connector_spec';
+import { isRecord } from './lib/is_record';
+import { OUTBOUND_ENABLED_CONFIG_KEY } from './outbound_actions';
 
 type JsonSchema = Record<string, unknown>;
 
@@ -30,15 +32,19 @@ const AVAILABILITY_STATEMENTS = {
   workflowsOnly: /\*\*Workflows\*\* only/i,
 };
 type Availability = keyof typeof AVAILABILITY_STATEMENTS;
-const NOT_YET_AVAILABLE_MARKER = '_(not yet available)_';
+const NOT_EXPOSED_TO_AGENTS_MARKERS = ['_(Not exposed to agents)_'];
+const NOT_YET_AVAILABLE_MARKERS = [
+  '_(not yet available)_',
+  '_(API only)_',
+  ...NOT_EXPOSED_TO_AGENTS_MARKERS,
+];
+const stripMarkers = (line: string): string =>
+  NOT_YET_AVAILABLE_MARKERS.reduce((text, marker) => text.split(marker).join(''), line);
 const WORKFLOW_USE_CLAIM =
   /\b(workflow[- ]only|workflow steps?|reserved for workflows|available to workflows|(?:from|in|for|by) (?:a |your )?workflows?|workflows? or agents?|workflows and agents|workflow authors?)\b/gi;
 const INTERNAL_VOCABULARY =
   /\b(custom connectors?|MCP-native|connector specs?|stack connectors?)\b/gi;
 const UNION_KEYS = ['anyOf', 'oneOf', 'allOf'] as const;
-
-const isJsonSchema = (value: unknown): value is JsonSchema =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Mirrors the id-to-page derivation in `getDocsUrlFromSpec` (kbn-alerts-ui-shared). */
 const getDocsPagePath = (spec: ConnectorSpec): string | undefined => {
@@ -92,8 +98,8 @@ const resolveRef = (ref: string, root: JsonSchema): JsonSchema => {
   }
   const [, defsKey, name] = /^#\/(\$defs|definitions)\/(.+)$/.exec(ref) ?? [];
   const defs = defsKey === undefined ? undefined : root[defsKey];
-  const target = isJsonSchema(defs) ? defs[name] : undefined;
-  if (!isJsonSchema(target)) {
+  const target = isRecord(defs) ? defs[name] : undefined;
+  if (!isRecord(target)) {
     throw new Error(`Cannot resolve input schema $ref "${ref}"`);
   }
   return target;
@@ -131,27 +137,27 @@ const walkInputSchema = (
     violations.unboundedArrays.push(schemaPath);
   }
 
-  if (isJsonSchema(schema.properties)) {
+  if (isRecord(schema.properties)) {
     for (const [name, property] of Object.entries(schema.properties)) {
-      if (isJsonSchema(property)) {
+      if (isRecord(property)) {
         walkInputSchema(property, `${schemaPath}.${name}`, true, context);
       }
     }
   }
-  if (isJsonSchema(schema.items)) {
+  if (isRecord(schema.items)) {
     walkInputSchema(schema.items, `${schemaPath}[]`, false, context);
   }
-  if (isJsonSchema(schema.propertyNames)) {
+  if (isRecord(schema.propertyNames)) {
     walkInputSchema(schema.propertyNames, `${schemaPath}{key}`, false, context);
   }
-  if (isJsonSchema(schema.additionalProperties)) {
+  if (isRecord(schema.additionalProperties)) {
     walkInputSchema(schema.additionalProperties, `${schemaPath}{value}`, false, context);
   }
   for (const unionKey of UNION_KEYS) {
     const branches = schema[unionKey];
     if (Array.isArray(branches)) {
       branches.forEach((branch, index) => {
-        if (isJsonSchema(branch)) {
+        if (isRecord(branch)) {
           walkInputSchema(branch, `${schemaPath}.${unionKey}[${index}]`, false, context);
         }
       });
@@ -252,8 +258,8 @@ describe('connector spec quality contracts', () => {
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => ({
-            name: toHeadingKey(line.split(NOT_YET_AVAILABLE_MARKER).join('')),
-            marked: line.includes(NOT_YET_AVAILABLE_MARKER),
+            name: toHeadingKey(stripMarkers(line)),
+            marked: NOT_YET_AVAILABLE_MARKERS.some((marker) => line.includes(marker)),
           }));
         const unmarked = Object.entries(spec.actions)
           .filter(([, action]) => !action.isTool)
@@ -274,18 +280,26 @@ describe('connector spec quality contracts', () => {
           return;
         }
         const supportsWorkflows = spec.metadata.supportedFeatureIds.includes('workflows');
-        const unavailableActionKeys = new Set(
+        const nonToolActionKeys = new Set(
           Object.entries(spec.actions)
-            .filter(([, action]) => !supportsWorkflows && !action.isTool)
+            .filter(([, action]) => !action.isTool)
             .map(([actionName]) => toHeadingKey(actionName))
         );
+        // Once workflows are supported, only the not-exposed-to-agents marker remains valid.
+        const allowedMarkers = supportsWorkflows
+          ? NOT_EXPOSED_TO_AGENTS_MARKERS
+          : NOT_YET_AVAILABLE_MARKERS;
         const wronglyMarked = fs
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => line.trim())
-          .filter((line) => line.endsWith(NOT_YET_AVAILABLE_MARKER))
-          .map((line) => line.slice(0, -NOT_YET_AVAILABLE_MARKER.length).trim())
-          .filter((heading) => !unavailableActionKeys.has(toHeadingKey(heading)));
+          .filter((line) => NOT_YET_AVAILABLE_MARKERS.some((marker) => line.endsWith(marker)))
+          .filter(
+            (line) =>
+              !allowedMarkers.some((marker) => line.endsWith(marker)) ||
+              !nonToolActionKeys.has(toHeadingKey(stripMarkers(line).trim()))
+          )
+          .map((line) => stripMarkers(line).trim());
 
         expect(wronglyMarked).toEqual([]);
       }
@@ -332,6 +346,13 @@ describe('connector spec quality contracts', () => {
 
     it.each(allSpecs)('%s describes every action input parameter', (_exportName, spec) => {
       expect(getInputViolations(spec).undescribedParams).toEqual([]);
+    });
+  });
+
+  describe('reserved config keys', () => {
+    it.each(allSpecs)('%s does not define the reserved outboundEnabled config key', (_n, spec) => {
+      const configKeys = Object.keys(spec.schema?.shape ?? {});
+      expect(configKeys).not.toContain(OUTBOUND_ENABLED_CONFIG_KEY);
     });
   });
 

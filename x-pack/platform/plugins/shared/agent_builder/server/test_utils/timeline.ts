@@ -8,6 +8,7 @@
 import type {
   AttachmentEventSource,
   AttachmentTimelineEvent,
+  SkillLoadedEvent,
   Conversation,
   ConversationEvent,
   ConversationRound,
@@ -55,7 +56,7 @@ const fixtureConversation = (rounds: ConversationRound[]): Conversation =>
     created_at: EPOCH,
     updated_at: EPOCH,
     rounds,
-  } as Conversation);
+  }) as Conversation;
 
 /** An events-native conversation storing `events` (its rounds projection is irrelevant here). */
 export const eventsNativeConversation = (events: TimelineEvent[]): Conversation => ({
@@ -127,7 +128,7 @@ export const userMessageEvent = (roundId: string, createdAt = T0): TimelineEvent
     created_at: createdAt,
     actor: userActor,
     data: { message: `hello ${roundId}` },
-  } as TimelineEvent);
+  }) as TimelineEvent;
 
 export const promptResponseEvent = (
   roundId: string,
@@ -141,7 +142,7 @@ export const promptResponseEvent = (
     created_at: createdAt,
     actor: userActor,
     data: { prompt_requested_event_id: answers, responses: {} },
-  } as TimelineEvent);
+  }) as TimelineEvent;
 
 /** The `RoundState` a pause stores: one `execute_tool` node per tool call the run paused on. */
 export const pauseState = (toolCallIds: string[]): RoundState => ({
@@ -322,7 +323,7 @@ export const pausedRoundTimeline = (
           tool_id: 'my_tool',
           params: {},
           results: [],
-        } as ConversationRoundStep)
+        }) as ConversationRoundStep
     ),
     outcome: {
       type: 'prompt_requested',
@@ -332,7 +333,7 @@ export const pausedRoundTimeline = (
             id: `tools.my_tool.confirmation.${id}`,
             type: AgentPromptType.confirmation,
             tool_call_id: id,
-          } as never)
+          }) as never
       ),
     },
     ...(toolCallIds.length > 0 ? { state: pauseState(toolCallIds) } : {}),
@@ -510,6 +511,31 @@ export const attachmentEventFixture = ({
       };
   }
 };
+
+/** A stored `skill_loaded` event: the agent loaded `skillId` with tool call `toolCallId`. */
+export const skillLoadedEventFixture = ({
+  id,
+  skillId = 'skill-1',
+  toolCallId,
+  createdAt = T0,
+  executionId,
+  triggerEventId,
+}: {
+  id: string;
+  skillId?: string;
+  toolCallId: string;
+  createdAt?: string;
+  executionId?: string;
+  triggerEventId?: string;
+}): SkillLoadedEvent => ({
+  id,
+  type: TimelineEventType.skillLoaded,
+  created_at: createdAt,
+  actor: agentActor,
+  ...(executionId ? { execution_id: executionId } : {}),
+  ...(triggerEventId ? { trigger_event_id: triggerEventId } : {}),
+  data: { skill_id: skillId, tool_call_id: toolCallId },
+});
 
 /**
  * A round `r1` paused on an ask_user_question (exec_0), answered with option `a` (choice 0), and

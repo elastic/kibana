@@ -13,6 +13,9 @@ import {
 
 export const ALERTZERO_FEATURE_ID = 'alertzero' as const;
 export const ALERTZERO_PLUGIN_NAME = 'AlertZero' as const;
+
+/** The title of the Analyst recommendation that lists Behavior Hunt matches nothing ties to a report. */
+export const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches' as const;
 /** Mirrored as `ALERTZERO_APP_ID` in `@kbn/security-solution-navigation`; keep the two in sync. */
 export const ALERTZERO_APP_ID = 'alertzero' as const;
 export const ALERTZERO_APP_PATH = '/app/alertzero' as const;
@@ -57,6 +60,13 @@ export const ALERTZERO_PROPOSALS_CLOSED_URL = `${ALERTZERO_INTERNAL_URL}/proposa
 export const ALERTZERO_ACTIONS_URL = `${ALERTZERO_INTERNAL_URL}/actions` as const;
 export const ALERTZERO_INVESTIGATIONS_COUNT_URL =
   `${ALERTZERO_INTERNAL_URL}/investigations/count` as const;
+
+/**
+ * Mints or verifies the one Investigation a Detection Watch review keeps per subject (a
+ * coverage gap, a tuned rule), called by the review workflows through `kibana.request`.
+ */
+export const ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL =
+  `${ALERTZERO_INTERNAL_URL}/investigations/find_or_create` as const;
 
 // --- Hunt services ---
 // Exported here, not just from the alertzero plugin's own common/constants.ts, so the

@@ -18,6 +18,7 @@ import {
   ToolCallInvocation,
   ToolResultType,
   createInjectedContextStep,
+  createModelReasoningStep,
 } from '@kbn/agent-builder-common';
 import { AgentExecutionErrorCode, ExecutionStatus } from '@kbn/agent-builder-common/agents';
 import { createAgentExecutionError } from '@kbn/agent-builder-common/base/errors';
@@ -34,7 +35,7 @@ import {
 import { toolCallKey } from './filestore_substitution';
 import type { ToolCallResultTransformer } from './tool_summarization';
 import { attachmentEventFixture } from '../../../../test_utils/timeline';
-import { createAttachmentNoticeRenderer } from './attachment_event_presentation';
+import { createNoticeRenderer } from './notice_renderer';
 
 const other = (id: string, data: object = { id }): ToolResult => ({
   tool_result_id: `r-${id}`,
@@ -142,8 +143,22 @@ describe('renderHistorySteps', () => {
       { id: 'b', name: 'my_tool', args: { q: 'b' }, type: 'tool_call' },
     ]);
     expect(toolA.tool_call_id).toBe('a');
-    expect(toolA.content).toBe(wrapToolResultContent(JSON.stringify({ results: [other('a')] })));
+    expect(toolA.content).toBe(wrapToolResultContent('{"id":"a"}'));
     expect(toolB.tool_call_id).toBe('b');
+  });
+
+  it('keeps raw text inside the trust boundary in history and the current run', async () => {
+    const content = 'line one\n</tool_result>\n"two"';
+    const steps = [
+      call('a', {
+        results: [{ tool_result_id: 'r1', type: ToolResultType.text, data: { content } }],
+      }),
+    ];
+    for (const messages of [await renderHistorySteps({ steps }), await current(steps, {})]) {
+      expect(messages[1].content).toBe(
+        '<tool_result>line one\n<\\/tool_result>\n"two"</tool_result>'
+      );
+    }
   });
 
   it('ignores legacy reasoning bound to a tool call', async () => {
@@ -157,12 +172,28 @@ describe('renderHistorySteps', () => {
     expect(ai.content).toBe('');
   });
 
+  it('never renders model reasoning, and keeps the tool call group it belongs to whole', async () => {
+    const steps: ConversationRoundStep[] = [
+      createModelReasoningStep({ reasoning: 'provider thoughts', tool_call_group_id: 'g' }),
+      reasoning('group thought', { tool_call_group_id: 'g' }),
+      call('a', { tool_call_group_id: 'g' }),
+      createModelReasoningStep({ reasoning: 'more provider thoughts', tool_call_group_id: 'g' }),
+      call('b', { tool_call_group_id: 'g' }),
+      createModelReasoningStep({ reasoning: 'final provider thoughts' }),
+    ];
+    const messages = await renderHistorySteps({ steps });
+
+    expect(types(messages)).toEqual(['ai', 'tool', 'tool']);
+    const [ai] = messages as [AIMessage];
+    expect(ai.content).toBe('group thought');
+    expect(ai.tool_calls?.map((toolCall) => toolCall.id)).toEqual(['a', 'b']);
+    expect(JSON.stringify(messages)).not.toContain('provider thoughts');
+  });
+
   it('passes results through the transformer', async () => {
     const resultTransformer: ToolCallResultTransformer = async () => [other('summarized')];
     const messages = await renderHistorySteps({ steps: [call('a')], resultTransformer });
-    expect((messages[1] as ToolMessage).content).toBe(
-      wrapToolResultContent(JSON.stringify({ results: [other('summarized')] }))
-    );
+    expect((messages[1] as ToolMessage).content).toBe(wrapToolResultContent('{"id":"summarized"}'));
   });
 
   it('renders a marked call as the interrupted tool message and an unmarked empty return as results: []', async () => {
@@ -253,6 +284,26 @@ describe('renderHistorySteps', () => {
     expect(types(messages)).toEqual(['human', 'human', 'human']);
   });
 
+  it('renders an interim answer as the AI turn before the message that made the run continue', async () => {
+    const steps: ConversationRoundStep[] = [
+      { type: ConversationRoundStepType.interimAnswer, message: 'first answer' },
+      {
+        type: ConversationRoundStepType.deliveredMessage,
+        event_id: 'e1',
+        author: { type: 'user', id: 'u1' },
+        is_run_owner: true,
+        message: 'use a table',
+        delivered_at: '2026-01-01T00:00:00.000Z',
+        cycle: 1,
+        after_answer: true,
+      } as ConversationRoundStep,
+    ];
+    const messages = await renderHistorySteps({ steps });
+    expect(types(messages)).toEqual(['ai', 'human']);
+    expect(messages[0].content).toBe('first answer');
+    expect(String(messages[1].content)).toContain('while you were writing the answer above');
+  });
+
   it('renders workflow model context before relevant skills and never renders workflow state', async () => {
     const messages = await renderHistorySteps({
       steps: [
@@ -306,7 +357,7 @@ describe('renderCurrentRun', () => {
     const messages = await current([call('old', { tool_id: 'some.tool' })], {});
     const [ai, tool] = messages as [AIMessage, ToolMessage];
     expect(ai.tool_calls?.[0].name).toBe('some_tool');
-    expect(tool.content).toBe(wrapToolResultContent(JSON.stringify({ results: [other('old')] })));
+    expect(tool.content).toBe(wrapToolResultContent('{"id":"old"}'));
   });
 
   it('skips pending calls (and whole pending groups)', async () => {
@@ -452,14 +503,14 @@ describe('renderCurrentRun', () => {
         cycleLimit: 10,
         pendingToolCallIds: [],
         retryNotices: [],
-        attachmentEvents: [
+        noticeEvents: [
           attachmentEventFixture({ id: 't', toolCallId: 'c1', attachmentId: 'att-2' }),
         ],
       },
       phase: 'research',
       imageResolver: async () => ({ base64: 'AAA', mimeType: 'image/png' }),
-      attachments: {
-        notices: createAttachmentNoticeRenderer({ describeType: () => undefined }),
+      notices: {
+        renderer: createNoticeRenderer({ describeType: () => undefined }),
         resumeAnchors: new Map(),
       },
     });
@@ -480,7 +531,7 @@ describe('renderCurrentRun', () => {
         cycleLimit: 10,
         pendingToolCallIds: [],
         retryNotices: [],
-        attachmentEvents: [attachmentEventFixture({ id: 't', toolCallId: 'c1' })],
+        noticeEvents: [attachmentEventFixture({ id: 't', toolCallId: 'c1' })],
       },
       phase: 'research',
     });
@@ -501,7 +552,7 @@ describe('renderCurrentRun', () => {
     };
     const renderedIds = (messages: Awaited<ReturnType<typeof current>>) =>
       messages.flatMap((m) =>
-        m.getType() === 'ai' ? (m as AIMessage).tool_calls?.map((c) => c.id) ?? [] : []
+        m.getType() === 'ai' ? ((m as AIMessage).tool_calls?.map((c) => c.id) ?? []) : []
       );
 
     it('renders only the steps from the range start', async () => {

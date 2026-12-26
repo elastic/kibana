@@ -38,7 +38,7 @@ const createDefinitionClient = (documents: EvaluatorDefinitionDocument[]) =>
     getVersion: jest.fn(async (name: string, version: string) =>
       documents.find((doc) => doc.name === name && doc.version === version)
     ),
-  } as unknown as jest.Mocked<EvaluatorDefinitionClient>);
+  }) as unknown as jest.Mocked<EvaluatorDefinitionClient>;
 
 const createRegistry = (documents: EvaluatorDefinitionDocument[] = []) => {
   const definitionClient = createDefinitionClient(documents);
@@ -62,6 +62,7 @@ describe('createEvaluatorRegistry', () => {
           'input_tokens',
           'output_tokens',
           'tool_calls',
+          'estimated_cost_usd',
         ])
       );
     });
@@ -91,6 +92,7 @@ describe('createEvaluatorRegistry', () => {
           input_tokens: 'minimize',
           output_tokens: 'minimize',
           tool_calls: 'neutral',
+          estimated_cost_usd: 'minimize',
           tone: 'maximize',
         })
       );
