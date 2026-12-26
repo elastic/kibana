@@ -1848,66 +1848,78 @@ describe('floor_alert_triage_batch — compute_other_alerts', () => {
   });
 });
 
-describe('floor_alert_triage_batch — the summary of the alerts in no proposal', () => {
-  type Verdict = 'true_positive' | 'inconclusive' | 'low_false_positive' | 'high_false_positive';
+type Verdict = 'true_positive' | 'inconclusive' | 'low_false_positive' | 'high_false_positive';
 
-  const summarize = (classes: Verdict[]) => {
-    const verdicts = classes.map((kind, index) => ({
-      alert_id: `alert-${index}`,
-      classification: kind.endsWith('false_positive') ? 'false_positive' : kind,
-      confidence_score: kind === 'low_false_positive' ? 0.4 : 0.9,
-    }));
-    const countOf = (classification: string) =>
-      verdicts.filter((verdict) => verdict.classification === classification).length;
-    const inputs = { confidence_floor: 0.85 };
-    const steps = {
-      classify_alerts: {
-        output: {
-          verdicts,
-          true_positive_count: countOf('true_positive'),
-          false_positive_count: countOf('false_positive'),
-          inconclusive_count: countOf('inconclusive'),
-        },
+const summarize = (classes: Verdict[]) => {
+  const verdicts = classes.map((kind, index) => ({
+    alert_id: `alert-${index}`,
+    classification: kind.endsWith('false_positive') ? 'false_positive' : kind,
+    confidence_score: kind === 'low_false_positive' ? 0.4 : 0.9,
+  }));
+  const countOf = (classification: string) =>
+    verdicts.filter((verdict) => verdict.classification === classification).length;
+  const inputs = { confidence_floor: 0.85 };
+  const steps = {
+    classify_alerts: {
+      output: {
+        verdicts,
+        true_positive_count: countOf('true_positive'),
+        false_positive_count: countOf('false_positive'),
+        inconclusive_count: countOf('inconclusive'),
       },
-    };
-    const variables: Record<string, unknown> = { alert_count: verdicts.length };
-    // Runs the workflow's own data.set steps, so the sentence and the tags share one batch.
-    const run = (name: string) => {
-      Object.entries(stepByName(name)?.with as Record<string, string>).forEach(([key, expr]) => {
-        variables[key] = evalExpr(expr, { inputs, steps, variables });
-      });
-    };
-    ['build_fp_threshold_expr', 'compute_fp_candidates', 'count_fp_candidates'].forEach(run);
-    ['compute_below_floor_fp_ids', 'compute_az_tag_ids'].forEach(run);
-    ['compute_other_alerts', 'count_other_alerts'].forEach(run);
-
-    const template = (stepByName('post_comment_other_alerts')?.with as { message: string }).message;
-    const message = renderString(template, {
-      inputs: { ...inputs, rule_name: 'Rule A' },
-      steps: {
-        ...steps,
-        // As the grouping step does: a link only when the model returned inconclusive verdicts.
-        group_fp_candidates_call: {
-          output: {
-            inconclusive_alerts_page_query: countOf('inconclusive') ? '?query=inconclusive' : '',
-          },
-        },
-      },
-      variables,
-      workflow: { spaceId: 'team' },
-    });
-    const inconclusiveTagged = (variables.other_alert_ids as string[]).filter((id) =>
-      (variables.az_inconclusive_ids as string[]).includes(id)
-    );
-    return { message, inconclusiveTagged };
+    },
   };
+  const variables: Record<string, unknown> = { alert_count: verdicts.length };
+  // Runs the workflow's own data.set steps, so the sentence and the tags share one batch.
+  const run = (name: string) => {
+    Object.entries(stepByName(name)?.with as Record<string, string>).forEach(([key, expr]) => {
+      variables[key] = evalExpr(expr, { inputs, steps, variables });
+    });
+  };
+  ['build_fp_threshold_expr', 'compute_fp_candidates', 'count_fp_candidates'].forEach(run);
+  ['compute_below_floor_fp_ids', 'compute_az_tag_ids'].forEach(run);
+  ['compute_other_alerts', 'count_other_alerts'].forEach(run);
 
-  const batch = (truePositives: number, inconclusive: number, lowFalsePositives: number) => [
-    ...Array<Verdict>(truePositives).fill('true_positive'),
-    ...Array<Verdict>(inconclusive).fill('inconclusive'),
-    ...Array<Verdict>(lowFalsePositives).fill('low_false_positive'),
-  ];
+  const context = {
+    inputs: { ...inputs, rule_name: 'Rule A' },
+    steps: {
+      process_mints: { item: { alert_ids: variables.fp_candidate_ids, kind: 'keyed' } },
+      ...steps,
+      // As the grouping step does: a link only when the model returned inconclusive verdicts.
+      group_fp_candidates_call: {
+        output: {
+          inconclusive_alerts_page_query: countOf('inconclusive') ? '?query=inconclusive' : '',
+        },
+      },
+    },
+    variables,
+    workflow: { spaceId: 'team' },
+  };
+  const render = (name: string) =>
+    renderString((stepByName(name)?.with as { message: string }).message, context);
+  const message = render('post_comment_other_alerts');
+  const verdictLine = render('post_comment_mint_analysis')
+    .split('\n')
+    .find((line) => line.startsWith('Verdicts across the batch:')) as string;
+  const inconclusiveTagged = (variables.other_alert_ids as string[]).filter((id) =>
+    (variables.az_inconclusive_ids as string[]).includes(id)
+  );
+  return {
+    message,
+    verdictLine,
+    inconclusiveTagged,
+    batchInconclusive: variables.az_inconclusive_ids as string[],
+    batchFalsePositive: variables.az_false_positive_ids as string[],
+  };
+};
 
+const batch = (truePositives: number, inconclusive: number, lowFalsePositives: number) => [
+  ...Array<Verdict>(truePositives).fill('true_positive'),
+  ...Array<Verdict>(inconclusive).fill('inconclusive'),
+  ...Array<Verdict>(lowFalsePositives).fill('low_false_positive'),
+];
+
+describe('floor_alert_triage_batch — the summary of the alerts in no proposal', () => {
   it('counts a false positive below the floor as inconclusive, and says where it came from', () => {
     const { message } = summarize(batch(1, 2, 3));
 
@@ -1971,4 +1983,41 @@ describe('floor_alert_triage_batch — the summary of the alerts in no proposal'
       expect(message).toContain(`, ${inconclusiveTagged.length} inconclusive`);
     }
   );
+});
+
+// The proposal comment and the summary of the other alerts can land in one Investigation. A proposal
+// exists only for a batch with a confident false positive, so every batch here has one.
+describe('floor_alert_triage_batch — the batch verdicts in the proposal comment', () => {
+  it.each([
+    [
+      [...batch(1, 1, 2), 'high_false_positive'],
+      'Verdicts across the batch: 1 false positive (plus 2 false-positive calls below the 0.85 confidence floor, tagged inconclusive), 1 true positive, 3 inconclusive.',
+    ],
+    [
+      [...batch(1, 1, 1), 'high_false_positive'],
+      'Verdicts across the batch: 1 false positive (plus 1 false-positive call below the 0.85 confidence floor, tagged inconclusive), 1 true positive, 2 inconclusive.',
+    ],
+    [
+      [...batch(1, 2, 0), 'high_false_positive', 'high_false_positive'],
+      'Verdicts across the batch: 2 false positive, 1 true positive, 2 inconclusive.',
+    ],
+  ] as Array<[Verdict[], string]>)('counts %j as the tags do', (classes, expected) => {
+    const { verdictLine, batchInconclusive, batchFalsePositive } = summarize(classes);
+
+    expect(verdictLine.split(' [View')[0]).toBe(expected);
+    expect(verdictLine).toContain(`, ${batchInconclusive.length} inconclusive.`);
+    expect(verdictLine).toContain(`: ${batchFalsePositive.length} false positive`);
+  });
+
+  // Every alert tagged az:inconclusive is in no proposal, so the two totals are the same alerts. The
+  // confident false positive is in the batch line only.
+  it('states the same inconclusive total as the summary of the alerts in no proposal', () => {
+    const { message, verdictLine } = summarize([...batch(1, 1, 2), 'high_false_positive']);
+
+    expect(verdictLine).toContain('1 false positive (plus 2 ');
+    expect(verdictLine).toContain(', 1 true positive, 3 inconclusive.');
+    expect(message).toContain(
+      '4 of the 5 analyzed alerts are in no closure proposal: 1 true positive, 3 inconclusive ('
+    );
+  });
 });
