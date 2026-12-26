@@ -188,6 +188,30 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.easyvista',
+    field: 'ticketNumber',
+    accepts: ['I161019_000003', 'S161123_000034', '000002'],
+    rejects: ['', '..', 'I161019/000003'],
+  },
+  ...['catalogGuid', 'statusGuid'].map((field) => ({
+    connector: '.easyvista',
+    field,
+    accepts: ['DC97DD1D-0F35-4153-B0E1-0F2E0155365D', '{6E554FC1-1A5D-47E4-B303-CD98A8767AEC}'],
+    rejects: ['closed', '46'],
+  })),
+  {
+    connector: '.easyvista',
+    field: 'sort',
+    accepts: ['submit_date_ut desc', 'recipient.last_name asc,submit_date_ut desc', 'rfc_number'],
+    rejects: ['submit_date_ut+desc'],
+  },
+  {
+    connector: '.easyvista',
+    field: 'text',
+    accepts: ['VPN & Wi-Fi', "Demande d'accès"],
+    rejects: ['', 'a"b'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);

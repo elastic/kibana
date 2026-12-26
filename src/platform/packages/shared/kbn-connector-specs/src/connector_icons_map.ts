@@ -699,4 +699,9 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+
+  [
+    '.easyvista',
+    lazy(() => import(/* webpackChunkName: "connectorIconEasyvista" */ './specs/easyvista/icon')),
+  ],
 ]);
