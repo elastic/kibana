@@ -188,6 +188,20 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.stormshield_sns',
+    field: 'address',
+    actions: ['getIpBanStatus', 'banIp'],
+    accepts: ['203.0.113.10', '2001:db8:1f90:0:0:0:0:0'],
+    rejects: ['203.0.113.20-203.0.113.30', '203.0.113.0/24', '0.0.0.0', '255.255.255.255', '::'],
+  },
+  {
+    connector: '.stormshield_sns',
+    field: 'address',
+    actions: ['unbanIp'],
+    accepts: ['203.0.113.10', '203.0.113.20-203.0.113.30', '2001:db8::1-2001:db8::2'],
+    rejects: ['203.0.113.20-2001:db8::2', '203.0.113.0/24'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);

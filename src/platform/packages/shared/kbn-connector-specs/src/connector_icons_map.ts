@@ -699,4 +699,12 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+
+  [
+    '.stormshield_sns',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconStormshieldSns" */ './specs/stormshield_sns/icon')
+    ),
+  ],
 ]);
