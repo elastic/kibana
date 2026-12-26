@@ -8,7 +8,14 @@
 import { createMemoryHistory } from 'history';
 import { matchPath } from 'react-router-dom';
 
-import { CLONE_DATASET_PATH, findDatasetByRouteParam, getCloneDatasetPath } from './app_paths';
+import {
+  CLONE_DATASET_PATH,
+  DATASETS_DATA_SOURCE_PARAM,
+  DATASETS_PATH,
+  findDatasetByRouteParam,
+  getCloneDatasetPath,
+  getDatasetsPathForDataSource,
+} from './app_paths';
 
 const getRouteParam = (datasetName: string): string => {
   const history = createMemoryHistory({ initialEntries: [getCloneDatasetPath(datasetName)] });
@@ -35,4 +42,18 @@ describe('findDatasetByRouteParam', () => {
   it('returns undefined when no dataset matches', () => {
     expect(findDatasetByRouteParam([{ name: 'logs' }], getRouteParam('missing'))).toBeUndefined();
   });
+});
+
+describe('getDatasetsPathForDataSource', () => {
+  it.each(['ds1', 'my source', 'a&b=c', 'x/y?z#w', '日本'])(
+    'round-trips the data source name %p through the query string',
+    (name) => {
+      const history = createMemoryHistory({ initialEntries: [getDatasetsPathForDataSource(name)] });
+
+      expect(history.location.pathname).toBe(DATASETS_PATH);
+      expect(new URLSearchParams(history.location.search).get(DATASETS_DATA_SOURCE_PARAM)).toBe(
+        name
+      );
+    }
+  );
 });

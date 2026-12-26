@@ -129,6 +129,7 @@ function buildEuiGridColumn({
   visibleCellActions,
   dataSource,
   showColumnTokens,
+  showColumnTokenTooltips,
   headerRowHeight,
   customGridColumnsConfiguration,
   columnDisplay,
@@ -138,6 +139,7 @@ function buildEuiGridColumn({
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
   isInteractive,
+  isColumnActionsEnabled = true,
 }: {
   numberOfColumns: number;
   columnName: string;
@@ -158,6 +160,7 @@ function buildEuiGridColumn({
   visibleCellActions?: number;
   dataSource?: DataSource;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
   headerRowHeight?: number;
   customGridColumnsConfiguration?: CustomGridColumnsConfiguration;
   columnDisplay?: string;
@@ -167,7 +170,9 @@ function buildEuiGridColumn({
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
   isInteractive: boolean;
+  isColumnActionsEnabled?: boolean;
 }) {
+  const hasColumnActions = isInteractive && isColumnActionsEnabled;
   const dataViewField = getDataViewFieldFromDataSource({
     dataView,
     dataSource,
@@ -267,11 +272,12 @@ function buildEuiGridColumn({
           columnDisplayName={columnDisplayName}
           dataSource={dataSource}
           showColumnTokens={showColumnTokens}
+          showColumnTokenTooltips={showColumnTokenTooltips}
           headerRowHeight={headerRowHeight}
         />
       ) : undefined,
     displayAsText: columnDisplayName,
-    actions: !isInteractive
+    actions: !hasColumnActions
       ? false
       : {
           showHide:
@@ -398,6 +404,7 @@ export function getEuiGridColumns({
   visibleCellActions,
   dataSource,
   showColumnTokens,
+  showColumnTokenTooltips,
   headerRowHeightLines,
   customGridColumnsConfiguration,
   onResize,
@@ -406,6 +413,7 @@ export function getEuiGridColumns({
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
   isInteractive = true,
+  isColumnActionsEnabled = true,
 }: {
   columns: string[];
   columnsCellActions?: EuiDataGridColumnCellAction[][];
@@ -427,6 +435,7 @@ export function getEuiGridColumns({
   visibleCellActions?: number;
   dataSource?: DataSource;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
   headerRowHeightLines: number;
   customGridColumnsConfiguration?: CustomGridColumnsConfiguration;
   onResize: UnifiedDataTableProps['onResize'];
@@ -435,6 +444,7 @@ export function getEuiGridColumns({
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
   isInteractive?: boolean;
+  isColumnActionsEnabled?: boolean;
 }) {
   const getColWidth = (column: string) => settings?.columns?.[column]?.width ?? 0;
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
@@ -461,6 +471,7 @@ export function getEuiGridColumns({
       visibleCellActions,
       dataSource,
       showColumnTokens,
+      showColumnTokenTooltips,
       headerRowHeight,
       customGridColumnsConfiguration,
       columnDisplay: settings?.columns?.[column]?.display,
@@ -470,6 +481,7 @@ export function getEuiGridColumns({
       hideFilteringOnComputedColumns,
       documentsDisplayMode,
       isInteractive,
+      isColumnActionsEnabled,
     })
   );
 }

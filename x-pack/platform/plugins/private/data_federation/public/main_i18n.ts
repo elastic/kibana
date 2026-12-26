@@ -29,6 +29,13 @@ export const mainTranslations = {
     defaultMessage: 'Quickstart',
   }),
 
+  usageLink: i18n.translate('xpack.dataFederation.usageLink', {
+    defaultMessage: 'Usage stats',
+  }),
+  usageComingSoon: i18n.translate('xpack.dataFederation.usageComingSoon', {
+    defaultMessage: 'Coming soon',
+  }),
+
   columns: {
     dataSources: {
       name: i18n.translate('xpack.dataFederation.table.columnName', {
@@ -40,17 +47,112 @@ export const mainTranslations = {
       dataSetsCount: i18n.translate('xpack.dataFederation.table.columnDataSetsCount', {
         defaultMessage: 'Datasets',
       }),
+      status: i18n.translate('xpack.dataFederation.table.columnStatus', {
+        defaultMessage: 'Status',
+      }),
+      connectionStatusConnected: i18n.translate(
+        'xpack.dataFederation.table.connectionStatusConnected',
+        {
+          defaultMessage: 'Connected',
+        }
+      ),
+      connectionStatusBroken: i18n.translate('xpack.dataFederation.table.connectionStatusBroken', {
+        defaultMessage: 'Disconnected',
+      }),
+      connectionLastUpdated: (time: string) =>
+        i18n.translate('xpack.dataFederation.table.connectionLastUpdated', {
+          defaultMessage: 'Last updated {time}',
+          values: { time },
+        }),
+      connectionFailure: {
+        title: i18n.translate('xpack.dataFederation.table.connectionFailureTitle', {
+          defaultMessage: 'Connection failed',
+        }),
+        issueTitles: {
+          authentication: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureIssueAuthentication',
+            {
+              defaultMessage: 'Authentication failed',
+            }
+          ),
+          unreachable: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureIssueUnreachable',
+            {
+              defaultMessage: 'Data source unreachable',
+            }
+          ),
+          permissions: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureIssuePermissions',
+            {
+              defaultMessage: 'Access denied',
+            }
+          ),
+        },
+        solutions: {
+          authentication: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureSolutionAuthentication',
+            {
+              defaultMessage:
+                'The stored credentials were rejected. Update them in the data source settings.',
+            }
+          ),
+          unreachable: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureSolutionUnreachable',
+            {
+              defaultMessage:
+                'The connection timed out. Check the endpoint and make sure Elasticsearch can reach it, then retry.',
+            }
+          ),
+          permissions: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureSolutionPermissions',
+            {
+              defaultMessage:
+                'The credentials cannot read this data. Grant them read access, or switch to credentials that have it.',
+            }
+          ),
+        },
+        editButton: i18n.translate('xpack.dataFederation.table.connectionFailureEditButton', {
+          defaultMessage: 'Edit data source',
+        }),
+        retryButton: i18n.translate('xpack.dataFederation.table.connectionFailureRetryButton', {
+          defaultMessage: 'Retry connection',
+        }),
+      },
+      connectionStatusChecking: i18n.translate(
+        'xpack.dataFederation.table.connectionStatusChecking',
+        {
+          defaultMessage: 'Checking connection…',
+        }
+      ),
+      connectionStatusClosed: i18n.translate('xpack.dataFederation.table.connectionStatusClosed', {
+        defaultMessage: 'Open the data source to check its connection',
+      }),
       description: i18n.translate('xpack.dataFederation.table.columnDescription', {
         defaultMessage: 'Description',
+      }),
+      state: i18n.translate('xpack.dataFederation.table.columnState', {
+        defaultMessage: 'State',
+      }),
+      stateOpen: i18n.translate('xpack.dataFederation.table.stateOpen', {
+        defaultMessage: 'Open',
+      }),
+      stateClosed: i18n.translate('xpack.dataFederation.table.stateClosed', {
+        defaultMessage: 'Closed',
+      }),
+      openAction: i18n.translate('xpack.dataFederation.table.openAction', {
+        defaultMessage: 'Open data source',
+      }),
+      closeAction: i18n.translate('xpack.dataFederation.table.closeAction', {
+        defaultMessage: 'Close data source',
       }),
       actions: i18n.translate('xpack.dataFederation.table.columnActions', {
         defaultMessage: 'Actions',
       }),
+      moreActions: i18n.translate('xpack.dataFederation.table.moreActions', {
+        defaultMessage: 'More actions',
+      }),
       editAction: i18n.translate('xpack.dataFederation.table.editAction', {
         defaultMessage: 'Edit',
-      }),
-      editActionDescription: i18n.translate('xpack.dataFederation.table.editActionDescription', {
-        defaultMessage: 'Edit data source',
       }),
       editActionUnsupportedTypeDescription: i18n.translate(
         'xpack.dataFederation.table.editActionUnsupportedTypeDescription',
@@ -61,12 +163,6 @@ export const mainTranslations = {
       deleteAction: i18n.translate('xpack.dataFederation.table.deleteAction', {
         defaultMessage: 'Delete',
       }),
-      deleteActionDescription: i18n.translate(
-        'xpack.dataFederation.table.deleteActionDescription',
-        {
-          defaultMessage: 'Delete data source',
-        }
-      ),
       deleteActionHasDataSetsDescription: i18n.translate(
         'xpack.dataFederation.table.deleteActionHasDataSetsDescription',
         {
@@ -107,6 +203,27 @@ export const mainTranslations = {
       description: i18n.translate('xpack.dataFederation.setsTable.columnDescription', {
         defaultMessage: 'Description',
       }),
+      state: i18n.translate('xpack.dataFederation.setsTable.columnState', {
+        defaultMessage: 'State',
+      }),
+      stateOpen: i18n.translate('xpack.dataFederation.setsTable.stateOpen', {
+        defaultMessage: 'Open',
+      }),
+      stateClosed: i18n.translate('xpack.dataFederation.setsTable.stateClosed', {
+        defaultMessage: 'Closed',
+      }),
+      openAction: i18n.translate('xpack.dataFederation.setsTable.openAction', {
+        defaultMessage: 'Open',
+      }),
+      closeAction: i18n.translate('xpack.dataFederation.setsTable.closeAction', {
+        defaultMessage: 'Close',
+      }),
+      openDisabledBecauseDataSourceClosed: i18n.translate(
+        'xpack.dataFederation.setsTable.openDisabledBecauseDataSourceClosed',
+        {
+          defaultMessage: 'The data source is closed, so this dataset cannot be opened.',
+        }
+      ),
       actions: i18n.translate('xpack.dataFederation.setsTable.columnActions', {
         defaultMessage: 'Actions',
       }),
@@ -150,17 +267,71 @@ export const mainTranslations = {
   },
 
   actions: {
-    deleteButtonLabel: i18n.translate('xpack.dataFederation.deleteButtonLabel', {
-      defaultMessage: 'Delete',
-    }),
     addButtonLabel: i18n.translate('xpack.dataFederation.addButtonLabel', {
       defaultMessage: 'Connect data source',
     }),
   },
 
+  bulkActions: {
+    dataSources: {
+      manage: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.manageDataSources', {
+          defaultMessage: 'Manage {count, plural, one {# data source} other {# data sources}}',
+          values: { count },
+        }),
+      open: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.openDataSources', {
+          defaultMessage: 'Open {count, plural, one {data source} other {data sources}}',
+          values: { count },
+        }),
+      close: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.closeDataSources', {
+          defaultMessage: 'Close {count, plural, one {data source} other {data sources}}',
+          values: { count },
+        }),
+      delete: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.deleteDataSources', {
+          defaultMessage: 'Delete {count, plural, one {data source} other {data sources}}',
+          values: { count },
+        }),
+      deleteDisabledReason: i18n.translate(
+        'xpack.dataFederation.bulkActions.deleteDataSourcesDisabledReason',
+        {
+          defaultMessage:
+            "Data sources that have datasets can't be deleted. Delete their datasets first.",
+        }
+      ),
+    },
+    dataSets: {
+      manage: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.manageDataSets', {
+          defaultMessage: 'Manage {count, plural, one {# dataset} other {# datasets}}',
+          values: { count },
+        }),
+      open: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.openDataSets', {
+          defaultMessage: 'Open {count, plural, one {dataset} other {datasets}}',
+          values: { count },
+        }),
+      close: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.closeDataSets', {
+          defaultMessage: 'Close {count, plural, one {dataset} other {datasets}}',
+          values: { count },
+        }),
+      delete: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.deleteDataSets', {
+          defaultMessage: 'Delete {count, plural, one {dataset} other {datasets}}',
+          values: { count },
+        }),
+    },
+  },
+
   filters: {
     allDataSources: i18n.translate('xpack.dataFederation.filters.allDataSources', {
       defaultMessage: 'Data sources',
+    }),
+    state: i18n.translate('xpack.dataFederation.filters.state', {
+      defaultMessage: 'State',
     }),
   },
 

@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../common';
@@ -15,6 +15,7 @@ import { dataSourceFromListItem } from './create_data_source_flyout/data_source_
 import { ConfirmDeleteDataSourceModal } from './confirm_delete_data_source_modal';
 import { ConfirmDeleteDataSourcesModal } from './confirm_delete_data_sources_modal';
 import { DataSourcesTable } from './data_sources_table';
+import { useDataSourceConnectionCheck } from './use_data_source_connection_check';
 import { getFlyoutSaveErrorMessage } from './get_flyout_save_error_message';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
@@ -29,12 +30,16 @@ export interface DataSourcesTabContentProps {
   dataSources: DataSource[];
   dataSets: DataSetWithName[];
   loadDataSources: () => Promise<void>;
+  disabledDataSourceNames?: ReadonlySet<string>;
+  onDataSourceEnabledChange?: (name: string, enabled: boolean) => void;
 }
 
 export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps> = ({
   dataSources,
   dataSets,
   loadDataSources,
+  disabledDataSourceNames,
+  onDataSourceEnabledChange,
 }) => {
   const [flyout, setFlyout] = useState<DataSourceFlyoutState>({ mode: 'closed' });
   const [pendingDeleteDataSource, setPendingDeleteDataSource] = useState<DataSource | null>(null);
@@ -49,6 +54,8 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     services: { dataSourcesClient, toasts, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
   const [selectedDataSources, setSelectedDataSources] = useState<DataSource[]>([]);
+  const { connectionStatuses, connectionCheckedAt, checkingDataSourceNames, startConnectionCheck } =
+    useDataSourceConnectionCheck();
 
   const existingDataSourceNames = useMemo(() => dataSources.map((ds) => ds.name), [dataSources]);
 
@@ -70,16 +77,6 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     }
     return counts;
   }, [dataSets]);
-
-  useEffect(() => {
-    const filteredSelection = selectedDataSources.filter(
-      (item) => (dataSetsCountByDataSource.get(item.name) ?? 0) === 0
-    );
-    if (filteredSelection.length === selectedDataSources.length) {
-      return;
-    }
-    setSelectedDataSources(filteredSelection);
-  }, [dataSetsCountByDataSource, selectedDataSources]);
 
   const onClose = useCallback(
     (result?: { savedChanges?: boolean }) => {
@@ -194,12 +191,13 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         }
 
         onClose({ savedChanges: true });
+        void startConnectionCheck(dataSource.name);
         return null;
       } catch (e) {
         return getFlyoutSaveErrorMessage(e);
       }
     },
-    [dataSourcesClient, flyout.mode, onClose, reportUiCounter]
+    [dataSourcesClient, flyout.mode, onClose, reportUiCounter, startConnectionCheck]
   );
 
   return (
@@ -209,6 +207,10 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         selectedDataSources={selectedDataSources}
         onSelectionChange={setSelectedDataSources}
         dataSetsCountByDataSource={dataSetsCountByDataSource}
+        connectionStatuses={connectionStatuses}
+        connectionCheckedAt={connectionCheckedAt}
+        checkingDataSourceNames={checkingDataSourceNames}
+        onRetryConnection={startConnectionCheck}
         onCreate={() => setFlyout({ mode: 'create' })}
         onEdit={(item: DataSource) =>
           setFlyout({
@@ -218,6 +220,8 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         }
         onDelete={handleDeleteDataSource}
         onDeleteSelected={handleDeleteSelectedDataSources}
+        disabledDataSourceNames={disabledDataSourceNames}
+        onDataSourceEnabledChange={onDataSourceEnabledChange}
       />
       {flyout.mode !== 'closed' ? (
         <CreateDataSourceFlyout
