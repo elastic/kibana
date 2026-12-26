@@ -13,10 +13,6 @@ export interface ResolvedAPIKey {
   isAuthTypeApiKey: boolean;
 }
 
-export interface RuleApiKeyOwnership {
-  apiKeyCreatedByUser?: boolean | null;
-}
-
 const cloneKey = async (context: RulesClientContext, name: string): Promise<ResolvedAPIKey> => {
   return { createdAPIKey: await context.cloneAPIKey(name), isAuthTypeApiKey: false };
 };
@@ -33,7 +29,6 @@ const grantKey = async (
 };
 
 export interface ResolveRuleAPIKeyOptions {
-  apiKeyOwnership?: RuleApiKeyOwnership;
   cloneApiKey?: boolean;
   refresh?: boolean | 'wait_for';
 }
@@ -42,7 +37,7 @@ export const resolveRuleAPIKey = async (
   context: RulesClientContext,
   name: string,
   enabled: boolean,
-  { apiKeyOwnership, cloneApiKey, refresh }: ResolveRuleAPIKeyOptions = {}
+  { cloneApiKey, refresh }: ResolveRuleAPIKeyOptions = {}
 ): Promise<ResolvedAPIKey> => {
   if (!enabled) {
     return { createdAPIKey: null, isAuthTypeApiKey: false };
@@ -51,24 +46,19 @@ export const resolveRuleAPIKey = async (
   const isApiKeyAuth = context.isAuthenticationTypeAPIKey();
 
   // The client-level flag and the per-call option both declare the caller's API key as borrowed:
-  // the rule must be minted its own key instead of persisting the caller's. The declaration is
-  // about the current request, so the rule's existing ownership does not override it: a rule the
-  // user created with their own key and that a workflow or Agent Builder later updates must not
-  // end up storing the borrowed (and later revoked) key as user-owned. Without API-key
+  // the rule must be minted its own key instead of persisting the caller's. Without API-key
   // authentication there is no key to clone (cloneAsInternalUser would throw), so the declaration
   // is a no-op and the rule is granted a framework key as usual below.
   const callerKeyIsBorrowed =
     (Boolean(cloneApiKey) || Boolean(context.cloneApiKeysOnCreate)) && isApiKeyAuth;
-  const frameworkManaged = apiKeyOwnership?.apiKeyCreatedByUser === false;
 
   if (callerKeyIsBorrowed) {
     return cloneKey(context, name);
   }
 
-  if (frameworkManaged) {
-    return isApiKeyAuth ? cloneKey(context, name) : grantKey(context, name, refresh);
-  }
-
+  // The key is chosen from the current request alone, never from the key the rule already holds:
+  // a caller that authenticates with its own API key gets that key stored on the rule as
+  // user-owned, whether the rule ran on a framework key or a user key before.
   if (isApiKeyAuth) {
     return {
       createdAPIKey: context.getAuthenticationAPIKey(`${name}-user-created`),

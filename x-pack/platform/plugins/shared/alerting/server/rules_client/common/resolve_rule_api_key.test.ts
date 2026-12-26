@@ -33,57 +33,17 @@ const createMockContext = (overrides: Partial<RulesClientContext> = {}): RulesCl
 
 describe('resolveRuleAPIKey', () => {
   describe('when rule is disabled', () => {
-    test('returns null regardless of context or existing state', async () => {
+    test('returns null regardless of the request or the declaration', async () => {
       const context = createMockContext({
+        cloneApiKeysOnCreate: true,
         isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
       });
 
-      const result = await resolveRuleAPIKey(context, 'test-rule', false, {
-        apiKeyOwnership: { apiKeyCreatedByUser: false },
-      });
+      const result = await resolveRuleAPIKey(context, 'test-rule', false, { cloneApiKey: true });
 
       expect(result).toEqual({ createdAPIKey: null, isAuthTypeApiKey: false });
       expect(context.cloneAPIKey).not.toHaveBeenCalled();
       expect(context.createAPIKey).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('existing framework-managed rule (apiKeyCreatedByUser === false)', () => {
-    const existing = { apiKeyOwnership: { apiKeyCreatedByUser: false as const } };
-
-    test('clones when request is API-key-authed', async () => {
-      const context = createMockContext({
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, existing);
-
-      expect(result).toEqual({ createdAPIKey: clonedKey, isAuthTypeApiKey: false });
-      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
-      expect(context.createAPIKey).not.toHaveBeenCalled();
-      expect(context.getAuthenticationAPIKey).not.toHaveBeenCalled();
-    });
-
-    test('grants via createAPIKey when request is NOT API-key-authed', async () => {
-      const context = createMockContext();
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, existing);
-
-      expect(result).toEqual({ createdAPIKey: grantedKey, isAuthTypeApiKey: false });
-      expect(context.createAPIKey).toHaveBeenCalledWith('test-rule', undefined);
-      expect(context.cloneAPIKey).not.toHaveBeenCalled();
-      expect(context.getAuthenticationAPIKey).not.toHaveBeenCalled();
-    });
-
-    test('propagates errors from cloneAPIKey', async () => {
-      const context = createMockContext({
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-        cloneAPIKey: jest.fn().mockRejectedValue(new Error('clone failed')),
-      });
-
-      await expect(resolveRuleAPIKey(context, 'test-rule', true, existing)).rejects.toThrow(
-        'clone failed'
-      );
     });
   });
 
@@ -112,67 +72,18 @@ describe('resolveRuleAPIKey', () => {
       expect(context.cloneAPIKey).not.toHaveBeenCalled();
     });
 
-    test('still clones on regen of a framework-managed rule (apiKeyCreatedByUser === false)', async () => {
+    test('propagates errors from cloneAPIKey', async () => {
       const context = createMockContext({
         cloneApiKeysOnCreate: true,
         isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+        cloneAPIKey: jest.fn().mockRejectedValue(new Error('clone failed')),
       });
 
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, {
-        apiKeyOwnership: { apiKeyCreatedByUser: false },
-      });
-
-      expect(result).toEqual({ createdAPIKey: clonedKey, isAuthTypeApiKey: false });
-      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
-      expect(context.isAuthenticationTypeAPIKey).toHaveBeenCalled();
-    });
-
-    test('clones on enable of a rule created disabled (null ownership), instead of persisting the borrowed key', async () => {
-      const context = createMockContext({
-        cloneApiKeysOnCreate: true,
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, {
-        apiKeyOwnership: { apiKeyCreatedByUser: null },
-      });
-
-      expect(result).toEqual({ createdAPIKey: clonedKey, isAuthTypeApiKey: false });
-      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
-      expect(context.getAuthenticationAPIKey).not.toHaveBeenCalled();
-    });
-
-    test('still clones on a user-managed rule (apiKeyCreatedByUser === true): the borrowed key must not become the rule key', async () => {
-      const context = createMockContext({
-        cloneApiKeysOnCreate: true,
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, {
-        apiKeyOwnership: { apiKeyCreatedByUser: true },
-      });
-
-      expect(result).toEqual({ createdAPIKey: clonedKey, isAuthTypeApiKey: false });
-      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
-      expect(context.getAuthenticationAPIKey).not.toHaveBeenCalled();
-    });
-
-    test('is a no-op with null ownership without API-key auth: grants as usual', async () => {
-      const context = createMockContext({
-        cloneApiKeysOnCreate: true,
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, {
-        apiKeyOwnership: { apiKeyCreatedByUser: null },
-      });
-
-      expect(result).toEqual({ createdAPIKey: grantedKey, isAuthTypeApiKey: false });
-      expect(context.createAPIKey).toHaveBeenCalledWith('test-rule', undefined);
-      expect(context.cloneAPIKey).not.toHaveBeenCalled();
+      await expect(resolveRuleAPIKey(context, 'test-rule', true)).rejects.toThrow('clone failed');
     });
   });
 
-  describe('create path (no existing rule, cloneApiKeysOnCreate false)', () => {
+  describe('caller key not declared borrowed', () => {
     test('uses getAuthenticationAPIKey when request is API-key-authed', async () => {
       const context = createMockContext({
         isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
@@ -227,83 +138,12 @@ describe('resolveRuleAPIKey', () => {
       expect(context.cloneAPIKey).not.toHaveBeenCalled();
     });
 
-    test('applies to a user-managed rule too: the borrowed credential is cloned, not persisted', async () => {
-      const context = createMockContext({
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, {
-        apiKeyOwnership: { apiKeyCreatedByUser: true },
-        cloneApiKey: true,
-      });
-
-      expect(result).toEqual({ createdAPIKey: clonedKey, isAuthTypeApiKey: false });
-      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
-      expect(context.getAuthenticationAPIKey).not.toHaveBeenCalled();
-    });
-
-    test('applies to a rule with null ownership (created disabled or legacy): clones', async () => {
-      const context = createMockContext({
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, {
-        apiKeyOwnership: { apiKeyCreatedByUser: null },
-        cloneApiKey: true,
-      });
-
-      expect(result).toEqual({ createdAPIKey: clonedKey, isAuthTypeApiKey: false });
-      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
-      expect(context.getAuthenticationAPIKey).not.toHaveBeenCalled();
-    });
-
     test('when not set, an external API-key caller still has its credential persisted', async () => {
       const context = createMockContext({
         isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
       });
 
       const result = await resolveRuleAPIKey(context, 'test-rule', true, { cloneApiKey: false });
-
-      expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
-      expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
-      expect(context.cloneAPIKey).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('existing user-managed rule (apiKeyCreatedByUser === true)', () => {
-    const existing = { apiKeyOwnership: { apiKeyCreatedByUser: true as const } };
-
-    test('uses getAuthenticationAPIKey when request is API-key-authed', async () => {
-      const context = createMockContext({
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, existing);
-
-      expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
-      expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
-      expect(context.cloneAPIKey).not.toHaveBeenCalled();
-    });
-
-    test('grants via createAPIKey when not API-key-authed', async () => {
-      const context = createMockContext();
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, existing);
-
-      expect(result).toEqual({ createdAPIKey: grantedKey, isAuthTypeApiKey: false });
-      expect(context.createAPIKey).toHaveBeenCalledWith('test-rule', undefined);
-    });
-  });
-
-  describe('existing rule with null apiKeyCreatedByUser (legacy)', () => {
-    const existing = { apiKeyOwnership: { apiKeyCreatedByUser: null } };
-
-    test('falls through to legacy logic', async () => {
-      const context = createMockContext({
-        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
-      });
-
-      const result = await resolveRuleAPIKey(context, 'test-rule', true, existing);
 
       expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
       expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
