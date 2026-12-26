@@ -43,7 +43,7 @@ describe('mapMissingDataSource', () => {
 
     expect(screen.getByRole('heading', { name: 'Data view not found' })).toBeInTheDocument();
     expect(screen.getByTestId('dataSourceNotFoundMessage-body')).toHaveTextContent(
-      'This panel expects data from the id-a, id-b data views. Check that these data views look correct, then try again.'
+      'This panel expects data from the id-a, id-b data views. Make sure these data views are available, or edit the panel to use other ones.'
     );
     expect(screen.getByTestId('dataSourceNotFoundMessage-body')).not.toHaveTextContent(
       'receive data'

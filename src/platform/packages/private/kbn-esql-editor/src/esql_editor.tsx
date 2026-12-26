@@ -50,7 +50,7 @@ import { QuickSearchVisor } from './editor_visor';
 import { getEditorPlaceholder } from './get_editor_placeholder';
 import { getTrimmedQuery } from './history_local_storage';
 import { useEsqlEditorActions } from './hooks/use_esql_editor_actions';
-import { useNlToEsqlCheck } from './hooks/use_nl_to_esql_check';
+import { useAiAvailability } from './hooks/use_ai_availability';
 import {
   esqlEditorChromeOverrides,
   esqlEditorStyles,
@@ -77,6 +77,7 @@ import {
 } from './custom_editor_commands';
 import { useEsqlCallbacks } from './hooks/use_esql_callbacks';
 import { useMemoizedCaches } from './hooks/use_memoized_caches';
+import { useSharedSources } from './hooks/use_shared_sources';
 import { useReviewHost } from './comment_to_esql';
 import { useQueryActions } from './hooks/use_query_actions';
 import { useQueryValidation } from './hooks/use_query_validation';
@@ -384,6 +385,12 @@ const ESQLEditorInternal = function ESQLEditor({
   const stableOnQuerySubmit = useStableCallback(onQuerySubmit);
   const stableOnPrettifyQuery = useStableCallback(onPrettifyQuery);
 
+  const sharedSources = useSharedSources({
+    core,
+    esqlService,
+    projectRouting: effectiveProjectRouting,
+  });
+
   const esqlCallbacks = useEsqlCallbacks({
     core,
     data,
@@ -395,6 +402,7 @@ const ESQLEditorInternal = function ESQLEditor({
     minimalQueryRef,
     caches,
     favoritesClient,
+    sharedSources,
     getJoinIndicesCallback,
     enableResourceBrowser,
     projectRouting: effectiveProjectRouting,
@@ -404,6 +412,8 @@ const ESQLEditorInternal = function ESQLEditor({
     editorRef,
     editorModel,
     telemetryService,
+    getSources: sharedSources.getAllSources,
+    getTimeseriesIndices: esqlCallbacks.getTimeseriesIndices,
   });
   const { openIndicesBrowser } = dataSourceBrowser;
 
@@ -414,8 +424,8 @@ const ESQLEditorInternal = function ESQLEditor({
     suppressSuggestionsRef,
   });
 
-  const isNlToEsqlEnabled = useNlToEsqlCheck();
-  const placeholder = getEditorPlaceholder({ hasExternalVisor, isNlToEsqlEnabled });
+  const isAiAvailable = useAiAvailability();
+  const placeholder = getEditorPlaceholder({ hasExternalVisor, isAiAvailable });
 
   const queryHeatStyle = useQueryHeatStyle();
 
@@ -430,7 +440,7 @@ const ESQLEditorInternal = function ESQLEditor({
     editorModel,
     http: core.http,
     notifications: core.notifications,
-    isNlToEsqlEnabled,
+    isAiAvailable,
     onUpdateAndSubmitQuery,
     telemetryService,
     expandToFitContent,
@@ -510,7 +520,7 @@ const ESQLEditorInternal = function ESQLEditor({
     editorCommandDisposables,
     esqlCallbacks,
     telemetryCallbacks,
-    isSuggestFixEnabled: isNlToEsqlEnabled,
+    isSuggestFixEnabled: isAiAvailable,
     isDisabled,
     measuredEditorWidth,
     setMeasuredEditorWidth,
@@ -613,7 +623,7 @@ const ESQLEditorInternal = function ESQLEditor({
                       esqlDepsByModelUri.set(editorModelUriRef.current, {
                         ...esqlCallbacks,
                         telemetry: telemetryCallbacks,
-                        isSuggestFixEnabled: isNlToEsqlEnabled,
+                        isSuggestFixEnabled: isAiAvailable,
                         getEditorMessages: () => editorMessagesRef.current,
                       });
                       await addLookupIndicesDecorator();

@@ -11,9 +11,9 @@
 // The generate_esql_command_docs.ts script will convert this to TSX with React components
 
 export const sourceCommandsIntro = {
-  labelKey: 'languageDocumentation.documentationESQL.sourceCommands',
+  labelKey: 'esqlEditor.documentationESQL.sourceCommands',
   labelDefaultMessage: 'Source commands',
-  descriptionKey: 'languageDocumentation.documentationESQL.commandsDescription',
+  descriptionKey: 'esqlEditor.documentationESQL.commandsDescription',
   descriptionDefaultMessage: `A source command produces a table, typically with data from Elasticsearch. ES|QL supports the following source commands.`,
 };
 

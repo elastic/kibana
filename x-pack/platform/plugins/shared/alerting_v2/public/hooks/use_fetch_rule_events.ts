@@ -16,6 +16,7 @@ import {
   type AlertTimelinePhaseRow,
   type AlertTimelineSummary,
 } from '@kbn/alerting-v2-episodes-ui/alert_timeline';
+import { buildCollapsedStatusPhasesQuery } from '@kbn/alerting-v2-common-queries';
 import { ruleOverviewQueryKeys } from '../queries/alert_series_activity/query_keys';
 import {
   buildTopNSeriesQuery,
@@ -26,7 +27,6 @@ import {
   MAX_ALERTS_PER_LANE,
   type AlertSelectionRow,
 } from '../queries/alert_series_activity/alert_selection_query';
-import { buildAlertPhasesQuery } from '../queries/alert_series_activity/alert_phases_query';
 import {
   buildAlertStartsQuery,
   type AlertStartRow,
@@ -55,6 +55,7 @@ export interface UseFetchRuleEventsOptions {
   groupingFields?: readonly string[];
   /** Max alerts drawn per series (lane). Defaults to {@link MAX_ALERTS_PER_LANE}. */
   perLaneLimit?: number;
+  spaceId: string | undefined;
   data: DataPublicPluginStart;
 }
 
@@ -64,6 +65,7 @@ export const useFetchRuleEvents = ({
   windowEndMs,
   groupingFields = [],
   perLaneLimit = MAX_ALERTS_PER_LANE,
+  spaceId,
   data,
 }: UseFetchRuleEventsOptions) => {
   const enabled = Boolean(ruleId) && windowEndMs > windowStartMs;
@@ -100,7 +102,7 @@ export const useFetchRuleEvents = ({
   const selectionEnabled = enabled && topNSeriesQuery.isSuccess && topNHashes.length > 0;
 
   const selectionQuery = useQuery({
-    queryKey: ruleOverviewQueryKeys.episodeSelection(
+    queryKey: ruleOverviewQueryKeys.alertSelection(
       ruleId ?? '',
       windowStartMs,
       windowEndMs,
@@ -138,22 +140,24 @@ export const useFetchRuleEvents = ({
   const phasesEnabled = selectionEnabled && selectionQuery.isSuccess && selectedAlertIds.length > 0;
 
   const phasesQuery = useQuery({
-    queryKey: ruleOverviewQueryKeys.episodePhases(
+    queryKey: ruleOverviewQueryKeys.alertPhases(
+      spaceId ?? '',
       ruleId ?? '',
       windowStartMs,
       windowEndMs,
       selectedAlertIds
     ),
-    enabled: phasesEnabled,
+    // Wait for the active space so phases are never fetched for the wrong one.
+    enabled: phasesEnabled && spaceId !== undefined,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
       runEsqlAsyncSearch({
         data,
         params: {
-          query: buildAlertPhasesQuery({
+          query: buildCollapsedStatusPhasesQuery({
+            spaceId: spaceId ?? '',
             ruleId: ruleId!,
-            windowStartMs,
-            windowEndMs,
+            window: { startMs: windowStartMs, endMs: windowEndMs },
             alertIds: selectedAlertIds,
           }).print('basic'),
           time_zone: 'UTC',
@@ -168,7 +172,7 @@ export const useFetchRuleEvents = ({
   // display window. Sibling to the phases query (same gate, no dependency between
   // them) → runs in parallel. Merged into the phase rows below. ---
   const startsQuery = useQuery({
-    queryKey: ruleOverviewQueryKeys.episodeStarts(ruleId ?? '', selectedAlertIds),
+    queryKey: ruleOverviewQueryKeys.alertStarts(ruleId ?? '', selectedAlertIds),
     enabled: phasesEnabled,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
@@ -186,11 +190,11 @@ export const useFetchRuleEvents = ({
     select: (raw) => esqlResponseToObjectRows<AlertStartRow>(raw),
   });
 
-  // Per-(episode, status) true start, keyed for the merge below.
+  // Per-(alert, status) true start, keyed for the merge below.
   const startsMs = useMemo(() => {
     const map = new Map<string, number>();
     for (const row of startsQuery.data ?? []) {
-      const startMs = Date.parse(row.episode_start);
+      const startMs = Date.parse(row.alert_start);
       if (Number.isFinite(startMs)) {
         map.set(makeEpisodeStartKey(row['episode.id'], row['episode.status']), startMs);
       }

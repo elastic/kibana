@@ -27,7 +27,7 @@ export const DataSourceNames = ({ names }: { readonly names: readonly string[] }
     <FormattedMessage
       id="presentationPanelMessage.dataSourceNotFound.namesWithMore"
       defaultMessage="{names}, and {more}"
-      description="Shortened list of missing data sources, for example 'logs-a, logs-b, and 3 more'."
+      description="Shortened list of missing data sources or fields, for example 'logs-a, logs-b, and 3 more'."
       values={{
         names: names.slice(0, MAX_VISIBLE_NAMES).join(', '),
         more: (

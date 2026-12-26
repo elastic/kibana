@@ -31,6 +31,7 @@ describe('ConcurrencyManager', () => {
     jest.mocked(publishFinishedWorkflowExecution).mockClear();
     mockWorkflowExecutionRepository = {
       getRunningExecutionsByConcurrencyGroup: jest.fn(),
+      getWorkflowExecutionStatusesByIds: jest.fn(),
       getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
       countExecutionsByConcurrencyGroupAndStatuses: jest.fn(),
       bulkUpdateWorkflowExecutions: jest.fn().mockResolvedValue(undefined),
@@ -284,6 +285,110 @@ describe('ConcurrencyManager', () => {
     });
   });
 
+  describe('getAdmissionOverflow', () => {
+    const countMock = () =>
+      mockWorkflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses;
+    /** Runs that search lists as holding a slot, with their real-time statuses. */
+    const mockSlots = (statuses: Record<string, ExecutionStatus>) => {
+      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue(
+        Object.keys(statuses)
+      );
+      mockWorkflowExecutionRepository.getWorkflowExecutionStatusesByIds.mockResolvedValue(
+        new Map(Object.entries(statuses))
+      );
+    };
+
+    it('skips a queue run when the slots and the queue are full', async () => {
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING });
+      countMock().mockResolvedValue(2);
+
+      const skip = await concurrencyManager.getAdmissionOverflow(
+        { key: 'g', strategy: 'queue', max: 1, 'queue-size': 2 },
+        'g',
+        'default'
+      );
+
+      expect(skip).toEqual(
+        expect.objectContaining({
+          status: ExecutionStatus.SKIPPED,
+          cancellationReason: 'Queue full (queue-size: 2)',
+          cancelledBy: 'system',
+        })
+      );
+    });
+
+    it('queues a queue run while the slots are full and the queue has room', async () => {
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING });
+      countMock().mockResolvedValue(1);
+
+      await expect(
+        concurrencyManager.getAdmissionOverflow(
+          { key: 'g', strategy: 'queue', max: 1, 'queue-size': 2 },
+          'g',
+          'default'
+        )
+      ).resolves.toEqual({ status: ExecutionStatus.QUEUED });
+    });
+
+    it('admits a run while a slot is free, without the real-time read', async () => {
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING });
+
+      await expect(
+        concurrencyManager.getAdmissionOverflow(
+          { key: 'g', strategy: 'queue', max: 2 },
+          'g',
+          'default'
+        )
+      ).resolves.toBeUndefined();
+      expect(
+        mockWorkflowExecutionRepository.getWorkflowExecutionStatusesByIds
+      ).not.toHaveBeenCalled();
+    });
+
+    it.each(['drop', 'queue'] as const)(
+      'admits a %s run when search still lists a finished run',
+      async (strategy) => {
+        mockSlots({ 'run-1': ExecutionStatus.COMPLETED, 'run-2': ExecutionStatus.RUNNING });
+        countMock().mockResolvedValue(2);
+
+        await expect(
+          concurrencyManager.getAdmissionOverflow(
+            { key: 'g', strategy, max: 2, 'queue-size': 2 },
+            'g',
+            'default'
+          )
+        ).resolves.toBeUndefined();
+      }
+    );
+
+    it('skips a drop run when the slots are full, without counting the queue', async () => {
+      mockSlots({ 'run-1': ExecutionStatus.RUNNING, 'run-2': ExecutionStatus.WAITING });
+      countMock().mockResolvedValue(2);
+
+      const skip = await concurrencyManager.getAdmissionOverflow(
+        { key: 'g', strategy: 'drop', max: 2 },
+        'g',
+        'default'
+      );
+
+      expect(skip?.cancellationReason).toBe('Dropped due to concurrency limit (max: 2)');
+      expect(countMock()).not.toHaveBeenCalled();
+    });
+
+    it('never skips cancel-in-progress runs', async () => {
+      await expect(
+        concurrencyManager.getAdmissionOverflow(
+          { key: 'g', strategy: 'cancel-in-progress', max: 1 },
+          'g',
+          'default'
+        )
+      ).resolves.toBeUndefined();
+      expect(
+        mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup
+      ).not.toHaveBeenCalled();
+    });
+  });
+
   describe('checkConcurrency', () => {
     it('should allow execution when no concurrency settings', async () => {
       const result = await concurrencyManager.checkConcurrency(
@@ -355,7 +460,8 @@ describe('ConcurrencyManager', () => {
 
       expect(result).toBe(true);
       expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledTimes(1);
-      expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+      const [[updates]] = mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mock.calls;
+      expect(updates).toEqual([
         {
           id: 'exec-1',
           cancelRequested: true,
@@ -390,7 +496,8 @@ describe('ConcurrencyManager', () => {
       expect(result).toBe(true);
       // Should cancel 2 executions (3 active - 2 max + 1 new = 2 to cancel)
       expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledTimes(1);
-      expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+      const [[updates]] = mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mock.calls;
+      expect(updates).toEqual([
         {
           id: 'exec-1',
           cancelRequested: true,
@@ -408,6 +515,72 @@ describe('ConcurrencyManager', () => {
       ]);
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1');
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2');
+    });
+
+    describe('when the next admission finds a cancelled run still in its slot', () => {
+      const admit = () =>
+        concurrencyManager.checkConcurrency(
+          { key: 'server-1', strategy: 'cancel-in-progress', max: 1 },
+          'server-1',
+          'new-run',
+          'default'
+        );
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+        mockWorkflowTaskManager.forceRunIdleTasks.mockResolvedValue(true);
+        mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
+          'cancelled-run',
+        ]);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it('leaves a run it just woke alone for five seconds', async () => {
+        await admit();
+        await admit();
+        expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledTimes(1);
+
+        jest.advanceTimersByTime(5_000);
+        await admit();
+        expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledTimes(2);
+      });
+
+      it.each([
+        [
+          'the wake failed',
+          () =>
+            mockWorkflowTaskManager.forceRunIdleTasks.mockRejectedValueOnce(
+              new Error('TM unavailable')
+            ),
+        ],
+        [
+          'the run was still active',
+          () => mockWorkflowTaskManager.forceRunIdleTasks.mockResolvedValueOnce(false),
+        ],
+        [
+          'the bulk cancel failed for some runs',
+          () =>
+            mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mockRejectedValueOnce(
+              new Error('Bulk update failed for 1 of 2 workflow executions')
+            ),
+        ],
+      ])('cancels and wakes it again right away when %s', async (_, failFirstCancel) => {
+        failFirstCancel();
+        await admit().catch(() => undefined);
+        mockWorkflowTaskManager.forceRunIdleTasks.mockClear();
+
+        await admit();
+
+        expect(
+          mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions
+        ).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'cancelled-run' })], {
+          refresh: false,
+        });
+        expect(mockWorkflowTaskManager.forceRunIdleTasks.mock.calls).toEqual([['cancelled-run']]);
+      });
     });
 
     it('keeps two slots when cancel-in-progress admissions run one after another', async () => {
@@ -444,7 +617,8 @@ describe('ConcurrencyManager', () => {
       expect(second).toBe(true);
       expect(third).toBe(true);
       expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledTimes(1);
-      expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+      const [[updates]] = mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mock.calls;
+      expect(updates).toEqual([
         {
           id: 'exec-1',
           cancelRequested: true,
@@ -474,7 +648,8 @@ describe('ConcurrencyManager', () => {
       );
 
       expect(result).toBe(true);
-      expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+      const [[updates]] = mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions.mock.calls;
+      expect(updates).toEqual([
         {
           id: 'exec-1',
           cancelRequested: true,
