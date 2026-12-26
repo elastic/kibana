@@ -731,6 +731,7 @@ export const tasks: TelemetryTask[] = [
         terminate_after: 1,
         query: {
           bool: {
+            must_not: [{ wildcard: { _index: 'traces-agent_builder.otel-*' } }],
             filter: [
               {
                 exists: {
