@@ -11,7 +11,7 @@ import * as userEventLib from '@testing-library/user-event';
 import type { RenderResult } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 
-import type { HttpSetup } from '@kbn/core/public';
+import type { HttpSetup, ScopedHistory } from '@kbn/core/public';
 import { scopedHistoryMock } from '@kbn/core/public/mocks';
 
 import { App } from '../../public/application/app';
@@ -24,6 +24,7 @@ export interface AppSetupResult extends RenderResult {
     clickCreatePolicyButton: () => Promise<void>;
     clickEditPolicyButton: () => Promise<void>;
   };
+  history: ReturnType<typeof scopedHistoryMock.create>;
 }
 
 export const setup = async (
@@ -60,19 +61,24 @@ export const setup = async (
     };
   });
 
-  // Mock push to actually update the location and notify listeners
-  history.push.mockImplementation((path) => {
-    const pathname = typeof path === 'string' ? path : path.pathname || '/';
-    const search = typeof path === 'string' ? '' : path.search || '';
-    history.location = {
-      ...history.location,
-      pathname,
-      search,
+  // Mock push and replace to actually update the location and notify listeners
+  const navigate =
+    (action: 'PUSH' | 'REPLACE'): ScopedHistory['push'] =>
+    (path) => {
+      const pathname = typeof path === 'string' ? path : path.pathname || '/';
+      const search = typeof path === 'string' ? '' : path.search || '';
+      history.location = {
+        ...history.location,
+        pathname,
+        search,
+      };
+      history.action = action;
+      // Notify all listeners with location and action
+      listeners.forEach((listener) => listener(history.location, history.action));
     };
-    history.action = 'PUSH';
-    // Notify all listeners with location and action
-    listeners.forEach((listener) => listener(history.location, history.action));
-  });
+
+  history.push.mockImplementation(navigate('PUSH'));
+  history.replace.mockImplementation(navigate('REPLACE'));
 
   // Set the initial location
   // React Router decodes the pathname once, so we need to do the same
@@ -92,6 +98,7 @@ export const setup = async (
   return {
     ...renderResult,
     user,
+    history,
     actions: {
       async clickPolicyNameLink() {
         const link = await screen.findByTestId('policyTablePolicyNameLink');
