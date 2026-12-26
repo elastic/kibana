@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EuiSearchBar } from '@elastic/eui';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import type { MemoryHistory } from 'history';
@@ -15,7 +16,7 @@ import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { coreMock } from '@kbn/core/public/mocks';
 
-import { APIKeysGridPage } from './api_keys_grid_page';
+import { APIKeysGridPage, expandCreationDateMatch } from './api_keys_grid_page';
 import { mockAuthenticatedUser } from '../../../../common/model/authenticated_user.mock';
 import { securityMock } from '../../../mocks';
 import { Providers } from '../api_keys_management_app';
@@ -604,6 +605,81 @@ describe('APIKeysGridPage', () => {
           '/internal/security/api_key/_query',
           expect.any(Object)
         );
+      });
+    });
+  });
+
+  describe('Search by creation date', () => {
+    const creationSchema = { strict: true, fields: { creation: { type: 'date' as const } } };
+    const toQuery = (text: string) =>
+      expandCreationDateMatch(
+        EuiSearchBar.Query.toESQuery(EuiSearchBar.Query.parse(text, { schema: creationSchema }))
+      );
+
+    it('turns an exact creation date match into a range covering that whole day', () => {
+      const query = toQuery("creation:'2024-01-01'");
+      const [clause] = query.bool?.must ?? [];
+
+      expect(clause).toEqual({
+        range: {
+          creation: {
+            gte: expect.stringMatching(/\|\|\/d$/),
+            lte: expect.stringMatching(/\|\|\/d$/),
+          },
+        },
+      });
+    });
+
+    it('expands exact matches inside excluded and combined clauses', () => {
+      const query = toQuery("-creation:'2024-01-01'");
+
+      expect(JSON.stringify(query)).not.toContain('"match"');
+      expect(query.bool?.must_not?.[0]).toHaveProperty('range.creation.gte');
+      expect(query.bool?.must_not?.[0]).toHaveProperty('range.creation.lte');
+    });
+
+    it('keeps comparison queries on creation as range queries', () => {
+      const query = toQuery("creation>='2024-01-01'");
+
+      expect(query.bool?.must?.[0]).toEqual({
+        range: { creation: { gte: expect.stringMatching(/^2024-01-01/) } },
+      });
+    });
+
+    it('leaves queries on other fields unchanged', () => {
+      const original = EuiSearchBar.Query.toESQuery(
+        EuiSearchBar.Query.parse('name:my-key', {
+          schema: { strict: true, fields: { name: { type: 'string' } } },
+        })
+      );
+
+      expect(expandCreationDateMatch(original)).toEqual(original);
+    });
+
+    it('sends a range query on creation when searching by creation date', async () => {
+      coreStart.application.capabilities = {
+        ...coreStart.application.capabilities,
+        api_keys: { save: true },
+      };
+
+      const { findByTestId, findByText } = renderApiKeysPage();
+      await findByText(/first-api-key/);
+      coreStart.http.post.mockClear();
+
+      fireEvent.change(await findByTestId('apiKeysSearchBar'), {
+        target: { value: "creation>='2024-01-01'" },
+      });
+
+      await waitFor(() => {
+        const queryCalls = (
+          coreStart.http.post.mock.calls as unknown as Array<[string, { body: string }]>
+        ).filter(([url]) => url === '/internal/security/api_key/_query');
+        expect(queryCalls.length).toBeGreaterThanOrEqual(1);
+        const [, { body }] = queryCalls[queryCalls.length - 1];
+        const { query } = JSON.parse(body);
+        expect(query.bool.must).toContainEqual({
+          range: { creation: { gte: expect.stringMatching(/^2024-01-01/) } },
+        });
       });
     });
   });
