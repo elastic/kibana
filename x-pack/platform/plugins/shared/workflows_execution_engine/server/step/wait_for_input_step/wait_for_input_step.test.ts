@@ -106,6 +106,7 @@ describe('WaitForInputStepImpl', () => {
 
     workflowLogger = {
       logDebug: jest.fn(),
+      logWarn: jest.fn(),
     } as unknown as IWorkflowEventLogger;
 
     mockConnectorExecutor = {
@@ -210,6 +211,92 @@ describe('WaitForInputStepImpl', () => {
       expect(persisted.schema.properties.approved.default).toBe(true);
       expect(typeof persisted.schema.properties.approved.default).toBe('boolean');
       expect(persisted.schema.properties.reason.default).toBe('looks good');
+    });
+
+    it('persists the ui hints next to the schema, rendered via the templating engine', async () => {
+      const ui = {
+        'ui:order': ['severity', 'notes'],
+        notes: { 'ui:widget': 'textarea', 'ui:help': 'Add context for {{ inputs.host }}' },
+      };
+      const renderContext = { inputs: { host: 'web-01' } };
+      const templatingEngine = new WorkflowTemplatingEngine();
+      (
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext as jest.Mock
+      ).mockImplementation((v: unknown) => templatingEngine.render(v, renderContext));
+
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' }, notes: { type: 'string' } } },
+        ui,
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted.ui['ui:order']).toEqual(['severity', 'notes']);
+      expect(persisted.ui.notes['ui:widget']).toBe('textarea');
+      expect(persisted.ui.notes['ui:help']).toBe('Add context for web-01');
+    });
+
+    it('leaves out only the ui hints the form cannot show, and says so', async () => {
+      const tooLong = 'x'.repeat(1001);
+      (
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext as jest.Mock
+      ).mockImplementation((v: unknown) => v);
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' }, notes: { type: 'string' } } },
+        ui: {
+          'ui:order': ['severity', 'notes'],
+          severity: { 'ui:widget': 'radio' },
+          notes: { 'ui:help': tooLong },
+        },
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted.ui).toEqual({
+        'ui:order': ['severity', 'notes'],
+        severity: { 'ui:widget': 'radio' },
+      });
+      expect(workflowLogger.logWarn).toHaveBeenCalledWith(
+        expect.stringContaining('notes'),
+        expect.anything()
+      );
+    });
+
+    it('leaves ui out of the input when the step has none', async () => {
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' } } },
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted).not.toHaveProperty('ui');
     });
 
     it('persists the rendered timeout on wait-entry', async () => {
@@ -428,6 +515,113 @@ describe('WaitForInputStepImpl', () => {
       });
     });
 
+    it.each([
+      [{ kind: 'idea', steps: 'x' }, { kind: 'idea' }],
+      [
+        { kind: 'bug', steps: 's', use_case: 'u' },
+        { kind: 'bug', steps: 's', severity: 'low' },
+      ],
+    ])('applies the active branches of the step schema to %j', async (response, expected) => {
+      const schema = {
+        properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: {
+          properties: {
+            steps: { type: 'string' },
+            severity: { type: 'string', default: 'low' },
+          },
+        },
+        else: { properties: { use_case: { type: 'string' } } },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: response, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: expected })
+      );
+    });
+
+    it('picks the branch from the submitted response, as the form does', async () => {
+      const schema = {
+        properties: { tags: { type: 'array', items: { type: 'string' } } },
+        if: { required: ['tags'] },
+        then: { properties: { reason: { type: 'string' } } },
+        else: { properties: { comment: { type: 'string' } } },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: { comment: 'c' }, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      // `tags` is omitted, so the `else` branch applies; the run still fills it with `[]`.
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: { comment: 'c', tags: [] } })
+      );
+    });
+
+    it.each([
+      [
+        'fills the nested defaults of an omitted object',
+        { config: { type: 'object', properties: { retries: { type: 'number', default: 3 } } } },
+        { kind: 'bug' },
+        { kind: 'bug', config: { retries: 3 } },
+      ],
+      [
+        'keeps the nested values of a submitted object',
+        { payload: { type: 'object' } },
+        { kind: 'bug', payload: { message: 'hello' } },
+        { kind: 'bug', payload: { message: 'hello' } },
+      ],
+    ])('%s', async (_name, branchFields, response, expected) => {
+      const schema = {
+        properties: { kind: { type: 'string' } },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: { properties: branchFields },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: response, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: expected })
+      );
+    });
+
+    it('keeps a response that is not valid as sent', async () => {
+      const schema = {
+        properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: { kind: 'bug' }, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: { kind: 'bug' } })
+      );
+    });
+
     it('should not call setInput on resume run', async () => {
       await underTest.run();
       expect(mockStepExecutionRuntime.setInput).not.toHaveBeenCalled();
@@ -628,6 +822,21 @@ describe('WaitForInputStepSchema', () => {
       expect(result.data.with?.schema?.properties).toHaveProperty('approved');
       expect(result.data.with?.schema?.required).toEqual(['approved']);
     }
+  });
+
+  it('should accept a ui mapping and reject a widget that pages do not offer', () => {
+    const parse = (widget: string) =>
+      WaitForInputStepSchema.safeParse({
+        name: 'approve',
+        type: 'waitForInput',
+        with: {
+          schema: { properties: { reason: { type: 'string' } } },
+          ui: { reason: { 'ui:widget': widget } },
+        },
+      });
+
+    expect(parse('textarea').success).toBe(true);
+    expect(parse('custom').success).toBe(false);
   });
 
   it('should accept a step with no with block', () => {
