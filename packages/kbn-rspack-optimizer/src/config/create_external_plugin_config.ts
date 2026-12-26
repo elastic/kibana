@@ -224,7 +224,7 @@ export async function createExternalPluginConfig(
       // Production optimizations (same as main build)
       minimize: dist,
       usedExports: dist,
-      sideEffects: dist,
+      sideEffects: dist ? true : 'flag',
       concatenateModules: dist,
       minimizer: getMinimizer(dist),
     },
