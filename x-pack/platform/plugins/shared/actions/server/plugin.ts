@@ -145,8 +145,10 @@ import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
   CATALOG_REQUEST_WAIT_MS,
+  createCatalogIconStore,
   createConnectorCatalogStorage,
   startConnectorCatalog,
+  type CatalogIconStore,
   type ConnectorCatalogHandle,
 } from './lib/connector_catalog';
 
@@ -354,6 +356,7 @@ export class ActionsPlugin implements Plugin<
   private isCatalogFeatureFlagEnabled = false;
   private connectorCatalogFeatureFlagSubscription?: Subscription;
   private connectorCatalog?: ConnectorCatalogHandle;
+  private readonly catalogIconStore: CatalogIconStore = createCatalogIconStore();
   private catalogReady: Promise<void> = Promise.resolve();
   // Request paths wait on this instead of catalogReady. It resolves at ready or after CATALOG_REQUEST_WAIT_MS.
   private catalogRequestWait: Promise<void> = Promise.resolve();
@@ -1243,6 +1246,7 @@ export class ActionsPlugin implements Plugin<
         logger,
       }),
       actionTypeRegistry: actionTypeRegistry!,
+      iconStore: this.catalogIconStore,
       buildType: (definition) => {
         if (!setupContract) {
           throw new Error('The actions plugin setup contract is not available.');
