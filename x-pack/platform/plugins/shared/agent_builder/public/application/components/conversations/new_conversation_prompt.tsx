@@ -94,7 +94,7 @@ const typedTextStyles = ({ euiTheme }: UseEuiTheme) => css`
   color: ${euiTheme.colors.primary};
   display: inline-grid;
   justify-items: start;
-  text-align: left;
+  text-align: start;
   vertical-align: baseline;
   min-width: 0;
   max-width: 100%;
