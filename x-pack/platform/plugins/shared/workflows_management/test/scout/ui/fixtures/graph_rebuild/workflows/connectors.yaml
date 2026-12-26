@@ -57,3 +57,12 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: create_easyvista_ticket
+    type: easyvista.createTicket
+    connector-id: __EASYVISTA_CONNECTOR_ID__
+    with:
+      catalogCode: "46"
+      title: "Alert"
+      description: "Created from an alert"
+      urgencyId: 2
+      externalReference: "alert-123"

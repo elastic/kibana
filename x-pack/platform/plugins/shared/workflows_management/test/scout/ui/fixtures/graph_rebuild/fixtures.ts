@@ -146,6 +146,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__EASYVISTA_CONNECTOR_ID__',
+        name: 'scout-rebuild-easyvista',
+        connectorTypeId: '.easyvista',
+        config: { url: 'https://ev.example.com', accountId: '50004' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: { authType: 'bearer_with_tls', token: 'scout' },
+      },
     ],
     knownGaps: [],
   },
