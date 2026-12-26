@@ -207,7 +207,6 @@ apiTest.describe('Entity risk score calculation privileges', { tag: ENTITY_STORE
       indices: [
         grants.entityStoreReadWriteNoMetadata,
         grants.riskScoreReadWrite,
-        grants.lookupRead,
         grants.calculationInputsRead,
       ],
     },
