@@ -300,6 +300,13 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconMondayCom" */ './specs/monday_com/icon')),
   ],
   [
+    '.stormshield_smc',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconStormshieldSmc" */ './specs/stormshield_smc/icon')
+    ),
+  ],
+  [
     '.sublime_security',
     lazy(
       () =>

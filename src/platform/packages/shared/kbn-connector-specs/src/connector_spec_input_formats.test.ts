@@ -188,6 +188,53 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.stormshield_smc',
+    field: 'address',
+    actions: ['createHost'],
+    accepts: ['203.0.113.10', '2001:db8:1f90:0:0:0:0:0'],
+    rejects: ['203.0.113.20-203.0.113.30', '203.0.113.0/24', '0.0.0.0', '255.255.255.255', '::'],
+  },
+  {
+    connector: '.stormshield_smc',
+    field: 'group',
+    actions: ['addGroupMembers', 'removeGroupMembers'],
+    accepts: ['soc-blocklist', '93a6a0a3-aa28-4a71-b6b1-59f956057780'],
+    rejects: ['.', '..', ''],
+  },
+  {
+    connector: '.stormshield_smc',
+    field: 'name',
+    actions: ['getFirewall', 'createHost'],
+    accepts: ['blocked-203.0.113.10', 'My Firewall'],
+    rejects: ['.', '..', ''],
+  },
+  {
+    connector: '.stormshield_smc',
+    field: 'owner',
+    actions: ['listFilterRules', 'createFilterRule'],
+    accepts: ['MySMC', '93a6a0a3-aa28-4a71-b6b1-59f956057780'],
+    rejects: ['.', '..', ''],
+  },
+  {
+    connector: '.stormshield_smc',
+    field: 'position',
+    actions: ['createFilterRule'],
+    accepts: [
+      'first',
+      'last',
+      '15fa884e-5498-49c7-8f96-fc6b971103f7',
+      '15fa884e-5498-49c7-7e85-fc6b971103f7',
+    ],
+    rejects: ['top', '1', ''],
+  },
+  {
+    connector: '.stormshield_smc',
+    field: 'uuid',
+    actions: ['deleteFilterRule'],
+    accepts: ['15fa884e-5498-49c7-8f96-fc6b971103f7', '15fa884e-5498-49c7-7e85-fc6b971103f7'],
+    rejects: ['Block', '../objects/3'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);

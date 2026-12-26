@@ -64,6 +64,7 @@ export * from './specs/one_drive/one_drive';
 export * from './specs/mongodb/mongodb';
 export * from './specs/ansible_controller/ansible_controller';
 export * from './specs/argocd/argocd';
+export * from './specs/stormshield_smc/stormshield_smc';
 export * from './specs/sublime_security/sublime_security';
 export * from './specs/trello/trello';
 export * from './specs/workday/workday';
