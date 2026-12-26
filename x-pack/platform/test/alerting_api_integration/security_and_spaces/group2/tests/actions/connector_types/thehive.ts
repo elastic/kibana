@@ -7,7 +7,10 @@
 
 import expect from '@kbn/expect';
 
-import { TheHiveSimulator } from '@kbn/actions-simulators-plugin/server/thehive_simulation';
+import {
+  TheHiveSimulator,
+  theHiveAlertSuccessResponse,
+} from '@kbn/actions-simulators-plugin/server/thehive_simulation';
 import { TaskErrorSource } from '@kbn/task-manager-plugin/common';
 import type { FtrProviderContext } from '../../../../../common/ftr_provider_context';
 
@@ -340,7 +343,7 @@ export default function theHiveTest({ getService }: FtrProviderContext) {
             expect(body).to.eql({
               status: 'ok',
               connector_id: theHiveActionId,
-              data: {},
+              data: theHiveAlertSuccessResponse,
             });
           });
         });
