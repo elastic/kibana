@@ -13,6 +13,7 @@ plugins:
     - automatic_import
     - banners
     - canvas
+    - cases
     - cloud_integrations/cloud_links
     - cloud_security_posture
     - console
@@ -24,6 +25,7 @@ plugins:
     - cross_cluster_replication
     - custom_branding
     - custom_content
+    - custom_integrations
     - dashboard
     - dashboard_markdown
     - data
@@ -61,6 +63,7 @@ plugins:
     - image_embeddable
     - index_lifecycle_management
     - index_management
+    - inference_management
     - infra
     - ingest_pipelines
     - interactive_setup
@@ -99,7 +102,6 @@ plugins:
     - search_boost
     - search_getting_started
     - search_homepage
-    - search_inference_endpoints
     - search_query_rules
     - search_synonyms
     - searchprofiler

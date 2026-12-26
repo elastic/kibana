@@ -51,8 +51,16 @@ apiTest.describe(
             from: '2026-11-01T09:00:00.000Z',
             to: '2026-11-01T11:00:00.000Z',
             entities: [
-              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'cart-api' },
-              { 'kubernetes.namespace': 'platform', 'kubernetes.deployment.name': 'ingress' },
+              {
+                'orchestrator.cluster.name': 'scout-cluster',
+                'kubernetes.namespace': 'checkout',
+                'kubernetes.deployment.name': 'cart-api',
+              },
+              {
+                'orchestrator.cluster.name': 'scout-cluster',
+                'kubernetes.namespace': 'platform',
+                'kubernetes.deployment.name': 'ingress',
+              },
             ],
           }
         );
@@ -63,12 +71,12 @@ apiTest.describe(
         expect(truncated).toBe(false);
         expect(queries.map(({ error }) => error)).toStrictEqual(queries.map(() => null));
         expect(timeseries).toStrictEqual({
-          'k8s.deployment:checkout/cart-api': {
+          'k8s.deployment:scout-cluster/checkout/cart-api': {
             'k8s.container.restarts': [{ x: '2026-11-01T10:00:00.000Z', y: 5 }],
             'k8s.deployment.available': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
             'k8s.deployment.desired': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
           },
-          'k8s.deployment:platform/ingress': {
+          'k8s.deployment:scout-cluster/platform/ingress': {
             'k8s.container.restarts': [{ x: '2026-11-01T10:00:00.000Z', y: 0 }],
             'k8s.deployment.available': [{ x: '2026-11-01T10:00:00.000Z', y: 1 }],
             'k8s.deployment.desired': [{ x: '2026-11-01T10:00:00.000Z', y: 1 }],
@@ -87,8 +95,16 @@ apiTest.describe(
             from: '2026-11-01T09:00:00.000Z',
             to: '2026-11-01T11:00:00.000Z',
             entities: [
-              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'cart-api' },
-              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'not-deployed' },
+              {
+                'orchestrator.cluster.name': 'scout-cluster',
+                'kubernetes.namespace': 'checkout',
+                'kubernetes.deployment.name': 'cart-api',
+              },
+              {
+                'orchestrator.cluster.name': 'scout-cluster',
+                'kubernetes.namespace': 'checkout',
+                'kubernetes.deployment.name': 'not-deployed',
+              },
             ],
           }
         );
@@ -96,8 +112,12 @@ apiTest.describe(
         expect(response).toHaveStatusCode(200);
         const { timeseries }: DetailsResponse = response.body;
 
-        expect(Object.keys(timeseries)).toStrictEqual(['k8s.deployment:checkout/cart-api']);
-        expect(Object.hasOwn(timeseries, 'k8s.deployment:checkout/not-deployed')).toBe(false);
+        expect(Object.keys(timeseries)).toStrictEqual([
+          'k8s.deployment:scout-cluster/checkout/cart-api',
+        ]);
+        expect(
+          Object.hasOwn(timeseries, 'k8s.deployment:scout-cluster/checkout/not-deployed')
+        ).toBe(false);
       }
     );
 
@@ -112,7 +132,11 @@ apiTest.describe(
             from: '2026-11-01T09:00:00.000Z',
             to: '2026-11-01T11:00:00.000Z',
             entities: [
-              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'cart-api' },
+              {
+                'orchestrator.cluster.name': 'scout-cluster',
+                'kubernetes.namespace': 'checkout',
+                'kubernetes.deployment.name': 'cart-api',
+              },
             ],
           }
         );
@@ -129,7 +153,7 @@ apiTest.describe(
           { indexPattern: 'metrics-k8sclusterreceiver.otel-*', engine: 'FROM', error: null },
         ]);
         expect(timeseries).toStrictEqual({
-          'k8s.deployment:checkout/cart-api': {
+          'k8s.deployment:scout-cluster/checkout/cart-api': {
             'k8s.container.restarts': [{ x: '2026-11-01T10:00:00.000Z', y: 5 }],
             'k8s.deployment.available': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
             'k8s.deployment.desired': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
@@ -149,7 +173,11 @@ apiTest.describe(
             from: '2026-11-01T09:00:00.000Z',
             to: '2026-11-01T11:00:00.000Z',
             entities: [
-              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'not-deployed' },
+              {
+                'orchestrator.cluster.name': 'scout-cluster',
+                'kubernetes.namespace': 'checkout',
+                'kubernetes.deployment.name': 'not-deployed',
+              },
             ],
           }
         );
@@ -187,7 +215,11 @@ apiTest.describe(
           from: '2026-11-01T09:00:00.000Z',
           to: '2026-11-01T11:00:00.000Z',
           entities: [
-            { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'cart-api' },
+            {
+              'orchestrator.cluster.name': 'scout-cluster',
+              'kubernetes.namespace': 'checkout',
+              'kubernetes.deployment.name': 'cart-api',
+            },
             { 'kubernetes.namespace': 'partner-api' },
           ],
         }
@@ -208,9 +240,10 @@ apiTest.describe(
           to: '2026-11-01T11:00:00.000Z',
           entities: [
             {
+              'orchestrator.cluster.name': 'scout-cluster',
               'kubernetes.namespace': 'checkout',
               'kubernetes.deployment.name': 'cart-api',
-              'k8s.cluster.name': 'scout-cluster',
+              'k8s.deployment.uid': 'cart-api-uid',
             },
           ],
         }
@@ -218,7 +251,7 @@ apiTest.describe(
 
       expect(response).toHaveStatusCode(400);
       expect(response.body.message).toBe(
-        '"k8s.cluster.name" is not an identity field of type "k8s.deployment"'
+        '"k8s.deployment.uid" is not an identity field of type "k8s.deployment"'
       );
     });
 

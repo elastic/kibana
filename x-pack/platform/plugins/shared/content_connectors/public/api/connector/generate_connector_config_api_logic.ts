@@ -11,7 +11,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface GenerateConfigApiArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export type GenerateConfigApiActions = Actions<GenerateConfigApiArgs, {}>;
@@ -20,7 +20,7 @@ export const generateConnectorConfig = async ({ connectorId, http }: GenerateCon
   const route = `/internal/content_connectors/connectors/${encodeURIComponent(
     connectorId
   )}/generate_config`;
-  return await http?.post(route);
+  return await http.post(route);
 };
 
 export const GenerateConfigApiLogic = createApiLogic(

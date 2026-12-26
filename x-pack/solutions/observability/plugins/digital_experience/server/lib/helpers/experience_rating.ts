@@ -107,6 +107,59 @@ export const toExperienceSamples = (aggregation?: ExperienceAggregation): number
     0
   );
 
+const painless = (source: string, params?: Record<string, number>): QueryDslQueryContainer => ({
+  script: { script: { lang: 'painless', source, ...(params ? { params } : {}) } },
+});
+
+/** A crash, a perceived ANR or a hang, as `MOBILE_FRUSTRATED_CONDITION` has it. */
+const MOBILE_FRUSTRATED_QUERY = anyOf([
+  atLeastOne('native_crash_count'),
+  atLeastOne('perceived_anr_count'),
+  atLeastOne('hang_count'),
+]);
+
+/**
+ * What makes a mobile session tolerating, as `MOBILE_TOLERATING_CONDITION` has it. Two of the three
+ * compare fields of the session, which a range can't: a missing field never matches, as a null
+ * never does in ES|QL.
+ */
+const MOBILE_TOLERATING_SIGNALS = anyOf([
+  painless(
+    "doc['exception_count'].size() > 0 && doc['native_crash_count'].size() > 0 && " +
+      "doc['exception_count'].value > doc['native_crash_count'].value"
+  ),
+  atLeastOne('http_failed_request_count'),
+  painless(
+    "doc['app_start.cold.count'].size() > 0 && doc['app_start.cold.sum_ms'].size() > 0 && " +
+      "doc['app_start.cold.count'].value > 0 && " +
+      "doc['app_start.cold.sum_ms'].value / doc['app_start.cold.count'].value > params.limit",
+    { limit: MOBILE_TOLERATING_COLD_START_MS }
+  ),
+]);
+
+/** The mobile session summaries with a rating, by the rule of `mobileExperienceRating`. */
+export const mobileExperienceQuery = (rating: ExperienceRating): QueryDslQueryContainer => {
+  switch (rating) {
+    case 'frustrated':
+      return MOBILE_FRUSTRATED_QUERY;
+    case 'tolerating':
+      return {
+        bool: { filter: [MOBILE_TOLERATING_SIGNALS], must_not: [MOBILE_FRUSTRATED_QUERY] },
+      };
+    case 'good':
+      return { bool: { must_not: [MOBILE_FRUSTRATED_QUERY, MOBILE_TOLERATING_SIGNALS] } };
+  }
+};
+
+/** How many of the sessions in scope each rating has, as `buckets` of a `filters` aggregation. */
+export const mobileExperienceAggregation = () => ({
+  filters: {
+    filters: Object.fromEntries(
+      EXPERIENCE_RATINGS.map((rating) => [rating, mobileExperienceQuery(rating)])
+    ) as Record<ExperienceRating, QueryDslQueryContainer>,
+  },
+});
+
 /** A crash, a perceived ANR or a hang; the crash is the one crash-free sessions counts. */
 export const MOBILE_FRUSTRATED_CONDITION =
   '(native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0)';

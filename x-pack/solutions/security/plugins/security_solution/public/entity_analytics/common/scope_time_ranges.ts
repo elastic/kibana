@@ -13,6 +13,10 @@ import { TIME_RANGE_OPTIONS, type TimeRange } from '../components/home/queries/t
 export const getEntityAnalyticsNewHomeScopeId = (timeRange: TimeRange): string =>
   `entity-analytics-new-entities-table-${timeRange}`;
 
+/** The Overview page's own scopes, one per time range, so its flyouts read the range it shows. */
+export const getEntityAnalyticsOverviewScopeId = (timeRange: TimeRange): string =>
+  `entity-analytics-overview-${timeRange}`;
+
 /** A relative or absolute `{ from, to }` window, in datemath strings. */
 export interface ScopeTimeRange {
   from: string;
@@ -27,16 +31,19 @@ export interface ScopeTimeRangeMs {
 
 /**
  * Scopes whose opener pins the WHOLE entity flyout (observed data, anomalies, highlights, graph,
- * alerts) to a window: the new Entity Analytics home page selection. Flyout sections look their
+ * alerts) to a window: the new Entity Analytics home and Overview page selections. Flyout sections look their
  * `scopeId` up here with {@link getScopeFlyoutTimeRange} and fall back to their own default
  * (Kibana global time, `now-30d`, ...) when it is not pinned.
  */
 export const SCOPE_FLYOUT_TIME_RANGES: Readonly<Record<string, ScopeTimeRange>> =
   Object.fromEntries(
-    TIME_RANGE_OPTIONS.map((timeRange) => [
-      getEntityAnalyticsNewHomeScopeId(timeRange),
-      { from: `now-${timeRange}`, to: ENTITY_ANALYTICS_DEFAULT_TIMERANGE_TO },
-    ])
+    TIME_RANGE_OPTIONS.flatMap((timeRange) => {
+      const range = { from: `now-${timeRange}`, to: ENTITY_ANALYTICS_DEFAULT_TIMERANGE_TO };
+      return [
+        [getEntityAnalyticsNewHomeScopeId(timeRange), range],
+        [getEntityAnalyticsOverviewScopeId(timeRange), range],
+      ];
+    })
   );
 
 /** Returns the flyout-level time range pinned by `scopeId`, if any. */

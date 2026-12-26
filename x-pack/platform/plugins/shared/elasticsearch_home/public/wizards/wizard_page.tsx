@@ -26,6 +26,7 @@ import { i18n } from '@kbn/i18n';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { upperFirst } from 'lodash';
 import { HOME_PATHS } from '../../common/constants';
+import { CodeLanguageProvider } from '../code_language_context';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
 import { useHomeAppHref } from '../hooks/use_home_app_href';
 import type { ElasticsearchHomeServices } from '../types';
@@ -111,48 +112,50 @@ export const WizardPage = ({
   }, [chrome, title]);
 
   return (
-    <KibanaPageTemplate
-      grow={false}
-      solutionNav={solutionNav}
-      data-test-subj={`${testSubjPrefix}Wizard`}
-    >
-      <KibanaPageTemplate.Section paddingSize="xl" grow={false} restrictWidth>
-        <EuiButtonEmpty iconType="chevronSingleLeft" href={homeHref} flush="both">
-          {i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
-            defaultMessage: 'Home',
-          })}
-        </EuiButtonEmpty>
-        <EuiSpacer size="m" />
-        <EuiTitle>
-          <h1>{title}</h1>
-        </EuiTitle>
-        <EuiSpacer size="m" />
-        {intro}
-        <EuiSpacer size="xl" />
-        <EuiSteps headingElement="h2" titleSize="xs" steps={steps} />
-        <EuiHorizontalRule margin="l" />
-        <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="m" wrap>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              color="text"
-              href={homeHref}
-              data-test-subj={`${testSubjPrefix}ReturnHomeButton`}
-              data-telemetry-id={getTelemetryId(`${wizardId}-returnHome`)}
-            >
-              {i18n.translate('xpack.elasticsearchHome.wizards.returnHomeButtonLabel', {
-                defaultMessage: 'Return to home',
-              })}
-            </EuiButton>
-          </EuiFlexItem>
-          {footerActions}
-        </EuiFlexGroup>
-        {documentation != null && documentation.length > 0 && (
-          <>
-            <EuiSpacer size="xl" />
-            <WizardDocumentation entries={documentation} />
-          </>
-        )}
-      </KibanaPageTemplate.Section>
-    </KibanaPageTemplate>
+    <CodeLanguageProvider>
+      <KibanaPageTemplate
+        grow={false}
+        solutionNav={solutionNav}
+        data-test-subj={`${testSubjPrefix}Wizard`}
+      >
+        <KibanaPageTemplate.Section paddingSize="xl" grow={false} restrictWidth>
+          <EuiButtonEmpty iconType="chevronSingleLeft" href={homeHref} flush="both">
+            {i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
+              defaultMessage: 'Home',
+            })}
+          </EuiButtonEmpty>
+          <EuiSpacer size="m" />
+          <EuiTitle>
+            <h1>{title}</h1>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          {intro}
+          <EuiSpacer size="xl" />
+          <EuiSteps headingElement="h2" titleSize="xs" steps={steps} />
+          <EuiHorizontalRule margin="l" />
+          <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="m" wrap>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                color="text"
+                href={homeHref}
+                data-test-subj={`${testSubjPrefix}ReturnHomeButton`}
+                data-telemetry-id={getTelemetryId(`${wizardId}-returnHome`)}
+              >
+                {i18n.translate('xpack.elasticsearchHome.wizards.returnHomeButtonLabel', {
+                  defaultMessage: 'Return to home',
+                })}
+              </EuiButton>
+            </EuiFlexItem>
+            {footerActions}
+          </EuiFlexGroup>
+          {documentation != null && documentation.length > 0 && (
+            <>
+              <EuiSpacer size="xl" />
+              <WizardDocumentation entries={documentation} />
+            </>
+          )}
+        </KibanaPageTemplate.Section>
+      </KibanaPageTemplate>
+    </CodeLanguageProvider>
   );
 };

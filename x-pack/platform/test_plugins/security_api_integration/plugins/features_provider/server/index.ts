@@ -6,7 +6,6 @@
  */
 
 import type { AlertingServerSetup } from '@kbn/alerting-plugin/server/plugin';
-import { schema } from '@kbn/config-schema';
 import type { CoreSetup, Plugin, PluginInitializer } from '@kbn/core/server';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import type { FeaturesPluginSetup, FeaturesPluginStart } from '@kbn/features-plugin/server';
@@ -319,7 +318,7 @@ function case2FeatureSplit(deps: PluginSetupDependencies) {
       minimumLicenseRequired: 'basic',
       isExportable: true,
       executor: () => Promise.resolve({ state: {} }),
-      validate: { params: schema.any() },
+      validate: { params: { validate: (params) => params } },
     });
   }
 }

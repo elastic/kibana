@@ -526,4 +526,56 @@ describe.each([
     expect(params.workflowsExecutionEngine.triggerEvents.emitEvent).not.toHaveBeenCalled();
     expect(drainConcurrencyQueueSlots).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['owner', 'initiator'] as const)(
+    'refuses an unsupported stored %s user identity before selecting credentials',
+    async (mode) => {
+      const { params, accounts } = setup();
+      await params.workflowExecutionRepository.updateWorkflowExecution({
+        id: 'child',
+        workflowDefinition: {
+          version: '1',
+          name: 'Child',
+          enabled: true,
+          triggers: [{ type: 'manual' }],
+          steps: [],
+          settings: { run_as: mode, concurrency: { strategy: 'queue', max: 1 } },
+        },
+        effectiveIdentity: {
+          type: 'user',
+          mode,
+          username: 'alice',
+          realm: 'native',
+        },
+      });
+
+      let caught: unknown;
+      try {
+        await execute(params);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(Error);
+      if (!(caught instanceof Error)) {
+        throw new Error('Expected run/resume to reject with an Error');
+      }
+      expect(caught.message).toContain(`run_as mode "${mode}"`);
+      expect(getErrorSource(caught)).toBe(TaskErrorSource.USER);
+      expect(isWorkflowIdentityTaskError(caught)).toBe(true);
+      expect(accounts.withScopedRequestForWorkload).not.toHaveBeenCalled();
+      expect(setupDependencies).not.toHaveBeenCalled();
+
+      const updated = await params.workflowExecutionRepository.getWorkflowExecutionById(
+        'child',
+        'default'
+      );
+      expect(updated?.status).toBe(ExecutionStatus.FAILED);
+      expect(updated?.error).toMatchObject({
+        type: 'UnsupportedRunAsModeError',
+        message: expect.stringContaining(`run_as mode "${mode}"`),
+      });
+      expect(drainConcurrencyQueueSlots).toHaveBeenCalledTimes(1);
+    }
+  );
 });

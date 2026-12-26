@@ -168,6 +168,7 @@ export const importPluginOverrides: OxlintOverride[] = [
   {
     files: inDirs([
       'x-pack/solutions/security/packages/test-api-clients',
+      'x-pack/solutions/security/packages/kbn-alertzero-perf',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix',
       'x-pack/solutions/security/packages/kbn-security-mock-llm-server',
       'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint',
@@ -245,7 +246,6 @@ export const importPluginOverrides: OxlintOverride[] = [
     // Node-only dev tooling, not reachable from the package entry points
     files: [
       'src/platform/packages/shared/kbn-connector-specs/**/*.test.{ts,tsx}',
-      'src/platform/packages/shared/kbn-connector-specs/scripts/**/*.ts',
       'src/platform/packages/shared/kbn-connector-specs/src/test/**/*.ts',
     ],
     rules: {
