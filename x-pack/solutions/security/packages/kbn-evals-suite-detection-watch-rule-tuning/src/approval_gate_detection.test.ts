@@ -8,6 +8,7 @@
 import type { HttpHandler } from '@kbn/core/public';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { REVIEW_INVESTIGATION_CONVERSATION_KEY, REVIEW_INVESTIGATION_STEP_ID } from './constants';
 import { decideReviewProposal, isReviewAtApprovalGate } from './workflow_task';
 
 const CONVERSATION_ID = 'conv-1';
@@ -17,7 +18,12 @@ const review = (status: ExecutionStatus, conversationId: string | null = CONVERS
   stepExecutions: [
     { stepId: 'fetch_rule', output: { rule_id: 'r1' } },
     ...(conversationId
-      ? [{ stepId: 'create_investigation', output: { conversation_id: conversationId } }]
+      ? [
+          {
+            stepId: REVIEW_INVESTIGATION_STEP_ID,
+            output: { [REVIEW_INVESTIGATION_CONVERSATION_KEY]: conversationId },
+          },
+        ]
       : []),
   ] as never,
 });

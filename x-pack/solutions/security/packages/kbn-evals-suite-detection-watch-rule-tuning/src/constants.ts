@@ -147,6 +147,14 @@ export const ACKNOWLEDGED_TAG = 'detection-watch:tuning-acknowledged';
 export const DIAGNOSE_STEP_ID = 'diagnose_rule';
 
 /**
+ * Review step that opens (or reuses) the investigation, and the output field holding its
+ * conversation id. The harness joins a parked review to its proposals through them;
+ * `approval_gate_contract.test.ts` fails if either drifts from the yaml.
+ */
+export const REVIEW_INVESTIGATION_STEP_ID = 'find_or_create_investigation';
+export const REVIEW_INVESTIGATION_CONVERSATION_KEY = 'investigationConversationId';
+
+/**
  * Agent Builder tool the review's `diagnose_rule` step is instructed to call to
  * retrieve the harvested false positives. Consumed by the Tool Routing evaluator
  * (src/evaluators/tool_routing.ts) via tool-span counting on the run's trace.

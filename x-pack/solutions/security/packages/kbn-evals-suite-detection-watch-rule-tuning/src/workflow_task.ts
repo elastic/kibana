@@ -18,6 +18,8 @@ import {
 } from '@kbn/workflows';
 import {
   ALERTS_INDEX,
+  REVIEW_INVESTIGATION_CONVERSATION_KEY,
+  REVIEW_INVESTIGATION_STEP_ID,
   RULE_TUNING_WORKER_WORKFLOW_ID,
   RULE_TUNING_REVIEW_WORKFLOW_ID,
   WORKER_DISPATCH_STEP_ID,
@@ -167,13 +169,17 @@ const nonTerminalQuery = { statuses: [...NonTerminalExecutionStatuses] };
 export const isAwaitingApproval = (status: ExecutionStatus): boolean =>
   status === ExecutionStatus.WAITING_FOR_INPUT || status === ExecutionStatus.WAITING;
 
-/** The `create_investigation` conversation a review owns; joins the review to its proposals. */
+/** The investigation conversation a review works in; joins the review to its proposals. */
 const readInvestigationConversationId = (
   stepExecutions: WorkflowStepExecutionDto[]
 ): string | undefined => {
-  const investigation = stepExecutions.find((s) => s.stepId === 'create_investigation');
-  return (investigation?.output as { conversation_id?: string } | null | undefined)
-    ?.conversation_id;
+  const investigation = stepExecutions.find((s) => s.stepId === REVIEW_INVESTIGATION_STEP_ID);
+  return (
+    investigation?.output as
+      | { [REVIEW_INVESTIGATION_CONVERSATION_KEY]?: string }
+      | null
+      | undefined
+  )?.[REVIEW_INVESTIGATION_CONVERSATION_KEY];
 };
 
 const listPendingProposals = async (
@@ -337,9 +343,9 @@ const getExecution = async (
  * not a human). The analyst path is the proposals routes — so the harness takes
  * the same path the UI does:
  *
- *  1. read the review's `create_investigation` step output for its
- *     `conversation_id` (each review owns one investigation, so this joins the
- *     child to exactly its own proposals),
+ *  1. read the review's `find_or_create_investigation` step output for its
+ *     `investigationConversationId` (one investigation per rule, and a rule has at
+ *     most one active review, so this joins the child to its own proposals),
  *  2. list that conversation's `pending` proposals (the gate may take a moment
  *     to appear after the child reports waiting — poll),
  *  3. POST `/internal/proposals/{id}/approve` or `/dismiss` — the same bridge
@@ -367,8 +373,8 @@ export const decideReviewProposal = async ({
   const conversationId = readInvestigationConversationId(stepExecutions);
   if (!conversationId) {
     throw new Error(
-      `Review execution ${executionId} is waiting but carries no create_investigation ` +
-        `conversation_id — cannot join it to its proposal. Steps: ` +
+      `Review execution ${executionId} is waiting but carries no ` +
+        `${REVIEW_INVESTIGATION_STEP_ID}.${REVIEW_INVESTIGATION_CONVERSATION_KEY} — cannot join it to its proposal. Steps: ` +
         `${stepExecutions.map((s) => s.stepId).join(', ')}`
     );
   }
@@ -794,7 +800,7 @@ export const runRuleTuningWorkflow = async ({
         !approvedReviews.has(review.id) &&
         (isAwaitingApproval(review.status) || review.status === ExecutionStatus.WAITING_FOR_CHILD)
       ) {
-        // Step executions carry the create_investigation conversation_id the
+        // Step executions carry the investigation conversation id the
         // proposals join below needs.
         const withSteps = await getExecution(fetch, review.id);
         const atGate = await isReviewAtApprovalGate({ fetch, review: withSteps });

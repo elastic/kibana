@@ -27,7 +27,14 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
-import { ACKNOWLEDGED_TAG, APPLIED_TAG, DISMISSED_TAG, REVIEWED_TAG } from './constants';
+import {
+  ACKNOWLEDGED_TAG,
+  APPLIED_TAG,
+  DISMISSED_TAG,
+  REVIEW_INVESTIGATION_CONVERSATION_KEY,
+  REVIEW_INVESTIGATION_STEP_ID,
+  REVIEWED_TAG,
+} from './constants';
 
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
@@ -223,7 +230,9 @@ const gateContext = ({
           dismissed: response && approved === false && changeType !== 'manual',
         },
       },
-      create_investigation: { output: { conversation_id: 'conv-1' } },
+      [REVIEW_INVESTIGATION_STEP_ID]: {
+        output: { [REVIEW_INVESTIGATION_CONVERSATION_KEY]: 'conv-1' },
+      },
       diagnose_rule: { output: { structured_output: { change_type: changeType } } },
     },
   };
@@ -384,6 +393,18 @@ describe('rule-tuning approval gate contract', () => {
       expect(aggregate('approved', unanswered)).toBe(false);
       expect(aggregate('dismissed', unanswered)).toBe(false);
       expect(fires('mark_alerts_applied', unanswered)).toBe(false);
+    });
+  });
+
+  describe('the join from a parked review to its proposals', () => {
+    it('reads the step and output field the review itself passes to its proposals', () => {
+      // A renamed step makes the harness wait at a gate it can no longer see.
+      expect(blockOf(REVIEW_INVESTIGATION_STEP_ID)).toContain(
+        '/internal/alertzero/investigations/find_or_create'
+      );
+      expect(readReview()).toContain(
+        `conversation_id: "{{ steps.${REVIEW_INVESTIGATION_STEP_ID}.output.${REVIEW_INVESTIGATION_CONVERSATION_KEY} }}"`
+      );
     });
   });
 
