@@ -126,6 +126,7 @@
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Tenable Security Center](/reference/connectors-kibana/tenable-sc-action-type.md): Search vulnerabilities and hosts, launch scans, and manage accept-risk rules in Tenable Security Center.
 - [Palo Alto Next-Gen Firewall](/reference/connectors-kibana/palo-alto-ngfw-action-type.md): Block IPs, URLs, users, and applications on Panorama or a PAN-OS firewall with tags, address groups, external dynamic lists, and security rules, then commit and push the change.
+- [Stormshield Network Security (SNS)](/reference/connectors-kibana/stormshield-sns-action-type.md): Ban IP addresses for a limited time, check and list current bans, and lift them on a Stormshield SNS firewall.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 - [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
