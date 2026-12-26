@@ -34,9 +34,9 @@ import {
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
 const WORKER_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_sweep.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning/tuning_sweep.yaml';
 const REVIEW_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning/tuning_review.yaml';
 
 const readWorker = () => readFileSync(join(__dirname, WORKER_YAML), 'utf8');
 const readReview = () => readFileSync(join(__dirname, REVIEW_YAML), 'utf8');

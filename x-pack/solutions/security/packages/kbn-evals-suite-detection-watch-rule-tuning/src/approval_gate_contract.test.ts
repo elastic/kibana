@@ -39,7 +39,7 @@ import {
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
 const REVIEW_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning/tuning_review.yaml';
 
 const readReview = () => readFileSync(join(__dirname, REVIEW_YAML), 'utf8');
 

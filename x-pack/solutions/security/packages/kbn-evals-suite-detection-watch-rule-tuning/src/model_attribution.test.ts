@@ -195,7 +195,7 @@ const putBody = (request: jest.Mock) =>
   };
 
 const WORKFLOW_DEFINITIONS =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning';
 
 /** Every inference feature a workflow YAML resolves via `connector-id-by-feature` (scalar or list). */
 const tiersResolvedBy = (yamlFile: string): string[] => {

@@ -139,7 +139,7 @@ export const ACKNOWLEDGED_TAG = 'detection-watch:tuning-acknowledged';
 
 /**
  * Step ids from the managed review workflow yaml
- * (`kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml`). The
+ * (`kbn-workflows/managed/definitions/alertzero/rule_tuning/tuning_review.yaml`). The
  * `diagnose_rule` step is the `ai.agent` step this suite grades, and it is the
  * step whose persisted `conversation_id` the trace evaluators use as their
  * second join key.
@@ -211,7 +211,7 @@ export const DETECTION_ENGINE_INDEX_API_PATH = '/api/detection_engine/index';
 
 /**
  * Step id of the worker's `workflow.output` step
- * (`kbn-workflows/managed/definitions/alertzero/detection/tuning_sweep.yaml`). Its
+ * (`kbn-workflows/managed/definitions/alertzero/rule_tuning/tuning_sweep.yaml`). Its
  * step execution carries the emitted `harvest_failed` / `reviews_requested`
  * counters — the only place a *failed* harvest is distinguishable from a sweep
  * that found nothing to tune.
