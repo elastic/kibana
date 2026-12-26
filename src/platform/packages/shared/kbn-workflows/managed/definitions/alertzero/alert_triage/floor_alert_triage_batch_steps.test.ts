@@ -1849,12 +1849,12 @@ describe('floor_alert_triage_batch — compute_other_alerts', () => {
 });
 
 describe('floor_alert_triage_batch — the summary of the alerts in no proposal', () => {
-  type Verdict = 'true_positive' | 'inconclusive' | 'low_false_positive';
+  type Verdict = 'true_positive' | 'inconclusive' | 'low_false_positive' | 'high_false_positive';
 
   const summarize = (classes: Verdict[]) => {
     const verdicts = classes.map((kind, index) => ({
       alert_id: `alert-${index}`,
-      classification: kind === 'low_false_positive' ? 'false_positive' : kind,
+      classification: kind.endsWith('false_positive') ? 'false_positive' : kind,
       confidence_score: kind === 'low_false_positive' ? 0.4 : 0.9,
     }));
     const countOf = (classification: string) =>
@@ -1912,9 +1912,26 @@ describe('floor_alert_triage_batch — the summary of the alerts in no proposal'
     const { message } = summarize(batch(1, 2, 3));
 
     expect(message).toContain(
-      '6 of the 6 analyzed alerts are in no closure proposal: 1 true positive, 5 inconclusive (3 of them a false-positive call below the 0.85 confidence floor, tagged inconclusive).'
+      '6 of the 6 analyzed alerts are in no closure proposal: 1 true positive, 5 inconclusive (including 3 false-positive calls below the 0.85 confidence floor).'
     );
     expect(message).not.toContain('false positive below the');
+  });
+
+  // A confident false positive is proposed for closure, so it is neither in the count nor in the
+  // parenthetical.
+  it('counts only the below-floor calls when the batch also has a confident false positive', () => {
+    const { message, inconclusiveTagged } = summarize([...batch(1, 1, 2), 'high_false_positive']);
+
+    expect(message).toContain(
+      '4 of the 5 analyzed alerts are in no closure proposal: 1 true positive, 3 inconclusive (including 2 false-positive calls below the 0.85 confidence floor).'
+    );
+    expect(inconclusiveTagged).toHaveLength(3);
+  });
+
+  it('words a single below-floor call in the singular', () => {
+    expect(summarize(batch(0, 0, 1)).message).toContain(
+      '1 inconclusive (including 1 false-positive call below the 0.85 confidence floor).'
+    );
   });
 
   it('adds no parenthetical when no false positive is below the floor', () => {
