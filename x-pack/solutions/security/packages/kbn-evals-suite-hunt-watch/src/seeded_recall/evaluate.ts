@@ -10,6 +10,7 @@ import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
 } from '@kbn/alertzero-common';
+import { ensureAlertZeroEnabled, restoreAlertZeroSetting } from './harness/alertzero_setting';
 import { HuntWatchClient } from './harness/hunt_client';
 import { ensureHuntWorkerEnabled, restoreHuntWorker } from './harness/worker_setup';
 import { ensureSecuritySolutionView, restoreSolutionView } from './harness/solution_view';
@@ -104,6 +105,9 @@ export const assertTierPinned = ({
  * - `securitySolutionView` (auto, worker-scoped): on stateful, gives the default
  *   space the Security solution view (AlertZero routes answer 404 in a Classic
  *   space) and restores the previous view on teardown.
+ * - `alertZeroEnabled` (auto, worker-scoped): turns on the per-space AlertZero
+ *   setting (off by default, and the routes answer 404 while it is off) and
+ *   restores the previous value on teardown.
  * - `huntWorker` (worker-scoped): installs and enables the hunt Worker with a
  *   service account, asserts it is enabled before any phase runs, and on
  *   teardown restores the Worker's prior state and deletes a service account
@@ -118,6 +122,7 @@ export const evaluate = base.extend<
   {
     modelSettingsForHuntWatch: void;
     securitySolutionView: void;
+    alertZeroEnabled: void;
     huntWorker: { serviceAccountId: string };
     huntWatchClient: HuntWatchClient;
     huntWorkerWorkflowId: string;
@@ -203,10 +208,25 @@ export const evaluate = base.extend<
     { scope: 'worker', auto: true },
   ],
 
-  huntWorker: [
-    async ({ kbnClient, log, modelSettingsForHuntWatch, securitySolutionView }, use) => {
-      void modelSettingsForHuntWatch;
+  // After the solution view, and also before the Worker setup: the same routes
+  // answer 404 while the setting is off, on serverless too.
+  alertZeroEnabled: [
+    async ({ kbnClient, log, securitySolutionView }, use) => {
       void securitySolutionView;
+      const prior = await ensureAlertZeroEnabled(kbnClient, log);
+      try {
+        await use();
+      } finally {
+        await restoreAlertZeroSetting(kbnClient, log, prior);
+      }
+    },
+    { scope: 'worker', auto: true },
+  ],
+
+  huntWorker: [
+    async ({ kbnClient, log, modelSettingsForHuntWatch, alertZeroEnabled }, use) => {
+      void modelSettingsForHuntWatch;
+      void alertZeroEnabled;
       const { serviceAccountId, prior } = await ensureHuntWorkerEnabled(kbnClient, log);
       try {
         await use({ serviceAccountId });
