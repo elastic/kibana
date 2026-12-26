@@ -31,6 +31,7 @@
 - [Figma](/reference/connectors-kibana/figma-action-type.md): Browse design files, inspect structure, render nodes as images, and explore team projects in Figma.
 - [GitHub](/reference/connectors-kibana/github-action-type.md): Search code, issues, and pull requests, access repository contents and metadata, and start a workflow from repository webhooks.
 - [GitLab](/reference/connectors-kibana/gitlab-action-type.md): Search projects, manage issues and merge requests, browse repository files, and trigger CI/CD pipelines in GitLab.
+- [GLPI](/reference/connectors-kibana/glpi-action-type.md): Create, search, read, and update tickets, and add follow-ups and solutions in GLPI.
 - [Gmail](/reference/connectors-kibana/gmail-action-type.md): Search, read, label, quarantine, and send emails in Gmail.
 - [Google Calendar](/reference/connectors-kibana/google-calendar-action-type.md): Search and access events and calendars in Google Calendar.
 - [Google Cloud Monitoring](/reference/connectors-kibana/google-cloud-monitoring-action-type.md): Find, silence, and snooze GCP alerting policies, and enrich alerts with metric, uptime, and SLO data.
