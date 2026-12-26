@@ -168,7 +168,9 @@ export const createOnboardingClient = ({
         size: 1,
       });
       if (!agentExecution) return undefined;
-      const withEvents = await executionService.getExecution(agentExecution.executionId);
+      const withEvents = await executionService.getExecution(agentExecution.executionId, {
+        includeEvents: true,
+      });
       // Only ids and the intent leave the server: params and results can hold queries and secrets.
       const steps = (withEvents?.events ?? [])
         .filter(isToolCallEvent)

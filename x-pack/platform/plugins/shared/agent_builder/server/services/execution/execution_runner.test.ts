@@ -57,6 +57,14 @@ import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
 import {
+  EVENT_BATCH_MAX_EVENTS,
+  EVENT_BATCH_RETRY_INITIAL_MS,
+  EVENT_BATCH_RETRY_MAX_MS,
+  FINAL_FLUSH_MAX_ATTEMPTS,
+  FINAL_FLUSH_RETRY_DELAY_MS,
+} from './constants';
+import type { EventBatch } from './persistence';
+import {
   createAgentsServiceStartMock,
   createConversationClientMock,
   createEmptyConversation,
@@ -982,8 +990,6 @@ describe('handleAgentExecution', () => {
       agentId: 'test-agent',
       spaceId: 'default',
       owner,
-      eventCount: 0,
-      events: [],
       executionMode: AgentExecutionMode.conversation,
       agentParams: {
         agentId: 'test-agent',
@@ -2607,7 +2613,10 @@ describe('handleAgentExecution — standalone workflow attribution', () => {
 
 describe('collectAndWriteEvents — error flush', () => {
   it('flushes the pending batch before rejecting', async () => {
-    const executionClient = { appendEvents: jest.fn().mockResolvedValue(undefined) };
+    const executionClient = {
+      createEventBatch: jest.fn().mockResolvedValue(undefined),
+      publishBatchCount: jest.fn().mockResolvedValue(undefined),
+    };
     const source$ = new Subject<ChatEvent>();
     const failure = new Error('stream failed');
 
@@ -2625,7 +2634,12 @@ describe('collectAndWriteEvents — error flush', () => {
     source$.error(failure);
 
     await expect(promise).rejects.toBe(failure);
-    expect(executionClient.appendEvents).toHaveBeenCalledWith('execution-1', [terminal]);
+    expect(executionClient.createEventBatch).toHaveBeenCalledWith('execution-1', {
+      sequence: 0,
+      timestamp: expect.any(String),
+      events: [terminal],
+    });
+    expect(executionClient.publishBatchCount).toHaveBeenCalledWith('execution-1', 1);
   });
 });
 
@@ -2682,14 +2696,22 @@ describe('collectAndWriteEvents', () => {
   };
 
   const createExecutionClient = () => ({
-    appendEvents: jest.fn().mockResolvedValue(undefined),
+    createEventBatch: jest.fn().mockResolvedValue(undefined),
+    publishBatchCount: jest.fn().mockResolvedValue(undefined),
+  });
+
+  /** The batch a write is expected to carry: its timestamp is the time it was built. */
+  const batch = (sequence: number, events: ChatEvent[]) => ({
+    sequence,
+    timestamp: expect.any(String),
+    events,
   });
 
   const execution = {
     executionId: 'execution-1',
   };
 
-  it('appends the events to the execution document and resolves once flushed', async () => {
+  it('stores the events as a batch, publishes the batch count and resolves once flushed', async () => {
     const executionClient = createExecutionClient();
 
     await expect(
@@ -2699,9 +2721,156 @@ describe('collectAndWriteEvents', () => {
         executionClient: executionClient as never,
         logger: loggingSystemMock.createLogger(),
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ batchCount: 1 });
 
-    expect(executionClient.appendEvents).toHaveBeenCalledWith('execution-1', [event]);
+    expect(executionClient.createEventBatch.mock.calls).toEqual([
+      ['execution-1', batch(0, [event])],
+    ]);
+    expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+  });
+
+  it('resolves without writing anything for a stream without events', async () => {
+    const executionClient = createExecutionClient();
+
+    await expect(
+      collectAndWriteEvents({
+        events$: of(),
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      })
+    ).resolves.toEqual({ batchCount: 0 });
+
+    expect(executionClient.createEventBatch).not.toHaveBeenCalled();
+    expect(executionClient.publishBatchCount).not.toHaveBeenCalled();
+  });
+
+  it('resolves with the batch count and the response of the round', async () => {
+    const executionClient = createExecutionClient();
+    const roundComplete = {
+      type: ChatEventType.roundComplete,
+      data: { round: { id: 'round-1', response: { message: 'done' } } },
+    } as unknown as ChatEvent;
+
+    await expect(
+      collectAndWriteEvents({
+        events$: of(event, roundComplete),
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      })
+    ).resolves.toEqual({ batchCount: 1, response: { message: 'done' } });
+  });
+
+  it('resolves when only the last publication failed: the status write carries the count', async () => {
+    const executionClient = createExecutionClient();
+    executionClient.publishBatchCount.mockRejectedValue(new Error('boom'));
+    const logger = loggingSystemMock.createLogger();
+
+    await expect(
+      collectAndWriteEvents({
+        events$: of(event),
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger,
+      })
+    ).resolves.toEqual({ batchCount: 1 });
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
+
+  describe('the last flush, which no later flush can retry', () => {
+    /** Runs a stream to its end, then lets the attempts of its last flush happen. */
+    const runToTheEnd = async (
+      executionClient: ReturnType<typeof createExecutionClient>,
+      { failure, onBatchCreated }: { failure?: Error; onBatchCreated?: jest.Mock } = {}
+    ) => {
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+        onBatchCreated,
+      });
+      // a rejection is asserted by the caller, after the timers have run
+      written.catch(() => undefined);
+
+      source$.next(event);
+      if (failure) {
+        source$.error(failure);
+      } else {
+        source$.complete();
+      }
+      await jest.advanceTimersByTimeAsync(FINAL_FLUSH_MAX_ATTEMPTS * FINAL_FLUSH_RETRY_DELAY_MS);
+
+      return written;
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('retries a last batch whose write failed, with the very same document', async () => {
+      const executionClient = createExecutionClient();
+      // the write may have reached Elasticsearch: only its acknowledgement is known to be lost
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(runToTheEnd(executionClient)).resolves.toEqual({ batchCount: 1 });
+
+      const [firstAttempt, retry] = executionClient.createEventBatch.mock.calls;
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(retry[1]).toBe(firstAttempt[1]);
+      expect(firstAttempt[1]).toMatchObject({ sequence: 0, events: [event] });
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+    });
+
+    it('retries the last batch of a stream that ended in error, before rejecting with that error', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+      const onBatchCreated = jest.fn();
+      const failure = new Error('stream failed');
+
+      await expect(runToTheEnd(executionClient, { failure, onBatchCreated })).rejects.toBe(failure);
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(onBatchCreated.mock.calls).toEqual([[1]]);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+    });
+
+    it('rejects when the last batch still cannot be created after its last attempt', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValue(new Error('boom'));
+
+      await expect(runToTheEnd(executionClient)).rejects.toThrow('boom');
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(FINAL_FLUSH_MAX_ATTEMPTS);
+      expect(executionClient.publishBatchCount).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reports each created batch, also when the stream ends in error', async () => {
+    const executionClient = createExecutionClient();
+    const onBatchCreated = jest.fn();
+    const source$ = new Subject<ChatEvent>();
+    const failure = new Error('stream failed');
+
+    const written = collectAndWriteEvents({
+      events$: source$,
+      execution: execution as never,
+      executionClient: executionClient as never,
+      logger: loggingSystemMock.createLogger(),
+      onBatchCreated,
+    });
+    source$.next(event);
+    source$.error(failure);
+
+    await expect(written).rejects.toBe(failure);
+    expect(onBatchCreated.mock.calls).toEqual([[1]]);
   });
 
   it('writes the adjacent text chunks of a batch as a single chunk', async () => {
@@ -2718,15 +2887,93 @@ describe('collectAndWriteEvents', () => {
       logger: loggingSystemMock.createLogger(),
     });
 
-    expect(executionClient.appendEvents.mock.calls).toEqual([
-      [
-        'execution-1',
-        [
-          { type: 'message_chunk', data: { message_id: 'message-1', text_chunk: 'Hello world' } },
-          event,
-        ],
-      ],
+    expect(executionClient.createEventBatch.mock.calls).toEqual([
+      ['execution-1', batch(0, [chunk('Hello world'), event])],
     ]);
+  });
+
+  describe('batch limits and retries', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const start = (executionClient: ReturnType<typeof createExecutionClient>) => {
+      const events$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      return { events$, written };
+    };
+
+    it.each(['createEventBatch', 'publishBatchCount'] as const)(
+      'retries a failed %s while the stream is idle',
+      async (method) => {
+        const executionClient = createExecutionClient();
+        executionClient[method].mockRejectedValueOnce(new Error('transient'));
+        const { events$, written } = start(executionClient);
+        events$.next(event);
+        await jest.advanceTimersByTimeAsync(EVENT_BATCH_RETRY_INITIAL_MS);
+
+        expect(executionClient[method]).toHaveBeenCalledTimes(2);
+        expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', 1);
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(
+          method === 'createEventBatch' ? 2 : 1
+        );
+        events$.complete();
+        await expect(written).resolves.toEqual({ batchCount: 1 });
+      }
+    );
+
+    it('backs off repeated publication failures and cancels retries when the stream ends', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.publishBatchCount.mockRejectedValue(new Error('offline'));
+      const { events$, written } = start(executionClient);
+      events$.next(event);
+      await jest.advanceTimersByTimeAsync(2 * EVENT_BATCH_RETRY_INITIAL_MS);
+      expect(executionClient.publishBatchCount).toHaveBeenCalledTimes(2);
+      events$.complete();
+      await written;
+      const attempts = executionClient.publishBatchCount.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(EVENT_BATCH_RETRY_MAX_MS);
+      expect(executionClient.publishBatchCount).toHaveBeenCalledTimes(attempts);
+    });
+
+    it('preserves the failed batch and remaining events when splitting a large flush', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('transient'));
+      const { events$, written } = start(executionClient);
+      const events = Array.from(
+        { length: 2 * EVENT_BATCH_MAX_EVENTS + 1 },
+        (_, index): ChatEvent => ({
+          type: ChatEventType.messageChunk,
+          data: { message_id: String(index), text_chunk: 'a' },
+        })
+      );
+      for (const item of events) {
+        events$.next(item);
+      }
+      events$.complete();
+      await jest.advanceTimersByTimeAsync(FINAL_FLUSH_RETRY_DELAY_MS);
+
+      await expect(written).resolves.toEqual({ batchCount: 3 });
+      const batches = executionClient.createEventBatch.mock.calls.map(
+        ([, value]): EventBatch => value
+      );
+      expect(batches.map(({ sequence }) => sequence)).toEqual([0, 1, 1, 2]);
+      expect(batches[1]).toBe(batches[2]);
+      expect(batches.every((value) => value.events.length <= EVENT_BATCH_MAX_EVENTS)).toBe(true);
+      expect([batches[0], batches[2], batches[3]].flatMap((value) => value.events)).toEqual(events);
+      expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', 3);
+    });
   });
 
   describe('when a write is slower than the batch interval', () => {
@@ -2742,21 +2989,22 @@ describe('collectAndWriteEvents', () => {
     const second = conversationUpdated('second');
     const third = conversationUpdated('third');
 
-    /** Stands in for the execution document: a batch lands once its write, of the given duration, ends. */
+    /** Stands in for the batch index: a batch lands once its write, of the given duration, ends. */
     const createSlowExecutionClient = (durations: number[]) => {
       const landed: ChatEvent[][] = [];
       let inFlight = 0;
       let maxInFlight = 0;
       let writes = 0;
-      const appendEvents = async (_executionId: string, batch: ChatEvent[]) => {
+      const createEventBatch = async (_executionId: string, { events }: EventBatch) => {
         const duration = durations[writes++] ?? 0;
         inFlight++;
         maxInFlight = Math.max(maxInFlight, inFlight);
         await new Promise((resolve) => setTimeout(resolve, duration));
         inFlight--;
-        landed.push(batch);
+        landed.push(events);
       };
-      return { appendEvents, landed, getMaxInFlight: () => maxInFlight };
+      const publishBatchCount = jest.fn().mockResolvedValue(undefined);
+      return { createEventBatch, publishBatchCount, landed, getMaxInFlight: () => maxInFlight };
     };
 
     /** The first write takes 1s; `second` and `third` are emitted, and the stream ends, while it runs. */
@@ -2807,37 +3055,180 @@ describe('collectAndWriteEvents', () => {
       expect(await landedWhenResolved).toEqual([first, second, third]);
     });
 
-    it('keeps writing the later batches after a write failed', async () => {
-      const executionClient = {
-        appendEvents: jest
-          .fn()
-          .mockRejectedValueOnce(new Error('version conflict'))
-          .mockResolvedValue(undefined),
-      };
-      const logger = loggingSystemMock.createLogger();
+    /** `first` is written on its own; `second` is emitted one batch interval later. */
+    const runTwoBatches = async (
+      executionClient: ReturnType<typeof createExecutionClient>,
+      logger = loggingSystemMock.createLogger()
+    ) => {
       const source$ = new Subject<ChatEvent>();
-      const promise = collectAndWriteEvents({
+      const written = collectAndWriteEvents({
         events$: source$,
         execution: execution as never,
         executionClient: executionClient as never,
         logger,
       });
+      // a rejection is asserted by the caller, after the timers have run
+      written.catch(() => undefined);
 
       source$.next(first);
       await jest.advanceTimersByTimeAsync(300);
       source$.next(second);
+      source$.complete();
+
+      return written;
+    };
+
+    it('creates each batch under the next sequence, then publishes the count', async () => {
+      const executionClient = createExecutionClient();
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      written.catch(() => undefined);
+
+      source$.next(first);
       await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
       source$.next(third);
       source$.complete();
 
-      await expect(promise).resolves.toBeUndefined();
-      expect(executionClient.appendEvents.mock.calls).toEqual([
-        ['execution-1', [first]],
-        ['execution-1', [second]],
-        ['execution-1', [third]],
+      await expect(written).resolves.toEqual({ batchCount: 2 });
+      expect(executionClient.createEventBatch.mock.calls).toEqual([
+        ['execution-1', batch(0, [first])],
+        ['execution-1', batch(1, [second, third])],
       ]);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([
+        ['execution-1', 1],
+        ['execution-1', 2],
+      ]);
+      // a count is published only once its batch exists
+      expect(executionClient.publishBatchCount.mock.invocationCallOrder[0]).toBeGreaterThan(
+        executionClient.createEventBatch.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('retries a batch that could not be created with the very same document, before later events', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+      const logger = loggingSystemMock.createLogger();
+
+      await expect(runTwoBatches(executionClient, logger)).resolves.toEqual({ batchCount: 2 });
+
+      const [firstAttempt, retry, next] = executionClient.createEventBatch.mock.calls;
+      // same sequence, same timestamp, same events
+      expect(retry[1]).toBe(firstAttempt[1]);
+      expect(firstAttempt[1]).toMatchObject({ sequence: 0, events: [first] });
+      expect(next[1]).toMatchObject({ sequence: 1, events: [second] });
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(3);
+      // nothing to publish until the first batch exists
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 2]]);
       expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('version conflict'));
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
+    });
+
+    it('does not recreate a batch whose count could not be published; the next publication covers it', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.publishBatchCount.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(runTwoBatches(executionClient)).resolves.toEqual({ batchCount: 2 });
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([
+        ['execution-1', 1],
+        ['execution-1', 2],
+      ]);
+    });
+
+    it('publishes the count of a write while later events keep arriving', async () => {
+      // every write outlasts the gap between two events, so there are always events pending
+      const executionClient = createSlowExecutionClient([400, 400, 400, 400, 400, 400]);
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      written.catch(() => undefined);
+
+      for (let emitted = 0; emitted < 10; emitted++) {
+        source$.next(conversationUpdated(`event ${emitted}`));
+        await jest.advanceTimersByTimeAsync(100);
+      }
+
+      // the stream is still open: readers were told about the batches written so far
+      expect(executionClient.publishBatchCount).toHaveBeenCalledWith('execution-1', 1);
+
+      source$.complete();
+      await jest.advanceTimersByTimeAsync(2000);
+      const { batchCount } = await written;
+      expect(executionClient.landed.flat()).toHaveLength(10);
+      expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', batchCount);
+    });
+
+    describe('when the writes also fail', () => {
+      const failAfter = (duration: number) =>
+        jest.fn(async () => {
+          await new Promise((resume) => setTimeout(resume, duration));
+          throw new Error('timeout');
+        });
+
+      /** Ten events, 300ms apart, all emitted while the first write, of 5s, is still running. */
+      const runWhileWritesFail = async (
+        executionClient: ReturnType<typeof createExecutionClient>
+      ) => {
+        const source$ = new Subject<ChatEvent>();
+        const written = collectAndWriteEvents({
+          events$: source$,
+          execution: execution as never,
+          executionClient: executionClient as never,
+          logger: loggingSystemMock.createLogger(),
+        });
+        // a rejection is asserted by the caller, after the timers have run
+        written.catch(() => undefined);
+
+        for (let emitted = 0; emitted < 10; emitted++) {
+          source$.next(conversationUpdated(`event ${emitted}`));
+          await jest.advanceTimersByTimeAsync(300);
+        }
+        source$.complete();
+        await jest.advanceTimersByTimeAsync(120_000);
+
+        return written;
+      };
+
+      it('does not queue one retry of a failing batch per flush interval', async () => {
+        const executionClient = createExecutionClient();
+        executionClient.createEventBatch.mockImplementation(failAfter(5000));
+
+        await expect(runWhileWritesFail(executionClient)).rejects.toThrow('timeout');
+
+        // the write running when the stream ended, then the attempts of the last flush
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(
+          1 + FINAL_FLUSH_MAX_ATTEMPTS
+        );
+        const [[, firstAttempt], ...retries] = executionClient.createEventBatch.mock.calls;
+        for (const [, retry] of retries) {
+          expect(retry).toBe(firstAttempt);
+        }
+      });
+
+      it('does not queue one publication of a failing count per flush interval', async () => {
+        const executionClient = createExecutionClient();
+        executionClient.publishBatchCount.mockImplementation(failAfter(5000));
+
+        await expect(runWhileWritesFail(executionClient)).resolves.toEqual({ batchCount: 2 });
+
+        // one publication per batch: the count is left to the terminal status write
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+        expect(executionClient.publishBatchCount.mock.calls).toEqual([
+          ['execution-1', 1],
+          ['execution-1', 2],
+        ]);
+      });
     });
   });
 });

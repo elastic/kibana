@@ -6,6 +6,8 @@
  */
 
 module.exports = {
+  // The execution client suite can leave open handles after the Kibana test root shuts down.
+  forceExit: true,
   preset: '@kbn/jest/jest_integration_node',
   rootDir: '../../../../..',
   roots: ['<rootDir>/x-pack/platform/plugins/shared/agent_builder'],

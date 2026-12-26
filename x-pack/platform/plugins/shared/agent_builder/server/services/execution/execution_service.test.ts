@@ -57,7 +57,8 @@ const mockExecutionClient: jest.Mocked<AgentExecutionClient> = {
   create: jest.fn(),
   get: jest.fn(),
   updateStatus: jest.fn(),
-  appendEvents: jest.fn(),
+  createEventBatch: jest.fn(),
+  publishBatchCount: jest.fn(),
   updateHeartbeat: jest.fn(),
   peek: jest.fn(),
   delete: jest.fn(),
@@ -108,7 +109,7 @@ const mockTaskManagerRunSoon = jest.fn();
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { createAgentExecutionService } from './execution_service';
 import { CallbackDeliveryService } from './callback';
-import { ABORT_WAIT_FOR_TERMINAL_TIMEOUT_MS } from './constants';
+import { ABORT_WAIT_FOR_TERMINAL_TIMEOUT_MS, FOLLOW_POLL_INTERVAL_MS } from './constants';
 
 describe('AgentExecutionService', () => {
   const logger = loggerMock.create();
@@ -230,8 +231,6 @@ describe('AgentExecutionService', () => {
         conversationOperation: 'UPDATE',
         receivedAt: '2024-01-01T00:00:00.000Z',
       },
-      eventCount: 0,
-      events: [],
     });
   });
 
@@ -247,8 +246,6 @@ describe('AgentExecutionService', () => {
       parentExecutionId: 'parent-1',
       owner: { id: 'profile-1', username: 'alice' },
       agentParams: { nextInput: { message: 'go' }, parentTriggerMode: ChatTriggerMode.Always },
-      eventCount: 0,
-      events: [],
     };
 
     let wakeRun: jest.SpyInstance;
@@ -260,7 +257,11 @@ describe('AgentExecutionService', () => {
     it('wakes the parent conversation with its own request and leaves the retry to a task when it is busy', async () => {
       let finish!: () => void;
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      mockCollectAndWriteEvents.mockReturnValue(
+        new Promise<{ batchCount: number }>(
+          (resolve) => (finish = () => resolve({ batchCount: 0 }))
+        )
+      );
       mockExecutionClient.create.mockResolvedValueOnce(childRecord as never);
       mockExecutionClient.get.mockImplementation(async (id: string) =>
         id === 'parent-1'
@@ -381,8 +382,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockImplementation(async (params) => ({
         '@timestamp': new Date().toISOString(),
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
-        events: [],
         ...params,
         agentParams: {
           ...params.agentParams,
@@ -574,7 +573,7 @@ describe('AgentExecutionService', () => {
 
       it('runs inline instead of nesting a Task Manager task when local execution was requested', async () => {
         mockHandleAgentExecution.mockResolvedValue(of());
-        mockCollectAndWriteEvents.mockResolvedValue(undefined);
+        mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
         const request = httpServerMock.createKibanaRequest();
 
         const result = await converse(sameAccount(), false, request);
@@ -595,7 +594,7 @@ describe('AgentExecutionService', () => {
 
       it('runs inline for a fake request, as an unbound agent would', async () => {
         mockHandleAgentExecution.mockResolvedValue(of());
-        mockCollectAndWriteEvents.mockResolvedValue(undefined);
+        mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
         const fakeRequest = Object.assign(httpServerMock.createKibanaRequest(), {
           isFakeRequest: true,
         });
@@ -787,7 +786,7 @@ describe('AgentExecutionService', () => {
       } as any;
 
       mockHandleAgentExecution.mockResolvedValue(of(fakeEvent));
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       const result = await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -812,10 +811,11 @@ describe('AgentExecutionService', () => {
       // Should NOT have scheduled a TM task
       expect(mockTaskManagerSchedule).not.toHaveBeenCalled();
 
-      // Should have updated status to running
+      // Should have updated status to running, marking the execution as stored in batches
       expect(mockExecutionClient.updateStatus).toHaveBeenCalledWith(
         result.executionId,
-        ExecutionStatus.running
+        ExecutionStatus.running,
+        { batchCount: 0 }
       );
 
       // Should have called handleAgentExecution
@@ -833,7 +833,7 @@ describe('AgentExecutionService', () => {
     it("stores the workflow execution id with the execution's params, for round telemetry", async () => {
       const request = httpServerMock.createKibanaRequest();
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -1007,8 +1007,8 @@ describe('AgentExecutionService', () => {
 
       mockHandleAgentExecution.mockResolvedValue(eventsSubject.asObservable());
       mockCollectAndWriteEvents.mockImplementation(({ events$ }: { events$: any }) => {
-        return new Promise<void>((resolve) => {
-          events$.subscribe({ complete: () => resolve() });
+        return new Promise<{ batchCount: number }>((resolve) => {
+          events$.subscribe({ complete: () => resolve({ batchCount: 0 }) });
         });
       });
 
@@ -1079,7 +1079,7 @@ describe('AgentExecutionService', () => {
 
     beforeEach(() => {
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
     });
 
     it.each<[string, ConverseInput]>([
@@ -1100,16 +1100,33 @@ describe('AgentExecutionService', () => {
       expect(mockExecutionClient.create).not.toHaveBeenCalled();
     });
 
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
     it('accepts attachments without a message', async () => {
-      await execute({ message: '', attachments: [{ type: 'some_type', data: { foo: 'bar' } }] });
+      const { executionId } = await execute({
+        message: '',
+        attachments: [{ type: 'some_type', data: { foo: 'bar' } }],
+      });
+      await settle();
 
       expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        executionId,
+        ExecutionStatus.completed,
+        { batchCount: 0 }
+      );
     });
 
     it('accepts prompt responses without a message', async () => {
-      await execute({ prompts: { 'prompt-1': { allow: true } } });
+      const { executionId } = await execute({ prompts: { 'prompt-1': { allow: true } } });
+      await settle();
 
       expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        executionId,
+        ExecutionStatus.completed,
+        { batchCount: 0 }
+      );
     });
   });
 
@@ -1180,6 +1197,76 @@ describe('AgentExecutionService', () => {
       );
     });
 
+    it('records the response and the batch count with the completed status', async () => {
+      const request = httpServerMock.createKibanaRequest();
+      mockHandleAgentExecution.mockResolvedValue(of());
+      mockCollectAndWriteEvents.mockResolvedValue({
+        batchCount: 1,
+        response: { message: 'done' },
+      });
+
+      const { executionId } = await service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request,
+        params: { agentId: 'agent-1', nextInput: { message: 'hello' } },
+        useTaskManager: false,
+      });
+      await settle();
+
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        executionId,
+        ExecutionStatus.completed,
+        { response: { message: 'done' }, batchCount: 1 }
+      );
+    });
+
+    it('records the batches created before a failure with the failed status', async () => {
+      const request = httpServerMock.createKibanaRequest();
+      mockHandleAgentExecution.mockResolvedValue(of());
+      mockCollectAndWriteEvents.mockImplementation(
+        async ({ onBatchCreated }: { onBatchCreated?: (batchCount: number) => void }) => {
+          onBatchCreated?.(1);
+          onBatchCreated?.(2);
+          throw new Error('llm exploded');
+        }
+      );
+
+      const { executionId } = await service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request,
+        params: { agentId: 'agent-1', nextInput: { message: 'hello' } },
+        useTaskManager: false,
+      });
+      await settle();
+
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        executionId,
+        ExecutionStatus.failed,
+        { error: expect.objectContaining({ message: 'llm exploded' }), batchCount: 2 }
+      );
+    });
+
+    it('records a failure and rethrows when the execution cannot be marked as running', async () => {
+      const request = httpServerMock.createKibanaRequest();
+      mockExecutionClient.updateStatus.mockRejectedValueOnce(new Error('mapping'));
+
+      await expect(
+        service.executeAgent({
+          mode: AgentExecutionMode.conversation,
+          request,
+          params: { agentId: 'agent-1', nextInput: { message: 'hello' } },
+          useTaskManager: false,
+        })
+      ).rejects.toThrow('mapping');
+
+      expect(mockHandleAgentExecution).not.toHaveBeenCalled();
+      expect(mockExecutionClient.updateStatus).toHaveBeenLastCalledWith(
+        expect.any(String),
+        ExecutionStatus.failed,
+        { error: expect.objectContaining({ message: 'mapping' }) }
+      );
+    });
+
     it('records aborted when the setup rejects with RequestAbortedError', async () => {
       const request = httpServerMock.createKibanaRequest();
       mockHandleAgentExecution.mockRejectedValue(createRequestAbortedError('stop'));
@@ -1208,7 +1295,7 @@ describe('AgentExecutionService', () => {
       Object.defineProperty(request, 'isFakeRequest', { value: true });
 
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       const result = await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -1223,7 +1310,8 @@ describe('AgentExecutionService', () => {
       // Should have updated status to running (local path)
       expect(mockExecutionClient.updateStatus).toHaveBeenCalledWith(
         result.executionId,
-        ExecutionStatus.running
+        ExecutionStatus.running,
+        { batchCount: 0 }
       );
     });
 
@@ -1264,7 +1352,7 @@ describe('AgentExecutionService', () => {
       const request = httpServerMock.createKibanaRequest();
 
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       const result = await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -1289,31 +1377,12 @@ describe('AgentExecutionService', () => {
     });
 
     it('should update status to aborted for running execution', async () => {
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'exec-1',
-        '@timestamp': new Date().toISOString(),
-        status: ExecutionStatus.running,
-        agentId: 'agent-1',
-        executionMode: AgentExecutionMode.conversation,
-        spaceId: 'default',
-        agentParams: {
-          nextInput: { message: 'test' },
-          conversationId: 'conv-1',
-          roundId: 'round-1',
-          conversationOperation: 'UPDATE',
-          receivedAt: '2024-01-01T00:00:00.000Z',
-        },
-        eventCount: 0,
-        events: [],
-      });
-
-      mockExecutionClient.peek.mockResolvedValue({
-        status: ExecutionStatus.aborted,
-        eventCount: 1,
-      });
+      mockExecutionClient.peek
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 0 })
+        .mockResolvedValue({ status: ExecutionStatus.aborted, cursor: 1 });
       mockExecutionClient.readEvents.mockResolvedValue({
-        status: ExecutionStatus.aborted,
         events: [{ type: 'execution_aborted', id: 'r1::execution_aborted' } as never],
+        cursor: 1,
       });
 
       const result = await service.abortExecution('exec-1');
@@ -1327,20 +1396,16 @@ describe('AgentExecutionService', () => {
     });
 
     it('waits for the terminal event to land on the execution document, reading only new events', async () => {
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'exec-1',
-        status: ExecutionStatus.running,
-        eventCount: 3,
-      } as never);
       mockExecutionClient.peek
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 3 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 5 });
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 3 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 3 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 5 });
       mockExecutionClient.readEvents.mockResolvedValue({
-        status: ExecutionStatus.aborted,
         events: [
           { type: 'tool_call' } as never,
           { type: 'execution_aborted', id: 'r1::execution_aborted' } as never,
         ],
+        cursor: 5,
       });
 
       const result = await service.abortExecution('exec-1');
@@ -1350,42 +1415,89 @@ describe('AgentExecutionService', () => {
       expect(mockExecutionClient.readEvents).toHaveBeenCalledWith('exec-1', 3);
     });
 
+    it('waits for the terminal event from the cursor read before the abort', async () => {
+      // first peek: before the abort. Second peek: inside the wait, the cursor has moved by one
+      // batch, which holds more than one event.
+      mockExecutionClient.peek
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 4 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 5 });
+      mockExecutionClient.readEvents.mockResolvedValueOnce({
+        events: [
+          { type: 'tool_call' } as never,
+          { type: 'execution_aborted', id: 'r1::execution_aborted' } as never,
+        ],
+        cursor: 5,
+      });
+
+      const result = await service.abortExecution('exec-1');
+
+      expect(mockExecutionClient.get).not.toHaveBeenCalled();
+      expect(mockExecutionClient.readEvents).toHaveBeenCalledWith('exec-1', 4);
+      expect(result).toEqual({ acknowledged: true, terminalPersisted: true });
+    });
+
+    it('keeps waiting from the cursor each read returns', async () => {
+      mockExecutionClient.peek
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 1 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 2 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 3 });
+      mockExecutionClient.readEvents
+        .mockResolvedValueOnce({
+          events: [{ type: 'tool_call' } as never, { type: 'tool_result' } as never],
+          cursor: 2,
+        })
+        .mockResolvedValueOnce({
+          events: [{ type: 'execution_aborted', id: 'r1::execution_aborted' } as never],
+          cursor: 3,
+        });
+
+      jest.useFakeTimers();
+      try {
+        const promise = service.abortExecution('exec-1');
+        await jest.advanceTimersByTimeAsync(FOLLOW_POLL_INTERVAL_MS);
+
+        expect(await promise).toEqual({ acknowledged: true, terminalPersisted: true });
+        expect(mockExecutionClient.readEvents.mock.calls).toEqual([
+          ['exec-1', 1],
+          ['exec-1', 2],
+        ]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('does not wait when asked not to, or when the execution had not started', async () => {
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'exec-1',
+      mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-        eventCount: 0,
-      } as never);
+        cursor: 0,
+      });
       expect(await service.abortExecution('exec-1', { waitForTerminal: false })).toEqual({
         acknowledged: true,
         terminalPersisted: false,
       });
-      expect(mockExecutionClient.peek).not.toHaveBeenCalled();
+      // the read made before the abort, and nothing after it
+      expect(mockExecutionClient.peek).toHaveBeenCalledTimes(1);
+      expect(mockExecutionClient.readEvents).not.toHaveBeenCalled();
 
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'exec-2',
+      mockExecutionClient.peek.mockClear();
+      mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
-      } as never);
+        cursor: 0,
+      });
       expect(await service.abortExecution('exec-2')).toEqual({
         acknowledged: true,
         terminalPersisted: false,
       });
-      expect(mockExecutionClient.peek).not.toHaveBeenCalled();
+      expect(mockExecutionClient.peek).toHaveBeenCalledTimes(1);
+      expect(mockExecutionClient.readEvents).not.toHaveBeenCalled();
     });
 
     it('reports terminalPersisted=false when the record never lands within the bound', async () => {
       jest.useFakeTimers();
       try {
-        mockExecutionClient.get.mockResolvedValue({
-          executionId: 'exec-1',
-          status: ExecutionStatus.running,
-          eventCount: 0,
-        } as never);
-        mockExecutionClient.peek.mockResolvedValue({
-          status: ExecutionStatus.aborted,
-          eventCount: 0,
-        });
+        mockExecutionClient.peek
+          .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 0 })
+          .mockResolvedValue({ status: ExecutionStatus.aborted, cursor: 0 });
 
         const promise = service.abortExecution('exec-1');
         await jest.advanceTimersByTimeAsync(ABORT_WAIT_FOR_TERMINAL_TIMEOUT_MS + 1000);
@@ -1400,7 +1512,7 @@ describe('AgentExecutionService', () => {
     });
 
     it('should warn and no-op for a non-existent execution', async () => {
-      mockExecutionClient.get.mockResolvedValue(undefined);
+      mockExecutionClient.peek.mockResolvedValue(undefined);
 
       await expect(service.abortExecution('exec-1')).resolves.toEqual({
         acknowledged: false,
@@ -1411,22 +1523,9 @@ describe('AgentExecutionService', () => {
     });
 
     it('should quietly no-op for a terminal execution', async () => {
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'exec-1',
-        '@timestamp': new Date().toISOString(),
+      mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.completed,
-        agentId: 'agent-1',
-        executionMode: AgentExecutionMode.conversation,
-        spaceId: 'default',
-        agentParams: {
-          nextInput: { message: 'test' },
-          conversationId: 'conv-1',
-          roundId: 'round-1',
-          conversationOperation: 'UPDATE',
-          receivedAt: '2024-01-01T00:00:00.000Z',
-        },
-        eventCount: 0,
-        events: [],
+        cursor: 0,
       });
 
       await expect(service.abortExecution('exec-1')).resolves.toEqual({
@@ -1439,11 +1538,16 @@ describe('AgentExecutionService', () => {
   });
 
   describe('abort reasons', () => {
+    afterEach(() => {
+      // both tests install a persistent peek answer
+      mockExecutionClient.peek.mockReset();
+    });
+
     it('records the reason given to abortExecution', async () => {
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'exec-1',
+      mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-      } as never);
+        cursor: 0,
+      });
 
       await service.abortExecution('exec-1', {
         reason: {
@@ -1468,7 +1572,7 @@ describe('AgentExecutionService', () => {
     it('records a caller abort when the provided signal fires, cascading the original actor', async () => {
       const request = httpServerMock.createKibanaRequest();
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
       const abortController = new AbortController();
 
       await service.executeAgent({
@@ -1482,10 +1586,10 @@ describe('AgentExecutionService', () => {
         useTaskManager: false,
         abortSignal: abortController.signal,
       });
-      mockExecutionClient.get.mockResolvedValue({
-        executionId: 'test-id',
+      mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-      } as never);
+        cursor: 0,
+      });
 
       abortController.abort({
         source: 'api',
@@ -1511,31 +1615,40 @@ describe('AgentExecutionService', () => {
   describe('followExecution', () => {
     // Detailed behavior is tested in execution_follower.test.ts.
     // This smoke test verifies that service.followExecution delegates correctly.
-    it('should delegate to followExecution$ and return an observable', (done) => {
-      const fakeEvent = { type: 'message_chunk', data: { message_id: 'm1', text_chunk: 'hello' } };
+    it('should delegate to followExecution$ and return an observable', async () => {
+      const chunk: ChatEvent = {
+        type: ChatEventType.messageChunk,
+        data: { message_id: 'm1', text_chunk: 'hello' },
+      };
+      const terminal = {
+        id: 'round-1::execution_failed',
+        type: TimelineEventType.executionFailed,
+      } as unknown as ChatEvent;
 
-      // peek: failed with 1 event
+      // a failed execution, whose single batch holds a chunk and the terminal event
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
-        eventCount: 1,
+        cursor: 1,
+        error: { code: AgentBuilderErrorCode.internalError, message: 'llm exploded' },
       });
       mockExecutionClient.readEvents.mockResolvedValueOnce({
-        events: [fakeEvent],
-        status: ExecutionStatus.failed,
-      } as any);
-
-      const receivedEvents: any[] = [];
-
-      service.followExecution('exec-1').subscribe({
-        next: (event) => receivedEvents.push(event),
-        error: () => {
-          // We expect an error (failed status) — just verify events were emitted before it
-          expect(receivedEvents).toHaveLength(1);
-          expect(receivedEvents[0]).toEqual(fakeEvent);
-          done();
-        },
-        complete: () => done.fail('Expected an error, not completion'),
+        events: [chunk, terminal],
+        cursor: 1,
       });
+
+      const receivedEvents: ChatEvent[] = [];
+      const error = await new Promise<Error>((resolve, reject) => {
+        service.followExecution('exec-1').subscribe({
+          next: (event) => receivedEvents.push(event),
+          error: resolve,
+          complete: () => reject(new Error('Expected an error, not completion')),
+        });
+      });
+
+      // the stored events are emitted, then the error of the execution
+      expect(receivedEvents).toEqual([chunk, terminal]);
+      expect(error.message).toBe('llm exploded');
+      expect(mockExecutionClient.readEvents).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1545,7 +1658,7 @@ describe('AgentExecutionService', () => {
       const metadata = { source: 'test', username: 'user1' };
 
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -1564,7 +1677,7 @@ describe('AgentExecutionService', () => {
       const request = httpServerMock.createKibanaRequest();
 
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -1788,7 +1901,7 @@ describe('AgentExecutionService', () => {
       });
 
       it('returns the existing execution on replay without validating', async () => {
-        const existing = { status: ExecutionStatus.scheduled, eventCount: 0 };
+        const existing = { status: ExecutionStatus.scheduled, cursor: 0 };
         mockExecutionClient.peek.mockResolvedValueOnce(existing).mockResolvedValueOnce(existing);
         mockExecutionClient.create.mockRejectedValueOnce(conflictError());
 
@@ -1821,11 +1934,9 @@ describe('AgentExecutionService', () => {
           conversationOperation: 'UPDATE',
           receivedAt: '2024-01-01T00:00:00.000Z',
         },
-        eventCount: 0,
-        events: [],
       });
       mockHandleAgentExecution.mockResolvedValue(of());
-      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+      mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
 
       await service.executeAgent({
         mode: AgentExecutionMode.conversation,
@@ -1874,7 +1985,7 @@ describe('AgentExecutionService', () => {
     it("acts as the parent execution's owner", async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
+        cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
 
@@ -1889,7 +2000,7 @@ describe('AgentExecutionService', () => {
     it('acts as the request user when the parent has no recorded owner', async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
+        cursor: 0,
       });
 
       await executeSubAgent();
@@ -1900,7 +2011,7 @@ describe('AgentExecutionService', () => {
     it("stamps the parent's root execution as its own root", async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
+        cursor: 0,
         rootExecutionId: 'root-1',
       });
 
@@ -1929,7 +2040,7 @@ describe('AgentExecutionService', () => {
     it('stamps the root of the sub-agent execution a wake run reports', async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 0,
+        cursor: 0,
         rootExecutionId: 'root-1',
       });
       conversationClient.exists.mockResolvedValue(true);
@@ -1958,7 +2069,7 @@ describe('AgentExecutionService', () => {
     it('a wake run acts as the owner of the sub-agent execution it reports', async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 0,
+        cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
 
@@ -1982,7 +2093,7 @@ describe('AgentExecutionService', () => {
 
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 0,
+        cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
       await service
@@ -2018,7 +2129,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 3,
+        cursor: 3,
       });
 
       const result = await executeWithKey('Ev123');
@@ -2032,7 +2143,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 1,
+        cursor: 1,
         conversationId: 'conversation-from-first-request',
       });
 
@@ -2045,7 +2156,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
+        cursor: 0,
       });
 
       const result = await executeWithKey('Ev123');
@@ -2131,8 +2242,6 @@ describe('AgentExecutionService', () => {
           conversationOperation: 'UPDATE' as const,
           receivedAt: '2024-01-01T00:00:00.000Z',
         },
-        eventCount: 0,
-        events: [],
         metadata: { source: 'test' },
       };
       mockExecutionClient.find.mockResolvedValue([fakeExecution]);
@@ -2280,7 +2389,7 @@ describe('AgentExecutionService', () => {
       it('does not run the hooks for a replayed delivery', async () => {
         mockExecutionClient.peek.mockResolvedValue({
           status: ExecutionStatus.scheduled,
-          eventCount: 0,
+          cursor: 0,
         });
         mockExecutionClient.create.mockRejectedValueOnce(conflictError());
 
@@ -2455,7 +2564,7 @@ describe('AgentExecutionService', () => {
       conversationClient.exists.mockResolvedValue(false);
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
+        cursor: 0,
         agentId: 'parent-agent',
         owner: { id: 'profile-1', username: 'alice' },
       });
@@ -2750,8 +2859,6 @@ describe('AgentExecutionService', () => {
           ({
             '@timestamp': new Date().toISOString(),
             status: ExecutionStatus.scheduled,
-            eventCount: 0,
-            events: [],
             ...params,
           }) as AgentExecution
       );
@@ -2922,7 +3029,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
-        eventCount: 0,
+        cursor: 0,
         conversationId: 'conversation-1',
       });
 
@@ -3033,7 +3140,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 3,
+        cursor: 3,
       });
 
       const result = await service.executeAgent({

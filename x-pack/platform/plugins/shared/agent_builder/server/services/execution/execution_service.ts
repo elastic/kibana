@@ -65,6 +65,7 @@ import { getCurrentSpaceId } from '../../utils/spaces';
 import { isVersionConflictError } from '../../utils/is_version_conflict_error';
 import type { AttachmentServiceStart } from '../attachments';
 import { taskTypes } from './task';
+import { EventBatchTracker } from './utils/event_batch_tracker';
 import { reportToParent } from './utils/wake_parent';
 import { apiPrivileges } from '../../../common/features';
 import { AGENT_WORKLOAD_TYPE } from '../agents/service_account_binding';
@@ -544,9 +545,19 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     };
   }
 
-  async getExecution(executionId: string): Promise<AgentExecution | undefined> {
-    const executionClient = this.createExecutionClient();
-    return executionClient.get(executionId);
+  getExecution(
+    executionId: string,
+    options: { includeEvents: true }
+  ): Promise<(AgentExecution & { events: ChatEvent[] }) | undefined>;
+  getExecution(
+    executionId: string,
+    options?: { includeEvents?: boolean }
+  ): Promise<AgentExecution | undefined>;
+  async getExecution(
+    executionId: string,
+    options?: { includeEvents?: boolean }
+  ): Promise<AgentExecution | undefined> {
+    return this.createExecutionClient().get(executionId, options);
   }
 
   async abortExecution(
@@ -554,19 +565,17 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     { reason = { source: 'api' }, waitForTerminal = true }: AbortExecutionOptions = {}
   ): Promise<AbortExecutionResult> {
     const executionClient = this.createExecutionClient();
-    const execution = await executionClient.get(executionId);
+    const execution = await executionClient.peek(executionId);
 
     if (!execution) {
       this.logger.warn(`Ignoring abort for unknown execution ${executionId}`);
       return { acknowledged: false, terminalPersisted: false };
     }
 
-    if (
-      execution.status !== ExecutionStatus.scheduled &&
-      execution.status !== ExecutionStatus.running
-    ) {
+    const { status, cursor } = execution;
+    if (status !== ExecutionStatus.scheduled && status !== ExecutionStatus.running) {
       this.logger.debug(
-        `Ignoring abort for execution ${executionId} with terminal status ${execution.status}`
+        `Ignoring abort for execution ${executionId} with terminal status ${status}`
       );
       return { acknowledged: false, terminalPersisted: false };
     }
@@ -578,15 +587,15 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
 
     // A scheduled execution never starts (the task handler sees `aborted` and skips it), so there
     // is no record to wait for. A running one is wound down by the executing node, which writes
-    // the interruption to the conversation and then flushes the terminal event to the execution
-    // document: that flush is the signal the record has landed.
-    if (!waitForTerminal || execution.status !== ExecutionStatus.running) {
+    // the interruption to the conversation and then flushes the terminal event to the stored
+    // events of the execution: that flush is the signal the record has landed.
+    if (!waitForTerminal || status !== ExecutionStatus.running) {
       return { acknowledged: true, terminalPersisted: false };
     }
     const terminalPersisted = await this.waitForTerminalEvent({
       executionClient,
       executionId,
-      since: execution.eventCount,
+      from: cursor,
     });
     if (!terminalPersisted) {
       this.logger.warn(
@@ -596,23 +605,29 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     return { acknowledged: true, terminalPersisted };
   }
 
-  /** Polls the execution document until a terminal timeline event lands or the bound elapses. */
+  /**
+   * Polls the stored events of the execution, from the given cursor, until a terminal timeline
+   * event lands or the bound elapses.
+   */
   private async waitForTerminalEvent({
     executionClient,
     executionId,
-    since,
+    from,
   }: {
     executionClient: AgentExecutionClient;
     executionId: string;
-    since: number;
+    from: number;
   }): Promise<boolean> {
     const deadline = Date.now() + ABORT_WAIT_FOR_TERMINAL_TIMEOUT_MS;
-    let lastEventIndex = since;
+    let cursor = from;
     while (true) {
       const peek = await executionClient.peek(executionId);
-      if (peek && peek.eventCount > lastEventIndex) {
-        const { events } = await executionClient.readEvents(executionId, lastEventIndex);
-        lastEventIndex += events.length;
+      if (peek && peek.cursor > cursor) {
+        const { events, cursor: nextCursor } = await executionClient.readEvents(
+          executionId,
+          cursor
+        );
+        cursor = nextCursor;
         if (events.some(isExecutionTerminalEvent)) {
           return true;
         }
@@ -740,9 +755,6 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     }
     const executionClient = this.createExecutionClient();
 
-    // Update status to running
-    await executionClient.updateStatus(executionId, ExecutionStatus.running);
-
     // Set up abort monitoring and heartbeat reporting (same mechanism as TM path)
     const abortMonitor = new AbortMonitor({
       executionId,
@@ -759,6 +771,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     heartbeatReporter.start();
 
     try {
+      // Update status to running. `batchCount` marks the execution as storing its events in
+      // batches; writing it can require a mapping update, which can fail like any other write.
+      await executionClient.updateStatus(executionId, ExecutionStatus.running, { batchCount: 0 });
+
       // Build the live event stream
       const rawEvents$ = await handleAgentExecution({
         deps: this.deps,
@@ -829,15 +845,20 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     request: KibanaRequest;
   }): void {
     const { executionId } = execution;
+    const batchTracker = new EventBatchTracker();
 
     collectAndWriteEvents({
       events$,
       execution,
       executionClient,
       logger: this.logger,
+      onBatchCreated: batchTracker.onBatchCreated,
     })
-      .then(async () => {
-        await executionClient.updateStatus(executionId, ExecutionStatus.completed);
+      .then(async ({ response, batchCount }) => {
+        await executionClient.updateStatus(executionId, ExecutionStatus.completed, {
+          response,
+          batchCount,
+        });
         this.logger.debug(`Local execution ${executionId} completed`);
       })
       .catch(async (error) => {
@@ -850,6 +871,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
         try {
           await executionClient.updateStatus(executionId, status, {
             error: serializeExecutionError(error),
+            ...batchTracker.failureOptions,
           });
         } catch (statusErr) {
           this.logger.error(

@@ -10,6 +10,7 @@ import type { IndexStorageSettings } from '@kbn/storage-adapter';
 import { StorageIndexAdapter, types } from '@kbn/storage-adapter';
 import { chatSystemIndex } from '@kbn/agent-builder-server';
 import type {
+  AssistantResponse,
   ChatEvent,
   ExecutionStatus,
   InteractivityConfig,
@@ -76,8 +77,13 @@ const storageSettings = {
           source: types.keyword({}),
         },
       }),
+      // Deprecated: previous versions stored events directly on the execution document.
+      // These fields are retained for backward compatibility only.
+      // New executions store events in the `.chat-agent-execution-event-batches` index.
       event_count: types.long({}),
       events: types.object({ dynamic: false, properties: {} }),
+      batch_count: types.long({}),
+      response: types.object({ dynamic: false, properties: {} }),
       metadata: types.flattened(),
     },
   },
@@ -99,8 +105,14 @@ export interface AgentExecutionProperties {
   agent_params: AgentExecutionParams;
   error?: SerializedExecutionError;
   abort_reason?: ExecutionAbortReason;
+  /** @deprecated Counts inline events on legacy executions. New executions count batches in `batch_count`. */
   event_count?: number;
+  /** @deprecated Inline events from legacy executions. New executions store events in separate batch documents. */
   events?: ChatEvent[];
+  /** Number of event batches written. Its presence marks an execution stored in batches. */
+  batch_count?: number;
+  /** The response of the completed round. */
+  response?: AssistantResponse;
   metadata?: Record<string, string>;
 }
 
