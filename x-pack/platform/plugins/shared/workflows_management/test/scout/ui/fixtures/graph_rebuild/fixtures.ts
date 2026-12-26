@@ -146,6 +146,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__STORMSHIELD_SMC_CONNECTOR_ID__',
+        name: 'scout-rebuild-stormshield-smc',
+        connectorTypeId: '.stormshield_smc',
+        config: { apiUrl: 'https://smc.example.com' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: { authType: 'bearer_with_tls', token: 'scout' },
+      },
     ],
     knownGaps: [],
   },

@@ -57,3 +57,10 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: add_group_members
+    type: stormshield_smc.addGroupMembers
+    connector-id: __STORMSHIELD_SMC_CONNECTOR_ID__
+    with:
+      group: soc-blocklist
+      members:
+        - blocked-203.0.113.10
