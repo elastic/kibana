@@ -53,6 +53,19 @@ describe('<App />', () => {
     jest.spyOn(hooks, 'useIsReadOnly').mockReturnValue(false);
   });
 
+  describe('undefined routes', () => {
+    test.each(['/foo', '/foo/bar', '/policies/foo'])(
+      'redirects %s to the policies list',
+      async (path) => {
+        httpRequestsMockHelpers.setLoadPolicies([getDefaultHotPhasePolicy()]);
+        const { history } = await setup(httpSetup, [path]);
+
+        expect(await screen.findByTestId('policyTablePolicyNameLink')).toBeInTheDocument();
+        expect(history.location.pathname).toBe('/policies');
+      }
+    );
+  });
+
   describe('new policy creation', () => {
     test('when there are no policies', async () => {
       httpRequestsMockHelpers.setLoadPolicies([]);
