@@ -35,7 +35,7 @@ const mainApiRequestsToIntercept = [
   },
 ];
 
-const mainAliasNames = mainApiRequestsToIntercept.map(({ aliasName }) => `@${aliasName}`);
+const mainAliasNames = mainApiRequestsToIntercept.map(({ aliasName }) => `@${aliasName}` as const);
 
 // See details: https://github.com/elastic/kibana/issues/191961
 describe.skip('Storage Explorer', () => {

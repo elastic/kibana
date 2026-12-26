@@ -357,7 +357,7 @@
     },
     {
       "groupName": "markdown-it",
-      "matchDepNames": ["markdown-it", "@types/markdown-it"],
+      "matchDepNames": ["markdown-it"],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "labels": ["Team:SharedUX", "release_note:skip", "backport:all-open"],

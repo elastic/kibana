@@ -42,28 +42,34 @@ export const logRateAnalysisTestData: TestData[] = [
     zeroDocsFallback: false,
     autoRun: false,
   }),
+  // ES 9.6 detects an initial trend change, which Kibana extends over the non-empty buckets.
+  // Clicking a bar in these zero-docs fixtures therefore starts analysis automatically.
   getArtificialLogDataViewTestData({
     analysisType: LOG_RATE_ANALYSIS_TYPE.SPIKE,
     textField: true,
     zeroDocsFallback: true,
     autoRun: false,
+    autoRunFromEs96: true,
   }),
   getArtificialLogDataViewTestData({
     analysisType: LOG_RATE_ANALYSIS_TYPE.SPIKE,
     textField: false,
     zeroDocsFallback: true,
     autoRun: false,
+    autoRunFromEs96: true,
   }),
   getArtificialLogDataViewTestData({
     analysisType: LOG_RATE_ANALYSIS_TYPE.DIP,
     textField: true,
     zeroDocsFallback: true,
     autoRun: false,
+    autoRunFromEs96: true,
   }),
   getArtificialLogDataViewTestData({
     analysisType: LOG_RATE_ANALYSIS_TYPE.DIP,
     textField: false,
     zeroDocsFallback: true,
     autoRun: false,
+    autoRunFromEs96: true,
   }),
 ];

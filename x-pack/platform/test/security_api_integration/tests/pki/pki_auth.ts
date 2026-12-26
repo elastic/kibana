@@ -481,7 +481,7 @@ export default function ({ getService }: FtrProviderContext) {
         await logFile.reset();
       });
 
-      it('should log a single `user_login` and `user_logout` event per session', async () => {
+      it('should log a single `user_login` and `user_logout` event per session', async function () {
         this.timeout(60000);
 
         // Accessing Kibana without an existing session should create a `user_login` event.

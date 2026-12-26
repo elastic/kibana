@@ -1134,6 +1134,12 @@ describe('TaskStore', () => {
       expect(logger.error).toHaveBeenCalledWith('Error refreshing index tasky: bad refresh');
     });
 
+    test('returns no candidates without calling Elasticsearch when searches are empty', async () => {
+      expect(await store.msearch([])).toEqual({ docs: [], versionMap: new Map() });
+      expect(await store.msearch()).toEqual({ docs: [], versionMap: new Map() });
+      expect(childEsClient.msearch).not.toHaveBeenCalled();
+    });
+
     test('pushes error from call cluster to errors$', async () => {
       const firstErrorPromise = store.errors$.pipe(first()).toPromise();
       childEsClient.msearch.mockResponse({

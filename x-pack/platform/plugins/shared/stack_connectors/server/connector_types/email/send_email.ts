@@ -238,6 +238,7 @@ function htmlFromMarkdown(logger: Logger, markdown: string) {
     const md = MarkdownIt({
       linkify: true,
     });
+    md.linkify.set({ fuzzyLink: true, urlAuth: true });
 
     return md.render(markdown);
   } catch (err) {
