@@ -1,0 +1,70 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useMemo } from 'react';
+import { useController } from 'react-hook-form';
+
+import { DefaultBadge } from '../../components/default_badge';
+import {
+  EuiComboBoxWithCustomOption,
+  type ComboBoxPresetOption,
+} from '../../components/eui_combo_box_with_custom_option';
+import type { DatasetField } from '../dataset_field';
+import { getCustomValueValidator, getFieldFormRules } from '../field_validation_rules';
+import { FieldDefinitionFormRow } from './field_definition_form_row';
+
+const assertStringField = ({ id, valueType }: DatasetField): void => {
+  if (valueType !== 'string') {
+    throw new Error(`Field definition ${id} is not a string field`);
+  }
+};
+
+/**
+ * Combo box row for a string field definition whose options are presets; any other
+ * value its custom value check accepts (by default, any non-blank value) can be
+ * entered as a custom option.
+ */
+export function FieldDefinitionStringComboBoxRow({ definition }: { definition: DatasetField }) {
+  assertStringField(definition);
+  const { defaultValue, trim = true } = definition;
+  const { field, fieldState } = useController({
+    name: definition.getFormName(),
+    rules: getFieldFormRules(definition),
+  });
+  const { value, onChange, onBlur } = field;
+  const error = fieldState.error?.message;
+  const testSubj = definition.getTestSubj();
+  const isValidCustomValue = getCustomValueValidator(definition.id);
+
+  const presetOptions = useMemo(
+    (): readonly ComboBoxPresetOption[] =>
+      definition
+        .getDisplayOptions()
+        .map(({ value: optionValue, label, 'data-test-subj': optionTestSubj }) => ({
+          value: optionValue,
+          label,
+          'data-test-subj': optionTestSubj,
+          append: optionValue === defaultValue ? <DefaultBadge /> : undefined,
+        })),
+    [definition, defaultValue]
+  );
+
+  return (
+    <FieldDefinitionFormRow definition={definition} defaultValue={defaultValue} error={error}>
+      <EuiComboBoxWithCustomOption
+        value={typeof value === 'string' ? value : ''}
+        onChange={(next) => onChange(trim ? next.trim() : next)}
+        onBlur={onBlur}
+        presetOptions={presetOptions}
+        isValidCustomOption={isValidCustomValue}
+        placeholder={definition.getPlaceholder()}
+        aria-label={definition.getLabel()}
+        data-test-subj={testSubj}
+      />
+    </FieldDefinitionFormRow>
+  );
+}

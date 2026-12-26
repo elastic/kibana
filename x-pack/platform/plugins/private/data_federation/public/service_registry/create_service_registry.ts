@@ -6,9 +6,9 @@
  */
 
 import { ServiceRegistry } from '.';
-import { getS3ServiceConfig } from '../service_definitions/s3_service';
-import { getGcsServiceConfig } from '../service_definitions/gcs_service';
-import { getAzureServiceConfig } from '../service_definitions/azure_service';
+import { getS3ServiceConfig } from '../data_source_service_definitions/s3_service';
+import { getGcsServiceConfig } from '../data_source_service_definitions/gcs_service';
+import { getAzureServiceConfig } from '../data_source_service_definitions/azure_service';
 
 export const createServiceRegistry = ({
   enableGoogleCloudStorageDataSourceType = false,

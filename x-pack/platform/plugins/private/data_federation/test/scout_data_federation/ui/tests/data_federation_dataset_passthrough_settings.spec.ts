@@ -5,18 +5,21 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
-import { getDataSetByIdApiPath, getDataSourceByIdApiPath } from '../fixtures/api_paths';
 import { test, CUSTOM_ROLES } from '../fixtures';
+import {
+  createS3DataSource,
+  deleteDataFederationResources,
+  getDataSet,
+  getUniqueName,
+  putDataSet,
+} from '../../shared/data_federation_api';
 
-interface GetDataSetResponse {
-  datasets: Array<{
-    description?: string;
-    resource: string;
-    settings?: Record<string, unknown>;
-  }>;
+interface SavedDataSet {
+  description?: string;
+  resource: string;
+  settings?: Record<string, unknown>;
 }
 
 test.describe(
@@ -27,24 +30,10 @@ test.describe(
     let dataSetName: string | undefined;
 
     test.afterAll(async ({ kbnClient }) => {
-      if (dataSetName) {
-        try {
-          await kbnClient.request({ method: 'DELETE', path: getDataSetByIdApiPath(dataSetName) });
-        } catch {
-          // ignore cleanup errors
-        }
-      }
-
-      if (dataSourceName) {
-        try {
-          await kbnClient.request({
-            method: 'DELETE',
-            path: getDataSourceByIdApiPath(dataSourceName),
-          });
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+      await deleteDataFederationResources(kbnClient, {
+        dataSetNames: [dataSetName],
+        dataSourceNames: [dataSourceName],
+      });
     });
 
     test('preserves partition_sample_size and file_sort_by when the description is edited', async ({
@@ -53,8 +42,8 @@ test.describe(
       page,
       pageObjects,
     }) => {
-      const createdDataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
-      const createdDataSetName = `scout-dataset-passthrough-${randomUUID().slice(0, 8)}`;
+      const createdDataSourceName = getUniqueName('scout-data-source');
+      const createdDataSetName = getUniqueName('scout-dataset-passthrough');
       dataSourceName = createdDataSourceName;
       dataSetName = createdDataSetName;
       const resource = 's3://scout-bucket/path/**/*.parquet';
@@ -65,27 +54,16 @@ test.describe(
       } as const;
 
       await test.step('create a data source and a dataset with API-only settings (setup)', async () => {
-        await kbnClient.request({
-          method: 'PUT',
-          path: getDataSourceByIdApiPath(createdDataSourceName),
-          body: {
-            type: 's3',
-            description: 'Scout passthrough settings source',
-            settings: {
-              access_key: 'AKIAIOSFODNN7EXAMPLE',
-              secret_key: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-            },
-          },
-        });
-        await kbnClient.request({
-          method: 'PUT',
-          path: getDataSetByIdApiPath(createdDataSetName),
-          body: {
-            data_source: createdDataSourceName,
-            resource,
-            description: 'Initial description',
-            settings: { format: 'parquet', ...apiOnlySettings },
-          },
+        await createS3DataSource(
+          kbnClient,
+          createdDataSourceName,
+          'Scout passthrough settings source'
+        );
+        await putDataSet(kbnClient, createdDataSetName, {
+          data_source: createdDataSourceName,
+          resource,
+          description: 'Initial description',
+          settings: { format: 'parquet', ...apiOnlySettings },
         });
       });
 
@@ -101,28 +79,11 @@ test.describe(
 
       await test.step('update only the description and save', async () => {
         await page.getByTestId('createDatasetDescription').fill(updatedDescription);
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizardAdditionalStep.waitFor({
-          state: 'visible',
-        });
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizardMappingStep.waitFor({
-          state: 'visible',
-        });
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizardReviewStep.waitFor({
-          state: 'visible',
-        });
-        await pageObjects.dataFederation.wizardNextButton.click();
-        await pageObjects.dataFederation.createDatasetWizard.waitFor({ state: 'hidden' });
+        await pageObjects.dataFederation.saveDatasetWizardFromDetailsStep();
       });
 
       await test.step('the description is updated and API-only settings are preserved', async () => {
-        const { data } = await kbnClient.request<GetDataSetResponse>({
-          method: 'GET',
-          path: getDataSetByIdApiPath(createdDataSetName),
-        });
-        const [savedDataSet] = data.datasets;
+        const savedDataSet = await getDataSet<SavedDataSet>(kbnClient, createdDataSetName);
 
         expect(savedDataSet.description).toBe(updatedDescription);
         expect(savedDataSet.resource).toBe(resource);

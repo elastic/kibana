@@ -11,8 +11,8 @@ import {
   isValidDelimiter,
   isValidQuoteOrEscapeCharacter,
 } from '../../../common';
+import { optionalString } from '../schema_utils';
 
-const optionalString = schema.maybe(schema.string({ maxLength: 4096 }));
 const optionalShortString = schema.maybe(schema.string({ maxLength: 256 }));
 
 /**
@@ -78,6 +78,8 @@ export const datasetSchema = schema.object({
         ),
         partition_path: optionalString,
         hive_partitioning: schema.maybe(schema.boolean()),
+        partition_spec: optionalString,
+        partition_types: optionalString,
         // CSV/TSV commonly changed
         delimiter: schema.maybe(
           schema.string({
@@ -135,6 +137,8 @@ export const datasetSchema = schema.object({
         comment: optionalString,
         column_prefix: optionalString,
         trim_spaces: schema.maybe(schema.boolean()),
+        multiline_fields: schema.maybe(schema.boolean()),
+        pad_short_rows: schema.maybe(schema.boolean()),
 
         // API-only (not shown in the UI)
         file_order: schema.maybe(schema.oneOf([schema.literal('asc'), schema.literal('desc')])),
@@ -156,6 +160,15 @@ export const datasetSchema = schema.object({
         partition_sample_size: schema.maybe(schema.string({ maxLength: 255 })),
         region: optionalString,
         schema_sample_size: schema.maybe(
+          schema.number({
+            min: 1,
+            validate: (value) => {
+              if (Number.isInteger(value)) return;
+              return 'Must be an integer.';
+            },
+          })
+        ),
+        schema_max_fields: schema.maybe(
           schema.number({
             min: 1,
             validate: (value) => {

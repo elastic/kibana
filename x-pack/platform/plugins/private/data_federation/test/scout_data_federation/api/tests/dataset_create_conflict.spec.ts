@@ -5,16 +5,15 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { apiTest, getPlaywrightTagsFor } from '@kbn/scout';
 import type { RoleSessionCredentials } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
+import { COMMON_HEADERS, CUSTOM_ROLES, getDataSetByIdApiPath } from '../fixtures';
 import {
-  COMMON_HEADERS,
-  CUSTOM_ROLES,
-  getDataSetByIdApiPath,
-  getDataSourceByIdApiPath,
-} from '../fixtures';
+  createS3DataSource,
+  deleteDataFederationResources,
+  getUniqueName,
+} from '../../shared/data_federation_api';
 
 interface GetDataSetResponse {
   datasets: Array<{
@@ -33,38 +32,21 @@ apiTest.describe(
     ],
   },
   () => {
-    const dataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
-    const dataSetName = `scout-dataset-conflict-${randomUUID().slice(0, 8)}`;
+    const dataSourceName = getUniqueName('scout-data-source');
+    const dataSetName = getUniqueName('scout-dataset-conflict');
     const originalResource = 's3://scout-bucket/original/*.csv';
     let credentials: RoleSessionCredentials;
 
     apiTest.beforeAll(async ({ samlAuth, kbnClient }) => {
       credentials = await samlAuth.asInteractiveUser(CUSTOM_ROLES.data_set_manager);
-      await kbnClient.request({
-        method: 'PUT',
-        path: getDataSourceByIdApiPath(dataSourceName),
-        body: {
-          type: 's3',
-          description: 'Scout create conflict source',
-          settings: {
-            access_key: 'AKIAIOSFODNN7EXAMPLE',
-            secret_key: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-          },
-        },
-      });
+      await createS3DataSource(kbnClient, dataSourceName, 'Scout create conflict source');
     });
 
     apiTest.afterAll(async ({ kbnClient }) => {
-      for (const path of [
-        getDataSetByIdApiPath(dataSetName),
-        getDataSourceByIdApiPath(dataSourceName),
-      ]) {
-        try {
-          await kbnClient.request({ method: 'DELETE', path });
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+      await deleteDataFederationResources(kbnClient, {
+        dataSetNames: [dataSetName],
+        dataSourceNames: [dataSourceName],
+      });
     });
 
     apiTest(

@@ -14,7 +14,6 @@ export function getDataSourceTypeVerbose(type: DataSourceType): string {
   return messages[type];
 }
 
-// todo localize
 const messages: Record<DataSourceType, string> = {
   s3: 'Amazon S3',
   gcs: 'Google Cloud Storage',

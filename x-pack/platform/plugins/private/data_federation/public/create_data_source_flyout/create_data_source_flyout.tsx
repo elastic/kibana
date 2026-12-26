@@ -48,7 +48,7 @@ import {
 import { CreateDataSourceFlyoutAuthenticationFields } from './create_data_source_flyout_authentication_fields';
 import { CreateDataSourceFlyoutAuthenticationSelect } from './create_data_source_flyout_authentication_select';
 import { CreateDataSourceFlyoutTypeSettingsBlock } from './create_data_source_flyout_type_settings';
-import { FlyoutErrorBanner } from './flyout_error_banner';
+import { ErrorBanner } from '../error_banner';
 import {
   authenticationModeFromDataSource,
   dataSourceToFlyoutFormValues,
@@ -362,7 +362,7 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
       </EuiFlyoutBody>
       <EuiFlyoutFooter data-test-subj="createDataSourceFlyoutFooter">
         {saveError ? (
-          <FlyoutErrorBanner
+          <ErrorBanner
             title={
               isEditMode
                 ? createDataSourceFlyoutStrings.saveErrorTitle()

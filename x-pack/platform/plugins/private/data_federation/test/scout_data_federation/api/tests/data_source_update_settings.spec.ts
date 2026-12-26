@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { apiTest, tags } from '@kbn/scout';
 import type { RoleSessionCredentials } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { COMMON_HEADERS, CUSTOM_ROLES, getDataSourceByIdApiPath } from '../fixtures';
+import { deleteDataFederationResources, getUniqueName } from '../../shared/data_federation_api';
 
 interface GetDataSourceResponse {
   data_sources: Array<{
@@ -27,7 +27,7 @@ apiTest.describe(
   'ES|QL Data Federation — data source update API',
   { tag: tags.stateful.classic },
   () => {
-    const dataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
+    const dataSourceName = getUniqueName('scout-data-source');
     let cookieHeader: RoleSessionCredentials['cookieHeader'];
 
     apiTest.beforeAll(async ({ samlAuth }) => {
@@ -35,14 +35,7 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ kbnClient }) => {
-      try {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: getDataSourceByIdApiPath(dataSourceName),
-        });
-      } catch {
-        // ignore cleanup errors
-      }
+      await deleteDataFederationResources(kbnClient, { dataSourceNames: [dataSourceName] });
     });
 
     apiTest('removes settings omitted from an update', async ({ apiClient }) => {

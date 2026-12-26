@@ -8,59 +8,17 @@
 import type { TypeOf } from '@kbn/config-schema';
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import type { DataSource } from '../common';
+import { DATA_SOURCE_BY_ID_PATH, ES_DATA_SOURCES_PATH, type DataSource } from '../common';
+import { EsQueryResourceClient } from './es_query_resource_client';
 import type { putDataSourceBodySchema } from './routes/data_sources/data_source_schema';
 
-/**
- * Server-side Elasticsearch client for data source management.
- * Pass a scoped cluster client (`asCurrentUser`, `asInternalUser`, etc.) to the request context.
- */
-
-const path = '/_query/data_source';
-export class DataSourcesClient {
-  constructor(private readonly esClient: ElasticsearchClient) {}
-
-  /**
-   * Calls Elasticsearch `GET /_query/datasource`.
-   */
-  public async getAll(): Promise<DataSource[]> {
-    return this.esClient.transport.request({
-      method: 'GET',
-      path,
-    });
-  }
-
-  /**
-   * Calls Elasticsearch `GET /_query/datasource/{id}`.
-   */
-  public async get(id: string): Promise<DataSource> {
-    const encoded = encodeURIComponent(id);
-    return this.esClient.transport.request({
-      method: 'GET',
-      path: `${path}/${encoded}`,
-    });
-  }
-
-  /**
-   * Calls Elasticsearch `PUT /_query/datasource/{id}` (create or update a data source).
-   */
-  public async put(id: string, body: TypeOf<typeof putDataSourceBodySchema>): Promise<void> {
-    const encoded = encodeURIComponent(id);
-    return this.esClient.transport.request({
-      method: 'PUT',
-      path: `${path}/${encoded}`,
-      body,
-    });
-  }
-
-  /**
-   * Calls Elasticsearch `DELETE /_query/datasource/{id}`.
-   */
-  public async delete(id: string): Promise<void> {
-    const encoded = encodeURIComponent(id);
-    return this.esClient.transport.request({
-      method: 'DELETE',
-      path: `${path}/${encoded}`,
-    });
+/** Server-side Elasticsearch client for data source management (`/_query/data_source`). */
+export class DataSourcesClient extends EsQueryResourceClient<
+  DataSource,
+  DataSource[],
+  TypeOf<typeof putDataSourceBodySchema>
+> {
+  constructor(esClient: ElasticsearchClient) {
+    super(esClient, ES_DATA_SOURCES_PATH, DATA_SOURCE_BY_ID_PATH);
   }
 }

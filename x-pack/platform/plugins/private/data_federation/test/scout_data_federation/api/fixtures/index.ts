@@ -7,14 +7,7 @@
 
 import type { KibanaRole } from '@kbn/scout';
 
-const DATA_SOURCE_BY_ID_ROUTE_PATH = '/internal/data_federation/data_sources/{id}' as const;
-const DATA_SET_BY_ID_ROUTE_PATH = '/internal/data_federation/dataset/{id}' as const;
-
-export const getDataSourceByIdApiPath = (id: string): string =>
-  DATA_SOURCE_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
-
-export const getDataSetByIdApiPath = (id: string): string =>
-  DATA_SET_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
+export { getDataSetByIdApiPath, getDataSourceByIdApiPath } from '../../../../common';
 
 export const COMMON_HEADERS = {
   'kbn-xsrf': 'scout',

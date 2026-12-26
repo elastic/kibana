@@ -57,8 +57,9 @@ fileGroups:
   src:
     - common/**/*
     - public/**/*
+    - public/**/*.json
     - server/**/*
     - .storybook/**/*
-    - test/scout_data_federation/api/**/*
+    - test/scout_data_federation/**/*
     - '!target/**/*'
 tasks: {}

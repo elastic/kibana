@@ -1,0 +1,168 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { FunctionComponent } from 'react';
+import React, { useMemo } from 'react';
+import type { DefaultItemAction, EuiBasicTableColumn } from '@elastic/eui';
+import { EuiTextBlockTruncate } from '@elastic/eui';
+import { useHistory } from 'react-router-dom';
+import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
+
+import type { DataSetWithName, DataSource } from '../../common';
+import { CREATE_DATASET_PATH, getCloneDatasetPath, getEditDatasetPath } from '../app_paths';
+import { DatasetRowActions } from './dataset_row_actions';
+import { getDataSourceTypeVerbose } from '../get_data_source_type_label';
+import { getDatasetEsqlQuery } from './get_dataset_esql_query';
+import { CreateButton, ListTable } from '../list_table';
+import { mainTranslations } from '../main_i18n';
+import type { DataFederationKibanaServices } from '../types';
+
+/** Data set row in the table; `type` is resolved from the linked data source. */
+export type DataSetListRow = DataSetWithName & { type?: DataSource['type'] };
+
+export interface DatasetsTableProps {
+  items: DataSetListRow[];
+  selectedItems: DataSetListRow[];
+  dataSourceNames: string[];
+  onSelectionChange: (next: DataSetListRow[]) => void;
+  onDelete: (item: DataSetListRow) => void;
+  onDeleteSelected: (items: DataSetListRow[]) => void;
+}
+
+export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
+  items,
+  selectedItems,
+  dataSourceNames,
+  onSelectionChange,
+  onDelete,
+  onDeleteSelected,
+}) => {
+  const {
+    services: { discoverLocator },
+  } = useKibana<DataFederationKibanaServices>();
+  const history = useHistory();
+  const createDatasetNav = reactRouterNavigate(history, CREATE_DATASET_PATH);
+
+  const columns = useMemo<Array<EuiBasicTableColumn<DataSetListRow>>>(
+    () => [
+      {
+        field: 'name',
+        name: mainTranslations.columns.dataSets.name,
+        sortable: true,
+        width: '16%',
+        'data-test-subj': 'dataSetsSetsColName',
+      },
+      {
+        field: 'data_source',
+        name: mainTranslations.columns.dataSets.dataSourceId,
+        sortable: true,
+        width: '12%',
+        'data-test-subj': 'dataSetsSetsColDataSourceId',
+      },
+      {
+        field: 'type',
+        name: mainTranslations.columns.dataSets.dataSourceType,
+        render: (type: DataSetListRow['type']) =>
+          type
+            ? getDataSourceTypeVerbose(type)
+            : mainTranslations.columns.dataSets.dataSourceTypeMissing,
+        sortable: true,
+        width: '12%',
+        'data-test-subj': 'dataSetsSetsColDataSourceType',
+      },
+      {
+        field: 'resource',
+        name: mainTranslations.columns.dataSets.resource,
+        sortable: true,
+        width: '20%',
+        'data-test-subj': 'dataSetsSetsColResource',
+      },
+      {
+        field: 'description',
+        name: mainTranslations.columns.dataSets.description,
+        render: (description: DataSetListRow['description']) => (
+          <EuiTextBlockTruncate lines={2} title={description}>
+            {description}
+          </EuiTextBlockTruncate>
+        ),
+        sortable: true,
+        width: '30%',
+        'data-test-subj': 'dataSetsSetsColDescription',
+      },
+      {
+        name: mainTranslations.columns.dataSets.actions,
+        width: '8%',
+        actions: [
+          ...(discoverLocator
+            ? [
+                {
+                  name: mainTranslations.columns.dataSets.discoverAction,
+                  description: mainTranslations.columns.dataSets.discoverAction,
+                  type: 'icon',
+                  icon: 'productDiscover',
+                  color: 'text',
+                  onClick: (item: DataSetListRow) =>
+                    discoverLocator.navigateSync({
+                      query: { esql: getDatasetEsqlQuery(item.name) },
+                    }),
+                  'data-test-subj': 'dataSetsSetsDiscoverButton',
+                } satisfies DefaultItemAction<DataSetListRow>,
+              ]
+            : []),
+          {
+            render: (item: DataSetListRow, enabled: boolean) => (
+              <DatasetRowActions
+                disabled={!enabled}
+                onEdit={() => history.push(getEditDatasetPath(item.name))}
+                onClone={() => history.push(getCloneDatasetPath(item.name))}
+                onDelete={() => onDelete(item)}
+              />
+            ),
+          },
+        ],
+      },
+    ],
+    [discoverLocator, history, onDelete]
+  );
+
+  return (
+    <ListTable<DataSetListRow>
+      items={items}
+      columns={columns}
+      search={{
+        placeholder: mainTranslations.columns.dataSets.searchPlaceholder,
+        'data-test-subj': 'dataSetsSetsSearch',
+        fields: ['name', 'data_source', 'type', 'resource', 'description'],
+        filters: [
+          {
+            type: 'field_value_selection',
+            field: 'data_source',
+            name: mainTranslations.filters.allDataSources,
+            multiSelect: 'or',
+            operator: 'exact',
+            options: dataSourceNames.map((name) => ({ value: name })),
+          },
+        ],
+        clearSelectionOnChange: true,
+      }}
+      selection={{ selected: selectedItems, onSelectionChange }}
+      deleteSelectedButton={{ onDeleteSelected, 'data-test-subj': 'dataSetsSetsDeleteButton' }}
+      createButton={
+        <CreateButton
+          data-test-subj="dataSetsSetsCreateButton"
+          data-telemetry-id="dataFederation-datasets-createButton"
+          {...createDatasetNav}
+        >
+          {mainTranslations.columns.dataSets.addButtonLabel}
+        </CreateButton>
+      }
+      tableCaption={mainTranslations.columns.dataSets.caption}
+      noItemsMessage={mainTranslations.columns.dataSets.noItems}
+      data-test-subj="dataSetsSetsTable"
+    />
+  );
+};

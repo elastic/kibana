@@ -15,9 +15,9 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { AppHeader, type AppHeaderTab } from '@kbn/app-header';
 import type { DataSetWithName, DataSource } from '../common';
 import { mainTranslations } from './main_i18n';
-import { DataSourcesTabContent } from './data_sources_tab_content';
-import { DatasetsTabContent } from './datasets_tab_content';
-import { CreateDatasetWizardPage } from './create_dataset_wizard';
+import { DataSourcesTabContent } from './data_sources_tab/data_sources_tab_content';
+import { DatasetsTabContent } from './datasets_tab/datasets_tab_content';
+import { CreateDatasetWizardPage } from './datasets_tab/create_dataset_wizard';
 import type { DataFederationKibanaServices } from './types';
 import { useLoadList } from './use_load_list';
 

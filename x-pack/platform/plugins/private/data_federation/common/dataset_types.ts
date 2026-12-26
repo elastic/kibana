@@ -76,9 +76,14 @@ export interface DatasetSettingsFile {
   schema_resolution?: DatasetSchemaResolution;
   partition_path?: string;
   hive_partitioning?: boolean;
+  partition_spec?: string;
+  partition_types?: string;
 
   // CSV/TSV + NDJSON
   schema_sample_size?: number;
+
+  // CSV/TSV + NDJSON + Parquet
+  schema_max_fields?: number;
 
   // CSV/TSV — commonly changed (core UI)
   delimiter?: string;
@@ -97,6 +102,8 @@ export interface DatasetSettingsFile {
   trim_spaces?: boolean;
   multi_value_syntax?: 'none' | 'brackets';
   max_field_size?: number;
+  multiline_fields?: boolean;
+  pad_short_rows?: boolean;
 
   // CSV/TSV — error handling
   error_mode?: DatasetErrorMode;

@@ -1,0 +1,565 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+
+/** Localized strings for dataset create/edit wizard. */
+export const createDatasetWizardStrings = {
+  pageTitle: i18n.translate('xpack.dataFederation.createDatasetWizard.pageTitle', {
+    defaultMessage: 'Add dataset',
+  }),
+  backToListLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.backToListLabel', {
+    defaultMessage: 'Datasets',
+  }),
+  editPageTitle: (id: string) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.editPageTitle', {
+      defaultMessage: 'Edit dataset: {id}',
+      values: { id },
+    }),
+  datasetStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.datasetStepLabel', {
+    defaultMessage: 'Define dataset',
+  }),
+  datasetStepSubheader: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.datasetStepSubheader',
+    {
+      defaultMessage: 'Select the specific data you want to query within a connected data source.',
+    }
+  ),
+  additionalStepLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.advancedStepLabel',
+    {
+      defaultMessage: 'Optional settings',
+    }
+  ),
+  reviewNoAdditionalSettings: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.reviewNoAdditionalSettings',
+    {
+      defaultMessage: 'No additional settings configured.',
+    }
+  ),
+  additionalStepSubheader: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.additionalStepSubheader',
+    {
+      defaultMessage:
+        'Customize how your files are read. Unchanged settings use the defaults for that file format.',
+    }
+  ),
+  mappingStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.mappingStepLabel', {
+    defaultMessage: 'Schema',
+  }),
+  mappingStepErrorsTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.mappingStepErrorsTitle',
+    {
+      defaultMessage: 'Fix the following errors',
+    }
+  ),
+  defineSchemaRequiresFieldError: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.defineSchemaRequiresField',
+    {
+      defaultMessage: 'When Fixed schema is selected, you must define at least one field.',
+    }
+  ),
+  configureSchemaResolutionOptional: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.configureSchemaResolutionOptional',
+    {
+      defaultMessage: 'Configure schema resolution (optional)',
+    }
+  ),
+  commonSettingsSectionTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.commonSettingsSectionTitle',
+    {
+      defaultMessage: 'Commonly adjusted settings',
+    }
+  ),
+
+  advancedSettingsSectionTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.advancedSettingsSectionTitle',
+    {
+      defaultMessage: 'Advanced settings',
+    }
+  ),
+  trueLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.trueLabel', {
+    defaultMessage: 'True',
+  }),
+  falseLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.falseLabel', {
+    defaultMessage: 'False',
+  }),
+  emptyDefaultValueLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.emptyDefaultValueLabel',
+    {
+      defaultMessage: 'empty',
+      description:
+        'Shown in a field help text, e.g. "empty by default", when the default value is an empty string',
+    }
+  ),
+  reviewStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.reviewStepLabel', {
+    defaultMessage: 'Review',
+  }),
+  notSet: i18n.translate('xpack.dataFederation.createDatasetWizard.notSetValue', {
+    defaultMessage: 'Not set',
+  }),
+  reviewTitle: (name: string) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.reviewTitle', {
+      defaultMessage: 'Review configuration for {name}',
+      values: { name },
+    }),
+  reviewSummaryTabLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.reviewSummaryTabLabel',
+    {
+      defaultMessage: 'Summary',
+    }
+  ),
+  reviewRequestTabLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.reviewRequestTabLabel',
+    {
+      defaultMessage: 'Request',
+    }
+  ),
+  reviewRequestDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.reviewRequestDescription',
+    {
+      defaultMessage: 'This request will create or update the dataset.',
+    }
+  ),
+  customBadgeLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.customBadgeLabel', {
+    defaultMessage: 'Custom',
+  }),
+  dataSourceTypeLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.dataSourceTypeLabel',
+    {
+      defaultMessage: 'Type',
+    }
+  ),
+  schemaMappingModeLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.schemaMappingModeLabel',
+    {
+      defaultMessage: 'Schema mapping mode',
+    }
+  ),
+  inferSchemaLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.inferSchemaLabel', {
+    defaultMessage: 'Auto schema inference',
+  }),
+  defineSchemaLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.defineSchemaLabel', {
+    defaultMessage: 'Fixed schema',
+  }),
+  mappedFieldsLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.mappedFieldsLabel', {
+    defaultMessage: 'Defined fields',
+  }),
+  mappedFieldsCount: (count: number) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.mappedFieldsCount', {
+      defaultMessage: '{count, plural, one {# field} other {# fields}}',
+      values: { count },
+    }),
+  timeseriesDataLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.timeseriesToggleLabel',
+    {
+      defaultMessage: 'Enable time-based filtering',
+    }
+  ),
+  timestampFieldLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.timestampFieldLabel',
+    {
+      defaultMessage: 'Timestamp field',
+    }
+  ),
+  timestampFormatLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.timestampFormatLabel',
+    {
+      defaultMessage: 'Timestamp format',
+    }
+  ),
+  timestampTypeLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.timestampTypeLabel',
+    {
+      defaultMessage: 'Timestamp field type',
+    }
+  ),
+  onLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.onLabel', {
+    defaultMessage: 'On',
+  }),
+  offLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.offLabel', {
+    defaultMessage: 'Off',
+  }),
+  addDatasetButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.addDatasetButtonLabel',
+    {
+      defaultMessage: 'Add dataset',
+    }
+  ),
+  saveErrorTitle: i18n.translate('xpack.dataFederation.createDatasetWizard.saveErrorTitle', {
+    defaultMessage: 'Could not save the dataset',
+  }),
+  dataSourceRefreshAfterSaveError: (savedName: string, reason: string) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.dataSourceRefreshAfterSaveError', {
+      defaultMessage:
+        'Data source "{savedName}" was saved, but the data sources list could not be refreshed: {reason}',
+      values: { savedName, reason },
+    }),
+  refreshAfterSaveErrorTitle: (savedName: string) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.refreshAfterSaveErrorTitle', {
+      defaultMessage:
+        'Dataset "{savedName}" was saved, but the datasets list could not be refreshed',
+      values: { savedName },
+    }),
+  saveNameConflict: (datasetName: string) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.saveNameConflict', {
+      defaultMessage: 'A dataset named "{datasetName}" already exists.',
+      values: { datasetName },
+    }),
+  backButton: i18n.translate('xpack.dataFederation.createDatasetWizard.backButtonLabel', {
+    defaultMessage: 'Back',
+  }),
+  nextButton: i18n.translate('xpack.dataFederation.createDatasetWizard.nextButtonLabel', {
+    defaultMessage: 'Next',
+  }),
+  savingButton: i18n.translate('xpack.dataFederation.createDatasetWizard.savingButtonLabel', {
+    defaultMessage: 'Saving...',
+  }),
+
+  // Form strings
+  nameRequired: i18n.translate('xpack.dataFederation.createDatasetForm.nameRequired', {
+    defaultMessage: 'Name is required.',
+  }),
+
+  nameAlreadyExists: i18n.translate('xpack.dataFederation.createDatasetForm.nameAlreadyExists', {
+    defaultMessage: 'A dataset with this name already exists.',
+  }),
+
+  dataSourceRequired: i18n.translate('xpack.dataFederation.createDatasetForm.dataSourceRequired', {
+    defaultMessage: 'Data source is required.',
+  }),
+
+  resourceRequired: i18n.translate('xpack.dataFederation.createDatasetForm.resourceRequired', {
+    defaultMessage: 'Resource is required.',
+  }),
+
+  resourceInvalid: i18n.translate('xpack.dataFederation.createDatasetForm.resourceInvalid', {
+    defaultMessage: 'Resource must be a valid URI.',
+  }),
+
+  nameLabel: i18n.translate('xpack.dataFederation.createDatasetForm.nameLabel', {
+    defaultMessage: 'Dataset name',
+  }),
+
+  nameHelp: i18n.translate('xpack.dataFederation.createDatasetForm.nameHelp', {
+    defaultMessage:
+      'Unique name for use in queries. All lowercase, dash, underscore, and numbers are supported',
+  }),
+
+  namePlaceholder: i18n.translate('xpack.dataFederation.createDatasetForm.namePlaceholder', {
+    defaultMessage: 'e.g. my-dataset',
+  }),
+
+  descriptionLabel: i18n.translate('xpack.dataFederation.createDatasetForm.descriptionLabel', {
+    defaultMessage: 'Description (optional)',
+  }),
+
+  descriptionHelp: i18n.translate('xpack.dataFederation.createDatasetForm.descriptionHelp', {
+    defaultMessage: 'A brief description to identify this dataset',
+  }),
+
+  connectNewDataSourceDropDownOptionLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.connectNewDataSourceDropDownOptionLabel',
+    {
+      defaultMessage: 'Connect new data source',
+    }
+  ),
+
+  dataSourceLabel: i18n.translate('xpack.dataFederation.createDatasetForm.dataSourceLabel', {
+    defaultMessage: 'Data source',
+  }),
+
+  dataSourcePlaceholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.dataSourcePlaceholder',
+    {
+      defaultMessage: 'Select an existing data source or connect a new one',
+    }
+  ),
+
+  dataSourceAuthenticationCalloutTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.dataSourceAuthenticationCalloutTitle',
+    {
+      defaultMessage: 'Check data source permissions',
+    }
+  ),
+
+  dataSourceAuthenticationCalloutDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.dataSourceAuthenticationCalloutDescription',
+    {
+      defaultMessage:
+        'Make sure the selected data source has permission to read the data you want to query. You can update its permissions in your cloud provider.',
+    }
+  ),
+
+  resourceLabel: i18n.translate('xpack.dataFederation.createDatasetForm.resourceLabel', {
+    defaultMessage: 'Resource',
+  }),
+
+  settingsFormatRequired: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatRequired',
+    {
+      defaultMessage: 'Format is required.',
+    }
+  ),
+  timestampFieldPathRequiredSave: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.timestampFieldPathRequiredSave',
+    {
+      defaultMessage: 'When timeseries data is enabled, Field name is required.',
+    }
+  ),
+
+  settingsFormatLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatLabel',
+    {
+      defaultMessage: 'Format',
+    }
+  ),
+
+  settingsFormatPlaceholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatPlaceholder',
+    {
+      defaultMessage: 'Select a format',
+    }
+  ),
+
+  autoDetectedSuffix: i18n.translate('xpack.dataFederation.createDatasetForm.autoDetectedSuffix', {
+    defaultMessage: '(auto-detected)',
+  }),
+
+  settingsFormatParquet: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatParquet',
+    {
+      defaultMessage: 'Parquet',
+    }
+  ),
+  settingsFormatParquetDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatParquetDescription',
+    {
+      defaultMessage: 'Columnar storage format optimized for analytics.',
+    }
+  ),
+
+  settingsFormatCsv: i18n.translate('xpack.dataFederation.createDatasetForm.settingsFormatCsv', {
+    defaultMessage: 'CSV',
+  }),
+  settingsFormatCsvDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatCsvDescription',
+    {
+      defaultMessage: 'Character-separated values using comma delimiters.',
+    }
+  ),
+
+  settingsFormatNdjson: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatNdjson',
+    {
+      defaultMessage: 'NDJSON',
+    }
+  ),
+  settingsFormatNdjsonDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatNdjsonDescription',
+    {
+      defaultMessage: 'Newline-delimited JSON objects, one per line.',
+    }
+  ),
+
+  settingsFormatTsv: i18n.translate('xpack.dataFederation.createDatasetForm.settingsFormatTsv', {
+    defaultMessage: 'TSV',
+  }),
+  settingsFormatTsvDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatTsvDescription',
+    {
+      defaultMessage: 'Character-separated values using tab delimiters.',
+    }
+  ),
+
+  settingsFormatOrc: i18n.translate('xpack.dataFederation.createDatasetForm.settingsFormatOrc', {
+    defaultMessage: 'ORC',
+  }),
+  settingsFormatOrcDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFormatOrcDescription',
+    {
+      defaultMessage: 'Optimized Row Columnar format for Hive workloads.',
+    }
+  ),
+
+  defaultBadgeLabel: i18n.translate('xpack.dataFederation.createDatasetForm.defaultBadgeLabel', {
+    defaultMessage: 'Default',
+  }),
+
+  settingsNumberBetween: (min: number, max: number, isWholeNumber: boolean) =>
+    i18n.translate('xpack.dataFederation.createDatasetForm.settingsNumberBetween', {
+      defaultMessage:
+        'Must be a {isWholeNumber, select, true {whole number} other {number}} between {min} and {max}.',
+      values: { min: String(min), max: String(max), isWholeNumber: String(isWholeNumber) },
+    }),
+
+  settingsNumberAtLeast: (min: number, isWholeNumber: boolean) =>
+    i18n.translate('xpack.dataFederation.createDatasetForm.settingsNumberAtLeast', {
+      defaultMessage:
+        'Must be a {isWholeNumber, select, true {whole number} other {number}} of {min} or more.',
+      values: { min: String(min), isWholeNumber: String(isWholeNumber) },
+    }),
+
+  settingsNumberAtMost: (max: number, isWholeNumber: boolean) =>
+    i18n.translate('xpack.dataFederation.createDatasetForm.settingsNumberAtMost', {
+      defaultMessage:
+        'Must be a {isWholeNumber, select, true {whole number} other {number}} of {max} or less.',
+      values: { max: String(max), isWholeNumber: String(isWholeNumber) },
+    }),
+
+  settingsWholeNumber: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsWholeNumber',
+    {
+      defaultMessage: 'Must be a whole number.',
+    }
+  ),
+
+  settingsSchemaResolutionLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionLabel',
+    {
+      defaultMessage: 'Schema resolution',
+    }
+  ),
+
+  settingsSchemaResolutionHelp: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionHelp',
+    {
+      defaultMessage: 'How schemas are reconciled across files when reading a glob.',
+    }
+  ),
+
+  settingsSchemaResolutionInfo: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionInfo',
+    {
+      defaultMessage: 'by default.',
+    }
+  ),
+
+  settingsSchemaResolutionPlaceholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionPlaceholder',
+    {
+      defaultMessage: 'Select schema resolution',
+    }
+  ),
+
+  settingsSchemaResolutionFirstFileWins: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWins',
+    {
+      defaultMessage: 'First file wins',
+    }
+  ),
+  settingsSchemaResolutionFirstFileWinsDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionFirstFileWinsDescription',
+    {
+      defaultMessage: 'Use the schema from the first matching file.',
+    }
+  ),
+
+  settingsSchemaResolutionStrict: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionStrict',
+    {
+      defaultMessage: 'Strict',
+    }
+  ),
+  settingsSchemaResolutionStrictDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionStrictDescription',
+    {
+      defaultMessage: 'Require an identical schema across all files.',
+    }
+  ),
+
+  settingsSchemaResolutionUnionByName: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionUnionByName',
+    {
+      defaultMessage: 'Union by name',
+    }
+  ),
+  settingsSchemaResolutionUnionByNameDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionUnionByNameDescription',
+    {
+      defaultMessage: 'Merge columns by name across files.',
+    }
+  ),
+
+  settingsFieldRequired: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsFieldRequired',
+    {
+      defaultMessage: 'A value is required.',
+    }
+  ),
+
+  settingsDelimiterInvalid: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsDelimiterInvalidCharacterOrSequence',
+    {
+      defaultMessage: 'Must be a single character, \\t, or \\\\.',
+    }
+  ),
+
+  comboBoxSelectValidOption: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.comboBoxSelectValidOption',
+    {
+      defaultMessage: 'Please select a valid option or clear your entry',
+    }
+  ),
+
+  settingsHeaderRowTrue: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue',
+    {
+      defaultMessage: 'Yes',
+    }
+  ),
+
+  settingsHeaderRowFalse: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse',
+    {
+      defaultMessage: 'No',
+    }
+  ),
+
+  settingsCsvCharactersNotDistinct: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsCsvCharactersNotDistinct',
+    {
+      defaultMessage:
+        'Delimiter, quote character, and escape character must all be different, including their defaults.',
+    }
+  ),
+  settingsQuoteInvalid: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsQuoteInvalidCharacterOrNone',
+    {
+      defaultMessage: "Must be a single character, \\t, \\\\, or 'none'.",
+    }
+  ),
+
+  settingsEscapeInvalid: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.settingsEscapeInvalidCharacterOrNone',
+    {
+      defaultMessage: "Must be a single character, \\t, \\\\, or 'none'.",
+    }
+  ),
+
+  // Additional settings (info icon tooltip) strings
+  additionalSettingsInfoIconAriaLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.additionalSettings.infoIconAriaLabel',
+    {
+      defaultMessage: 'More information',
+    }
+  ),
+  settingsDatetimeFormatNdjsonAdvancedDescription: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormatNdjsonAdvanced.description',
+    {
+      defaultMessage: 'Controls how Elastic interprets date and time values.',
+    }
+  ),
+
+  saveButton: i18n.translate('xpack.dataFederation.createDatasetForm.saveButton', {
+    defaultMessage: 'Save',
+  }),
+
+  learnMore: i18n.translate('xpack.dataFederation.createDatasetForm.learnMore', {
+    defaultMessage: 'Learn more',
+  }),
+};

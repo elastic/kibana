@@ -45,10 +45,13 @@ export const DATA_SOURCES_LIST_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/data_sour
  */
 export const DATA_SOURCE_BY_ID_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/data_sources/{id}` as const;
 
+/** Fills the `{id}` segment of a by-id path template with a URL-encoded id. */
+export const resolveByIdPath = (template: string, id: string): string =>
+  template.replace('{id}', encodeURIComponent(id));
+
 /** Resolves `DATA_SOURCE_BY_ID_ROUTE_PATH` with a URL-encoded id segment. */
-export function getDataSourceByIdApiPath(id: string): string {
-  return DATA_SOURCE_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
-}
+export const getDataSourceByIdApiPath = (id: string): string =>
+  resolveByIdPath(DATA_SOURCE_BY_ID_ROUTE_PATH, id);
 
 /** GET — list data sets (proxies to Elasticsearch `GET /_query/data_set`). */
 export const DATA_SETS_LIST_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset` as const;
@@ -62,9 +65,8 @@ export const DATA_SETS_LIST_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset` as 
 export const DATA_SET_BY_ID_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset/{id}` as const;
 
 /** Resolves `DATA_SET_BY_ID_ROUTE_PATH` with a URL-encoded id segment. */
-export function getDataSetByIdApiPath(id: string): string {
-  return DATA_SET_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
-}
+export const getDataSetByIdApiPath = (id: string): string =>
+  resolveByIdPath(DATA_SET_BY_ID_ROUTE_PATH, id);
 
 /** Quote/escape character value Elasticsearch reads (case-insensitively) as "turned off". */
 export const CSV_CHARACTER_NONE = 'none';
@@ -193,7 +195,9 @@ export const PLUGIN_NAME = i18n.translate('xpack.dataFederation.pluginName', {
   defaultMessage: 'ES|QL Data Federation',
 });
 
-const DATA_SOURCES_PATH = '/_query/data_source';
-const DATA_SETS_PATH = '/_query/dataset';
-export const DATA_SOURCE_BY_ID_PATH = `${DATA_SOURCES_PATH}/{id}`;
-export const DATA_SET_BY_ID_PATH = `${DATA_SETS_PATH}/{id}`;
+/** Elasticsearch data source API path. */
+export const ES_DATA_SOURCES_PATH = '/_query/data_source';
+/** Elasticsearch dataset API path. */
+export const ES_DATA_SETS_PATH = '/_query/dataset';
+export const DATA_SOURCE_BY_ID_PATH = `${ES_DATA_SOURCES_PATH}/{id}`;
+export const DATA_SET_BY_ID_PATH = `${ES_DATA_SETS_PATH}/{id}`;
