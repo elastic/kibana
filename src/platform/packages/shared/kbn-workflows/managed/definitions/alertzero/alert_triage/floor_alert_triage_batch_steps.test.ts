@@ -1847,3 +1847,111 @@ describe('floor_alert_triage_batch — compute_other_alerts', () => {
     );
   });
 });
+
+describe('floor_alert_triage_batch — the summary of the alerts in no proposal', () => {
+  type Verdict = 'true_positive' | 'inconclusive' | 'low_false_positive';
+
+  const summarize = (classes: Verdict[]) => {
+    const verdicts = classes.map((kind, index) => ({
+      alert_id: `alert-${index}`,
+      classification: kind === 'low_false_positive' ? 'false_positive' : kind,
+      confidence_score: kind === 'low_false_positive' ? 0.4 : 0.9,
+    }));
+    const countOf = (classification: string) =>
+      verdicts.filter((verdict) => verdict.classification === classification).length;
+    const inputs = { confidence_floor: 0.85 };
+    const steps = {
+      classify_alerts: {
+        output: {
+          verdicts,
+          true_positive_count: countOf('true_positive'),
+          false_positive_count: countOf('false_positive'),
+          inconclusive_count: countOf('inconclusive'),
+        },
+      },
+    };
+    const variables: Record<string, unknown> = { alert_count: verdicts.length };
+    // Runs the workflow's own data.set steps, so the sentence and the tags share one batch.
+    const run = (name: string) => {
+      Object.entries(stepByName(name)?.with as Record<string, string>).forEach(([key, expr]) => {
+        variables[key] = evalExpr(expr, { inputs, steps, variables });
+      });
+    };
+    ['build_fp_threshold_expr', 'compute_fp_candidates', 'count_fp_candidates'].forEach(run);
+    ['compute_below_floor_fp_ids', 'compute_az_tag_ids'].forEach(run);
+    ['compute_other_alerts', 'count_other_alerts'].forEach(run);
+
+    const template = (stepByName('post_comment_other_alerts')?.with as { message: string }).message;
+    const message = renderString(template, {
+      inputs: { ...inputs, rule_name: 'Rule A' },
+      steps: {
+        ...steps,
+        // As the grouping step does: a link only when the model returned inconclusive verdicts.
+        group_fp_candidates_call: {
+          output: {
+            inconclusive_alerts_page_query: countOf('inconclusive') ? '?query=inconclusive' : '',
+          },
+        },
+      },
+      variables,
+      workflow: { spaceId: 'team' },
+    });
+    const inconclusiveTagged = (variables.other_alert_ids as string[]).filter((id) =>
+      (variables.az_inconclusive_ids as string[]).includes(id)
+    );
+    return { message, inconclusiveTagged };
+  };
+
+  const batch = (truePositives: number, inconclusive: number, lowFalsePositives: number) => [
+    ...Array<Verdict>(truePositives).fill('true_positive'),
+    ...Array<Verdict>(inconclusive).fill('inconclusive'),
+    ...Array<Verdict>(lowFalsePositives).fill('low_false_positive'),
+  ];
+
+  it('counts a false positive below the floor as inconclusive, and says where it came from', () => {
+    const { message } = summarize(batch(1, 2, 3));
+
+    expect(message).toContain(
+      '6 of the 6 analyzed alerts are in no closure proposal: 1 true positive, 5 inconclusive (3 of them a false-positive call below the 0.85 confidence floor, tagged inconclusive).'
+    );
+    expect(message).not.toContain('false positive below the');
+  });
+
+  it('adds no parenthetical when no false positive is below the floor', () => {
+    const { message } = summarize(batch(1, 2, 0));
+
+    expect(message).toContain('1 true positive, 2 inconclusive.');
+    expect(message).not.toContain('false-positive call');
+  });
+
+  // The link holds the inconclusive verdicts only, so it must not claim all the tagged alerts.
+  it('words the link by what it holds when the count also includes below-floor calls', () => {
+    expect(summarize(batch(0, 2, 3)).message).toContain(
+      '[View the alerts with an inconclusive verdict]('
+    );
+    expect(summarize(batch(0, 2, 0)).message).toContain('[View the inconclusive alerts](');
+    expect(summarize(batch(0, 0, 3)).message).not.toContain('[View the');
+  });
+
+  it.each([1, 3])('reports zero inconclusive for %i true positives only', (truePositives) => {
+    expect(summarize(batch(truePositives, 0, 0)).message).toContain(
+      `${truePositives} true positive, 0 inconclusive.`
+    );
+  });
+
+  it.each([
+    [1, 2, 3],
+    [2, 0, 1],
+    [0, 4, 0],
+  ])(
+    'states as many inconclusive as are tagged az:inconclusive (%i TP, %i inconclusive, %i low FP)',
+    (truePositives, inconclusive, lowFalsePositives) => {
+      const { message, inconclusiveTagged } = summarize(
+        batch(truePositives, inconclusive, lowFalsePositives)
+      );
+
+      expect(inconclusiveTagged).toHaveLength(inconclusive + lowFalsePositives);
+      expect(message).toContain(`, ${inconclusiveTagged.length} inconclusive`);
+    }
+  );
+});
