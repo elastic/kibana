@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { i18n } from '@kbn/i18n';
 import {
   EuiBadge,
@@ -14,27 +14,26 @@ import {
   EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiPopover,
   EuiPopoverFooter,
   EuiPopoverTitle,
   EuiSpacer,
   EuiText,
   EuiToolTip,
   useEuiTheme,
-  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { capitalize } from 'lodash';
 import {
   FrozenDefaultRepositoryRequiredCallout,
   FrozenEnterpriseRequiredCallout,
-  usePhaseColors,
 } from '@kbn/data-lifecycle-phases';
 import { formatBytes } from '../../helpers/format_bytes';
-import { LifecyclePhaseButton } from './lifecycle_phase_button';
 import { isZeroAge } from '../../../../../../util/format_size_units';
 
-interface BaseLifecyclePhaseProps {
-  color?: string;
+export interface LifecyclePhasePopoverContentProps {
+  isDelete?: boolean;
+  /** Id of the popover title, which labels the popover. */
+  titleId: string;
+  closePopover: () => void;
   description?: string;
   docsCount?: number;
   isReadOnly?: boolean;
@@ -51,44 +50,23 @@ interface BaseLifecyclePhaseProps {
   name?: string;
   label: string;
   minAge?: string;
-  onClick?: () => void;
   searchableSnapshot?: string;
-  size?: string;
   sizeInBytes?: number;
   testSubjPrefix?: string;
   showActions?: boolean;
   onRemovePhase?: (phaseName: string) => void;
   onEditPhase?: (phaseName: string) => void;
-  isBeingEdited?: boolean;
   canManageLifecycle: boolean;
   isRemoveDisabled?: boolean;
   removeDisabledReason?: string;
-  isEditLifecycleFlyoutOpen?: boolean;
-  /** While true, all click interactions are disabled: no popover opens and no navigation occurs. */
-  disableInteractions?: boolean;
 }
 
-interface DeleteLifecyclePhaseProps extends BaseLifecyclePhaseProps {
-  isDelete: true;
-}
-
-interface StandardLifecyclePhaseProps extends BaseLifecyclePhaseProps {
-  color: string;
-  isDelete?: false;
-}
-
-export type LifecyclePhaseProps = DeleteLifecyclePhaseProps | StandardLifecyclePhaseProps;
-
-export const LifecyclePhase = (props: LifecyclePhaseProps) => {
+export const LifecyclePhasePopoverContent = (props: LifecyclePhasePopoverContentProps) => {
   const { euiTheme } = useEuiTheme();
-  const phaseColors = usePhaseColors();
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const popoverTitleId = useGeneratedHtmlId({
-    prefix: `streamsLifecyclePhasePopoverTitle-${props.label}`,
-  });
 
   const {
-    color,
+    titleId: popoverTitleId,
+    closePopover,
     description,
     docsCount,
     isReadOnly = false,
@@ -104,49 +82,22 @@ export const LifecyclePhase = (props: LifecyclePhaseProps) => {
     name: nameProp,
     label,
     minAge,
-    onClick,
     searchableSnapshot,
-    size,
     sizeInBytes,
     testSubjPrefix,
     showActions = false,
     onRemovePhase,
     onEditPhase,
-    isBeingEdited = false,
     canManageLifecycle,
     isRemoveDisabled = false,
     removeDisabledReason,
-    isEditLifecycleFlyoutOpen = false,
-    disableInteractions = false,
+    isDelete = false,
   } = props;
-  const isDelete = props.isDelete === true;
   const prefix = testSubjPrefix ? `${testSubjPrefix}-` : '';
   // Use the stable schema id for frozen-specific logic: the label is a localized display string
   // (e.g. "Frozen" in English, translated in other locales) and is unreliable for comparisons.
   const phaseId = nameProp ?? label.toLowerCase();
 
-  const phaseColor = isDelete ? phaseColors.delete : color;
-  const showWarningIcon =
-    !isDelete &&
-    phaseId === 'frozen' &&
-    ((showEnterpriseCallout && Boolean(onUpgradeEnterprise)) || showDefaultRepositoryCallout);
-
-  const handleClick = () => {
-    if (disableInteractions) {
-      return;
-    }
-    if (isEditLifecycleFlyoutOpen) {
-      // When the flyout is open, navigate to this phase instead of showing the popover
-      onEditPhase?.(phaseId);
-      return;
-    }
-    setIsPopoverOpen(!isPopoverOpen);
-    onClick?.();
-  };
-
-  const closePopover = () => {
-    setIsPopoverOpen(false);
-  };
   const showStoredSize = !isDelete && sizeInBytes !== undefined;
   const showDocumentCount = !isDelete && docsCount !== undefined;
   const showAgeBadge = minAge !== undefined && !isZeroAge(minAge);
@@ -164,30 +115,16 @@ export const LifecyclePhase = (props: LifecyclePhaseProps) => {
         defaultMessage: 'Disabled',
       });
 
+  const removePhaseLabel = i18n.translate(
+    'xpack.streams.streamDetailLifecycle.removePhaseButton.ariaLabel',
+    {
+      defaultMessage: 'Remove {phase} phase',
+      values: { phase: label },
+    }
+  );
+
   return (
-    <EuiPopover
-      button={
-        <LifecyclePhaseButton
-          euiTheme={euiTheme}
-          isDelete={isDelete}
-          isPopoverOpen={isPopoverOpen}
-          isBeingEdited={isBeingEdited}
-          label={label}
-          onClick={handleClick}
-          phaseColor={phaseColor}
-          size={size}
-          testSubjPrefix={testSubjPrefix}
-          isEditLifecycleFlyoutOpen={isEditLifecycleFlyoutOpen}
-          disableInteractions={disableInteractions}
-          showWarningIcon={showWarningIcon}
-        />
-      }
-      isOpen={isPopoverOpen && !isEditLifecycleFlyoutOpen && !disableInteractions}
-      closePopover={closePopover}
-      anchorPosition="upCenter"
-      aria-labelledby={popoverTitleId}
-      panelPaddingSize="none"
-    >
+    <>
       <EuiPopoverTitle
         id={popoverTitleId}
         data-test-subj={`${prefix}lifecyclePhase-${label}-popoverTitle`}
@@ -223,7 +160,7 @@ export const LifecyclePhase = (props: LifecyclePhaseProps) => {
                         'xpack.streams.streamDetailLifecycle.editPhaseButton.ariaLabel',
                         {
                           defaultMessage: 'Edit {phase} phase',
-                          values: { phase: label ?? '' },
+                          values: { phase: label },
                         }
                       )}
                       data-test-subj={`lifecyclePhase-${label}-editButton`}
@@ -249,39 +186,18 @@ export const LifecyclePhase = (props: LifecyclePhaseProps) => {
                           display="base"
                           color="danger"
                           isDisabled
-                          aria-label={i18n.translate(
-                            'xpack.streams.streamDetailLifecycle.removePhaseButton.ariaLabel',
-                            {
-                              defaultMessage: 'Remove {phase} phase',
-                              values: { phase: label ?? '' },
-                            }
-                          )}
+                          aria-label={removePhaseLabel}
                           data-test-subj={`lifecyclePhase-${label}-removeButton`}
                         />
                       </EuiToolTip>
                     ) : (
-                      <EuiToolTip
-                        content={i18n.translate(
-                          'xpack.streams.streamDetailLifecycle.removePhaseButton.ariaLabel',
-                          {
-                            defaultMessage: 'Remove {phase} phase',
-                            values: { phase: label ?? '' },
-                          }
-                        )}
-                        disableScreenReaderOutput
-                      >
+                      <EuiToolTip content={removePhaseLabel} disableScreenReaderOutput>
                         <EuiButtonIcon
                           iconType="trash"
                           size="s"
                           display="base"
                           color="danger"
-                          aria-label={i18n.translate(
-                            'xpack.streams.streamDetailLifecycle.removePhaseButton.ariaLabel',
-                            {
-                              defaultMessage: 'Remove {phase} phase',
-                              values: { phase: label ?? '' },
-                            }
-                          )}
+                          aria-label={removePhaseLabel}
                           data-test-subj={`lifecyclePhase-${label}-removeButton`}
                           onClick={() => {
                             closePopover();
@@ -297,10 +213,7 @@ export const LifecyclePhase = (props: LifecyclePhaseProps) => {
           )}
         </EuiFlexGroup>
       </EuiPopoverTitle>
-      <div
-        style={{ width: '360px' }}
-        data-test-subj={`${prefix}lifecyclePhase-${label}-popoverContent`}
-      >
+      <div css={{ width: 360 }} data-test-subj={`${prefix}lifecyclePhase-${label}-popoverContent`}>
         <div css={{ padding: euiTheme.size.m }}>
           {!isDelete && phaseId === 'frozen' && showEnterpriseCallout && onUpgradeEnterprise && (
             <>
@@ -444,6 +357,6 @@ export const LifecyclePhase = (props: LifecyclePhaseProps) => {
           </EuiPopoverFooter>
         )}
       </div>
-    </EuiPopover>
+    </>
   );
 };

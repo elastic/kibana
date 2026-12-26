@@ -12,3 +12,9 @@ export const getAgeRangeLabel = (start: string, end: string) =>
     defaultMessage: 'From {start} to {end}',
     values: { start, end },
   });
+
+export const getEndMarkerAgeLabel = (start: string) =>
+  i18n.translate('xpack.dataLifecyclePhases.lifecycleTimeline.endMarkerAgeLabel', {
+    defaultMessage: 'After {start}',
+    values: { start },
+  });

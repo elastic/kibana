@@ -385,9 +385,7 @@ describe('DataLifecycleSummary', () => {
       fireEvent.click(screen.getByTestId('downsamplingPhase-1h-label'));
       expect(screen.getByTestId('downsamplingPopover-step1-removeButton')).toBeInTheDocument();
 
-      const warmPhaseButton = screen
-        .getByTestId('lifecyclePhase-warm-name')
-        .closest('[role="button"]');
+      const warmPhaseButton = screen.getByTestId('lifecyclePhase-warm-name').closest('button');
       fireEvent.click(warmPhaseButton!);
       expect(screen.getByTestId('lifecyclePhase-warm-removeButton')).toBeInTheDocument();
     });

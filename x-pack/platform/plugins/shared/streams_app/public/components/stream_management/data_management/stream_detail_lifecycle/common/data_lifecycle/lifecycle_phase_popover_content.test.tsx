@@ -7,9 +7,104 @@
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { LifecyclePhase } from './lifecycle_phase';
+import { LifecycleTimelineTrack } from '@kbn/data-lifecycle-phases';
+import type { FrozenPhaseCallouts } from './data_lifecycle_summary';
+import { useLifecyclePhaseTrackItems } from './lifecycle_timeline_model';
 
-describe('LifecyclePhase', () => {
+interface LifecyclePhaseProps extends FrozenPhaseCallouts {
+  onCreateDefaultRepository?: () => void;
+  label: string;
+  /** Stable schema id, like 'frozen'. Defaults to the lowercase label. */
+  name?: string;
+  color?: string;
+  isDelete?: boolean;
+  size?: string;
+  description?: string;
+  docsCount?: number;
+  sizeInBytes?: number;
+  searchableSnapshot?: string;
+  isReadOnly?: boolean;
+  minAge?: string;
+  isRemoveDisabled?: boolean;
+  removeDisabledReason?: string;
+  onClick?: () => void;
+  showActions?: boolean;
+  onRemovePhase?: (phaseName: string) => void;
+  onEditPhase?: (phaseName: string) => void;
+  isBeingEdited?: boolean;
+  canManageLifecycle: boolean;
+  isEditLifecycleFlyoutOpen?: boolean;
+  disableInteractions?: boolean;
+  testSubjPrefix?: string;
+}
+
+const LifecyclePhase = ({
+  label,
+  name,
+  color = '#000000',
+  isDelete,
+  size,
+  description,
+  docsCount,
+  sizeInBytes,
+  searchableSnapshot,
+  isReadOnly,
+  minAge,
+  isRemoveDisabled,
+  removeDisabledReason,
+  onClick,
+  showActions,
+  onRemovePhase,
+  onEditPhase,
+  isBeingEdited,
+  canManageLifecycle,
+  isEditLifecycleFlyoutOpen,
+  disableInteractions,
+  testSubjPrefix,
+  ...frozenPhaseCallouts
+}: LifecyclePhaseProps) => {
+  const phase = {
+    name: name ?? label.toLowerCase(),
+    label,
+    color,
+    grow: true,
+    size,
+    description,
+    docsCount,
+    sizeInBytes,
+    searchableSnapshot,
+    isReadOnly,
+    isRemoveDisabled,
+    removeDisabledReason,
+    min_age: minAge,
+    isDelete,
+  };
+  const items = useLifecyclePhaseTrackItems({
+    phases: [phase],
+    phaseColumnSpans: [1],
+    onPhaseClick: onClick,
+    testSubjPrefix,
+    showPhaseActions: showActions,
+    onRemovePhase,
+    onEditPhase,
+    editedPhaseName: isBeingEdited ? label : undefined,
+    canManageLifecycle,
+    isEditLifecycleFlyoutOpen,
+    disableInteractions,
+    frozenPhaseCallouts,
+  });
+
+  return (
+    <LifecycleTimelineTrack
+      items={items}
+      grid={{ gridTemplateColumns: '1fr' }}
+      aria-label={label}
+      testSubjPrefix={testSubjPrefix}
+    />
+  );
+};
+
+describe('LifecyclePhasePopoverContent', () => {
   describe('Basic rendering', () => {
     it('should render phase with label', () => {
       render(<LifecyclePhase label="hot" color="#FF0000" canManageLifecycle />);
@@ -125,7 +220,8 @@ describe('LifecyclePhase', () => {
         />
       );
 
-      fireEvent.click(screen.getByRole('button'));
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('lifecyclePhase-warm-button'));
 
       expect(onEditPhase).not.toHaveBeenCalled();
       expect(onClick).not.toHaveBeenCalled();
@@ -145,7 +241,8 @@ describe('LifecyclePhase', () => {
         />
       );
 
-      fireEvent.click(screen.getByRole('button'));
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('lifecyclePhase-hot-button'));
 
       expect(onClick).not.toHaveBeenCalled();
       expect(screen.queryByTestId('lifecyclePhase-hot-popoverTitle')).not.toBeInTheDocument();
