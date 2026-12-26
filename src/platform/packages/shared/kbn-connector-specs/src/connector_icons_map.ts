@@ -699,4 +699,5 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  ['.glpi', lazy(() => import(/* webpackChunkName: "connectorIconGlpi" */ './specs/glpi/icon'))],
 ]);

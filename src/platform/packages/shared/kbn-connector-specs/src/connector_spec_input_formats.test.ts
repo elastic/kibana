@@ -188,6 +188,19 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.glpi',
+    field: 'externalId',
+    actions: ['searchTickets', 'createTicket', 'updateTicket'],
+    accepts: ['alert-0001', '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b', "rule 12; it's (a,b) 50%"],
+    rejects: ['', 'a"b', 'a\\b', 'a\nb', 'null', 'NULL'],
+  },
+  {
+    connector: '.glpi',
+    field: 'titleContains',
+    accepts: ['Suspicious login', 'été [prod]', 'disk * full'],
+    rejects: ['say "hi"', 'C:\\temp', 'a\nb'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
