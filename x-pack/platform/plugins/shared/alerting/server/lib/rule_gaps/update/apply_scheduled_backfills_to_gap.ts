@@ -23,6 +23,7 @@ interface ApplyScheduledBackfillsToGapParams {
   backfillClient: BackfillClient;
   actionsClient: ActionsClient;
   ruleId: string;
+  namespace?: string;
 }
 
 export const applyScheduledBackfillsToGap = async ({
@@ -34,6 +35,7 @@ export const applyScheduledBackfillsToGap = async ({
   backfillClient,
   actionsClient,
   ruleId,
+  namespace,
 }: ApplyScheduledBackfillsToGapParams) => {
   const hasFailedBackfillTask = scheduledItems.some(
     (scheduleItem) =>
@@ -55,6 +57,7 @@ export const applyScheduledBackfillsToGap = async ({
       gap,
       savedObjectsRepository,
       ruleId,
+      namespace,
       backfillClient,
       actionsClient,
       logger,
