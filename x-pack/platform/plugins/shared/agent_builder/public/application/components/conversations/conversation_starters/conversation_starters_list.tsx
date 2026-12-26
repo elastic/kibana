@@ -54,7 +54,7 @@ const componentStyles = (euiThemeContext: UseEuiTheme) => {
       display: flex;
       align-items: center;
       gap: ${euiTheme.size.s};
-      text-align: left;
+      text-align: start;
     `,
     icon: css`
       flex-shrink: 0;

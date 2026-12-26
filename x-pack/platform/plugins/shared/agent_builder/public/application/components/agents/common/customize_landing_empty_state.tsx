@@ -151,7 +151,7 @@ export const CustomizeLandingEmptyState: React.FC<CustomizeLandingEmptyStateProp
                 size="m"
                 color="subdued"
                 css={css`
-                  text-align: left;
+                  text-align: start;
                 `}
               >
                 <div>
