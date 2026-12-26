@@ -22,7 +22,7 @@ const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
           .optional(),
         sliIndexRounding: sliIndexRoundingSchema
           .describe(
-            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day, or from the start of the pending schedule segment when there is one.'
+            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or from the start of the pending schedule segment when it starts at least 5 minutes later.'
           )
           .optional(),
       })
@@ -97,7 +97,7 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
               })
             )
             .describe(
-              'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day, or replaces the rounding of the pending segment when there is one.'
+              'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or replaces the rounding of a pending segment that starts at least 5 minutes later.'
             )
             .nullable(),
         })

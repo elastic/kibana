@@ -73,7 +73,7 @@ export interface SLORoutesDependencies {
   };
   getScopedClients: GetScopedClients;
   getSloClient: SloClientFactory;
-  resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
+  resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled' | 'runWithInstallLock'>;
   config: {
     isServerless: boolean;
     isCpsEnabled: boolean;

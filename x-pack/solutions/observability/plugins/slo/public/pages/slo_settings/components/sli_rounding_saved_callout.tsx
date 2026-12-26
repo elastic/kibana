@@ -22,7 +22,7 @@ export function SliRoundingSavedCallout({ rounding, onRefresh, isRefreshing }: P
       data-test-subj="sloSliRoundingSavedCallout"
       title={i18n.translate('xpack.slo.globalSettings.roundingSavedCallout.title', {
         defaultMessage:
-          'The {rounding, select, monthly {monthly} weekly {weekly} other {daily}} rounding applies from the next UTC day, or from the start of the scheduled segment',
+          'The {rounding, select, monthly {monthly} weekly {weekly} other {daily}} rounding applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or from the start of the scheduled segment',
         values: { rounding },
       })}
       text={i18n.translate('xpack.slo.globalSettings.roundingSavedCallout.text', {

@@ -18,6 +18,7 @@ import type { ITransformManager } from '../transform_manager';
 const createResourceInstallerMock = (): jest.Mocked<ResourceInstaller> => {
   return {
     install: jest.fn(),
+    installRoundingSchedule: jest.fn(),
   };
 };
 

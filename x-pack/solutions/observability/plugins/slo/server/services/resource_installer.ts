@@ -37,11 +37,17 @@ import type { RetryOptions } from '../utils/retry';
 import { DEFAULT_RETRY_OPTIONS, retryTransientEsErrors } from '../utils/retry';
 import { measureSliVolume } from './sli_rounding_schedule/measure_sli_volume';
 import type { SLOGlobalSettingsRepository } from './global_settings/slo_global_settings_repository';
+import type {
+  EnsuredRoundingSchedule,
+  RoundingScheduleWrite,
+} from './sli_rounding_schedule/ensure_rounding_schedule';
 import { ensureRoundingSchedule } from './sli_rounding_schedule/ensure_rounding_schedule';
 import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
 
 export interface ResourceInstaller {
   install(signal?: AbortSignal): Promise<void>;
+  /** Converges the SLI index rounding schedule and the routing pipeline rendered from it, and returns the schedule. */
+  installRoundingSchedule(signal?: AbortSignal, now?: Date): Promise<RoundingSchedule>;
 }
 
 const COMPONENT_TEMPLATES: readonly ClusterPutComponentTemplateRequest[] = [
@@ -108,12 +114,64 @@ export class DefaultResourceInstaller implements ResourceInstaller {
       this.createDataStream(HEALTH_DATA_STREAM_NAME)
     );
 
-    const schedule = await this.installResource('SLI index rounding schedule', () =>
-      this.ensureRoundingSchedule()
+    await this.installRoundingSchedule(signal);
+  }
+
+  // Runs under the install lock like install(): the clock is read once the lock is held, so a schedule
+  // segment that started while waiting for the lock is seen as in effect and never changed. A caller holding
+  // the lock can pass the clock it read itself. When the routing pipeline update fails after the schedule
+  // write, the previous schedule is restored, so the schedule and the pipeline keep the previous rounding.
+  public async installRoundingSchedule(
+    signal?: AbortSignal,
+    now: Date = this.routing.now()
+  ): Promise<RoundingSchedule> {
+    this.signal = signal;
+    const { schedule, write } = await this.installResource('SLI index rounding schedule', () =>
+      this.ensureRoundingSchedule(now)
     );
-    await this.installResource(SLI_ROUTING_PIPELINE_NAME, () =>
-      this.ensureRoutingPipeline(schedule)
+    try {
+      await this.installResource(SLI_ROUTING_PIPELINE_NAME, () =>
+        this.ensureRoutingPipeline(schedule)
+      );
+    } catch (err) {
+      if (write) {
+        await this.restoreRoundingSchedule(write);
+      }
+      throw err;
+    }
+    return schedule;
+  }
+
+  // Never throws: the caller reports the pipeline failure, and the next reconcile run converges again.
+  private async restoreRoundingSchedule({ previous, version }: RoundingScheduleWrite) {
+    const restored = previous.roundingSchedule;
+    // A partial update cannot remove the schedule created by the write, and a cancelled install stops writing.
+    if (restored === undefined || this.signal?.aborted) {
+      return;
+    }
+
+    try {
+      await this.routing.settingsRepository.saveInternal(previous, version);
+    } catch (err) {
+      this.logger.error(
+        `Failed to restore the SLI index rounding schedule after the routing pipeline update failed: ${err.message}`
+      );
+      return;
+    }
+    this.logger.warn(
+      `Restored the SLI index rounding schedule ${JSON.stringify(
+        restored
+      )} after the routing pipeline update failed`
     );
+
+    // The failed update may have applied before its answer was lost.
+    try {
+      await this.ensureRoutingPipeline(restored);
+    } catch (err) {
+      this.logger.error(
+        `Failed to restore SLO routing pipeline [${SLI_ROUTING_PIPELINE_NAME}] from the restored rounding schedule: ${err.message}`
+      );
+    }
   }
 
   private async installResource<T>(name: string, install: () => Promise<T>): Promise<T> {
@@ -128,9 +186,8 @@ export class DefaultResourceInstaller implements ResourceInstaller {
     }
   }
 
-  private ensureRoundingSchedule(): Promise<RoundingSchedule> {
-    const { settingsRepository, now } = this.routing;
-    const measuredAt = now();
+  private ensureRoundingSchedule(measuredAt: Date): Promise<EnsuredRoundingSchedule> {
+    const { settingsRepository } = this.routing;
     return ensureRoundingSchedule({
       repository: settingsRepository,
       logger: this.logger,
