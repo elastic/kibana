@@ -2021,3 +2021,28 @@ describe('floor_alert_triage_batch — the batch verdicts in the proposal commen
     );
   });
 });
+
+// Both links open the alerts with an inconclusive verdict, so both comments must name them alike.
+describe('floor_alert_triage_batch — the link in the proposal comment', () => {
+  const linkLabel = (text: string) => text.match(/\[(View the [^\]]+)\]\(/)?.[1];
+
+  it('says it opens the inconclusive verdicts when the count also includes below-floor calls', () => {
+    const { verdictLine } = summarize([...batch(0, 1, 2), 'high_false_positive']);
+
+    expect(verdictLine).toContain('[View the alerts with an inconclusive verdict](');
+    expect(verdictLine).not.toContain('[View the inconclusive alerts](');
+  });
+
+  it('keeps the short label when no false positive is below the floor', () => {
+    const { verdictLine } = summarize([...batch(0, 2, 0), 'high_false_positive']);
+
+    expect(verdictLine).toContain('[View the inconclusive alerts](');
+  });
+
+  it('uses the same label as the summary of the alerts in no proposal', () => {
+    const { message, verdictLine } = summarize([...batch(1, 1, 2), 'high_false_positive']);
+
+    expect(linkLabel(verdictLine)).toBe('View the alerts with an inconclusive verdict');
+    expect(linkLabel(message)).toBe(linkLabel(verdictLine));
+  });
+});
