@@ -39,11 +39,14 @@ describe('OAuthPassword', () => {
     }
   );
 
-  it.each(['username', 'password', 'clientId'])('bounds credential field %s', (field) => {
-    expect(OAuthPassword.schema.safeParse({ ...secrets, [field]: 'x'.repeat(4097) }).success).toBe(
-      false
-    );
-  });
+  it.each(['username', 'password', 'clientId', 'clientSecret'])(
+    'bounds credential field %s',
+    (field) => {
+      expect(
+        OAuthPassword.schema.safeParse({ ...secrets, [field]: 'x'.repeat(4097) }).success
+      ).toBe(false);
+    }
+  );
 
   it('accepts a token request without a client ID', () => {
     const { tokenUrl, username, password } = secrets;
@@ -61,5 +64,14 @@ describe('OAuthPassword', () => {
     expect(OAuthPassword.schema.safeParse({ ...secrets, verificationMode: 'off' }).success).toBe(
       false
     );
+  });
+
+  it('keeps the client secret optional and hidden', () => {
+    expect(OAuthPassword.schema.safeParse(secrets).success).toBe(true);
+    expect(OAuthPassword.schema.shape.clientSecret.meta()).toMatchObject({
+      hidden: true,
+      sensitive: true,
+    });
+    expect(OAuthPassword.schema.safeParse({ ...secrets, clientSecret: '' }).success).toBe(false);
   });
 });

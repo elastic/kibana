@@ -96,6 +96,32 @@ describe('requestOAuthPasswordToken', () => {
     );
   });
 
+  test('sends the client secret in a JSON body', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({
+      status: 200,
+      data: { token_type: 'Bearer', access_token: 'token', expires_in: 3600 },
+    });
+    await requestOAuthPasswordToken(
+      'https://test/api/token',
+      mockLogger,
+      {
+        username: 'my-user',
+        password: 'my-password',
+        clientId: 'client',
+        clientSecret: 'client-secret',
+        requestBodyFormat: 'json',
+      },
+      actionsConfigMock.create()
+    );
+    expect(JSON.parse(axiosInstanceMock.mock.calls[0][1].data)).toEqual({
+      username: 'my-user',
+      password: 'my-password',
+      client_id: 'client',
+      client_secret: 'client-secret',
+      grant_type: 'password',
+    });
+  });
+
   test.each([undefined, 'Bearer'])(
     'uses token type override %s only when requested',
     async (tokenType) => {
@@ -139,19 +165,37 @@ describe('requestOAuthPasswordToken', () => {
     const configurationUtilities = actionsConfigMock.create();
     axiosInstanceMock.mockReturnValueOnce({
       status: 401,
-      data: { error: 'invalid_grant', password: 'wrong-password', client_id: 'api-password' },
+      data: {
+        error: 'invalid_grant',
+        password: 'wrong-password',
+        client_id: 'api-password',
+        client_secret: 'client-secret',
+      },
     });
 
-    await expect(
-      requestOAuthPasswordToken(
-        'https://test',
-        mockLogger,
-        { username: 'my-user', password: 'wrong-password' },
-        configurationUtilities
-      )
-    ).rejects.toThrow('OAuth password token request failed (HTTP 401).');
+    const request = requestOAuthPasswordToken(
+      'https://test',
+      mockLogger,
+      { username: 'my-user', password: 'wrong-password', clientSecret: 'client-secret' },
+      configurationUtilities
+    );
+    await expect(request).rejects.toThrow('OAuth password token request failed (HTTP 401).');
 
     expect(mockLogger.warn).toHaveBeenCalledWith('OAuth password token request failed (HTTP 401).');
+
+    const error: Error = await request.catch((requestError) => requestError);
+    const exposed = JSON.stringify([
+      error.message,
+      { ...error },
+      mockLogger.trace.mock.calls,
+      mockLogger.debug.mock.calls,
+      mockLogger.info.mock.calls,
+      mockLogger.warn.mock.calls,
+      mockLogger.error.mock.calls,
+    ]);
+    for (const credential of ['wrong-password', 'api-password', 'client-secret']) {
+      expect(exposed).not.toContain(credential);
+    }
   });
 
   test('sends the token request with the connector TLS settings', async () => {
@@ -181,5 +225,32 @@ describe('requestOAuthPasswordToken', () => {
       actionsConfigMock.create()
     );
     expect(axiosInstanceMock.mock.calls[0][1].httpsAgent?.options?.ca).toBeUndefined();
+  });
+
+  test('sends the client secret next to the client ID', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({
+      status: 200,
+      data: { token_type: 'Bearer', access_token: 'token', expires_in: 3600 },
+    });
+    await requestOAuthPasswordToken(
+      'https://test/api/token',
+      mockLogger,
+      {
+        username: 'my-user',
+        password: 'my-password',
+        clientId: 'client',
+        clientSecret: 'client-secret',
+        scope: 'api',
+      },
+      actionsConfigMock.create()
+    );
+    expect(paramsToObject(new URLSearchParams(axiosInstanceMock.mock.calls[0][1].data))).toEqual({
+      username: 'my-user',
+      password: 'my-password',
+      client_id: 'client',
+      client_secret: 'client-secret',
+      scope: 'api',
+      grant_type: 'password',
+    });
   });
 });

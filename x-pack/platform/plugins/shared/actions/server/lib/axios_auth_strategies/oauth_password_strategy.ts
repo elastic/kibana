@@ -34,6 +34,7 @@ export class OAuthPasswordStrategy implements AxiosAuthStrategy {
       username: opts.username,
       password: opts.password,
       clientId: opts.clientId,
+      clientSecret: opts.clientSecret,
       scope: opts.scope,
       usernameField: opts.usernameField,
       requestBodyFormat: opts.requestBodyFormat,

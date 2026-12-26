@@ -16,6 +16,7 @@ export interface PasswordOAuthRequestParams {
   username: string;
   password: string;
   clientId?: string;
+  clientSecret?: string;
   scope?: string;
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';
@@ -33,6 +34,7 @@ export async function requestOAuthPasswordToken(
     username,
     password,
     clientId,
+    clientSecret,
     scope,
     usernameField = 'username',
     requestBodyFormat,
@@ -48,6 +50,7 @@ export async function requestOAuthPasswordToken(
       [usernameField]: username,
       password,
       ...(clientId ? { client_id: clientId } : {}),
+      ...(clientSecret ? { client_secret: clientSecret } : {}),
       ...(scope ? { scope } : {}),
     },
     false,

@@ -151,4 +151,31 @@ describe('OAuth password authentication', () => {
     );
     expect(connectorTokenClient.updateOrReplace).not.toHaveBeenCalled();
   });
+
+  it('sends the client secret of a confidential client in the form body', async () => {
+    nock(origin)
+      .post('/api/token', {
+        username: secrets.username,
+        password: secrets.password,
+        client_id: 'client',
+        client_secret: 'client-secret',
+        scope: 'api',
+        grant_type: 'password',
+      })
+      .reply(200, { access_token: 'token', token_type: 'Bearer', expires_in: 3600 });
+    const client = await getClient({
+      connectorId: 'connector',
+      secrets: {
+        authType: 'oauth_password',
+        tokenUrl,
+        username: secrets.username,
+        password: secrets.password,
+        clientId: 'client',
+        clientSecret: 'client-secret',
+        scope: 'api',
+      },
+      connectorTokenClient,
+    });
+    expect(client.defaults.headers.common.Authorization).toBe('Bearer token');
+  });
 });

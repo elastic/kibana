@@ -50,4 +50,13 @@ describe('OAuthPassword (server)', () => {
     const { getToken } = await configure({});
     expect(getToken.mock.calls[0][0]).not.toHaveProperty('sslOverrides');
   });
+
+  it('passes the client secret with the token request only when it is set', async () => {
+    const withSecret = await configure({ clientSecret: 'client-secret' });
+    expect(withSecret.getToken).toHaveBeenCalledWith(
+      expect.objectContaining({ clientId: 'client', clientSecret: 'client-secret' })
+    );
+    const withoutSecret = await configure({});
+    expect(withoutSecret.getToken.mock.calls[0][0].clientSecret).toBeUndefined();
+  });
 });
