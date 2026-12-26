@@ -188,6 +188,24 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  ...['agentId', 'groupId', 'jobId', 'sourceId'].map((field) => ({
+    connector: '.harfanglab',
+    field,
+    accepts: ['0fae71cf-ebde-4533-a50c-b3c0290378db', '42', 'aB3_dE-f9_x'],
+    rejects: ['', '..', 'a/b', 'a b'],
+  })),
+  ...['from', 'to', 'createdAfter', 'updatedAfter'].map((field) => ({
+    connector: '.harfanglab',
+    field,
+    accepts: ['2026-01-31T09:00:00Z', '2026-01-31T09:00:00.123+01:00'],
+    rejects: ['2026-01-31', '2026-01-31T09:00:00'],
+  })),
+  {
+    connector: '.harfanglab',
+    field: 'ipAddress',
+    accepts: ['203.0.113.7', '2001:db8::1'],
+    rejects: ['edr.example.com', '203.0.113.0/24', ''],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
