@@ -34,6 +34,8 @@ const createCtx = (
       .fn()
       .mockResolvedValueOnce({ engines })
       .mockResolvedValue({ engines: remaining }),
+    getPrivileges: jest.fn().mockResolvedValue({ hasAllRequested: true }),
+    getStoredAdditionalIndexPatterns: jest.fn().mockResolvedValue([]),
     start: jest.fn().mockResolvedValue(undefined),
     stop: jest.fn().mockResolvedValue(undefined),
   };
