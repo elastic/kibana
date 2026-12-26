@@ -6,8 +6,8 @@
  */
 
 /*
- * Static copies of the `universal_fields.json` messages so i18n extraction can find them; the
- * runtime ids are built dynamically in `dataset_field.ts`. Never import this file.
+ * Static copies of the `forms.dataset.fields` messages in `dataset_fields.json` so i18n extraction
+ * can find them; the runtime ids are built dynamically in `dataset_field.ts`. Never import this file.
  * Ids and default messages must match the JSON definitions.
  */
 

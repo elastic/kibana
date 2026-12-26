@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { DatasetFieldsService, type FieldDefinitionJson } from './dataset_fields_service';
+import {
+  DatasetFieldsService,
+  type DatasetFieldsManifestJson,
+  type FieldDefinitionJson,
+} from './dataset_fields_service';
 
 const field = (id: string, valueType = 'string'): FieldDefinitionJson[number] => ({
   id,
@@ -14,14 +18,30 @@ const field = (id: string, valueType = 'string'): FieldDefinitionJson[number] =>
   infoText: id,
 });
 
+type FormatFields = Partial<Record<string, FieldDefinitionJson>>;
+
+const manifest = (
+  formatFields: FormatFields,
+  universalFields: FieldDefinitionJson = []
+): DatasetFieldsManifestJson => ({
+  forms: {
+    dataset: {
+      fields: universalFields,
+      format: Object.entries(formatFields).map(([name, fields = []]) => ({ name, fields })),
+    },
+  },
+});
+
 const createService = () =>
   new DatasetFieldsService(
-    {
-      csv: [field('delimiter'), field('header_row', 'boolean')],
-      tsv: [field('delimiter'), field('skip_rows', 'number')],
-      ndjson: [field('mode')],
-    },
-    [field('file_exclusions', 'stringList')]
+    manifest(
+      {
+        csv: [field('delimiter'), field('header_row', 'boolean')],
+        tsv: [field('delimiter'), field('skip_rows', 'number')],
+        ndjson: [field('mode')],
+      },
+      [field('file_exclusions', 'stringList')]
+    )
   );
 
 const ids = (definitions: ReadonlyArray<{ id: string }>) => definitions.map(({ id }) => id);
@@ -84,21 +104,18 @@ describe('DatasetFieldsService', () => {
   });
 
   it('throws when a field has an unknown value type', () => {
-    expect(
-      () => new DatasetFieldsService({ csv: [field('delimiter', 'date')], tsv: [], ndjson: [] }, [])
-    ).toThrow('Field definition delimiter has unknown value type date');
+    expect(() => new DatasetFieldsService(manifest({ csv: [field('delimiter', 'date')] }))).toThrow(
+      'Field definition delimiter has unknown value type date'
+    );
   });
 
   it('throws when a field depends on a field not defined for its file type', () => {
     expect(
       () =>
         new DatasetFieldsService(
-          {
+          manifest({
             csv: [{ ...field('quote'), validation: { field_dependencies: ['delimiter'] } }],
-            tsv: [],
-            ndjson: [],
-          },
-          []
+          })
         )
     ).toThrow('Field definition quote depends on unknown csv field delimiter');
   });
@@ -107,26 +124,45 @@ describe('DatasetFieldsService', () => {
     expect(
       () =>
         new DatasetFieldsService(
-          {
-            csv: [{ ...field('quote'), validation: { field_dependencies: ['delimiter'] } }],
-            tsv: [],
-            ndjson: [],
-          },
-          [field('delimiter')]
+          manifest(
+            { csv: [{ ...field('quote'), validation: { field_dependencies: ['delimiter'] } }] },
+            [field('delimiter')]
+          )
         )
     ).not.toThrow();
   });
 
   it('loads a field without a label or info text, labeled by its id', () => {
     const service = new DatasetFieldsService(
-      { csv: [{ id: 'comment', valueType: 'string' }], tsv: [], ndjson: [] },
-      []
+      manifest({ csv: [{ id: 'comment', valueType: 'string' }] })
     );
 
     expect(service.getFileTypeFieldDefinition('csv', 'comment').getLabel()).toBe('comment');
   });
 
-  it('loads the bundled field definition files by default', () => {
+  it('throws when the manifest names an unknown format', () => {
+    expect(() => new DatasetFieldsService(manifest({ orc: [] }))).toThrow(
+      'Field definitions name unknown format orc'
+    );
+  });
+
+  it('throws when the manifest lists a format more than once', () => {
+    const csv = { name: 'csv', fields: [] };
+    expect(
+      () => new DatasetFieldsService({ forms: { dataset: { fields: [], format: [csv, csv] } } })
+    ).toThrow('Field definitions list format csv more than once');
+  });
+
+  it('returns the fields of a format followed by the universal fields', () => {
+    const service = new DatasetFieldsService(
+      manifest({ parquet: [field('row_group')] }, [field('file_exclusions', 'stringList')])
+    );
+
+    expect(ids(service.getFieldDefinitions('parquet'))).toEqual(['row_group', 'file_exclusions']);
+    expect(ids(service.getFieldDefinitions('csv'))).toEqual(['file_exclusions']);
+  });
+
+  it('loads the bundled field definitions manifest by default', () => {
     const service = new DatasetFieldsService();
 
     expect(service.getFileTypeFieldDefinitions('csv').length).toBeGreaterThan(0);

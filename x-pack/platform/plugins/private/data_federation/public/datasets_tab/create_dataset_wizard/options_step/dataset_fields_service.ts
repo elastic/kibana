@@ -5,13 +5,11 @@
  * 2.0.
  */
 
+import type { DatasetFormat } from '../../../../common/dataset_types';
 import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import type { FieldDefinition, FieldSet, FieldValueType } from '../types';
 import { DatasetField } from './dataset_field';
-import csvFields from './field_definitions/csv_fields.json';
-import tsvFields from './field_definitions/tsv_fields.json';
-import ndjsonFields from './field_definitions/ndjson_fields.json';
-import universalFields from './field_definitions/universal_fields.json';
+import datasetFieldsManifest from './field_definitions/dataset_fields.json';
 
 const FIELD_VALUE_TYPES: Readonly<Record<FieldValueType, true>> = {
   string: true,
@@ -35,8 +33,31 @@ export type FieldDefinitionJson = ReadonlyArray<
   }
 >;
 
-/** Field definition JSON files, keyed by the file type whose settings they configure. */
-export type FileTypeFieldsJson = Readonly<Record<'csv' | 'tsv' | 'ndjson', FieldDefinitionJson>>;
+/**
+ * The field definitions manifest: `forms.dataset.fields` are shared by every format, and each
+ * `forms.dataset.format` entry lists the fields specific to the format it names.
+ */
+export interface DatasetFieldsManifestJson {
+  readonly forms: {
+    readonly dataset: {
+      readonly fields: FieldDefinitionJson;
+      readonly format: ReadonlyArray<{
+        readonly name: string;
+        readonly fields: FieldDefinitionJson;
+      }>;
+    };
+  };
+}
+
+const DATASET_FORMATS: Readonly<Record<DatasetFormat, true>> = {
+  csv: true,
+  tsv: true,
+  ndjson: true,
+  parquet: true,
+};
+
+const isDatasetFormat = (value: string): value is DatasetFormat =>
+  Object.hasOwn(DATASET_FORMATS, value);
 
 const toDatasetFields = (fields: FieldDefinitionJson): readonly DatasetField[] =>
   fields.map(({ valueType, fieldSet, ...definition }) => {
@@ -60,7 +81,32 @@ const assertFieldDependenciesExist = (fileType: string, fields: readonly Dataset
   }
 };
 
-/** Loads the field definition JSON files and serves their field lists by file type. */
+/** Reads the field definitions of each format from the manifest; formats it doesn't list have none. */
+const toFileTypeFields = (
+  formats: DatasetFieldsManifestJson['forms']['dataset']['format']
+): Readonly<Record<DatasetFormatFormValue, readonly DatasetField[]>> => {
+  const fileTypeFields: Record<DatasetFormatFormValue, readonly DatasetField[]> = {
+    csv: [],
+    tsv: [],
+    ndjson: [],
+    parquet: [],
+    '': [],
+  };
+  const seen = new Set<string>();
+  for (const { name, fields } of formats) {
+    if (!isDatasetFormat(name)) {
+      throw new Error(`Field definitions name unknown format ${name}`);
+    }
+    if (seen.has(name)) {
+      throw new Error(`Field definitions list format ${name} more than once`);
+    }
+    seen.add(name);
+    fileTypeFields[name] = toDatasetFields(fields);
+  }
+  return fileTypeFields;
+};
+
+/** Loads the field definitions manifest and serves its field lists by file type. */
 export class DatasetFieldsService {
   private readonly fileTypeFields: Readonly<
     Record<DatasetFormatFormValue, readonly DatasetField[]>
@@ -71,32 +117,23 @@ export class DatasetFieldsService {
   private readonly universalFields: readonly DatasetField[];
   private readonly allFields: readonly DatasetField[];
 
-  constructor(
-    fileTypeFieldsJson: FileTypeFieldsJson = {
-      csv: csvFields,
-      tsv: tsvFields,
-      ndjson: ndjsonFields,
-    },
-    universalFieldsJson: FieldDefinitionJson = universalFields
-  ) {
-    const csv = toDatasetFields(fileTypeFieldsJson.csv);
-    const tsv = toDatasetFields(fileTypeFieldsJson.tsv);
-    const ndjson = toDatasetFields(fileTypeFieldsJson.ndjson);
-
-    this.fileTypeFields = { csv, tsv, ndjson, parquet: [], '': [] };
-    this.universalFields = toDatasetFields(universalFieldsJson);
+  constructor(manifest: DatasetFieldsManifestJson = datasetFieldsManifest) {
+    const { fields: universalFields, format } = manifest.forms.dataset;
+    this.fileTypeFields = toFileTypeFields(format);
+    this.universalFields = toDatasetFields(universalFields);
+    const { csv, tsv, ndjson, parquet } = this.fileTypeFields;
     this.fieldsByFileType = {
       csv: [...csv, ...this.universalFields],
       tsv: [...tsv, ...this.universalFields],
       ndjson: [...ndjson, ...this.universalFields],
-      parquet: this.universalFields,
+      parquet: [...parquet, ...this.universalFields],
       '': this.universalFields,
     };
     Object.entries(this.fieldsByFileType).forEach(([fileType, fields]) =>
       assertFieldDependenciesExist(fileType, fields)
     );
     // One definition per field id across file types; the first file type defining an id provides it.
-    this.allFields = [...csv, ...tsv, ...ndjson, ...this.universalFields].filter(
+    this.allFields = [...csv, ...tsv, ...ndjson, ...parquet, ...this.universalFields].filter(
       (definition, index, definitions) =>
         definitions.findIndex(({ id }) => id === definition.id) === index
     );
