@@ -107,8 +107,8 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
 
   return Boolean(
     indexPrivileges.has_all_required &&
-      canViewEntityStoreMetadata &&
-      entityStorePrivileges.has_read_permissions &&
-      entityStorePrivileges.has_write_permissions
+    canViewEntityStoreMetadata &&
+    entityStorePrivileges.has_read_permissions &&
+    entityStorePrivileges.has_write_permissions
   );
 };
