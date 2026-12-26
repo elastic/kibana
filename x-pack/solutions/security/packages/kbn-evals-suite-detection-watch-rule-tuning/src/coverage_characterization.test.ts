@@ -12,6 +12,8 @@ import {
   CONTESTED_FIXTURE_IDS,
   DEFENSIBLE_EXCEPTION_FIXTURE_IDS,
   EXCEPTION_OPERATOR_PAYLOAD,
+  WORKER_FAILED_OUTPUT_STEP_ID,
+  WORKER_OUTPUT_STEP_ID,
 } from './constants';
 
 /**
@@ -116,6 +118,14 @@ describe('rule-tuning coverage characterization', () => {
     expect(worker).toMatch(/kibana\.alert\.workflow_status` == "closed"/);
     expect(worker).toMatch(/kibana\.alert\.workflow_reason` == "false_positive"/);
     expect(worker).not.toMatch(/name: fetch_open_entities/);
+  });
+
+  it('characterizes both output steps the harness reads the sweep counters from', () => {
+    const worker = readWorker();
+    for (const stepId of [WORKER_OUTPUT_STEP_ID, WORKER_FAILED_OUTPUT_STEP_ID]) {
+      expect(worker).toContain(`- name: ${stepId}\n    type: workflow.output\n`);
+    }
+    expect(worker.match(/type: workflow\.output/g)).toHaveLength(2);
   });
 
   it('characterizes the diagnose step budget as 10 minutes', () => {

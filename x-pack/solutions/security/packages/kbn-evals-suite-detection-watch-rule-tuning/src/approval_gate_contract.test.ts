@@ -31,6 +31,7 @@ import {
   ACKNOWLEDGED_TAG,
   APPLIED_TAG,
   DISMISSED_TAG,
+  QUERY_TUNABLE_RULE_TYPES,
   REVIEW_INVESTIGATION_CONVERSATION_KEY,
   REVIEW_INVESTIGATION_STEP_ID,
   REVIEWED_TAG,
@@ -356,7 +357,7 @@ describe('rule-tuning approval gate contract', () => {
     });
 
     it('previews query changes on every query-language rule type', () => {
-      for (const type of ['eql', 'esql', 'new_terms', 'threat_match', 'threshold']) {
+      for (const type of QUERY_TUNABLE_RULE_TYPES) {
         expect(supported({ ...plainQueryRule, type })).toBe(true);
       }
     });

@@ -6,7 +6,7 @@
  */
 
 import type { WorkflowExecutionDto } from '@kbn/workflows';
-import { WORKER_HARVEST_STEP_ID, WORKER_OUTPUT_STEP_ID } from './constants';
+import { WORKER_FAILED_OUTPUT_STEP_ID, WORKER_OUTPUT_STEP_ID } from './constants';
 import { assertHarvestSucceeded, readWorkerOutput } from './workflow_task';
 
 const workerWith = (steps: Array<{ stepId: string; output?: unknown; error?: unknown }>) =>
@@ -50,23 +50,22 @@ describe('readWorkerOutput', () => {
 
 describe('assertHarvestSucceeded', () => {
   it('returns the counters of a harvest that ran', () => {
-    const worker = workerWith([
-      { stepId: WORKER_HARVEST_STEP_ID, output: { alerts: 12 } },
-      outputStep({ reviews_requested: 3, harvest_failed: false }),
-    ]);
+    const worker = workerWith([outputStep({ reviews_requested: 3, harvest_failed: false })]);
 
     expect(assertHarvestSucceeded(worker)).toMatchObject({ reviews_requested: 3 });
   });
 
-  it('THROWS when the worker reported harvest_failed, naming the harvest step', () => {
-    // The un-fixed behaviour: a failed harvest leaves the sweep `completed` with
-    // reviews_requested: 0, and the suite reported "0 reviews, nothing to tune".
+  it('THROWS with the sweep message when a source read failed', () => {
+    // A failed read ends the sweep at its own output step, so `emit_result` never runs.
     const worker = workerWith([
       {
-        stepId: WORKER_HARVEST_STEP_ID,
-        error: 'verification_exception: Unknown column [kibana.alert.workflow_tags]',
+        stepId: WORKER_FAILED_OUTPUT_STEP_ID,
+        output: {
+          message: 'Could not read alerts: Unknown column [kibana.alert.workflow_tags]',
+          reviews_requested: 0,
+          harvest_failed: true,
+        },
       },
-      outputStep({ reviews_requested: 0, harvest_failed: true }),
     ]);
 
     expect(() => assertHarvestSucceeded(worker)).toThrow(/harvest_failed=true/);
@@ -75,12 +74,18 @@ describe('assertHarvestSucceeded', () => {
 
   it('does not throw for a sweep that harvested and found nothing to tune', () => {
     // A legitimate empty sweep: the harvest ran, it just matched no alert.
-    const worker = workerWith([
-      { stepId: WORKER_HARVEST_STEP_ID, output: { alerts: 0 } },
-      outputStep({ reviews_requested: 0, harvest_failed: false }),
-    ]);
+    const worker = workerWith([outputStep({ reviews_requested: 0, harvest_failed: false })]);
 
     expect(() => assertHarvestSucceeded(worker)).not.toThrow();
+  });
+
+  it('reads past the failed-output step that a healthy sweep skipped', () => {
+    const worker = workerWith([
+      { stepId: WORKER_FAILED_OUTPUT_STEP_ID },
+      outputStep({ reviews_requested: 1, harvest_failed: false }),
+    ]);
+
+    expect(assertHarvestSucceeded(worker)).toMatchObject({ reviews_requested: 1 });
   });
 
   it('does not throw when the worker emitted no counters at all', () => {

@@ -57,6 +57,16 @@ export const CHANGE_TYPES = [
 
 export type ChangeType = (typeof CHANGE_TYPES)[number];
 
+/** Rule types whose query the review can preview and patch (`can_preview_query_change`). */
+export const QUERY_TUNABLE_RULE_TYPES = [
+  'query',
+  'eql',
+  'esql',
+  'new_terms',
+  'threat_match',
+  'threshold',
+] as const;
+
 /** Values the `risk_score` branch's `proposed_severity` accepts. */
 export const PROPOSED_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
@@ -218,15 +228,11 @@ export const DETECTION_ENGINE_INDEX_API_PATH = '/api/detection_engine/index';
  */
 export const WORKER_OUTPUT_STEP_ID = 'emit_result';
 
+/** Emitted instead of `emit_result` when a source read failed; ends the sweep as `failed`. */
+export const WORKER_FAILED_OUTPUT_STEP_ID = 'emit_failed_result';
+
 /** The bound per-space worker's async dispatch step (detection_rule_tuning.yaml). */
 export const WORKER_DISPATCH_STEP_ID = 'run_rule_tuning';
-
-/**
- * The worker's harvest step (`elasticsearch.esql.query`). It runs with
- * `on-failure: continue`, so a query failure leaves the sweep `completed` with
- * `reviews_requested: 0` — see `assertHarvestSucceeded` in src/workflow_task.ts.
- */
-export const WORKER_HARVEST_STEP_ID = 'harvest_fp_alerts_by_rule';
 
 /** Advanced setting that decides which connector the workflows' agents resolve. */
 export const GEN_AI_DEFAULT_CONNECTOR_SETTING = 'genAiSettings:defaultAIConnector';

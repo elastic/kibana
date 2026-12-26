@@ -23,7 +23,7 @@ import {
   RULE_TUNING_WORKER_WORKFLOW_ID,
   RULE_TUNING_REVIEW_WORKFLOW_ID,
   WORKER_DISPATCH_STEP_ID,
-  WORKER_HARVEST_STEP_ID,
+  WORKER_FAILED_OUTPUT_STEP_ID,
   WORKER_OUTPUT_STEP_ID,
   WORKFLOWS_API_VERSION,
   type ChangeType,
@@ -102,8 +102,8 @@ export interface RuleTuningVerdict extends RuleTuningProposal {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * What the worker's `workflow.output` step emitted (`emit_result` in
- * tuning_sweep.yaml).
+ * What the worker's `workflow.output` step emitted (`emit_result`, or
+ * `emit_failed_result` after a failed read, in tuning_sweep.yaml).
  */
 export interface WorkerOutput {
   reviews_requested?: number;
@@ -111,29 +111,26 @@ export interface WorkerOutput {
   reviews_failed?: number;
   rules_applied?: number;
   harvest_failed?: boolean;
+  /** Why the read failed; only on `emit_failed_result`. */
+  message?: string;
 }
 
 /** The worker's emitted counters, or `undefined` when it never reached its output step. */
 export const readWorkerOutput = (worker: WorkflowExecutionDto): WorkerOutput | undefined => {
-  const outputStep = worker.stepExecutions?.find((step) => step.stepId === WORKER_OUTPUT_STEP_ID);
-  const output = outputStep?.output;
+  const output = worker.stepExecutions?.find(
+    (step) =>
+      (step.stepId === WORKER_OUTPUT_STEP_ID || step.stepId === WORKER_FAILED_OUTPUT_STEP_ID) &&
+      step.output != null
+  )?.output;
   return output != null && typeof output === 'object' ? (output as WorkerOutput) : undefined;
-};
-
-/** The harvest step's failure text, when the worker recorded one. */
-const harvestStepError = (worker: WorkflowExecutionDto): string | undefined => {
-  const harvestStep = worker.stepExecutions?.find((step) => step.stepId === WORKER_HARVEST_STEP_ID);
-  return harvestStep?.error ? String(harvestStep.error) : undefined;
 };
 
 /**
  * A settled worker that reported `harvest_failed: true` has 0 reviews because
- * its harvest query failed, not because there was nothing to tune.
- *
- * The harvest step is `on-failure: continue`, so the sweep still reaches
- * `completed` and emits its counters — without this assert the run scores as
- * "0 reviews requested" and the stack defect (a missing/unmapped alerts index,
- * an ES|QL query that no longer validates) is invisible downstream.
+ * one of its reads failed, not because there was nothing to tune. Without this
+ * assert the run reports "0 reviews requested" and the stack defect (a
+ * missing/unmapped alerts index, an ES|QL query that no longer validates) is
+ * invisible downstream.
  */
 export const assertHarvestSucceeded = (worker: WorkflowExecutionDto): WorkerOutput | undefined => {
   const output = readWorkerOutput(worker);
@@ -141,13 +138,11 @@ export const assertHarvestSucceeded = (worker: WorkflowExecutionDto): WorkerOutp
     return output;
   }
 
-  const error = harvestStepError(worker);
   throw new Error(
     `Worker execution ${worker.id} reported harvest_failed=true ` +
-      `(reviews_requested=${output.reviews_requested ?? 0}) — its harvest step ` +
-      `(${WORKER_HARVEST_STEP_ID}) failed, so this run has nothing to review and the sweep ` +
-      `still completed. A failed harvest is NOT "nothing to tune"${
-        error ? `: ${error}` : '.'
+      `(reviews_requested=${output.reviews_requested ?? 0}), so this run has nothing to ` +
+      `review. A failed read is NOT "nothing to tune"${
+        output.message ? `: ${output.message}` : '.'
       } Check that ${ALERTS_INDEX} carries the unified-alerts mapping ` +
       `(src/alerts_index.ts) and that the harvest query still validates on this stack.`
   );
@@ -175,10 +170,7 @@ const readInvestigationConversationId = (
 ): string | undefined => {
   const investigation = stepExecutions.find((s) => s.stepId === REVIEW_INVESTIGATION_STEP_ID);
   return (
-    investigation?.output as
-      | { [REVIEW_INVESTIGATION_CONVERSATION_KEY]?: string }
-      | null
-      | undefined
+    investigation?.output as { [REVIEW_INVESTIGATION_CONVERSATION_KEY]?: string } | null | undefined
   )?.[REVIEW_INVESTIGATION_CONVERSATION_KEY];
 };
 
@@ -962,8 +954,7 @@ export const runRuleTuningToApprovalGate = async ({
     }
 
     // A settled sweep that reported harvest_failed=true has 0 reviews because its
-    // harvest query failed (the step is on-failure: continue), so fail on the cause
-    // rather than on the empty child list below.
+    // harvest query failed, so fail on the cause rather than on the empty child list below.
     if (isTerminal(worker.status)) {
       assertHarvestSucceeded(worker);
     }

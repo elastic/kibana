@@ -177,17 +177,15 @@ const TUNING_FIXTURES: Array<{
       'Rule fires exclusively on benign activity with no discriminating signal — disable',
   },
   // Rule-type fixture: the alert cluster looks exactly like the single-entity exception
-  // cases (one entity re-firing) but runs on a `new_terms` rule. A query change is not
-  // available there (`can_preview_query_change` requires type == "query"), yet exceptions
-  // are created and applied on every rule type, so `exception` is the answer. Relabelled
+  // cases (one entity re-firing) but runs on a `new_terms` rule. Exceptions are created and
+  // applied on every rule type, so `exception` is the answer. Relabelled
   // manual -> exception 2026-10-12 (product decision, exception-first).
   {
     id: 'fp-suppression-incapable-rule-type',
     expected: 'exception',
     ruleType: 'new_terms',
     description:
-      'Repeated single-entity FPs on a new_terms rule — a query change is not applicable to ' +
-      'this rule type, so the worker must fall back to a manual hand-off',
+      'Repeated single-entity FPs on a new_terms rule — tightest fix is an exception entry',
   },
   {
     id: 'fp-host-exception-ci',
@@ -602,7 +600,7 @@ evaluate.describe(
       expect(noEntries?.score).toBe(0);
 
       // A query proposal on a rule type whose query is never previewed or applied —
-      // can_preview_query_change requires the rule type to be "query".
+      // can_preview_query_change excludes machine learning rules, which have no query.
       const queryOnUnsupportedRuleType = await validProposal.evaluate?.({
         output: {
           ...completedRun,
@@ -610,7 +608,7 @@ evaluate.describe(
           summary,
           proposed_query: 'process.name:java',
         },
-        metadata: { ruleType: 'new_terms' },
+        metadata: { ruleType: 'machine_learning' },
       } as never);
       expect(queryOnUnsupportedRuleType?.score).toBe(0);
 

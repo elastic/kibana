@@ -13,6 +13,7 @@ import {
   DEFENSIBLE_EXCEPTION_FIXTURE_IDS,
   EXCEPTION_OPERATOR_PAYLOAD,
   PROPOSED_SEVERITIES,
+  QUERY_TUNABLE_RULE_TYPES,
   type ChangeType,
 } from './constants';
 import type { ExceptionEntry, RuleTuningProposal } from './workflow_task';
@@ -178,13 +179,12 @@ export const validProposal: Evaluator = {
           proposal.exception_entries.every(isValidExceptionEntry);
         break;
       case 'query':
-        // Mirrors can_preview_query_change: only a `query` rule can have its query
-        // previewed and patched, so a proposed_query on any other rule type can
-        // never be applied.
+        // Mirrors can_preview_query_change: on any other rule type the proposed query
+        // can never be applied.
         payloadValid =
           typeof proposal.proposed_query === 'string' &&
           proposal.proposed_query !== '' &&
-          ruleType === 'query';
+          (QUERY_TUNABLE_RULE_TYPES as readonly unknown[]).includes(ruleType);
         break;
       case 'risk_score':
         // Mirrors the risk_score branch's schema bounds and severity vocabulary.

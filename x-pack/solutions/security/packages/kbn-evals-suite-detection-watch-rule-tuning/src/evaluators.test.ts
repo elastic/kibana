@@ -19,7 +19,7 @@ import {
   neverRan,
   type RuleTuningVerdict,
 } from './workflow_task';
-import type { ChangeType } from './constants';
+import { QUERY_TUNABLE_RULE_TYPES, type ChangeType } from './constants';
 
 describe('rule-tuning evaluators', () => {
   describe('changeTypeAccuracy', () => {
@@ -265,14 +265,20 @@ describe('rule-tuning evaluators', () => {
     });
 
     it('rejects a query proposal on a rule type whose query is never previewed or applied', async () => {
-      // can_preview_query_change requires fetch_rule.output.type == 'query'; on any
-      // other rule type the proposed query is unreachable, so it must not validate.
       const result = await validProposal.evaluate!({
         output: { ...base, change_type: 'query', proposed_query: 'process.name:java' },
-        metadata: { ruleType: 'new_terms' },
+        metadata: { ruleType: 'machine_learning' },
       } as never);
       expect(result.score).toBe(0);
       expect((result.metadata as { payloadValid: boolean }).payloadValid).toBe(false);
+    });
+
+    it.each(QUERY_TUNABLE_RULE_TYPES)('accepts a query proposal on a %s rule', async (ruleType) => {
+      const result = await validProposal.evaluate!({
+        output: { ...base, change_type: 'query', proposed_query: 'process.name:java' },
+        metadata: { ruleType },
+      } as never);
+      expect(result.score).toBe(1);
     });
 
     it('rejects a query proposal when ruleType is absent from metadata', async () => {
