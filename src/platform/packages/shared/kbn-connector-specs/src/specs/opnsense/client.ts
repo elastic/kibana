@@ -10,7 +10,7 @@
 import { isAxiosError } from 'axios';
 import { isObject } from 'lodash';
 import type { ActionContext } from '../../connector_spec';
-import type { OpnsenseConfig } from './types';
+import type { OpnsenseConfig, PageInput } from './types';
 
 interface OpnsenseRequest {
   method: 'GET' | 'POST';
@@ -59,6 +59,15 @@ export const apiField = <T>(value: T | undefined): T => {
   }
   return value;
 };
+
+/** The page to read, as OPNsense names it. */
+export const pageParams = (
+  defaultLimit: number,
+  { limit = defaultLimit, page = 1 }: PageInput
+) => ({
+  rowCount: limit,
+  current: page,
+});
 
 interface OpnsensePage<T> {
   rows: T[];

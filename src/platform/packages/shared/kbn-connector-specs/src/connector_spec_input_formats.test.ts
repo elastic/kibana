@@ -188,6 +188,32 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.opnsense',
+    field: 'ip',
+    actions: ['findAliasesByIp', 'blockIp', 'unblockIp', 'listStates'],
+    accepts: ['203.0.113.10', '2001:db8::10', '2001:DB8::AB'],
+    rejects: ['203.0.113.0/24', '2001:db8::/64', '0.0.0.0', '::', 'ALL', ''],
+  },
+  {
+    connector: '.opnsense',
+    field: 'ip',
+    actions: ['killStatesByIp'],
+    accepts: ['203.0.113.10'],
+    rejects: ['2001:db8::10', '203.0.113.10/32', '0.0.0.0', 'tcp', ''],
+  },
+  {
+    connector: '.opnsense',
+    field: 'alias',
+    accepts: ['elastic_blocklist', 'a'],
+    rejects: ['', '.', '..', 'an_alias_name_of_32_characters__'],
+  },
+  {
+    connector: '.opnsense',
+    field: 'stateId',
+    accepts: ['a1b2/c3d4', '6A7B8C9D00000001/0'],
+    rejects: ['a1b2', 'a1b2/c3d4/e5f6', '../c3d4', ''],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
