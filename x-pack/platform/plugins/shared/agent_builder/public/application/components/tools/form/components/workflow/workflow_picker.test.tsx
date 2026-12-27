@@ -120,6 +120,96 @@ describe('WorkflowPicker', () => {
     expect(combobox).toBeDisabled();
   });
 
+  describe('unselected search text', () => {
+    it('shows an error linked to the combobox when typed text is left unselected', async () => {
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ configuration: { workflow_ids: [] } }}>
+          <WorkflowPicker name="configuration.workflow_ids" singleSelection={false} />
+          <button type="button">outside</button>
+        </TestWrapper>
+      );
+
+      const combobox = screen.getByRole('combobox', { name: /pre-execution workflows selection/i });
+      await user.type(combobox, 'asd');
+      expect(screen.queryByTestId('workflowPickerError')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'outside' }));
+
+      const error = await screen.findByTestId('workflowPickerError');
+      expect(error).toHaveTextContent('"asd" is not a selected workflow');
+      expect(combobox).toHaveAttribute('aria-describedby', error.id);
+    });
+
+    it('shows the error in single selection mode', async () => {
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ workflow_id: '' }}>
+          <WorkflowPicker name="workflow_id" />
+          <button type="button">outside</button>
+        </TestWrapper>
+      );
+
+      await user.type(screen.getByRole('combobox', { name: /workflow selection/i }), 'asd');
+      await user.click(screen.getByRole('button', { name: 'outside' }));
+
+      expect(await screen.findByTestId('workflowPickerError')).toBeInTheDocument();
+    });
+
+    it('hides the error when the user returns to the field', async () => {
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ configuration: { workflow_ids: [] } }}>
+          <WorkflowPicker name="configuration.workflow_ids" singleSelection={false} />
+          <button type="button">outside</button>
+        </TestWrapper>
+      );
+
+      const combobox = screen.getByRole('combobox', { name: /pre-execution workflows selection/i });
+      await user.type(combobox, 'asd');
+      await user.click(screen.getByRole('button', { name: 'outside' }));
+      expect(await screen.findByTestId('workflowPickerError')).toBeInTheDocument();
+
+      await user.click(combobox);
+
+      expect(screen.queryByTestId('workflowPickerError')).not.toBeInTheDocument();
+    });
+
+    it('does not show an error once the text is cleared', async () => {
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ configuration: { workflow_ids: [] } }}>
+          <WorkflowPicker name="configuration.workflow_ids" singleSelection={false} />
+          <button type="button">outside</button>
+        </TestWrapper>
+      );
+
+      const combobox = screen.getByRole('combobox', { name: /pre-execution workflows selection/i });
+      await user.type(combobox, 'asd');
+      await user.clear(combobox);
+      await user.click(screen.getByRole('button', { name: 'outside' }));
+
+      expect(screen.queryByTestId('workflowPickerError')).not.toBeInTheDocument();
+    });
+
+    it('does not show an error after selecting a workflow', async () => {
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ configuration: { workflow_ids: [] } }}>
+          <WorkflowPicker name="configuration.workflow_ids" singleSelection={false} />
+          <button type="button">outside</button>
+        </TestWrapper>
+      );
+
+      const combobox = screen.getByRole('combobox', { name: /pre-execution workflows selection/i });
+      await user.type(combobox, 'Workflow One');
+      await user.click(await screen.findByRole('option', { name: 'Workflow One' }));
+      await user.click(screen.getByRole('button', { name: 'outside' }));
+
+      expect(screen.queryByTestId('workflowPickerError')).not.toBeInTheDocument();
+    });
+  });
+
   it('keeps a configured disabled workflow selected', () => {
     mockUseListWorkflows.mockReturnValue({
       data: [
