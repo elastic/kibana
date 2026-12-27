@@ -73,10 +73,13 @@ jest.mock('../../tasks/sync_ilm_policy_task', () => {
   };
 });
 
+jest.mock('../../services/epm/packages/columnar_lock', () => ({
+  withColumnarLock: jest.fn((_pkgName: string, run: () => Promise<unknown>) => run()),
+}));
+
 jest.mock('../../tasks/columnar_recovery_task', () => {
   return {
     scheduleColumnarRecovery: jest.fn(),
-    withColumnarLock: jest.fn((_pkgName: string, run: () => Promise<unknown>) => run()),
   };
 });
 
@@ -242,27 +245,34 @@ describe('updatePackageHandler — logsdb_columnar recovery scheduling', () => {
   });
 
   it.each([
-    [false, 0],
-    [true, 1],
-  ])('persistsChoice=%s schedules %i recovery task(s)', async (persistsChoice, expected) => {
-    (updatePackage as jest.Mock).mockImplementation(async ({ beforeColumnarMutation }) => {
-      await beforeColumnarMutation(attributes, { persistsChoice });
-      return {
-        packageInfo: {},
-        namespaceCustomizationDiff: { addedNamespaces: [], removedNamespaces: [] },
-        ilmPolicyChanges: [],
-      };
-    });
+    { persistsChoice: false, namespaces: [], expected: 0 },
+    { persistsChoice: false, namespaces: ['production'], expected: 1 },
+    { persistsChoice: true, namespaces: [], expected: 1 },
+  ])(
+    'persistsChoice=$persistsChoice namespaces=$namespaces schedules $expected recovery task(s)',
+    async ({ persistsChoice, namespaces, expected }) => {
+      (updatePackage as jest.Mock).mockImplementation(async ({ beforeColumnarMutation }) => {
+        await beforeColumnarMutation(
+          { ...attributes, namespace_customization_enabled_for: namespaces },
+          { persistsChoice }
+        );
+        return {
+          packageInfo: {},
+          namespaceCustomizationDiff: { addedNamespaces: [], removedNamespaces: [] },
+          ilmPolicyChanges: [],
+        };
+      });
 
-    await updatePackageHandler(
-      updateContext,
-      { params: { pkgName: 'nginx' }, body: { logsdb_columnar: true } } as any,
-      updateResponse
-    );
+      await updatePackageHandler(
+        updateContext,
+        { params: { pkgName: 'nginx' }, body: { logsdb_columnar: true } } as any,
+        updateResponse
+      );
 
-    expect(scheduleColumnarRecovery).toHaveBeenCalledTimes(expected);
-    expect(updateResponse.ok).toHaveBeenCalled();
-  });
+      expect(scheduleColumnarRecovery).toHaveBeenCalledTimes(expected);
+      expect(updateResponse.ok).toHaveBeenCalled();
+    }
+  );
 });
 
 describe('getListHandler — withPackagePoliciesCount SO client', () => {

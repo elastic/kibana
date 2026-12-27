@@ -118,7 +118,8 @@ import {
   runNamespacePreflightCheck,
   runAndLogNamespacePreflightCheck,
 } from '../../services/epm/packages/namespace_datastream_templates';
-import { scheduleColumnarRecovery, withColumnarLock } from '../../tasks/columnar_recovery_task';
+import { withColumnarLock } from '../../services/epm/packages/columnar_lock';
+import { scheduleColumnarRecovery } from '../../tasks/columnar_recovery_task';
 import { scheduleSyncNamespaceTemplatesTask } from '../../tasks/sync_namespace_templates_task';
 import { scheduleSyncIlmPolicyTask } from '../../tasks/sync_ilm_policy_task';
 import { getGpgKeyIdOrUndefined } from '../../services/epm/packages/package_verification';
@@ -427,9 +428,13 @@ export const updatePackageHandler: FleetRequestHandler<
       pkgName,
       ...request.body,
       ...(request.body.logsdb_columnar !== undefined && {
-        // Recovery protects a saved choice whose reply was lost. A no-op request saves nothing.
-        beforeColumnarMutation: async ({ version, install_started_at }, { persistsChoice }) => {
-          if (!persistsChoice) return;
+        // Rebuilding namespace templates can fail before ILM references are reattached,
+        // even when the choice and base templates already match.
+        beforeColumnarMutation: async (
+          { version, install_started_at, namespace_customization_enabled_for },
+          { persistsChoice }
+        ) => {
+          if (!persistsChoice && !namespace_customization_enabled_for?.length) return;
           await scheduleColumnarRecovery(getTaskManagerStart(), {
             spaceId,
             pkgName,

@@ -97,8 +97,7 @@ export async function updatePackage(
       installation: installedPackage,
       beforeMutation: async (attributes, context) => {
         await options.beforeColumnarMutation?.(attributes, context);
-        // Installation and removal do not take the toggle lock. Check for a changed
-        // saved object after template reads and scheduling, before writing any assets.
+        // Other settings can change the saved object while templates are read.
         const current = await getInstallationObject({
           savedObjectsClient,
           pkgName,
@@ -214,7 +213,7 @@ export async function updatePackage(
       { ...installedPackage.attributes, ...updateAttrs },
       { mergeAttributes: false, version: installedPackage.version }
     );
-  } else {
+  } else if (Object.keys(updateAttrs).length > 0) {
     await savedObjectsClient.update<Installation>(
       PACKAGES_SAVED_OBJECT_TYPE,
       installedPackage.id,

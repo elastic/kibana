@@ -296,32 +296,33 @@ describe('updatePackage — logsdb_columnar', () => {
     jest.clearAllMocks();
   });
 
-  it('hands the choice to the shared path with the installation, before anything else is written', async () => {
-    const soClient = savedObjectsClientMock.create();
-    mockInstallation();
-    setLogsdbColumnarChoice.mockResolvedValueOnce({ changed: true });
+  it.each([true, false])(
+    'leaves standalone columnar writes to the shared path (changed=%s)',
+    async (changed) => {
+      const soClient = savedObjectsClientMock.create();
+      mockInstallation();
+      setLogsdbColumnarChoice.mockResolvedValueOnce({ changed });
 
-    await updatePackage({
-      savedObjectsClient: soClient,
-      esClient,
-      logger,
-      pkgName: 'test-pkg',
-      logsdb_columnar: true,
-    });
+      await updatePackage({
+        savedObjectsClient: soClient,
+        esClient,
+        logger,
+        pkgName: 'test-pkg',
+        logsdb_columnar: true,
+      });
 
-    expect(setLogsdbColumnarChoice).toHaveBeenCalledWith({
-      savedObjectsClient: soClient,
-      esClient,
-      logger,
-      pkgName: 'test-pkg',
-      enabled: true,
-      installation: expect.objectContaining({ id: 'test-pkg' }),
-      beforeMutation: expect.any(Function),
-    });
-    expect(setLogsdbColumnarChoice.mock.invocationCallOrder[0]).toBeLessThan(
-      soClient.update.mock.invocationCallOrder[0]
-    );
-  });
+      expect(setLogsdbColumnarChoice).toHaveBeenCalledWith({
+        savedObjectsClient: soClient,
+        esClient,
+        logger,
+        pkgName: 'test-pkg',
+        enabled: true,
+        installation: expect.objectContaining({ id: 'test-pkg' }),
+        beforeMutation: expect.any(Function),
+      });
+      expect(soClient.update).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects an installation that changes while the recovery task is being scheduled', async () => {
     const soClient = savedObjectsClientMock.create();

@@ -13,15 +13,11 @@ import {
   throwRetryableError,
   throwUnrecoverableError,
 } from '@kbn/task-manager-plugin/server';
-import { LockAcquisitionError } from '@kbn/lock-manager';
 import { v4 as uuidv4 } from 'uuid';
 
-import {
-  FleetErrorWithStatusCode,
-  PackageReinstallRequiredError,
-  PackageInvalidArchiveError,
-} from '../errors';
+import { PackageReinstallRequiredError, PackageInvalidArchiveError } from '../errors';
 import { appContextService } from '../services/app_context';
+import { withColumnarLock } from '../services/epm/packages/columnar_lock';
 import { getInstallationObject } from '../services/epm/packages/get';
 import { setLogsdbColumnarChoice } from '../services/epm/packages/update_logsdb_columnar';
 
@@ -32,24 +28,6 @@ interface RecoveryParams {
   pkgName: string;
   version: string;
   startedAt: string;
-}
-
-// The delayed worker must not undo a slow request while its save is still in flight.
-// Templates are shared across spaces, so key the lock by package.
-export async function withColumnarLock<T>(pkgName: string, run: () => Promise<T>): Promise<T> {
-  const locks = appContextService.getLockManagerService();
-  if (!locks) throw new Error('Fleet lock manager unavailable');
-  try {
-    return await locks.withLock(`fleet:columnar:${pkgName}`, run);
-  } catch (error) {
-    if (error instanceof LockAcquisitionError) {
-      throw new FleetErrorWithStatusCode(
-        `A columnar update is in progress for ${pkgName}. Retry later.`,
-        409
-      );
-    }
-    throw error;
-  }
 }
 
 // Enqueue first. The saved object store may be unavailable after a lost reply.
