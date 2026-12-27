@@ -70,7 +70,10 @@ export type {
 } from './plugin';
 
 export { TaskAlreadyRunningError } from './lib/errors';
-export { ExecutionCredentialError } from './execution_credentials';
+export {
+  ExecutionCredentialDecryptionError,
+  ExecutionCredentialError,
+} from './execution_credentials';
 export type {
   ExecutionCredentialClientContract,
   ExecutionCredentialExpectation,

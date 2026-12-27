@@ -155,6 +155,22 @@ export const markApiKeysForInvalidation = async (
 };
 
 /**
+ * Thrown by {@link markApiKeysForInvalidationStrict} when bulk marker creation partially fails
+ * or returns an unexpected number of results. Carries any marker saved object IDs that were
+ * created so callers preparing a mutation can clean them up best-effort, while rollback paths
+ * can leave them intact.
+ */
+export class MarkApiKeysForInvalidationError extends Error {
+  public readonly createdMarkerIds: string[];
+
+  constructor(message: string, createdMarkerIds: string[] = []) {
+    super(message);
+    this.name = 'MarkApiKeysForInvalidationError';
+    this.createdMarkerIds = createdMarkerIds;
+  }
+}
+
+/**
  * Queues API keys for invalidation and throws if the bulk write fails, returns a mismatched
  * number of results, or reports any per-item error. Returns the created marker saved object IDs.
  */
@@ -168,9 +184,16 @@ export const markApiKeysForInvalidationStrict = async (
 
   const response = await savedObjectsClient.bulkCreate(buildInvalidationSavedObjects(targets));
   const savedObjects = response?.saved_objects;
+  const createdMarkerIds = Array.isArray(savedObjects)
+    ? savedObjects
+        .filter((so) => !isSavedObjectErrorResult(so) && typeof so.id === 'string')
+        .map((so) => so.id)
+    : [];
+
   if (!Array.isArray(savedObjects) || savedObjects.length !== targets.length) {
-    throw new Error(
-      `Failed to mark ${targets.length} API keys for invalidation: expected ${targets.length} results, got ${savedObjects?.length ?? 0}`
+    throw new MarkApiKeysForInvalidationError(
+      `Failed to mark ${targets.length} API keys for invalidation: expected ${targets.length} results, got ${savedObjects?.length ?? 0}`,
+      createdMarkerIds
     );
   }
 
@@ -179,10 +202,11 @@ export const markApiKeysForInvalidationStrict = async (
     const details = failedObjects
       .map((so) => `${so.error.statusCode}: ${so.error.message}`)
       .join('; ');
-    throw new Error(
-      `Failed to mark ${failedObjects.length} of ${targets.length} API keys for invalidation: ${details}`
+    throw new MarkApiKeysForInvalidationError(
+      `Failed to mark ${failedObjects.length} of ${targets.length} API keys for invalidation: ${details}`,
+      createdMarkerIds
     );
   }
 
-  return savedObjects.map((so) => so.id);
+  return createdMarkerIds;
 };

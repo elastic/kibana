@@ -23,7 +23,10 @@ import type {
   ApiKeyStrategy,
   InvalidationTarget,
 } from '../api_key_strategy';
-import { markApiKeysForInvalidationStrict } from '../api_key_strategy';
+import {
+  MarkApiKeysForInvalidationError,
+  markApiKeysForInvalidationStrict,
+} from '../api_key_strategy';
 import { getUiamApiKeySecret } from '../lib/api_key_utils';
 import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
 import type {
@@ -32,6 +35,7 @@ import type {
 } from '../saved_objects/schemas/execution_credential';
 import type { TaskInstance } from '../task';
 import { buildTaskFakeRequest } from '../task_running/fake_request_factory';
+import { ExecutionCredentialDecryptionError } from './decryption_error';
 import { ExecutionCredentialError } from './errors';
 import type {
   ExecutionCredentialClientContract,
@@ -335,6 +339,20 @@ export class ExecutionCredentialStore {
     );
   }
 
+  private async queueInvalidationForMutation(
+    id: string,
+    targets: InvalidationTarget[]
+  ): Promise<string[]> {
+    try {
+      return await markApiKeysForInvalidationStrict(targets, this.invalidationSoClient);
+    } catch (error) {
+      if (error instanceof MarkApiKeysForInvalidationError && error.createdMarkerIds.length > 0) {
+        await this.cleanupQueuedMarkers(id, error.createdMarkerIds);
+      }
+      throw error;
+    }
+  }
+
   private async grantKeys(
     id: string,
     storedId: string,
@@ -426,10 +444,7 @@ export class ExecutionCredentialStore {
     // queue aborts without creating any untracked keys. While `current` remains live,
     // `invalidate_api_keys_task`'s in-use guard on `execution-credential` prevents premature
     // revocation (rollout keeps consumers disabled until mixed-version nodes have upgraded).
-    const queuedMarkerIds = await markApiKeysForInvalidationStrict(
-      previousTargets,
-      this.invalidationSoClient
-    );
+    const queuedMarkerIds = await this.queueInvalidationForMutation(id, previousTargets);
 
     let granted: ApiKeySOFields;
     let createdTargets: InvalidationTarget[];
@@ -493,10 +508,7 @@ export class ExecutionCredentialStore {
     const targets = getInvalidationTargets(id, current.attributes, this.opts.logger);
     // Queue strictly before deleting so a crash after `delete` cannot orphan keys; while the
     // credential still exists, `invalidate_api_keys_task`'s in-use guard protects live keys.
-    const queuedMarkerIds = await markApiKeysForInvalidationStrict(
-      targets,
-      this.invalidationSoClient
-    );
+    const queuedMarkerIds = await this.queueInvalidationForMutation(id, targets);
 
     try {
       await this.credentialSoClient.delete(EXECUTION_CREDENTIAL_SO_NAME, storedId, {
@@ -527,10 +539,25 @@ export class ExecutionCredentialStore {
     const esoClient = this.assertCanEncrypt();
 
     const storedId = toExecutionCredentialStoredId(ownerType, id);
-    const current = await esoClient.getDecryptedAsInternalUser<ExecutionCredentialAttributes>(
-      EXECUTION_CREDENTIAL_SO_NAME,
-      storedId
-    );
+    let current;
+    try {
+      current = await esoClient.getDecryptedAsInternalUser<ExecutionCredentialAttributes>(
+        EXECUTION_CREDENTIAL_SO_NAME,
+        storedId
+      );
+    } catch (error) {
+      if (this.isEncryptionError?.(error as Error)) {
+        // Verify unencrypted metadata before reporting a repairable decryption error so binding
+        // mismatches and storage outages are never misclassified as decryption failures.
+        const raw = await this.credentialSoClient.get<ExecutionCredentialAttributes>(
+          EXECUTION_CREDENTIAL_SO_NAME,
+          storedId
+        );
+        assertStoredMatchesExpected(id, raw.attributes, ownerType, expectedEntries);
+        throw new ExecutionCredentialDecryptionError(id, (error as Error).message);
+      }
+      throw error;
+    }
     assertStoredMatchesExpected(id, current.attributes, ownerType, expectedEntries);
 
     const apiKey = this.opts.apiKeyStrategy.getApiKeyForFakeRequest(

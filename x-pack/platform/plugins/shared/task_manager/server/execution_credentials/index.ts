@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export { ExecutionCredentialDecryptionError } from './decryption_error';
 export { ExecutionCredentialError } from './errors';
 export {
   ExecutionCredentialStore,

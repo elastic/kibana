@@ -21,6 +21,7 @@ import { EsAndUiamApiKeyStrategy } from '../api_key_strategy';
 import { ApiKeyType } from '../config';
 import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
 import type { ExecutionCredentialAttributes } from '../saved_objects/schemas/execution_credential';
+import { ExecutionCredentialDecryptionError } from './decryption_error';
 import { ExecutionCredentialError } from './errors';
 import {
   ExecutionCredentialStore,
@@ -359,11 +360,41 @@ describe('ExecutionCredentialStore', () => {
       ]);
       expect(logger.error).not.toHaveBeenCalled();
 
-      // When rollback itself fails (per-item error), log explicitly without masking the original error
+      // When rollback itself partially fails (one marker succeeds, one fails), preserve the
+      // successful rollback marker and log explicitly without masking the original error
+      const secondTarget: InvalidationTarget = {
+        apiKeyId: 'uiam-new',
+        uiamApiKey: 'essu_new_secret',
+      };
+      apiKeyStrategy.grantApiKeys.mockImplementationOnce(async (_tasks, _req, _sec, opts) => {
+        opts?.onApiKeyCreated?.(createdTarget);
+        opts?.onApiKeyCreated?.(secondTarget);
+        return new Map([
+          [
+            STORED_ID,
+            {
+              apiKey: 'ZXMtbmV3OnNlY3JldA==',
+              uiamApiKey: 'essu_new_secret',
+              userScope: {
+                apiKeyId: 'es-new',
+                uiamApiKeyId: 'uiam-new',
+                spaceId: asSpaceId('team-a'),
+                apiKeyCreatedByUser: false,
+              },
+            },
+          ],
+        ]);
+      });
       invalidationSoClient.bulkCreate.mockResolvedValueOnce({
         saved_objects: [
           {
             id: 'inv-1',
+            type: INVALIDATE_API_KEY_SO_NAME,
+            attributes: {},
+            references: [],
+          },
+          {
+            id: 'inv-2',
             type: INVALIDATE_API_KEY_SO_NAME,
             attributes: {},
             references: [],
@@ -380,6 +411,7 @@ describe('ExecutionCredentialStore', () => {
         )
       ).rejects.toThrow(/conflict/i);
 
+      expect(invalidationSoClient.delete).not.toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringMatching(new RegExp(`es-new.*${CREDENTIAL_ID}`))
       );
@@ -555,11 +587,12 @@ describe('ExecutionCredentialStore', () => {
       );
     });
 
-    it('aborts replace before granting replacement keys if invalidation queue throws, returns partial errors, or omits results', async () => {
+    it('aborts replace before granting replacement keys and cleans up partially created markers if invalidation queue fails', async () => {
       const runWithInvalidationMock = async (
         setupInvalidation: (
           bulkCreate: ReturnType<typeof savedObjectsClientMock.create>['bulkCreate']
-        ) => void
+        ) => void,
+        expectedDeletedMarkerIds: string[] = []
       ) => {
         const { client, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
           setupStore();
@@ -582,33 +615,55 @@ describe('ExecutionCredentialStore', () => {
 
         expect(apiKeyStrategy.grantApiKeys).not.toHaveBeenCalled();
         expect(credentialSoClient.update).not.toHaveBeenCalled();
+        expect(invalidationSoClient.delete).toHaveBeenCalledTimes(expectedDeletedMarkerIds.length);
+        for (const markerId of expectedDeletedMarkerIds) {
+          expect(invalidationSoClient.delete).toHaveBeenCalledWith(
+            INVALIDATE_API_KEY_SO_NAME,
+            markerId
+          );
+        }
       };
 
       await runWithInvalidationMock((mock) => {
         mock.mockRejectedValue(new Error('ES unavailable'));
       });
-      await runWithInvalidationMock((mock) => {
-        mock.mockResolvedValue({
-          saved_objects: [
-            {
-              id: 'inv-1',
-              type: INVALIDATE_API_KEY_SO_NAME,
-              attributes: {},
-              references: [],
-            },
-            {
-              id: 'inv-2',
-              type: INVALIDATE_API_KEY_SO_NAME,
-              attributes: {},
-              references: [],
-              error: { statusCode: 429, error: 'Too Many Requests', message: 'rejected' },
-            },
-          ],
-        });
-      });
-      await runWithInvalidationMock((mock) => {
-        mock.mockResolvedValue({ saved_objects: [] });
-      });
+      await runWithInvalidationMock(
+        (mock) => {
+          mock.mockResolvedValue({
+            saved_objects: [
+              {
+                id: 'inv-1',
+                type: INVALIDATE_API_KEY_SO_NAME,
+                attributes: {},
+                references: [],
+              },
+              {
+                id: 'inv-2',
+                type: INVALIDATE_API_KEY_SO_NAME,
+                attributes: {},
+                references: [],
+                error: { statusCode: 429, error: 'Too Many Requests', message: 'rejected' },
+              },
+            ],
+          });
+        },
+        ['inv-1']
+      );
+      await runWithInvalidationMock(
+        (mock) => {
+          mock.mockResolvedValue({
+            saved_objects: [
+              {
+                id: 'inv-only',
+                type: INVALIDATE_API_KEY_SO_NAME,
+                attributes: {},
+                references: [],
+              },
+            ],
+          });
+        },
+        ['inv-only']
+      );
     });
 
     it('cleans up pre-queued markers when grantKeys fails before update is attempted', async () => {
@@ -1059,11 +1114,12 @@ describe('ExecutionCredentialStore', () => {
       expect(invalidationSoClient.delete).not.toHaveBeenCalled();
     });
 
-    it('aborts removeIfExists without deleting if invalidation queue throws or returns partial errors', async () => {
+    it('aborts removeIfExists without deleting and cleans up partially created markers if invalidation queue fails', async () => {
       const runWithInvalidationMock = async (
         setupInvalidation: (
           bulkCreate: ReturnType<typeof savedObjectsClientMock.create>['bulkCreate']
-        ) => void
+        ) => void,
+        expectedDeletedMarkerIds: string[] = []
       ) => {
         const { client, esoClient, credentialSoClient, invalidationSoClient } = setupStore();
         esoClient.getDecryptedAsInternalUser.mockResolvedValue({
@@ -1078,9 +1134,11 @@ describe('ExecutionCredentialStore', () => {
             apiKeys: {
               createdByUser: false,
               esKeyId: 'es-1',
+              uiamKeyId: 'uiam-1',
             },
             secrets: {
               es: { id: 'es-1', encoded: 'ZXMtMTpzZWNyZXQ=' },
+              uiam: { id: 'uiam-1', secret: 'essu_secret_1', external: false },
             },
           },
           references: [],
@@ -1090,24 +1148,40 @@ describe('ExecutionCredentialStore', () => {
         await expect(client.removeIfExists(CREDENTIAL_ID)).rejects.toThrow();
 
         expect(credentialSoClient.delete).not.toHaveBeenCalled();
+        expect(invalidationSoClient.delete).toHaveBeenCalledTimes(expectedDeletedMarkerIds.length);
+        for (const markerId of expectedDeletedMarkerIds) {
+          expect(invalidationSoClient.delete).toHaveBeenCalledWith(
+            INVALIDATE_API_KEY_SO_NAME,
+            markerId
+          );
+        }
       };
 
       await runWithInvalidationMock((mock) => {
         mock.mockRejectedValue(new Error('ES unavailable'));
       });
-      await runWithInvalidationMock((mock) => {
-        mock.mockResolvedValue({
-          saved_objects: [
-            {
-              id: 'inv-1',
-              type: INVALIDATE_API_KEY_SO_NAME,
-              attributes: {},
-              references: [],
-              error: { statusCode: 503, error: 'Service Unavailable', message: 'failed' },
-            },
-          ],
-        });
-      });
+      await runWithInvalidationMock(
+        (mock) => {
+          mock.mockResolvedValue({
+            saved_objects: [
+              {
+                id: 'inv-1',
+                type: INVALIDATE_API_KEY_SO_NAME,
+                attributes: {},
+                references: [],
+              },
+              {
+                id: 'inv-2',
+                type: INVALIDATE_API_KEY_SO_NAME,
+                attributes: {},
+                references: [],
+                error: { statusCode: 503, error: 'Service Unavailable', message: 'failed' },
+              },
+            ],
+          });
+        },
+        ['inv-1']
+      );
       await runWithInvalidationMock((mock) => {
         mock.mockResolvedValue({ saved_objects: [] });
       });
@@ -1354,6 +1428,36 @@ describe('ExecutionCredentialStore', () => {
       await expect(
         client.withRequest(CREDENTIAL_ID, { params: BASE_PARAMS }, jest.fn())
       ).rejects.toBe(notFound);
+    });
+
+    it('throws ExecutionCredentialDecryptionError when decryption fails for a matching credential, and ExecutionCredentialError on binding mismatch', async () => {
+      const encryptionErr = new Error('unable to decrypt attributes');
+      const { client, esoClient, credentialSoClient } = setupStore({
+        isEncryptionError: (err) => err === encryptionErr,
+      });
+      esoClient.getDecryptedAsInternalUser.mockRejectedValue(encryptionErr);
+      credentialSoClient.get.mockResolvedValue({
+        id: STORED_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        attributes: {
+          ...storedAttributes,
+          secrets: undefined,
+        },
+        references: [],
+      });
+
+      const callback = jest.fn();
+      await expect(
+        client.withRequest(CREDENTIAL_ID, { params: BASE_PARAMS }, callback)
+      ).rejects.toThrow(ExecutionCredentialDecryptionError);
+      expect(callback).not.toHaveBeenCalled();
+
+      // A binding mismatch on an undecryptable credential must NOT be classified as a repairable decryption error.
+      const mismatchError = await client
+        .withRequest(CREDENTIAL_ID, { params: { workflowUid: 'wrong-uid' } }, callback)
+        .catch((err) => err);
+      expect(mismatchError).toBeInstanceOf(ExecutionCredentialError);
+      expect(mismatchError).not.toBeInstanceOf(ExecutionCredentialDecryptionError);
     });
 
     it('selects the right ES or UIAM key through the real EsAndUiamApiKeyStrategy', async () => {
