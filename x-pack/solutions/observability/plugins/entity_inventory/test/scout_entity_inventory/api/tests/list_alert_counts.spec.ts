@@ -24,7 +24,7 @@ const SPACE_ID = `entity-inventory-alert-counts-${randomUUID()}`;
 
 // The archive writes every deployment at 10:00:00 and 10:01:00 on 2026-11-01.
 const WINDOW = { from: '2026-11-01T09:00:00.000Z', to: '2026-11-01T11:00:00.000Z' };
-const CART_API_ID = 'k8s.deployment:checkout/cart-api';
+const CART_API_ID = 'k8s.deployment:scout-cluster/checkout/cart-api';
 
 // The test space gets an active alert without the maintenance window field, one with an empty list,
 // one in a maintenance window and a recovered alert: the three active ones count, and only the one

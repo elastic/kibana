@@ -11,6 +11,7 @@ import {
   latencySecondsEvaluator,
   outputTokensEvaluator,
   sandboxEgressDeniedEvaluator,
+  timeToReportSecondsEvaluator,
   toolCallsTotalEvaluator,
   uncachedInputTokensEvaluator,
 } from './efficiency_evaluators';
@@ -245,6 +246,15 @@ describe('efficiency evaluators', () => {
     expect(
       (await sandboxEgressDeniedEvaluator.evaluate(run({ sandbox_egress_denied_count: 2 }))).score
     ).toBe(2);
+  });
+
+  it('scores the time to report in seconds, and n/a when the investigation never finished', async () => {
+    expect(
+      (await timeToReportSecondsEvaluator.evaluate(run({ time_to_report_ms: 95_432.4 }))).score
+    ).toBe(95.432);
+    expect(
+      await timeToReportSecondsEvaluator.evaluate(run({ execution_error: 'still running' }))
+    ).toMatchObject({ score: null, label: 'n/a' });
   });
 
   it('never reports negative uncached tokens', async () => {

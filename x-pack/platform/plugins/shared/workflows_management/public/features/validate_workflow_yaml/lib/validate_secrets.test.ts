@@ -66,7 +66,12 @@ describe('validateSecrets', () => {
     const yaml = workflow({ stepType: 'http', text: 'Bearer {{ secrets.token }}' });
 
     expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
-      expect.objectContaining({ owner: 'secret-validation', severity: null, message: null }),
+      expect.objectContaining({
+        owner: 'secret-validation',
+        severity: null,
+        message: null,
+        hoverMessage: null,
+      }),
     ]);
     expect(getMarkedSource(yaml, [createSecretMetadataMock('token')])).toEqual([
       { severity: null, source: '{{ secrets.token }}' },
@@ -129,18 +134,57 @@ describe('validateSecrets', () => {
     ).toEqual([{ severity: 'error', source: "{{ secrets.two | append: 'x' }}" }]);
   });
 
-  it('marks a secret at its place in a block of several lines', () => {
+  it('marks a secret at its place in a block of several lines, whatever the comment on the first', () => {
     const yaml = `steps:
   - name: call
     type: http
     with:
-      body: |
+      body: | # {{ inputs.id }}
         first line
-        token={{ secrets.token }}
+        token={{
+          secrets.token
+        }}
 `;
 
     expect(validate(yaml, [createSecretMetadataMock('token')])).toEqual([
-      expect.objectContaining({ severity: null, startLineNumber: 7, startColumn: 15 }),
+      expect.objectContaining({
+        severity: null,
+        startLineNumber: 7,
+        startColumn: 15,
+        endLineNumber: 9,
+        endColumn: 11,
+      }),
+    ]);
+  });
+
+  it.each([
+    {
+      text: String.raw`"{{ inputs.id | default: \"x\" }} {{ secrets.token | append: \"x\" }}"`,
+      source: String.raw`{{ secrets.token | append: \"x\" }}`,
+    },
+    {
+      text: `'{{ inputs.id | default: ''x'' }} {{ secrets.token | append: ''x'' }}'`,
+      source: `{{ secrets.token | append: ''x'' }}`,
+    },
+  ])('marks only the expression in a text with escaped quotes: $text', ({ text, source }) => {
+    const yaml = `steps:
+  - name: call
+    type: http
+    with:
+      text: ${text}
+`;
+
+    expect(getMarkedSource(yaml, [])).toEqual([{ severity: 'error', source }]);
+  });
+
+  it('shows the description of a valid secret on hover, as plain text', () => {
+    const yaml = workflow({ stepType: 'http', text: '{{ secrets.token }}' });
+    const description = 'Prod <img src=x> [key](command:run)';
+
+    expect(validate(yaml, [createSecretMetadataMock('token', { description })])).toEqual([
+      expect.objectContaining({
+        hoverMessage: String.raw`Prod \<img src\=x\> \[key\]\(command\:run\)`,
+      }),
     ]);
   });
 
