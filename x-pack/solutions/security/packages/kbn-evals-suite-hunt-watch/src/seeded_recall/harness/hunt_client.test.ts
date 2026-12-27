@@ -61,6 +61,7 @@ const makeServer = ({
     if (path === '/internal/alertzero/hunt/candidates') {
       return { data: { ids: req.body?.report_ids ?? [], skipped: [] } };
     }
+    if (path === '/api/workflows/workflow/worker-1/executions') return { data: { results: [] } };
     if (path.endsWith('/run')) return { data: { workflowExecutionId: 'sweep-1' } };
     if (path === '/api/workflows/executions/sweep-1/children') {
       return {
@@ -238,13 +239,13 @@ describe('HuntWatchClient.runHunts', () => {
     expect(Date.now() - started).toBeLessThan(40);
   });
 
-  it('returns the sweep terminal status per report so a dropped sweep is not read as a parse problem', async () => {
-    const { client } = makeServer({ sweepStatuses: ['skipped'], children: [] });
+  it('returns the sweep terminal status per report so a failed sweep is not read as a parse problem', async () => {
+    const { client } = makeServer({ sweepStatuses: ['failed'], children: [] });
     const { runs, sweepStatusByReport } = await client.runHunts(['rep-1', 'rep-2']);
     expect(runs.size).toBe(0);
     expect([...sweepStatusByReport]).toEqual([
-      ['rep-1', 'skipped'],
-      ['rep-2', 'skipped'],
+      ['rep-1', 'failed'],
+      ['rep-2', 'failed'],
     ]);
   });
 
@@ -341,6 +342,7 @@ describe('HuntWatchClient.runHunts', () => {
         batches.push(req.body?.report_ids ?? []);
         return { data: { ids: req.body?.report_ids ?? [], skipped: [] } };
       }
+      if (req.path.endsWith('/worker-1/executions')) return { data: { results: [] } };
       if (req.path.endsWith('/run')) return { data: { workflowExecutionId: 'sweep-1' } };
       if (req.path.endsWith('/children')) return { data: [] };
       return { data: { status: 'completed' } };
@@ -407,6 +409,7 @@ describe('HuntWatchClient space-scoped requests', () => {
     const prefix = `/s/${SPACE}`;
     expect(requests.map((r) => r.path)).toEqual([
       `${prefix}/internal/alertzero/hunt/candidates`,
+      `${prefix}/api/workflows/workflow/worker-1/executions`,
       `${prefix}/api/workflows/workflow/worker-1/run`,
       `${prefix}/api/workflows/executions/sweep-1`,
       `${prefix}/api/workflows/executions/sweep-1/children`,
@@ -463,5 +466,127 @@ describe('candidatesMatchBatch (per-batch ids == batch control)', () => {
         })
       ).toBe(false);
     }
+  });
+});
+
+/**
+ * A Worker with `concurrency: { strategy: drop, max: 1 }`: the slot list is what
+ * the executions route returns, and a trigger that arrives while the slot is
+ * held still returns an execution id, which ends `skipped` with no steps.
+ */
+const makeWorkerServer = ({
+  holders = [[]],
+  drops = 0,
+  childStatus = 'completed',
+  withResult = true,
+}: {
+  holders?: string[][];
+  drops?: number;
+  childStatus?: string;
+  withResult?: boolean;
+}) => {
+  const events: string[] = [];
+  let listCalls = 0;
+  let triggers = 0;
+  const request = jest.fn(async (req: Req) => {
+    const path = req.path.replace(/^\/s\/[^/]+/, '');
+    if (path === '/internal/alertzero/hunt/candidates') {
+      return { data: { ids: req.body?.report_ids ?? [], skipped: [] } };
+    }
+    if (path === '/api/workflows/workflow/worker-1/executions') {
+      const held = holders[Math.min(listCalls++, holders.length - 1)];
+      events.push(`list:${held.join(',')}`);
+      return { data: { results: held.map((id) => ({ id })) } };
+    }
+    if (path === '/api/workflows/workflow/worker-1/run') {
+      events.push('run');
+      return { data: { workflowExecutionId: `sweep-${++triggers}` } };
+    }
+    const sweep = /executions\/sweep-(\d+)(\/children)?$/.exec(path);
+    if (sweep) {
+      const dropped = Number(sweep[1]) <= drops;
+      if (sweep[2]) {
+        return {
+          data: dropped ? [] : [{ workflowId: 'system-security-hunt-execute', executionId: 'c1' }],
+        };
+      }
+      return {
+        data: dropped
+          ? { status: 'skipped', stepExecutions: [] }
+          : { status: 'completed', stepExecutions: [{ stepId: 'hunt', status: 'completed' }] },
+      };
+    }
+    return {
+      data: {
+        status: childStatus,
+        error: { message: 'connector failed, sent ApiKey c2VjcmV0OmtleQ==' },
+        context: { inputs: { reportId: 'rep-1' } },
+        stepExecutions: [
+          { stepId: 'run_hunt_coordinator', status: 'completed' },
+          ...(withResult
+            ? [
+                {
+                  stepId: 'read_hunt_result',
+                  status: 'completed',
+                  output: { data: { state: 'completed', result: coordinatorOutput('d1') } },
+                },
+              ]
+            : []),
+        ],
+      },
+    };
+  });
+  const warning = jest.fn();
+  const client = new HuntWatchClient(
+    { request } as unknown as KbnClient,
+    { ...log, warning } as unknown as ToolingLog,
+    {
+      huntWorkerWorkflowId: 'worker-1',
+      esClient: { indices: { refresh: jest.fn() }, deleteByQuery: jest.fn() },
+      pollIntervalMs: 1,
+      maxWaitMs: 50,
+      slotWaitMs: 30,
+    }
+  );
+  return { client, events, warning };
+};
+
+describe('HuntWatchClient.runHunts and the single concurrency slot', () => {
+  it('does not trigger until no Worker sweep holds the slot', async () => {
+    const { client, events } = makeWorkerServer({ holders: [['sched'], ['sched'], []] });
+    const { runs } = await client.runHunts(['rep-1']);
+    expect(events).toEqual(['list:sched', 'list:sched', 'list:', 'run']);
+    expect(runs.has('rep-1')).toBe(true);
+  });
+
+  it('triggers again when a scheduled sweep appears late and takes the slot first', async () => {
+    const { client, events } = makeWorkerServer({ holders: [[], ['sched'], []], drops: 1 });
+    const { runs, sweepStatusByReport } = await client.runHunts(['rep-1']);
+    expect(events).toEqual(['list:', 'run', 'list:sched', 'list:', 'run']);
+    expect(runs.has('rep-1')).toBe(true);
+    expect(sweepStatusByReport.get('rep-1')).toBe('completed');
+  });
+
+  it('fails clearly when the slot is never freed, without triggering', async () => {
+    const { client, events } = makeWorkerServer({ holders: [['stuck-1']] });
+    await expect(client.runHunts(['rep-1'])).rejects.toThrow(/stuck-1.*concurrency slot/);
+    expect(events).not.toContain('run');
+  });
+
+  it('fails when every trigger is dropped instead of returning an empty sweep', async () => {
+    const { client } = makeWorkerServer({ drops: 99 });
+    await expect(client.runHunts(['rep-1'])).rejects.toThrow(/sweep-3 was dropped/);
+  });
+
+  it('logs why a hunt left no result, without credentials', async () => {
+    const { client, warning } = makeWorkerServer({ childStatus: 'failed', withResult: false });
+    await client.runHunts(['rep-1']);
+    const logged = warning.mock.calls.map(([m]) => String(m)).join('\n');
+    expect(logged).toContain('no result for report rep-1');
+    expect(logged).toContain('sweep sweep-1 (completed)');
+    expect(logged).toContain('hunt c1 (failed)');
+    expect(logged).toContain('run_hunt_coordinator:completed');
+    expect(logged).toContain('connector failed');
+    expect(logged).not.toContain('c2VjcmV0OmtleQ');
   });
 });

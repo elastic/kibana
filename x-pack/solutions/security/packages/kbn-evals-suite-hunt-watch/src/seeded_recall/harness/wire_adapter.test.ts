@@ -261,3 +261,27 @@ describe('isCoordinatorResult', () => {
     expect(isCoordinatorResult(value)).toBe(false);
   });
 });
+
+describe('wireToCoordinatorRun untied matches', () => {
+  it('keeps the rows of a match that nothing ties to the report', () => {
+    const run = wireToCoordinatorRun({
+      tier1: { status: 'no_searchable_terms', hits: [] },
+      completeness: 'complete',
+      tier2: {
+        behaviors: [
+          {
+            technique_id: 'T1059',
+            execution: {
+              executed: true,
+              hit: false,
+              inconclusive_reason: 'unlinked_to_report',
+            },
+            unlinked_match: { hits: [{ id: 'p1', index: 'logs-x' }] },
+          },
+        ],
+      },
+    } as never);
+    expect(run.behaviours[0].hit).toBe(false);
+    expect(run.behaviours[0].untied_hits).toEqual([{ _id: 'p1', _index: 'logs-x' }]);
+  });
+});

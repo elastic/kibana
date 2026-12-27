@@ -21,6 +21,7 @@ import {
   c3aFailure,
   c3bHolds,
   cellKey,
+  assertEveryHuntMeasured,
   foreignHitIds,
   leakAuditFailures,
   missingOutputReason,
@@ -297,6 +298,17 @@ describe('foreignHitIds', () => {
     };
     expect(foreignHitIds(run, 'E+', labels)).toEqual(['alien', 'alien2']);
   });
+
+  it('flags a document this suite did not seed even when it sits in a seeded stream', () => {
+    const run: CoordinatorRun = {
+      ...cleanRun,
+      tier1_hits: [
+        { _id: 'ours', _index: SEEDED_INDEX },
+        { _id: 'somebody-elses', _index: SEEDED_INDEX },
+      ],
+    };
+    expect(foreignHitIds(run, 'E+', labels, new Set(['ours']))).toEqual(['somebody-elses']);
+  });
 });
 
 describe('missingOutputReason', () => {
@@ -311,5 +323,30 @@ describe('missingOutputReason', () => {
   it('keeps the parse-problem reason for a completed (or unknown) sweep', () => {
     expect(missingOutputReason('rep-1', 'completed')).toMatch(/^missing-coordinator-output/);
     expect(missingOutputReason('rep-1', undefined)).toMatch(/^missing-coordinator-output/);
+  });
+});
+
+describe('assertEveryHuntMeasured', () => {
+  const example = (phase: 'E0' | 'E+', runKey: string, invalid?: string, failures = []) => ({
+    output: { phase, runKey, invalid },
+    metadata: { controls: { failures } },
+  });
+
+  it('passes when every planned hunt has a valid result', () => {
+    expect(() => assertEveryHuntMeasured([example('E0', 'R-ioc[a]')])).not.toThrow();
+  });
+
+  it('names the phase, report and reason of every hunt without a valid result', () => {
+    expect(() =>
+      assertEveryHuntMeasured([
+        example('E+', 'R-ioc[a]'),
+        example('E0', 'R-ioc[a]', 'missing-coordinator-output: x'),
+        example('E0', 'R-beh[a]', undefined, [{ control: 'C1', detail: 'dirty' }] as never),
+      ])
+    ).toThrow(/2 of 3 hunts.*E0 R-ioc\[a\]: missing-coordinator-output.*E0 R-beh\[a\]: C1: dirty/s);
+  });
+
+  it('fails when nothing was measured', () => {
+    expect(() => assertEveryHuntMeasured([])).toThrow(/nothing was measured/);
   });
 });

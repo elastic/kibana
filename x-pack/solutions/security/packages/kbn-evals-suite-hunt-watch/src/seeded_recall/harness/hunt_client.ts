@@ -7,7 +7,10 @@
 
 import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { TerminalExecutionStatuses } from '@kbn/workflows';
+import {
+  ConcurrencySlotOccupyingExecutionStatuses,
+  TerminalExecutionStatuses,
+} from '@kbn/workflows';
 import type { CandidateSkipReason } from '@kbn/alertzero-common';
 import type { CoordinatorRun } from '../types';
 import { spacePath } from '../../kibana_api';
@@ -32,6 +35,8 @@ const REPORT_IDS_CAP = 10; // candidates_route.gen.ts: report_ids max 10
 // The coordinator run is async (hunt.yaml): `run_hunt_coordinator` returns only
 // a run envelope and the body arrives via this step's completed attachment read.
 const READ_HUNT_RESULT_STEP_ID = 'read_hunt_result';
+const MAX_TRIGGER_ATTEMPTS = 3;
+const MAX_REASON_LENGTH = 300;
 
 export interface HuntWatchClientOptions {
   huntWorkerWorkflowId: string;
@@ -44,6 +49,8 @@ export interface HuntWatchClientOptions {
   /** Sweep poll bounds; one sweep runs up to 14 hunts with model calls. */
   maxWaitMs?: number;
   pollIntervalMs?: number;
+  /** How long to wait for another Worker sweep to release the single slot. */
+  slotWaitMs?: number;
 }
 
 export interface IngestedReport {
@@ -110,6 +117,38 @@ export const readHuntResultOutput = (steps: readonly unknown[]): unknown => {
     }
   }
   return undefined;
+};
+
+const stepsOf = (execution: Record<string, unknown>): unknown[] =>
+  Array.isArray(execution.stepExecutions) ? execution.stepExecutions : [];
+
+const describeSteps = (steps: readonly unknown[]): string =>
+  steps
+    .filter(isRecord)
+    .map((step) => `${String(step.stepId)}:${String(step.status)}`)
+    .join(', ') || 'none';
+
+const redactCredentials = (text: string): string =>
+  text.replace(/\b(ApiKey|Bearer|Basic)\s+[\w+/=.-]+/gi, '$1 REDACTED').slice(0, MAX_REASON_LENGTH);
+
+/** Why a hunt execution has no readable coordinator result. */
+const noResultReason = (execution: Record<string, unknown>): string => {
+  const steps = stepsOf(execution).filter(isRecord);
+  const reads = steps
+    .filter((step) => step.stepId === READ_HUNT_RESULT_STEP_ID)
+    .map((step) => (isRecord(step.output) ? step.output.data : undefined))
+    .filter(isRecord);
+  const error = [execution.error, ...steps.map((s) => s.error), ...reads.map((r) => r.error)].find(
+    Boolean
+  );
+  if (error !== undefined) {
+    const message = isRecord(error) ? (error.message ?? error.type) : error;
+    return redactCredentials(String(message));
+  }
+  if (reads.length === 0) return `${READ_HUNT_RESULT_STEP_ID} never ran`;
+  return `${READ_HUNT_RESULT_STEP_ID} left no usable result (last state: ${String(
+    reads[reads.length - 1].state
+  )})`;
 };
 
 /** The ES calls the client makes: refresh the reports index, delete the reports it ingested. */
@@ -235,12 +274,12 @@ export class HuntWatchClient {
       onCandidates?.(batch, candidates);
       const perBatchOk = candidatesMatchBatch(batch, candidates);
       if (perBatchOk) {
-        const sweep = await this.triggerSweep(batch);
+        const { executionId, execution } = await this.runSweep(batch);
         const {
           runs: sweepRuns,
           conversationIds: sweepConversationIds,
           status,
-        } = await this.readSweepCoordinatorOutputs(sweep.executionId);
+        } = await this.readSweepCoordinatorOutputs(executionId, execution, batch);
         for (const [reportId, run] of sweepRuns) runs.set(reportId, run);
         for (const [reportId, id] of sweepConversationIds) conversationIds.set(reportId, id);
         for (const reportId of batch) sweepStatusByReport.set(reportId, status);
@@ -250,6 +289,60 @@ export class HuntWatchClient {
     }
 
     return { runs, conversationIds, invalidBatches, sweepStatusByReport };
+  }
+
+  /**
+   * Triggers one sweep once no other holds the Worker's slot, and waits for it.
+   * A schedule that fires between the check and the trigger still wins the slot;
+   * the engine then marks ours `skipped`, so wait and trigger again.
+   */
+  private async runSweep(
+    reportIds: string[]
+  ): Promise<{ executionId: string; execution: Record<string, unknown> }> {
+    let executionId = '';
+    for (let attempt = 1; attempt <= MAX_TRIGGER_ATTEMPTS; attempt++) {
+      await this.waitForFreeSlot();
+      ({ executionId } = await this.triggerSweep(reportIds));
+      const execution = await this.waitForSweep(executionId);
+      if (execution.status !== 'skipped') return { executionId, execution };
+      this.log.warning(
+        `[hunt-watch] sweep ${executionId} was dropped by the Worker's concurrency limit (attempt ${attempt}/${MAX_TRIGGER_ATTEMPTS})`
+      );
+    }
+    throw new Error(
+      `[hunt-watch] sweep ${executionId} was dropped by the Worker's concurrency limit, as were all ${MAX_TRIGGER_ATTEMPTS} triggers; nothing was hunted`
+    );
+  }
+
+  /** Waits for running Worker sweeps (the schedule fires on enable) without cancelling them. */
+  private async waitForFreeSlot(): Promise<void> {
+    const waitMs = this.options.slotWaitMs ?? 30 * 60_000;
+    const deadline = Date.now() + waitMs;
+    let announced = false;
+    for (;;) {
+      const response = await this.kbnClient.request<{ results: Array<{ id: string }> }>({
+        path: inSpace(
+          `/api/workflows/workflow/${encodeURIComponent(
+            this.options.huntWorkerWorkflowId
+          )}/executions`
+        ),
+        method: 'GET',
+        headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+        query: { statuses: [...ConcurrencySlotOccupyingExecutionStatuses], size: 100 },
+      });
+      const holders = response.data.results.map(({ id }) => id).join(', ');
+      if (holders === '') return;
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `[hunt-watch] Worker executions [${holders}] still hold the concurrency slot after ${waitMs}ms; a trigger now would be dropped`
+        );
+      }
+      if (!announced) {
+        this.log.info(`[hunt-watch] waiting for Worker sweep(s) ${holders} to finish`);
+        announced = true;
+      }
+      await sleep(this.options.pollIntervalMs ?? 10_000);
+    }
   }
 
   /** Manual Worker trigger with reportIds: the bypass path (design v1 §4). */
@@ -322,12 +415,15 @@ export class HuntWatchClient {
    * A child with no readable coordinator output is absent from the returned
    * map; the caller records that report as INVALID.
    */
-  private async readSweepCoordinatorOutputs(sweepExecutionId: string): Promise<{
+  private async readSweepCoordinatorOutputs(
+    sweepExecutionId: string,
+    sweep: Record<string, unknown>,
+    reportIds: readonly string[]
+  ): Promise<{
     runs: Map<string, CoordinatorRun>;
     conversationIds: Map<string, string>;
     status: string;
   }> {
-    const sweep = await this.waitForSweep(sweepExecutionId);
     const status = typeof sweep.status === 'string' ? sweep.status : 'unknown';
     const runs = new Map<string, CoordinatorRun>();
     const conversationIds = new Map<string, string>();
@@ -342,6 +438,7 @@ export class HuntWatchClient {
       (c): c is { executionId: string } & Record<string, unknown> =>
         c.workflowId === HUNT_EXECUTE_WORKFLOW_ID && typeof c.executionId === 'string'
     );
+    const noResult = new Map<string, string>();
     for (const child of huntChildren) {
       const execution = await this.getExecution(child.executionId, {
         includeInput: true,
@@ -355,11 +452,26 @@ export class HuntWatchClient {
           ? inputs.investigationConversationId
           : undefined;
       if (reportId !== undefined && conversationId) conversationIds.set(reportId, conversationId);
-      const steps = Array.isArray(execution.stepExecutions) ? execution.stepExecutions : [];
+      const steps = stepsOf(execution);
       const output = readHuntResultOutput(steps);
       if (reportId !== undefined && isCoordinatorResult(output)) {
         runs.set(reportId, wireToCoordinatorRun(output));
+      } else if (reportId !== undefined) {
+        noResult.set(
+          reportId,
+          `hunt ${child.executionId} (${String(execution.status)}), steps [${describeSteps(
+            steps
+          )}], reason: ${noResultReason(execution)}`
+        );
       }
+    }
+    for (const reportId of reportIds.filter((id) => !runs.has(id))) {
+      this.log.warning(
+        `[hunt-watch] no result for report ${reportId}: sweep ${sweepExecutionId} (${status}), ${
+          noResult.get(reportId) ??
+          `no hunt execution for this report, sweep steps [${describeSteps(stepsOf(sweep))}]`
+        }`
+      );
     }
     return { runs, conversationIds, status };
   }

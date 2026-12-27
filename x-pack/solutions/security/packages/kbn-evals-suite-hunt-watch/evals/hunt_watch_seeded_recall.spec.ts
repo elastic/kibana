@@ -21,8 +21,13 @@ import {
 import { HUNT_WATCH_CHAINS_ENV, selectChains } from '../src/seeded_recall/harness/select_chains';
 import { sleep, spacePath } from '../src/kibana_api';
 import { alertsIndexForSpace, huntWatchSpaceId } from '../src/seeded_recall/harness/space';
-import { PhaseSeeder, type PhaseBuckets } from '../src/seeded_recall/harness/seeder';
 import {
+  PhaseSeeder,
+  type PhaseBuckets,
+  ownedSeededIds,
+} from '../src/seeded_recall/harness/seeder';
+import {
+  assertEveryHuntMeasured,
   buildExamples,
   c3aFailure,
   c3bHolds,
@@ -37,6 +42,8 @@ import { createCleanValidityEvaluator } from '../src/seeded_recall/evaluators/cl
 import {
   createSeededHitRecallTier1Evaluator,
   createSeededHitRecallTier2Evaluator,
+  createUntiedMatchOnCleanDataEvaluator,
+  createUntiedMatchRecallEvaluator,
   createFalseHitRateEvaluator,
 } from '../src/seeded_recall/evaluators/recall_false_hits';
 import type { HuntRunRecord } from '../src/seeded_recall/evaluators/run_record';
@@ -262,6 +269,7 @@ evaluate(
         failures,
         c3b,
         expectedCount: exampleCount,
+        ownedIds: new Set(ownedSeededIds(samples)),
       });
 
       await executorClient.runExperiment(
@@ -273,7 +281,7 @@ evaluate(
               name: chains
                 ? `hunt_watch: seeded-recall (${chains.join(', ')})`
                 : 'hunt_watch: seeded-recall',
-              description: `ad2-v1 seeded-recall corpus. CODE-scored: M1 seeded-hit recall (T1/T2 separate), M2 false-hit rate, M3 clean validity (E0 only). Always ${exampleCount} examples; INVALID cells score null.`,
+              description: `ad2-v1 seeded-recall corpus. CODE-scored: M1 seeded-hit recall (T1/T2 separate), M2 false-hit rate, M3 clean validity (E0 only), untied behaviour matches (scored apart from hits). Always ${exampleCount} examples; INVALID cells score null.`,
               examples,
             },
           ],
@@ -292,8 +300,11 @@ evaluate(
           createSeededHitRecallTier2Evaluator(),
           createFalseHitRateEvaluator(),
           createCleanValidityEvaluator(),
+          createUntiedMatchRecallEvaluator(),
+          createUntiedMatchOnCleanDataEvaluator(),
         ]
       );
+      assertEveryHuntMeasured(examples);
     } finally {
       // Separate attempts: a failed report delete must not skip the seeded-data reset.
       try {

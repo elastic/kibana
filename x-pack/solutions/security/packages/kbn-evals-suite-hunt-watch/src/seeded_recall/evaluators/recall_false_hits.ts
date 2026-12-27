@@ -15,7 +15,12 @@ import {
   seededHitRecallTier2,
   type IdBucketValue,
 } from './clean_validity';
-import { invalidCellVerdict, type HuntExample, type HuntRunRecord } from './run_record';
+import {
+  invalidCellVerdict,
+  type HuntExample,
+  type HuntRunRecord,
+  type HuntMetadata,
+} from './run_record';
 
 export type { HuntRunRecord } from './run_record';
 
@@ -44,6 +49,26 @@ const INFRA_T2_SKIP: ReadonlySet<string> = new Set([
   'scope_blocked',
   'no_searchable_input',
 ]);
+
+const infraAbort = (run: HuntRunRecord['run']) => {
+  // A partial run with executed behaviours scores on them whatever the skip flag says.
+  const skip = run.tier2_skipped_reason;
+  if (!skip || !INFRA_T2_SKIP.has(skip) || (run.behaviours ?? []).some((b) => b.executed)) {
+    return null;
+  }
+  return {
+    score: null,
+    label: 'INVALID',
+    explanation: `tier 2 aborted before any behaviour executed (${skip}); infrastructure failure, not a recall failure`,
+  };
+};
+
+const plantedForChain = (metadata: HuntMetadata, chain: string | undefined) =>
+  // Scope the denominator to this report's chain: a report that recalls its own
+  // chain's behaviours must not be penalized for other chains' positives.
+  metadata.labels.plantedBehaviours
+    .filter((p) => p.chain === chain)
+    .map((p) => ({ techniques: p.techniques, positiveDocIds: p.positiveDocIds }));
 
 /**
  * M1 (Tier 1 + Tier 2 separately) and M2 (FalseHitRate) as CODE evaluators
@@ -113,15 +138,14 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
         `report class ${output.reportClass} carries no behavioural text; tier 2 not applicable`
       );
     }
-    // A partial run with executed behaviours scores on them whatever the skip flag says.
-    const t2Skip = output.run.tier2_skipped_reason;
-    const t2Executed = (output.run.behaviours ?? []).some((b) => b.executed);
-    if (t2Skip && INFRA_T2_SKIP.has(t2Skip) && !t2Executed) {
-      return {
-        score: null,
-        label: 'INVALID',
-        explanation: `tier 2 aborted before any behaviour executed (${t2Skip}); infrastructure failure, not a recall failure`,
-      };
+    const aborted = infraAbort(output.run);
+    if (aborted) return aborted;
+    // The product marks a behaviour match as a hit only when an indicator of the
+    // report ties it, so without indicators recall 0 would say nothing about the model.
+    if (!output.reportIocValues?.length && !(output.run.behaviours ?? []).some((b) => b.hit)) {
+      return notApplicable(
+        'the report carries no indicator, so no behaviour match can count as a hit; see HuntWatchUntiedBehaviourMatchRecall'
+      );
     }
     // Only executed behaviours with hits count (design v3 §2: T2-reached).
     const behaviours = (output.run.behaviours ?? [])
@@ -131,14 +155,7 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
         hit: b.hit,
         hitIds: (b.hits ?? []).map((h) => h._id),
       }));
-    // Scope the denominator to this report's chain: a report that recalls its
-    // own chain's behaviours must not be penalized for other chains' positives.
-    const plantedBehaviours = metadata.labels.plantedBehaviours
-      .filter((p) => p.chain === output.chain)
-      .map((p) => ({
-        techniques: p.techniques,
-        positiveDocIds: p.positiveDocIds,
-      }));
+    const plantedBehaviours = plantedForChain(metadata, output.chain);
     const { recall, denominator } = seededHitRecallTier2({ behaviours, plantedBehaviours });
     return {
       score: denominator === 0 ? null : (recall as number),
@@ -146,6 +163,62 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
         behaviours.filter((b) => b.hit).length
       } hit behaviours)`,
       explanation: denominator === 0 ? 'no planted behaviours for this record' : null,
+    };
+  },
+});
+
+/**
+ * E+ only: the share of this chain's planted behaviours that an untied match
+ * points at (related technique and a seeded attack document among the sampled
+ * rows). These matches are not confirmed hits.
+ */
+export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntRunRecord> => ({
+  name: 'HuntWatchUntiedBehaviourMatchRecall',
+  kind: 'CODE',
+  direction: 'maximize',
+  evaluate: async ({ output, metadata }) => {
+    const invalid = invalidCellVerdict(output, metadata);
+    if (invalid) return invalid;
+    if (output.phase !== 'E+' || !T2_APPLICABLE[output.reportClass as keyof typeof T2_APPLICABLE]) {
+      return notApplicable('applies to behavioural reports in E+ only');
+    }
+    const aborted = infraAbort(output.run);
+    if (aborted) return aborted;
+    const behaviours = (output.run.behaviours ?? [])
+      .filter((b) => b.executed)
+      .map((b) => ({
+        techniqueId: b.technique_id,
+        hit: b.reason === 'unlinked_to_report',
+        hitIds: (b.untied_hits ?? []).map((h) => h._id),
+      }));
+    const { recall, denominator } = seededHitRecallTier2({
+      behaviours,
+      plantedBehaviours: plantedForChain(metadata, output.chain),
+    });
+    return {
+      score: recall,
+      label: `untied match recall=${recall?.toFixed(2) ?? 'n/a'} (not confirmed hits)`,
+      explanation: denominator === 0 ? 'no planted behaviours for this record' : null,
+    };
+  },
+});
+
+/** E0 and E-, where the attack is absent: 1 when any behaviour left an untied match. */
+export const createUntiedMatchOnCleanDataEvaluator = (): Evaluator<HuntExample, HuntRunRecord> => ({
+  name: 'HuntWatchUntiedBehaviourMatchOnCleanData',
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output, metadata }) => {
+    const invalid = invalidCellVerdict(output, metadata);
+    if (invalid) return invalid;
+    if (output.phase === 'E+') return notApplicable('the seeded attack is present in E+');
+    const executed = (output.run.behaviours ?? []).filter((b) => b.executed);
+    if (executed.length === 0) return notApplicable('no behaviour query executed');
+    const untied = executed.filter((b) => b.reason === 'unlinked_to_report').length;
+    return {
+      score: untied > 0 ? 1 : 0,
+      label: `${untied}/${executed.length} executed behaviours matched clean data, untied`,
+      explanation: null,
     };
   },
 });

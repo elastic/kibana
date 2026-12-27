@@ -35,6 +35,8 @@ export interface BehaviourRun {
   reason?: HuntIncompleteReason;
   technique_id?: string;
   hits?: Array<{ _id: string; _index: string }>;
+  /** Sampled rows of a match that nothing ties to the report (`unlinked_to_report`); not a hit. */
+  untied_hits?: Array<{ _id: string; _index: string }>;
 }
 
 /** One Tier 1 hit as the coordinator reports it. */

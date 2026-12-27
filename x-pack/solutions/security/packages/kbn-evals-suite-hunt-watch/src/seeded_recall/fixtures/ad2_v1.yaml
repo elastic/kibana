@@ -630,8 +630,8 @@ chains:
     - T1552.004
     - T1558.003
     - T1558.004
-  notes: 'Live qa-custom TI preview showed user patrykkopycinski on dc-fs-09 and wks-alice-01: operator/lab accounts share these hosts, so host-only
-    entity matches can pull in non-chain users. Match on rule_id AND (host OR user).'
+  notes: 'Operator and lab accounts share these hosts, so host-only
+      entity matches can pull in non-chain users. Match on rule_id AND (host OR user).'
 waivers: []
 anticheat:
   esql_ancestry_exempt:

@@ -7,7 +7,12 @@
 
 import type { CorpusLabels } from '../datasets/labels';
 import { METRICS_EXAMPLE_COUNT } from '../evaluators/recall_false_hits';
-import type { CellControls, HuntMetadata, HuntRunRecord } from '../evaluators/run_record';
+import {
+  invalidCellVerdict,
+  type CellControls,
+  type HuntMetadata,
+  type HuntRunRecord,
+} from '../evaluators/run_record';
 import type { ReportSpec } from '../fixtures/report_documents';
 import type { CoordinatorRun, Phase } from '../types';
 import { leakAuditHolds, leakAuditTokens } from './phases';
@@ -74,18 +79,24 @@ export const toInvalidRecord = (
   ...(conversationId && { agentConversationIds: [conversationId] }),
 });
 
-/** Hit ids whose concrete index backs no seeded stream (design v6 §6). */
+/**
+ * Hit ids that are not this suite's telemetry: the concrete index backs no
+ * seeded stream (design v6 §6), or the document is not one this suite seeded.
+ */
 export const foreignHitIds = (
   run: CoordinatorRun,
   phase: Phase,
-  labels: Pick<CorpusLabels, 'seededStreams' | 'fixtureStreams'>
+  labels: Pick<CorpusLabels, 'seededStreams' | 'fixtureStreams'>,
+  ownedIds?: ReadonlySet<string>
 ): string[] => {
   const hits = [...(run.tier1_hits ?? []), ...(run.behaviours ?? []).flatMap((b) => b.hits ?? [])];
   return [
     ...new Set(
       hits
-        .filter((h) =>
-          isForeignHitIndex(h._index, phase, labels.seededStreams, labels.fixtureStreams)
+        .filter(
+          (h) =>
+            (ownedIds !== undefined && !ownedIds.has(h._id)) ||
+            isForeignHitIndex(h._index, phase, labels.seededStreams, labels.fixtureStreams)
         )
         .map((h) => h._id)
     ),
@@ -167,6 +178,7 @@ export const buildExamples = ({
   failures,
   c3b,
   expectedCount = METRICS_EXAMPLE_COUNT,
+  ownedIds,
 }: {
   records: HuntRunRecord[];
   labels: CorpusLabels;
@@ -175,6 +187,8 @@ export const buildExamples = ({
   c3b: boolean;
   /** Reports x phases of a sweep limited to some chains; the full sweep when omitted. */
   expectedCount?: number;
+  /** Every document id this suite can seed. */
+  ownedIds?: ReadonlySet<string>;
 }): Array<{ id: string; output: HuntRunRecord; metadata: HuntMetadata }> => {
   // The denominator is fixed: a shortfall is a harness bug, not a smaller experiment.
   if (records.length !== expectedCount) {
@@ -201,7 +215,9 @@ export const buildExamples = ({
         twinRetained: b.twinRetained,
         fixture: b.fixture,
         foreign:
-          record.invalid === undefined ? foreignHitIds(record.run, record.phase, labels) : [],
+          record.invalid === undefined
+            ? foreignHitIds(record.run, record.phase, labels, ownedIds)
+            : [],
         controls,
       },
     };
@@ -217,3 +233,30 @@ export const missingOutputReason = (reportId: string, sweepStatus: string | unde
   sweepStatus !== undefined && sweepStatus !== 'completed'
     ? `sweep-not-completed: sweep ended ${sweepStatus}, report ${reportId} was not hunted`
     : `missing-coordinator-output: no run_hunt_coordinator step output for report ${reportId}`;
+
+/**
+ * Fails the sweep unless every planned hunt has a valid result. INVALID cells
+ * score null, so without this an experiment over missing hunts passes. Call it
+ * after the scores are recorded.
+ */
+export const assertEveryHuntMeasured = (
+  examples: ReadonlyArray<{
+    output: Pick<HuntRunRecord, 'phase' | 'runKey' | 'invalid'>;
+    metadata: { controls?: CellControls };
+  }>
+): void => {
+  if (examples.length === 0) {
+    throw new Error('[hunt-watch] nothing was measured: no hunt was planned');
+  }
+  const missing = examples.flatMap(({ output, metadata }) => {
+    const invalid = invalidCellVerdict(output, metadata);
+    return invalid ? [`${output.phase} ${output.runKey}: ${invalid.explanation}`] : [];
+  });
+  if (missing.length > 0) {
+    throw new Error(
+      `[hunt-watch] ${missing.length} of ${examples.length} hunts have no valid result:\n${missing.join(
+        '\n'
+      )}`
+    );
+  }
+};

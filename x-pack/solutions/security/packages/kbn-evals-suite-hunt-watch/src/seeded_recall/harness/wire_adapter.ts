@@ -49,6 +49,9 @@ export const wireToCoordinatorRun = (wire: HuntCoordinatorResult): CoordinatorRu
       reason: b.execution?.inconclusive_reason,
       technique_id: b.technique_id,
       hits: (b.hits ?? []).map((h) => ({ _id: h.id, _index: h.index })),
+      ...(b.unlinked_match?.hits && {
+        untied_hits: b.unlinked_match.hits.map((h) => ({ _id: h.id, _index: h.index })),
+      }),
     })),
     completeness: wire.completeness,
     tier2_target_sources: wire.tier2_target_sources,

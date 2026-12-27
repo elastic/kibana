@@ -10,6 +10,8 @@ import {
   createFalseHitRateEvaluator,
   createSeededHitRecallTier1Evaluator,
   createSeededHitRecallTier2Evaluator,
+  createUntiedMatchOnCleanDataEvaluator,
+  createUntiedMatchRecallEvaluator,
   type HuntRunRecord,
 } from './recall_false_hits';
 import type { HuntExample, HuntMetadata } from './run_record';
@@ -224,9 +226,11 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
     // resolved a dataset with no behavioural rows) are honest recall 0.
     const failed = record({ behaviours: [], tier2_skipped_reason: 'tier2_failed' });
     failed.tier2HitIds = [];
+    failed.reportIocValues = ['evil.example'];
     expect((await eval_(createSeededHitRecallTier2Evaluator(), failed)).score).toBe(0);
     const noTargets = record({ behaviours: [], tier2_skipped_reason: 'no_tier2_targets' });
     noTargets.tier2HitIds = [];
+    noTargets.reportIocValues = ['evil.example'];
     expect((await eval_(createSeededHitRecallTier2Evaluator(), noTargets)).score).toBe(0);
   });
 
@@ -294,5 +298,57 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
     rec.tier2HitIds = ['noise#0#doc'];
     const score = await eval_(createFalseHitRateEvaluator(), rec);
     expect(score.score).toBe(1);
+  });
+});
+
+describe('behaviour matches not tied to the report', () => {
+  const planted = {
+    labels: {
+      plantedBehaviours: [{ chain: 'a', step: '1', techniques: ['T1059'], positiveDocIds: ['p1'] }],
+    },
+    report_class: 'R-beh-A',
+    controls: { failures: [] },
+  } as unknown as HuntMetadata;
+  const cell = (phase: 'E0' | 'E+', behaviour: object): HuntRunRecord =>
+    ({
+      phase,
+      runKey: 'R-beh[a]',
+      reportClass: 'R-beh-A',
+      chain: 'a',
+      run: { behaviours: [{ executed: true, hit: false, technique_id: 'T1059', ...behaviour }] },
+    }) as unknown as HuntRunRecord;
+  const untied = (id: string) => ({
+    reason: 'unlinked_to_report',
+    untied_hits: [{ _id: id, _index: 'logs-x' }],
+  });
+  const score = async (e: Evaluator<HuntExample, HuntRunRecord>, output: HuntRunRecord) =>
+    (await e.evaluate({ output, metadata: planted, input: undefined, expected: output })).score;
+
+  it('reports tied recall as not applicable when the report has no indicator to tie a hit', async () => {
+    const tier2 = createSeededHitRecallTier2Evaluator();
+    expect(await score(tier2, cell('E+', untied('p1')))).toBeNull();
+  });
+
+  it('still scores tied recall when the report carries indicators', async () => {
+    const tier2 = createSeededHitRecallTier2Evaluator();
+    const output = { ...cell('E+', {}), reportIocValues: ['evil.example'] };
+    expect(await score(tier2, output)).toBe(0);
+  });
+
+  it('counts an untied match only when it points at the seeded attack', async () => {
+    const recall = createUntiedMatchRecallEvaluator();
+    expect(recall.name).toBe('HuntWatchUntiedBehaviourMatchRecall');
+    expect(await score(recall, cell('E+', untied('p1')))).toBe(1);
+    expect(await score(recall, cell('E+', untied('benign')))).toBe(0);
+    expect(await score(recall, cell('E0', untied('p1')))).toBeNull();
+  });
+
+  it('exposes untied matches on clean data', async () => {
+    const clean = createUntiedMatchOnCleanDataEvaluator();
+    expect(clean.name).toBe('HuntWatchUntiedBehaviourMatchOnCleanData');
+    expect(await score(clean, cell('E0', untied('benign')))).toBe(1);
+    expect(await score(clean, cell('E0', {}))).toBe(0);
+    expect(await score(clean, cell('E0', { executed: false }))).toBeNull();
+    expect(await score(clean, cell('E+', untied('p1')))).toBeNull();
   });
 });
