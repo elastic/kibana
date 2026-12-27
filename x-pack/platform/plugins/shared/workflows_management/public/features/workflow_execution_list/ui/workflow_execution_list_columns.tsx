@@ -25,13 +25,13 @@ import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflo
 import { executedByFallbackLabel } from '../../../entities/user_profiles';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations';
-import { getExecutionSkipReasonIcon } from '../../../shared/ui/status_badge';
 import {
   getRunIdentityLabel,
   ranAsLabel,
   scheduleStarter,
   startedByLabel,
 } from '../../../shared/ui/execution_identity';
+import { getExecutionSkipReasonIcon } from '../../../shared/ui/status_badge';
 import {
   formatExecutionTimestamp,
   resolveKibanaTimeZone,
