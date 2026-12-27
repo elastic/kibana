@@ -8,9 +8,7 @@
  */
 
 import type { AxiosResponse } from 'axios';
-import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { getResponseContentLengthBytes, setConnectorActionErrorMeta } from '../../connector_utils';
 import { API_PREFIX } from './constants';
 
 type Segment = string | number;
@@ -76,50 +74,20 @@ export interface Download {
 }
 
 /**
- * Kibana caps every connector response at xpack.actions.maxResponseContentLength (1 MB by
- * default); Axios refuses a larger answer with ERR_BAD_RESPONSE and no response. Name that limit
- * instead of the bare Axios text, and keep the declared size for the executor's error metadata.
- */
-const overResponseLimit = (action: string, error: unknown, hint?: string): unknown => {
-  if (!isAxiosError(error) || error.code !== 'ERR_BAD_RESPONSE' || error.response) {
-    return error;
-  }
-  const limit = error.config?.maxContentLength;
-  const limitText = typeof limit === 'number' && limit > 0 ? ` of ${limit} bytes` : '';
-  const limitError = new Error(
-    `${action}: the CAPE answer is larger than the Kibana connector response limit${limitText} (xpack.actions.maxResponseContentLength, 1 MB by default).${
-      hint ? ` ${hint}` : ''
-    }`
-  );
-  const contentLengthBytes = getResponseContentLengthBytes(error);
-  if (contentLengthBytes !== undefined) {
-    setConnectorActionErrorMeta(limitError, { contentLengthBytes });
-  }
-  return limitError;
-};
-
-/**
  * GET a CAPE file download as bytes. The size limit is checked on Content-Length and on the
  * bytes received; an HTML page is refused. A JSON answer is returned for the caller to read.
- * `hint` is added to the error when the answer passes the Kibana response limit.
  */
 export const download = async (
   ctx: ActionContext,
   action: string,
   segments: Segment[],
   limitBytes: number,
-  params?: Params,
-  hint?: string
+  params?: Params
 ): Promise<Download> => {
-  let response: AxiosResponse;
-  try {
-    response = await ctx.client.get(apiUrl(ctx, ...segments), {
-      responseType: 'arraybuffer',
-      ...(params ? { params } : {}),
-    });
-  } catch (error) {
-    throw overResponseLimit(action, error, hint);
-  }
+  const response = await ctx.client.get(apiUrl(ctx, ...segments), {
+    responseType: 'arraybuffer',
+    ...(params ? { params } : {}),
+  });
   const declared = Number(response.headers?.['content-length']);
   if (Number.isFinite(declared) && declared > limitBytes) {
     throw tooLarge(action, limitBytes);

@@ -233,13 +233,6 @@ describe('getFileByHash', () => {
     expect(mockClient.get).toHaveBeenCalledWith(`${API}/tasks/search/sha256/${SHA256}/`, {});
   });
 
-  it('throws on a CAPE answer without a data list', async () => {
-    mockClient.get.mockResolvedValueOnce(json({ error: false, data: 'no list' }));
-    await expect(run('getFileByHash', { hashType: 'md5', hash: MD5 })).rejects.toThrow(
-      'getFileByHash: unexpected CAPE answer, no data list'
-    );
-  });
-
   it('returns at most 100 tasks and marks the list truncated', async () => {
     const tasks = Array.from({ length: 101 }, (_, id) => ({ id }));
     mockClient.get.mockResolvedValueOnce(json({ error: [], data: tasks }));

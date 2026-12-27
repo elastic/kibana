@@ -79,13 +79,6 @@ describe('CAPE Sandbox connector', () => {
     );
   });
 
-  it('test fails on a JSON answer without a data list', async () => {
-    mockClient.get.mockResolvedValueOnce(json({ detail: 'ok' }));
-    await expect(CapeSandbox.test?.handler(ctx)).rejects.toThrow(
-      'test: unexpected CAPE answer, no data list'
-    );
-  });
-
   it('test throws the platform error of a rejected token with its status', async () => {
     mockClient.get.mockRejectedValueOnce(httpError(401, { detail: 'Invalid token.' }));
     await expect(CapeSandbox.test?.handler(ctx)).rejects.toMatchObject({

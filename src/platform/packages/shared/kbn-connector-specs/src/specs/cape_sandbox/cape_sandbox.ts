@@ -111,10 +111,7 @@ export const CapeSandbox: ConnectorSpec = {
         'Searches CAPE tasks for an MD5 hash no sample has: checks the URL, the API and the token.',
     }),
     handler: async (ctx) => {
-      const body = await getJson(ctx, 'test', ['tasks', 'search', 'md5', TEST_MD5]);
-      if (!Array.isArray(body.data)) {
-        throw new Error('test: unexpected CAPE answer, no data list');
-      }
+      await getJson(ctx, 'test', ['tasks', 'search', 'md5', TEST_MD5]);
       return { message: 'Connected to the CAPE API' };
     },
   },

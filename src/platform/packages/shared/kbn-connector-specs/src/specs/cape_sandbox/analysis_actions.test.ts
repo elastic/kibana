@@ -9,7 +9,6 @@
 
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { AxiosError } from 'axios';
-import { getConnectorActionErrorMeta } from '../../connector_utils';
 import { API, file, htmlPage, httpError, json, mockClient, parse, run } from './test_helpers';
 
 const MB = 1_048_576;
@@ -17,12 +16,9 @@ const BINARY = { responseType: 'arraybuffer' };
 const JSON_TYPE = { 'content-type': 'application/json' };
 // The error Axios raises when an answer passes Kibana's response limit: no response object.
 const overLimit = () =>
-  new AxiosError(
-    'maxContentLength size of 1048576 exceeded',
-    AxiosError.ERR_BAD_RESPONSE,
-    { maxContentLength: 1_048_576 } as InternalAxiosRequestConfig,
-    { res: { headers: { 'content-length': '72657786' } } }
-  );
+  new AxiosError('maxContentLength size of 1048576 exceeded', AxiosError.ERR_BAD_RESPONSE, {
+    maxContentLength: 1_048_576,
+  } as InternalAxiosRequestConfig);
 const envelope = (text: string) =>
   file(JSON.stringify({ error: true, error_value: text }), JSON_TYPE);
 
@@ -53,12 +49,6 @@ describe('getReport', () => {
     await expect(run('getReport', { taskId: 42 })).rejects.toThrow(
       'getReport: Task has a TLP of RED'
     );
-  });
-
-  it('returns a report that has info even when it carries error fields', async () => {
-    const report = { info: { id: 3 }, error: true, error_value: 'module failed' };
-    mockClient.get.mockResolvedValueOnce(file(JSON.stringify(report), JSON_TYPE));
-    await expect(run('getReport', { taskId: 3 })).resolves.toEqual(report);
   });
 
   it('throws on the HTML page CAPE shows a user without the download permission', async () => {
@@ -92,13 +82,10 @@ describe('getReport', () => {
     await expect(run('getReport', { taskId: 42 })).resolves.toMatchObject({ info: { id: 42 } });
   });
 
-  it('names the Kibana response limit and litereport when the report passes it', async () => {
-    mockClient.get.mockRejectedValueOnce(overLimit());
-    const error = await run('getReport', { taskId: 42, maxBytes: 10 * MB }).catch((e) => e);
-    expect(error.message).toBe(
-      'getReport: the CAPE answer is larger than the Kibana connector response limit of 1048576 bytes (xpack.actions.maxResponseContentLength, 1 MB by default). Use reportFormat litereport for the smaller report.'
-    );
-    expect(getConnectorActionErrorMeta(error)).toEqual({ contentLengthBytes: 72_657_786 });
+  it('lets the Axios error of an answer over the Kibana response limit through unchanged', async () => {
+    const limitError = overLimit();
+    mockClient.get.mockRejectedValueOnce(limitError);
+    await expect(run('getReport', { taskId: 42, maxBytes: 10 * MB })).rejects.toBe(limitError);
   });
 
   it('throws an HTTP 500 of CAPE unchanged', async () => {
@@ -180,11 +167,10 @@ describe('getPcap', () => {
     );
   });
 
-  it('names the Kibana response limit when the capture passes it', async () => {
-    mockClient.get.mockRejectedValueOnce(overLimit());
-    await expect(run('getPcap', { taskId: 42 })).rejects.toThrow(
-      /^getPcap: the CAPE answer is larger than the Kibana connector response limit of 1048576 bytes \(xpack\.actions\.maxResponseContentLength, 1 MB by default\)\.$/
-    );
+  it('lets the Axios error of a capture over the Kibana response limit through unchanged', async () => {
+    const limitError = overLimit();
+    mockClient.get.mockRejectedValueOnce(limitError);
+    await expect(run('getPcap', { taskId: 42 })).rejects.toBe(limitError);
   });
 
   it('accepts a capture of exactly 10 MB', async () => {

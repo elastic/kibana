@@ -42,16 +42,10 @@ const getReport = async (ctx: ActionContext, input: GetReportInput) => {
     ctx,
     'getReport',
     ['tasks', 'get', 'report', input.taskId, input.reportFormat],
-    input.maxBytes,
-    undefined,
-    'Use reportFormat litereport for the smaller report.'
+    input.maxBytes
   );
   const report = parseJsonBody('getReport', file);
-  // The report and the error envelope share application/json; a report always has info.
-  const envelope = report as Record<string, unknown> | null;
-  if (envelope && typeof envelope.error_value === 'string' && !('info' in envelope)) {
-    throwIfCapeError('getReport', envelope);
-  }
+  throwIfCapeError('getReport', report);
   return report;
 };
 

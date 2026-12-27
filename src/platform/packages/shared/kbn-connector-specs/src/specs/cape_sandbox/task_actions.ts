@@ -108,10 +108,7 @@ export const taskActions: ConnectorSpec['actions'] = {
         input.hashType,
         input.hash.toLowerCase(),
       ]);
-      if (!Array.isArray(body.data)) {
-        throw new Error('getFileByHash: unexpected CAPE answer, no data list');
-      }
-      const tasks: unknown[] = body.data;
+      const tasks = body.data as unknown[];
       return {
         total: tasks.length,
         truncated: tasks.length > MAX_SEARCH_ROWS,
