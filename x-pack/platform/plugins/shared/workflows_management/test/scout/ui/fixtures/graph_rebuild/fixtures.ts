@@ -161,6 +161,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so NVD is never reached.
         secrets: { authType: 'none' },
       },
+      {
+        placeholder: '__CROWDSEC_SECURITY_ENGINE_CONNECTOR_ID__',
+        name: 'scout-rebuild-crowdsec-security-engine',
+        connectorTypeId: '.crowdsec_security_engine',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the Security Engine is never reached.
+        secrets: { authType: 'basic_with_tls', username: 'scout', password: 'scout' },
+      },
     ],
     knownGaps: [],
   },
