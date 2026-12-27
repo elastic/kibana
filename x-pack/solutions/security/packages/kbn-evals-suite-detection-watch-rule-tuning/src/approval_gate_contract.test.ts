@@ -159,7 +159,7 @@ const fires = (stepName: string, context: Record<string, unknown>): boolean =>
 
 /**
  * The review context for the approval spec's fixture: a `query` change whose
- * proposal workflow recorded the given outcome. Post-#294745 the decision lives
+ * proposal workflow recorded the given outcome. The decision lives
  * in the propose_* step outputs (status/decision) and the tag steps read the
  * aggregated flags from `record_proposal_action_decision`, so that is the shape
  * the contexts below carry.

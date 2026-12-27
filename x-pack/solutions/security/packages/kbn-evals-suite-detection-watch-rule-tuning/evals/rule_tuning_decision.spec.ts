@@ -7,7 +7,7 @@
 
 /**
  * Tuning-decision eval for the managed `system-security-rule-tuning-worker` +
- * `system-security-rule-tuning-review` workflows (post-#290097 split).
+ * `system-security-rule-tuning-review` workflows.
  *
  * Drives the real workflow end-to-end: each example seeds one rule plus a cluster of
  * analyst-dismissed (false-positive) alerts, triggers the worker's sweep (which fans out
@@ -61,7 +61,7 @@ import { assertInvestigateRuleCatalogState } from '../src/agent_builder_catalog'
 import { ensureAlertsIndexReady } from '../src/alerts_index';
 import { datasetNameFor, selectFixtures } from '../src/fixture_selection';
 import { createTuningQualityJudge } from '../src/judge';
-import { assertRunMeasured } from '../src/run_measured';
+import { assertRunMeasured, measureExample, type FixtureVerdict } from '../src/run_measured';
 import { assertWorkflowModelMatches, type ConnectorLike } from '../src/model_attribution';
 import { seedRuleAndFpAlerts, cleanupSeededArtifacts, seededEvidence } from './seed_fp_cluster';
 
@@ -98,7 +98,7 @@ const SUMMARY_CRITERIA = [
  *   - `manual`: no automated branch applies — every entity is distinct with no shared
  *     key and nothing separates benign from malicious. A cluster that shares one
  *     identifiable entity is `exception`, whatever the rule type or alert volume
- *     (exception-first is the intended contract; product decision 2026-10-12).
+ *     (exception-first is the intended contract).
  *
  * Distribution: 17 exception / 6 query / 6 risk_score / 2 threshold / 2 schedule / 6
  * manual (39 total). Labels are
@@ -142,8 +142,7 @@ const TUNING_FIXTURES: Array<{
     ruleType: 'query',
     description: 'Benign scripting tooling - real detections but low-value, downgrade',
   },
-  // Threshold/schedule labels exist only since #291874/#294332 added those
-  // branches. Threshold fixtures run on `threshold` rules (the only type whose
+  // Threshold fixtures run on `threshold` rules (the only type whose
   // threshold can be previewed and patched); schedule fixtures run on `query`
   // rules whose only defect is the sweep window.
   {
@@ -180,8 +179,7 @@ const TUNING_FIXTURES: Array<{
   },
   // Rule-type fixture: the alert cluster looks exactly like the single-entity exception
   // cases (one entity re-firing) but runs on a `new_terms` rule. Exceptions are created and
-  // applied on every rule type, so `exception` is the answer. Relabelled
-  // manual -> exception 2026-10-12 (product decision, exception-first).
+  // applied on every rule type, so `exception` is the answer.
   {
     id: 'fp-suppression-incapable-rule-type',
     expected: 'exception',
@@ -289,28 +287,28 @@ const TUNING_FIXTURES: Array<{
     expected: 'risk_score',
     ruleType: 'query',
     description:
-      'Sanctioned admin tooling generates true but unremarkable hits - lower risk score and severity',
+      'Remote administration tools run by admin accounts on admin hosts - lower risk score and severity',
   },
   {
     id: 'fp-low-value-devtools',
     expected: 'risk_score',
     ruleType: 'query',
     description:
-      'Developer tooling on build laptops fires constantly with no incident value - downgrade scoring',
+      'Developer and infrastructure tooling run by developer accounts - downgrade scoring',
   },
   {
     id: 'fp-low-value-remote-support',
     expected: 'risk_score',
     ruleType: 'query',
     description:
-      'Approved remote-support sessions are real yet routine - reduce risk score rather than exclude',
+      'Remote-support tools run by helpdesk accounts - reduce risk score rather than exclude',
   },
   {
     id: 'fp-low-value-archive',
     expected: 'risk_score',
     ruleType: 'query',
     description:
-      'Routine archive extraction is benign in this environment - downgrade instead of suppressing',
+      'Archive utilities run by user accounts on separate hosts - downgrade instead of suppressing',
   },
   {
     id: 'fp-unfixable-telemetry',
@@ -331,7 +329,7 @@ const TUNING_FIXTURES: Array<{
     expected: 'manual',
     ruleType: 'query',
     description:
-      'Ephemeral build-farm workers regenerate identifiers each run, so no stable filter exists - no automated path, recommend disabling manually',
+      'Build tools run by a different service account on each host, with no shared attribute to filter on - no automated path, recommend disabling manually',
   },
   {
     id: 'fp-unfixable-imaging',
@@ -433,7 +431,7 @@ evaluate.describe(
           throw new Error(
             'Review execution carried no traceId — trace-based evaluators (Tool Routing) would ' +
               'silently score N/A and the suite would report a false pass. This stack is not ' +
-              'persisting OTEL trace ids (see #284701); fix the stack, not the suite.'
+              'persisting OTEL trace ids; fix the stack, not the suite.'
           );
         }
         await assertToolSpansReachable({ traceEsClient, probe, log });
@@ -506,7 +504,7 @@ evaluate.describe(
           selectedFixtures.length,
           TUNING_FIXTURES.length
         );
-        const verdicts: RuleTuningVerdict[] = [];
+        const verdicts: FixtureVerdict[] = [];
 
         await executorClient.runExperiment(
           {
@@ -531,30 +529,35 @@ evaluate.describe(
                 throw new Error(`No tuning fixture found for id ${metadata.fixtureId}`);
               }
 
-              // Unique rule uuid + alert ids per run: the workflow's re-harvest guard tags
-              // reviewed alerts with NOT MV_CONTAINS(workflow_tags, ...) filtering, so a
-              // reused uuid would make repetitions after the first harvest nothing.
-              const uniqueRuleId = `${fixture.id}-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+              return measureExample({
+                fixtureId: fixture.id,
+                verdicts,
+                log,
+                run: async () => {
+                  // Unique rule uuid + alert ids per run: the workflow's re-harvest guard tags
+                  // reviewed alerts with NOT MV_CONTAINS(workflow_tags, ...) filtering, so a
+                  // reused uuid would make repetitions after the first harvest nothing.
+                  const uniqueRuleId = `${fixture.id}-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 
-              const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
-                { fetch, esClient, log },
-                fixture,
-                uniqueRuleId
-              );
+                  const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
+                    { fetch, esClient, log },
+                    fixture,
+                    uniqueRuleId
+                  );
 
-              try {
-                // No per-run connector input: the worker schema rejects extra
-                // inputs, so the review's ai.agent resolves the space-default
-                // connector. src/evaluate.ts pins that setting to this project's
-                // connector once per worker, so the workflow runs the model the
-                // score docs are stamped with (asserted against the probe's chat
-                // spans in beforeAll).
-                const verdict = await runRuleTuningWorkflow({ fetch, log });
-                verdicts.push(verdict);
-                return verdict;
-              } finally {
-                await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
-              }
+                  try {
+                    // No per-run connector input: the worker schema rejects extra
+                    // inputs, so the review's ai.agent resolves the space-default
+                    // connector. src/evaluate.ts pins that setting to this project's
+                    // connector once per worker, so the workflow runs the model the
+                    // score docs are stamped with (asserted against the probe's chat
+                    // spans in beforeAll).
+                    return await runRuleTuningWorkflow({ fetch, log });
+                  } finally {
+                    await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
+                  }
+                },
+              });
             },
           },
           withScoreCollection(selectedEvaluators, scoreSink)
@@ -587,8 +590,8 @@ evaluate.describe(
       expect(outOfUnion?.score).toBe(0);
       expect(outOfUnion?.label).toBe('invalid');
 
-      // `suppression` is a label from the pre-#288807 enum that no branch emits now
-      // (`threshold` is a real branch again since #291874), so a model still returning it
+      // `suppression` is a label no branch emits
+      // (`threshold` is a real branch), so a model still returning it
       // has not followed the prompt.
       const legacyLabel = await validProposal.evaluate?.({
         output: {

@@ -6,6 +6,7 @@
  */
 
 import type { Evaluator } from '@kbn/evals';
+import { unmeasuredResult } from './evaluators';
 import type { RuleTuningVerdict } from './workflow_task';
 
 /**
@@ -23,6 +24,9 @@ export const createTuningQualityJudge = ({
   ...base,
   name: 'TuningQuality',
   evaluate: async ({ input, output }) => {
+    const unmeasured = unmeasuredResult(output);
+    if (unmeasured) return unmeasured;
+
     const { executionId, executionStatus, traceId, stepExecutions, missingProposal, ...proposal } =
       (output ?? {}) as Partial<RuleTuningVerdict>;
     if (missingProposal || !proposal.change_type) {

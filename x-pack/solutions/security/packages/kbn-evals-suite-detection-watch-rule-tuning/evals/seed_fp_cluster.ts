@@ -5,12 +5,6 @@
  * 2.0.
  */
 
-/*
- * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License.
- */
-
 import { createHash, randomUUID } from 'crypto';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -595,9 +589,7 @@ const HIGH_SEVERITY_RULES = new Set([
   'fp-low-value-risk',
   'fp-low-value-scripting',
   'fp-low-value-admin-tools',
-  'fp-low-value-devtools',
   'fp-low-value-remote-support',
-  'fp-low-value-archive',
   'fp-threshold-bruteforce-burst',
   'fp-schedule-stale-logins',
 ]);
@@ -608,6 +600,12 @@ const ruleScoring = (fixtureId: string) => ({
     : { severity: 'medium', risk_score: 40 }),
   threat: RULE_THREATS[fixtureId] ? [RULE_THREATS[fixtureId]] : [],
 });
+
+/** Every seeded alert was closed this way, whatever the expected tuning. */
+const CLOSE_STATE = {
+  'kibana.alert.workflow_status': 'closed',
+  'kibana.alert.workflow_reason': 'false_positive',
+};
 
 /** The seeded rule logic and alerts, for grading a rationale against what was really there. */
 export const seededEvidence = (fixtureId: string, ruleType: string) => ({
@@ -620,6 +618,8 @@ export const seededEvidence = (fixtureId: string, ruleType: string) => ({
   },
   alerts: fixtureAlerts(fixtureId, ruleType).map((alert, i) => ({
     ...alert,
+    workflow_status: CLOSE_STATE['kibana.alert.workflow_status'],
+    workflow_reason: CLOSE_STATE['kibana.alert.workflow_reason'],
     hours_ago: hoursAgo(fixtureId, i),
   })),
 });
@@ -646,8 +646,7 @@ const baseAlert = (
   'kibana.alert.rule.name': ruleName,
   'kibana.alert.rule.rule_id': ruleId,
   'kibana.alert.rule.revision': ruleRevision,
-  'kibana.alert.workflow_status': 'closed',
-  'kibana.alert.workflow_reason': 'false_positive',
+  ...CLOSE_STATE,
   'kibana.alert.workflow_tags': [],
   'kibana.alert.severity': scoring.severity,
   'kibana.alert.risk_score': scoring.risk_score,

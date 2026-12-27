@@ -13,6 +13,7 @@ import { DIAGNOSE_STEP_ID, RULE_TUNING_INVESTIGATE_TOOL_ID } from '../constants'
 import type { AgentBuilderCatalog } from '../agent_builder_catalog';
 import { readAgentBuilderCatalog } from '../agent_builder_catalog';
 import type { RuleTuningVerdict } from '../workflow_task';
+import { unmeasuredResult } from '../evaluators';
 
 const TOOL_KIND = 'attributes.elastic.inference.span.kind == "TOOL"';
 
@@ -24,23 +25,21 @@ interface EsqlResponse {
 /**
  * Tool Routing (trace-based, direction: maximize).
  *
- * Ported from `kbn-evals-suite-detection-watch-rule-creation` (decision 7 of the
- * OpenSpec reconciliation: #284701 is merged, so the trace evaluators are
- * unblocked). Adapted to the tuning review's investigate path: the review's
+ * Same approach as `kbn-evals-suite-detection-watch-rule-creation`, adapted to the tuning review's investigate path: the review's
  * `diagnose_rule` step is instructed to retrieve the harvested false positives
  * with the `investigate-rule.get_alerts_by_ids` tool (tuning_review.yaml),
  * so a model that diagnoses from the prompt alone — plausible prose with no
  * investigation behind it — never invokes it. This evaluator scores 1 when at
  * least one TOOL span invoking that tool is found for the run.
  *
- * Span lookup is two-stage (#284725 not required):
+ * Span lookup is two-stage:
  *  1. workflow trace id — direct join when agent spans share the review
  *     execution's root span;
  *  2. the diagnose step's persisted `conversation_id` via
  *     `gen_ai.conversation.id` — Agent Builder conversations can fork their own
  *     root trace (`create-conversation: true` on the step), which leaves stage 1
- *     with zero TOOL spans (measured: every run of builds 455/457 in the sibling
- *     suite, whose step forks the same way).
+ *     with zero TOOL spans (seen in the sibling suite, whose step forks the
+ *     same way).
  *
  * Zero TOOL spans across BOTH stages is NOT a score: it means neither join
  * reached the agent's spans, so the run is scored N/A rather than a false 0
@@ -54,8 +53,8 @@ interface EsqlResponse {
  *  - the graded tool id is missing from this cluster's spans *and* the catalog
  *    was unreadable, so the 0 is flagged as unverified in its explanation.
  *
- * Span identity for skill tools, measured on the n=3 baseline (105 cells,
- * 244 `custom` tool spans): every tool call is exported twice — once under
+ * Span identity for skill tools, measured on a 105-cell run with
+ * 244 `custom` tool spans: every tool call is exported twice — once under
  * `data_stream.dataset: agent_builder.otel`, where tool ids outside
  * AGENT_BUILDER_BUILTIN_TOOLS are anonymized to `custom`, and once under
  * `generic.otel`, where the real id is kept. The 244 `custom` spans are exactly
@@ -152,6 +151,9 @@ export function createToolRoutingEvaluator({
     name: 'Tool Routing',
     kind: 'CODE',
     evaluate: async ({ output }) => {
+      const unmeasured = unmeasuredResult(output);
+      if (unmeasured) return unmeasured;
+
       const result = output as RuleTuningVerdict | undefined;
       const traceId = result?.traceId;
       const conversationId = extractConversationId(result);
@@ -166,6 +168,7 @@ export function createToolRoutingEvaluator({
 
       // Stages, in order, using the shared join clauses.
       let uncalled: { clause: string; total: number } | undefined;
+      let joinFailed = false;
       for (const clause of toolSpanJoinClauses({ traceId, conversationId })) {
         try {
           const counts = await countToolSpans(clause.where);
@@ -181,12 +184,24 @@ export function createToolRoutingEvaluator({
           // Another join key may still carry the call, so decide on 0 after trying all.
           uncalled ??= counts && { clause: clause.name, total: counts.total };
         } catch (error) {
+          joinFailed = true;
           log.debug(
             `Tool Routing ${clause.name} join failed: ${
               error instanceof Error ? error.message : String(error)
             }`
           );
         }
+      }
+
+      if (uncalled && joinFailed) {
+        return {
+          score: null,
+          label: 'unavailable',
+          explanation:
+            'A tool span join query failed and no other join found the call, so the call ' +
+            'may sit on the key that could not be read',
+          metadata: undefined,
+        };
       }
 
       if (uncalled) {
@@ -265,7 +280,7 @@ export function createToolRoutingEvaluator({
  * A traceId on the execution document only proves the workflow was traced; it says nothing
  * about whether Agent Builder exported the tool spans the evaluator counts. Asserting the
  * weaker property armed the evaluators on a run that had no agent output at all
- * (measured in the sibling suite: build 459, where 6 of 25 runs produced no rule yet setup
+ * (seen in the sibling suite, where 6 of 25 runs produced no rule yet setup
  * passed). Here the probe is a real tuning run (seed → sweep → review), so a probe that
  * carried no join keys at all would fail this assertion rather than silently N/A every
  * trace evaluator.

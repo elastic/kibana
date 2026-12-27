@@ -55,6 +55,14 @@ const isValidExceptionEntry = (entry: unknown): boolean => {
   return true;
 };
 
+/** An unmeasured run has no score on any evaluator: a 0 would be read as a model failure. */
+export const unmeasuredResult = (output: unknown) => {
+  const reason = (output as { unmeasured?: string } | undefined)?.unmeasured;
+  return reason
+    ? { score: null, label: 'unmeasured', explanation: reason, metadata: undefined }
+    : undefined;
+};
+
 /**
  * Primary metric: did the review workflow's `diagnose_rule` step pick the golden tuning path?
  * Binary per example; the mean across the dataset is the model's tuning-decision accuracy.
@@ -67,6 +75,9 @@ export const changeTypeAccuracy: Evaluator = {
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
+    const unmeasured = unmeasuredResult(output);
+    if (unmeasured) return unmeasured;
+
     const predicted = asProposal(output).change_type;
     const goldenLabel = asExpected(expected)?.change_type;
     const correct = predicted != null && predicted === goldenLabel;
@@ -91,6 +102,9 @@ export const changeTypeAccuracyUncontested: Evaluator = {
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected, metadata }) => {
+    const unmeasured = unmeasuredResult(output);
+    if (unmeasured) return unmeasured;
+
     const fixtureId = (metadata as { fixtureId?: string } | undefined)?.fixtureId;
     if (fixtureId != null && (CONTESTED_FIXTURE_IDS as readonly string[]).includes(fixtureId)) {
       return {
@@ -124,6 +138,9 @@ export const changeTypeAccuracyDefensible: Evaluator = {
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected, metadata }) => {
+    const unmeasured = unmeasuredResult(output);
+    if (unmeasured) return unmeasured;
+
     const fixtureId = (metadata as { fixtureId?: string } | undefined)?.fixtureId;
     const predicted = asProposal(output).change_type;
     const goldenLabel = asExpected(expected)?.change_type;
@@ -161,6 +178,9 @@ export const validProposal: Evaluator = {
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, metadata }) => {
+    const unmeasured = unmeasuredResult(output);
+    if (unmeasured) return unmeasured;
+
     const proposal = asProposal(output);
     const ruleType = (metadata as { ruleType?: string } | undefined)?.ruleType;
 
@@ -195,7 +215,7 @@ export const validProposal: Evaluator = {
           (PROPOSED_SEVERITIES as readonly string[]).includes(String(proposal.proposed_severity));
         break;
       case 'threshold':
-        // Mirrors the threshold branch (#291874): integer minimum 1, grouping
+        // Mirrors the threshold branch: integer minimum 1, grouping
         // fields, cardinality array ([] allowed). Only a `threshold` rule can
         // have its threshold previewed and patched.
         payloadValid =
@@ -208,7 +228,7 @@ export const validProposal: Evaluator = {
           Array.isArray(proposal.proposed_threshold_cardinality);
         break;
       case 'schedule':
-        // Mirrors the schedule branch (#294332): both fields are always
+        // Mirrors the schedule branch: both fields are always
         // populated because the patch replaces them atomically.
         payloadValid =
           typeof proposal.proposed_interval === 'string' &&

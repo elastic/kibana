@@ -13,7 +13,6 @@ import {
   validProposal,
 } from './evaluators';
 import {
-  explainMissingProposal,
   isAwaitingApproval,
   isWaitingStepNotReady,
   neverRan,
@@ -231,11 +230,11 @@ describe('rule-tuning evaluators', () => {
       expect((result.metadata as { changeTypeValid: boolean }).changeTypeValid).toBe(false);
     });
 
-    it('rejects the pre-#288807 label the workflow can no longer emit', async () => {
-      // #288807 replaced the flat `enum: [exception, suppression, query, threshold]`
+    it('rejects a label the workflow can no longer emit', async () => {
+      // The schema has no flat `enum: [exception, suppression, query, threshold]`
       // with a oneOf of consts. A proposal still using `suppression` is schema
       // drift, not a tuning decision — score it invalid, not merely wrong. Note
-      // `threshold` is a REAL branch again since #291874, so only `suppression`
+      // `threshold` is a REAL branch, so only `suppression`
       // is legacy.
       const result = await validProposal.evaluate!({
         output: { ...base, change_type: 'suppression' },
@@ -504,37 +503,6 @@ describe('rule-tuning evaluators', () => {
       expect(neverRan(ExecutionStatus.COMPLETED)).toBe(false);
       expect(neverRan(ExecutionStatus.FAILED)).toBe(false);
     });
-  });
-});
-
-describe('explainMissingProposal', () => {
-  // A timed-out agent step and a rule that failed the diagnose gate both score 0, but one is a
-  // model result and the other a fixture bug. Asserting the gate cause unconditionally sent
-  // readers to check rule seeding when GLM-5.2 had simply blown its 10m step budget.
-  const gateSteps = [
-    { stepId: 'fetch_rule', stepType: 'kibana.request' },
-    { stepId: 'if_diagnose_rule', stepType: 'if' },
-  ];
-  const timeoutSteps = [
-    ...gateSteps,
-    { stepId: 'diagnose_rule', stepType: 'step_level_timeout' },
-    { stepId: 'diagnose_rule', stepType: 'ai.agent' },
-  ];
-
-  it('blames the step timeout when the agent step ran out of time', () => {
-    const msg = explainMissingProposal(timeoutSteps);
-    expect(msg).toContain('hit its step timeout');
-    expect(msg).not.toContain('failed the diagnose gate');
-  });
-
-  it('blames the diagnose gate when no step timed out', () => {
-    const msg = explainMissingProposal(gateSteps);
-    expect(msg).toContain('failed the diagnose gate');
-    expect(msg).not.toContain('hit its step timeout');
-  });
-
-  it('always names the steps that ran so the cause is checkable', () => {
-    expect(explainMissingProposal(timeoutSteps)).toContain('diagnose_rule(step_level_timeout)');
   });
 });
 

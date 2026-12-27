@@ -7,7 +7,7 @@
 
 import { createPlaywrightEvalsConfig } from '@kbn/evals';
 
-export default createPlaywrightEvalsConfig({
+const config = createPlaywrightEvalsConfig({
   testDir: `${__dirname}/evals`,
   // Every fixture runs inside ONE `evaluate()` test, and the workflow's concurrency group is
   // `max:1 strategy:drop`, so the experiment is forced to `concurrency: 1` and wall time scales
@@ -22,3 +22,9 @@ export default createPlaywrightEvalsConfig({
   // this, so local iteration can drop back to 1.
   repetitions: 3,
 });
+
+// A retry would repeat the whole multi-hour test, which the CI step budget cannot hold, and could
+// pass where the first attempt failed.
+config.retries = 0;
+
+export default config;

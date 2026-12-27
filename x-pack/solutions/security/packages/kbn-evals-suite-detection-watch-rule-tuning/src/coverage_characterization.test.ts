@@ -28,9 +28,8 @@ import {
  * behaviour they pin changes. The follow-up PR that changes the behaviour is expected to
  * update them in the same commit as the change it makes.
  *
- * Ported 2026-09-11 to the post-#290097 split: the unified workflow became
- * worker (harvest + fan-out) + review (per-rule diagnose + approval gate),
- * under `definitions/alertzero/`. Diagnose now lives in the REVIEW yaml.
+ * The workflow is a worker (harvest + fan-out) plus a review child (per-rule diagnose +
+ * approval gate), under `definitions/alertzero/`. Diagnose lives in the REVIEW yaml.
  */
 
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
@@ -125,10 +124,8 @@ describe('rule-tuning coverage characterization', () => {
     expect(diagnose).toMatch(/timeout: "10m"/);
   });
 
-  it('characterizes the diagnose schema as the post-#288807 oneOf of const branches', () => {
-    // The fork's review step declared a flat enum of six tunings; the port pinned
-    // [exception, suppression, query, threshold]; upstream #288807 replaced both with a
-    // root `oneOf` of const-branched objects (six branches since #291874/#294332).
+  it('characterizes the diagnose schema as a oneOf of const branches', () => {
+    // The schema is a root `oneOf` of six const-branched objects.
     // Pin the branch SET (not the yaml's branch order, which is a formatting choice)
     // against the suite's own CHANGE_TYPES, so re-adding or renaming a branch is a
     // deliberate, reviewed change and the fixture labels can never silently include
@@ -145,8 +142,8 @@ describe('rule-tuning coverage characterization', () => {
   it('characterizes the payload fields every oneOf branch requires', () => {
     // The per-branch payload is the contract validProposal enforces: an exception
     // without entries, a query without a query, or a risk_score without a score and
-    // severity can never be rendered by the gate or applied by the action. Since
-    // #291874/#294332 every branch additionally requires the proposal-text fields
+    // severity can never be rendered by the gate or applied by the action.
+    // Every branch additionally requires the proposal-text fields
     // (title, fp_pattern, reasoning, confidence) the analyst's proposal card shows.
     const branches = schemaBranches();
     const shared = ['title', 'fp_pattern', 'reasoning', 'confidence'];
@@ -269,7 +266,7 @@ describe('rule-tuning coverage characterization', () => {
 
     // The remaining dispute is exactly the low-value family (6 fixtures, labeled
     // risk_score). The volume, new_terms and single-entity families were relabelled
-    // exception on 2026-10-12 (exception-first is the intended contract).
+    // exception (exception-first is the intended contract).
     expect(contested).toEqual([
       'fp-low-value-risk',
       'fp-low-value-scripting',
@@ -344,7 +341,7 @@ describe('rule-tuning coverage characterization', () => {
     //  | WHERE kibana.alert.rule.revision == latest_revision`.
     // ES|QL drops rows where the field is null (null == null is not true), so a
     // seeder that omits it makes the worker harvest zero rows and the eval fails
-    // with "settled but opened no review children". #290665.
+    // with "settled but opened no review children".
     const seeder = readSeeder();
     expect(seeder).toMatch(/'kibana\.alert\.rule\.revision': ruleRevision/);
     // The value must come from the rule-create response, never a hardcoded

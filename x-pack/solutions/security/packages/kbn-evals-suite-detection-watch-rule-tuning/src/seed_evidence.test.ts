@@ -150,12 +150,36 @@ describe('seeded alert evidence', () => {
     return value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
   };
 
-  it('gives the rules labelled risk_score an ATT&CK mapping and a high severity', async () => {
+  it('gives the rules labelled risk_score an ATT&CK mapping', async () => {
     for (const { expected, rule } of await seedAll()) {
       if (expected === 'risk_score') {
         expect(rule.threat).not.toHaveLength(0);
-        expect(rule).toMatchObject({ severity: 'high', risk_score: 73 });
       }
+    }
+  });
+
+  it('does not make high severity a marker of the rules labelled risk_score', async () => {
+    const lowValue = (await seedAll()).filter(({ expected }) => expected === 'risk_score');
+    const scores = Object.fromEntries(
+      lowValue.map(({ id, rule }) => [id, `${rule.severity}/${rule.risk_score}`])
+    );
+    expect(scores).toMatchObject({
+      'fp-low-value-devtools': 'medium/40',
+      'fp-low-value-archive': 'medium/40',
+      'fp-low-value-risk': 'high/73',
+    });
+  });
+
+  it('tells the judge the alert status and close reason the model can see', async () => {
+    for (const { id, ruleType, docs } of await seedAll()) {
+      const { alerts } = seededEvidence(id, ruleType);
+      expect(alerts).toHaveLength(docs.length);
+      alerts.forEach((alert, i) => {
+        expect(alert).toMatchObject({
+          workflow_status: docs[i]['kibana.alert.workflow_status'],
+          workflow_reason: docs[i]['kibana.alert.workflow_reason'],
+        });
+      });
     }
   });
 

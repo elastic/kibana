@@ -6,7 +6,7 @@
  */
 
 /**
- * `EVAL_EXAMPLES=<n>` caps a run to the first `n` fixtures so a bounded smoke can exercise the
+ * `EVAL_EXAMPLES=<n>` caps a run to the first `n` fixtures so a bounded run can exercise the
  * whole path (approval gate, trace probe, scoring) inside its time budget instead of being killed
  * mid-suite by a 39-fixture run. Unset means every fixture; anything that is not a positive
  * integer fails loudly rather than silently running the full (hours-long) suite.

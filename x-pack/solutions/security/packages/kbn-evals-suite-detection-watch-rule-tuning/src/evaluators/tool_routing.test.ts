@@ -124,6 +124,19 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.score).toBe(0);
   });
 
+  it.each([
+    ['trace', 'trace.id'],
+    ['conversation', 'conversation.id'],
+  ])('is unmeasured when the %s join query fails and the other finds no call', async (_, key) => {
+    const client = esWith((q) => {
+      if (q.includes(key)) throw new Error('search_phase_execution_exception');
+      return counts(4, 0);
+    });
+    const res = await evaluateWith(client, result());
+    expect(res.score).toBeNull();
+    expect(res.label).toBe('unavailable');
+  });
+
   it('does not score 0 on the trace join while the conversation join has the call', async () => {
     const client = esWith((q) => (q.includes('trace.id') ? counts(2, 0) : counts(1, 1)));
     const res = await evaluateWith(client, result());
@@ -239,7 +252,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
   });
 
   it('reports UNMEASURED (not 0) when the stack does not carry the graded tool', async () => {
-    // The defect: the skill is absent from the eval stack's catalog, so every
+    // The skill is absent from the eval stack's catalog, so every
     // example scored a 0 that said nothing about the workflow.
     const res = await evaluateWithCatalog(
       catalogFetch([{ id: 'find-security-rules' }]),

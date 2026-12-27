@@ -5,13 +5,59 @@
  * 2.0.
  */
 
-/** A run in which no example produced a diagnosis says nothing about the model: fail it. */
-export const assertRunMeasured = (verdicts: Array<{ missingProposal?: string }>): void => {
-  if (verdicts.every(({ missingProposal }) => missingProposal)) {
+import type { ToolingLog } from '@kbn/tooling-log';
+import { ExecutionStatus } from '@kbn/workflows';
+import { redactCredentials, type RuleTuningVerdict } from './workflow_task';
+
+export type FixtureVerdict = Partial<RuleTuningVerdict> & { fixtureId: string };
+
+/**
+ * Runs one example and records its verdict. An error here (seeding, the worker, the API) is
+ * not a model result and must not stop the other examples, so it becomes an unmeasured one.
+ */
+export const measureExample = async ({
+  fixtureId,
+  verdicts,
+  log,
+  run,
+}: {
+  fixtureId: string;
+  verdicts: FixtureVerdict[];
+  log: ToolingLog;
+  run: () => Promise<RuleTuningVerdict>;
+}): Promise<RuleTuningVerdict> => {
+  let verdict: RuleTuningVerdict;
+  try {
+    verdict = await run();
+  } catch (error) {
+    const unmeasured = redactCredentials(error instanceof Error ? error.message : String(error));
+    log.warning(`${fixtureId} is unmeasured: ${unmeasured}`);
+    verdict = { executionId: '', executionStatus: ExecutionStatus.FAILED, unmeasured };
+  }
+  verdicts.push({ ...verdict, fixtureId });
+  return verdict;
+};
+
+/**
+ * Call after the scores are recorded. Fails the run when any example is unmeasured, or when no
+ * example produced a diagnosis.
+ */
+export const assertRunMeasured = (verdicts: FixtureVerdict[]): void => {
+  const unmeasured = verdicts.filter((verdict) => verdict.unmeasured);
+  const unmeasuredList = unmeasured
+    .map(({ fixtureId, unmeasured: reason }) => `\n- ${fixtureId}: ${reason}`)
+    .join('');
+
+  if (verdicts.every((verdict) => verdict.missingProposal || verdict.unmeasured)) {
     throw new Error(
       `No diagnosis in ${verdicts.length} run(s), so nothing was measured. First failure: ${
-        verdicts[0]?.missingProposal ?? 'no run completed'
-      }`
+        verdicts[0]?.missingProposal ?? verdicts[0]?.unmeasured ?? 'no run completed'
+      }${unmeasuredList}`
+    );
+  }
+  if (unmeasured.length > 0) {
+    throw new Error(
+      `${unmeasured.length} of ${verdicts.length} run(s) unmeasured and not scored:${unmeasuredList}`
     );
   }
 };

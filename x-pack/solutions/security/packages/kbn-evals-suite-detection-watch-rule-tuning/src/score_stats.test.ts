@@ -48,8 +48,8 @@ describe('computeScoreStats', () => {
 });
 
 describe('areDistinguishable', () => {
-  it('marks the observed 459-vs-461 golden MITRE swing as noise, not signal', () => {
-    // Actual dataset means from builds 459 and 461 (same model, same code):
+  it('marks the observed golden MITRE swing between two runs as noise, not signal', () => {
+    // Actual dataset means from two runs (same model, same code):
     // 0.83 vs 0.74, per-example F1 spread within each run. A single-value
     // array carries no variance, so represent the nine scored examples.
     const a = computeScoreStats([1, 1, 1, 1, 0.83, 0.83, 0.67, 0.67, 0.5]);

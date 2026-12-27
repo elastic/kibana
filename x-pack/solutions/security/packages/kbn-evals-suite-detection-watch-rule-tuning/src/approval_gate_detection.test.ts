@@ -32,8 +32,8 @@ const fetchWithProposals = (proposals: Array<{ id: string }>) =>
   jest.fn().mockResolvedValue({ proposals }) as unknown as jest.MockedFunction<HttpHandler>;
 
 describe('isReviewAtApprovalGate', () => {
-  // Since #294745 the gate lives in system-create-proposal, two executions below the review,
-  // so a review parked on a human decision reports waiting_for_child (smoke g6smk7).
+  // The gate lives in system-create-proposal, two executions below the review,
+  // so a review parked on a human decision reports waiting_for_child.
   it('recognises a waiting_for_child review that owns a pending proposal', async () => {
     const fetch = fetchWithProposals([{ id: 'p1' }]);
 
@@ -119,7 +119,7 @@ describe('decideReviewProposal', () => {
       pollIntervalMs: 1,
     });
 
-  // smoke 8ceaabb8: the proposal is listed `pending` before its gate execution has parked,
+  // The proposal is listed `pending` before its gate execution has parked,
   // so approve 409s with status: running. That is a re-poll, not a failed run.
   it('reports "not decided yet" when the gate execution is still running', async () => {
     await expect(decide(fetchApproveFailing(conflict('running')))).resolves.toBe(false);

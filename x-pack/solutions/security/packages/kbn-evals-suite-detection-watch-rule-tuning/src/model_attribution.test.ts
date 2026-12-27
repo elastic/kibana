@@ -315,7 +315,7 @@ describe('assertWorkflowModelMatches', () => {
   });
 
   it('THROWS with the observed models when the trace ran a different model', async () => {
-    // This is the mismatch: the score doc said 4.6 while the spans said 5.
+    // The score doc said 4.6 while the spans said 5.
     await expect(
       assertWorkflowModelMatches({
         traceEsClient: traceEsWith([{ model: 'anthropic-claude-5-sonnet', chats: 4744 }]),

@@ -10,10 +10,10 @@ import type { Evaluator } from '@kbn/evals';
 import { computeScoreStats, type ScoreStats } from '../score_stats';
 
 /**
- * Ported verbatim from `kbn-evals-suite-detection-watch-rule-creation`, with one
- * adaptation: the sibling aliases its per-suite evaluator type as `RuleEvaluator`
+ * Matches `kbn-evals-suite-detection-watch-rule-creation`, with one
+ * difference: that suite aliases its per-suite evaluator type as `RuleEvaluator`
  * in `./dataset_evaluator`. This suite's evaluators are plain `@kbn/evals`
- * evaluators, so the alias is declared here and the body below is unchanged.
+ * evaluators, so the alias is declared here.
  */
 type RuleEvaluator = Evaluator;
 

@@ -17,12 +17,10 @@ import { join } from 'path';
  * failure that is really a config bug. Growing the fixture list without growing the budget is
  * exactly how that happens, so assert the relationship instead of trusting a hand-tuned number.
  *
- * Ported 2026-09-11 to the post-split architecture: the diagnose step now lives in
- * tuning_review.yaml, the worker fans out one review per rule, and the old
- * `concurrency_key` input no longer exists. Prompt-shape assertions re-derived against
- * the merged prompt text.
+ * The diagnose step lives in tuning_review.yaml and the worker fans out one review per
+ * rule. Prompt-shape assertions are derived from the prompt text.
  */
-const SECONDS_PER_FIXTURE = 233; // measured: 6 fixtures ran 1396s wall on a smoke VM
+const SECONDS_PER_FIXTURE = 233; // measured: 6 fixtures ran 1396s wall on one stack
 
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
@@ -77,6 +75,49 @@ describe('rule-tuning eval budget', () => {
 
     expect(fixtures).toBeGreaterThan(0);
     expect(configuredTimeoutMs()).toBeGreaterThanOrEqual(requiredMs);
+  });
+
+  it('does not let Playwright repeat the 8h test on CI', () => {
+    // The config builds one project per connector, so it needs one to resolve.
+    const connectors = { c1: { name: 'C1', actionTypeId: '.gen-ai', config: {}, secrets: {} } };
+    const env = {
+      CI: 'true',
+      EVAL_CONNECTOR_ID: 'c1',
+      KIBANA_TESTING_AI_CONNECTORS: Buffer.from(JSON.stringify(connectors)).toString('base64'),
+    };
+    const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, env);
+    try {
+      jest.isolateModules(() => {
+        // A lone default export can be transpiled to `module.exports` itself.
+        const loaded = jest.requireActual('../playwright.config');
+        const config = loaded.default ?? loaded;
+        expect(config.retries).toBe(0);
+      });
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('fits the test timeout, the reserve and stack setup inside the CI step', () => {
+    const suites = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../../../../.buildkite/pipelines/evals/evals.suites.json'),
+        'utf8'
+      )
+    );
+    const { stepTimeoutInMinutes } = suites.suites.find(
+      ({ id }: { id: string }) => id === 'detection-watch-rule-tuning'
+    );
+    // Allowances for what the step does around the test: stack boot before, upload after.
+    const setupMinutes = 30;
+    const reserveMinutes = 10;
+    expect(configuredTimeoutMs() / 60_000 + reserveMinutes + setupMinutes).toBeLessThanOrEqual(
+      stepTimeoutInMinutes
+    );
   });
 
   it('keeps the fixture count at or above the n=30 threshold for a rankable result', () => {
@@ -139,8 +180,8 @@ describe('rule-tuning eval budget', () => {
   });
 
   it('keeps the review gate the only 72h clock (no branch timeout can cancel a parked gate)', () => {
-    // Ported from the old unified-workflow lock test: the anti-double-diagnosis
-    // guarantee is now structural (per-rule concurrency key + reviewed_tag written
+    // The anti-double-diagnosis
+    // guarantee is structural (per-rule concurrency key + reviewed_tag written
     // post-gate). What must NOT regress: a timeout on the worker's parallel branch
     // would abort branches and cancel parked review children mid-approval.
     const worker = readWorker();
@@ -150,8 +191,7 @@ describe('rule-tuning eval budget', () => {
   });
 
   it('leaves the investigate-rule skill registered in the diagnose prompt', () => {
-    // INVERTED on the port: the fork forbade `skill://` because the skill's contract
-    // contradicted the old prompt. Main's merged review deliberately delegates the
+    // The review deliberately delegates the
     // investigation to skill://investigate-rule. Pin its presence so removing it is a
     // deliberate change (the fixture labels were derived against this prompt).
     const review = readReview();
@@ -177,8 +217,8 @@ describe('rule-tuning eval budget', () => {
     const message = diagnose.slice(0, diagnose.indexOf('schema:'));
     const schema = diagnose.slice(diagnose.indexOf('schema:'));
 
-    // Post-#288807 the branch set is the `const:` values of the root oneOf, not a flat
-    // `change_type` enum — the old enum probe no longer finds anything.
+    // The branch set is the `const:` values of the root oneOf, not a flat
+    // `change_type` enum.
     const branches = [...schema.matchAll(/const:\s*([a-z_]+)/g)].map((match) => match[1]);
     if (branches.length === 0) {
       throw new Error('tuning_review.yaml no longer declares oneOf branch consts');

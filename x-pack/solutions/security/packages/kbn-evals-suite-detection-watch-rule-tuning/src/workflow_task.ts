@@ -18,6 +18,7 @@ import {
 } from '@kbn/workflows';
 import {
   ALERTS_INDEX,
+  DIAGNOSE_STEP_ID,
   REVIEW_INVESTIGATION_CONVERSATION_KEY,
   REVIEW_INVESTIGATION_STEP_ID,
   RULE_TUNING_WORKER_WORKFLOW_ID,
@@ -48,8 +49,7 @@ export interface ExceptionEntry {
 
 /**
  * Structured output the diagnose step is schema-constrained to return. The review
- * workflow declares a root `oneOf` of six const-branched objects (upstream
- * #288807, extended by #291874/#294332), so only the fields of the emitted
+ * workflow declares a root `oneOf` of six const-branched objects, so only the fields of the emitted
  * branch are populated: `exception` carries `exception_entries`, `query`
  * carries `proposed_query`, `risk_score` carries `proposed_risk_score` +
  * `proposed_severity`, `threshold` carries the three proposed_threshold_* fields,
@@ -97,8 +97,10 @@ export interface RuleTuningVerdict extends RuleTuningProposal {
    * join with zero TOOL spans.
    */
   stepExecutions?: WorkflowStepExecutionDto[];
-  /** Set when the review ended without a proposal; such a run is scored 0, not dropped. */
+  /** Set when the model ran and gave no valid proposal; such a run is scored 0. */
   missingProposal?: string;
+  /** Set when nothing can be said about the model; every evaluator scores such a run null. */
+  unmeasured?: string;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -296,22 +298,88 @@ const readDiagnoseStructuredOutput = (
   return undefined;
 };
 
+/** Replaces credentials in free text taken from an execution error before it is logged. */
+export const redactCredentials = (text: string): string =>
+  text
+    .replace(/\b(Bearer|Basic|ApiKey)\s+[\w.~+/=-]+/gi, '$1 [redacted]')
+    .replace(
+      /((?:api[-_]?key|access[-_]?token|token|secret|password|authorization)["']?\s*[:=]\s*["']?)(?!(?:Bearer|Basic|ApiKey)\b)[^\s"',&}]+/gi,
+      '$1[redacted]'
+    )
+    .replace(/\bsk-[\w-]{8,}/g, '[redacted]')
+    .replace(/(\/\/)[^/\s:@]+:[^/\s@]+@/g, '$1[redacted]@');
+
 /**
- * Explain why a completed REVIEW execution produced no proposal.
- *
- * Two causes are indistinguishable in the score (both yield 0) but demand opposite responses:
- * an agent step that ran out of time is a real model result, while a rule that failed the
- * diagnose gate is a fixture bug. The step list already carries the distinction, so classify it
- * here instead of asserting one cause and sending the reader to check the wrong thing.
+ * Agent Builder error texts that only a model response can cause: an unusable answer, a bad
+ * tool call, or no answer within the cycle budget. Anything not listed is not held against
+ * the model, because connector and network errors reach the step as free text too.
  */
-export const explainMissingProposal = (
-  steps: Array<{ stepId: string; stepType?: string }>
-): string => {
-  const stepsRun = steps.map((s) => `${s.stepId}(${s.stepType})`).join(', ');
-  const cause = steps.some((s) => s.stepType === 'step_level_timeout')
-    ? `diagnose_rule hit its step timeout before proposing — the model was too slow to decide, not a seeding failure`
-    : `diagnose_rule produced no proposal — the seeded rule likely failed the diagnose gate (check it is enabled)`;
-  return `${cause}. Steps that ran: [${stepsRun}]`;
+const MODEL_ERROR_MESSAGES = [
+  /agent returned an? (empty|invalid)( structured)? response/i,
+  /Error processing structured response/i,
+  /exceeded its cycle budget/i,
+  /called but was not available/i,
+  /Failed parsing arguments for /i,
+  /Tool call arguments for .+ were invalid/i,
+  /tool_choice was "none" but/i,
+];
+
+/** The engine's text for a step deadline; a workflow deadline has a different one. */
+const STEP_TIMEOUT_MESSAGE = /Step execution exceeded the configured timeout/i;
+
+interface MissingProposalCause {
+  kind: 'model' | 'unmeasured';
+  reason: string;
+}
+
+/**
+ * Decides whether a review without a proposal says something about the model. Only the
+ * diagnose agent step can: it has to have run and then timed out, failed on a model response,
+ * or completed without a `change_type`.
+ *
+ * A step timeout is counted against the model. The step data cannot tell a slow model from a
+ * provider that stopped answering, so a hung connector also lands here.
+ */
+export const classifyMissingProposal = (
+  review: Pick<WorkflowExecutionDto, 'status' | 'stepExecutions'>
+): MissingProposalCause => {
+  const steps = review.stepExecutions ?? [];
+  const describe = (step: WorkflowStepExecutionDto) =>
+    `${step.stepId} ${step.status}${
+      step.error ? ` (${step.error.type}: ${redactCredentials(step.error.message)})` : ''
+    }`;
+  const unmeasured = (why: string): MissingProposalCause => ({
+    kind: 'unmeasured',
+    reason: `${why}. Steps: [${steps.map(describe).join(', ')}]`,
+  });
+
+  if (neverRan(review.status)) {
+    return unmeasured(`the review was ${review.status}`);
+  }
+
+  const diagnose = steps.find(
+    (step) => step.stepId === DIAGNOSE_STEP_ID && step.stepType === AGENT_STEP_TYPE
+  );
+  if (!diagnose) {
+    const failed = steps.find((step) => step.error);
+    return unmeasured(
+      failed
+        ? `the review failed before diagnosis at ${describe(failed)}`
+        : `diagnose_rule did not run, so the model was not asked`
+    );
+  }
+
+  const message = diagnose.error?.message ?? '';
+  const timedOut =
+    diagnose.error?.type === 'TimeoutError' && STEP_TIMEOUT_MESSAGE.test(diagnose.error.message);
+  if (
+    diagnose.status === ExecutionStatus.COMPLETED ||
+    timedOut ||
+    MODEL_ERROR_MESSAGES.some((pattern) => pattern.test(message))
+  ) {
+    return { kind: 'model', reason: `the model gave no valid proposal: ${describe(diagnose)}` };
+  }
+  return unmeasured(`diagnose_rule did not return a model result: ${describe(diagnose)}`);
 };
 
 const getExecution = async (
@@ -328,7 +396,7 @@ const getExecution = async (
 /**
  * Answer one review child's gate with the given decision.
  *
- * Post-#294745 the review no longer parks on its own waitForApproval step: its
+ * The review does not park on a waitForApproval step of its own: its
  * `propose_tuning` arm executes `system-create-alertzero-proposal`, and THAT
  * workflow parks on the proposals plugin's human gate. The review child surfaces
  * it as `waiting_for_child`, but an external
@@ -528,8 +596,8 @@ export const drainBindTick = async ({
 
 /**
  * Start the worker sweep through the service-account-bound per-space worker. The global sweep
- * has no `run_as` of its own and its `run_review` children use `run-as-mode: inherit`
- * (#296409), so POSTing the sweep directly fails every review with "Service account
+ * has no `run_as` of its own and its `run_review` children use `run-as-mode: inherit`,
+ * so POSTing the sweep directly fails every review with "Service account
  * inheritance requires a parent executing as a service account". The bound worker passes
  * `min_fp_count: 2` (the schema floor: a 1-alert group returns `alert_ids` as a scalar and
  * fails the review's array input) through its extras settings.
@@ -718,14 +786,10 @@ const assertSoleReviewChild = async ({
   return child;
 };
 
-/**
- * The diagnose proposal the review is holding, or a loud failure that names which of the
- * two indistinguishable causes (agent step timeout vs. a rule that failed the diagnose gate)
- * actually happened. Either way there is nothing to approve or reject, so no arm can run.
- */
+/** Names the review and why it holds no diagnose proposal. */
 const describeMissingProposal = (review: WorkflowExecutionDto): string =>
   `Review execution ${review.id} (status: ${review.status}) produced no diagnose ` +
-  `proposal — ${explainMissingProposal(review.stepExecutions ?? [])}`;
+  `proposal — ${classifyMissingProposal(review).reason}`;
 
 const readProposalOrThrow = (review: WorkflowExecutionDto): RuleTuningProposal => {
   const proposal = readDiagnoseStructuredOutput(review.stepExecutions);
@@ -736,9 +800,7 @@ const readProposalOrThrow = (review: WorkflowExecutionDto): RuleTuningProposal =
 };
 
 /**
- * PORTED 2026-09-11 for the post-#290097 split architecture. The fork harness
- * ran the old unified `system-security-rule-tuning` workflow; main splits it
- * into a worker sweep that fans out one review child per rule. New flow:
+ * Runs the worker sweep, which fans out one review child per rule:
  *
  *  1. cancel stale worker+review executions (their inputs are not ours; a
  *     leftover non-terminal review also re-harvests nothing but blocks nothing
@@ -760,9 +822,9 @@ export const runRuleTuningWorkflow = async ({
   fetch: HttpHandler;
   log: ToolingLog;
   /**
-   * No connector pinning post-split: the worker's manual-trigger schema is
-   * `additionalProperties: false` with no connector input (the fork's unified
-   * workflow had one). The review's ai.agent step resolves the space-default
+   * No connector pinning: the worker's manual-trigger schema is
+   * `additionalProperties: false` with no connector input. The
+   * review's ai.agent step resolves the space-default
    * connector — same contract as the merged rule-creation suite, where the
    * multi-model matrix is driven by the stack's connector configuration.
    */
@@ -876,17 +938,19 @@ export const runRuleTuningWorkflow = async ({
     );
   }
 
-  // A review without a proposal is a failed example, not a failed run: it is returned so the
-  // evaluators score it and it stays in n.
+  // A review without a proposal is returned, not thrown, so the remaining examples still run.
   const proposal = readDiagnoseStructuredOutput(review.stepExecutions);
-  const missingProposal = proposal?.change_type ? undefined : describeMissingProposal(review);
-  if (missingProposal) {
-    log.warning(missingProposal);
+  const missing: Partial<RuleTuningVerdict> = {};
+  if (!proposal?.change_type) {
+    const { kind } = classifyMissingProposal(review);
+    const reason = describeMissingProposal(review);
+    missing[kind === 'model' ? 'missingProposal' : 'unmeasured'] = reason;
+    log.warning(reason);
   }
 
   return {
     ...proposal,
-    ...(missingProposal ? { missingProposal } : {}),
+    ...missing,
     executionId: review.id,
     executionStatus: review.status,
     // Trace-evaluator join keys, carried out of the harness so the evaluators
@@ -1002,9 +1066,7 @@ export const runRuleTuningToApprovalGate = async ({
       if (isTerminal(review.status)) {
         throw new Error(
           `Review execution ${review.id} reached ${review.status} without pausing at the ` +
-            `approval gate (pendingApproval=false) — ${explainMissingProposal(
-              review.stepExecutions ?? []
-            )}`
+            `approval gate (pendingApproval=false) — ${classifyMissingProposal(review).reason}`
         );
       }
 

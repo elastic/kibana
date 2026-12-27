@@ -19,7 +19,7 @@ golden tuning path.
 
 ### Label contract: exception-first
 
-Product decision 2026-10-12: the diagnose prompt's order of preference (`exception` first,
+The diagnose prompt's order of preference (`exception` first,
 `tuning_review.yaml:538`) is the intended contract. A cluster that shares one identifiable
 entity is labeled `exception` whatever the rule type or alert volume; the runtime applies
 exceptions on every rule type including new_terms (`create_new_terms_alert_type.ts:117,141`).
@@ -104,8 +104,15 @@ the full dataset is left as it is.
 
 ### Failed diagnoses
 
-A review that ends without a proposal scores 0 and stays in `n`. A run in which no example produced
-a proposal fails.
+A review without a proposal is scored by what the diagnose step shows:
+
+| Case | Scores | Run result |
+| --- | --- | --- |
+| `diagnose_rule` completed without a `change_type`, hit its step timeout, returned an unusable response or bad tool call, or ran out of cycles | 0, stays in `n` | passes if another example was diagnosed |
+| Connector, network or other diagnose error; a failure before diagnosis; a cancelled or skipped review; a review that never asked the model; an error while seeding or running the worker | null on every evaluator | the other examples still run, then the run fails and names each fixture and reason |
+
+A run in which no example produced a proposal fails. A step timeout cannot tell a slow model from a
+provider that stopped answering, so both score 0.
 
 ### Wall time
 

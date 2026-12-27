@@ -8,9 +8,7 @@
 /**
  * Shared constants for the rule-tuning managed workflow eval suite.
  *
- * Ported for the post-#290097 main architecture: the old
- * unified `system-security-rule-tuning` workflow was split into a
- * fan-out worker plus a per-rule review child.
+ * Rule tuning runs as a fan-out worker plus a per-rule review child.
  *
  * Inlined (rather than imported from `@kbn/workflows/managed`) to keep this
  * functional-tests package free of a runtime dependency on the security
@@ -38,8 +36,7 @@ export const WORKFLOWS_API_VERSION = '2023-10-31';
 /**
  * The six branches the review workflow's `diagnose_rule` step can emit, in the
  * preference order its prompt declares (tuning_review.yaml, root `oneOf`
- * since upstream #288807, extended with `threshold` and `schedule` by #291874
- * and #294332).
+ * extended with `threshold` and `schedule`).
  *
  * `suppression` — the previous flat-enum value — is NOT emittable: there is no
  * suppression branch, so a volume-only fix has to be recommended through
@@ -90,7 +87,7 @@ export const EXCEPTION_OPERATOR_PAYLOAD = {
 } as const;
 
 /**
- * Fixtures whose golden label is still contested. Product decision 2026-10-12: exception-first
+ * Fixtures whose golden label is still contested. Exception-first
  * is the intended contract, so the volume, new_terms and single-entity families were relabelled
  * `exception` and are no longer disputed. What remains is the low-value family (labeled
  * `risk_score`): its alerts share no entity beyond a process name, and exception still
@@ -109,7 +106,7 @@ export const CONTESTED_FIXTURE_IDS = [
 
 /**
  * Fixtures where `exception` is a defensible fix alongside the golden label. Across 25-33
- * golden runs on 7 models (since 2026-10-11) these fixtures scored at or near 0 on their
+ * golden runs on 7 models these fixtures scored at or near 0 on their
  * label, and `exception` was the most common answer on most of them: each cluster's hosts
  * are few and stable, so an `is_one_of` exception covers them, and the prompt's
  * exception-first order (tuning_review.yaml:538) ranks it above threshold, schedule,
