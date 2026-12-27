@@ -27,16 +27,16 @@ async function* toAsyncGenerator<T>(pages: T[]) {
   for (const page of pages) {
     yield page;
   }
-}
-
-async function* scorePages(
-  pages: EntityRiskScoreRecord[][]
-): AsyncGenerator<EntityRiskScoreRecord[], number> {
-  for (const page of pages) {
-    yield page;
-  }
   return pages.length;
 }
+
+const scorePages = (
+  pages: EntityRiskScoreRecord[][],
+  { resolutionTargetsCount = 0, resolutionAliasesCount = 0 } = {}
+): ReturnType<typeof calculateResolutionEntityScores> =>
+  toAsyncGenerator(
+    pages.map((scores) => ({ scores, resolutionTargetsCount, resolutionAliasesCount }))
+  );
 
 describe('runResolutionScoringStep', () => {
   let esClient: ElasticsearchClient;
@@ -60,7 +60,7 @@ describe('runResolutionScoringStep', () => {
   it('does not report lookup_empty when aborted before first page is processed', async () => {
     const abortController = new AbortController();
     abortController.abort();
-    (calculateResolutionEntityScores as jest.Mock).mockReturnValue(toAsyncGenerator([[]]));
+    jest.mocked(calculateResolutionEntityScores).mockReturnValue(toAsyncGenerator([]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -94,11 +94,30 @@ describe('runResolutionScoringStep', () => {
       pagesProcessed: 0,
       skippedReason: undefined,
       scores: {},
+      resolutionCounts: undefined,
     });
   });
 
-  it('reports lookup_empty when no lookup pages are returned', async () => {
-    (calculateResolutionEntityScores as jest.Mock).mockReturnValue(toAsyncGenerator([]));
+  it.each([
+    {
+      caseName: 'no lookup pages',
+      pages: [],
+      skippedReason: 'lookup_empty',
+      resolutionTargetsCount: 0,
+      resolutionAliasesCount: 0,
+    },
+    {
+      caseName: 'multiple pages without matching alerts',
+      pages: [[], []],
+      skippedReason: undefined,
+      resolutionTargetsCount: 4,
+      resolutionAliasesCount: 6,
+    },
+  ])('reports discovery counts for $caseName', async (testCase) => {
+    const { pages, skippedReason, resolutionTargetsCount, resolutionAliasesCount } = testCase;
+    jest
+      .mocked(calculateResolutionEntityScores)
+      .mockReturnValue(scorePages(pages, { resolutionTargetsCount: 2, resolutionAliasesCount: 3 }));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -122,9 +141,10 @@ describe('runResolutionScoringStep', () => {
       scoresWrittenRiskIndex: 0,
       scoresWrittenEntityStore: 0,
       scoresFailed: 0,
-      pagesProcessed: 0,
-      skippedReason: 'lookup_empty',
+      pagesProcessed: pages.length,
+      skippedReason,
       scores: {},
+      resolutionCounts: { resolutionTargetsCount, resolutionAliasesCount },
     });
   });
 

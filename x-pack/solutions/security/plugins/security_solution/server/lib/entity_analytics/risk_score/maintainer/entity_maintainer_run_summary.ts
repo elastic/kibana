@@ -59,7 +59,7 @@ export const buildRiskScorePhase0EntityMaintainerRunSummary = ({
   summary,
   errorKind,
 }: {
-  status: 'success' | 'error';
+  status: 'success' | 'error' | 'aborted';
   durationMs: number;
   summary?: BuildLookupIndexResult;
   errorKind?: string;
@@ -80,10 +80,11 @@ export const buildRiskScorePhase0EntityMaintainerRunSummary = ({
     stages: [
       {
         name: 'phase0_lookup_build',
-        status,
         durationMs,
         applied: lookupRowsWritten,
-        ...(errorKind !== undefined ? { errorKind } : {}),
+        ...(status === 'aborted'
+          ? { status: 'skipped', skipReason: 'aborted' }
+          : { status, ...(errorKind !== undefined ? { errorKind } : {}) }),
       },
     ],
   };

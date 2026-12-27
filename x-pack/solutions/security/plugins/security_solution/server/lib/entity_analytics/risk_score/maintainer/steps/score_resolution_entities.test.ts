@@ -290,10 +290,15 @@ describe('score_resolution_entities', () => {
     it("narrows each page to its targets' and their aliases' alerts", async () => {
       mockLookup({
         pages: [['user:target-a', 'user:target-b'], ['user:target-c']],
-        aliasesByPage: [['user:alias-a1', 'user:alias-b1'], ['user:alias-c1']],
+        aliasesByPage: [['user:alias-a1', 'user:alias-b1', 'user:alias-b1'], ['user:alias-c1']],
       });
 
-      await run();
+      const pages = await run();
+
+      expect(pages).toEqual([
+        { scores: [], resolutionTargetsCount: 2, resolutionAliasesCount: 2 },
+        { scores: [], resolutionTargetsCount: 1, resolutionAliasesCount: 1 },
+      ]);
 
       const filters = jest.mocked(esClient.esql.query).mock.calls.map(([{ filter }]) => filter);
       expect(filters).toEqual([
@@ -379,17 +384,21 @@ describe('score_resolution_entities', () => {
         jest.mocked(esClient.esql.query).mock.invocationCallOrder[0]
       );
       expect(pages).toEqual([
-        [
-          expect.objectContaining({
-            id_value: 'user:target-a',
-            related_entities: [
-              {
-                entity_id: 'user:alias-a1',
-                relationship_type: 'entity.relationships.resolution.resolved_to',
-              },
-            ],
-          }),
-        ],
+        {
+          resolutionTargetsCount: 1,
+          resolutionAliasesCount: 1,
+          scores: [
+            expect.objectContaining({
+              id_value: 'user:target-a',
+              related_entities: [
+                {
+                  entity_id: 'user:alias-a1',
+                  relationship_type: 'entity.relationships.resolution.resolved_to',
+                },
+              ],
+            }),
+          ],
+        },
       ]);
     });
   });

@@ -28,7 +28,7 @@ import { getResolutionPageMemberFilter } from './resolution_member_filter';
 import { parseEsqlResolutionScoreRow } from './parse_esql_row';
 import type { ParsedResolutionScore } from './parse_esql_row';
 import type { ScopedLogger } from '../utils/with_log_context';
-import type { RiskScoreModifierEntity } from './pipeline_types';
+import type { ResolutionCounts, RiskScoreModifierEntity } from './pipeline_types';
 
 interface ScoreResolutionEntitiesParams {
   esClient: ElasticsearchClient;
@@ -48,6 +48,10 @@ interface ScoreResolutionEntitiesParams {
   alertFilters: QueryDslQueryContainer[];
   /** Stage-owned collector shared across scoring and persistence, including failed pages. */
   pageTimings: PageStepTimings;
+}
+
+interface ResolutionScorePage extends ResolutionCounts {
+  scores: EntityRiskScoreRecord[];
 }
 
 interface ResolutionPageResult {
@@ -74,7 +78,7 @@ export const calculateResolutionEntityScores = async function* ({
   targetEntityIds,
   alertFilters,
   pageTimings,
-}: ScoreResolutionEntitiesParams): AsyncGenerator<EntityRiskScoreRecord[], number> {
+}: ScoreResolutionEntitiesParams): AsyncGenerator<ResolutionScorePage, number> {
   let afterKey: Record<string, string> | undefined;
   let previousPageUpperBound: string | undefined;
   let pagesProcessed = 0;
@@ -189,7 +193,12 @@ export const calculateResolutionEntityScores = async function* ({
         })
       );
     }
-    yield modifiedScores;
+    // Discovery and alias lookup run before the alert query, even for groups with no scores.
+    yield {
+      scores: modifiedScores,
+      resolutionTargetsCount: pageResult.resolutionTargetIds.length,
+      resolutionAliasesCount: lookupMemberIds.size,
+    };
     logger.debug(`[resolution][page:${pagesProcessed}] modified_scores=${modifiedScores.length}`);
   } while (afterKey !== undefined);
 
