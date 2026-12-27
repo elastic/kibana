@@ -211,6 +211,23 @@ describe('owner credential', () => {
           isDecryptionError,
         })
       ).toEqual({ status: 'unavailable' });
+
+      // Errors thrown inside the caller's callback must propagate untouched rather than
+      // being reclassified as credential failures.
+      await expect(
+        withVerifiedOwnerCredential(
+          params,
+          {
+            credentials: { withRequest },
+            elasticsearch: core.elasticsearch,
+            isNotFoundError,
+            isDecryptionError,
+          },
+          async () => {
+            throw SavedObjectsErrorHelpers.createGenericNotFoundError();
+          }
+        )
+      ).rejects.toThrow();
     });
   });
 });

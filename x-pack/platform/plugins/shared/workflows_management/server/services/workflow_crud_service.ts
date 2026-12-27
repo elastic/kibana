@@ -230,7 +230,7 @@ export class WorkflowCrudService {
 
   constructor(private readonly deps: WorkflowCrudDeps) {
     this.identities = new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
-    this.ownerCredentials = new OwnerCredentialProvider(deps);
+    this.ownerCredentials = new OwnerCredentialProvider(deps, this.identities);
   }
 
   public get access(): WorkflowAccessControlService {
@@ -270,19 +270,13 @@ export class WorkflowCrudService {
     await this.ownerCredentials.repair(document, request);
   }
 
-  async getRunAsStatus(
-    document: WorkflowProperties
-  ): ReturnType<OwnerCredentialProvider['status']> {
-    return getSavedRunAs(document) === 'owner' ? this.ownerCredentials.status(document) : {};
-  }
-
   private async toWorkflowDto(
     id: string,
     document: WorkflowProperties
   ): Promise<WorkflowDetailDto> {
     return {
       ...transformStorageDocumentToWorkflowDto(id, document),
-      ...(await this.getRunAsStatus(document)),
+      ...(await this.ownerCredentials.status(document)),
     };
   }
 
@@ -1481,7 +1475,7 @@ export class WorkflowCrudService {
         ...(finalData.access_control?.access_mode === 'private' && {
           isPrivate: true,
         }),
-        ...(await this.getRunAsStatus(finalData)),
+        ...(await this.ownerCredentials.status(finalData)),
         lastUpdatedAt: finalData.updated_at,
         lastUpdatedBy: finalData.lastUpdatedBy,
         enabled: finalData.enabled,

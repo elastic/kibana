@@ -59,11 +59,6 @@ export {
 } from './lib/owner_credential';
 export type {
   OwnerCredentialCheckResult,
-  OwnerCredentialExpectation,
   OwnerCredentialParams,
   OwnerCredentialStatusResult,
-  OwnerCredentialStoreReader,
-  OwnerCredentialWithRequestResult,
-  OwnerProfilePrivilegeChecker,
-  VerifyStoredOwnerCredentialDeps,
 } from './lib/owner_credential';

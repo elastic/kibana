@@ -46,23 +46,20 @@ export interface OwnerCredentialStoreReader {
   ) => Promise<T>;
 }
 
-export type OwnerCredentialStatusResult =
-  | { status: 'valid' }
+export type OwnerCredentialFailure =
   | { status: 'needs_repair' }
   | { status: 'access_denied' }
   | { status: 'unavailable' };
+
+export type OwnerCredentialStatusResult = { status: 'valid' } | OwnerCredentialFailure;
 
 export type OwnerCredentialCheckResult =
   | { status: 'valid'; request: KibanaRequest }
-  | { status: 'needs_repair' }
-  | { status: 'access_denied' }
-  | { status: 'unavailable' };
+  | OwnerCredentialFailure;
 
 export type OwnerCredentialWithRequestResult<T> =
   | { status: 'valid'; value: T }
-  | { status: 'needs_repair' }
-  | { status: 'access_denied' }
-  | { status: 'unavailable' };
+  | OwnerCredentialFailure;
 
 /** Builds the deterministic owner-local execution-credential ID for a workflow owner activation. */
 export const getOwnerCredentialId = ({
@@ -171,6 +168,8 @@ export const withVerifiedOwnerCredential = async <T>(
   callback: (request: KibanaRequest) => Promise<T>
 ): Promise<OwnerCredentialWithRequestResult<T>> => {
   if (!deps.credentials) return { status: 'unavailable' };
+  let hasCallbackError = false;
+  let callbackError: unknown;
   try {
     return await deps.credentials.withRequest(
       getOwnerCredentialId(params),
@@ -182,10 +181,17 @@ export const withVerifiedOwnerCredential = async <T>(
           deps.elasticsearch
         );
         if (verified.status !== 'valid') return verified;
-        return { status: 'valid' as const, value: await callback(request) };
+        try {
+          return { status: 'valid' as const, value: await callback(request) };
+        } catch (error) {
+          hasCallbackError = true;
+          callbackError = error;
+          throw error;
+        }
       }
     );
   } catch (error) {
+    if (hasCallbackError) throw callbackError;
     // Only missing credentials or matched undecryptable credentials are repairable;
     // metadata mismatches and outages remain unavailable.
     if (

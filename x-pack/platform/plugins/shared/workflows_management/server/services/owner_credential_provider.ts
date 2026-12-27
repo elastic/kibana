@@ -53,8 +53,12 @@ export const registerOwnerCredentialOwner = (
 export class OwnerCredentialProvider {
   private readonly identities: WorkflowIdentities;
 
-  constructor(private readonly deps: WorkflowCrudDeps) {
-    this.identities = new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
+  constructor(
+    private readonly deps: WorkflowCrudDeps,
+    identities?: WorkflowIdentities
+  ) {
+    this.identities =
+      identities ?? new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
   }
 
   async afterWrite(

@@ -89,8 +89,14 @@ export const getRunAsPermissions = ({
 }): RunAsPermissions => {
   const { run_as_owner: creator, owner_id: legacyOwnerId } = workflow;
   let owner: RunAsPermission;
-  if (creator?.profile_uid) {
-    if (!isOwner(creator, caller)) {
+  const hasOwnerProfile = Boolean(creator?.profile_uid) || canClaimLegacyOwner(workflow);
+  if (!hasOwnerProfile) {
+    owner = { allowed: false, reason: 'owner_has_no_profile' };
+  } else {
+    const callerIsOwner = creator?.profile_uid
+      ? isOwner(creator, caller)
+      : Boolean(caller?.profile_uid && caller.profile_uid === legacyOwnerId);
+    if (!callerIsOwner) {
       owner = { allowed: false, reason: 'not_owner' };
     } else if (!workflow.workflowUid) {
       owner = { allowed: false, reason: 'missing_workflow_uid' };
@@ -100,18 +106,6 @@ export const getRunAsPermissions = ({
     } else {
       owner = { allowed: canEdit };
     }
-  } else if (canClaimLegacyOwner(workflow)) {
-    if (!caller?.profile_uid || caller.profile_uid !== legacyOwnerId) {
-      owner = { allowed: false, reason: 'not_owner' };
-    } else if (!workflow.workflowUid) {
-      owner = { allowed: false, reason: 'missing_workflow_uid' };
-    } else if (!canBind && getRunAsServiceAccountId(workflow.definition?.settings)) {
-      owner = { allowed: false, reason: 'needs_unbind_permission' };
-    } else {
-      owner = { allowed: canEdit };
-    }
-  } else {
-    owner = { allowed: false, reason: 'owner_has_no_profile' };
   }
   const restriction = owner.allowed && initiatorRestriction(workflow.definition);
   return {
