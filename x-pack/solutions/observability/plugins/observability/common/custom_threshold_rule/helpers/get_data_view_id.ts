@@ -12,4 +12,4 @@ export const getDataViewId = (
 ): string | undefined =>
   typeof searchConfiguration?.index === 'string'
     ? searchConfiguration.index
-    : searchConfiguration?.index?.title;
+    : (searchConfiguration?.index?.id ?? searchConfiguration?.index?.title);
