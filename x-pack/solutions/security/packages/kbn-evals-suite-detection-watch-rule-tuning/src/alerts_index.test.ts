@@ -33,7 +33,9 @@ const mapped = () =>
 const plainIndex = () => ({
   fieldCaps: fieldCapsWith([ALERTS_INDEX], {}),
   getAlias: jest.fn(async () => {
-    throw new Error('alias [.alerts-security.alerts-default] missing');
+    throw Object.assign(new Error('alias [.alerts-security.alerts-default] missing'), {
+      meta: { statusCode: 404 },
+    });
   }),
 });
 
@@ -56,6 +58,16 @@ const esClientWith = (parts: {
 const httpOk = jest.fn(async () => ({ response: { status: 200 } })) as never;
 
 describe('readAlertsIndexState', () => {
+  it('surfaces an alias lookup that failed for another reason than not found', async () => {
+    const esClient = esClientWith({
+      fieldCaps: fieldCapsWith([ALERTS_INDEX], {}),
+      getAlias: jest.fn(async () => {
+        throw Object.assign(new Error('security_exception'), { meta: { statusCode: 403 } });
+      }),
+    });
+    await expect(readAlertsIndexState({ esClient })).rejects.toThrow(/security_exception/);
+  });
+
   it('reports the field as mapped when the alerts index carries it', async () => {
     const state = await readAlertsIndexState({
       esClient: esClientWith({ fieldCaps: mapped() }),

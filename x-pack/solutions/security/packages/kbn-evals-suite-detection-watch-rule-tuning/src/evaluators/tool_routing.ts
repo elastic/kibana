@@ -165,6 +165,7 @@ export function createToolRoutingEvaluator({
       }
 
       // Stages, in order, using the shared join clauses.
+      let uncalled: { clause: string; total: number } | undefined;
       for (const clause of toolSpanJoinClauses({ traceId, conversationId })) {
         try {
           const counts = await countToolSpans(clause.where);
@@ -177,42 +178,8 @@ export function createToolRoutingEvaluator({
             };
           }
 
-          if (counts) {
-            // The graded tool was not called. Before reporting 0, ask whether this
-            // stack's catalog even carries it: a stack without the skill scores 0 on
-            // every example for an environment reason, which is UNMEASURED, not a
-            // routing failure (and the suite's own kill rule fires on 0s).
-            const catalog = await readCatalog();
-            if (catalog?.readable && !catalog.investigateRuleReachable) {
-              log.warning(
-                `Tool Routing unmeasured: ${RULE_TUNING_INVESTIGATE_TOOL_ID} is not in this ` +
-                  `stack's Agent Builder catalog (${catalog.evidence})`
-              );
-              return {
-                score: null,
-                label: 'unavailable',
-                explanation:
-                  `The graded tool ${RULE_TUNING_INVESTIGATE_TOOL_ID} is absent from this stack's ` +
-                  `Agent Builder catalog, so the review could not call it: ${catalog.evidence}. ` +
-                  `Reported as UNMEASURED — a 0 here would be an environment defect, not a ` +
-                  `routing failure.`,
-                metadata: undefined,
-              };
-            }
-
-            return {
-              score: 0,
-              label: undefined,
-              explanation:
-                `joined on ${clause.name}; ${RULE_TUNING_INVESTIGATE_TOOL_ID} was not called in ` +
-                `${counts.total} TOOL span(s)${
-                  catalog?.readable
-                    ? `, and the catalog carries it (${catalog.evidence}) — a real 0`
-                    : ` (catalog not checked, so treat this 0 as unverified)`
-                }`,
-              metadata: undefined,
-            };
-          }
+          // Another join key may still carry the call, so decide on 0 after trying all.
+          uncalled ??= counts && { clause: clause.name, total: counts.total };
         } catch (error) {
           log.debug(
             `Tool Routing ${clause.name} join failed: ${
@@ -220,6 +187,43 @@ export function createToolRoutingEvaluator({
             }`
           );
         }
+      }
+
+      if (uncalled) {
+        // The graded tool was not called. Before reporting 0, ask whether this
+        // stack's catalog even carries it: a stack without the skill scores 0 on
+        // every example for an environment reason, which is UNMEASURED, not a
+        // routing failure (and the suite's own kill rule fires on 0s).
+        const catalog = await readCatalog();
+        if (catalog?.readable && !catalog.investigateRuleReachable) {
+          log.warning(
+            `Tool Routing unmeasured: ${RULE_TUNING_INVESTIGATE_TOOL_ID} is not in this ` +
+              `stack's Agent Builder catalog (${catalog.evidence})`
+          );
+          return {
+            score: null,
+            label: 'unavailable',
+            explanation:
+              `The graded tool ${RULE_TUNING_INVESTIGATE_TOOL_ID} is absent from this stack's ` +
+              `Agent Builder catalog, so the review could not call it: ${catalog.evidence}. ` +
+              `Reported as UNMEASURED — a 0 here would be an environment defect, not a ` +
+              `routing failure.`,
+            metadata: undefined,
+          };
+        }
+
+        return {
+          score: 0,
+          label: undefined,
+          explanation:
+            `joined on ${uncalled.clause}; ${RULE_TUNING_INVESTIGATE_TOOL_ID} was not called in ` +
+            `${uncalled.total} TOOL span(s)${
+              catalog?.readable
+                ? `, and the catalog carries it (${catalog.evidence}) — a real 0`
+                : ` (catalog not checked, so treat this 0 as unverified)`
+            }`,
+          metadata: undefined,
+        };
       }
 
       // Neither key matched. Distinguish "this cluster holds no agent tool spans at all"

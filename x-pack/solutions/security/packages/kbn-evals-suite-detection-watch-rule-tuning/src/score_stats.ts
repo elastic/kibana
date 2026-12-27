@@ -33,7 +33,8 @@ export const computeScoreStats = (scores: Array<number | null>): ScoreStats => {
   const mean = scored.reduce((a, b) => a + b, 0) / n;
   const variance = n > 1 ? scored.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1) : 0;
   const std = Math.sqrt(variance);
-  const ci95 = n > 1 ? (1.96 * std) / Math.sqrt(n) : 0;
+  // One observation has no spread to estimate: no interval, rather than a zero-width one.
+  const ci95 = n > 1 ? (1.96 * std) / Math.sqrt(n) : NaN;
   const allSame = scored.every((s) => s === scored[0]);
   const atExtreme = scored[0] === 0 || scored[0] === 1;
   return { n, mean, std, ci95, saturated: allSame && atExtreme, naCount };
@@ -50,6 +51,9 @@ export const areDistinguishable = (
 ): { distinguishable: boolean; note: string } => {
   if (a.n === 0 || b.n === 0) {
     return { distinguishable: false, note: 'one arm has no scored examples' };
+  }
+  if (a.n === 1 || b.n === 1) {
+    return { distinguishable: false, note: 'one arm has a single observation, so no interval' };
   }
   const gap = Math.abs(a.mean - b.mean);
   const band = a.ci95 + b.ci95;

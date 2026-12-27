@@ -124,6 +124,12 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.score).toBe(0);
   });
 
+  it('does not score 0 on the trace join while the conversation join has the call', async () => {
+    const client = esWith((q) => (q.includes('trace.id') ? counts(2, 0) : counts(1, 1)));
+    const res = await evaluateWith(client, result());
+    expect(res.score).toBe(1);
+  });
+
   it('falls back to the conversation id when the trace join finds nothing', async () => {
     const client = esWith((q) => (q.includes('trace.id') ? counts(0, 0) : counts(2, 1)));
     const res = await evaluateWith(client, result());

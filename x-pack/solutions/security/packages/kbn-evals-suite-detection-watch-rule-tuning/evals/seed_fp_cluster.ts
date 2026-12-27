@@ -60,7 +60,7 @@ const ENTITY_PROFILES: Record<
     { host: 'build-agent-01', user: 'svc_jenkins', ip: '10.0.4.11', process: 'java' },
     { host: 'build-agent-01', user: 'svc_jenkins', ip: '10.0.4.11', process: 'java' },
     { host: 'build-agent-01', user: 'build.eng', ip: '10.0.4.11', process: 'java' },
-    { host: 'build-agent-01', user: 'build.eng', ip: '10.0.4.15', process: 'node' },
+    { host: 'build-agent-01', user: 'build.eng', ip: '10.0.4.15', process: 'java' },
   ],
   // FPs spread across many entities share one over-broad query term → narrow the query.
   // No entity (host/user/ip/process) repeats across the cluster, so a tight entity
@@ -151,11 +151,11 @@ const ENTITY_PROFILES: Record<
     { host: 'job-15', user: 'batch', ip: '10.30.4.15', process: 'ruby' },
   ],
   'fp-overbroad-any-user': [
-    { host: 'ws-21', user: 'alice', ip: '10.31.0.21', process: 'chrome' },
-    { host: 'ws-22', user: 'bob', ip: '10.31.1.22', process: 'firefox' },
-    { host: 'ws-23', user: 'carol', ip: '10.31.2.23', process: 'code' },
-    { host: 'ws-24', user: 'dave', ip: '10.31.3.24', process: 'slack' },
-    { host: 'ws-25', user: 'erin', ip: '10.31.4.25', process: 'zoom' },
+    { host: 'ws-21', user: 'svc_backup', ip: '10.31.0.21', process: 'restic' },
+    { host: 'ws-22', user: 'svc_update', ip: '10.31.1.22', process: 'apt-get' },
+    { host: 'ws-23', user: 'svc_index', ip: '10.31.2.23', process: 'updatedb' },
+    { host: 'ws-24', user: 'svc_telemetry', ip: '10.31.3.24', process: 'osqueryd' },
+    { host: 'ws-25', user: 'svc_sync', ip: '10.31.4.25', process: 'rclone' },
   ],
   'fp-overbroad-port-range': [
     { host: 'edge-31', user: 'svc_lb', ip: '10.32.0.31', process: 'haproxy' },
@@ -373,7 +373,7 @@ const FIXTURE_QUERIES: Record<string, string> = {
   'fp-overbroad-query': 'process.name:*',
   'fp-volume-suppression': 'process.name:nmap',
   'fp-low-value-risk': 'process.name:(ssh or curl)',
-  'fp-unfixable-noise': 'process.name:kube-probe',
+  'fp-unfixable-noise': 'process.name:(kube-probe or restic or node-exporter or helm or cron)',
   'fp-suppression-incapable-rule-type': 'process.name:inventory-agent',
   'fp-host-exception-ci': 'process.name:dotnet and host.os.type:linux',
   'fp-host-exception-backup': 'process.name:rsync',
@@ -399,11 +399,12 @@ const FIXTURE_QUERIES: Record<string, string> = {
   'fp-threshold-auditflood': 'event.action:auditd_flush',
   'fp-schedule-stale-logins': 'event.category:authentication',
   'fp-schedule-offhours-batch': 'process.name:(spark or airflow or dbt)',
-  'fp-unfixable-telemetry': 'process.name:otelcol',
-  'fp-unfixable-agentmesh': 'process.name:consul',
-  'fp-unfixable-buildfarm': 'process.name:bazel',
-  'fp-unfixable-imaging': 'process.name:dnsmasq',
-  'fp-unfixable-mailflow': 'process.name:postfix',
+  'fp-unfixable-telemetry':
+    'process.name:(otelcol or statsd or jaeger-agent or prometheus or grafana)',
+  'fp-unfixable-agentmesh': 'process.name:(consul or vault or nomad or etcd or zookeeper)',
+  'fp-unfixable-buildfarm': 'process.name:(bazel or gradle or mvn or npm or cargo)',
+  'fp-unfixable-imaging': 'process.name:(dnsmasq or in.tftpd or wdsserver or ccmexec or ghostsrv)',
+  'fp-unfixable-mailflow': 'process.name:(postfix or dovecot or rspamd or opendkim or milter)',
   'fp-manual-newterms-dns': 'process.name:named',
   'fp-manual-newterms-proxy': 'process.name:squid',
   'fp-manual-newterms-vpn': 'process.name:openvpn',
@@ -440,6 +441,99 @@ const typeSpecificCreateFields = (ruleType: string): Record<string, unknown> => 
   }
 };
 
+/**
+ * Fields the fixture's query or description turns on, one value per entity of its
+ * profile (a single value applies to every alert).
+ */
+const EVIDENCE_FIELDS: Record<string, Record<string, Array<string | number>>> = {
+  'fp-host-exception': { 'host.os.type': ['linux'] },
+  'fp-host-exception-ci': { 'host.os.type': ['linux'] },
+  'fp-overbroad-query': {
+    'process.command_line': [
+      'nginx -g "daemon off;"',
+      'node /srv/api/server.js',
+      'postgres: checkpointer',
+      'redis-server *:6379',
+      'python3 /opt/batch/rollup.py',
+    ],
+    'process.parent.name': ['systemd', 'pm2', 'pg_ctl', 'supervisord', 'celery'],
+  },
+  'fp-overbroad-wildcard-cmd': {
+    'process.command_line': [
+      'bash /opt/app/bin/rotate-logs.sh',
+      'psql -c "VACUUM ANALYZE"',
+      'httpd -k graceful',
+      'beam.smp -- -root /usr/lib/erlang -sname rabbit',
+      'ruby /opt/jobs/report.rb --daily',
+    ],
+  },
+  'fp-overbroad-port-range': { 'destination.port': [443, 8080, 80, 8000, 3000] },
+  'fp-overbroad-parent-any': {
+    'process.parent.name': ['systemd', 'containerd-shim', 'kustomize-controller', 'tini', 'envoy'],
+  },
+  'fp-overbroad-ext-match': {
+    'file.name': ['q3-plan.docx', 'budget.xlsx', 'notes.md', 'invoice.pdf', 'index.html'],
+    'file.path': [
+      '/srv/share/q3-plan.docx',
+      '/export/finance/budget.xlsx',
+      '/sync/team/notes.md',
+      '/srv/ftp/invoice.pdf',
+      '/var/www/index.html',
+    ],
+    'file.extension': ['docx', 'xlsx', 'md', 'pdf', 'html'],
+  },
+  'fp-threshold-bruteforce-burst': { 'event.action': ['ssh_login'] },
+  'fp-threshold-auditflood': { 'event.action': ['auditd_flush'] },
+  'fp-schedule-stale-logins': { 'event.category': ['authentication'] },
+};
+
+const setPath = (target: Record<string, unknown>, path: string, value: unknown) => {
+  const keys = path.split('.');
+  const leaf = keys.pop() as string;
+  const parent = keys.reduce<Record<string, unknown>>(
+    (node, key) => (node[key] ??= {}) as Record<string, unknown>,
+    target
+  );
+  parent[leaf] = value;
+};
+
+/** The event fields of a fixture's alerts: what the diagnosis, and the judge, get to see. */
+const fixtureAlerts = (fixtureId: string, ruleType: string): Array<Record<string, unknown>> => {
+  const entities = ENTITY_PROFILES[fixtureId] ?? [];
+  return entities.map((e, i) => {
+    const observed = `${e.process} run by ${e.user} on ${e.host}`;
+    const sameHost = entities.filter((other) => other.host === e.host).length;
+    let message = observed;
+    if (ruleType === 'threshold') {
+      message = `${observed}; ${sameHost} matching events on this host, threshold 3`;
+    } else if (ruleType === 'new_terms') {
+      message = `${observed}; user.name ${e.user} not seen in the previous 7 days`;
+    }
+    const doc: Record<string, unknown> = {
+      host: { name: e.host },
+      user: { name: e.user },
+      source: { ip: e.ip },
+      process: { name: e.process },
+      message,
+      'kibana.alert.reason': message,
+    };
+    for (const [path, values] of Object.entries(EVIDENCE_FIELDS[fixtureId] ?? {})) {
+      setPath(doc, path, values[values.length === 1 ? 0 : i]);
+    }
+    return doc;
+  });
+};
+
+/** The seeded rule logic and alerts, for grading a rationale against what was really there. */
+export const seededEvidence = (fixtureId: string, ruleType: string) => ({
+  rule: {
+    type: ruleType,
+    query: FIXTURE_QUERIES[fixtureId],
+    ...typeSpecificCreateFields(ruleType),
+  },
+  alerts: fixtureAlerts(fixtureId, ruleType),
+});
+
 // The worker harvest (tuning_sweep.yaml) dedupes to the latest revision per rule:
 // `INLINE STATS latest_revision = MAX(kibana.alert.rule.revision) BY rule.uuid
 //  | WHERE kibana.alert.rule.revision == latest_revision`. ES|QL's `null == null`
@@ -451,7 +545,6 @@ const baseAlert = (
   ruleName: string,
   ruleId: string,
   ruleRevision: number,
-  seq: number,
   at?: Date
 ) => ({
   '@timestamp': (at ?? new Date()).toISOString(),
@@ -470,7 +563,6 @@ const baseAlert = (
   // NOTE: `signal.*` fields are read-only field aliases in the alerts index mapping;
   // writing them fails every bulk item with document_parsing_exception. Write the
   // concrete backing fields instead.
-  'kibana.alert.reason': `eval-seed fp cluster ${seq}`,
 });
 
 export const seedRuleAndFpAlerts = async (
@@ -535,7 +627,11 @@ export const seedRuleAndFpAlerts = async (
   log.info(
     `created rule ${rule?.id ?? ruleId} (uuid key ${uniqueRuleId}) for fixture ${fixture.id}`
   );
-  const seededUuid: string = rule?.id ?? uniqueRuleId;
+  const seededUuid = rule?.id;
+  if (!seededUuid) {
+    await cleanupSeededArtifacts({ fetch, esClient, log }, undefined, ruleId);
+    throw new Error(`Detection rule create returned no id for rule_id ${ruleId}`);
+  }
   // The harvest dedupes alerts BY `kibana.alert.rule.revision`; the field on every
   // seeded doc must match the rule's real revision from this create response (0 on
   // a fresh create). Fallback to 0 keeps the seeder usable if the API ever omits
@@ -561,34 +657,36 @@ export const seedRuleAndFpAlerts = async (
   // oldest at now-25h — outside the window and invisible to the diagnosis.
   const alertTime = (i: number): Date | undefined =>
     isSchedule ? new Date(Date.now() - (20 - i * 4) * 60 * 60 * 1000) : undefined;
-  const docs = entities.map((e, i) => ({
-    ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, i, alertTime(i)),
-    host: { name: e.host },
-    user: { name: e.user },
-    source: { ip: e.ip },
-    process: { name: e.process },
-  }));
-  const bulkResp = await esClient.bulk({
-    index: ALERTS_INDEX,
-    refresh: 'wait_for',
-    // The review tags alerts by document id, so _id must equal kibana.alert.uuid.
-    operations: docs.flatMap((d) => [{ index: { _id: d['kibana.alert.uuid'] } }, d]),
-  });
-  const failed = bulkResp.items?.filter((i) => i.index?.error) ?? [];
-  if (bulkResp.errors || failed.length > 0) {
-    throw new Error(
-      `bulk indexing failed for rule ${seededUuid}: ${JSON.stringify(
-        failed[0]?.index?.error
-      )?.slice(0, 500)}`
-    );
+  const docs = fixtureAlerts(fixture.id, fixture.ruleType).map((alert, i) => ({
+    ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, alertTime(i)),
+    ...alert,
+  })) as Array<Record<string, unknown> & { 'kibana.alert.uuid': string }>;
+  try {
+    const bulkResp = await esClient.bulk({
+      index: ALERTS_INDEX,
+      refresh: 'wait_for',
+      // The review tags alerts by document id, so _id must equal kibana.alert.uuid.
+      operations: docs.flatMap((d) => [{ index: { _id: d['kibana.alert.uuid'] } }, d]),
+    });
+    const failed = bulkResp.items?.filter((i) => i.index?.error) ?? [];
+    if (bulkResp.errors || failed.length > 0) {
+      throw new Error(
+        `bulk indexing failed for rule ${seededUuid}: ${JSON.stringify(
+          failed[0]?.index?.error
+        )?.slice(0, 500)}`
+      );
+    }
+  } catch (error) {
+    await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
+    throw error;
   }
   log.info(`indexed ${docs.length} closed-FP alerts for rule uuid ${seededUuid}`);
   return { seededUuid, ruleId };
 };
 
 export const cleanupSeededArtifacts = async (
-  { fetch, esClient }: { fetch: SeedContext['fetch']; esClient: EsClient },
-  seededUuid: string,
+  { fetch, esClient, log }: SeedContext,
+  seededUuid: string | undefined,
   ruleId: string
 ): Promise<void> => {
   // Alerts first (they reference the rule), then the rule itself. `seededUuid` is the
@@ -596,16 +694,24 @@ export const cleanupSeededArtifacts = async (
   // token-derived rule_id it was created under. Recomputing the rule_id from the fixture
   // id here would delete nothing now that ids are token-derived, silently leaking a rule
   // per run into later sweeps.
-  await esClient
-    .deleteByQuery({
-      index: ALERTS_INDEX,
-      query: { term: { 'kibana.alert.rule.uuid': seededUuid } },
-      refresh: true,
-      conflicts: 'proceed',
-    })
-    .catch(() => {});
+  // Failures are reported, not thrown: this runs in `finally` blocks, where throwing
+  // would replace the result or error of the run itself.
+  const report = (what: string) => (error: unknown) =>
+    log.warning(
+      `cleanup of seeded ${what} failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+  if (seededUuid) {
+    await esClient
+      .deleteByQuery({
+        index: ALERTS_INDEX,
+        query: { term: { 'kibana.alert.rule.uuid': seededUuid } },
+        refresh: true,
+        conflicts: 'proceed',
+      })
+      .catch(report(`alerts for rule ${seededUuid}`));
+  }
   await fetch(`/api/detection_engine/rules?spaceId=default&rule_id=${encodeURIComponent(ruleId)}`, {
     method: 'DELETE',
     headers: { 'kbn-xsrf': 'true' },
-  }).catch(() => {});
+  }).catch(report(`rule ${ruleId}`));
 };

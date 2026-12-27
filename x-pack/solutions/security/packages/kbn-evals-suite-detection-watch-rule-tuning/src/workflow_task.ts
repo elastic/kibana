@@ -97,6 +97,8 @@ export interface RuleTuningVerdict extends RuleTuningProposal {
    * join with zero TOOL spans.
    */
   stepExecutions?: WorkflowStepExecutionDto[];
+  /** Set when the review ended without a proposal; such a run is scored 0, not dropped. */
+  missingProposal?: string;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -721,13 +723,14 @@ const assertSoleReviewChild = async ({
  * two indistinguishable causes (agent step timeout vs. a rule that failed the diagnose gate)
  * actually happened. Either way there is nothing to approve or reject, so no arm can run.
  */
+const describeMissingProposal = (review: WorkflowExecutionDto): string =>
+  `Review execution ${review.id} (status: ${review.status}) produced no diagnose ` +
+  `proposal — ${explainMissingProposal(review.stepExecutions ?? [])}`;
+
 const readProposalOrThrow = (review: WorkflowExecutionDto): RuleTuningProposal => {
   const proposal = readDiagnoseStructuredOutput(review.stepExecutions);
   if (!proposal?.change_type) {
-    throw new Error(
-      `Review execution ${review.id} (status: ${review.status}) produced no diagnose ` +
-        `proposal — ${explainMissingProposal(review.stepExecutions ?? [])}`
-    );
+    throw new Error(describeMissingProposal(review));
   }
   return proposal;
 };
@@ -873,13 +876,17 @@ export const runRuleTuningWorkflow = async ({
     );
   }
 
-  // Reachability assert: a review that produced no diagnose proposal has nothing to
-  // grade; `readProposalOrThrow` names which of the two causes the step list can tell
-  // apart (agent step timeout vs. the seeded rule failing the diagnose gate).
-  const proposal = readProposalOrThrow(review);
+  // A review without a proposal is a failed example, not a failed run: it is returned so the
+  // evaluators score it and it stays in n.
+  const proposal = readDiagnoseStructuredOutput(review.stepExecutions);
+  const missingProposal = proposal?.change_type ? undefined : describeMissingProposal(review);
+  if (missingProposal) {
+    log.warning(missingProposal);
+  }
 
   return {
     ...proposal,
+    ...(missingProposal ? { missingProposal } : {}),
     executionId: review.id,
     executionStatus: review.status,
     // Trace-evaluator join keys, carried out of the harness so the evaluators

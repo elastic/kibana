@@ -21,3 +21,10 @@ export const selectFixtures = <T>(fixtures: readonly T[], limit: string | undefi
   }
   return fixtures.slice(0, n);
 };
+
+/**
+ * A dataset upsert deletes the stored examples that are missing from the payload, so a capped
+ * run writes to its own dataset name.
+ */
+export const datasetNameFor = (name: string, selected: number, total: number): string =>
+  selected === total ? name : `${name} (first ${selected} of ${total})`;

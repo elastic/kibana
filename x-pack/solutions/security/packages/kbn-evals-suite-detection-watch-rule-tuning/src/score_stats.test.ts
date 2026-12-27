@@ -32,6 +32,13 @@ describe('computeScoreStats', () => {
     expect(computeScoreStats([0.5, 0.5, 0.5]).saturated).toBe(false);
   });
 
+  it('claims no interval from a single observation', () => {
+    expect(computeScoreStats([1]).ci95).toBeNaN();
+    expect(areDistinguishable(computeScoreStats([1]), computeScoreStats([0])).distinguishable).toBe(
+      false
+    );
+  });
+
   it('reports n=0 without throwing on an all-N/A evaluator', () => {
     const s = computeScoreStats([null, null]);
     expect(s.n).toBe(0);

@@ -95,6 +95,18 @@ from sampling noise, and neither can an n=1 comparison between two models. Three
 give the per-evaluator summary a CI95 to compare against; anything that will be read as a
 model-quality claim needs at least that.
 
+### Weekly model
+
+The weekly pipeline runs one model, `eis/openai-gpt-6.2-sol`, to limit spend.
+
+`EVAL_EXAMPLES=<n>` runs the first `n` fixtures and stores them under a separate dataset name, so
+the full dataset is left as it is.
+
+### Failed diagnoses
+
+A review that ends without a proposal scores 0 and stays in `n`. A run in which no example produced
+a proposal fails.
+
 ### Wall time
 
 The workflow's concurrency group is `max: 1, strategy: drop`, so the experiment runs at

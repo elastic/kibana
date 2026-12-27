@@ -54,7 +54,10 @@ const isAliased = async (esClient: EsClient): Promise<boolean> => {
     >;
     return Object.values(response ?? {}).some((entry) => Boolean(entry?.aliases?.[ALERTS_INDEX]));
   } catch (error) {
-    return false;
+    if ((error as { meta?: { statusCode?: number } }).meta?.statusCode === 404) {
+      return false;
+    }
+    throw error;
   }
 };
 

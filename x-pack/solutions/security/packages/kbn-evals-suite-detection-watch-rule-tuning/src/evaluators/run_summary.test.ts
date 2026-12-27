@@ -98,7 +98,7 @@ describe('logRunSummary', () => {
 
     logRunSummary({ sink, datasetName: 'd', log });
 
-    expect(lines[0]).toContain('±0.000(n=1)');
+    expect(lines[0]).toContain('±n/a(n=1)');
   });
 });
 

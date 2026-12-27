@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { selectFixtures } from './fixture_selection';
+import { datasetNameFor, selectFixtures } from './fixture_selection';
 
 describe('selectFixtures', () => {
   const fixtures = ['a', 'b', 'c', 'd'];
@@ -27,5 +27,18 @@ describe('selectFixtures', () => {
     for (const bad of ['0', '-1', '1.5', 'abc']) {
       expect(() => selectFixtures(fixtures, bad)).toThrow(/EVAL_EXAMPLES/);
     }
+  });
+});
+
+/** Mirrors `DatasetClient.upsert`: examples of that dataset name missing from the payload are deleted. */
+const upsert = (store: Map<string, string[]>, name: string, ids: string[]) => store.set(name, ids);
+
+describe('datasetNameFor', () => {
+  it('keeps a capped run from shrinking the stored full dataset', () => {
+    const store = new Map<string, string[]>();
+    const all = ['a', 'b', 'c'];
+    upsert(store, datasetNameFor('suite', all.length, all.length), all);
+    upsert(store, datasetNameFor('suite', 1, all.length), all.slice(0, 1));
+    expect(store.get('suite')).toEqual(all);
   });
 });

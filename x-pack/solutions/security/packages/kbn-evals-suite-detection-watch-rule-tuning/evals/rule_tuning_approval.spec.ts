@@ -240,7 +240,7 @@ evaluate.describe(
       if (seeded) {
         const { seededUuid, ruleId } = seeded;
         seeded = undefined;
-        await cleanupSeededArtifacts({ fetch, esClient }, seededUuid, ruleId);
+        await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
         log.info(`Swept seeded rule ${ruleId} (${seededUuid}) and its alerts`);
       }
     });

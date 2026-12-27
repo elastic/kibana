@@ -67,7 +67,7 @@ export const logRunSummary = ({
   for (const [name, scores] of sink) {
     const stats = computeScoreStats(scores);
     rows.push({ name, stats });
-    const ci = stats.n > 1 ? `±${stats.ci95.toFixed(3)}` : stats.n === 1 ? '±0.000(n=1)' : 'n/a';
+    const ci = stats.n > 1 ? `±${stats.ci95.toFixed(3)}` : stats.n === 1 ? '±n/a(n=1)' : 'n/a';
     const flags = [
       stats.saturated ? 'SATURATED(no signal)' : '',
       stats.naCount > 0 ? `N/A×${stats.naCount}` : '',

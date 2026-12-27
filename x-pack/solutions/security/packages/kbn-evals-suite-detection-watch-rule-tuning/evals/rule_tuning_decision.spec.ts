@@ -59,9 +59,11 @@ import { logRunSummary, withScoreCollection, type ScoreSink } from '../src/evalu
 import { type ChangeType } from '../src/constants';
 import { assertInvestigateRuleCatalogState } from '../src/agent_builder_catalog';
 import { ensureAlertsIndexReady } from '../src/alerts_index';
-import { selectFixtures } from '../src/fixture_selection';
+import { datasetNameFor, selectFixtures } from '../src/fixture_selection';
+import { createTuningQualityJudge } from '../src/judge';
+import { assertRunMeasured } from '../src/run_measured';
 import { assertWorkflowModelMatches, type ConnectorLike } from '../src/model_attribution';
-import { seedRuleAndFpAlerts, cleanupSeededArtifacts } from './seed_fp_cluster';
+import { seedRuleAndFpAlerts, cleanupSeededArtifacts, seededEvidence } from './seed_fp_cluster';
 
 /** Experiment/dataset name. Also the label on every per-evaluator summary line. */
 const DATASET_NAME = 'security: rule-tuning-workflow-decision';
@@ -424,7 +426,7 @@ evaluate.describe(
         try {
           probe = await runRuleTuningWorkflow({ fetch, log });
         } finally {
-          await cleanupSeededArtifacts({ fetch, esClient }, seededUuid, ruleId);
+          await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
         }
 
         if (!probe.traceId) {
@@ -476,10 +478,13 @@ evaluate.describe(
         // The LLM judge is reported as `TuningQuality`: the per-evaluator summary keys its
         // reliability lines by evaluator name, and the criteria evaluator's default name
         // (`criteria`) does not say which judge produced the score.
-        const tuningQualityJudge = {
-          ...evaluators.criteria(SUMMARY_CRITERIA),
-          name: 'TuningQuality',
-        };
+        const tuningQualityJudge = createTuningQualityJudge({
+          base: evaluators.criteria(SUMMARY_CRITERIA),
+          evidenceFor: (fixtureId) => {
+            const fixture = TUNING_FIXTURES.find((f) => f.id === fixtureId);
+            return fixture && seededEvidence(fixture.id, fixture.ruleType);
+          },
+        });
 
         const selectedEvaluators = selectEvaluators([
           changeTypeAccuracy,
@@ -496,6 +501,13 @@ evaluate.describe(
         // reported, never averaged into a pass/fail claim.
         const scoreSink: ScoreSink = new Map();
 
+        const datasetName = datasetNameFor(
+          DATASET_NAME,
+          selectedFixtures.length,
+          TUNING_FIXTURES.length
+        );
+        const verdicts: RuleTuningVerdict[] = [];
+
         await executorClient.runExperiment(
           {
             // The workflow's concurrency group is max:1 strategy:drop — parallel task runs
@@ -503,7 +515,7 @@ evaluate.describe(
             concurrency: 1,
             datasets: [
               {
-                name: DATASET_NAME,
+                name: datasetName,
                 description:
                   'Runs the managed system-security-rule-tuning-worker/review workflows ' +
                   'end-to-end against ' +
@@ -537,16 +549,19 @@ evaluate.describe(
                 // connector once per worker, so the workflow runs the model the
                 // score docs are stamped with (asserted against the probe's chat
                 // spans in beforeAll).
-                return await runRuleTuningWorkflow({ fetch, log });
+                const verdict = await runRuleTuningWorkflow({ fetch, log });
+                verdicts.push(verdict);
+                return verdict;
               } finally {
-                await cleanupSeededArtifacts({ fetch, esClient }, seededUuid, ruleId);
+                await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
               }
             },
           },
           withScoreCollection(selectedEvaluators, scoreSink)
         );
 
-        logRunSummary({ sink: scoreSink, datasetName: DATASET_NAME, log });
+        logRunSummary({ sink: scoreSink, datasetName, log });
+        assertRunMeasured(verdicts);
       }
     );
 
