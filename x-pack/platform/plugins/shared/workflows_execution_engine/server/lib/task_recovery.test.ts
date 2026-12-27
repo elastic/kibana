@@ -919,16 +919,30 @@ describe('markScheduledExecutionFailedAfterTaskError', () => {
 
 describe('failExecutionMissingIdentity', () => {
   let workflowExecutionsDataClient: jest.Mocked<WorkflowExecutionsDataClient>;
+  let stepExecutionsDataClient: jest.Mocked<ReturnType<typeof createMockStepDataClient>>;
   let repository: WorkflowExecutionRepository;
   let stepExecutionRepository: StepExecutionRepository;
   const logger = loggingSystemMock.create().get();
 
+  const mockVersionedExecutionLookup = (execution: EsWorkflowExecution | null) => {
+    workflowExecutionsDataClient.getByIds.mockResolvedValue({
+      items: execution
+        ? [{ document: execution, index: '.workflows-executions', seqNo: 1, primaryTerm: 1 }]
+        : [],
+      missing: [],
+    });
+  };
+
   beforeEach(() => {
     workflowExecutionsDataClient = createMockWorkflowDataClient();
-    const stepExecutionsDataClient = createMockStepDataClient();
+    stepExecutionsDataClient = createMockStepDataClient();
     repository = new WorkflowExecutionRepository(workflowExecutionsDataClient);
     stepExecutionRepository = new StepExecutionRepository(stepExecutionsDataClient);
     jest.spyOn(stepExecutionRepository, 'markNonTerminalStepsFailed').mockResolvedValue(undefined);
+    jest
+      .spyOn(stepExecutionRepository, 'getStepExecutionsByWorkflowExecution')
+      .mockResolvedValue([]);
+    jest.spyOn(stepExecutionRepository, 'bulkUpsert').mockResolvedValue(undefined);
     jest.spyOn(logger, 'warn').mockImplementation(() => {});
     jest.spyOn(logger, 'error').mockImplementation(() => {});
     workflowExecutionsDataClient.bulk.mockResolvedValue({
@@ -941,15 +955,15 @@ describe('failExecutionMissingIdentity', () => {
     jest.restoreAllMocks();
   });
 
-  it('marks a pending execution FAILED with the missing-identity message', async () => {
-    mockExecutionLookup(workflowExecutionsDataClient, {
+  it('marks a pending execution FAILED with the missing-identity message and sets cleanup flag', async () => {
+    mockVersionedExecutionLookup({
       id: 'exec-1',
       spaceId: 'default',
       workflowId: 'w',
       status: ExecutionStatus.PENDING,
     } as EsWorkflowExecution);
 
-    await failExecutionMissingIdentity({
+    const result = await failExecutionMissingIdentity({
       workflowExecutionRepository: repository,
       stepExecutionRepository,
       workflowRunId: 'exec-1',
@@ -957,6 +971,13 @@ describe('failExecutionMissingIdentity', () => {
       logger,
     });
 
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'exec-1',
+        status: ExecutionStatus.FAILED,
+        context: expect.objectContaining({ serviceAccountFailureCleanupPending: true }),
+      })
+    );
     expectFailedWorkflowUpdate(workflowExecutionsDataClient, 'exec-1', {
       type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
       message: MISSING_EXECUTION_IDENTITY_MESSAGE,
@@ -969,8 +990,50 @@ describe('failExecutionMissingIdentity', () => {
     );
   });
 
+  it('resolves a pending cancellation to CANCELLED instead of FAILED', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.PENDING,
+      cancelRequested: true,
+      cancellationReason: 'Stopped by user',
+    } as EsWorkflowExecution);
+
+    const result = await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'exec-1',
+        status: ExecutionStatus.CANCELLED,
+        context: expect.objectContaining({ serviceAccountFailureCleanupPending: true }),
+      })
+    );
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            operation: 'update',
+            document: expect.objectContaining({
+              id: 'exec-1',
+              status: ExecutionStatus.CANCELLED,
+            }),
+          }),
+        ],
+      })
+    );
+    expect(stepExecutionRepository.markNonTerminalStepsFailed).not.toHaveBeenCalled();
+    expect(stepExecutionRepository.bulkUpsert).toHaveBeenCalled();
+  });
+
   it('reports the unsupported mode when a keyless execution is claimed after rollback', async () => {
-    mockExecutionLookup(workflowExecutionsDataClient, {
+    mockVersionedExecutionLookup({
       id: 'exec-1',
       spaceId: 'default',
       workflowId: 'w',
@@ -993,14 +1056,14 @@ describe('failExecutionMissingIdentity', () => {
   });
 
   it('leaves already-terminal executions untouched', async () => {
-    mockExecutionLookup(workflowExecutionsDataClient, {
+    mockVersionedExecutionLookup({
       id: 'exec-1',
       spaceId: 'default',
       workflowId: 'w',
       status: ExecutionStatus.COMPLETED,
     } as EsWorkflowExecution);
 
-    await failExecutionMissingIdentity({
+    const result = await failExecutionMissingIdentity({
       workflowExecutionRepository: repository,
       stepExecutionRepository,
       workflowRunId: 'exec-1',
@@ -1008,12 +1071,13 @@ describe('failExecutionMissingIdentity', () => {
       logger,
     });
 
+    expect(result?.status).toBe(ExecutionStatus.COMPLETED);
     expect(workflowExecutionsDataClient.bulk).not.toHaveBeenCalled();
     expect(stepExecutionRepository.markNonTerminalStepsFailed).not.toHaveBeenCalled();
   });
 
-  it('swallows mark-failed errors and logs without throwing', async () => {
-    mockExecutionLookup(workflowExecutionsDataClient, {
+  it('propagates transient persistence failures so Task Manager can retry', async () => {
+    mockVersionedExecutionLookup({
       id: 'exec-1',
       spaceId: 'default',
       workflowId: 'w',
@@ -1029,13 +1093,6 @@ describe('failExecutionMissingIdentity', () => {
         spaceId: 'default',
         logger,
       })
-    ).resolves.toBeUndefined();
-
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'Failed to mark workflow execution exec-1 as FAILED (missing identity)'
-      )
-    );
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('update rejected'));
+    ).rejects.toThrow('update rejected');
   });
 });

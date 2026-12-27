@@ -321,18 +321,17 @@ describe('bulkScheduleWorkflow', () => {
       expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     });
 
-    it('rejects repeated bulk items that omit a stored mode with one saved lookup', async () => {
+    it('rejects repeated bulk items that omit a stored mode using the batched state without extra getWorkflow reads', async () => {
       const item = { workflow: createWorkflow(mode), context: { spaceId: 'default' } };
       mockGetWorkflowExecutionStates.mockResolvedValue(
-        new Map([[`default:${mode}`, { enabled: true }]])
+        new Map([[`default:${mode}`, { enabled: true, runAs: mode }]])
       );
-      mockGetWorkflow.mockResolvedValueOnce(workflowWithRunAs(mode));
       const result = await pluginStart.bulkScheduleWorkflow([item, item], request);
       expect(result).toEqual([
         { status: 'error', error: { message } },
         { status: 'error', error: { message } },
       ]);
-      expect(mockGetWorkflow).toHaveBeenCalledTimes(1);
+      expect(mockGetWorkflow).not.toHaveBeenCalled();
       expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
       expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
     });

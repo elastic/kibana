@@ -283,14 +283,16 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
   /**
    * Completes a claimed `workflow:run` / `workflow:resume` task that has no
-   * Task Manager identity by failing the persisted execution instead of leaving
-   * it pending.
+   * Task Manager identity by finalizing the persisted execution and running
+   * standard start-failure cleanup instead of leaving it pending.
    */
   private createMissingIdentityTaskRunner({
+    core,
     workflowRunId,
     spaceId,
     setCustomTaskRunEventFields,
   }: {
+    core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
     workflowRunId: string;
     spaceId: string;
     setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
@@ -299,24 +301,43 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       run: async () => {
         const { workflowExecutionRepository, stepExecutionRepository } =
           this.createScopedRepositories();
-        await failExecutionMissingIdentity({
+        const finalizedExecution = await failExecutionMissingIdentity({
           workflowExecutionRepository,
           stepExecutionRepository,
           workflowRunId,
           spaceId,
           logger: this.logger,
         });
-        const execution = await getExecutionForTaskRunEvent(
-          workflowExecutionRepository,
-          workflowRunId,
-          spaceId,
-          this.logger
-        );
+        const execution =
+          finalizedExecution ??
+          (await getExecutionForTaskRunEvent(
+            workflowExecutionRepository,
+            workflowRunId,
+            spaceId,
+            this.logger
+          ));
+        if (execution) {
+          const [, pluginsStart] = await core.getStartServices();
+          await completeStartFailureCleanup(execution, {
+            workflowRunId,
+            spaceId,
+            logger: this.logger,
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
+            meteringService: this.meteringService,
+            cloudSetup: this.setupDependencies?.cloudSetup,
+          });
+        }
+        const outcome = execution
+          ? (mapExecutionStatusToOutcome(execution.status) ?? 'failed')
+          : 'failed';
         stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
           workflow_execution_id: workflowRunId,
           workflow_id: execution?.workflowId,
           space_id: spaceId,
-          outcome: 'failed',
+          outcome,
         });
       },
       cancel: async () => {
@@ -574,6 +595,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           const { workflowRunId, spaceId } = taskInstance.params as StartWorkflowExecutionParams;
           if (!fakeRequest) {
             return this.createMissingIdentityTaskRunner({
+              core,
               workflowRunId,
               spaceId,
               setCustomTaskRunEventFields,
@@ -798,6 +820,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           const { workflowRunId, spaceId } = taskInstance.params as ResumeWorkflowExecutionParams;
           if (!fakeRequest) {
             return this.createMissingIdentityTaskRunner({
+              core,
               workflowRunId,
               spaceId,
               setCustomTaskRunEventFields,
@@ -2147,6 +2170,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           refuseDelegatedIdentityWorkflow(item.workflow);
           const spaceId = spaceIdFor(item);
           let workflowForExecution = item.workflow;
+          let storedRunAs: string | undefined;
           if (!item.workflow.isEphemeral) {
             const state = executionStates.get(`${spaceId}:${item.workflow.id}`);
             if (
@@ -2165,20 +2189,25 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 `Workflow is disabled: ${item.workflow.id}. Enable the workflow to run it.`
               );
             }
+            storedRunAs = state.runAs;
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
           }
           const { effectiveIdentity } = await resolveRunRequest({
             starterRequest: request,
             workflow: workflowForExecution,
           });
-          // The batched ACL lookup omits settings. Bound runs already re-read the saved
-          // definition; for the rest check it once per workflow, not once per alert.
-          if (!effectiveIdentity && (!item.workflow.isEphemeral || item.workflow.isTestRun)) {
-            const key = `${spaceId}:${item.workflow.id}`;
-            const check =
-              storedModeChecks.get(key) ?? assertStoredRunAsSupported(item.workflow.id, spaceId);
-            storedModeChecks.set(key, check);
-            await check;
+          // Saved workflows already loaded definition.settings.run_as in the batched
+          // execution-state lookup above; only ephemeral test runs need a fallback read.
+          if (!effectiveIdentity) {
+            if (!item.workflow.isEphemeral) {
+              assertRunAsSupported(storedRunAs ? { run_as: storedRunAs } : undefined);
+            } else if (item.workflow.isTestRun) {
+              const key = `${spaceId}:${item.workflow.id}`;
+              const check =
+                storedModeChecks.get(key) ?? assertStoredRunAsSupported(item.workflow.id, spaceId);
+              storedModeChecks.set(key, check);
+              await check;
+            }
           }
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,
