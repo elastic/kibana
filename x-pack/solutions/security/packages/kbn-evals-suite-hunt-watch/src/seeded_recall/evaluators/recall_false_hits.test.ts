@@ -221,13 +221,13 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
     const partialScore = await eval_(createSeededHitRecallTier2Evaluator(), partial);
     expect(partialScore.score).not.toBeNull();
 
-    // Model-chargeable skips stay scoreable: tier2_failed (ambiguous
-    // connector-504 vs model refusal) and no_tier2_targets (the model
-    // resolved a dataset with no behavioural rows) are honest recall 0.
+    // tier2_failed covers connection and model-output errors alike: unmeasured.
     const failed = record({ behaviours: [], tier2_skipped_reason: 'tier2_failed' });
     failed.tier2HitIds = [];
     failed.reportIocValues = ['evil.example'];
-    expect((await eval_(createSeededHitRecallTier2Evaluator(), failed)).score).toBe(0);
+    expect((await eval_(createSeededHitRecallTier2Evaluator(), failed)).score).toBeNull();
+    // no_tier2_targets (the model resolved a dataset with no behavioural rows)
+    // stays scoreable as an honest recall 0.
     const noTargets = record({ behaviours: [], tier2_skipped_reason: 'no_tier2_targets' });
     noTargets.tier2HitIds = [];
     noTargets.reportIocValues = ['evil.example'];

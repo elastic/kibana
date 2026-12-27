@@ -369,7 +369,7 @@ describe('assertEveryHuntMeasured', () => {
     ).toThrow(/1 of 2 hunts.*E\+ R-beh\[a\]: tier 2 aborted.*no_connector/s);
   });
 
-  it.each(['tier2_failed', 'no_tier2_targets'])('counts %s as a measured result', (reason) => {
+  it.each(['no_tier2_targets'])('counts %s as a measured result', (reason) => {
     expect(() => assertEveryHuntMeasured([tier2('R-beh[a]', reason)])).not.toThrow();
   });
 
@@ -462,6 +462,35 @@ describe('a hunt that stopped before it searched anything', () => {
 
   it.each(['R-ioc', 'R-decoy(a)'] as const)('a no-hit %s hunt stays measured', async (cls) => {
     const example = hunt(cls, 'E0', {});
+
+    expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+    const results = await scores(example);
+    expect(results.filter(({ label }) => label === 'INVALID')).toEqual([]);
+    expect(results.find(({ name }) => name === 'HuntWatchCleanValidity')?.score).toBe(1);
+  });
+
+  it.each(['E+', 'E0', 'E-'] as const)(
+    'R-beh-A %s with tier2_failed is unmeasured',
+    async (phase) => {
+      const example = hunt('R-beh-A', phase, {
+        tier2_skipped_reason: 'tier2_failed',
+        completeness: 'incomplete_retryable',
+      });
+
+      expect(() => assertEveryHuntMeasured([example])).toThrow(
+        new RegExp(`${phase.replace('+', '\\+')} R-beh-A\\[x\\]: .*tier2_failed`)
+      );
+      for (const result of await scores(example)) {
+        expect({ name: result.name, score: result.score }).toEqual({
+          name: result.name,
+          score: null,
+        });
+      }
+    }
+  );
+
+  it('keeps an R-ioc hunt with tier2_failed measured', async () => {
+    const example = hunt('R-ioc', 'E0', { tier2_skipped_reason: 'tier2_failed' });
 
     expect(() => assertEveryHuntMeasured([example])).not.toThrow();
     const results = await scores(example);

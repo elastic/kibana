@@ -57,7 +57,7 @@ export interface InvalidVerdict {
  * What each coordinator skip reason means for scoring. Exhaustive over the product's
  * type, so a new reason fails the type check until it is classified here.
  * - `nothing_searched`: neither tier searched; unmeasured in every report class.
- * - `tier2_lost`: Tier 1 ran, Tier 2 was lost to infrastructure; unmeasured where
+ * - `tier2_lost`: Tier 1 ran, Tier 2 produced nothing to score; unmeasured where
  *   the class needs Tier 2.
  * - `scored`: a result of the hunt.
  *
@@ -78,7 +78,7 @@ const SKIP_CLASS: Record<
   configured_never: 'scored',
   no_environment_hits: 'scored',
   no_tier2_targets: 'scored',
-  tier2_failed: 'scored',
+  tier2_failed: 'tier2_lost',
 };
 
 export const skipReasonsOf = (skipClass: (typeof SKIP_CLASS)[HuntCoordinatorTier2SkipReason]) =>

@@ -39,13 +39,12 @@ export const T2_APPLICABLE: Record<ReportClass, boolean> = {
 };
 
 /**
- * Tier 2 skip reasons that abort the run before any model-driven behaviour
- * executed (connector/inference plumbing or report content unavailable), while
- * Tier 1 still ran. These are infrastructure failures, not recall failures:
- * the cell scores null (INVALID) and drops out of the pooled mean.
- * `tier2_failed` (ambiguous: connector 504 vs model refusal) and
- * `no_tier2_targets` (the model resolved a dataset with no behavioural
- * rows) stay scoreable — both are chargeable to the model as recall 0.
+ * Tier 2 skip reasons that abort the run before any behaviour executed, while
+ * Tier 1 still ran: the cell scores null (INVALID) and drops out of the pooled
+ * mean. `tier2_failed` is any throw from technique extraction, so its cause can
+ * be the connection or the model's output; the wire record cannot tell which.
+ * `no_tier2_targets` (the model resolved a dataset with no behavioural rows)
+ * stays scoreable as recall 0.
  */
 const INFRA_T2_SKIP: ReadonlySet<string> = new Set([
   ...skipReasonsOf('tier2_lost'),
@@ -63,13 +62,13 @@ const infraAbort = (run: HuntRunRecord['run']) => {
   return {
     score: null,
     label: 'INVALID',
-    explanation: `tier 2 aborted before any behaviour executed (${skip}); infrastructure failure, not a recall failure`,
+    explanation: `tier 2 aborted before any behaviour executed (${skip}); the cause can be the connection or the model's output, so recall is not scored`,
   };
 };
 
 /**
- * The invalid verdict of a report that asked for tier 2 and lost it to
- * infrastructure. Shared by the evaluators and the measured-hunt gate.
+ * The invalid verdict of a report that asked for tier 2 and lost it before any
+ * behaviour executed. Shared by the evaluators and the measured-hunt gate.
  */
 export const tier2Abort = (record: Pick<HuntRunRecord, 'reportClass' | 'run'>) =>
   T2_APPLICABLE[record.reportClass as keyof typeof T2_APPLICABLE] ? infraAbort(record.run) : null;
