@@ -7,7 +7,11 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { cleanupSeededArtifacts, seedRuleAndFpAlerts } from '../evals/seed_fp_cluster';
+import {
+  cleanupSeededArtifacts,
+  seededEvidence,
+  seedRuleAndFpAlerts,
+} from '../evals/seed_fp_cluster';
 
 const spec = readFileSync(join(__dirname, '../evals/rule_tuning_decision.spec.ts'), 'utf8');
 const FIXTURES = [
@@ -120,6 +124,13 @@ describe('seeded alert evidence', () => {
     expect(deleteByQuery).toHaveBeenCalled();
     // one stale-rule delete before create, one cleanup delete after the failure
     expect(fetch.mock.calls.filter(([, o]) => o?.method === 'DELETE')).toHaveLength(2);
+  });
+
+  it('tells the judge the rule window and alert ages the model can see', async () => {
+    const { rule } = await seed('fp-schedule-stale-logins');
+    const evidence = seededEvidence('fp-schedule-stale-logins', 'query');
+    expect(evidence.rule).toMatchObject({ from: rule.from, interval: rule.interval });
+    expect(evidence.alerts.map((alert) => alert.hours_ago)).toEqual([20, 16, 12, 8, 4]);
   });
 
   it('reports a failed cleanup', async () => {

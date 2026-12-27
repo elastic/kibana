@@ -524,14 +524,32 @@ const fixtureAlerts = (fixtureId: string, ruleType: string): Array<Record<string
   });
 };
 
+/**
+ * Schedule fixtures need a window wide enough that their spread-out alert timestamps all land
+ * inside it: the over-wide lookback must be visible to the model as the rule's defect. Every
+ * other fixture gets the now-10m window its burst-shaped cluster implies.
+ */
+const ruleWindow = (fixtureId: string) => ({
+  interval: '5m',
+  from: fixtureId.startsWith('fp-schedule-') ? 'now-24h' : 'now-10m',
+});
+
+/** Age of a schedule fixture's i-th alert, oldest first and inside the now-24h lookback. */
+const hoursAgo = (fixtureId: string, i: number): number =>
+  fixtureId.startsWith('fp-schedule-') ? 20 - i * 4 : 0;
+
 /** The seeded rule logic and alerts, for grading a rationale against what was really there. */
 export const seededEvidence = (fixtureId: string, ruleType: string) => ({
   rule: {
     type: ruleType,
     query: FIXTURE_QUERIES[fixtureId],
+    ...ruleWindow(fixtureId),
     ...typeSpecificCreateFields(ruleType),
   },
-  alerts: fixtureAlerts(fixtureId, ruleType),
+  alerts: fixtureAlerts(fixtureId, ruleType).map((alert, i) => ({
+    ...alert,
+    hours_ago: hoursAgo(fixtureId, i),
+  })),
 });
 
 // The worker harvest (tuning_sweep.yaml) dedupes to the latest revision per rule:
@@ -603,12 +621,7 @@ export const seedRuleAndFpAlerts = async (
         index: ['logs-endpoint.events.process-default'],
         severity: 'medium',
         risk_score: 40,
-        interval: '5m',
-        // Schedule fixtures need a window wide enough that their spread-out alert
-        // timestamps (seeded across now-24h) all land inside it: the over-wide
-        // lookback must be visible to the model as the rule's defect. Every other
-        // fixture gets the default now-10m window its burst-shaped cluster implies.
-        from: fixture.id.startsWith('fp-schedule-') ? 'now-24h' : 'now-10m',
+        ...ruleWindow(fixture.id),
         to: 'now',
         // The worker only diagnoses enabled rules (rule_tuning.yaml gates diagnose_rule on
         // `fetch_rule.output.enabled == true`) — a disabled rule produces no FPs, so tuning it
@@ -645,18 +658,10 @@ export const seedRuleAndFpAlerts = async (
   if (entities.length === 0) {
     throw new Error(`No entity profile for fixture ${fixture.id}`);
   }
-  // Schedule fixtures spread their alerts across the rule's wide (now-24h)
-  // lookback: the only visible defect is that the window sweeps in routine
-  // activity from many hours ago, which the timestamps must actually show.
-  // Timestamps are oldest-first so the cluster reads as routine recurrence,
-  // not a burst.
-  const isSchedule = fixture.id.startsWith('fp-schedule-');
-  // Spread strictly INSIDE the now-24h lookback: the oldest alert lands at
-  // now-20h, so the whole cluster is visible to the model as routine activity
-  // the over-wide window sweeps in. ((length - i) * 5h with 5 entities put the
-  // oldest at now-25h — outside the window and invisible to the diagnosis.
-  const alertTime = (i: number): Date | undefined =>
-    isSchedule ? new Date(Date.now() - (20 - i * 4) * 60 * 60 * 1000) : undefined;
+  // Schedule fixtures spread their alerts across the lookback so the cluster reads as routine
+  // recurrence the over-wide window sweeps in, not a burst.
+  const alertTime = (i: number): Date =>
+    new Date(Date.now() - hoursAgo(fixture.id, i) * 60 * 60 * 1000);
   const docs = fixtureAlerts(fixture.id, fixture.ruleType).map((alert, i) => ({
     ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, alertTime(i)),
     ...alert,

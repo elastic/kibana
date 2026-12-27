@@ -307,7 +307,7 @@ describe('rule-tuning coverage characterization', () => {
     // (a) The schedule rule's lookback is now-24h (every other fixture stays at
     // the burst-implied now-10m default).
     expect(seeder).toMatch(
-      /from: fixture\.id\.startsWith\('fp-schedule-'\) \? 'now-24h' : 'now-10m'/
+      /from: fixtureId\.startsWith\('fp-schedule-'\) \? 'now-24h' : 'now-10m'/
     );
 
     // (b) Every schedule alert offset is strictly inside that window: the
@@ -315,7 +315,7 @@ describe('rule-tuning coverage characterization', () => {
     // five offsets (20/16/12/8/4) < 24. The pre-fix (25 - i * 5)h put the
     // oldest alert at now-25h, OUTSIDE the lookback and invisible to the
     // diagnosis the fixture exists to exercise.
-    expect(seeder).toMatch(/\(20 - i \* 4\) \* 60 \* 60 \* 1000/);
+    expect(seeder).toMatch(/fixtureId\.startsWith\('fp-schedule-'\) \? 20 - i \* 4 : 0/);
 
     // (c) The offhours-batch schedule fixture seeds five DISTINCT user.name
     // values: a shared user would make user:<svc> the tightest single
