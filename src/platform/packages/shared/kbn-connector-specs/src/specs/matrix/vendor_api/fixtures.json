@@ -1,0 +1,11 @@
+{
+  "searchUsers": {
+    "queries": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/_matrix/client/v3/user_directory/search"
+      }
+    ]
+  }
+}

@@ -1,0 +1,2800 @@
+{
+  "components": {
+    "securitySchemes": {
+      "accessTokenBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Matrix Client-Server API"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/_matrix/client/v1/room_summary/{roomIdOrAlias}": {
+      "get": {
+        "operationId": "getRoomSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomIdOrAlias",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "format": "mx-room-id",
+                  "pattern": "^!",
+                  "type": "string"
+                },
+                {
+                  "format": "mx-room-alias",
+                  "pattern": "^#",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "via",
+            "schema": {
+              "items": {
+                "format": "mx-server-name",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "avatar_url": {
+                              "format": "mx-mxc-uri",
+                              "pattern": "^mxc:\\/\\/",
+                              "type": "string"
+                            },
+                            "canonical_alias": {
+                              "format": "mx-room-alias",
+                              "pattern": "^#",
+                              "type": "string"
+                            },
+                            "guest_can_join": {
+                              "type": "boolean"
+                            },
+                            "join_rule": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "num_joined_members": {
+                              "type": "integer"
+                            },
+                            "room_id": {
+                              "format": "mx-room-id",
+                              "pattern": "^!",
+                              "type": "string"
+                            },
+                            "room_type": {
+                              "type": "string"
+                            },
+                            "topic": {
+                              "type": "string"
+                            },
+                            "world_readable": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "room_id",
+                            "num_joined_members",
+                            "world_readable",
+                            "guest_can_join"
+                          ],
+                          "title": "PublishedRoomsChunk",
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "allowed_room_ids": {
+                              "items": {
+                                "format": "mx-room-id",
+                                "pattern": "^!",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "encryption": {
+                              "enum": [
+                                "m.megolm.v1.aes-sha2"
+                              ],
+                              "type": "string"
+                            },
+                            "room_type": {
+                              "type": "string"
+                            },
+                            "room_version": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      ],
+                      "title": "RoomSummary",
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "membership": {
+                          "enum": [
+                            "invite",
+                            "join",
+                            "knock",
+                            "leave",
+                            "ban"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/account/whoami": {
+      "get": {
+        "operationId": "getTokenOwner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "device_id": {
+                      "type": "string"
+                    },
+                    "is_guest": {
+                      "type": "boolean"
+                    },
+                    "user_id": {
+                      "format": "mx-user-id",
+                      "pattern": "^@",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "user_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "Error",
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "retry_after_ms": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "RateLimitError",
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/createRoom": {
+      "post": {
+        "operationId": "createRoom",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "creation_content": {
+                    "title": "CreationContent",
+                    "type": "object"
+                  },
+                  "initial_state": {
+                    "items": {
+                      "properties": {
+                        "content": {
+                          "type": "object"
+                        },
+                        "state_key": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "content"
+                      ],
+                      "title": "StateEvent",
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "invite": {
+                    "items": {
+                      "format": "mx-user-id",
+                      "pattern": "^@",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "invite_3pid": {
+                    "items": {
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "id_access_token": {
+                          "type": "string"
+                        },
+                        "id_server": {
+                          "type": "string"
+                        },
+                        "medium": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id_server",
+                        "id_access_token",
+                        "medium",
+                        "address"
+                      ],
+                      "title": "Invite3pid",
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "is_direct": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "power_level_content_override": {
+                    "title": "Power Level Event Content",
+                    "type": "object"
+                  },
+                  "preset": {
+                    "enum": [
+                      "private_chat",
+                      "public_chat",
+                      "trusted_private_chat"
+                    ],
+                    "type": "string"
+                  },
+                  "room_alias_name": {
+                    "type": "string"
+                  },
+                  "room_version": {
+                    "type": "string"
+                  },
+                  "topic": {
+                    "type": "string"
+                  },
+                  "visibility": {
+                    "enum": [
+                      "public",
+                      "private"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "room_id": {
+                      "format": "mx-room-id",
+                      "pattern": "^!",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "room_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/join/{roomIdOrAlias}": {
+      "post": {
+        "operationId": "joinRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomIdOrAlias",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "format": "mx-room-id",
+                  "pattern": "^!",
+                  "type": "string"
+                },
+                {
+                  "format": "mx-room-alias",
+                  "pattern": "^#",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "via",
+            "schema": {
+              "items": {
+                "format": "mx-server-name",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "third_party_signed": {
+                    "allOf": [
+                      {
+                        "properties": {
+                          "mxid": {
+                            "format": "mx-user-id",
+                            "pattern": "^@",
+                            "type": "string"
+                          },
+                          "sender": {
+                            "format": "mx-user-id",
+                            "pattern": "^@",
+                            "type": "string"
+                          },
+                          "signatures": {
+                            "additionalProperties": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "title": "Signatures",
+                            "type": "object"
+                          },
+                          "token": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "sender",
+                          "mxid",
+                          "token",
+                          "signatures"
+                        ],
+                        "title": "Third-party Signed",
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "room_id": {
+                      "format": "mx-room-id",
+                      "pattern": "^!",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "room_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "Error",
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "retry_after_ms": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "RateLimitError",
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/rooms/{roomId}/invite": {
+      "post": {
+        "operationId": "inviteBy3PID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "mx-room-id",
+              "pattern": "^!",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "id_access_token": {
+                    "type": "string"
+                  },
+                  "id_server": {
+                    "type": "string"
+                  },
+                  "medium": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id_server",
+                  "id_access_token",
+                  "medium",
+                  "address"
+                ],
+                "title": "Invite3pid",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "Error",
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "retry_after_ms": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "RateLimitError",
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/rooms/{roomId}/kick": {
+      "post": {
+        "operationId": "kick",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "mx-room-id",
+              "pattern": "^!",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "format": "mx-user-id",
+                    "pattern": "^@",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "user_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/rooms/{roomId}/members": {
+      "get": {
+        "operationId": "getMembersByRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "mx-room-id",
+              "pattern": "^!",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "membership",
+            "schema": {
+              "enum": [
+                "join",
+                "invite",
+                "knock",
+                "leave",
+                "ban"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "not_membership",
+            "schema": {
+              "enum": [
+                "join",
+                "invite",
+                "knock",
+                "leave",
+                "ban"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "chunk": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "properties": {
+                              "content": {
+                                "type": "object"
+                              },
+                              "event_id": {
+                                "format": "mx-event-id",
+                                "pattern": "^\\$",
+                                "type": "string"
+                              },
+                              "origin_server_ts": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "sender": {
+                                "format": "mx-user-id",
+                                "pattern": "^@",
+                                "type": "string"
+                              },
+                              "state_key": {
+                                "type": "string"
+                              },
+                              "sticky": {
+                                "properties": {
+                                  "duration_ms": {
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                },
+                                "title": "StickyData",
+                                "type": "object"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "unsigned": {
+                                "properties": {
+                                  "age": {
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  "delay_id": {
+                                    "type": "string"
+                                  },
+                                  "membership": {
+                                    "type": "string"
+                                  },
+                                  "prev_content": {
+                                    "title": "EventContent",
+                                    "type": "object"
+                                  },
+                                  "prev_sender": {
+                                    "format": "mx-user-id",
+                                    "pattern": "^@",
+                                    "type": "string"
+                                  },
+                                  "redacted_because": {
+                                    "title": "ClientEventWithoutRoomID",
+                                    "type": "object"
+                                  },
+                                  "replaces_state": {
+                                    "format": "mx-event-id",
+                                    "pattern": "^\\$",
+                                    "type": "string"
+                                  },
+                                  "sticky_duration_remaining_ms": {
+                                    "format": "int64",
+                                    "maximum": 3600000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "transaction_id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "title": "UnsignedData",
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "event_id",
+                              "type",
+                              "sender",
+                              "origin_server_ts",
+                              "content"
+                            ],
+                            "title": "ClientEventWithoutRoomID",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "room_id": {
+                                "format": "mx-room-id",
+                                "pattern": "^!",
+                                "type": "string"
+                              },
+                              "unsigned": {
+                                "properties": {
+                                  "redacted_because": {
+                                    "title": "ClientEvent"
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "room_id"
+                            ],
+                            "type": "object"
+                          }
+                        ],
+                        "title": "ClientEvent",
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/rooms/{roomId}/messages": {
+      "get": {
+        "operationId": "getRoomEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "mx-room-id",
+              "pattern": "^!",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": true,
+            "schema": {
+              "enum": [
+                "b",
+                "f"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "chunk": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "properties": {
+                              "content": {
+                                "type": "object"
+                              },
+                              "event_id": {
+                                "format": "mx-event-id",
+                                "pattern": "^\\$",
+                                "type": "string"
+                              },
+                              "origin_server_ts": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "sender": {
+                                "format": "mx-user-id",
+                                "pattern": "^@",
+                                "type": "string"
+                              },
+                              "state_key": {
+                                "type": "string"
+                              },
+                              "sticky": {
+                                "properties": {
+                                  "duration_ms": {
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                },
+                                "title": "StickyData",
+                                "type": "object"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "unsigned": {
+                                "properties": {
+                                  "age": {
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  "delay_id": {
+                                    "type": "string"
+                                  },
+                                  "membership": {
+                                    "type": "string"
+                                  },
+                                  "prev_content": {
+                                    "title": "EventContent",
+                                    "type": "object"
+                                  },
+                                  "prev_sender": {
+                                    "format": "mx-user-id",
+                                    "pattern": "^@",
+                                    "type": "string"
+                                  },
+                                  "redacted_because": {
+                                    "title": "ClientEventWithoutRoomID",
+                                    "type": "object"
+                                  },
+                                  "replaces_state": {
+                                    "format": "mx-event-id",
+                                    "pattern": "^\\$",
+                                    "type": "string"
+                                  },
+                                  "sticky_duration_remaining_ms": {
+                                    "format": "int64",
+                                    "maximum": 3600000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "transaction_id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "title": "UnsignedData",
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "event_id",
+                              "type",
+                              "sender",
+                              "origin_server_ts",
+                              "content"
+                            ],
+                            "title": "ClientEventWithoutRoomID",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "room_id": {
+                                "format": "mx-room-id",
+                                "pattern": "^!",
+                                "type": "string"
+                              },
+                              "unsigned": {
+                                "properties": {
+                                  "redacted_because": {
+                                    "title": "ClientEvent"
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "room_id"
+                            ],
+                            "type": "object"
+                          }
+                        ],
+                        "title": "ClientEvent",
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "end": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "properties": {
+                              "content": {
+                                "type": "object"
+                              },
+                              "event_id": {
+                                "format": "mx-event-id",
+                                "pattern": "^\\$",
+                                "type": "string"
+                              },
+                              "origin_server_ts": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "sender": {
+                                "format": "mx-user-id",
+                                "pattern": "^@",
+                                "type": "string"
+                              },
+                              "state_key": {
+                                "type": "string"
+                              },
+                              "sticky": {
+                                "properties": {
+                                  "duration_ms": {
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                },
+                                "title": "StickyData",
+                                "type": "object"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "unsigned": {
+                                "properties": {
+                                  "age": {
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  "delay_id": {
+                                    "type": "string"
+                                  },
+                                  "membership": {
+                                    "type": "string"
+                                  },
+                                  "prev_content": {
+                                    "title": "EventContent",
+                                    "type": "object"
+                                  },
+                                  "prev_sender": {
+                                    "format": "mx-user-id",
+                                    "pattern": "^@",
+                                    "type": "string"
+                                  },
+                                  "redacted_because": {
+                                    "title": "ClientEventWithoutRoomID",
+                                    "type": "object"
+                                  },
+                                  "replaces_state": {
+                                    "format": "mx-event-id",
+                                    "pattern": "^\\$",
+                                    "type": "string"
+                                  },
+                                  "sticky_duration_remaining_ms": {
+                                    "format": "int64",
+                                    "maximum": 3600000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "transaction_id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "title": "UnsignedData",
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "event_id",
+                              "type",
+                              "sender",
+                              "origin_server_ts",
+                              "content"
+                            ],
+                            "title": "ClientEventWithoutRoomID",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "room_id": {
+                                "format": "mx-room-id",
+                                "pattern": "^!",
+                                "type": "string"
+                              },
+                              "unsigned": {
+                                "properties": {
+                                  "redacted_because": {
+                                    "title": "ClientEvent"
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "room_id"
+                            ],
+                            "type": "object"
+                          }
+                        ],
+                        "title": "ClientEvent",
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "chunk"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/rooms/{roomId}/send/{eventType}/{txnId}": {
+      "put": {
+        "operationId": "sendMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "mx-room-id",
+              "pattern": "^!",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eventType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "txnId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sticky_duration_ms",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "event_id": {
+                      "format": "mx-event-id",
+                      "pattern": "^\\$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "event_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errcode": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "errcode"
+                  ],
+                  "title": "Error",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/sync": {
+      "get": {
+        "operationId": "sync",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full_state",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "set_presence",
+            "schema": {
+              "enum": [
+                "offline",
+                "online",
+                "unavailable"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "use_state_after",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "account_data": {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "events": {
+                              "items": {
+                                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                "properties": {
+                                  "content": {
+                                    "type": "object"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "content"
+                                ],
+                                "title": "Event",
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "title": "EventBatch",
+                          "type": "object"
+                        }
+                      ],
+                      "title": "Account Data",
+                      "type": "object"
+                    },
+                    "device_lists": {
+                      "title": "DeviceLists",
+                      "type": "object"
+                    },
+                    "device_one_time_keys_count": {
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "title": "One-time keys count",
+                      "type": "object"
+                    },
+                    "next_batch": {
+                      "type": "string"
+                    },
+                    "presence": {
+                      "allOf": [
+                        {
+                          "properties": {
+                            "events": {
+                              "items": {
+                                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                "properties": {
+                                  "content": {
+                                    "type": "object"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "content"
+                                ],
+                                "title": "Event",
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "title": "EventBatch",
+                          "type": "object"
+                        }
+                      ],
+                      "title": "Presence",
+                      "type": "object"
+                    },
+                    "rooms": {
+                      "properties": {
+                        "invite": {
+                          "patternProperties": {
+                            "^!": {
+                              "properties": {
+                                "invite_state": {
+                                  "properties": {
+                                    "events": {
+                                      "items": {
+                                        "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                        "properties": {
+                                          "content": {
+                                            "title": "EventContent",
+                                            "type": "object"
+                                          },
+                                          "sender": {
+                                            "format": "mx-user-id",
+                                            "pattern": "^@",
+                                            "type": "string"
+                                          },
+                                          "state_key": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "state_key",
+                                          "content",
+                                          "sender"
+                                        ],
+                                        "title": "StrippedStateEvent",
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "title": "InviteState",
+                                  "type": "object"
+                                }
+                              },
+                              "title": "Invited Room",
+                              "type": "object"
+                            }
+                          },
+                          "title": "Invited Rooms",
+                          "type": "object"
+                        },
+                        "join": {
+                          "patternProperties": {
+                            "^!": {
+                              "properties": {
+                                "account_data": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "content"
+                                            ],
+                                            "title": "Event",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "EventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Account Data",
+                                  "type": "object"
+                                },
+                                "ephemeral": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "content"
+                                            ],
+                                            "title": "Event",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "EventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Ephemeral",
+                                  "type": "object"
+                                },
+                                "state": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "StateEventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "State",
+                                  "type": "object"
+                                },
+                                "state_after": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "StateEventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "State",
+                                  "type": "object"
+                                },
+                                "sticky": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "StickyEventsBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Sticky",
+                                  "type": "object"
+                                },
+                                "summary": {
+                                  "properties": {
+                                    "m.heroes": {
+                                      "items": {
+                                        "format": "mx-user-id",
+                                        "pattern": "^@",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "m.invited_member_count": {
+                                      "type": "integer"
+                                    },
+                                    "m.joined_member_count": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "title": "RoomSummary",
+                                  "type": "object"
+                                },
+                                "timeline": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "limited": {
+                                          "type": "boolean"
+                                        },
+                                        "prev_batch": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "events"
+                                      ],
+                                      "title": "TimelineBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Timeline",
+                                  "type": "object"
+                                },
+                                "unread_notifications": {
+                                  "properties": {
+                                    "highlight_count": {
+                                      "title": "Highlighted notification count",
+                                      "type": "integer"
+                                    },
+                                    "notification_count": {
+                                      "title": "Total notification count",
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "title": "Unread Notification Counts",
+                                  "type": "object"
+                                },
+                                "unread_thread_notifications": {
+                                  "patternProperties": {
+                                    "^\\$": {
+                                      "properties": {
+                                        "highlight_count": {
+                                          "title": "ThreadedHighlightNotificationCount",
+                                          "type": "integer"
+                                        },
+                                        "notification_count": {
+                                          "title": "ThreadedTotalNotificationCount",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "title": "ThreadNotificationCounts",
+                                      "type": "object"
+                                    }
+                                  },
+                                  "title": "Unread Thread Notification Counts",
+                                  "type": "object"
+                                }
+                              },
+                              "title": "Joined Room",
+                              "type": "object"
+                            }
+                          },
+                          "title": "Joined Rooms",
+                          "type": "object"
+                        },
+                        "knock": {
+                          "patternProperties": {
+                            "^!": {
+                              "properties": {
+                                "knock_state": {
+                                  "properties": {
+                                    "events": {
+                                      "items": {
+                                        "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                        "properties": {
+                                          "content": {
+                                            "title": "EventContent",
+                                            "type": "object"
+                                          },
+                                          "sender": {
+                                            "format": "mx-user-id",
+                                            "pattern": "^@",
+                                            "type": "string"
+                                          },
+                                          "state_key": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "state_key",
+                                          "content",
+                                          "sender"
+                                        ],
+                                        "title": "StrippedStateEvent",
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "title": "KnockState",
+                                  "type": "object"
+                                }
+                              },
+                              "title": "Knocked Room",
+                              "type": "object"
+                            }
+                          },
+                          "title": "Knocked rooms",
+                          "type": "object"
+                        },
+                        "leave": {
+                          "patternProperties": {
+                            "^!": {
+                              "properties": {
+                                "account_data": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "content"
+                                            ],
+                                            "title": "Event",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "EventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Account Data",
+                                  "type": "object"
+                                },
+                                "state": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "StateEventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "State",
+                                  "type": "object"
+                                },
+                                "state_after": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "title": "StateEventBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "State",
+                                  "type": "object"
+                                },
+                                "timeline": {
+                                  "allOf": [
+                                    {
+                                      "properties": {
+                                        "events": {
+                                          "items": {
+                                            "properties": {
+                                              "content": {
+                                                "type": "object"
+                                              },
+                                              "event_id": {
+                                                "format": "mx-event-id",
+                                                "pattern": "^\\$",
+                                                "type": "string"
+                                              },
+                                              "origin_server_ts": {
+                                                "format": "int64",
+                                                "type": "integer"
+                                              },
+                                              "sender": {
+                                                "format": "mx-user-id",
+                                                "pattern": "^@",
+                                                "type": "string"
+                                              },
+                                              "state_key": {
+                                                "type": "string"
+                                              },
+                                              "sticky": {
+                                                "properties": {
+                                                  "duration_ms": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "title": "StickyData",
+                                                "type": "object"
+                                              },
+                                              "type": {
+                                                "type": "string"
+                                              },
+                                              "unsigned": {
+                                                "properties": {
+                                                  "age": {
+                                                    "format": "int64",
+                                                    "type": "integer"
+                                                  },
+                                                  "delay_id": {
+                                                    "type": "string"
+                                                  },
+                                                  "membership": {
+                                                    "type": "string"
+                                                  },
+                                                  "prev_content": {
+                                                    "title": "EventContent",
+                                                    "type": "object"
+                                                  },
+                                                  "prev_sender": {
+                                                    "format": "mx-user-id",
+                                                    "pattern": "^@",
+                                                    "type": "string"
+                                                  },
+                                                  "redacted_because": {
+                                                    "title": "ClientEventWithoutRoomID",
+                                                    "type": "object"
+                                                  },
+                                                  "replaces_state": {
+                                                    "format": "mx-event-id",
+                                                    "pattern": "^\\$",
+                                                    "type": "string"
+                                                  },
+                                                  "sticky_duration_remaining_ms": {
+                                                    "format": "int64",
+                                                    "maximum": 3600000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "transaction_id": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "title": "UnsignedData",
+                                                "type": "object"
+                                              }
+                                            },
+                                            "required": [
+                                              "event_id",
+                                              "type",
+                                              "sender",
+                                              "origin_server_ts",
+                                              "content"
+                                            ],
+                                            "title": "ClientEventWithoutRoomID",
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "limited": {
+                                          "type": "boolean"
+                                        },
+                                        "prev_batch": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "events"
+                                      ],
+                                      "title": "TimelineBatch",
+                                      "type": "object"
+                                    }
+                                  ],
+                                  "title": "Timeline",
+                                  "type": "object"
+                                }
+                              },
+                              "title": "Left Room",
+                              "type": "object"
+                            }
+                          },
+                          "title": "Left rooms",
+                          "type": "object"
+                        }
+                      },
+                      "title": "Rooms",
+                      "type": "object"
+                    },
+                    "to_device": {
+                      "title": "ToDevice",
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "next_batch"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    },
+    "/_matrix/client/v3/user_directory/search": {
+      "post": {
+        "operationId": "searchUserDirectory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "limit": {
+                    "type": "integer"
+                  },
+                  "search_term": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "search_term"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "limited": {
+                      "type": "boolean"
+                    },
+                    "results": {
+                      "items": {
+                        "properties": {
+                          "avatar_url": {
+                            "format": "mx-mxc-uri",
+                            "pattern": "^mxc:\\/\\/",
+                            "type": "string"
+                          },
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "user_id": {
+                            "format": "mx-user-id",
+                            "pattern": "^@",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "user_id"
+                        ],
+                        "title": "User",
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "results",
+                    "limited"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "Error",
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "errcode": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "retry_after_ms": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "errcode"
+                      ],
+                      "title": "RateLimitError",
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessTokenBearer": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://matrix.org"
+    },
+    {
+      "url": "https://{homeserver_address}",
+      "variables": {
+        "homeserver_address": {
+          "default": "matrix-client.matrix.org"
+        }
+      }
+    }
+  ]
+}

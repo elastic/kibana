@@ -1,0 +1,103 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/_matrix/client/v3/account/whoami",
+        "source": "v1"
+      }
+    ],
+    "createRoom": [
+      {
+        "method": "post",
+        "path": "/_matrix/client/v3/createRoom",
+        "source": "v1"
+      }
+    ],
+    "getRoom": [
+      {
+        "method": "get",
+        "path": "/_matrix/client/v1/room_summary/{roomIdOrAlias}",
+        "source": "v1"
+      }
+    ],
+    "inviteUser": [
+      {
+        "method": "post",
+        "path": "/_matrix/client/v3/rooms/{roomId}/invite",
+        "source": "v1"
+      }
+    ],
+    "joinRoom": [
+      {
+        "method": "post",
+        "path": "/_matrix/client/v3/join/{roomIdOrAlias}",
+        "source": "v1"
+      }
+    ],
+    "listMembers": [
+      {
+        "method": "get",
+        "path": "/_matrix/client/v3/rooms/{roomId}/members",
+        "source": "v1"
+      }
+    ],
+    "listMessages": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "end": "missing",
+          "request": {
+            "cursorParam": "from",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "chunk",
+            "nextPath": "end"
+          },
+          "style": "cursor"
+        },
+        "path": "/_matrix/client/v3/rooms/{roomId}/messages",
+        "source": "v1"
+      }
+    ],
+    "listRooms": [
+      {
+        "method": "get",
+        "path": "/_matrix/client/v3/sync",
+        "source": "v1"
+      }
+    ],
+    "removeUser": [
+      {
+        "method": "post",
+        "path": "/_matrix/client/v3/rooms/{roomId}/kick",
+        "source": "v1"
+      }
+    ],
+    "searchUsers": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/_matrix/client/v3/user_directory/search",
+        "source": "v1"
+      }
+    ],
+    "sendMessage": [
+      {
+        "method": "put",
+        "path": "/_matrix/client/v3/rooms/{roomId}/send/{eventType}/{txnId}",
+        "source": "v1"
+      }
+    ]
+  },
+  "sources": {
+    "v1": {
+      "apiVersion": "v1.20",
+      "fetchedAt": "2026-12-27T20:42:20.000Z",
+      "format": "openapi",
+      "url": "https://spec.matrix.org/v1.20/client-server-api/api.json"
+    }
+  }
+}
