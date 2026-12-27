@@ -35,6 +35,16 @@ describe('HarfangLab EDR client', () => {
     ]);
   });
 
+  it.each([
+    ['GET', undefined],
+    ['POST', 0],
+    ['PATCH', 0],
+  ] as const)('sends a %s with maxRedirects %s', async (method, maxRedirects) => {
+    const { ctx, calls } = makeCtx(() => ({}));
+    await hflRequest(ctx, { method, path: '/x/' });
+    expect(calls[0].maxRedirects).toBe(maxRedirects);
+  });
+
   it.each(['secret', ' secret\n'])('sends the token %j behind the Token prefix', async (apiKey) => {
     const { ctx, calls } = makeCtx(() => ({}), { apiKey });
     await hflRequest(ctx, { method: 'GET', path: '/endpoint/Agent/' });

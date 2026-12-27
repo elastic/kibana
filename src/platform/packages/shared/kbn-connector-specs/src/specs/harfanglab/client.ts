@@ -48,6 +48,10 @@ export const hflRequest = async <T = unknown>(
       data,
       // The auth type sets the bare token, but the manager expects the Token prefix.
       headers: { Accept: 'application/json', Authorization: `Token ${apiKey.trim()}` },
+      // A followed redirect can end on a sign-in page or turn a POST into a GET. Both would look like
+      // a success. Reads follow them, in case the manager redirects a job address that has no final
+      // slash.
+      maxRedirects: method === 'GET' ? undefined : 0,
     });
     return response.data;
   } catch (error) {

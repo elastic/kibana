@@ -44,6 +44,7 @@ export interface Recorded {
   params?: Record<string, unknown>;
   data?: unknown;
   headers?: Record<string, unknown>;
+  maxRedirects?: number;
 }
 
 type Responder = (request: Recorded) => unknown;
@@ -64,6 +65,7 @@ export const makeCtx = (
       params: config.params,
       data: config.data,
       headers: config.headers as Record<string, unknown>,
+      maxRedirects: config.maxRedirects,
     };
     calls.push(recorded);
     return { data: respond(recorded) };
