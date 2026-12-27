@@ -132,6 +132,7 @@ export * from './specs/cato/cato';
 export * from './specs/tenable_sc/tenable_sc';
 export * from './specs/cisa_kev/cisa_kev';
 export * from './specs/tenable_vm/tenable_vm';
+export * from './specs/glimps_malware/glimps_malware';
 export * from './specs/netskope/netskope';
 export * from './specs/mimecast/mimecast';
 export * from './specs/supabase/supabase';

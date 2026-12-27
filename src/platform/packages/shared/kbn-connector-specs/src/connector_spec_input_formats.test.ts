@@ -188,6 +188,27 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.glimps_malware',
+    field: 'sha256',
+    accepts: [
+      'c253396cf740b03629b1a76f071eb3594099eebc130f47ae8fe15ef47679e209',
+      'C253396CF740B03629B1A76F071EB3594099EEBC130F47AE8FE15EF47679E209',
+    ],
+    rejects: ['8437115b99341df5becdb03a4d091654', ''],
+  },
+  {
+    connector: '.glimps_malware',
+    field: 'analysisId',
+    accepts: ['9618ae7e-e284-405d-8998-ff1e12c7ca27', '23465d22-3464-39ce-b8b3-bc2ee7d6eecf'],
+    rejects: ['1HLXVrb5dMFrXpgSTGnScd', '..'],
+  },
+  {
+    connector: '.glimps_malware',
+    field: 'url',
+    accepts: ['http://malicious.example', 'https://malicious.example:8443/a?b=c#d'],
+    rejects: ['malicious.example', 'ftp://malicious.example'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
