@@ -161,6 +161,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so NVD is never reached.
         secrets: { authType: 'none' },
       },
+      {
+        placeholder: '__ITOP_CONNECTOR_ID__',
+        name: 'scout-rebuild-itop',
+        connectorTypeId: '.itop',
+        config: { url: 'https://itop.example.com' },
+        // Creating a connector does not call out, so iTop is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
     ],
     knownGaps: [],
   },
