@@ -50,7 +50,9 @@ export const assertRunMeasured = (verdicts: FixtureVerdict[]): void => {
 
   if (verdicts.every((verdict) => verdict.missingProposal || verdict.unmeasured)) {
     throw new Error(
-      `No diagnosis in ${verdicts.length} run(s), so nothing was measured. First failure: ${
+      `No diagnosis in ${verdicts.length} run(s): ${
+        verdicts.length - unmeasured.length
+      } scored 0 for a model failure, ${unmeasured.length} unmeasured. First failure: ${
         verdicts[0]?.missingProposal ?? verdicts[0]?.unmeasured ?? 'no run completed'
       }${unmeasuredList}`
     );

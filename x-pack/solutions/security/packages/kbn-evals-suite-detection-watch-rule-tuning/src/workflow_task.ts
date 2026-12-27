@@ -322,7 +322,20 @@ const MODEL_ERROR_MESSAGES = [
   /Failed parsing arguments for /i,
   /Tool call arguments for .+ were invalid/i,
   /tool_choice was "none" but/i,
+  // The full sentence, so that a tokens-per-minute rate limit does not match.
+  /Token limit reached\. Token limit is /i,
+  /\b(MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL)\b/,
+  /No tool calls found in the response/i,
+  /No tool call found with name /i,
 ];
+
+/** A model that cannot take the rule's prompt gives no proposal for it in production either. */
+const CONTEXT_LENGTH_MESSAGE =
+  /exceeded the model's maximum context length|Context length exceeded and no history is left/i;
+
+/** Inference reports some throttling ("Too many tokens, please wait") as a context error. */
+const THROTTLING_MESSAGE =
+  /throttl|rate.?limit|quota|per (second|minute|hour|day)|please wait|\b429\b/i;
 
 /** The engine's text for a step deadline; a workflow deadline has a different one. */
 const STEP_TIMEOUT_MESSAGE = /Step execution exceeded the configured timeout/i;
@@ -335,13 +348,14 @@ interface MissingProposalCause {
 /**
  * Decides whether a review without a proposal says something about the model. Only the
  * diagnose agent step can: it has to have run and then timed out, failed on a model response,
- * or completed without a `change_type`.
+ * or stored an output without a `change_type`. A completed step with no output lost it in
+ * the engine (`ExecutionIoPersistError`), so the answer is unknown.
  *
  * A step timeout is counted against the model. The step data cannot tell a slow model from a
  * provider that stopped answering, so a hung connector also lands here.
  */
 export const classifyMissingProposal = (
-  review: Pick<WorkflowExecutionDto, 'status' | 'stepExecutions'>
+  review: Pick<WorkflowExecutionDto, 'status' | 'stepExecutions' | 'error'>
 ): MissingProposalCause => {
   const steps = review.stepExecutions ?? [];
   const describe = (step: WorkflowStepExecutionDto) =>
@@ -369,15 +383,29 @@ export const classifyMissingProposal = (
     );
   }
 
+  if (diagnose.status === ExecutionStatus.COMPLETED && diagnose.output == null) {
+    return unmeasured(
+      `diagnose_rule completed but its output is missing${
+        review.error ? ` (${review.error.type}: ${redactCredentials(review.error.message)})` : ''
+      }`
+    );
+  }
+
   const message = diagnose.error?.message ?? '';
   const timedOut =
     diagnose.error?.type === 'TimeoutError' && STEP_TIMEOUT_MESSAGE.test(diagnose.error.message);
+  const contextExceeded = CONTEXT_LENGTH_MESSAGE.test(message) && !THROTTLING_MESSAGE.test(message);
   if (
     diagnose.status === ExecutionStatus.COMPLETED ||
     timedOut ||
+    contextExceeded ||
     MODEL_ERROR_MESSAGES.some((pattern) => pattern.test(message))
   ) {
-    return { kind: 'model', reason: `the model gave no valid proposal: ${describe(diagnose)}` };
+    const why = contextExceeded ? " (the model's maximum context length was exceeded)" : '';
+    return {
+      kind: 'model',
+      reason: `the model gave no valid proposal${why}: ${describe(diagnose)}`,
+    };
   }
   return unmeasured(`diagnose_rule did not return a model result: ${describe(diagnose)}`);
 };

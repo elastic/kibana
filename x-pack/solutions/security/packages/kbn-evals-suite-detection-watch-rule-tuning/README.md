@@ -108,11 +108,12 @@ A review without a proposal is scored by what the diagnose step shows:
 
 | Case | Scores | Run result |
 | --- | --- | --- |
-| `diagnose_rule` completed without a `change_type`, hit its step timeout, returned an unusable response or bad tool call, or ran out of cycles | 0, stays in `n` | passes if another example was diagnosed |
-| Connector, network or other diagnose error; a failure before diagnosis; a cancelled or skipped review; a review that never asked the model; an error while seeding or running the worker | null on every evaluator | the other examples still run, then the run fails and names each fixture and reason |
+| `diagnose_rule` stored an output without a `change_type`, hit its step timeout, returned an unusable response or no, a malformed or a wrong tool call, reached the output token limit, exceeded the model's maximum context length, or ran out of cycles | 0, stays in `n`, the score explanation names the cause | passes if another example was diagnosed |
+| `diagnose_rule` completed but its output was not stored (`ExecutionIoPersistError`); connector, network, authentication, quota, rate-limit, 5xx or other diagnose error; a failure before diagnosis; a cancelled or skipped review; a review that never asked the model; an error while seeding or running the worker | null on every evaluator | the other examples still run, then the run fails and names each fixture and reason |
 
 A run in which no example produced a proposal fails. A step timeout cannot tell a slow model from a
-provider that stopped answering, so both score 0.
+provider that stopped answering, so both score 0. An exceeded context window scores 0 because that
+model would give no proposal for the rule in production either.
 
 ### Wall time
 

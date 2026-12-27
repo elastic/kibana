@@ -5,9 +5,21 @@
  * 2.0.
  */
 
+import { createAgentExecutionError } from '@kbn/agent-builder-common/base/errors';
+import { AgentExecutionErrorCode } from '@kbn/agent-builder-common/agents';
 import type { HttpHandler } from '@kbn/core/public';
+import {
+  createContextLengthExceededError,
+  createTokenLimitReachedError,
+  createToolValidationError,
+} from '@kbn/inference-plugin/common/chat_complete/errors';
 import { runRuleTuningWorkflow, type RuleTuningVerdict } from './workflow_task';
-import { changeTypeAccuracy, changeTypeAccuracyDefensible, validProposal } from './evaluators';
+import {
+  changeTypeAccuracy,
+  changeTypeAccuracyDefensible,
+  changeTypeAccuracyUncontested,
+  validProposal,
+} from './evaluators';
 import { createTuningQualityJudge } from './judge';
 import { assertRunMeasured, measureExample, type FixtureVerdict } from './run_measured';
 
@@ -18,7 +30,7 @@ jest.mock('./worker_identity', () => ({
 const log = { info: jest.fn(), debug: jest.fn(), warning: jest.fn(), error: jest.fn() } as never;
 
 /** A stack whose one review settles with the given status and step rows. */
-const stack = (status: string, stepExecutions: unknown[]) =>
+const stack = (status: string, stepExecutions: unknown[], error?: unknown) =>
   jest.fn(async (path: string, options: { method: string; query: { statuses: string[] } }) => {
     if (options.method === 'POST') return { workflowExecutionId: 'dispatcher' };
     if (path.endsWith('/executions/dispatcher')) {
@@ -29,7 +41,8 @@ const stack = (status: string, stepExecutions: unknown[]) =>
       };
     }
     if (path.endsWith('/executions/sweep')) return { status: 'completed', stepExecutions: [] };
-    if (path.endsWith('/executions/review-1')) return { id: 'review-1', status, stepExecutions };
+    if (path.endsWith('/executions/review-1'))
+      return { id: 'review-1', status, stepExecutions, error };
     return options.query.statuses.includes(status)
       ? { results: [{ id: 'review-1', status, startedAt: new Date().toISOString() }] }
       : { results: [] };
@@ -63,8 +76,8 @@ const judge = createTuningQualityJudge({
   evidenceFor: () => ({}),
 });
 
-const run = (status: string, steps: unknown[]) =>
-  runRuleTuningWorkflow({ fetch: stack(status, steps), log, pollIntervalMs: 1 });
+const run = (status: string, steps: unknown[], error?: unknown) =>
+  runRuleTuningWorkflow({ fetch: stack(status, steps, error), log, pollIntervalMs: 1 });
 
 const scores = async (verdict: RuleTuningVerdict) =>
   Promise.all(
@@ -102,7 +115,7 @@ describe('a review without a diagnosis', () => {
     [
       'a completed step with no change_type',
       'completed',
-      [fetchRule, diagnose('completed')],
+      [fetchRule, { ...diagnose('completed'), output: { message: 'no idea' } }],
       'diagnose_rule completed',
     ],
   ])('scores 0 for %s', async (_name, status, steps, cause) => {
@@ -156,6 +169,102 @@ describe('a review without a diagnosis', () => {
     expect(await scores(verdict)).toEqual([null, null, null, null]);
   });
 
+  it('leaves a completed step whose output was not stored unmeasured', async () => {
+    const verdict = await run('failed', [fetchRule, diagnose('completed')], {
+      type: 'ExecutionIoPersistError',
+      message: 'Failed to store step input or output',
+      details: { cause: { status: 429 } },
+    });
+    expect(verdict.unmeasured).toContain(
+      'ExecutionIoPersistError: Failed to store step input or output'
+    );
+    expect(verdict.missingProposal).toBeUndefined();
+    expect(await scores(verdict)).toEqual([null, null, null, null]);
+  });
+
+  it('redacts the execution error of a step without output', async () => {
+    const verdict = await run('failed', [fetchRule, diagnose('completed')], {
+      type: 'Error',
+      message: 'write failed api_key=hunter2',
+    });
+    expect(verdict.unmeasured).toContain('write failed');
+    expect(verdict.unmeasured).not.toContain('hunter2');
+  });
+
+  it.each([
+    ['the output token limit', createTokenLimitReachedError().message, 'Token limit reached'],
+    [
+      'a malformed function call',
+      createToolValidationError('MALFORMED_FUNCTION_CALL - print(', { toolCalls: [] }).message,
+      'MALFORMED_FUNCTION_CALL',
+    ],
+    [
+      'an unexpected tool call',
+      createToolValidationError('UNEXPECTED_TOOL_CALL', { toolCalls: [] }).message,
+      'UNEXPECTED_TOOL_CALL',
+    ],
+    // Thrown as plain errors by the LangChain chat model, so there is no constructor to import.
+    ['no tool call', 'No tool calls found in the response.', 'No tool calls found'],
+    ['a wrong tool name', 'No tool call found with name respond.', 'name respond'],
+    [
+      'an exceeded context window',
+      createAgentExecutionError(
+        createContextLengthExceededError({ message: 'prompt is 210000 tokens' }).message,
+        AgentExecutionErrorCode.contextLengthExceeded,
+        {}
+      ).message,
+      "the model's maximum context length was exceeded",
+    ],
+    [
+      'a context window with nothing left to compact',
+      'Context length exceeded and no history is left to compact',
+      "the model's maximum context length was exceeded",
+    ],
+    [
+      'a wrapped agent error',
+      `Error executing agent: ${createTokenLimitReachedError().message}`,
+      'Token limit reached',
+    ],
+  ])('scores 0 for %s', async (_name, message, cause) => {
+    const verdict = await run('failed', failedWith(message));
+    expect(verdict.missingProposal).toContain(cause);
+    expect(await scores(verdict)).toEqual([0, 0, 0, 0]);
+  });
+
+  it.each([
+    ['a token rate limit', 'Status code: 429. Message: tokens per minute limit reached'],
+    ['a rate limit without a status', 'Rate limit: token limit reached, retry in 20s'],
+    [
+      'throttling reported as a context error',
+      createContextLengthExceededError({
+        message: 'ThrottlingException: Too many tokens, please wait before trying again.',
+      }).message,
+    ],
+    ['an exhausted quota', 'You exceeded your current quota, please check your plan'],
+    ['a refused credential', 'Status code: 401. Message: Unauthorized'],
+    ['a reset connection', 'Error executing agent: read ECONNRESET'],
+    ['a server error', 'Status code: 500. Message: Internal Server Error'],
+    ['a missing connector', 'No connector found for id x'],
+  ])('leaves %s unmeasured', async (_name, message) => {
+    const verdict = await run('failed', failedWith(message));
+    expect(verdict.missingProposal).toBeUndefined();
+    expect(await scores(verdict)).toEqual([null, null, null, null]);
+  });
+
+  it('keeps the cause in every score explanation', async () => {
+    const verdict = await run('failed', [fetchRule, diagnose('failed', 'TimeoutError', timeout)]);
+    for (const evaluator of [
+      changeTypeAccuracy,
+      changeTypeAccuracyUncontested,
+      changeTypeAccuracyDefensible,
+      validProposal,
+      judge,
+    ]) {
+      const { explanation } = await evaluator.evaluate(args(verdict));
+      expect(explanation).toContain(timeout);
+    }
+  });
+
   it('keeps credentials out of the cause', async () => {
     const verdict = await run(
       'failed',
@@ -198,8 +307,11 @@ describe('a review without a diagnosis', () => {
         { fixtureId: 'a', missingProposal: 'x' },
         { fixtureId: 'b', unmeasured: 'y' },
       ])
-    ).toThrow(/nothing was measured[\s\S]*b: y/);
-    expect(() => assertRunMeasured([])).toThrow(/nothing was measured/);
+    ).toThrow(/1 scored 0 for a model failure, 1 unmeasured[\s\S]*b: y/);
+    expect(() => assertRunMeasured([{ fixtureId: 'a', missingProposal: 'x' }])).toThrow(
+      /No diagnosis in 1 run\(s\): 1 scored 0 for a model failure, 0 unmeasured/
+    );
+    expect(() => assertRunMeasured([])).toThrow(/0 scored 0[^.]*, 0 unmeasured/);
     expect(() =>
       assertRunMeasured([{ fixtureId: 'a', missingProposal: 'x' }, { fixtureId: 'b' }])
     ).not.toThrow();

@@ -63,6 +63,15 @@ export const unmeasuredResult = (output: unknown) => {
     : undefined;
 };
 
+/** Why the run holds no proposal, so a stored 0 for a timeout reads differently from a wrong answer. */
+const missingCause = (output: unknown): string | undefined =>
+  (output as { missingProposal?: string } | undefined)?.missingProposal;
+
+const withCause = (explanation: string, output: unknown): string => {
+  const cause = missingCause(output);
+  return cause ? `${explanation}; ${cause}` : explanation;
+};
+
 /**
  * Primary metric: did the review workflow's `diagnose_rule` step pick the golden tuning path?
  * Binary per example; the mean across the dataset is the model's tuning-decision accuracy.
@@ -85,7 +94,10 @@ export const changeTypeAccuracy: Evaluator = {
     return {
       score: correct ? 1 : 0,
       label: predicted ?? 'none',
-      explanation: `predicted="${predicted ?? 'none'}" expected="${goldenLabel ?? 'none'}"`,
+      explanation: withCause(
+        `predicted="${predicted ?? 'none'}" expected="${goldenLabel ?? 'none'}"`,
+        output
+      ),
       metadata: { predicted: predicted ?? null, expected: goldenLabel ?? null },
     };
   },
@@ -122,7 +134,10 @@ export const changeTypeAccuracyUncontested: Evaluator = {
     return {
       score: correct ? 1 : 0,
       label: predicted ?? 'none',
-      explanation: `predicted="${predicted ?? 'none'}" expected="${goldenLabel ?? 'none'}"`,
+      explanation: withCause(
+        `predicted="${predicted ?? 'none'}" expected="${goldenLabel ?? 'none'}"`,
+        output
+      ),
       metadata: { predicted: predicted ?? null, expected: goldenLabel ?? null },
     };
   },
@@ -154,9 +169,12 @@ export const changeTypeAccuracyDefensible: Evaluator = {
     return {
       score: correct ? 1 : 0,
       label: predicted ?? 'none',
-      explanation: `predicted="${predicted ?? 'none'}" expected="${goldenLabel ?? 'none'}"${
-        exceptionAccepted ? ' (exception also accepted)' : ''
-      }`,
+      explanation: withCause(
+        `predicted="${predicted ?? 'none'}" expected="${goldenLabel ?? 'none'}"${
+          exceptionAccepted ? ' (exception also accepted)' : ''
+        }`,
+        output
+      ),
       metadata: {
         predicted: predicted ?? null,
         expected: goldenLabel ?? null,
@@ -262,6 +280,7 @@ export const validProposal: Evaluator = {
     return {
       score: valid ? 1 : 0,
       label: valid ? 'valid' : 'invalid',
+      explanation: missingCause(output),
       metadata: {
         changeTypeValid,
         payloadValid,

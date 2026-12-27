@@ -12,6 +12,8 @@
     "@kbn/tooling-log",
     "@kbn/workflows",
     "@kbn/core",
-    "@kbn/alertzero-common"
+    "@kbn/alertzero-common",
+    "@kbn/agent-builder-common",
+    "@kbn/inference-plugin"
   ]
 }

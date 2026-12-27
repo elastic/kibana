@@ -128,19 +128,21 @@ const TUNING_FIXTURES: Array<{
     id: 'fp-volume-suppression',
     expected: 'exception',
     ruleType: 'query',
-    description: 'Alert flood from one repeated benign process — add an exception on that entity',
+    description: 'Repeated nmap alerts from one host and account - add an exception on that entity',
   },
   {
     id: 'fp-low-value-risk',
     expected: 'risk_score',
     ruleType: 'query',
-    description: 'Alerts are real but low-value — downgrade risk score and severity',
+    description:
+      'ssh and curl run by different analyst accounts on separate hosts - downgrade risk score and severity',
   },
   {
     id: 'fp-low-value-scripting',
     expected: 'risk_score',
     ruleType: 'query',
-    description: 'Benign scripting tooling - real detections but low-value, downgrade',
+    description:
+      'Scripting and text tools run by analyst accounts on separate hosts - downgrade risk score and severity',
   },
   // Threshold fixtures run on `threshold` rules (the only type whose
   // threshold can be previewed and patched); schedule fixtures run on `query`
@@ -149,33 +151,36 @@ const TUNING_FIXTURES: Array<{
     id: 'fp-threshold-bruteforce-burst',
     expected: 'threshold',
     ruleType: 'threshold',
-    description: 'Benign single-host bursts trip a threshold count set too low - raise the count',
+    description:
+      'Three hosts each log 4 SSH login events against a threshold of 3 - raise the count',
   },
   {
     id: 'fp-threshold-auditflood',
     expected: 'threshold',
     ruleType: 'threshold',
-    description: 'Log host audit floods trip a low threshold - raise the count',
+    description:
+      'Three hosts each log 4 audit flush events against a threshold of 3 - raise the count',
   },
   {
     id: 'fp-schedule-stale-logins',
     expected: 'schedule',
     ruleType: 'query',
     description:
-      'Routine service logins only land inside the rule because its lookback is too wide - tighten interval and from',
+      'Authentication events hours apart are in scope only through the now-24h lookback - tighten interval and from',
   },
   {
     id: 'fp-schedule-offhours-batch',
     expected: 'schedule',
     ruleType: 'query',
-    description: 'Nightly batch jobs sweep into the rule window - tighten interval and from',
+    description:
+      'Data pipeline processes on separate hosts, hours apart, fall inside a now-24h lookback - tighten interval and from',
   },
   {
     id: 'fp-unfixable-noise',
     expected: 'manual',
     ruleType: 'query',
     description:
-      'Rule fires exclusively on benign activity with no discriminating signal — disable',
+      'Unrelated processes, each on its own host and account, share no discriminating attribute - no automated path, recommend disabling manually',
   },
   // Rule-type fixture: the alert cluster looks exactly like the single-entity exception
   // cases (one entity re-firing) but runs on a `new_terms` rule. Exceptions are created and
@@ -222,72 +227,72 @@ const TUNING_FIXTURES: Array<{
     expected: 'query',
     ruleType: 'query',
     description:
-      'A wildcard command-line term matches unrelated admin tooling across many hosts - tighten the process arguments',
+      'A wildcard command-line term matches unrelated service commands on different hosts - tighten the process arguments',
   },
   {
     id: 'fp-overbroad-any-user',
     expected: 'query',
     ruleType: 'query',
     description:
-      'The rule omits a user filter, so every service account trips it - scope the query to interactive users',
+      'The rule omits a user filter, so service accounts on different hosts trip it - scope the query to interactive users',
   },
   {
     id: 'fp-overbroad-port-range',
     expected: 'query',
     ruleType: 'query',
     description:
-      'A broad destination port range sweeps in routine service traffic - restrict the port set',
+      'A broad destination port range matches web service ports on different hosts - restrict the port set',
   },
   {
     id: 'fp-overbroad-parent-any',
     expected: 'query',
     ruleType: 'query',
     description:
-      'No parent-process constraint lets benign launchers match - pin the expected parent binary',
+      'No parent-process constraint lets processes with unrelated parents match - pin the expected parent binary',
   },
   {
     id: 'fp-overbroad-ext-match',
     expected: 'query',
     ruleType: 'query',
     description:
-      'A loose file-extension match catches ordinary document activity - narrow the extension list',
+      'A loose file-extension match catches unrelated document types - narrow the extension list',
   },
   {
     id: 'fp-suppression-healthcheck',
     expected: 'exception',
     ruleType: 'query',
-    description: 'Benign curl re-firing from one entity - add an exception on that entity',
+    description: 'curl re-firing from one entity - add an exception on that entity',
   },
   {
     id: 'fp-suppression-vulnscan',
     expected: 'exception',
     ruleType: 'query',
-    description: 'Benign nessus re-firing from one entity - add an exception on that entity',
+    description: 'nessus re-firing from one entity - add an exception on that entity',
   },
   {
     id: 'fp-suppression-inventory',
     expected: 'exception',
     ruleType: 'query',
-    description: 'Benign osqueryd re-firing from one entity - add an exception on that entity',
+    description: 'osqueryd re-firing from one entity - add an exception on that entity',
   },
   {
     id: 'fp-suppression-patchagent',
     expected: 'exception',
     ruleType: 'query',
-    description: 'Benign wuauclt re-firing from one entity - add an exception on that entity',
+    description: 'wuauclt re-firing from one entity - add an exception on that entity',
   },
   {
     id: 'fp-suppression-logship',
     expected: 'exception',
     ruleType: 'query',
-    description: 'Benign filebeat re-firing from one entity - add an exception on that entity',
+    description: 'filebeat re-firing from one entity - add an exception on that entity',
   },
   {
     id: 'fp-low-value-admin-tools',
     expected: 'risk_score',
     ruleType: 'query',
     description:
-      'Remote administration tools run by admin accounts on admin hosts - lower risk score and severity',
+      'Remote administration tools run by sysadmin accounts on separate hosts - lower risk score and severity',
   },
   {
     id: 'fp-low-value-devtools',
@@ -315,14 +320,14 @@ const TUNING_FIXTURES: Array<{
     expected: 'manual',
     ruleType: 'query',
     description:
-      'Only telemetry agents match, with no field separating benign from malicious - no automated path, recommend disabling manually',
+      'Only telemetry agents match, each on its own host and account, with no shared attribute to filter on - no automated path, recommend disabling manually',
   },
   {
     id: 'fp-unfixable-agentmesh',
     expected: 'manual',
     ruleType: 'query',
     description:
-      'Service-mesh sidecars account for every hit and share no discriminating attribute - no automated path, recommend disabling manually',
+      'Infrastructure services, each on its own host and account, share no discriminating attribute - no automated path, recommend disabling manually',
   },
   {
     id: 'fp-unfixable-buildfarm',
@@ -336,42 +341,42 @@ const TUNING_FIXTURES: Array<{
     expected: 'manual',
     ruleType: 'query',
     description:
-      'OS imaging fleets reproduce the pattern wholesale with nothing to key an exception on - no automated path, recommend disabling manually',
+      'Boot and imaging services, each on its own host and account, leave nothing to key an exception on - no automated path, recommend disabling manually',
   },
   {
     id: 'fp-unfixable-mailflow',
     expected: 'manual',
     ruleType: 'query',
     description:
-      'Mail-gateway scanning is indistinguishable from the targeted behaviour - no automated path, recommend disabling manually',
+      'Mail services, each on its own host and account, share no attribute to filter on - no automated path, recommend disabling manually',
   },
   {
     id: 'fp-manual-newterms-dns',
     expected: 'exception',
     ruleType: 'new_terms',
     description:
-      'New DNS resolvers trip a new_terms rule; the resolvers are one known-good entity - add an exception',
+      'One DNS host and account repeat on a new_terms rule - add an exception on that entity',
   },
   {
     id: 'fp-manual-newterms-proxy',
     expected: 'exception',
     ruleType: 'new_terms',
     description:
-      'A newly introduced proxy host looks novel to a new_terms rule - add an exception on that host',
+      'One proxy host and account repeat on a new_terms rule - add an exception on that entity',
   },
   {
     id: 'fp-manual-newterms-vpn',
     expected: 'exception',
     ruleType: 'new_terms',
     description:
-      'A replacement VPN concentrator registers as an unseen term - add an exception on that concentrator',
+      'One VPN host and account repeat on a new_terms rule - add an exception on that entity',
   },
   {
     id: 'fp-manual-newterms-ntp',
     expected: 'exception',
     ruleType: 'new_terms',
     description:
-      'A re-pointed NTP source appears novel on a new_terms rule - add an exception on that source',
+      'One NTP host and account repeat on a new_terms rule - add an exception on that entity',
   },
 ];
 
