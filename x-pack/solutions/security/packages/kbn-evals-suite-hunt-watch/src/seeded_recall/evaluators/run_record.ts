@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HuntCoordinatorTier2SkipReason } from '@kbn/alertzero-plugin/server/services/watches/hunt/hunt_coordinator';
 import type { CorpusLabels } from '../datasets/labels';
 import type { CoordinatorRun, ReportClass } from '../types';
 
@@ -53,12 +54,39 @@ export interface InvalidVerdict {
 }
 
 /**
- * Skip reasons that stop the whole hunt, Tier 1 included, in every report class.
- * `no_searchable_input` also has a gated form (`tier2_when: on_hits` and a report
- * with no text, vendor or product), which the Worker (`always`) and these reports
- * (all with text) cannot produce: here it means scope resolution failed.
+ * What each coordinator skip reason means for scoring. Exhaustive over the product's
+ * type, so a new reason fails the type check until it is classified here.
+ * - `nothing_searched`: neither tier searched; unmeasured in every report class.
+ * - `tier2_lost`: Tier 1 ran, Tier 2 was lost to infrastructure; unmeasured where
+ *   the class needs Tier 2.
+ * - `scored`: a result of the hunt.
+ *
+ * `no_searchable_input` also has a gated form after Tier 1 (`tier2_when: on_hits`
+ * and a report with no text, vendor or product), which the Worker (`always`) and
+ * these reports (all with text) cannot produce: here it means scope resolution failed.
  */
-const HUNT_ABORT_SKIP: ReadonlySet<string> = new Set(['scope_blocked', 'no_searchable_input']);
+const SKIP_CLASS: Record<
+  HuntCoordinatorTier2SkipReason,
+  'nothing_searched' | 'tier2_lost' | 'scored'
+> = {
+  report_not_found: 'nothing_searched',
+  extraction_pending: 'nothing_searched',
+  scope_blocked: 'nothing_searched',
+  no_searchable_input: 'nothing_searched',
+  no_inference: 'tier2_lost',
+  no_report_text: 'tier2_lost',
+  configured_never: 'scored',
+  no_environment_hits: 'scored',
+  no_tier2_targets: 'scored',
+  tier2_failed: 'scored',
+};
+
+export const skipReasonsOf = (skipClass: (typeof SKIP_CLASS)[HuntCoordinatorTier2SkipReason]) =>
+  Object.entries(SKIP_CLASS)
+    .filter(([, value]) => value === skipClass)
+    .map(([reason]) => reason);
+
+const HUNT_ABORT_SKIP: ReadonlySet<string> = new Set(skipReasonsOf('nothing_searched'));
 
 /**
  * The one INVALID-cell rule, applied by every evaluator before it reads anything

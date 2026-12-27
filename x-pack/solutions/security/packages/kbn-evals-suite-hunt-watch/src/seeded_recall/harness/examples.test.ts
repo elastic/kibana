@@ -438,6 +438,10 @@ describe('a hunt that stopped before it searched anything', () => {
       ['R-ioc', phase, 'scope_blocked'] as const,
       ['R-ioc', phase, 'no_searchable_input'] as const,
       ['R-decoy(a)', phase, 'scope_blocked'] as const,
+      ['R-ioc', phase, 'report_not_found'] as const,
+      ['R-ioc', phase, 'extraction_pending'] as const,
+      ['R-beh-A', phase, 'report_not_found'] as const,
+      ['R-beh-A', phase, 'extraction_pending'] as const,
     ]),
   ];
 

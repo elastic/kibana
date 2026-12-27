@@ -9,7 +9,12 @@ import type { Evaluator } from '@kbn/evals';
 import type { CoordinatorRun, ReportClass } from '../types';
 import { InvalidCell } from '../types';
 import { techniqueRelated } from '../datasets/labels';
-import { invalidCellVerdict, type HuntExample, type HuntRunRecord } from './run_record';
+import {
+  invalidCellVerdict,
+  skipReasonsOf,
+  type HuntExample,
+  type HuntRunRecord,
+} from './run_record';
 
 /**
  * Applicability of each tier per report class — a property of the report FIXTURE
@@ -43,8 +48,8 @@ export const T2_APPLICABLE: Record<ReportClass, boolean> = {
  * rows) stay scoreable — both are chargeable to the model as recall 0.
  */
 const INFRA_T2_SKIP: ReadonlySet<string> = new Set([
-  'no_report_text',
-  'no_inference',
+  ...skipReasonsOf('tier2_lost'),
+  // The hunt routes' own reasons, outside the coordinator's type.
   'no_connector',
   'no_inference_plugin',
 ]);

@@ -28,6 +28,7 @@ dependsOn:
   - '@kbn/proposals-common'
   - '@kbn/test'
   - '@kbn/security-solution-plugin'
+  - '@kbn/alertzero-plugin'
   - '@kbn/utility-types'
 tags:
   - functional-tests
