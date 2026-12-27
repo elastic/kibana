@@ -15,7 +15,6 @@ import type {
 import {
   LOGSDB_COLUMNAR_INDEX_MODE,
   getLogsdbColumnarNotReadyDataStreams,
-  getRegistryDataStreamAssetBaseName,
   isLogsdbDataStream,
 } from '../../../../common/services';
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../constants';
@@ -28,12 +27,15 @@ import type { IndexTemplateEntry, Installation } from '../../../types';
 import { ElasticsearchAssetType } from '../../../types';
 import { auditLoggingService } from '../../audit_logging';
 import { retryTransientEsErrors } from '../elasticsearch/retry';
-import { updateCurrentWriteIndices } from '../elasticsearch/template/template';
+import {
+  generateTemplateName,
+  updateCurrentWriteIndices,
+} from '../elasticsearch/template/template';
 
 import { getInstallationObject, getInstalledPackageInfoForRecovery, getPackageInfo } from './get';
 import { isInstallationInProgress } from './install_state_machine/steps/step_create_restart_installation';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from './namespace_datastream_templates';
-import { fetchIndexTemplate, isOtelDataStream } from './namespace_template_utils';
+import { fetchIndexTemplate } from './namespace_template_utils';
 
 const withIndexMode = (
   { templateName, indexTemplate }: IndexTemplateEntry,
@@ -143,9 +145,7 @@ export async function setLogsdbColumnarChoice({
 
   const datasets = new Set(logsDataStreams.map(({ dataset }) => dataset));
   const templateNames = [
-    ...logsDataStreams.map((dataStream) =>
-      getRegistryDataStreamAssetBaseName(dataStream, isOtelDataStream(dataStream, packageInfo))
-    ),
+    ...logsDataStreams.map(generateTemplateName),
     ...(installedPackage.attributes.installed_es ?? [])
       .filter(
         (ref) =>

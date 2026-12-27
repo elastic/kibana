@@ -457,6 +457,7 @@ async function installAssetsForDataStreamType(opts: {
 
     await installIndexTemplatesAndPipelines({
       installedPkg: installedPkgWithAssets.installation,
+      installedPackageInfo: installedPkgWithAssets.packageInfo,
       packageInstallContext,
       esReferences: installedPkgWithAssets.installation.installed_es || [],
       savedObjectsClient: soClient,

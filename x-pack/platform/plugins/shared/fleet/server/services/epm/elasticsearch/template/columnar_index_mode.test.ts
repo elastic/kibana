@@ -103,4 +103,24 @@ describe('resolveColumnarIndexModes', () => {
       'logs-pkg.audit': undefined,
     });
   });
+
+  it.each([
+    ['opt_in', 'logsdb_columnar'],
+    ['unsupported', undefined],
+  ] as const)(
+    'checks the installed sibling (%s) when an older policy creates a custom dataset',
+    (readiness, expected) => {
+      const sibling = dataStream({
+        dataset: 'pkg.audit',
+        elasticsearch: { logsdb_columnar: readiness },
+      });
+      const modes = resolveColumnarIndexModes({
+        packageInfo: packageInfo('opt_in', [logs]),
+        installedPackageInfo: packageInfo('opt_in', [logs, sibling]),
+        installedPkg: installed(true),
+        dataStreams: [{ ...logs, dataset: 'pkg.custom' }],
+      });
+      expect(Object.fromEntries(modes)).toEqual({ 'logs-pkg.custom': expected });
+    }
+  );
 });

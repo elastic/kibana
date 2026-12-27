@@ -26,6 +26,7 @@ import { optimisticallyAddEsAssetReferences, updateEsAssetReferences } from './e
 
 export async function installIndexTemplatesAndPipelines({
   installedPkg,
+  installedPackageInfo,
   packageInstallContext,
   esReferences,
   savedObjectsClient,
@@ -36,6 +37,7 @@ export async function installIndexTemplatesAndPipelines({
   customDataStreamOriginType,
 }: {
   installedPkg?: Installation;
+  installedPackageInfo?: PackageInstallContext['packageInfo'];
   packageInstallContext: PackageInstallContext;
   esReferences: EsAssetReference[];
   savedObjectsClient: SavedObjectsClientContract;
@@ -58,6 +60,7 @@ export async function installIndexTemplatesAndPipelines({
 
   const columnarIndexModes = resolveColumnarIndexModes({
     packageInfo: packageInstallContext.packageInfo,
+    installedPackageInfo,
     dataStreams: onlyForDataStreams ?? packageInstallContext.packageInfo.data_streams ?? [],
     installedPkg,
   });

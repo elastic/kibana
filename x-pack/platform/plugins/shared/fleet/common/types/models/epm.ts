@@ -201,8 +201,8 @@ interface RegistryAdditionalProperties {
       cluster?: string[];
     };
     /**
-     * Package-level columnar readiness for the `logsdb_columnar` index mode (package-spec
-     * 3.8.0). Applies to every `type: logs` data stream of the package unless the data stream
+     * Package-level columnar readiness for the `logsdb_columnar` index mode (format_version
+     * 3.0.0 or later). Applies to every `type: logs` data stream of the package unless the data stream
      * overrides it with its own `elasticsearch.logsdb_columnar`. Absent means not ready.
      */
     logsdb_columnar?: Exclude<LogsdbColumnarReadiness, 'unsupported'>;
@@ -546,7 +546,7 @@ export interface RegistryAgent {
 }
 
 /**
- * Columnar readiness declared by a package (package-spec 3.8.0, `elasticsearch.logsdb_columnar`).
+ * Columnar readiness declared by a package (`elasticsearch.logsdb_columnar`, format_version 3.0.0 or later).
  *
  * - `opt_in`: compatible; Fleet offers a per-integration opt-in and LogsDB stays in effect until
  *   the user opts in.
@@ -564,8 +564,8 @@ export interface RegistryElasticsearch {
   source_mode?: 'default' | 'synthetic';
   index_mode?: 'time_series';
   /**
-   * Data-stream-level columnar readiness from `data_stream/<ds>/manifest.yml` (package-spec
-   * 3.8.0). Overrides the package-level `elasticsearch.logsdb_columnar` value; absent at both
+   * Data-stream-level columnar readiness from `data_stream/<ds>/manifest.yml` (format_version
+   * 3.0.0 or later). Overrides the package-level `elasticsearch.logsdb_columnar` value; absent at both
    * levels means the data stream is not ready for the `logsdb_columnar` index mode.
    * Only meaningful on `type: logs` data streams and only when `index_mode` is unset.
    */

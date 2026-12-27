@@ -19,6 +19,11 @@ import type { Installation, RegistryDataStream } from '../../../../types';
 
 type ColumnarPackage = ColumnarPackageInfo & { data_streams?: RegistryDataStream[] };
 
+function allLogsReady(packageInfo: ColumnarPackage, fallback: RegistryDataStream[] = []): boolean {
+  const logs = (packageInfo.data_streams ?? fallback).filter(isLogsdbDataStream);
+  return logs.length > 0 && getLogsdbColumnarNotReadyDataStreams(packageInfo, logs).length === 0;
+}
+
 /**
  * The index mode of each logs data stream of a package, keyed by its index template name:
  * `logsdb_columnar` when the installation is on it and every toggleable logs data stream of the
@@ -29,19 +34,21 @@ type ColumnarPackage = ColumnarPackageInfo & { data_streams?: RegistryDataStream
  */
 export function resolveColumnarIndexModes({
   packageInfo,
+  installedPackageInfo,
   dataStreams,
   installedPkg,
 }: {
   packageInfo: ColumnarPackage;
+  installedPackageInfo?: ColumnarPackage;
   dataStreams: RegistryDataStream[];
   installedPkg?: Installation;
 }): Map<string, string | undefined> {
-  const packageLogsStreams = (packageInfo.data_streams ?? dataStreams).filter(isLogsdbDataStream);
-  const allLogsReady =
-    packageLogsStreams.length > 0 &&
-    getLogsdbColumnarNotReadyDataStreams(packageInfo, packageLogsStreams).length === 0;
+  // A custom dataset can use an older policy archive. Its mappings must be ready
+  // and the currently installed package must still allow the saved choice.
   const enabled = installedPkg
-    ? installedPkg.logsdb_columnar_enabled === true && allLogsReady
+    ? installedPkg.logsdb_columnar_enabled === true &&
+      allLogsReady(packageInfo, dataStreams) &&
+      (!installedPackageInfo || allLogsReady(installedPackageInfo))
     : isLogsdbColumnarDefault(packageInfo);
 
   return new Map(

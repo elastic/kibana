@@ -16,7 +16,7 @@ import * as templateModule from '../elasticsearch/template/template';
 
 import { getInstallationObject, getInstalledPackageInfoForRecovery, getPackageInfo } from './get';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from './namespace_datastream_templates';
-import { fetchIndexTemplate, isOtelDataStream } from './namespace_template_utils';
+import { fetchIndexTemplate } from './namespace_template_utils';
 import { setLogsdbColumnarChoice } from './update_logsdb_columnar';
 
 jest.mock('../../audit_logging', () => ({
@@ -28,7 +28,7 @@ jest.mock('./namespace_datastream_templates', () => ({
 }));
 jest.mock('./namespace_template_utils', () => ({
   fetchIndexTemplate: jest.fn(),
-  isOtelDataStream: jest.fn(),
+  isOtelDataStream: (stream: { use_otel_suffix?: boolean }) => stream.use_otel_suffix === true,
 }));
 
 const savedObjectsClient = savedObjectsClientMock.create();
@@ -143,15 +143,18 @@ describe('setLogsdbColumnarChoice', () => {
   it('uses the installed OTel template name and skips fixed streams', async () => {
     const info = packageInfo();
     const [logs, fixed] = info.data_streams ?? [];
+    const otel = { ...logs, use_otel_suffix: true };
+    const templateName = templateModule.generateTemplateName(otel);
+    expect(templateName).toBe('logs-pkg.ds');
+    expect(templateModule.generateTemplateIndexPattern(otel, true)).toBe('logs-pkg.ds.otel-*');
     jest.mocked(getPackageInfo).mockResolvedValue({
       ...info,
-      data_streams: [logs, { ...fixed, elasticsearch: { index_mode: 'time_series' } }],
+      data_streams: [otel, { ...fixed, elasticsearch: { index_mode: 'time_series' } }],
     });
-    jest.mocked(isOtelDataStream).mockReturnValueOnce(true);
     await setChoice(true);
-    expect(writtenModes().map(([name]) => name)).toEqual(['logs-pkg.ds.otel', 'logs-custom.ds']);
+    expect(writtenModes().map(([name]) => name)).toEqual([templateName, 'logs-custom.ds']);
     expect(handleNamespaceTemplateRestoreAfterPackageInstall).toHaveBeenCalledWith(
-      expect.objectContaining({ dataStreams: [logs], columnarChange: true })
+      expect.objectContaining({ dataStreams: [otel], columnarChange: true })
     );
   });
 
