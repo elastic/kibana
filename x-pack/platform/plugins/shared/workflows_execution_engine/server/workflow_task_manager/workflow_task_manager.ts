@@ -701,10 +701,11 @@ export class WorkflowTaskManager {
     return docs.length > 0;
   }
 
+  /** Returns whether it woke the execution, `false` when a task is active or there is none to wake. */
   async forceRunIdleTasks(
     workflowExecutionId: string,
     options?: { spaceId: string; fakeRequest: KibanaRequest }
-  ): Promise<void> {
+  ): Promise<boolean> {
     const scopeTerm = {
       term: {
         'task.scope': `workflow:execution:${workflowExecutionId}`,
@@ -734,18 +735,20 @@ export class WorkflowTaskManager {
       // TODO: To use bulkRunSoon once available
       // Search results can be stale: a task returned as idle may have started running since, in
       // which case it needs no wake.
+      let woken = true;
       await Promise.all(
         idleTasksToRun.map((idleTask) =>
           this.taskManager.runSoon(idleTask.id).catch((error) => {
             if (!(error instanceof TaskAlreadyRunningError)) throw error;
+            woken = false;
           })
         )
       );
-      return;
+      return woken;
     }
 
     if (await this.hasActiveExecutionTask(workflowExecutionId)) {
-      return;
+      return false;
     }
 
     if (options?.spaceId) {
@@ -754,6 +757,8 @@ export class WorkflowTaskManager {
         spaceId: options.spaceId,
         fakeRequest: options.fakeRequest,
       });
+      return true;
     }
+    return false;
   }
 }

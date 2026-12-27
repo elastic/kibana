@@ -38,7 +38,9 @@ export const groundingScopeSchema = lazySchema(() =>
           .string()
           .min(1)
           .max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length)
-          .describe('Item ID within the case: E1 for the signal, E2 onward for event members.'),
+          .describe(
+            'ID of an item in the case evidence: E1 for the signal; a member names its own.'
+          ),
         detection_id: z
           .string()
           .min(1)

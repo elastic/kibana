@@ -39,6 +39,7 @@ export class NightshiftPlugin implements Plugin<
 > {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({ visibleIn: [] }));
   private readonly focusedSignificantEventService = new FocusedSignificantEventService();
+  private readonly hidesSectionLinks$ = new BehaviorSubject(false);
   private servicesSubscription?: Subscription;
   private stopped = false;
   private isSignificantEventsAvailable = false;
@@ -92,6 +93,24 @@ export class NightshiftPlugin implements Plugin<
       visibleIn: [],
       deepLinks: [
         {
+          id: 'overview' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.overviewDeepLinkTitle', {
+            defaultMessage: 'Overview',
+          }),
+          path: '/',
+          visibleIn: [],
+          keywords: ['overview', 'significant events'],
+        },
+        {
+          id: 'automations' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.automationsDeepLinkTitle', {
+            defaultMessage: 'Automations',
+          }),
+          path: '/automations',
+          visibleIn: [],
+          keywords: ['automations', 'significant events'],
+        },
+        {
           id: 'detections' satisfies NightshiftLinkId,
           title: i18n.translate('xpack.nightshift.detectionsDeepLinkTitle', {
             defaultMessage: 'Detections',
@@ -99,6 +118,24 @@ export class NightshiftPlugin implements Plugin<
           path: '/detections/events',
           visibleIn: [],
           keywords: ['detections', 'alerts', 'significant events'],
+        },
+        {
+          id: 'knowledge' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.knowledgeDeepLinkTitle', {
+            defaultMessage: 'Knowledge',
+          }),
+          path: '/knowledge',
+          visibleIn: [],
+          keywords: ['knowledge', 'significant events'],
+        },
+        {
+          id: 'settings' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.settingsDeepLinkTitle', {
+            defaultMessage: 'Settings',
+          }),
+          path: '/settings',
+          visibleIn: [],
+          keywords: ['settings', 'significant events'],
         },
         {
           id: 'rules' satisfies NightshiftLinkId,
@@ -143,6 +180,7 @@ export class NightshiftPlugin implements Plugin<
           pluginsStart,
           isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
           focusedSignificantEventService: this.focusedSignificantEventService,
+          hidesSectionLinks$: this.hidesSectionLinks$,
         });
       },
     });
@@ -165,6 +203,7 @@ export class NightshiftPlugin implements Plugin<
           chrome: coreStart.chrome,
           application: coreStart.application,
           focusedSignificantEventService: this.focusedSignificantEventService,
+          hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
           },
