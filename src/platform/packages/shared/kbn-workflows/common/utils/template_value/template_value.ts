@@ -97,6 +97,11 @@ const getValueAtPath = (
  * A branch's `.refine()` does not run when a template fails first either.
  */
 export function isIssueOnTemplateValue(issue: ValidationIssue, root: unknown): boolean {
+  // The YAML parser filters template errors after schema validation. Keep quota errors here
+  // because admission checks quotas before the workflow renders templates.
+  if (issue.path?.[0] === 'triggers' && issue.path[2] === 'quota') {
+    return false;
+  }
   // An empty path is the value itself, for example a union nested in a union branch.
   const { found, value } = getValueAtPath(root, issue.path ?? []);
   if (!found) {
