@@ -733,7 +733,8 @@
       "ciLabels": [
         "evals:hunt-watch-seeded-recall"
       ],
-      "serverConfigSet": "evals_hunt_watch"
+      "serverConfigSet": "evals_hunt_watch",
+      "stepTimeoutInMinutes": 120
     },
     {
       "id": "security-attack-discovery-fp-tp",

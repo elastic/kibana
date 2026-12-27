@@ -7,7 +7,7 @@
 
 import { createPlaywrightEvalsConfig } from '@kbn/evals';
 import {
-  HUNT_WATCH_TIMEOUT_MS,
+  HUNT_WATCH_SPECS_TIMEOUT_MS,
   pinSingleRepetition,
   SEEDED_RECALL_SPEC,
 } from './src/seeded_recall/playwright_settings';
@@ -26,5 +26,5 @@ export default createPlaywrightEvalsConfig({
   // call in evals/hunt_watch.spec.ts) for the same reason, so a second Playwright worker
   // buys nothing and risks interleaving the approval spec with the quality spec.
   workers: 1,
-  timeout: HUNT_WATCH_TIMEOUT_MS,
+  timeout: HUNT_WATCH_SPECS_TIMEOUT_MS,
 });

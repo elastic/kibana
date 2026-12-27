@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { readdirSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { MAX_RULE_INTERVAL_MS, PER_HUNT_MS } from './harness/phases';
 import {
@@ -15,6 +15,7 @@ import {
   NOT_SEEDED_RECALL_SPEC,
   pinSingleRepetition,
 } from './playwright_settings';
+import { SLOT_WAIT_BUDGET_MS, SWEEP_BUDGET_MS } from './harness/hunt_client';
 
 describe('pinSingleRepetition', () => {
   it('overrides a global EVAL_REPETITIONS>1 and says so', () => {
@@ -46,6 +47,24 @@ describe('playwright budget sized from the fixture count', () => {
   it(`timeout ${HUNT_WATCH_TIMEOUT_MS}ms covers the C1 rule-interval wait plus reports x phases`, () => {
     expect(HUNT_WATCH_MIN_TIMEOUT_MS).toBe(MAX_RULE_INTERVAL_MS + PER_HUNT_MS * 14 * 3);
     expect(HUNT_WATCH_TIMEOUT_MS).toBeGreaterThanOrEqual(HUNT_WATCH_MIN_TIMEOUT_MS);
+  });
+
+  it('keeps the slot waits and the sweeps inside the test timeout', () => {
+    expect(SWEEP_BUDGET_MS).toBeGreaterThanOrEqual(PER_HUNT_MS * 14 * 3 + SLOT_WAIT_BUDGET_MS);
+    expect(MAX_RULE_INTERVAL_MS + SWEEP_BUDGET_MS).toBeLessThan(HUNT_WATCH_TIMEOUT_MS);
+  });
+
+  it('fits the pipeline step with the report reserve and setup', () => {
+    const { suites } = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../../../../../.buildkite/pipelines/evals/evals.suites.json'),
+        'utf8'
+      )
+    ) as { suites: Array<{ id: string; stepTimeoutInMinutes?: number }> };
+    const step = suites.find(({ id }) => id === 'hunt-watch-seeded-recall')?.stepTimeoutInMinutes;
+    const reserveMs = 10 * 60_000;
+    const setupMs = 4 * 60_000;
+    expect(HUNT_WATCH_TIMEOUT_MS + reserveMs + setupMs).toBeLessThanOrEqual(step! * 60_000);
   });
 
   it('keeps headroom over the minimum for ingest, refresh and setup', () => {

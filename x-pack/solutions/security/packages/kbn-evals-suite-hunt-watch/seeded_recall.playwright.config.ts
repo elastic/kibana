@@ -14,10 +14,15 @@ import {
 
 pinSingleRepetition(process.env);
 
-export default createPlaywrightEvalsConfig({
+const config = createPlaywrightEvalsConfig({
   testDir: `${__dirname}/evals`,
   testIgnore: NOT_SEEDED_RECALL_SPEC,
   repetitions: 1,
   workers: 1,
   timeout: HUNT_WATCH_TIMEOUT_MS,
 });
+
+// A retry would repeat the whole paid sweep and could pass a failed gate as flaky.
+config.retries = 0;
+
+export default config;

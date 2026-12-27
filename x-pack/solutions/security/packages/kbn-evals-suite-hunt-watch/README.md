@@ -223,10 +223,14 @@ HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch
 
 Behaviour reports carry no indicator, so the product never counts their matches as hits. Those
 matches are scored apart, as `HuntWatchUntiedBehaviourMatchRecall` (E+) and
-`HuntWatchUntiedBehaviourMatchOnCleanData` (E0 and E-); neither means a confirmed hit.
+`HuntWatchUntiedBehaviourMatchOnCleanData` (E0 and E-); neither means a confirmed hit. Tier 2
+recall is N/A for these reports, so read the untied evaluators instead. A document the suite did
+not seed counts as a false hit even in a seeded stream, so run it on a stack without other data.
 
 The sweep waits for any running Worker sweep (such as the scheduled one) to finish before it
-triggers, and triggers again if its own sweep is dropped.
+triggers, and triggers again if its own sweep is dropped. All sweeps share one slot-wait budget
+and one time budget; hunts that could not run are recorded as invalid and fail the run at the end.
+The sweep needs the eval runner's step-based Playwright deadline.
 
 A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
 `concurrency: 1` because the Worker's per-space

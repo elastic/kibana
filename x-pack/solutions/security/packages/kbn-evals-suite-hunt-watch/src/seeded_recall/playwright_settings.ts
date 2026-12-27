@@ -22,8 +22,14 @@ const PHASES = 3;
 export const HUNT_WATCH_MIN_TIMEOUT_MS =
   MAX_RULE_INTERVAL_MS + PER_HUNT_MS * HUNT_REPORTS_PER_PHASE * PHASES;
 
-/** The minimum (57 min) plus ingest/refresh/poll and setup headroom. */
-export const HUNT_WATCH_TIMEOUT_MS = 75 * 60_000;
+/**
+ * The seeded sweep: the minimum (57 min), the shared slot-wait budget (20 min)
+ * and headroom for seeding, ingest, scoring and cleanup.
+ */
+export const HUNT_WATCH_TIMEOUT_MS = 90 * 60_000;
+
+/** Per-test timeout of the other Hunt Watch specs. */
+export const HUNT_WATCH_SPECS_TIMEOUT_MS = 75 * 60_000;
 
 /**
  * `createPlaywrightEvalsConfig` resolves `EVAL_REPETITIONS` before the
