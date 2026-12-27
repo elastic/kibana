@@ -593,6 +593,15 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.withsecure_elements',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconWithSecureElements" */ './specs/withsecure_elements/icon'
+        )
+    ),
+  ],
+  [
     '.zscaler',
     lazy(() => import(/* webpackChunkName: "connectorIconzscaler" */ './specs/zscaler/icon')),
   ],

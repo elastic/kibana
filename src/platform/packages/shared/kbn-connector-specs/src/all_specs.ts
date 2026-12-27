@@ -113,6 +113,7 @@ export { GoogleWorkspaceAdmin } from './specs/google_workspace_admin/google_work
 export * from './specs/oracle/oracle';
 export * from './specs/postgresql/postgresql';
 export * from './specs/trend_vision_one/trend_vision_one';
+export * from './specs/withsecure_elements/withsecure_elements';
 export * from './specs/crowdstrike2/crowdstrike2';
 export * from './specs/zscaler/zscaler';
 export * from './specs/cisco_duo/cisco_duo';

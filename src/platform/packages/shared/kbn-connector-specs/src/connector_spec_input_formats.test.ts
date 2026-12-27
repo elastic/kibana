@@ -188,6 +188,18 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  ...['incidentId', 'organizationId', 'deviceId', 'actionId'].map((field) => ({
+    connector: '.withsecure_elements',
+    field,
+    accepts: ['2c902c73-e2a6-40fd-9532-257ee102e1c1', '1a27fcc0-cb4c-337f-94a5-687dcbcb9fa7'],
+    rejects: ['3599-4F9929A4', 'DESKTOP-1', ''],
+  })),
+  ...['createdAfter', 'createdBefore', 'updatedAfter', 'updatedBefore'].map((field) => ({
+    connector: '.withsecure_elements',
+    field,
+    accepts: ['2026-01-31T09:00:00Z', '2026-01-31T09:00:00.123+01:00'],
+    rejects: ['2026-01-31T09:00:00', '2026-01-31'],
+  })),
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
