@@ -485,6 +485,45 @@ describe('Execution Routes', () => {
       expect(result).toEqual({ type: 'ok', body: responseBody });
     });
 
+    it('resolves executedByProfile only for legacy rows missing executedByName', async () => {
+      const legacyProfile = {
+        uid: 'u_legacy',
+        enabled: true,
+        user: { username: 'legacy-user', full_name: 'Legacy User' },
+        data: {},
+      };
+      mockBulkGetProfiles.mockResolvedValueOnce([legacyProfile]);
+      mockApi.searchExecutionsView.mockResolvedValue({
+        results: [
+          { id: 'ex-new', executedBy: 'u_new', executedByName: 'New User' },
+          { id: 'ex-legacy', executedBy: 'u_legacy' },
+        ],
+        page: 1,
+        size: 25,
+        total: 2,
+      });
+      const h = handler('GET', path)!;
+
+      const result = await h(mockContext, { query: {} } as any, mockResponse as any);
+
+      expect(mockBulkGetProfiles).toHaveBeenCalledWith({
+        uids: new Set(['u_legacy']),
+        dataPath: 'avatar',
+      });
+      expect(result).toEqual({
+        type: 'ok',
+        body: {
+          results: [
+            { id: 'ex-new', executedBy: 'u_new', executedByName: 'New User' },
+            { id: 'ex-legacy', executedBy: 'u_legacy', executedByProfile: legacyProfile },
+          ],
+          page: 1,
+          size: 25,
+          total: 2,
+        },
+      });
+    });
+
     it('should call api.searchExecutionsView without query when kql is omitted', async () => {
       mockApi.searchExecutionsView.mockResolvedValue({
         results: [],

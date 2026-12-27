@@ -71,7 +71,7 @@ export const WorkflowExecutionsPageContent = React.memo(() => {
     useWorkflowExecutionsPageFilters();
   const previousSubmittedSearchKey = useRef<string | null>(null);
   const previousControlFiltersKey = useRef<string | null>(null);
-  const previousRunAsModeKey = useRef<string | null>(null);
+  const previousRunAsModeKey = useRef<string | null>('');
   const previousSearchBarFiltersKey = useRef<string | null>(null);
 
   const combinedFilters = useMemo(

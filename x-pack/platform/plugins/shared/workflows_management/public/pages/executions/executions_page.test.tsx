@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { WorkflowExecutionsPage } from './executions_page';
 import { EXECUTION_TABLE_DEFAULT_PAGE_SIZE } from './workflow_executions_page_constants';
@@ -93,5 +93,24 @@ describe('WorkflowExecutionsPage', () => {
     });
     expect(screen.getByTestId('workflowExecutionFlyout')).toHaveTextContent('exec-1');
     expect(mockSetSelectedExecution).not.toHaveBeenCalled();
+  });
+
+  it('clears the selected execution on the first Run as mode filter change', async () => {
+    mockUseWorkflowUrlState.mockReturnValue({
+      selectedExecutionId: 'exec-1',
+      setSelectedExecution: mockSetSelectedExecution,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflowExecutionsRunAsModeFilter')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByTestId('workflowExecutionsRunAsModeFilter'), {
+      target: { value: 'initiator' },
+    });
+
+    expect(mockSetSelectedExecution).toHaveBeenCalledWith(null, { replace: true });
   });
 });
