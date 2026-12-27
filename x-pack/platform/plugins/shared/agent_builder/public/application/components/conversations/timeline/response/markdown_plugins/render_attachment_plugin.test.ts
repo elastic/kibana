@@ -13,11 +13,13 @@ import type {
 } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentsService } from '../../../../../../services/attachments/attachements_service';
 import {
-  createRenderAttachmentRenderer,
+  RenderAttachment,
+  type RenderAttachmentProps,
   renderAttachmentTagParser,
   resolveAttachmentVersion,
 } from './render_attachment_plugin';
 import { AttachmentLoadingSkeleton } from '../attachments/attachment_loading_skeleton';
+import { AttachmentUnavailable } from '../attachments/attachment_unavailable';
 import { InlineAttachmentWithActions } from '../attachments/inline_attachment_with_actions';
 import { renderAttachmentElement } from '@kbn/agent-builder-common/tools/custom_rendering';
 import { parseMarkdown } from './test_utils';
@@ -187,7 +189,12 @@ describe('resolveAttachmentVersion', () => {
   });
 });
 
-describe('createRenderAttachmentRenderer', () => {
+describe('RenderAttachment', () => {
+  const createRenderer =
+    (props: Omit<RenderAttachmentProps, 'attachmentId' | 'version'>) =>
+    (tag: Pick<RenderAttachmentProps, 'attachmentId' | 'version'>) =>
+      RenderAttachment({ ...props, ...tag });
+
   const attachmentId = 'attachment-1';
   const conversationId = 'conversation-1';
   const attachmentsService = {
@@ -201,7 +208,7 @@ describe('createRenderAttachmentRenderer', () => {
   ]);
 
   it('renders a skeleton when isStreaming is true, even if the attachment is in the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [baseAttachment],
       attachmentRefs: undefined,
@@ -216,7 +223,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('renders a skeleton when isStreaming is true and the attachment is missing from the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [],
       attachmentRefs: undefined,
@@ -230,7 +237,7 @@ describe('createRenderAttachmentRenderer', () => {
   });
 
   it('renders the inline attachment card when isStreaming is false and the attachment is in the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [baseAttachment],
       attachmentRefs: undefined,
@@ -243,8 +250,23 @@ describe('createRenderAttachmentRenderer', () => {
     expect((element as ReactElement).type).toBe(InlineAttachmentWithActions);
   });
 
-  it('still falls back to a skeleton when not streaming but the attachment is missing from the cache', () => {
-    const renderer = createRenderAttachmentRenderer({
+  it('still falls back to a skeleton when not streaming but the attachment is missing while the conversation loads', () => {
+    const renderer = createRenderer({
+      attachmentsService,
+      conversationAttachments: [],
+      attachmentRefs: undefined,
+      conversationId,
+      isLoadingAttachments: true,
+      isSidebar: false,
+      isStreaming: false,
+    });
+
+    const element = renderer({ attachmentId });
+    expect((element as ReactElement).type).toBe(AttachmentLoadingSkeleton);
+  });
+
+  it('shows the attachment as unavailable when it is missing and nothing is loading', () => {
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [],
       attachmentRefs: undefined,
@@ -254,11 +276,115 @@ describe('createRenderAttachmentRenderer', () => {
     });
 
     const element = renderer({ attachmentId });
-    expect((element as ReactElement).type).toBe(AttachmentLoadingSkeleton);
+    expect((element as ReactElement).type).toBe(AttachmentUnavailable);
+  });
+
+  describe('in a thread', () => {
+    const parentConversationId = 'parent-1';
+    const parentAttachment = createMockAttachment(attachmentId, [
+      { version: 1, created_at: '2024-01-01T10:00:00Z' },
+    ]);
+
+    it('renders an attachment the thread does not have from the parent, read-only', () => {
+      const renderer = createRenderer({
+        attachmentsService,
+        conversationAttachments: [],
+        attachmentRefs: undefined,
+        conversationId,
+        parentAttachments: {
+          conversationId: parentConversationId,
+          attachments: [parentAttachment],
+          isLoading: false,
+        },
+        isSidebar: false,
+        isStreaming: false,
+      });
+
+      const element = renderer({ attachmentId }) as ReactElement;
+      expect(element.type).toBe(InlineAttachmentWithActions);
+      expect(element.props.conversationId).toBe(parentConversationId);
+      expect(element.props.readOnly).toBe(true);
+    });
+
+    it("prefers the thread's own attachment when both have the id", () => {
+      const renderer = createRenderer({
+        attachmentsService,
+        conversationAttachments: [baseAttachment],
+        attachmentRefs: undefined,
+        conversationId,
+        parentAttachments: {
+          conversationId: parentConversationId,
+          attachments: [parentAttachment],
+          isLoading: false,
+        },
+        isSidebar: false,
+        isStreaming: false,
+      });
+
+      const element = renderer({ attachmentId }) as ReactElement;
+      expect(element.type).toBe(InlineAttachmentWithActions);
+      expect(element.props.conversationId).toBe(conversationId);
+      expect(element.props.readOnly).toBeFalsy();
+      expect(element.props.attachment.versionData.version).toBe(2);
+    });
+
+    it('shows a skeleton while the parent is still loading', () => {
+      const renderer = createRenderer({
+        attachmentsService,
+        conversationAttachments: [],
+        attachmentRefs: undefined,
+        conversationId,
+        parentAttachments: {
+          conversationId: parentConversationId,
+          attachments: [],
+          isLoading: true,
+        },
+        isSidebar: false,
+        isStreaming: false,
+      });
+
+      expect((renderer({ attachmentId }) as ReactElement).type).toBe(AttachmentLoadingSkeleton);
+    });
+
+    it('shows the attachment as unavailable once the parent has loaded without it', () => {
+      const renderer = createRenderer({
+        attachmentsService,
+        conversationAttachments: [],
+        attachmentRefs: undefined,
+        conversationId,
+        parentAttachments: {
+          conversationId: parentConversationId,
+          attachments: [],
+          isLoading: false,
+        },
+        isSidebar: false,
+        isStreaming: false,
+      });
+
+      expect((renderer({ attachmentId }) as ReactElement).type).toBe(AttachmentUnavailable);
+    });
+
+    it('keeps the skeleton while streaming even after the parent has loaded without it', () => {
+      const renderer = createRenderer({
+        attachmentsService,
+        conversationAttachments: [],
+        attachmentRefs: undefined,
+        conversationId,
+        parentAttachments: {
+          conversationId: parentConversationId,
+          attachments: [],
+          isLoading: false,
+        },
+        isSidebar: false,
+        isStreaming: true,
+      });
+
+      expect((renderer({ attachmentId }) as ReactElement).type).toBe(AttachmentLoadingSkeleton);
+    });
   });
 
   it('returns null when attachmentId or conversationId is missing (regardless of streaming)', () => {
-    const renderer = createRenderAttachmentRenderer({
+    const renderer = createRenderer({
       attachmentsService,
       conversationAttachments: [baseAttachment],
       attachmentRefs: undefined,
