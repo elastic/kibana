@@ -68,3 +68,11 @@ steps:
     with:
       keywordSearch: log4j
       resultsPerPage: 3
+
+  - name: send_matrix_message
+    type: matrix.sendMessage
+    connector-id: __MATRIX_CONNECTOR_ID__
+    with:
+      roomId: "!O9r8OhMw95K7zgj64oxL:example.com"
+      message: High alert on host-1
+      transactionId: alert-1-send_matrix_message
