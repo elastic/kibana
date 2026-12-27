@@ -95,6 +95,11 @@
     "apiType": "database",
     "reason": "Talks to MySQL through its driver's wire protocol, not an HTTP API"
   },
+  ".opnsense": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "OPNsense publishes no machine-readable specification of its API. The reference at docs.opnsense.org/development/api.html is HTML generated from the source code. It says itself that it can only collect the endpoints and their most likely method, so it gives neither the parameters nor the answers. No OpenAPI or Swagger file exists in the opnsense/core repository. The connector is written against that reference, the manual of the firewall aliases, and the source code of OPNsense 26.7."
+  },
   ".oracle": {
     "category": "permanent",
     "apiType": "database",
