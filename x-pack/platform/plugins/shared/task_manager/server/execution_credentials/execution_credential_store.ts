@@ -257,10 +257,25 @@ export class ExecutionCredentialStore {
       // (e.g., after an encryption key change); unencrypted metadata (`ownerType`, `params`,
       // `spaceId`, `apiKeys.esKeyId`) remains readable and verifiable.
       if (this.isEncryptionError?.(error as Error)) {
-        return await this.credentialSoClient.get<ExecutionCredentialAttributes>(
+        const undecrypted = await this.credentialSoClient.get<ExecutionCredentialAttributes>(
           EXECUTION_CREDENTIAL_SO_NAME,
           storedId
         );
+        // Re-attempt a decrypted read once before falling back to stripped attributes: a
+        // concurrent repair between the failed decrypted read and `credentialSoClient.get`
+        // could have replaced the undecryptable document with a healthy one whose UIAM secret
+        // would otherwise be missing from `undecrypted` and orphaned by the conditional write.
+        try {
+          return await esoClient.getDecryptedAsInternalUser<ExecutionCredentialAttributes>(
+            EXECUTION_CREDENTIAL_SO_NAME,
+            storedId
+          );
+        } catch (retryError) {
+          if (this.isEncryptionError?.(retryError as Error)) {
+            return undecrypted;
+          }
+          throw retryError;
+        }
       }
       throw error;
     }
@@ -339,6 +354,43 @@ export class ExecutionCredentialStore {
         }
       })
     );
+  }
+
+  /**
+   * Cleans up pre-queued invalidation markers after a rejected conditional write only after
+   * verifying that the stored credential is still at `expectedVersion`. A 409 can arise when
+   * the Elasticsearch client retries a write whose initial attempt already committed (e.g. after
+   * a 502); if the read fails or the version changed, preserving the markers prevents orphaning
+   * the replaced API keys.
+   */
+  private async cleanupQueuedMarkersIfVersionUnchanged(
+    id: string,
+    storedId: string,
+    expectedVersion: string | undefined,
+    queuedMarkerIds: string[],
+    error: unknown
+  ): Promise<void> {
+    if (queuedMarkerIds.length === 0 || !expectedVersion || !isDefinitiveWriteRejection(error)) {
+      return;
+    }
+
+    let currentVersion: string | undefined;
+    try {
+      const latest = await this.credentialSoClient.get<ExecutionCredentialAttributes>(
+        EXECUTION_CREDENTIAL_SO_NAME,
+        storedId
+      );
+      currentVersion = latest.version;
+    } catch (readError) {
+      this.opts.logger.warn(
+        `Could not verify execution credential "${id}" version after rejected mutation; keeping queued invalidation markers: ${(readError as Error).message}`
+      );
+      return;
+    }
+
+    if (currentVersion === expectedVersion) {
+      await this.cleanupQueuedMarkers(id, queuedMarkerIds);
+    }
   }
 
   private async queueInvalidationForMutation(
@@ -474,13 +526,13 @@ export class ExecutionCredentialStore {
       });
     } catch (error) {
       await this.rollbackCreatedKeys(id, createdTargets);
-      // Clean up the markers queued for `current`'s keys when we know the update was rejected
-      // (e.g. 409 version conflict or 400). On ambiguous failures such as timeouts or 5xx
-      // responses, Elasticsearch may have committed the update, so keep the markers to prevent
-      // leaking the previous keys (the in-use guard protects them if the write did not land).
-      if (isDefinitiveWriteRejection(error)) {
-        await this.cleanupQueuedMarkers(id, queuedMarkerIds);
-      }
+      await this.cleanupQueuedMarkersIfVersionUnchanged(
+        id,
+        storedId,
+        current.version,
+        queuedMarkerIds,
+        error
+      );
       throw error;
     }
   }
@@ -520,11 +572,13 @@ export class ExecutionCredentialStore {
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
         return;
       }
-      // Remove our markers only when we know the delete was rejected (e.g. 409 version conflict);
-      // on ambiguous failures (5xx / timeout) keep them so keys cannot leak if the delete landed.
-      if (isDefinitiveWriteRejection(error)) {
-        await this.cleanupQueuedMarkers(id, queuedMarkerIds);
-      }
+      await this.cleanupQueuedMarkersIfVersionUnchanged(
+        id,
+        storedId,
+        current.version,
+        queuedMarkerIds,
+        error
+      );
       throw error;
     }
   }

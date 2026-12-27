@@ -713,10 +713,17 @@ describe('ExecutionCredentialStore', () => {
       expect(apiKeyStrategy.grantApiKeys).not.toHaveBeenCalled();
     });
 
-    it('rolls back newly granted keys and cleans up pre-queued markers on definitive update rejection (e.g. version conflict)', async () => {
+    it('rolls back newly granted keys and cleans up pre-queued markers on definitive update rejection when the stored version is unchanged', async () => {
       const { client, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
         setupStore();
       esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+        id: STORED_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v1',
+        attributes: existingAttributes,
+        references: [],
+      });
+      credentialSoClient.get.mockResolvedValue({
         id: STORED_ID,
         type: EXECUTION_CREDENTIAL_SO_NAME,
         version: 'v1',
@@ -759,8 +766,71 @@ describe('ExecutionCredentialStore', () => {
           attributes: expect.objectContaining({ apiKeyId: 'new-es-id' }),
         },
       ]);
+      expect(credentialSoClient.get).toHaveBeenCalledWith(EXECUTION_CREDENTIAL_SO_NAME, STORED_ID);
       expect(invalidationSoClient.delete).toHaveBeenCalledWith(INVALIDATE_API_KEY_SO_NAME, 'inv-1');
       expect(invalidationSoClient.delete).toHaveBeenCalledWith(INVALIDATE_API_KEY_SO_NAME, 'inv-2');
+    });
+
+    it('preserves pre-queued markers when a 409 follows a committed write (version changed) or the version verification read fails', async () => {
+      for (const setupVerificationRead of [
+        // Simulates a 502 after ES committed the update to v2, followed by an ES client retry returning 409
+        (clientMock: ReturnType<typeof setupStore>['credentialSoClient']) =>
+          clientMock.get.mockResolvedValue({
+            id: STORED_ID,
+            type: EXECUTION_CREDENTIAL_SO_NAME,
+            version: 'v2',
+            attributes: existingAttributes,
+            references: [],
+          }),
+        // Verification read fails transiently
+        (clientMock: ReturnType<typeof setupStore>['credentialSoClient']) =>
+          clientMock.get.mockRejectedValue(
+            SavedObjectsErrorHelpers.decorateEsUnavailableError(
+              new Error('503 Service Unavailable')
+            )
+          ),
+      ]) {
+        const { client, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
+          setupStore();
+        esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+          id: STORED_ID,
+          type: EXECUTION_CREDENTIAL_SO_NAME,
+          version: 'v1',
+          attributes: existingAttributes,
+          references: [],
+        });
+        setupVerificationRead(credentialSoClient);
+        apiKeyStrategy.grantApiKeys.mockImplementation(async (_tasks, _req, _sec, opts) => {
+          opts?.onApiKeyCreated?.({ apiKeyId: 'new-es-id' });
+          return new Map([
+            [
+              STORED_ID,
+              {
+                apiKey: 'bmV3LWVzOnNlY3JldA==',
+                userScope: {
+                  apiKeyId: 'new-es-id',
+                  spaceId: asSpaceId('team-a'),
+                  apiKeyCreatedByUser: false,
+                },
+              },
+            ],
+          ]);
+        });
+        credentialSoClient.update.mockRejectedValue(
+          SavedObjectsErrorHelpers.createConflictError(EXECUTION_CREDENTIAL_SO_NAME, STORED_ID)
+        );
+
+        await expect(
+          client.replace(
+            CREDENTIAL_ID,
+            { params: BASE_PARAMS },
+            { request: createRequest('team-a'), cloneApiKey: true }
+          )
+        ).rejects.toThrow(/conflict/i);
+
+        expect(invalidationSoClient.bulkCreate).toHaveBeenCalledTimes(2);
+        expect(invalidationSoClient.delete).not.toHaveBeenCalled();
+      }
     });
 
     it('keeps pre-queued markers on ambiguous update failures (e.g. timeout or 5xx) so replaced keys cannot leak', async () => {
@@ -872,6 +942,93 @@ describe('ExecutionCredentialStore', () => {
       );
       expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining('essu_'));
     });
+
+    it('re-reads decrypted attributes when a concurrent repair replaces an undecryptable credential with a healthy UIAM key', async () => {
+      const encryptionErr = new Error('decryption failed');
+      const {
+        client,
+        esoClient,
+        credentialSoClient,
+        invalidationSoClient,
+        apiKeyStrategy,
+        logger,
+      } = setupStore({ isEncryptionError: (err) => err === encryptionErr });
+      const repairedAttributes: ExecutionCredentialAttributes = {
+        ...existingAttributes,
+        apiKeys: {
+          createdByUser: false,
+          esKeyId: 'repaired-es-v2',
+          uiamKeyId: 'repaired-uiam-v2',
+        },
+        secrets: {
+          es: { id: 'repaired-es-v2', encoded: 'cmVwYWlyZWQ6c2VjcmV0' },
+          uiam: { id: 'repaired-uiam-v2', secret: 'essu_healthy_v2', external: false },
+        },
+      };
+      // First decrypted read fails on undecryptable v1; concurrent repair writes healthy v2 before
+      // the fallback raw read, so the retry decrypted read returns v2 with its UIAM secret intact.
+      esoClient.getDecryptedAsInternalUser
+        .mockRejectedValueOnce(encryptionErr)
+        .mockResolvedValueOnce({
+          id: STORED_ID,
+          type: EXECUTION_CREDENTIAL_SO_NAME,
+          version: 'v2',
+          attributes: repairedAttributes,
+          references: [],
+        });
+      credentialSoClient.get.mockResolvedValue({
+        id: STORED_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v2',
+        attributes: {
+          ...repairedAttributes,
+          secrets: undefined,
+        },
+        references: [],
+      });
+      apiKeyStrategy.grantApiKeys.mockResolvedValue(
+        new Map([
+          [
+            STORED_ID,
+            {
+              apiKey: 'bmV3LXYzOnNlY3JldA==',
+              userScope: {
+                apiKeyId: 'new-es-v3',
+                spaceId: asSpaceId('team-a'),
+                apiKeyCreatedByUser: false,
+              },
+            },
+          ],
+        ])
+      );
+
+      await client.replace(
+        CREDENTIAL_ID,
+        { params: BASE_PARAMS },
+        { request: createRequest('team-a'), cloneApiKey: true }
+      );
+
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'repaired-es-v2' }),
+        },
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({
+            apiKeyId: 'repaired-uiam-v2',
+            uiamApiKey: 'essu_healthy_v2',
+          }),
+        },
+      ]);
+      expect(credentialSoClient.update).toHaveBeenCalledWith(
+        EXECUTION_CREDENTIAL_SO_NAME,
+        STORED_ID,
+        expect.anything(),
+        { version: 'v2', mergeAttributes: false }
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    });
   });
 
   describe('removeIfExists', () => {
@@ -961,7 +1118,7 @@ describe('ExecutionCredentialStore', () => {
       );
     });
 
-    it('propagates version conflict and cleans up its pre-queued markers when a concurrent replace updates the credential before delete', async () => {
+    it('propagates version conflict and preserves pre-queued markers when a concurrent replace updates the credential before delete', async () => {
       const { client, esoClient, credentialSoClient, invalidationSoClient, apiKeyStrategy } =
         setupStore();
       let storedVersion = 'v1';
@@ -1052,6 +1209,14 @@ describe('ExecutionCredentialStore', () => {
         return {};
       });
 
+      credentialSoClient.get.mockImplementation(async () => ({
+        id: STORED_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: storedVersion,
+        attributes: storedAttributes,
+        references: [],
+      }));
+
       // Start removeIfExists on v1; pause after it queues v1 for invalidation
       const removePromise = client.removeIfExists(CREDENTIAL_ID);
       await removeQueued;
@@ -1064,19 +1229,13 @@ describe('ExecutionCredentialStore', () => {
       );
       expect(storedVersion).toBe('v2');
 
-      // Resume removeIfExists: its version-checked delete fails with conflict and cleans up only its own marker
+      // Resume removeIfExists: its version-checked delete fails with conflict, leaves v2 intact,
+      // and preserves pre-queued markers because the stored version already changed from v1 to v2
       releaseDelete();
       await expect(removePromise).rejects.toThrow(/conflict/i);
       expect(storedVersion).toBe('v2');
       expect(storedAttributes.apiKeys?.esKeyId).toBe('es-v2');
-      expect(invalidationSoClient.delete).toHaveBeenCalledWith(
-        INVALIDATE_API_KEY_SO_NAME,
-        'inv-1-1'
-      );
-      expect(invalidationSoClient.delete).not.toHaveBeenCalledWith(
-        INVALIDATE_API_KEY_SO_NAME,
-        'inv-2-1'
-      );
+      expect(invalidationSoClient.delete).not.toHaveBeenCalled();
     });
 
     it('keeps pre-queued markers on ambiguous delete failures and when delete returns 404', async () => {
@@ -1228,6 +1387,69 @@ describe('ExecutionCredentialStore', () => {
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringMatching(new RegExp(`uiam-corrupt.*${CREDENTIAL_ID}`))
       );
+    });
+
+    it('re-reads decrypted attributes on removal when a concurrent repair replaces an undecryptable credential with a healthy UIAM key', async () => {
+      const encryptionErr = new Error('decryption failed');
+      const { client, esoClient, credentialSoClient, invalidationSoClient, logger } = setupStore({
+        isEncryptionError: (err) => err === encryptionErr,
+      });
+      const repairedAttributes: ExecutionCredentialAttributes = {
+        credentialType: 'api_keys',
+        ownerType: OWNER_TYPE,
+        spaceId: 'team-a',
+        params: BASE_PARAMS,
+        apiKeys: {
+          createdByUser: false,
+          esKeyId: 'es-repaired-v2',
+          uiamKeyId: 'uiam-repaired-v2',
+        },
+        secrets: {
+          es: { id: 'es-repaired-v2', encoded: 'cmVwYWlyZWQ6c2VjcmV0' },
+          uiam: { id: 'uiam-repaired-v2', secret: 'essu_healthy_v2', external: false },
+        },
+      };
+      esoClient.getDecryptedAsInternalUser
+        .mockRejectedValueOnce(encryptionErr)
+        .mockResolvedValueOnce({
+          id: STORED_ID,
+          type: EXECUTION_CREDENTIAL_SO_NAME,
+          version: 'v2',
+          attributes: repairedAttributes,
+          references: [],
+        });
+      credentialSoClient.get.mockResolvedValue({
+        id: STORED_ID,
+        type: EXECUTION_CREDENTIAL_SO_NAME,
+        version: 'v2',
+        attributes: {
+          ...repairedAttributes,
+          secrets: undefined,
+        },
+        references: [],
+      });
+
+      await client.removeIfExists(CREDENTIAL_ID);
+
+      expect(invalidationSoClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({ apiKeyId: 'es-repaired-v2' }),
+        },
+        {
+          type: INVALIDATE_API_KEY_SO_NAME,
+          attributes: expect.objectContaining({
+            apiKeyId: 'uiam-repaired-v2',
+            uiamApiKey: 'essu_healthy_v2',
+          }),
+        },
+      ]);
+      expect(credentialSoClient.delete).toHaveBeenCalledWith(
+        EXECUTION_CREDENTIAL_SO_NAME,
+        STORED_ID,
+        { version: 'v2' }
+      );
+      expect(logger.error).not.toHaveBeenCalled();
     });
 
     it('never invalidates user-created API keys on removal', async () => {
