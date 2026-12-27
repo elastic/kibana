@@ -21,6 +21,7 @@ import {
   resolveFeatureIdFromFeatures,
   type SearchInferenceEndpointsPluginStart,
 } from '@kbn/search-inference-endpoints/server';
+import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   AGGREGATE_BY_REQUIRES_PLUGIN_ID_MESSAGE,
@@ -304,6 +305,33 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const invocationResult = await runnable.invoke(modelInput, {
           signal: context.abortSignal,
         });
+        if (!invocationResult.parsed) {
+          // `parsed` is null when the model returned no `extract_structured_response` tool call
+          const maxResponseDetailsLength = 500;
+          const {
+            content,
+            additional_kwargs: additionalKwargs,
+            response_metadata: responseMetadata,
+          } = invocationResult.raw;
+          const refusal = additionalKwargs?.refusal;
+          const responseDetails = JSON.stringify({
+            content,
+            responseMetadata,
+            ...(typeof refusal === 'string' ? { refusal } : {}),
+          });
+          const truncatedResponseDetails =
+            responseDetails.length > maxResponseDetailsLength
+              ? `${responseDetails.slice(0, maxResponseDetailsLength)}... (truncated)`
+              : responseDetails;
+          throw new ExecutionError({
+            type: 'InvalidModelResponse',
+            message: `The model response did not match the schema. Response details: ${truncatedResponseDetails}`,
+            details: {
+              modelResponse: invocationResult.parsed,
+              metadata: responseMetadata,
+            },
+          });
+        }
         return {
           // We modify the output to match the expected schema
           // For now, structured output flow does not output response_metadata,
