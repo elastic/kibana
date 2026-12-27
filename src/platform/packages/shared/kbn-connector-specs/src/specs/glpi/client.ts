@@ -58,7 +58,15 @@ export const glpiRequest = async <T = unknown>(
 ): Promise<AxiosResponse<T>> => {
   const { method, path, params, data } = request;
   try {
-    return await ctx.client.request<T>({ method, url: apiUrl(ctx, path), params, data });
+    return await ctx.client.request<T>({
+      method,
+      url: apiUrl(ctx, path),
+      params,
+      data,
+      // A followed redirect can end on a sign-in page or turn a POST into a GET. Both would look like
+      // a success.
+      maxRedirects: 0,
+    });
   } catch (error) {
     return withGlpiMessage(error);
   }

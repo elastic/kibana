@@ -58,6 +58,7 @@ describe('GLPI connector spec', () => {
           method: 'GET',
           url: TICKETS_URL,
           params: { filter, sort: 'id:desc', start: 0, limit: 20 },
+          maxRedirects: 0,
         },
       ],
     ]);
@@ -137,7 +138,7 @@ describe('GLPI connector spec', () => {
     await expect(run(name, request, input)).resolves.toEqual(created);
     expect(request).toHaveBeenCalledTimes(1);
     const [{ data, ...rest }] = request.mock.calls[0];
-    expect(rest).toEqual({ method, url: `${TICKETS_URL}${path}` });
+    expect(rest).toEqual({ method, url: `${TICKETS_URL}${path}`, maxRedirects: 0 });
     // The body as it is sent: undefined fields must not reach GLPI.
     expect(JSON.parse(JSON.stringify(data))).toStrictEqual(body);
   });
@@ -150,21 +151,25 @@ describe('GLPI connector spec', () => {
       id: 42,
       is_deleted: false,
     });
-    expect(request.mock.calls).toEqual([[{ method: 'GET', url: `${TICKETS_URL}/42` }]]);
+    expect(request.mock.calls).toEqual([
+      [{ method: 'GET', url: `${TICKETS_URL}/42`, maxRedirects: 0 }],
+    ]);
   });
 
   it('gets the timeline of a ticket', async () => {
     const timeline = [{ type: 'Followup', item: { id: 9, content: 'Checked', is_private: false } }];
     const request = jest.fn().mockResolvedValue({ status: 200, data: timeline });
     await expect(run('getTicketTimeline', request, { ticketId: 42 })).resolves.toEqual(timeline);
-    expect(request.mock.calls).toEqual([[{ method: 'GET', url: `${TICKETS_URL}/42/Timeline` }]]);
+    expect(request.mock.calls).toEqual([
+      [{ method: 'GET', url: `${TICKETS_URL}/42/Timeline`, maxRedirects: 0 }],
+    ]);
   });
 
   it('tests the connection by reading one ticket, and fails when GLPI refuses', async () => {
     const request = page('0-0/45', [{ id: 1 }]);
     await expect(Glpi.test.handler(makeCtx(request))).resolves.toEqual({});
     expect(request.mock.calls).toEqual([
-      [{ method: 'GET', url: TICKETS_URL, params: { limit: 1 } }],
+      [{ method: 'GET', url: TICKETS_URL, params: { limit: 1 }, maxRedirects: 0 }],
     ]);
     const refused = httpError(403, { title: "You don't have permission to perform this action." });
     await expect(Glpi.test.handler(makeCtx(jest.fn().mockRejectedValue(refused)))).rejects.toThrow(

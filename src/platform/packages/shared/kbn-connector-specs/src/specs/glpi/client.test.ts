@@ -26,7 +26,9 @@ describe('GLPI client', () => {
       params: { limit: 1 },
     });
     // No headers: GLPI answers 400 to a GET with a JSON content type and no body.
-    expect(request.mock.calls).toEqual([[{ method: 'GET', url: expected, params: { limit: 1 } }]]);
+    expect(request.mock.calls).toEqual([
+      [{ method: 'GET', url: expected, params: { limit: 1 }, maxRedirects: 0 }],
+    ]);
   });
 
   it('builds the path of a ticket', () => {
