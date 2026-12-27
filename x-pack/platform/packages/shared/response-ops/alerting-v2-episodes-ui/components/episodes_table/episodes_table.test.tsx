@@ -280,6 +280,21 @@ describe('EpisodesTable', () => {
     expect(ruleCellProps().getRuleDetailsHref).toBe(fromProp);
   });
 
+  it('disables sorting by rule ID while keeping severity sortable', () => {
+    renderTable();
+
+    const { customGridColumnsConfiguration } = lastGridProps();
+    const rule = customGridColumnsConfiguration['rule.id']({
+      column: { id: 'rule.id', displayAsText: 'Rule', isSortable: true },
+    });
+    const severity = customGridColumnsConfiguration.severity({
+      column: { id: 'severity', isSortable: true },
+    });
+
+    expect(rule).toMatchObject({ displayAsText: 'Rule', isSortable: false });
+    expect(severity.isSortable).toBe(true);
+  });
+
   it('wires the grouping column as a non-sortable column with EpisodeGroupingCell', () => {
     const cachedRule = { id: 'rule-1', metadata: { name: 'Cached rule' } };
     setRulesCache({ 'rule-1': cachedRule });

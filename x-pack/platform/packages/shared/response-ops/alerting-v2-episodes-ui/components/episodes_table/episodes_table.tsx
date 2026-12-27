@@ -144,6 +144,11 @@ const COLUMN_CUSTOMIZATIONS: CustomGridColumnsConfiguration = {
     displayAsText: EPISODES_LIST_COLUMN_ALERT_TAGS,
     isSortable: false,
   }),
+  // The query sorts by rule ID, but the cell displays the rule name.
+  'rule.id': ({ column }) => ({
+    ...column,
+    isSortable: false,
+  }),
   rule_tags: ({ column }) => ({
     ...column,
     displayAsText: EPISODES_LIST_COLUMN_RULE_TAGS,
