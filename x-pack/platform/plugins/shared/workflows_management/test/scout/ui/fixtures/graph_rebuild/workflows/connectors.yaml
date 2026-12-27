@@ -68,3 +68,10 @@ steps:
     with:
       keywordSearch: log4j
       resultsPerPage: 3
+
+  - name: block_opnsense_ip
+    type: opnsense.blockIp
+    connector-id: __OPNSENSE_CONNECTOR_ID__
+    with:
+      alias: elastic_blocklist
+      ip: 192.0.2.10

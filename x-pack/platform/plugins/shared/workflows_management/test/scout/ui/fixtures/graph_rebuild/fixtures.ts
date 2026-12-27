@@ -161,6 +161,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so NVD is never reached.
         secrets: { authType: 'none' },
       },
+      {
+        placeholder: '__OPNSENSE_CONNECTOR_ID__',
+        name: 'scout-rebuild-opnsense',
+        connectorTypeId: '.opnsense',
+        config: { url: 'https://opnsense.example.com' },
+        // Creating a connector does not call out, so the firewall is never reached.
+        secrets: { authType: 'basic_with_tls', username: 'scout', password: 'scout' },
+      },
     ],
     knownGaps: [],
   },
