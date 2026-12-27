@@ -67,6 +67,7 @@ interface BulkQueueOpts {
   rules: RuleDomain[];
   ruleTypeRegistry: RuleTypeRegistry;
   spaceId: string;
+  namespace?: string;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   eventLogClient: IEventLogClient;
   internalSavedObjectsRepository: ISavedObjectsRepository;
@@ -106,6 +107,7 @@ export class BackfillClient {
     rules,
     ruleTypeRegistry,
     spaceId,
+    namespace,
     unsecuredSavedObjectsClient,
     eventLogClient,
     internalSavedObjectsRepository,
@@ -293,6 +295,7 @@ export class BackfillClient {
               updateGaps({
                 backfillSchedule: backfill.schedule,
                 ruleId: backfill.rule.id,
+                namespace,
                 start: new Date(backfill.start),
                 end: backfill?.end ? new Date(backfill.end) : new Date(),
                 eventLogger,
@@ -390,12 +393,14 @@ export class BackfillClient {
     ruleId,
     start,
     end,
+    namespace,
     savedObjectsRepository,
     actionsClient,
   }: {
     ruleId: string;
     start: Date;
     end: Date;
+    namespace?: string;
     savedObjectsRepository: ISavedObjectsRepository;
     actionsClient: ActionsClient;
   }) {
@@ -406,6 +411,7 @@ export class BackfillClient {
       type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
       perPage: 100,
       hasReference: [{ id: ruleId, type: RULE_SAVED_OBJECT_TYPE }],
+      ...(namespace ? { namespaces: [namespace] } : undefined),
       filter: `
         ad_hoc_run_params.attributes.start <= "${end.toISOString()}" and
         ad_hoc_run_params.attributes.end >= "${start.toISOString()}"
