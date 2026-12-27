@@ -64,7 +64,6 @@ describe('StormshieldSns', () => {
           method: 'PUT',
           url: `${BAN_LIST_URL}/2001:db8::10`,
           data: { duration_s: 300 },
-          maxRedirects: 0,
         },
       ],
     ]);
@@ -77,7 +76,7 @@ describe('StormshieldSns', () => {
       const request = jest.fn().mockResolvedValue({ status: 204, data: '' });
       const result = await run('unbanIp', request, { address });
       expect(request.mock.calls).toEqual([
-        [{ method: 'DELETE', url: `${BAN_LIST_URL}/${address}`, maxRedirects: 0 }],
+        [{ method: 'DELETE', url: `${BAN_LIST_URL}/${address}` }],
       ]);
       expect(result).toEqual({ address, deleteAccepted: true });
     }
@@ -110,9 +109,7 @@ describe('StormshieldSns', () => {
   ])('reads the ban status from %s', async (_label, address, value, banned) => {
     const request = jest.fn().mockResolvedValue({ status: 200, data: envelope(value) });
     const result = await run('getIpBanStatus', request, { address });
-    expect(request.mock.calls).toEqual([
-      [{ method: 'GET', url: `${BAN_LIST_URL}/${address}`, maxRedirects: 0 }],
-    ]);
+    expect(request.mock.calls).toEqual([[{ method: 'GET', url: `${BAN_LIST_URL}/${address}` }]]);
     expect(result).toEqual({ address, banned, ...parseBanList(value) });
   });
 
@@ -145,8 +142,8 @@ describe('StormshieldSns', () => {
     await expect(run('listBannedIps', request, {})).resolves.toEqual(parseBanList(value));
     await StormshieldSns.test?.handler(mockCtx(request));
     expect(request.mock.calls).toEqual([
-      [{ method: 'GET', url: BAN_LIST_URL, maxRedirects: 0 }],
-      [{ method: 'GET', url: BAN_LIST_URL, maxRedirects: 0 }],
+      [{ method: 'GET', url: BAN_LIST_URL }],
+      [{ method: 'GET', url: BAN_LIST_URL }],
     ]);
   });
 

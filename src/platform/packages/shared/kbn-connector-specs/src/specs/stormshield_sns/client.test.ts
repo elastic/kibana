@@ -35,7 +35,6 @@ describe('snsRequest', () => {
     expect(request.mock.calls[0][0]).toEqual({
       method: 'DELETE',
       url: `${BAN_LIST_URL}${suffix}`,
-      maxRedirects: 0,
     });
     expect(request.mock.calls[0][0]).not.toHaveProperty('data');
   });
@@ -61,7 +60,6 @@ describe('snsRequest', () => {
       method: 'PUT',
       url: `${BAN_LIST_URL}/203.0.113.10`,
       data: { duration_s: 3600 },
-      maxRedirects: 0,
     });
   });
 

@@ -69,8 +69,6 @@ export const snsRequest = async (ctx: ActionContext, request: SnsRequest): Promi
       url: `${new URL(apiUrl).origin}${BAN_LIST_PATH}${segment}`,
       // No `data` key without a body: the DELETE route does not handle Content-Length.
       ...('data' in request ? { data: request.data } : {}),
-      // A followed 303 turns a PUT or a DELETE into a GET, whose answer looks like a success.
-      maxRedirects: 0,
     });
     if (method === 'DELETE' && response.status === 204) {
       return undefined;
