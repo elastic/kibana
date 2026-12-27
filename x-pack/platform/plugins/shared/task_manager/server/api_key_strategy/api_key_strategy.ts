@@ -63,6 +63,17 @@ export type ApiKeyInvalidationSource = Pick<
   'apiKey' | 'uiamApiKey' | 'userScope'
 >;
 
+/**
+ * The credential fields {@link ApiKeyStrategy.getApiKeyForFakeRequest} needs, so that both a
+ * stored task and an execution credential can select a fake-request key without synthesizing a
+ * full task instance.
+ */
+export interface ApiKeyFakeRequestSource {
+  apiKey?: string;
+  uiamApiKey?: string;
+  userScope?: Pick<TaskUserScope, 'apiKeyCreatedByUser'>;
+}
+
 /** Optional flags passed to {@link ApiKeyStrategy.getApiKeyForFakeRequest}. */
 export interface GetApiKeyForFakeRequestOpts {
   /**
@@ -84,7 +95,7 @@ export interface ApiKeyStrategy {
   ): Promise<Map<string, ApiKeySOFields>>;
 
   getApiKeyForFakeRequest(
-    taskInstance: ConcreteTaskInstance,
+    source: ApiKeyFakeRequestSource,
     opts?: GetApiKeyForFakeRequestOpts
   ): string | undefined;
 
@@ -102,11 +113,9 @@ export interface ApiKeyStrategy {
  * only emits for user-scoped task runs — most background tasks never carry credentials
  * and would otherwise flood the `none` series.
  */
-export const recordTaskRunCredentialUsage = (taskInstance: ConcreteTaskInstance) => {
+export const recordTaskRunCredentialUsage = (source: ApiKeyFakeRequestSource) => {
   const isUserScoped =
-    Boolean(taskInstance.userScope) ||
-    Boolean(taskInstance.apiKey) ||
-    Boolean(taskInstance.uiamApiKey);
+    Boolean(source.userScope) || Boolean(source.apiKey) || Boolean(source.uiamApiKey);
   return (credentialType: CredentialType, credentialReason: CredentialReason): void => {
     if (isUserScoped) {
       taskManagerUiamTelemetry.recordTaskRun(credentialType, credentialReason);

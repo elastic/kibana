@@ -9,7 +9,6 @@ import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { AggregationsStringTermsBucketKeys } from '@elastic/elasticsearch/lib/api/types';
-import { timePeriodBeforeDate } from '../../lib/intervals';
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
 import type { SavedObjectTypesToQuery } from './run_invalidate';
 import { queryForApiKeysInUse } from './query_for_api_keys_in_use';
@@ -38,7 +37,6 @@ interface GetApiKeyIdsToInvalidateOpts {
   apiKeySOsPendingInvalidation: { saved_objects: Array<SavedObject<ApiKeyToInvalidate>> };
   encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
   logger: Logger;
-  removalDelay?: string;
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;
   savedObjectTypesToQuery: SavedObjectTypesToQuery[];
@@ -54,7 +52,6 @@ export async function getApiKeyIdsToInvalidate({
   apiKeySOsPendingInvalidation,
   encryptedSavedObjectsClient,
   logger,
-  removalDelay,
   savedObjectsClient,
   savedObjectType,
   savedObjectTypesToQuery,
@@ -167,13 +164,8 @@ export async function getApiKeyIdsToInvalidate({
     savedObjectsClient
   );
   // A marker for this key can be a different object, including one newer than the removal delay.
-  // Any marker still within the removal delay also protects the key from older stale markers.
-  const gracePeriodCutoffMs = removalDelay
-    ? timePeriodBeforeDate(new Date(), removalDelay).getTime()
-    : undefined;
   const apiKeyIdsProtectedByLiveRuns = await collectApiKeyIdsProtectedByRunningTasks({
     apiKeyIds: allApiKeyIdStrings,
-    gracePeriodCutoffMs,
     savedObjectsClient,
     savedObjectType,
   });

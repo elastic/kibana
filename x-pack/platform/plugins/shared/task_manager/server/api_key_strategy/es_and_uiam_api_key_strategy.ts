@@ -15,7 +15,7 @@ import type {
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { truncate } from 'lodash';
 import { ApiKeyType } from '../config';
-import type { ConcreteTaskInstance, TaskInstance } from '../task';
+import type { TaskInstance } from '../task';
 import {
   createApiKey,
   getApiKeyFromRequest,
@@ -25,6 +25,7 @@ import {
   shouldCloneApiKeyFromRequest,
 } from '../lib/api_key_utils';
 import type {
+  ApiKeyFakeRequestSource,
   ApiKeyInvalidationSource,
   ApiKeySOFields,
   ApiKeyStrategy,
@@ -319,12 +320,12 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
   }
 
   getApiKeyForFakeRequest(
-    taskInstance: ConcreteTaskInstance,
+    source: ApiKeyFakeRequestSource,
     opts?: GetApiKeyForFakeRequestOpts
   ): string | undefined {
-    const { userScope, apiKey, uiamApiKey } = taskInstance;
+    const { userScope, apiKey, uiamApiKey } = source;
     const shouldRecord = opts?.recordTelemetry !== false;
-    const record = shouldRecord ? recordTaskRunCredentialUsage(taskInstance) : () => {};
+    const record = shouldRecord ? recordTaskRunCredentialUsage(source) : () => {};
 
     if (this.typeToUse === ApiKeyType.UIAM) {
       if (uiamApiKey) {

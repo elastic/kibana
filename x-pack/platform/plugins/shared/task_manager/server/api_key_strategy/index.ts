@@ -6,6 +6,7 @@
  */
 
 export type {
+  ApiKeyFakeRequestSource,
   ApiKeyStrategy,
   ApiKeyInvalidationSource,
   ApiKeySOFields,

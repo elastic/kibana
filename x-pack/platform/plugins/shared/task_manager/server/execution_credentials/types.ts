@@ -7,10 +7,8 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 
-/** Binding metadata describing the owner and domain object a credential belongs to. */
+/** Binding metadata describing the domain object a credential belongs to. */
 export interface ExecutionCredentialExpectation {
-  /** Must be registered via `taskManager.registerCredentialOwner`. */
-  ownerType: string;
   /** Non-empty map of defined entries that must match the stored credential's params. */
   params: Readonly<Record<string, unknown>>;
 }
@@ -22,11 +20,11 @@ export interface ExecutionCredentialWriteOpts {
 }
 
 /**
- * Internal credential store contract exposed on `taskManager.credentials`.
+ * Owner-scoped credential client returned by `taskManager.registerCredentialOwner`.
  *
  * @internal
  */
-export interface ExecutionCredentialStoreContract {
+export interface ExecutionCredentialClientContract {
   create(
     id: string,
     input: ExecutionCredentialExpectation,
@@ -37,9 +35,10 @@ export interface ExecutionCredentialStoreContract {
     expected: ExecutionCredentialExpectation,
     opts: ExecutionCredentialWriteOpts
   ): Promise<void>;
-  removeIfExists(
+  removeIfExists(id: string): Promise<void>;
+  withRequest<T>(
     id: string,
-    expected: Pick<ExecutionCredentialExpectation, 'ownerType'>
-  ): Promise<void>;
-  getFakeRequest(id: string, expected: ExecutionCredentialExpectation): Promise<KibanaRequest>;
+    expected: ExecutionCredentialExpectation,
+    callback: (request: KibanaRequest) => Promise<T>
+  ): Promise<T>;
 }

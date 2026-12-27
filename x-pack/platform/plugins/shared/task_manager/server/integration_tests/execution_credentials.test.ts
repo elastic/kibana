@@ -14,22 +14,27 @@ import {
   type TestElasticsearchUtils,
   type TestKibanaUtils,
 } from '@kbn/core-test-helpers-kbn-server';
-import { ExecutionCredentialError } from '../execution_credentials';
-import { TaskManagerPlugin, type TaskManagerStartContract } from '../plugin';
+import {
+  type ExecutionCredentialClientContract,
+  ExecutionCredentialError,
+  toExecutionCredentialStoredId,
+} from '../execution_credentials';
+import { TaskManagerPlugin } from '../plugin';
 import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
 import type { ApiKeyToInvalidate } from '../saved_objects/schemas/api_key_to_invalidate';
 import type { SerializedExecutionCredential } from '../saved_objects/schemas/execution_credential';
 import { retry } from './lib';
 
 const TEST_OWNER_TYPE = 'integration_test:owner-identity';
+const OTHER_OWNER_TYPE = 'integration_test:other-owner';
 
 const taskManagerSetupSpy = jest.spyOn(TaskManagerPlugin.prototype, 'setup');
-const taskManagerStartSpy = jest.spyOn(TaskManagerPlugin.prototype, 'start');
 
 describe('Task Manager execution credentials (integration)', () => {
   let esServer: TestElasticsearchUtils;
   let kibanaServer: TestKibanaUtils;
-  let taskManager: TaskManagerStartContract;
+  let credentials: ExecutionCredentialClientContract;
+  let otherOwnerCredentials: ExecutionCredentialClientContract;
 
   beforeAll(async () => {
     const { startES, startKibana } = createTestServers({
@@ -58,10 +63,8 @@ describe('Task Manager execution credentials (integration)', () => {
 
     expect(taskManagerSetupSpy).toHaveBeenCalledTimes(1);
     const taskManagerSetup = taskManagerSetupSpy.mock.results[0].value;
-    taskManagerSetup.registerCredentialOwner(TEST_OWNER_TYPE);
-
-    expect(taskManagerStartSpy).toHaveBeenCalledTimes(1);
-    taskManager = taskManagerStartSpy.mock.results[0].value;
+    credentials = taskManagerSetup.registerCredentialOwner(TEST_OWNER_TYPE);
+    otherOwnerCredentials = taskManagerSetup.registerCredentialOwner(OTHER_OWNER_TYPE);
   });
 
   afterAll(async () => {
@@ -120,7 +123,7 @@ describe('Task Manager execution credentials (integration)', () => {
     }
   };
 
-  it('encrypts secrets in the default .kibana index, builds working fake requests, rotates, and removes', async () => {
+  it('encrypts secrets in the default .kibana index, isolates owner types, builds working fake requests, rotates, and removes', async () => {
     const coreStart = kibanaServer.coreStart;
     const esClient = coreStart.elasticsearch.client.asInternalUser;
     const rawSoClient = coreStart.savedObjects.createInternalRepository([
@@ -130,8 +133,8 @@ describe('Task Manager execution credentials (integration)', () => {
 
     const request = createAuthenticatedRequest();
     const credentialId = uuidV4();
+    const storedId = toExecutionCredentialStoredId(TEST_OWNER_TYPE, credentialId);
     const binding = {
-      ownerType: TEST_OWNER_TYPE,
       params: { workflowId: 'wf-integration-1', activationId: 'act-1' },
     };
 
@@ -145,26 +148,33 @@ describe('Task Manager execution credentials (integration)', () => {
 
     // 1. Create credential
     await withAuthenticatedInputRequest(request, () =>
-      taskManager.credentials.create(credentialId, binding, { request })
+      credentials.create(credentialId, binding, { request })
     );
 
-    // Stored in default `.kibana` index, NOT `.kibana_task_manager`
+    // Stored in default `.kibana` index with owner-prefixed ID, NOT `.kibana_task_manager`
     await esClient.indices.refresh({ index: ['.kibana', '.kibana_task_manager'] });
     const inKibanaIndex = await esClient.exists({
       index: '.kibana',
-      id: `${EXECUTION_CREDENTIAL_SO_NAME}:${credentialId}`,
+      id: `${EXECUTION_CREDENTIAL_SO_NAME}:${storedId}`,
     });
     const inTaskManagerIndex = await esClient.exists({
       index: '.kibana_task_manager',
-      id: `${EXECUTION_CREDENTIAL_SO_NAME}:${credentialId}`,
+      id: `${EXECUTION_CREDENTIAL_SO_NAME}:${storedId}`,
     });
     expect(inKibanaIndex).toBe(true);
     expect(inTaskManagerIndex).toBe(false);
 
+    // Another registered owner cannot read this credential and can use the same caller ID independently
+    await expect(
+      otherOwnerCredentials
+        .withRequest(credentialId, binding, async () => undefined)
+        .catch((err) => SavedObjectsErrorHelpers.isNotFoundError(err))
+    ).resolves.toBe(true);
+
     // Secrets are encrypted at rest as a ciphertext string (not plaintext object)
     const rawSo = await rawSoClient.get<SerializedExecutionCredential>(
       EXECUTION_CREDENTIAL_SO_NAME,
-      credentialId
+      storedId
     );
     expect(rawSo.attributes.credentialType).toBe('api_keys');
     expect(rawSo.attributes.ownerType).toBe(TEST_OWNER_TYPE);
@@ -174,69 +184,60 @@ describe('Task Manager execution credentials (integration)', () => {
     expect((rawSo.attributes.secrets as string).length).toBeGreaterThan(20);
     expect(rawSo.attributes.secrets).not.toContain(firstKeyId);
 
-    // 2. getFakeRequest authenticates against real Elasticsearch and resolves via real getCurrentUser
-    const fakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
-    expect(fakeRequest.headers.authorization).toMatch(/^ApiKey /);
+    // 2. withRequest authenticates against real Elasticsearch and resolves via real getCurrentUser
+    const authUsername = await credentials.withRequest(
+      credentialId,
+      binding,
+      async (fakeRequest) => {
+        expect(fakeRequest.headers.authorization).toMatch(/^ApiKey /);
+        const authResponse = await coreStart.elasticsearch.client
+          .asScoped(fakeRequest)
+          .asCurrentUser.security.authenticate();
+        const currentUser = coreStart.security.authc.getCurrentUser(fakeRequest);
+        expect(currentUser).toMatchObject({
+          username: 'elastic',
+          profile_uid: 'u_elastic_integration',
+        });
+        return authResponse.username;
+      }
+    );
+    expect(authUsername).toBe('elastic');
 
-    const authResponse = await coreStart.elasticsearch.client
-      .asScoped(fakeRequest)
-      .asCurrentUser.security.authenticate();
-    expect(authResponse.username).toBe('elastic');
-
-    const currentUser = coreStart.security.authc.getCurrentUser(fakeRequest);
-    expect(currentUser).toMatchObject({
-      username: 'elastic',
-      profile_uid: 'u_elastic_integration',
-    });
-
-    // Mismatched ownerType or params rejects
+    // Mismatched params rejects
     await expect(
-      taskManager.credentials.getFakeRequest(credentialId, {
-        ownerType: 'wrong:owner',
-        params: binding.params,
-      })
-    ).rejects.toThrow(ExecutionCredentialError);
-
-    await expect(
-      taskManager.credentials.getFakeRequest(credentialId, {
-        ownerType: TEST_OWNER_TYPE,
-        params: { workflowId: 'wf-other' },
-      })
+      credentials.withRequest(credentialId, { params: { workflowId: 'wf-other' } }, async () => {})
     ).rejects.toThrow(ExecutionCredentialError);
 
     // 3. Replace with subset params preserves the full binding and queues the old key for invalidation
     await withAuthenticatedInputRequest(request, () =>
-      taskManager.credentials.replace(
-        credentialId,
-        { ownerType: TEST_OWNER_TYPE, params: { workflowId: 'wf-integration-1' } },
-        { request }
-      )
+      credentials.replace(credentialId, { params: { workflowId: 'wf-integration-1' } }, { request })
     );
     const rawAfterReplace = await rawSoClient.get<SerializedExecutionCredential>(
       EXECUTION_CREDENTIAL_SO_NAME,
-      credentialId
+      storedId
     );
     expect(rawAfterReplace.attributes.params).toEqual(binding.params);
     const secondKeyId = rawAfterReplace.attributes.apiKeys?.esKeyId;
     expect(secondKeyId).toBeTruthy();
     expect(secondKeyId).not.toBe(firstKeyId);
 
-    const replacedFakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
-    const replacedAuthResponse = await coreStart.elasticsearch.client
-      .asScoped(replacedFakeRequest)
-      .asCurrentUser.security.authenticate();
-    expect(replacedAuthResponse.username).toBe('elastic');
-    expect(coreStart.security.authc.getCurrentUser(replacedFakeRequest)).toMatchObject({
-      username: 'elastic',
-      profile_uid: 'u_elastic_integration',
+    await credentials.withRequest(credentialId, binding, async (replacedFakeRequest) => {
+      const replacedAuthResponse = await coreStart.elasticsearch.client
+        .asScoped(replacedFakeRequest)
+        .asCurrentUser.security.authenticate();
+      expect(replacedAuthResponse.username).toBe('elastic');
+      expect(coreStart.security.authc.getCurrentUser(replacedFakeRequest)).toMatchObject({
+        username: 'elastic',
+        profile_uid: 'u_elastic_integration',
+      });
     });
 
     // 4. Remove deletes the SO and queues the remaining key for invalidation
-    await taskManager.credentials.removeIfExists(credentialId, { ownerType: TEST_OWNER_TYPE });
+    await credentials.removeIfExists(credentialId);
 
     await expect(
-      taskManager.credentials
-        .getFakeRequest(credentialId, binding)
+      credentials
+        .withRequest(credentialId, binding, async () => undefined)
         .catch((err) => SavedObjectsErrorHelpers.isNotFoundError(err))
     ).resolves.toBe(true);
 
@@ -255,7 +256,6 @@ describe('Task Manager execution credentials (integration)', () => {
     const teamRequest = createAuthenticatedRequest('team-a');
     const credentialId = uuidV4();
     const binding = {
-      ownerType: TEST_OWNER_TYPE,
       params: {
         workflowId: 'wf-team-a',
         spaceId: 'team-a',
@@ -264,34 +264,36 @@ describe('Task Manager execution credentials (integration)', () => {
     };
 
     await withAuthenticatedInputRequest(teamRequest, () =>
-      taskManager.credentials.create(credentialId, binding, { request: teamRequest })
+      credentials.create(credentialId, binding, { request: teamRequest })
     );
 
-    const fakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
-    expect(fakeRequest.spaceId).toBe('team-a');
-    expect(coreStart.security.authc.getCurrentUser(fakeRequest)).toMatchObject({
-      username: 'elastic',
-      profile_uid: 'u_elastic_integration',
+    await credentials.withRequest(credentialId, binding, async (fakeRequest) => {
+      expect(fakeRequest.spaceId).toBe('team-a');
+      expect(coreStart.security.authc.getCurrentUser(fakeRequest)).toMatchObject({
+        username: 'elastic',
+        profile_uid: 'u_elastic_integration',
+      });
     });
 
     // Rejects replace from a different space
     await expect(
-      taskManager.credentials.replace(credentialId, binding, {
+      credentials.replace(credentialId, binding, {
         request: createAuthenticatedRequest('default'),
       })
     ).rejects.toThrow(ExecutionCredentialError);
 
     // Succeeds replace in the matching non-default space
     await withAuthenticatedInputRequest(teamRequest, () =>
-      taskManager.credentials.replace(credentialId, binding, { request: teamRequest })
+      credentials.replace(credentialId, binding, { request: teamRequest })
     );
-    const rotatedFakeRequest = await taskManager.credentials.getFakeRequest(credentialId, binding);
-    expect(rotatedFakeRequest.spaceId).toBe('team-a');
-    expect(coreStart.security.authc.getCurrentUser(rotatedFakeRequest)).toMatchObject({
-      username: 'elastic',
-      profile_uid: 'u_elastic_integration',
+    await credentials.withRequest(credentialId, binding, async (rotatedFakeRequest) => {
+      expect(rotatedFakeRequest.spaceId).toBe('team-a');
+      expect(coreStart.security.authc.getCurrentUser(rotatedFakeRequest)).toMatchObject({
+        username: 'elastic',
+        profile_uid: 'u_elastic_integration',
+      });
     });
 
-    await taskManager.credentials.removeIfExists(credentialId, { ownerType: TEST_OWNER_TYPE });
+    await credentials.removeIfExists(credentialId);
   });
 });

@@ -95,7 +95,7 @@ import {
   scheduleInvalidateApiKeyTask,
 } from './invalidate_api_keys/invalidate_api_keys_task';
 import { createApiKeyStrategy } from './api_key_strategy';
-import type { ExecutionCredentialStoreContract } from './execution_credentials';
+import type { ExecutionCredentialClientContract } from './execution_credentials';
 import { ExecutionCredentialStore } from './execution_credentials';
 
 export interface TaskManagerSetupContract {
@@ -110,12 +110,12 @@ export interface TaskManagerSetupContract {
    */
   registerTaskDefinitions: (taskDefinitions: TaskDefinitionRegistry) => void;
   /**
-   * Registers an `ownerType` allowed to create, replace, remove, and retrieve
-   * `execution-credential` saved objects via `taskManager.credentials`.
+   * Registers an `ownerType` and returns a client scoped exclusively to that owner's
+   * `execution-credential` saved objects. The returned client is usable after Task Manager starts.
    *
    * @internal
    */
-  registerCredentialOwner: (ownerType: string) => void;
+  registerCredentialOwner: (ownerType: string) => ExecutionCredentialClientContract;
   registerCanEncryptedSavedObjects: (canEncrypt: boolean) => void;
   registerTaskEventLogger: (logger: TaskEventLogger) => void;
 }
@@ -134,12 +134,6 @@ export type TaskManagerStartContract = Pick<
   Pick<TaskStore, 'fetch' | 'aggregate' | 'get' | 'bulkGet' | 'remove' | 'bulkRemove'> & {
     removeIfExists: TaskStore['remove'];
   } & {
-    /**
-     * Internal store for long-lived `execution-credential` saved objects.
-     *
-     * @internal
-     */
-    credentials: ExecutionCredentialStoreContract;
     getRegisteredTypes: () => string[];
     registerEncryptedSavedObjectsClient: (
       client: EncryptedSavedObjectsClient,
@@ -193,6 +187,7 @@ export class TaskManagerPlugin implements Plugin<
   private taskEventLogger?: TaskEventLogger;
   private invalidateUiamApiKeyFn?: UiamApiKeyInvalidationFn;
   private taskStore?: TaskStore;
+  private credentialStore?: ExecutionCredentialStore;
   private registeredCredentialOwners = new Set<string>();
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
@@ -395,7 +390,7 @@ export class TaskManagerPlugin implements Plugin<
       registerTaskDefinitions: (taskDefinition: TaskDefinitionRegistry) => {
         this.definitions.registerTaskDefinitions(taskDefinition);
       },
-      registerCredentialOwner: (ownerType: string) => {
+      registerCredentialOwner: (ownerType: string): ExecutionCredentialClientContract => {
         const normalized = ownerType.trim();
         if (!normalized) {
           throw new Error('Credential owner type must be a non-empty string.');
@@ -404,6 +399,22 @@ export class TaskManagerPlugin implements Plugin<
           throw new Error(`Credential owner type "${normalized}" is already registered.`);
         }
         this.registeredCredentialOwners.add(normalized);
+
+        const getStore = (): ExecutionCredentialStore => {
+          if (!this.credentialStore) {
+            throw new Error('TaskManager must be started before accessing execution credentials.');
+          }
+          return this.credentialStore;
+        };
+
+        return {
+          create: async (id, input, opts) => await getStore().create(normalized, id, input, opts),
+          replace: async (id, expected, opts) =>
+            await getStore().replace(normalized, id, expected, opts),
+          removeIfExists: async (id) => await getStore().removeIfExists(normalized, id),
+          withRequest: async (id, expected, callback) =>
+            await getStore().withRequest(normalized, id, expected, callback),
+        };
       },
       registerCanEncryptedSavedObjects: (canEncrypt: boolean) => {
         this.canEncryptSavedObjects = canEncrypt;
@@ -496,6 +507,7 @@ export class TaskManagerPlugin implements Plugin<
       canEncryptSavedObjects: () => this.canEncryptSavedObjects,
       enrichFakeRequest,
     });
+    this.credentialStore = credentialStore;
 
     const defaultCapacity = getDefaultCapacity({
       autoCalculateDefaultEchCapacity: this.config.auto_calculate_default_ech_capacity,
@@ -607,12 +619,6 @@ export class TaskManagerPlugin implements Plugin<
       remove: (id: string) => taskStore.remove(id),
       bulkRemove: (ids: string[]) => taskStore.bulkRemove(ids),
       removeIfExists: (id: string) => removeIfExists(taskStore, id),
-      credentials: {
-        create: (...args) => credentialStore.create(...args),
-        replace: (...args) => credentialStore.replace(...args),
-        removeIfExists: (...args) => credentialStore.removeIfExists(...args),
-        getFakeRequest: (...args) => credentialStore.getFakeRequest(...args),
-      },
       schedule: (...args) => taskScheduling.schedule(...args),
       bulkSchedule: (...args) => taskScheduling.bulkSchedule(...args),
       ensureScheduled: (...args) => taskScheduling.ensureScheduled(...args),

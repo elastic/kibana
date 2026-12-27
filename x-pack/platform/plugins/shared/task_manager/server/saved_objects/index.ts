@@ -123,9 +123,13 @@ export function setupSavedObjects(savedObjects: SavedObjectsServiceSetup) {
     modelVersions: taskExecutionControlModelVersions,
   });
 
+  // Interim Task Manager ownership until the shared Response Ops execution credentials
+  // package lands (https://github.com/elastic/kibana/issues/312882).
   // Intentionally omits `indexPattern` so credentials live in the default `.kibana`
-  // Saved Objects index rather than `.kibana_task_manager`. Moving this registration
-  // to another plugin later requires no data migration.
+  // Saved Objects index rather than `.kibana_task_manager` — moving the type registration
+  // later requires no document data migration, though the `execution-credential` in-use
+  // checks in `invalidate_api_keys_task` and any pending `api_key_to_invalidate` markers
+  // live in Task Manager and must transition with the type.
   savedObjects.registerType({
     name: EXECUTION_CREDENTIAL_SO_NAME,
     namespaceType: 'agnostic',

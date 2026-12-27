@@ -16,9 +16,13 @@ import type {
 import { SavedObjectsErrorHelpers, SPACES_EXTENSION_ID } from '@kbn/core/server';
 import type { FakeRequestEnricher } from '@kbn/core-security-server';
 import { isUiamCredential } from '@kbn/core-security-server';
-import { brandSpaceId } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
-import type { ApiKeySOFields, ApiKeyStrategy, InvalidationTarget } from '../api_key_strategy';
+import type {
+  ApiKeyFakeRequestSource,
+  ApiKeySOFields,
+  ApiKeyStrategy,
+  InvalidationTarget,
+} from '../api_key_strategy';
 import { markApiKeysForInvalidationStrict } from '../api_key_strategy';
 import { getUiamApiKeySecret } from '../lib/api_key_utils';
 import { EXECUTION_CREDENTIAL_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
@@ -26,12 +30,12 @@ import type {
   ExecutionCredentialAttributes,
   ExecutionCredentialSecrets,
 } from '../saved_objects/schemas/execution_credential';
-import type { ConcreteTaskInstance, TaskInstance, TaskUserScope } from '../task';
+import type { TaskInstance } from '../task';
 import { buildTaskFakeRequest } from '../task_running/fake_request_factory';
 import { ExecutionCredentialError } from './errors';
 import type {
+  ExecutionCredentialClientContract,
   ExecutionCredentialExpectation,
-  ExecutionCredentialStoreContract,
   ExecutionCredentialWriteOpts,
 } from './types';
 
@@ -46,6 +50,31 @@ interface ExecutionCredentialStoreOpts {
 }
 
 const DEFAULT_SPACE_ID = 'default';
+
+/**
+ * Derives an unambiguous, owner-scoped saved-object ID for an `execution-credential`.
+ * Percent-encoding `ownerType` guarantees the prefix never contains `:`, preventing
+ * collisions across owner types even when both `ownerType` and `id` contain colons.
+ */
+export const toExecutionCredentialStoredId = (ownerType: string, id: string): string =>
+  `${encodeURIComponent(ownerType)}:${id}`;
+
+const validateCredentialId = (id: string): void => {
+  if (!id || !id.trim()) {
+    throw new ExecutionCredentialError(id, 'credential id must be a non-empty string');
+  }
+};
+
+const isDefinitiveWriteRejection = (error: unknown): boolean =>
+  SavedObjectsErrorHelpers.isConflictError(error as Error) ||
+  SavedObjectsErrorHelpers.isNotFoundError(error as Error) ||
+  SavedObjectsErrorHelpers.isBadRequestError(error as Error) ||
+  SavedObjectsErrorHelpers.isInvalidVersionError(error as Error) ||
+  SavedObjectsErrorHelpers.isNotAuthorizedError(error as Error) ||
+  SavedObjectsErrorHelpers.isForbiddenError(error as Error) ||
+  SavedObjectsErrorHelpers.isRequestEntityTooLargeError(error as Error) ||
+  SavedObjectsErrorHelpers.isTooManyRequestsError(error as Error) ||
+  SavedObjectsErrorHelpers.isEsCannotExecuteScriptError(error as Error);
 
 const validateExpectedParams = (
   id: string,
@@ -93,7 +122,8 @@ const assertStoredMatchesExpected = (
 };
 
 const toStoredAttributes = (
-  input: ExecutionCredentialExpectation,
+  ownerType: string,
+  params: Readonly<Record<string, unknown>>,
   spaceId: string,
   granted: ApiKeySOFields
 ): ExecutionCredentialAttributes => {
@@ -118,9 +148,9 @@ const toStoredAttributes = (
 
   return {
     credentialType: 'api_keys',
-    ownerType: input.ownerType,
+    ownerType,
     spaceId,
-    params: { ...input.params },
+    params: { ...params },
     apiKeys: {
       createdByUser: userScope.apiKeyCreatedByUser,
       ...(esId ? { esKeyId: esId } : {}),
@@ -133,40 +163,17 @@ const toStoredAttributes = (
   };
 };
 
-const toStrategyTaskView = (
-  id: string,
+const toFakeRequestSource = (
   attributes: ExecutionCredentialAttributes
-): ConcreteTaskInstance => {
-  const { apiKeys, secrets, spaceId, ownerType } = attributes;
+): ApiKeyFakeRequestSource => {
+  const { apiKeys, secrets } = attributes;
   const esEncoded = secrets?.es?.encoded;
   const uiamSecret = secrets?.uiam?.secret;
-  const userScope: TaskUserScope | undefined = apiKeys
-    ? {
-        apiKeyId: apiKeys.esKeyId ?? apiKeys.uiamKeyId ?? '',
-        ...(apiKeys.uiamKeyId ? { uiamApiKeyId: apiKeys.uiamKeyId } : {}),
-        spaceId: brandSpaceId(spaceId),
-        apiKeyCreatedByUser: apiKeys.createdByUser,
-        ...(apiKeys.uiamExternal ? { uiamApiKeyExternal: true } : {}),
-        ...(apiKeys.userProfileId ? { userProfileId: apiKeys.userProfileId } : {}),
-        ...(apiKeys.userName ? { userName: apiKeys.userName } : {}),
-      }
-    : undefined;
-
   return {
-    id,
-    taskType: ownerType,
-    params: attributes.params,
-    state: {},
-    status: 'idle',
-    attempts: 0,
-    scheduledAt: new Date(0),
-    runAt: new Date(0),
-    startedAt: null,
-    retryAt: null,
     ...(esEncoded ? { apiKey: esEncoded } : {}),
     ...(uiamSecret ? { uiamApiKey: uiamSecret } : {}),
-    ...(userScope ? { userScope } : {}),
-  } as ConcreteTaskInstance;
+    ...(apiKeys ? { userScope: { apiKeyCreatedByUser: apiKeys.createdByUser } } : {}),
+  };
 };
 
 const getInvalidationTargets = (
@@ -206,7 +213,7 @@ const getInvalidationTargets = (
  * Manages `execution-credential` Encrypted Saved Objects using Task Manager's
  * existing API-key strategy, fake-request enricher, and invalidation pipeline.
  */
-export class ExecutionCredentialStore implements ExecutionCredentialStoreContract {
+export class ExecutionCredentialStore {
   private esoClient?: EncryptedSavedObjectsClient;
   private isEncryptionError?: (error: Error) => boolean;
   private _credentialSoClient?: SavedObjectsClientContract;
@@ -222,12 +229,22 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
     this.isEncryptionError = isEncryptionError;
   }
 
-  private async readForMutation(id: string) {
+  /** Returns a client whose operations are scoped to a single registered `ownerType`. */
+  public forOwner(ownerType: string): ExecutionCredentialClientContract {
+    return {
+      create: (id, input, opts) => this.create(ownerType, id, input, opts),
+      replace: (id, expected, opts) => this.replace(ownerType, id, expected, opts),
+      removeIfExists: (id) => this.removeIfExists(ownerType, id),
+      withRequest: (id, expected, callback) => this.withRequest(ownerType, id, expected, callback),
+    };
+  }
+
+  private async readForMutation(storedId: string) {
     const esoClient = this.assertCanEncrypt();
     try {
       return await esoClient.getDecryptedAsInternalUser<ExecutionCredentialAttributes>(
         EXECUTION_CREDENTIAL_SO_NAME,
-        id
+        storedId
       );
     } catch (error) {
       // Allow replacing or deleting a credential whose ciphertext can no longer be decrypted
@@ -236,7 +253,7 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
       if (this.isEncryptionError?.(error as Error)) {
         return await this.credentialSoClient.get<ExecutionCredentialAttributes>(
           EXECUTION_CREDENTIAL_SO_NAME,
-          id
+          storedId
         );
       }
       throw error;
@@ -320,12 +337,13 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
 
   private async grantKeys(
     id: string,
+    storedId: string,
     ownerType: string,
     opts: ExecutionCredentialWriteOpts
   ): Promise<{ granted: ApiKeySOFields; createdTargets: InvalidationTarget[] }> {
     const createdTargets: InvalidationTarget[] = [];
     const syntheticTask: TaskInstance = {
-      id,
+      id: storedId,
       taskType: ownerType,
       params: {},
       state: {},
@@ -343,7 +361,7 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
           },
         }
       );
-      const granted = grantedMap.get(id);
+      const granted = grantedMap.get(storedId);
       if (!granted || (!granted.apiKey && !granted.uiamApiKey)) {
         throw new Error(`Could not grant API key for execution credential "${id}".`);
       }
@@ -355,21 +373,24 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
   }
 
   public async create(
+    ownerType: string,
     id: string,
     input: ExecutionCredentialExpectation,
     opts: ExecutionCredentialWriteOpts
   ): Promise<void> {
-    this.assertOwnerRegistered(id, input.ownerType);
+    this.assertOwnerRegistered(id, ownerType);
+    validateCredentialId(id);
     validateExpectedParams(id, input.params);
     this.assertCanEncrypt();
 
+    const storedId = toExecutionCredentialStoredId(ownerType, id);
     const spaceId = opts.request.spaceId || DEFAULT_SPACE_ID;
-    const { granted, createdTargets } = await this.grantKeys(id, input.ownerType, opts);
-    const attributes = toStoredAttributes(input, spaceId, granted);
+    const { granted, createdTargets } = await this.grantKeys(id, storedId, ownerType, opts);
+    const attributes = toStoredAttributes(ownerType, input.params, spaceId, granted);
 
     try {
       await this.credentialSoClient.create(EXECUTION_CREDENTIAL_SO_NAME, attributes, {
-        id,
+        id: storedId,
         overwrite: false,
       });
     } catch (error) {
@@ -379,15 +400,18 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
   }
 
   public async replace(
+    ownerType: string,
     id: string,
     expected: ExecutionCredentialExpectation,
     opts: ExecutionCredentialWriteOpts
   ): Promise<void> {
-    this.assertOwnerRegistered(id, expected.ownerType);
+    this.assertOwnerRegistered(id, ownerType);
+    validateCredentialId(id);
     const expectedEntries = validateExpectedParams(id, expected.params);
 
-    const current = await this.readForMutation(id);
-    assertStoredMatchesExpected(id, current.attributes, expected.ownerType, expectedEntries);
+    const storedId = toExecutionCredentialStoredId(ownerType, id);
+    const current = await this.readForMutation(storedId);
+    assertStoredMatchesExpected(id, current.attributes, ownerType, expectedEntries);
 
     const requestSpaceId = opts.request.spaceId || DEFAULT_SPACE_ID;
     if (current.attributes.spaceId !== requestSpaceId) {
@@ -410,7 +434,7 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
     let granted: ApiKeySOFields;
     let createdTargets: InvalidationTarget[];
     try {
-      ({ granted, createdTargets } = await this.grantKeys(id, expected.ownerType, opts));
+      ({ granted, createdTargets } = await this.grantKeys(id, storedId, ownerType, opts));
     } catch (error) {
       // `update` was never attempted, so `current` is guaranteed unchanged; clean up the markers
       // we just created best-effort.
@@ -420,34 +444,38 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
 
     // Preserve the full stored binding during rotation; `expected.params` may be a verified subset.
     const nextAttributes = toStoredAttributes(
-      {
-        ownerType: current.attributes.ownerType,
-        params: current.attributes.params,
-      },
+      current.attributes.ownerType,
+      current.attributes.params,
       current.attributes.spaceId,
       granted
     );
 
     try {
-      await this.credentialSoClient.update(EXECUTION_CREDENTIAL_SO_NAME, id, nextAttributes, {
+      await this.credentialSoClient.update(EXECUTION_CREDENTIAL_SO_NAME, storedId, nextAttributes, {
         version: current.version,
         mergeAttributes: false,
       });
     } catch (error) {
       await this.rollbackCreatedKeys(id, createdTargets);
+      // Clean up the markers queued for `current`'s keys when we know the update was rejected
+      // (e.g. 409 version conflict or 400). On ambiguous failures such as timeouts or 5xx
+      // responses, Elasticsearch may have committed the update, so keep the markers to prevent
+      // leaking the previous keys (the in-use guard protects them if the write did not land).
+      if (isDefinitiveWriteRejection(error)) {
+        await this.cleanupQueuedMarkers(id, queuedMarkerIds);
+      }
       throw error;
     }
   }
 
-  public async removeIfExists(
-    id: string,
-    expected: Pick<ExecutionCredentialExpectation, 'ownerType'>
-  ): Promise<void> {
-    this.assertOwnerRegistered(id, expected.ownerType);
+  public async removeIfExists(ownerType: string, id: string): Promise<void> {
+    this.assertOwnerRegistered(id, ownerType);
+    validateCredentialId(id);
 
+    const storedId = toExecutionCredentialStoredId(ownerType, id);
     let current;
     try {
-      current = await this.readForMutation(id);
+      current = await this.readForMutation(storedId);
     } catch (error) {
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
         return;
@@ -455,47 +483,62 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
       throw error;
     }
 
-    if (current.attributes.ownerType !== expected.ownerType) {
+    if (current.attributes.ownerType !== ownerType) {
       throw new ExecutionCredentialError(
         id,
-        `expected owner type "${expected.ownerType}" but found "${current.attributes.ownerType}"`
+        `expected owner type "${ownerType}" but found "${current.attributes.ownerType}"`
       );
     }
 
     const targets = getInvalidationTargets(id, current.attributes, this.opts.logger);
     // Queue strictly before deleting so a crash after `delete` cannot orphan keys; while the
     // credential still exists, `invalidate_api_keys_task`'s in-use guard protects live keys.
-    await markApiKeysForInvalidationStrict(targets, this.invalidationSoClient);
+    const queuedMarkerIds = await markApiKeysForInvalidationStrict(
+      targets,
+      this.invalidationSoClient
+    );
 
     try {
-      await this.credentialSoClient.delete(EXECUTION_CREDENTIAL_SO_NAME, id, {
+      await this.credentialSoClient.delete(EXECUTION_CREDENTIAL_SO_NAME, storedId, {
         version: current.version,
       });
     } catch (error) {
-      if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
-        throw error;
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return;
       }
+      // Remove our markers only when we know the delete was rejected (e.g. 409 version conflict);
+      // on ambiguous failures (5xx / timeout) keep them so keys cannot leak if the delete landed.
+      if (isDefinitiveWriteRejection(error)) {
+        await this.cleanupQueuedMarkers(id, queuedMarkerIds);
+      }
+      throw error;
     }
   }
 
-  public async getFakeRequest(
+  public async withRequest<T>(
+    ownerType: string,
     id: string,
-    expected: ExecutionCredentialExpectation
-  ): Promise<KibanaRequest> {
-    this.assertOwnerRegistered(id, expected.ownerType);
+    expected: ExecutionCredentialExpectation,
+    callback: (request: KibanaRequest) => Promise<T>
+  ): Promise<T> {
+    this.assertOwnerRegistered(id, ownerType);
+    validateCredentialId(id);
     const expectedEntries = validateExpectedParams(id, expected.params);
     const esoClient = this.assertCanEncrypt();
 
+    const storedId = toExecutionCredentialStoredId(ownerType, id);
     const current = await esoClient.getDecryptedAsInternalUser<ExecutionCredentialAttributes>(
       EXECUTION_CREDENTIAL_SO_NAME,
-      id
+      storedId
     );
-    assertStoredMatchesExpected(id, current.attributes, expected.ownerType, expectedEntries);
+    assertStoredMatchesExpected(id, current.attributes, ownerType, expectedEntries);
 
-    const taskView = toStrategyTaskView(id, current.attributes);
-    const apiKey = this.opts.apiKeyStrategy.getApiKeyForFakeRequest(taskView, {
-      recordTelemetry: false,
-    });
+    const apiKey = this.opts.apiKeyStrategy.getApiKeyForFakeRequest(
+      toFakeRequestSource(current.attributes),
+      {
+        recordTelemetry: false,
+      }
+    );
     const { apiKeys, secrets, spaceId } = current.attributes;
     const isExternalUiamKey =
       secrets?.uiam?.external === true && apiKey !== undefined && apiKey === secrets.uiam.secret;
@@ -510,6 +553,6 @@ export class ExecutionCredentialStore implements ExecutionCredentialStoreContrac
     if (!request) {
       throw new ExecutionCredentialError(id, 'the credential has no API key');
     }
-    return request;
+    return await callback(request);
   }
 }

@@ -6,9 +6,12 @@
  */
 
 export { ExecutionCredentialError } from './errors';
-export { ExecutionCredentialStore } from './execution_credential_store';
+export {
+  ExecutionCredentialStore,
+  toExecutionCredentialStoredId,
+} from './execution_credential_store';
 export type {
+  ExecutionCredentialClientContract,
   ExecutionCredentialExpectation,
-  ExecutionCredentialStoreContract,
   ExecutionCredentialWriteOpts,
 } from './types';
