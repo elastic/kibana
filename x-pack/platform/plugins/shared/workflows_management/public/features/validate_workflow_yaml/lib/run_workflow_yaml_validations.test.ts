@@ -170,6 +170,45 @@ describe('runWorkflowYamlValidations', () => {
     model.dispose();
   });
 
+  it.each([
+    { secretsEnabled: true, reportsSecretAsVariable: false },
+    { secretsEnabled: false, reportsSecretAsVariable: true },
+  ])(
+    'leaves secrets to the secret rules, and checks them as variables otherwise (secretsEnabled=$secretsEnabled)',
+    ({ secretsEnabled, reportsSecretAsVariable }) => {
+      const yaml = [
+        'name: secret-workflow',
+        'steps:',
+        '  - name: call',
+        '    type: console',
+        '    with:',
+        '      message: "{{ secrets.token }}"',
+      ].join('\n');
+      const computed = performComputation(yaml);
+      const model = monaco.editor.createModel(yaml, 'yaml');
+
+      const results = runWorkflowYamlValidations({
+        registry: emptyRegistry,
+        yamlString: yaml,
+        model,
+        yamlDocument: computed.yamlDocument!,
+        lineCounter: computed.yamlLineCounter!,
+        workflowLookup: computed.workflowLookup,
+        workflowGraph: computed.workflowGraph,
+        workflowDefinition: computed.workflowDefinition ?? undefined,
+        secretsEnabled,
+      });
+
+      expect(
+        results.some(
+          ({ owner, severity }) => owner === 'variable-validation' && severity === 'error'
+        )
+      ).toBe(reportsSecretAsVariable);
+
+      model.dispose();
+    }
+  );
+
   it('warns about kibana fetcher', () => {
     const yaml = [
       "version: '1'",

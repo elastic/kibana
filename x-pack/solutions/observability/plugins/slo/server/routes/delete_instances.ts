@@ -13,6 +13,7 @@ import { createSloServerRoute } from './utils/create_slo_server_route';
 export const deleteSloInstancesRoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/_delete_instances 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Batch delete SLO instances',
     description:

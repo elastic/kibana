@@ -9,8 +9,9 @@ import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import type { UnitPreviewClient } from './types';
 
 const UNIT_SAMPLE_ENDPOINT = 'POST /internal/streams/unit/{id}/_sample' as const;
+const UNIT_SIMULATE_ENDPOINT = 'POST /internal/streams/unit/{id}/_simulate' as const;
 
-/** The preview client of one unit. It sends the request as given: no `limit`, so the service returns its default of 100. */
+/** The preview client of one unit. It sends each request as given: no `limit`, so `sample` returns its default of 100. */
 export const createUnitPreviewClient = ({
   streamsRepositoryClient,
   unitId,
@@ -20,6 +21,11 @@ export const createUnitPreviewClient = ({
 }): UnitPreviewClient => ({
   sample: (request, { signal }) =>
     streamsRepositoryClient.fetch(UNIT_SAMPLE_ENDPOINT, {
+      params: { path: { id: unitId }, body: request },
+      signal,
+    }),
+  simulate: (request, { signal }) =>
+    streamsRepositoryClient.fetch(UNIT_SIMULATE_ENDPOINT, {
       params: { path: { id: unitId }, body: request },
       signal,
     }),

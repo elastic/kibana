@@ -7,12 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isUndefined, uniq, find } from 'lodash';
+import { isUndefined, uniq } from 'lodash';
 import React from 'react';
 import moment from 'moment';
-import type { Unit } from '@kbn/datemath';
-import dateMath from '@kbn/datemath';
-import { Endzones, getAdjustedInterval } from '@kbn/charts-plugin/public';
+import { Endzones, getTimeChartXDomain } from '@kbn/charts-plugin/public';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 import { getAccessorByDimension, getColumnByAccessor } from '@kbn/chart-expressions-common';
 import type { AxisExtentConfigResult, CommonXYDataLayerConfig } from '../../common';
@@ -60,8 +58,6 @@ const getTimeVisMeta = (
           },
   };
 };
-
-const CALENDAR_UNITS: readonly Unit[] = ['d', 'w', 'M', 'y'];
 
 export const getXValues = (layers: CommonXYDataLayerConfig[]) => {
   return uniq(
@@ -154,25 +150,23 @@ export const getXDomain = (
 
   const xValues = getXValues(layers);
 
-  // The domain extent (min/max) comes from the precomputed domain from ES|QL and directly from the data for DSL/agg
-  // responses (which already contain the full grid via extended_bounds + min_doc_count: 0).
-  const domainMin = computedDomain ? computedDomain.min : Math.min(xValues[0], baseDomain.min);
-  const domainMaxValue = computedDomain
-    ? computedDomain.max
-    : Math.max(baseDomain.max - baseDomain.minInterval, xValues[xValues.length - 1]);
-  const domainMax = hasBars ? domainMaxValue : domainMaxValue + baseDomain.minInterval;
-
-  const duration = moment.duration(baseDomain.minInterval);
-  const unit = find(dateMath.units, (u) => Number.isInteger(duration.as(u))) as Unit;
-  const minIntervalForDomain =
-    xValues.length && CALENDAR_UNITS.includes(unit)
-      ? getAdjustedInterval(xValues, duration.as(unit), unit, timeZone)
-      : baseDomain.minInterval;
+  const {
+    min,
+    max,
+    minInterval: minIntervalForDomain,
+  } = getTimeChartXDomain({
+    keys: xValues,
+    interval: baseDomain.minInterval,
+    range: { start: baseDomain.min, end: baseDomain.max },
+    timeZone,
+    hasBars,
+    computedDomain,
+  });
 
   return {
     extendedDomain: {
-      min: domainMin,
-      max: domainMax,
+      min,
+      max,
       minInterval: minIntervalForDomain,
     },
     baseDomain,

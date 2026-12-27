@@ -6,6 +6,7 @@
  */
 
 import { createEventUrlNeutralizer } from '../model/url_policy';
+import { isSafeSameOriginVideoUrl } from '../model/video_events';
 import { CANVAS_PLACEHOLDER_RULE } from '../rrweb/canvas_placeholder';
 import { createCanvasMirror } from '../rrweb/canvas_mirror';
 import type { ReplayThumbnailSnapshot } from '../types';
@@ -42,6 +43,31 @@ export const rebuildThumbnail = async ({
   snapshot: ReplayThumbnailSnapshot;
   allowedRemoteOrigins?: readonly string[];
 }): Promise<RebuiltThumbnail> => {
+  if (snapshot.videoEvent) {
+    const { url } = snapshot.videoEvent.data.payload;
+    if (!isSafeSameOriginVideoUrl(url)) {
+      throw new Error('A video thumbnail needs a valid same-origin MP4 URL');
+    }
+    const video = root.ownerDocument.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = url;
+    video.style.width = `${snapshot.viewport.width}px`;
+    video.style.height = `${snapshot.viewport.height}px`;
+    video.style.objectFit = 'contain';
+    video.style.display = 'block';
+    video.style.pointerEvents = 'none';
+    video.setAttribute('aria-hidden', 'true');
+    root.appendChild(video);
+    return {
+      destroy: () => {
+        video.removeAttribute('src');
+        video.remove();
+      },
+    };
+  }
+
   const { createCache, createMirror, rebuildIntoSandboxedIframe } = await loadRrwebSnapshot();
   const safe = createEventUrlNeutralizer({ allowedOrigins: allowedRemoteOrigins })(
     snapshot.fullSnapshot

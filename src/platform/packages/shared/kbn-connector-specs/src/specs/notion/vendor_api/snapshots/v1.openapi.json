@@ -4277,6 +4277,9 @@
       "relationArrayBasedPropertyValueResponse": {
         "additionalProperties": false,
         "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
           "relation": {
             "items": {
               "$ref": "#/components/schemas/relationItemPropertyValueResponse"
