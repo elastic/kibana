@@ -188,6 +188,48 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.matrix',
+    field: 'roomIdOrAlias',
+    accepts: [
+      '!O9r8OhMw95K7zgj64oxL:example.com',
+      // Since version 12, the ID of a room has no server name.
+      '!O9r8OhMw95K7zgj64oxLDfMW0UENqis5K6nvIsyhv-A',
+      '#incident-42:example.com',
+    ],
+    rejects: ['incident-42', '@alice:example.com', ''],
+  },
+  {
+    connector: '.matrix',
+    field: 'roomId',
+    accepts: ['!O9r8OhMw95K7zgj64oxL:example.com', '!O9r8OhMw95K7zgj64oxLDfMW0UENqis5K6nvIsyhv-A'],
+    rejects: ['#incident-42:example.com', 'incident-42', ''],
+  },
+  {
+    connector: '.matrix',
+    field: 'userId',
+    accepts: ['@alice:example.com', '@bot-alerts:example.com:8448'],
+    rejects: ['alice', 'alice@example.com', ''],
+  },
+  {
+    connector: '.matrix',
+    field: 'alias',
+    accepts: ['incident-42', 'incident_42.fr'],
+    rejects: ['#incident-42', ''],
+  },
+  {
+    connector: '.matrix',
+    field: 'threadId',
+    accepts: ['$WVKxUnhV1EBC43gQ-j5mGXIVkWpeQWXjoyxc9gQn-nc', '$1735689600abcde:example.com'],
+    rejects: ['WVKxUnhV1EBC43gQ-j5mGXIVkWpeQWXjoyxc9gQn-nc', ''],
+  },
+  {
+    connector: '.matrix',
+    field: 'transactionId',
+    accepts: ['3f2a1b4c-send_alert', 'alert/42 notify'],
+    // The first two would change the path of the request.
+    rejects: ['.', '..', ''],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
