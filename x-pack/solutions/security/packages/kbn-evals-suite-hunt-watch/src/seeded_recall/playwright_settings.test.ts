@@ -5,10 +5,14 @@
  * 2.0.
  */
 
+import { readdirSync } from 'fs';
+import { join } from 'path';
 import { MAX_RULE_INTERVAL_MS, PER_HUNT_MS } from './harness/phases';
 import {
   HUNT_WATCH_MIN_TIMEOUT_MS,
   HUNT_WATCH_TIMEOUT_MS,
+  SEEDED_RECALL_SPEC,
+  NOT_SEEDED_RECALL_SPEC,
   pinSingleRepetition,
 } from './playwright_settings';
 
@@ -46,5 +50,18 @@ describe('playwright budget sized from the fixture count', () => {
 
   it('keeps headroom over the minimum for ingest, refresh and setup', () => {
     expect(HUNT_WATCH_TIMEOUT_MS - HUNT_WATCH_MIN_TIMEOUT_MS).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+});
+
+describe('spec split between the two playwright configs', () => {
+  const specs = readdirSync(join(__dirname, '../../evals')).map((f) => `/repo/evals/${f}`);
+  const selected = (ignore: RegExp) => specs.filter((s) => !ignore.test(s));
+
+  it('runs the seeded sweep in one config and every other spec in the other', () => {
+    const main = selected(SEEDED_RECALL_SPEC);
+    const seeded = selected(NOT_SEEDED_RECALL_SPEC);
+    expect(seeded).toEqual(['/repo/evals/hunt_watch_seeded_recall.spec.ts']);
+    expect(main).toContain('/repo/evals/hunt_watch.spec.ts');
+    expect([...main, ...seeded].sort()).toEqual([...specs].sort());
   });
 });

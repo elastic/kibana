@@ -47,3 +47,7 @@ export const pinSingleRepetition = (
   }
   env.EVAL_REPETITIONS = '1';
 };
+
+/** `testIgnore` patterns that split `evals/` between the two playwright configs. */
+export const SEEDED_RECALL_SPEC = /hunt_watch_seeded_recall\.spec\.ts$/;
+export const NOT_SEEDED_RECALL_SPEC = /^(?!.*hunt_watch_seeded_recall\.spec\.ts$)/;

@@ -9,6 +9,7 @@ import { createPlaywrightEvalsConfig } from '@kbn/evals';
 import {
   HUNT_WATCH_TIMEOUT_MS,
   pinSingleRepetition,
+  SEEDED_RECALL_SPEC,
 } from './src/seeded_recall/playwright_settings';
 
 // The Worker's per-space `concurrency: { strategy: drop, max: 1 }` means a second
@@ -18,6 +19,8 @@ pinSingleRepetition(process.env);
 
 export default createPlaywrightEvalsConfig({
   testDir: `${__dirname}/evals`,
+  // Runs from seeded_recall.playwright.config.ts, on its own schedule and model.
+  testIgnore: SEEDED_RECALL_SPEC,
   repetitions: 1,
   // Examples are triggered sequentially (see `concurrency: 1` on every `evaluateDataset()`
   // call in evals/hunt_watch.spec.ts) for the same reason, so a second Playwright worker
