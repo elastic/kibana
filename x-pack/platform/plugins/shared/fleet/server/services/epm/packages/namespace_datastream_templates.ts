@@ -158,8 +158,8 @@ function buildNamespaceTemplate({
  * Creates namespace-scoped index templates for every `(dataStream, namespace)` pair
  * and tracks them in `installed_es`. Returns the created template names.
  *
- * A template Elasticsearch rejects is skipped with a warning, unless `strict` is set: then
- * the rejection is thrown, so a caller that must apply a change everywhere can roll it back.
+ * Strict restores propagate rejected logs templates unless a same-priority template
+ * prevents creation and there is no existing namespace template to leave stale.
  */
 async function createNamespaceTemplatesForPackage({
   soClient,
@@ -225,21 +225,35 @@ async function createNamespaceTemplatesForPackage({
         updatedIndexTemplates.push({ templateName: nsName, indexTemplate: nsTemplate });
       } catch (err) {
         if (
-          (!strict || !isLogsdbDataStream(dataStream)) &&
-          isResponseError(err) &&
-          err.statusCode === 400 &&
-          err.body?.error?.type === 'illegal_argument_exception'
+          !isResponseError(err) ||
+          err.statusCode !== 400 ||
+          err.body?.error?.type !== 'illegal_argument_exception'
         ) {
-          // A pre-existing template at the same priority blocks creation (blocked_by_same_priority
-          // case from the pre-flight check). Log and continue so other templates are not affected.
-          logger.warn(
-            `[${logContext}] Skipping namespace template "${nsName}": ${
-              (err.body?.error?.reason as string | undefined) ?? 'illegal_argument_exception'
-            }. Check the pre-flight conflict warning for this namespace.`
-          );
-        } else {
           throw err;
         }
+
+        const reason = err.body.error.reason;
+        if (strict && isLogsdbDataStream(dataStream)) {
+          // Elasticsearch uses the same error type for invalid mappings and priority
+          // conflicts. Only a blocked creation is safe to skip. A failed replacement
+          // can leave a higher-priority namespace template on the previous index mode.
+          const blockedBySamePriority =
+            typeof reason === 'string' &&
+            reason.startsWith(`index template [${nsName}] has index patterns `) &&
+            reason.includes(`that have the same priority [${nsTemplate.priority}]`);
+          if (
+            !blockedBySamePriority ||
+            (await fetchIndexTemplate(esClient, nsName, logContext, signal))
+          ) {
+            throw err;
+          }
+        }
+
+        logger.warn(
+          `[${logContext}] Skipping namespace template "${nsName}": ${
+            reason ?? 'illegal_argument_exception'
+          }. Check the pre-flight conflict warning for this namespace.`
+        );
       }
     }
   };
@@ -396,7 +410,7 @@ async function deleteNamespaceTemplatesForPackage({
  *
  * On first install the opt-in list is empty, so this is a no-op.
  *
- * With `strict`, a namespace template Elasticsearch rejects is thrown instead of skipped.
+ * Strict restores fail if an existing logs namespace template cannot be updated.
  */
 export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   soClient,

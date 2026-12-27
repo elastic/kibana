@@ -187,8 +187,7 @@ export async function setLogsdbColumnarChoice({
     ({ indexTemplate }) => indexTemplate.template?.settings?.index?.mode === targetMode
   );
   const switched = templates.map((template) => withIndexMode(template, targetMode));
-  // Strict on the way forward: a namespace template Elasticsearch rejects must fail the change,
-  // or that namespace would silently stay on the other mode while the choice is stored.
+  // Strict restores prevent saving the choice while a managed namespace still uses the old mode.
   const restoreNamespaceTemplates = (strict: boolean) =>
     handleNamespaceTemplateRestoreAfterPackageInstall({
       soClient: savedObjectsClient,
@@ -212,8 +211,7 @@ export async function setLogsdbColumnarChoice({
   });
   if (noop) {
     // A lazy rollover may have completed while a previous save was failing.
-    // Keep interactive no-op package updates best-effort on pre-existing namespace conflicts,
-    // while retaining strict failure propagation for background reconciliation retries.
+    // Recovery must surface failed repairs, even when the base templates already match.
     if (installedPackage.attributes.namespace_customization_enabled_for?.length) {
       await restoreNamespaceTemplates(reconcileOnly);
     }

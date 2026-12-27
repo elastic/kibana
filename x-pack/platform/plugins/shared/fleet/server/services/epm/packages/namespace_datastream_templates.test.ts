@@ -191,13 +191,30 @@ function mockInstalledPackage(
   } as any);
 }
 
-function makeEsClientWithTemplate(composedOf: string[] = BASE_COMPOSED_OF) {
+const samePriorityConflict = () =>
+  new errors.ResponseError({
+    body: {
+      error: {
+        type: 'illegal_argument_exception',
+        reason:
+          'index template [logs-nginx.access@namespace.production] has index patterns [logs-nginx.access-production] ' +
+          'matching patterns from existing templates [custom] with patterns (custom => [logs-nginx.*-production]) ' +
+          'that have the same priority [250], multiple index templates may not match during index creation, please use a different priority',
+      },
+    },
+    statusCode: 400,
+    headers: {},
+    warnings: [],
+    meta: {} as errors.ResponseError['meta']['meta'],
+  });
+
+function makeEsClientWithTemplate({ namespaceExists = false } = {}) {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   // Base template calls return the mock template; NS template calls (identified by the
   // `@namespace.` marker) return 404 — NS templates don't pre-exist by default, so the
   // pre-flight check correctly treats the base being in overlapping as a user conflict.
   esClient.indices.getIndexTemplate.mockImplementation((params: any) => {
-    if ((params?.name as string).includes('@namespace.')) {
+    if (!namespaceExists && (params?.name as string).includes('@namespace.')) {
       return Promise.reject({ meta: { statusCode: 404 } });
     }
     return Promise.resolve({
@@ -205,7 +222,7 @@ function makeEsClientWithTemplate(composedOf: string[] = BASE_COMPOSED_OF) {
         {
           name: params?.name,
           index_template: {
-            composed_of: composedOf,
+            composed_of: BASE_COMPOSED_OF,
             index_patterns: [`${params?.name}-*`],
             priority: 200,
             template: { settings: {}, mappings: {} },
@@ -355,15 +372,19 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
     ]);
   });
 
-  it('leaves writer reconciliation to the columnar change after namespace templates are restored', async () => {
+  const mockOptedInNamespaces = (namespaces: string[]) => {
     const fixture = createPackageInfoMock();
     if (fixture.status !== 'installed' || !fixture.savedObject)
       throw new Error('Missing installation fixture');
     mockedGetInstallation.mockResolvedValue({
       ...fixture.savedObject.attributes,
-      namespace_customization_enabled_for: ['production'],
+      namespace_customization_enabled_for: namespaces,
       installed_es: [],
     });
+  };
+
+  it('leaves writer reconciliation to the columnar change after namespace templates are restored', async () => {
+    mockOptedInNamespaces(['production']);
     const esClient = makeEsClientWithTemplate();
     const { signal } = new AbortController();
     await handleNamespaceTemplateRestoreAfterPackageInstall({
@@ -420,11 +441,61 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
     );
   });
 
-  it('skips a namespace template Elasticsearch rejects, and throws the rejection when strict', async () => {
-    mockedGetInstallation.mockResolvedValue({
-      namespace_customization_enabled_for: ['production'],
-      installed_es: [],
-    } as any);
+  it.each([
+    { operation: 'columnar recovery', columnarChange: true },
+    { operation: 'package upgrade', columnarChange: false },
+  ])(
+    'continues $operation when another template blocks namespace creation',
+    async ({ columnarChange }) => {
+      mockOptedInNamespaces(['production', 'staging']);
+      const esClient = makeEsClientWithTemplate();
+      esClient.indices.putIndexTemplate.mockRejectedValueOnce(samePriorityConflict());
+
+      await handleNamespaceTemplateRestoreAfterPackageInstall({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        packageInfo,
+        dataStreams,
+        columnarChange,
+        strict: true,
+      });
+
+      expect(mockedAppContextService.getLogger().warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Skipping namespace template "logs-nginx.access@namespace.production"'
+        )
+      );
+      expect(mockedUpdateEsAssetReferences).toHaveBeenCalledWith(soClient, 'nginx', [], {
+        assetsToAdd: [
+          { id: 'logs-nginx.access@namespace.staging', type: ElasticsearchAssetType.indexTemplate },
+        ],
+      });
+      expect(mockedUpdateCurrentWriteIndices).toHaveBeenCalledTimes(columnarChange ? 0 : 1);
+    }
+  );
+
+  it('does not ignore a conflict that leaves an existing namespace template in place', async () => {
+    mockOptedInNamespaces(['production']);
+    const esClient = makeEsClientWithTemplate({ namespaceExists: true });
+    const conflict = samePriorityConflict();
+    esClient.indices.putIndexTemplate.mockRejectedValueOnce(conflict);
+
+    await expect(
+      handleNamespaceTemplateRestoreAfterPackageInstall({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        packageInfo,
+        dataStreams,
+        strict: true,
+      })
+    ).rejects.toBe(conflict);
+    expect(mockedUpdateEsAssetReferences).not.toHaveBeenCalled();
+  });
+
+  it('still rejects invalid mappings during a strict restore', async () => {
+    mockOptedInNamespaces(['production']);
     const rejected = new errors.ResponseError({
       body: {
         error: {
@@ -445,6 +516,8 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
     await expect(
       handleNamespaceTemplateRestoreAfterPackageInstall({ ...args, strict: true })
     ).rejects.toBe(rejected);
+    // Only a priority conflict should trigger an additional namespace lookup.
+    expect(esClient.indices.getIndexTemplate).toHaveBeenCalledTimes(2);
   });
 
   it('when strict, throws the rejection only once the other data streams have stopped writing', async () => {
@@ -717,18 +790,7 @@ describe('syncNamespaceTemplates', () => {
       { dataset: 'nginx.error', type: 'logs' },
     ]);
     const esClient = makeEsClientWithTemplate();
-    const conflictError = new errors.ResponseError({
-      body: {
-        error: {
-          type: 'illegal_argument_exception',
-          reason: 'index template [logs-nginx.access@namespace.production] has same priority',
-        },
-      },
-      statusCode: 400,
-      headers: {},
-      warnings: [],
-      meta: {} as any,
-    });
+    const conflictError = samePriorityConflict();
     esClient.indices.putIndexTemplate.mockImplementation(async (params: any) => {
       if ((params?.name as string) === 'logs-nginx.access@namespace.production') {
         throw conflictError;
