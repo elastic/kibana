@@ -197,7 +197,7 @@ evaluate(
           ingestedReportIds.push(reportId);
         }
 
-        const { runs, conversationIds, invalidBatches, sweepStatusByReport } =
+        const { runs, conversationIds, invalidBatches, sweepStatusByReport, failureByReport } =
           await huntWatchClient.runHunts(reportIds, {
             onCandidates: (batch, response) => {
               if (response.ids.length !== batch.length || response.skipped.length > 0) {
@@ -227,8 +227,11 @@ evaluate(
           const reportId = reportIds[i];
           const run = runs.get(reportId);
           const conversationId = conversationIds.get(reportId);
+          const failure = failureByReport.get(reportId);
           if (run) {
             records.push(toRunRecord(spec, phase, reportId, run, conversationId));
+          } else if (failure !== undefined) {
+            records.push(toInvalidRecord(spec, phase, reportId, failure));
           } else if (batchOf.has(reportId)) {
             records.push(toInvalidRecord(spec, phase, reportId, 'per-batch candidates violation'));
           } else {

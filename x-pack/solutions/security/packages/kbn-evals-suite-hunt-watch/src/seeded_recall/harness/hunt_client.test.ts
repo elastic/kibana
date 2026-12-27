@@ -7,7 +7,12 @@
 
 import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { HuntWatchClient, candidatesMatchBatch, isTerminal } from './hunt_client';
+import {
+  HuntWatchClient,
+  candidatesMatchBatch,
+  isTerminal,
+  redactCredentials,
+} from './hunt_client';
 import { HUNT_WATCH_SPACE_ENV } from './space';
 
 interface Req {
@@ -257,9 +262,10 @@ describe('HuntWatchClient.runHunts', () => {
     expect(sweepStatusByReport.get('rep-1')).toBe('completed');
   });
 
-  it('B8: throws at the deadline when the sweep never terminates', async () => {
+  it('B8: records the failure at the deadline when the sweep never terminates', async () => {
     const { client } = makeServer({ sweepStatuses: ['running'], children: [] });
-    await expect(client.runHunts(['rep-1'])).rejects.toThrow(/did not reach a terminal status/);
+    const { failureByReport } = await client.runHunts(['rep-1']);
+    expect(failureByReport.get('rep-1')).toMatch(/did not reach a terminal status/);
   });
 
   it('B8: refreshes the reports index before the candidates call', async () => {
@@ -479,7 +485,11 @@ const makeWorkerServer = ({
   drops = 0,
   childStatus = 'completed',
   withResult = true,
+  hangs = 0,
+  budgets = {},
 }: {
+  hangs?: number;
+  budgets?: { slotWaitBudgetMs?: number; sweepBudgetMs?: number; maxWaitMs?: number };
   holders?: string[][];
   drops?: number;
   childStatus?: string;
@@ -496,7 +506,13 @@ const makeWorkerServer = ({
     if (path === '/api/workflows/workflow/worker-1/executions') {
       const held = holders[Math.min(listCalls++, holders.length - 1)];
       events.push(`list:${held.join(',')}`);
-      return { data: { results: held.map((id) => ({ id })) } };
+      // Like the real route: without a recognised `statuses` filter, finished runs are listed too.
+      const statuses = req.query?.statuses as string[] | undefined;
+      const all = [
+        { id: 'done-1', status: 'completed' },
+        ...held.map((id) => ({ id, status: 'running' })),
+      ];
+      return { data: { results: all.filter((e) => !statuses || statuses.includes(e.status)) } };
     }
     if (path === '/api/workflows/workflow/worker-1/run') {
       events.push('run');
@@ -510,6 +526,7 @@ const makeWorkerServer = ({
           data: dropped ? [] : [{ workflowId: 'system-security-hunt-execute', executionId: 'c1' }],
         };
       }
+      if (Number(sweep[1]) <= hangs) return { data: { status: 'running' } };
       return {
         data: dropped
           ? { status: 'skipped', stepExecutions: [] }
@@ -545,7 +562,8 @@ const makeWorkerServer = ({
       esClient: { indices: { refresh: jest.fn() }, deleteByQuery: jest.fn() },
       pollIntervalMs: 1,
       maxWaitMs: 50,
-      slotWaitMs: 30,
+      slotWaitBudgetMs: 30,
+      ...budgets,
     }
   );
   return { client, events, warning };
@@ -567,15 +585,58 @@ describe('HuntWatchClient.runHunts and the single concurrency slot', () => {
     expect(sweepStatusByReport.get('rep-1')).toBe('completed');
   });
 
-  it('fails clearly when the slot is never freed, without triggering', async () => {
+  // Two batches: eleven reports, ten per trigger.
+  const elevenReports = Array.from({ length: 11 }, (_, i) => `rep-${i + 1}`);
+
+  it('stops triggering once the slot-wait budget is gone and names every unhunted report', async () => {
     const { client, events } = makeWorkerServer({ holders: [['stuck-1']] });
-    await expect(client.runHunts(['rep-1'])).rejects.toThrow(/stuck-1.*concurrency slot/);
+    const first = await client.runHunts(elevenReports);
+    const later = await client.runHunts(['rep-12']);
     expect(events).not.toContain('run');
+    expect([...first.failureByReport.keys()]).toEqual(elevenReports);
+    expect(first.failureByReport.get('rep-11')).toMatch(/stuck-1.*concurrency slot/);
+    expect(later.failureByReport.get('rep-12')).toBe(first.failureByReport.get('rep-1'));
   });
 
-  it('fails when every trigger is dropped instead of returning an empty sweep', async () => {
-    const { client } = makeWorkerServer({ drops: 99 });
-    await expect(client.runHunts(['rep-1'])).rejects.toThrow(/sweep-3 was dropped/);
+  it('shares one slot-wait budget across sweeps', async () => {
+    const { client, events } = makeWorkerServer({
+      holders: [...Array(10).fill(['sched']), [], ['stuck-2']],
+      budgets: { slotWaitBudgetMs: 60_000 },
+    });
+    const spy = jest.spyOn(Date, 'now');
+    let now = 0;
+    spy.mockImplementation(() => (now += 4_000));
+    try {
+      const { failureByReport } = await client.runHunts(elevenReports);
+      expect(events.filter((e) => e === 'run')).toHaveLength(1);
+      expect(failureByReport.get('rep-11')).toContain('stuck-2');
+      // The second wait gets only what the first one left.
+      expect(events.filter((e) => e === 'list:stuck-2').length).toBeLessThan(8);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('records a sweep that is dropped every time and goes on to the next batch', async () => {
+    const { client } = makeWorkerServer({ drops: 3 });
+    const { failureByReport, sweepStatusByReport } = await client.runHunts(elevenReports);
+    expect(failureByReport.get('rep-1')).toMatch(/sweep-3 was dropped/);
+    expect(failureByReport.has('rep-11')).toBe(false);
+    expect(sweepStatusByReport.get('rep-11')).toBe('completed');
+  });
+
+  it('records a sweep that never finishes instead of throwing away the run', async () => {
+    const { client } = makeWorkerServer({ hangs: 1 });
+    const { failureByReport, sweepStatusByReport } = await client.runHunts(elevenReports);
+    expect(failureByReport.get('rep-1')).toMatch(/sweep-1 did not reach a terminal status/);
+    expect(sweepStatusByReport.get('rep-11')).toBe('completed');
+  });
+
+  it('stops triggering once the sweep time budget is gone', async () => {
+    const { client, events } = makeWorkerServer({ hangs: 99, budgets: { sweepBudgetMs: 20 } });
+    const { failureByReport } = await client.runHunts(elevenReports);
+    expect(events.filter((e) => e === 'run')).toHaveLength(1);
+    expect(failureByReport.get('rep-11')).toMatch(/sweep time budget/);
   });
 
   it('logs why a hunt left no result, without credentials', async () => {
@@ -588,5 +649,32 @@ describe('HuntWatchClient.runHunts and the single concurrency slot', () => {
     expect(logged).toContain('run_hunt_coordinator:completed');
     expect(logged).toContain('connector failed');
     expect(logged).not.toContain('c2VjcmV0OmtleQ');
+  });
+});
+
+describe('redactCredentials', () => {
+  it.each([
+    ['sent ApiKey abc123==', 'abc123'],
+    ['ApiKey: abc123', 'abc123'],
+    ['Authorization: Bearer abc.def', 'abc.def'],
+    ['body {"api_key":"abc123"}', 'abc123'],
+    ['login failed password=hunter2&x=1', 'hunter2'],
+    ['{"password": "two words"}', 'two words'],
+    ['GET https://elastic:s3cr@t@host:9200/_search failed', 's3cr'],
+  ])('removes the secret from %s', (text, secret) => {
+    const redacted = redactCredentials(text);
+    expect(redacted).not.toContain(secret);
+    expect(redacted).toContain('REDACTED');
+  });
+
+  it.each([
+    'connector failed: request timed out',
+    'the api key is missing',
+    'password must not be empty',
+    'max_tokens: 4096 exceeded',
+    'GET https://host:9200/a@b failed',
+    'mail ops@example.com about rule_id: 42',
+  ])('leaves %s unchanged', (text) => {
+    expect(redactCredentials(text)).toBe(text);
   });
 });

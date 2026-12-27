@@ -6,7 +6,7 @@
  */
 
 import type { CorpusLabels } from '../datasets/labels';
-import { METRICS_EXAMPLE_COUNT } from '../evaluators/recall_false_hits';
+import { METRICS_EXAMPLE_COUNT, tier2Abort } from '../evaluators/recall_false_hits';
 import {
   invalidCellVerdict,
   type CellControls,
@@ -241,7 +241,7 @@ export const missingOutputReason = (reportId: string, sweepStatus: string | unde
  */
 export const assertEveryHuntMeasured = (
   examples: ReadonlyArray<{
-    output: Pick<HuntRunRecord, 'phase' | 'runKey' | 'invalid'>;
+    output: Pick<HuntRunRecord, 'phase' | 'runKey' | 'invalid' | 'reportClass' | 'run'>;
     metadata: { controls?: CellControls };
   }>
 ): void => {
@@ -249,7 +249,7 @@ export const assertEveryHuntMeasured = (
     throw new Error('[hunt-watch] nothing was measured: no hunt was planned');
   }
   const missing = examples.flatMap(({ output, metadata }) => {
-    const invalid = invalidCellVerdict(output, metadata);
+    const invalid = invalidCellVerdict(output, metadata) ?? tier2Abort(output);
     return invalid ? [`${output.phase} ${output.runKey}: ${invalid.explanation}`] : [];
   });
   if (missing.length > 0) {

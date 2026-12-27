@@ -17,6 +17,7 @@ import { spacePath } from '../../kibana_api';
 import { huntWatchSpaceId } from './space';
 import { nestDottedKeys } from './nest_document';
 import { isCoordinatorResult, wireToCoordinatorRun } from './wire_adapter';
+import { SweepNotRunError } from './sweep_not_run_error';
 
 const WORKFLOWS_API_VERSION = '2023-10-31';
 const ALERTZERO_API_VERSION = '1';
@@ -37,6 +38,9 @@ const REPORT_IDS_CAP = 10; // candidates_route.gen.ts: report_ids max 10
 const READ_HUNT_RESULT_STEP_ID = 'read_hunt_result';
 const MAX_TRIGGER_ATTEMPTS = 3;
 const MAX_REASON_LENGTH = 300;
+/** Shared by all sweeps of one run; see HUNT_WATCH_TIMEOUT_MS for how they add up. */
+export const SLOT_WAIT_BUDGET_MS = 20 * 60_000;
+export const SWEEP_BUDGET_MS = 65 * 60_000;
 
 export interface HuntWatchClientOptions {
   huntWorkerWorkflowId: string;
@@ -49,8 +53,10 @@ export interface HuntWatchClientOptions {
   /** Sweep poll bounds; one sweep runs up to 14 hunts with model calls. */
   maxWaitMs?: number;
   pollIntervalMs?: number;
-  /** How long to wait for another Worker sweep to release the single slot. */
-  slotWaitMs?: number;
+  /** Total wait, over all sweeps, for other Worker sweeps to release the single slot. */
+  slotWaitBudgetMs?: number;
+  /** Total time for all sweeps, from the first one; no sweep is triggered after it. */
+  sweepBudgetMs?: number;
 }
 
 export interface IngestedReport {
@@ -128,8 +134,15 @@ const describeSteps = (steps: readonly unknown[]): string =>
     .map((step) => `${String(step.stepId)}:${String(step.status)}`)
     .join(', ') || 'none';
 
-const redactCredentials = (text: string): string =>
-  text.replace(/\b(ApiKey|Bearer|Basic)\s+[\w+/=.-]+/gi, '$1 REDACTED').slice(0, MAX_REASON_LENGTH);
+export const redactCredentials = (text: string): string =>
+  text
+    .replace(/\b(ApiKey|Bearer|Basic)\s+[\w+/=.-]+/gi, '$1 REDACTED')
+    .replace(
+      /(\b(?:api[_-]?key|password)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',&}]+)/gi,
+      '$1REDACTED'
+    )
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]*@/gi, '$1REDACTED@')
+    .slice(0, MAX_REASON_LENGTH);
 
 /** Why a hunt execution has no readable coordinator result. */
 const noResultReason = (execution: Record<string, unknown>): string => {
@@ -236,6 +249,11 @@ export class HuntWatchClient {
     return response.data;
   }
 
+  private slotWaitedMs = 0;
+  private sweepDeadline?: number;
+  /** Set once a budget is gone: nothing more is triggered, and this is why. */
+  private stopReason?: string;
+
   /**
    * Triggers the Hunt Worker manually with `reportIds` (batches of 10, the
    * route cap), polls each sweep to a terminal status, and returns the
@@ -260,7 +278,10 @@ export class HuntWatchClient {
      * failed, cancelled, timed out) was never hunted — not a parse problem.
      */
     sweepStatusByReport: Map<string, string>;
+    /** Why a report was never hunted to the end: no slot, dropped, or out of time. */
+    failureByReport: Map<string, string>;
   }> {
+    const failureByReport = new Map<string, string>();
     const runs = new Map<string, CoordinatorRun>();
     const conversationIds = new Map<string, string>();
     const sweepStatusByReport = new Map<string, string>();
@@ -270,25 +291,41 @@ export class HuntWatchClient {
     // second sweep while one runs is silently dropped, not queued.
     for (let i = 0; i < reportIds.length; i += REPORT_IDS_CAP) {
       const batch = reportIds.slice(i, i + REPORT_IDS_CAP);
-      const candidates = await this.selectCandidates(batch);
-      onCandidates?.(batch, candidates);
-      const perBatchOk = candidatesMatchBatch(batch, candidates);
-      if (perBatchOk) {
-        const { executionId, execution } = await this.runSweep(batch);
-        const {
-          runs: sweepRuns,
-          conversationIds: sweepConversationIds,
-          status,
-        } = await this.readSweepCoordinatorOutputs(executionId, execution, batch);
-        for (const [reportId, run] of sweepRuns) runs.set(reportId, run);
-        for (const [reportId, id] of sweepConversationIds) conversationIds.set(reportId, id);
-        for (const reportId of batch) sweepStatusByReport.set(reportId, status);
+      const hunted = await this.huntBatch(batch, onCandidates);
+      if ('failure' in hunted) {
+        this.log.warning(`[hunt-watch] ${batch.length} reports not hunted: ${hunted.failure}`);
+        for (const reportId of batch) failureByReport.set(reportId, hunted.failure);
+      } else if ('rejected' in hunted) {
+        invalidBatches.push({ batch, response: hunted.rejected });
       } else {
-        invalidBatches.push({ batch, response: candidates });
+        for (const [reportId, run] of hunted.runs) runs.set(reportId, run);
+        for (const [reportId, id] of hunted.conversationIds) conversationIds.set(reportId, id);
+        for (const reportId of batch) sweepStatusByReport.set(reportId, hunted.status);
       }
     }
 
-    return { runs, conversationIds, invalidBatches, sweepStatusByReport };
+    return { runs, conversationIds, invalidBatches, sweepStatusByReport, failureByReport };
+  }
+
+  private async huntBatch(
+    batch: string[],
+    onCandidates?: (batch: string[], response: CandidatesResponse) => void
+  ): Promise<
+    | { failure: string }
+    | { rejected: CandidatesResponse }
+    | Awaited<ReturnType<HuntWatchClient['readSweepCoordinatorOutputs']>>
+  > {
+    if (this.stopReason !== undefined) return { failure: this.stopReason };
+    const candidates = await this.selectCandidates(batch);
+    onCandidates?.(batch, candidates);
+    if (!candidatesMatchBatch(batch, candidates)) return { rejected: candidates };
+    try {
+      const { executionId, execution } = await this.runSweep(batch);
+      return await this.readSweepCoordinatorOutputs(executionId, execution, batch);
+    } catch (error) {
+      if (!(error instanceof SweepNotRunError)) throw error;
+      return { failure: error.message };
+    }
   }
 
   /**
@@ -309,15 +346,30 @@ export class HuntWatchClient {
         `[hunt-watch] sweep ${executionId} was dropped by the Worker's concurrency limit (attempt ${attempt}/${MAX_TRIGGER_ATTEMPTS})`
       );
     }
-    throw new Error(
+    throw new SweepNotRunError(
       `[hunt-watch] sweep ${executionId} was dropped by the Worker's concurrency limit, as were all ${MAX_TRIGGER_ATTEMPTS} triggers; nothing was hunted`
     );
   }
 
+  private stop(reason: string): SweepNotRunError {
+    this.stopReason = reason;
+    return new SweepNotRunError(reason);
+  }
+
+  private remainingSweepMs(): number {
+    this.sweepDeadline ??= Date.now() + (this.options.sweepBudgetMs ?? SWEEP_BUDGET_MS);
+    return this.sweepDeadline - Date.now();
+  }
+
   /** Waits for running Worker sweeps (the schedule fires on enable) without cancelling them. */
   private async waitForFreeSlot(): Promise<void> {
-    const waitMs = this.options.slotWaitMs ?? 30 * 60_000;
-    const deadline = Date.now() + waitMs;
+    const budgetMs = this.options.slotWaitBudgetMs ?? SLOT_WAIT_BUDGET_MS;
+    const sweepMs = this.remainingSweepMs();
+    if (sweepMs <= 0) {
+      throw this.stop('[hunt-watch] the sweep time budget is used up');
+    }
+    const started = Date.now();
+    const deadline = started + Math.min(budgetMs - this.slotWaitedMs, sweepMs);
     let announced = false;
     for (;;) {
       const response = await this.kbnClient.request<{ results: Array<{ id: string }> }>({
@@ -331,10 +383,14 @@ export class HuntWatchClient {
         query: { statuses: [...ConcurrencySlotOccupyingExecutionStatuses], size: 100 },
       });
       const holders = response.data.results.map(({ id }) => id).join(', ');
-      if (holders === '') return;
+      if (holders === '') {
+        // The free-slot read itself is not waiting.
+        if (announced) this.slotWaitedMs += Date.now() - started;
+        return;
+      }
       if (Date.now() >= deadline) {
-        throw new Error(
-          `[hunt-watch] Worker executions [${holders}] still hold the concurrency slot after ${waitMs}ms; a trigger now would be dropped`
+        throw this.stop(
+          `[hunt-watch] Worker executions [${holders}] still hold the concurrency slot and the ${budgetMs}ms slot-wait budget (or the sweep time budget) is used up`
         );
       }
       if (!announced) {
@@ -369,7 +425,9 @@ export class HuntWatchClient {
    * children, so the caller must see a failure rather than an empty result.
    */
   private async waitForSweep(executionId: string): Promise<Record<string, unknown>> {
-    const deadline = Date.now() + (this.options.maxWaitMs ?? 30 * 60_000);
+    const maxWaitMs = this.options.maxWaitMs ?? 30 * 60_000;
+    const remainingMs = this.remainingSweepMs();
+    const deadline = Date.now() + Math.min(maxWaitMs, remainingMs);
     const pollIntervalMs = this.options.pollIntervalMs ?? 10_000;
     let lastStatus: string | undefined;
     while (Date.now() < deadline) {
@@ -380,9 +438,11 @@ export class HuntWatchClient {
       }
       await sleep(pollIntervalMs);
     }
-    throw new Error(
-      `[hunt-watch] sweep ${executionId} did not reach a terminal status before the deadline (last status: ${lastStatus})`
-    );
+    const reason = `[hunt-watch] sweep ${executionId} did not reach a terminal status before the deadline (last status: ${lastStatus})`;
+    if (remainingMs <= maxWaitMs) {
+      throw this.stop(`${reason}; the sweep time budget is used up`);
+    }
+    throw new SweepNotRunError(reason);
   }
 
   /** `GET /api/workflows/executions/{id}`; `includeInput`/`includeOutput` gate the step `input`/`output` fields. */

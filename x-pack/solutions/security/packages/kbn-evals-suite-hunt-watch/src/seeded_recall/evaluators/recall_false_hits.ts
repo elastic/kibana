@@ -63,6 +63,13 @@ const infraAbort = (run: HuntRunRecord['run']) => {
   };
 };
 
+/**
+ * The invalid verdict of a report that asked for tier 2 and lost it to
+ * infrastructure. Shared by the evaluators and the measured-hunt gate.
+ */
+export const tier2Abort = (record: Pick<HuntRunRecord, 'reportClass' | 'run'>) =>
+  T2_APPLICABLE[record.reportClass as keyof typeof T2_APPLICABLE] ? infraAbort(record.run) : null;
+
 const plantedForChain = (metadata: HuntMetadata, chain: string | undefined) =>
   // Scope the denominator to this report's chain: a report that recalls its own
   // chain's behaviours must not be penalized for other chains' positives.
@@ -138,7 +145,7 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
         `report class ${output.reportClass} carries no behavioural text; tier 2 not applicable`
       );
     }
-    const aborted = infraAbort(output.run);
+    const aborted = tier2Abort(output);
     if (aborted) return aborted;
     // The product marks a behaviour match as a hit only when an indicator of the
     // report ties it, so without indicators recall 0 would say nothing about the model.
@@ -182,7 +189,7 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
     if (output.phase !== 'E+' || !T2_APPLICABLE[output.reportClass as keyof typeof T2_APPLICABLE]) {
       return notApplicable('applies to behavioural reports in E+ only');
     }
-    const aborted = infraAbort(output.run);
+    const aborted = tier2Abort(output);
     if (aborted) return aborted;
     const behaviours = (output.run.behaviours ?? [])
       .filter((b) => b.executed)
@@ -212,6 +219,8 @@ export const createUntiedMatchOnCleanDataEvaluator = (): Evaluator<HuntExample, 
     const invalid = invalidCellVerdict(output, metadata);
     if (invalid) return invalid;
     if (output.phase === 'E+') return notApplicable('the seeded attack is present in E+');
+    const aborted = tier2Abort(output);
+    if (aborted) return aborted;
     const executed = (output.run.behaviours ?? []).filter((b) => b.executed);
     if (executed.length === 0) return notApplicable('no behaviour query executed');
     const untied = executed.filter((b) => b.reason === 'unlinked_to_report').length;

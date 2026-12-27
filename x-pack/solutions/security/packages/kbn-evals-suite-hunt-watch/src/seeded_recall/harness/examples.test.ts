@@ -328,7 +328,13 @@ describe('missingOutputReason', () => {
 
 describe('assertEveryHuntMeasured', () => {
   const example = (phase: 'E0' | 'E+', runKey: string, invalid?: string, failures = []) => ({
-    output: { phase, runKey, invalid },
+    output: {
+      phase,
+      runKey,
+      invalid,
+      reportClass: 'R-beh-A' as const,
+      run: {} as CoordinatorRun,
+    },
     metadata: { controls: { failures } },
   });
 
@@ -344,6 +350,25 @@ describe('assertEveryHuntMeasured', () => {
         example('E0', 'R-beh[a]', undefined, [{ control: 'C1', detail: 'dirty' }] as never),
       ])
     ).toThrow(/2 of 3 hunts.*E0 R-ioc\[a\]: missing-coordinator-output.*E0 R-beh\[a\]: C1: dirty/s);
+  });
+
+  const tier2 = (runKey: string, reason: string, reportClass = 'R-beh-A' as const) => ({
+    ...example('E+', runKey),
+    output: {
+      ...example('E+', runKey).output,
+      reportClass,
+      run: { tier2_skipped_reason: reason, behaviours: [] } as unknown as CoordinatorRun,
+    },
+  });
+
+  it('fails on a hunt whose tier 2 was aborted by infrastructure, naming it', () => {
+    expect(() =>
+      assertEveryHuntMeasured([example('E+', 'R-ioc[a]'), tier2('R-beh[a]', 'no_connector')])
+    ).toThrow(/1 of 2 hunts.*E\+ R-beh\[a\]: tier 2 aborted.*no_connector/s);
+  });
+
+  it.each(['tier2_failed', 'no_tier2_targets'])('counts %s as a measured result', (reason) => {
+    expect(() => assertEveryHuntMeasured([tier2('R-beh[a]', reason)])).not.toThrow();
   });
 
   it('fails when nothing was measured', () => {
