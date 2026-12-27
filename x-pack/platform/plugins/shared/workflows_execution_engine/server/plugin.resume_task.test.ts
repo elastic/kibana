@@ -1417,4 +1417,58 @@ describe('workflow:resume task runner event fields', () => {
       );
     }
   });
+
+  it('skips cleanup and preserves the cancelled outcome when cancel() fires during missing-identity recovery', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-cancelled';
+    const spaceId = 'default';
+    const setCustomTaskRunEventFields = jest.fn();
+
+    let resolveFail!: (value: unknown) => void;
+    mockFailExecutionMissingIdentity.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFail = resolve;
+        })
+    );
+
+    const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: `workflow-run-${workflowRunId}`,
+          taskType: WORKFLOW_RUN_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          scope: ['kibana'],
+          runAt: new Date('2024-01-01T10:00:00Z'),
+          scheduledAt: new Date('2024-01-01T09:55:00Z'),
+          startedAt: new Date('2024-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    const runPromise = runner.run();
+    await runner.cancel?.();
+    resolveFail({
+      id: workflowRunId,
+      workflowId: 'wf-1',
+      spaceId,
+      status: 'failed',
+    });
+    await runPromise;
+
+    expect(mockCompleteStartFailureCleanup).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledTimes(1);
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
 });

@@ -301,8 +301,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     maxAttempts: number;
     setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
   }): { run: () => Promise<void>; cancel: () => Promise<void> } {
+    let cancelled = false;
     return {
       run: async () => {
+        if (cancelled) return;
         const { workflowExecutionRepository, stepExecutionRepository } =
           this.createScopedRepositories();
         const finalizedExecution = await failExecutionMissingIdentity({
@@ -313,6 +315,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           logger: this.logger,
           bestEffortStepCleanup: taskAttempts >= maxAttempts,
         });
+        if (cancelled) return;
         const execution =
           finalizedExecution ??
           (await getExecutionForTaskRunEvent(
@@ -321,8 +324,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             spaceId,
             this.logger
           ));
+        if (cancelled) return;
         if (execution) {
           const [, pluginsStart] = await core.getStartServices();
+          if (cancelled) return;
           await completeStartFailureCleanup(execution, {
             workflowRunId,
             spaceId,
@@ -335,6 +340,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             cloudSetup: this.setupDependencies?.cloudSetup,
           });
         }
+        if (cancelled) return;
         const outcome = execution
           ? (mapExecutionStatusToOutcome(execution.status) ?? 'failed')
           : 'failed';
@@ -346,6 +352,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         });
       },
       cancel: async () => {
+        cancelled = true;
         stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
           workflow_execution_id: workflowRunId,
           space_id: spaceId,
