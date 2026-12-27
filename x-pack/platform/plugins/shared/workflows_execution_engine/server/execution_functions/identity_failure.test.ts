@@ -432,24 +432,18 @@ describe.each([
     expect(params.workflowsExecutionEngine.triggerEvents.emitEvent).not.toHaveBeenCalled();
   });
 
-  it('retries parent and queue cleanup after a transient post-execution read failure', async () => {
+  it('completes parent and queue cleanup immediately using the finalized execution without re-reading it', async () => {
     const { params, accounts } = setup();
     const repository = params.workflowExecutionRepository;
     const execution = await repository.getWorkflowExecutionById('child', 'default');
-    jest
+    const getByIdSpy = jest
       .spyOn(repository, 'getWorkflowExecutionById')
       .mockResolvedValueOnce(execution)
-      .mockRejectedValueOnce(new Error('Transient post-execution read failure'));
+      .mockRejectedValueOnce(new Error('Unexpected post-execution read'));
+    getByIdSpy.mockClear();
 
     await expect(execute(params)).rejects.toThrow('Binding changed');
-    expect((await repository.getWorkflowExecutionById('child', 'default'))?.status).toBe(
-      ExecutionStatus.FAILED
-    );
-    expect(params.internalResumeWorkflowExecution).not.toHaveBeenCalled();
-    expect(drainConcurrencyQueueSlots).not.toHaveBeenCalled();
-
-    await execute(params);
-
+    expect(getByIdSpy).toHaveBeenCalledTimes(1);
     expect(accounts.withScopedRequestForWorkload).toHaveBeenCalledTimes(1);
     expect(repository.tryUpdateWorkflowExecutionWithVersion).toHaveBeenCalledTimes(1);
     expect(repository.updateWorkflowExecution).toHaveBeenCalledTimes(1);

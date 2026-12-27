@@ -7,7 +7,7 @@
 
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { Logger } from '@kbn/core/server';
-import { isTerminalStatus } from '@kbn/workflows';
+import { type EsWorkflowExecution, isTerminalStatus } from '@kbn/workflows';
 import { resumeSyncParentIfNeeded } from './resume_sync_parent_if_needed';
 import {
   drainConcurrencyQueueSlots,
@@ -32,6 +32,7 @@ export async function handlePostExecutionLoop({
   workflowTaskManager,
   meteringService,
   cloudSetup,
+  finalExecution: providedFinalExecution,
 }: {
   workflowRunId: string;
   spaceId: string;
@@ -42,17 +43,20 @@ export async function handlePostExecutionLoop({
   workflowTaskManager?: WorkflowTaskManager;
   meteringService?: WorkflowsMeteringService;
   cloudSetup?: CloudSetup;
+  finalExecution?: EsWorkflowExecution;
 }): Promise<void> {
-  const finalExecution = await workflowExecutionRepository
-    .getWorkflowExecutionById(workflowRunId, spaceId)
-    .catch((err) => {
-      logger.warn(
-        `Failed to fetch execution after loop (execution=${workflowRunId}): ${
-          err instanceof Error ? err.message : String(err)
-        }`
-      );
-      return null;
-    });
+  const finalExecution =
+    providedFinalExecution ??
+    (await workflowExecutionRepository
+      .getWorkflowExecutionById(workflowRunId, spaceId)
+      .catch((err) => {
+        logger.warn(
+          `Failed to fetch execution after loop (execution=${workflowRunId}): ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+        return null;
+      }));
 
   if (!finalExecution) return;
 

@@ -250,11 +250,7 @@ export async function markExecutionFailedTaskRecovery(
     type = TASK_RECOVERY_ERROR_TYPE,
   }: {
     message: string;
-    type?:
-      | typeof TASK_RECOVERY_ERROR_TYPE
-      | 'TaskAttemptsExhaustedError'
-      | 'UnsupportedRunAsModeError'
-      | typeof MISSING_EXECUTION_IDENTITY_ERROR_TYPE;
+    type?: typeof TASK_RECOVERY_ERROR_TYPE | 'TaskAttemptsExhaustedError';
   },
   options: { refresh?: boolean | 'wait_for' } = {},
   sourceExecution?: Partial<EsWorkflowExecution>
