@@ -395,6 +395,8 @@ describe('Cases webhook service', () => {
               "trace": [MockFunction],
               "warn": [MockFunction],
             },
+            "operation": undefined,
+            "subAction": undefined,
             "usage": Object {
               "requestBodyBytes": 0,
             },
@@ -671,6 +673,8 @@ describe('Cases webhook service', () => {
               "trace": [MockFunction],
               "warn": [MockFunction],
             },
+            "operation": undefined,
+            "subAction": undefined,
             "usage": Object {
               "requestBodyBytes": 0,
             },
@@ -970,6 +974,8 @@ describe('Cases webhook service', () => {
               "trace": [MockFunction],
               "warn": [MockFunction],
             },
+            "operation": undefined,
+            "subAction": undefined,
             "usage": Object {
               "requestBodyBytes": 0,
             },
@@ -1258,6 +1264,8 @@ describe('Cases webhook service', () => {
               "trace": [MockFunction],
               "warn": [MockFunction],
             },
+            "operation": undefined,
+            "subAction": undefined,
             "usage": Object {
               "requestBodyBytes": 0,
             },
@@ -1550,6 +1558,8 @@ describe('Cases webhook service', () => {
               "trace": [MockFunction],
               "warn": [MockFunction],
             },
+            "operation": undefined,
+            "subAction": undefined,
             "usage": Object {
               "requestBodyBytes": 0,
             },

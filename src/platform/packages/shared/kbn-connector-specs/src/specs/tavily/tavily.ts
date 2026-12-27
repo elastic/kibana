@@ -164,6 +164,9 @@ export const TavilyConnector: ConnectorSpec = {
     },
   },
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: ['tavily_crawl', 'tavily_extract', 'tavily_map', 'tavily_search'],
+
   test: {
     description: i18n.translate('connectorSpecs.tavily.test.description', {
       defaultMessage: 'Verifies connection to the Tavily MCP server by listing available tools.',

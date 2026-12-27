@@ -235,6 +235,23 @@ export const Dropbox: ConnectorSpec = {
     },
   },
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'copy',
+    'create_file',
+    'create_folder',
+    'create_shared_link',
+    'delete',
+    'get_file_content',
+    'get_file_metadata',
+    'list_folder',
+    'list_shared_links',
+    'move',
+    'restore_file_revision',
+    'search',
+    'who_am_i',
+  ],
+
   test: {
     description: i18n.translate('connectorSpecs.dropbox.test.description', {
       defaultMessage:

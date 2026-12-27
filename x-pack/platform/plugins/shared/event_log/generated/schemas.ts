@@ -273,6 +273,15 @@ export const EventSchema = schema.maybe(
               schema.object({
                 source: ecsString(),
                 uuid: ecsString(),
+                sub_action: ecsString(),
+                failure: schema.maybe(
+                  schema.object({
+                    class: ecsString(),
+                    status_code: ecsString(),
+                    name: ecsString(),
+                    source: ecsString(),
+                  })
+                ),
                 gen_ai: schema.maybe(
                   schema.object({
                     usage: schema.maybe(

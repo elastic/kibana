@@ -479,6 +479,12 @@ export interface ConnectorSpec {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- record of actions with different input types (contravariance)
   actions: Record<string, ActionDefinition<any, any, any>>;
 
+  // MCP tool names of the vendor's server that the generic `callTool` action may be asked to call.
+  // A failed `callTool` reports the tool in usage telemetry only when it is listed here, and as
+  // "other" when it is not, so the list must be code-owned and never built from request data.
+  // Requires a `callTool` action whose input has a string `name`.
+  mcpTools?: readonly string[];
+
   test: ConnectorTest;
 
   // Optional inbound events (`handleEvents` + definitions).

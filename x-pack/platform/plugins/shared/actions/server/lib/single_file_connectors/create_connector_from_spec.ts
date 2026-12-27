@@ -103,6 +103,7 @@ export const createConnectorTypeFromSpec = (
         getClientLeasePool: actions.getClientLeasePool,
         getRelayClient: actions.getRelayClient,
         declaredTokenUrls: getDeclaredTokenUrls(spec.auth),
+        mcpTools: spec.mcpTools,
         networkSettings,
         platform,
         ...(signingKey

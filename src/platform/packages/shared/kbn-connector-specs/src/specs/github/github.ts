@@ -749,6 +749,27 @@ export const GithubConnector: ConnectorSpec = {
     },
   },
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'get_commit',
+    'get_file_contents',
+    'get_latest_release',
+    'get_me',
+    'issue_read',
+    'list_branches',
+    'list_commits',
+    'list_issues',
+    'list_pull_requests',
+    'list_releases',
+    'list_tags',
+    'pull_request_read',
+    'search_code',
+    'search_issues',
+    'search_pull_requests',
+    'search_repositories',
+    'search_users',
+  ],
+
   test: {
     enabled: true,
     description: i18n.translate('connectorSpecs.github.test.description', {

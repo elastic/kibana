@@ -165,11 +165,14 @@ export const generateExecutorFunction = ({
   clientTypes = defaultClientTypes,
   getJwtSigner,
   declaredTokenUrls = {},
+  mcpTools,
 }: {
   connectorTypeId?: string;
   actions: ConnectorSpec['actions'];
   /** The spec's declared token URLs, by auth type id, from `getDeclaredTokenUrls`. */
   declaredTokenUrls?: Readonly<Record<string, readonly string[]>>;
+  /** The spec's `mcpTools`: the tools a failed generic `callTool` may report by name. */
+  mcpTools?: readonly string[];
   getJwtSigner?: (connectorId: string) => ActionContext['signJwt'];
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
@@ -195,6 +198,7 @@ export const generateExecutorFunction = ({
       profileUid,
       connectorVersion,
       source,
+      connectorUsageCollector,
     } = execOptions;
     const { subAction, subActionParams, fetchOptions } = params as ExecutorParams & {
       fetchOptions?: FetchOptions;
@@ -237,6 +241,15 @@ export const generateExecutorFunction = ({
       const errorMessage = `[Action][ExternalService] Action '${subAction}' is not enabled for this connector.`;
       logger.error(errorMessage);
       throw new Error(errorMessage);
+    }
+
+    // The tool name is caller-supplied, so only a tool the spec lists is reported by name.
+    // Set before the handler runs so a failing call is still attributed.
+    if (mcpTools && subAction === 'callTool') {
+      const toolName = (subActionParams as { name?: unknown } | undefined)?.name;
+      if (typeof toolName === 'string') {
+        connectorUsageCollector.setOperation(mcpTools.includes(toolName) ? toolName : 'other');
+      }
     }
 
     const pool = getClientLeasePool();

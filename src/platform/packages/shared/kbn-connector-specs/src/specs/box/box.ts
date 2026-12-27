@@ -375,6 +375,30 @@ export const Box: ConnectorSpec = {
     },
   },
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'ai_extract_freeform',
+    'ai_extract_structured_from_metadata_template',
+    'ai_qa_hub',
+    'ai_qa_multi_file',
+    'ai_qa_single_file',
+    'create_collaboration',
+    'create_folder',
+    'get_file_content',
+    'get_file_details',
+    'get_folder_details',
+    'get_hub_details',
+    'get_hub_items',
+    'list_file_comments',
+    'list_folder_content_by_folder_id',
+    'list_hubs',
+    'search_files_keyword',
+    'search_files_metadata',
+    'search_folders_by_name',
+    'upload_file',
+    'who_am_i',
+  ],
+
   test: {
     description: i18n.translate('connectorSpecs.box.test.description', {
       defaultMessage:

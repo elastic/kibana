@@ -108,6 +108,62 @@ describe('generateExecutorFunction', () => {
       platform: mockPlatform,
     });
 
+  describe('reporting the MCP tool behind a generic callTool', () => {
+    const makeCallToolExecutor = (mcpTools?: readonly string[]) =>
+      generateExecutorFunction({
+        actions: { callTool: makeActions(mockHandler).testAction },
+        mcpTools,
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+    const run = async (executor: ReturnType<typeof makeCallToolExecutor>, name: unknown) => {
+      const setOperation = jest.fn();
+      await executor({
+        ...makeExecOptions({ subAction: 'callTool', subActionParams: { name } }),
+        connectorUsageCollector: { setOperation } as never,
+      });
+      return setOperation;
+    };
+
+    it('reports a tool the spec lists', async () => {
+      const setOperation = await run(makeCallToolExecutor(['upload_file']), 'upload_file');
+
+      expect(setOperation).toHaveBeenCalledWith('upload_file');
+    });
+
+    it('reports "other" for a tool the spec does not list, never the requested text', async () => {
+      const setOperation = await run(makeCallToolExecutor(['upload_file']), 'customer_12345');
+
+      expect(setOperation).toHaveBeenCalledWith('other');
+    });
+
+    it('reports nothing when the spec lists no tools or the name is not a string', async () => {
+      expect(await run(makeCallToolExecutor(), 'upload_file')).not.toHaveBeenCalled();
+      expect(await run(makeCallToolExecutor(['upload_file']), 42)).not.toHaveBeenCalled();
+    });
+
+    it('reports before the handler runs, so a failing call is still attributed', async () => {
+      const order: string[] = [];
+      const setOperation = jest.fn(() => order.push('operation'));
+      mockHandler.mockImplementationOnce(() => {
+        order.push('handler');
+        throw new Error('boom');
+      });
+
+      const result = await makeCallToolExecutor(['upload_file'])({
+        ...makeExecOptions({ subAction: 'callTool', subActionParams: { name: 'upload_file' } }),
+        connectorUsageCollector: { setOperation } as never,
+      });
+
+      expect(result.status).toBe('error');
+      expect(order).toEqual(['operation', 'handler']);
+    });
+  });
+
   describe('successful execution', () => {
     it('returns status ok with handler result as data', async () => {
       const executor = makeExecutor();
