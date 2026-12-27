@@ -12,6 +12,8 @@ import {
   createFalseHitRateEvaluator,
   createSeededHitRecallTier1Evaluator,
   createSeededHitRecallTier2Evaluator,
+  createUntiedMatchOnCleanDataEvaluator,
+  createUntiedMatchRecallEvaluator,
 } from '../evaluators/recall_false_hits';
 import type { HuntRunRecord } from '../evaluators/run_record';
 import { loadManifest, loadSamples } from '../fixtures/load_corpus';
@@ -373,5 +375,104 @@ describe('assertEveryHuntMeasured', () => {
 
   it('fails when nothing was measured', () => {
     expect(() => assertEveryHuntMeasured([])).toThrow(/nothing was measured/);
+  });
+});
+
+describe('a hunt that stopped before it searched anything', () => {
+  const allEvaluators = [
+    createCleanValidityEvaluator(),
+    createSeededHitRecallTier1Evaluator(),
+    createSeededHitRecallTier2Evaluator(),
+    createUntiedMatchRecallEvaluator(),
+    createUntiedMatchOnCleanDataEvaluator(),
+    createFalseHitRateEvaluator(),
+  ];
+
+  const hunt = (
+    reportClass: 'R-ioc' | 'R-decoy(a)' | 'R-beh-A',
+    phase: Phase,
+    run: Partial<CoordinatorRun>
+  ) => {
+    const output: HuntRunRecord = {
+      runKey: `${reportClass}[x]`,
+      phase,
+      reportClass,
+      run: {
+        tier1_status: 'no_environment_hits',
+        behaviours: [],
+        completeness: 'complete',
+        ...run,
+      } as CoordinatorRun,
+      tier1HitIds: [],
+      tier2HitIds: [],
+    };
+    const metadata = {
+      labels: buildLabels({ manifest: loadManifest(), samples: loadSamples() }),
+      report_class: reportClass,
+      phase,
+      noise: [],
+      twinChanged: [],
+      twinRetained: [],
+      foreign: [],
+      fixture: [],
+      controls: { failures: [] },
+    };
+    return { output, metadata };
+  };
+
+  const scores = ({ output, metadata }: ReturnType<typeof hunt>) =>
+    Promise.all(
+      allEvaluators.map(async (e) => {
+        const result = await e.evaluate({
+          output,
+          metadata,
+          input: undefined,
+          expected: output,
+        });
+        return { name: e.name, score: result.score, label: result.label };
+      })
+    );
+
+  const stopped = [
+    ...(['E+', 'E0', 'E-'] as const).flatMap((phase) => [
+      ['R-ioc', phase, 'scope_blocked'] as const,
+      ['R-ioc', phase, 'no_searchable_input'] as const,
+      ['R-decoy(a)', phase, 'scope_blocked'] as const,
+    ]),
+  ];
+
+  it.each(stopped)('%s %s with %s is unmeasured', async (reportClass, phase, reason) => {
+    const example = hunt(reportClass, phase, {
+      tier1_status: 'no_searchable_terms',
+      tier2_skipped_reason: reason,
+      completeness: 'incomplete_retryable',
+    });
+
+    expect(() => assertEveryHuntMeasured([example])).toThrow(
+      new RegExp(`${phase.replace('+', '\\+')} .*\\[x\\]: .*${reason}`)
+    );
+    for (const result of await scores(example)) {
+      expect(result).toEqual({ name: result.name, score: null, label: 'INVALID' });
+    }
+  });
+
+  it.each(['R-ioc', 'R-decoy(a)'] as const)('a no-hit %s hunt stays measured', async (cls) => {
+    const example = hunt(cls, 'E0', {});
+
+    expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+    const results = await scores(example);
+    expect(results.filter(({ label }) => label === 'INVALID')).toEqual([]);
+    expect(results.find(({ name }) => name === 'HuntWatchCleanValidity')?.score).toBe(1);
+  });
+
+  it('scores no clean validity for a behaviour hunt that lost tier 2', async () => {
+    const example = hunt('R-beh-A', 'E0', { tier2_skipped_reason: 'no_connector' });
+
+    const results = await scores(example);
+    expect(results.find(({ name }) => name === 'HuntWatchCleanValidity')).toEqual({
+      name: 'HuntWatchCleanValidity',
+      score: null,
+      label: 'INVALID',
+    });
   });
 });

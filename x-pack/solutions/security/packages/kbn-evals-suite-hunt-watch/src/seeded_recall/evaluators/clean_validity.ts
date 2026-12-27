@@ -33,6 +33,42 @@ export const T2_APPLICABLE: Record<ReportClass, boolean> = {
   'R-beh-B': true,
 };
 
+/**
+ * Tier 2 skip reasons that abort the run before any model-driven behaviour
+ * executed (connector/inference plumbing or report content unavailable), while
+ * Tier 1 still ran. These are infrastructure failures, not recall failures:
+ * the cell scores null (INVALID) and drops out of the pooled mean.
+ * `tier2_failed` (ambiguous: connector 504 vs model refusal) and
+ * `no_tier2_targets` (the model resolved a dataset with no behavioural
+ * rows) stay scoreable — both are chargeable to the model as recall 0.
+ */
+const INFRA_T2_SKIP: ReadonlySet<string> = new Set([
+  'no_report_text',
+  'no_inference',
+  'no_connector',
+  'no_inference_plugin',
+]);
+
+const infraAbort = (run: HuntRunRecord['run']) => {
+  // A partial run with executed behaviours scores on them whatever the skip flag says.
+  const skip = run.tier2_skipped_reason;
+  if (!skip || !INFRA_T2_SKIP.has(skip) || (run.behaviours ?? []).some((b) => b.executed)) {
+    return null;
+  }
+  return {
+    score: null,
+    label: 'INVALID',
+    explanation: `tier 2 aborted before any behaviour executed (${skip}); infrastructure failure, not a recall failure`,
+  };
+};
+
+/**
+ * The invalid verdict of a report that asked for tier 2 and lost it to
+ * infrastructure. Shared by the evaluators and the measured-hunt gate.
+ */
+export const tier2Abort = (record: Pick<HuntRunRecord, 'reportClass' | 'run'>) =>
+  T2_APPLICABLE[record.reportClass as keyof typeof T2_APPLICABLE] ? infraAbort(record.run) : null;
+
 const T1_REACHED_STATUSES: ReadonlySet<string> = new Set([
   'no_environment_hits',
   'environment_hits_found',
@@ -130,6 +166,8 @@ export const createCleanValidityEvaluator = (): Evaluator<HuntExample, HuntRunRe
     if (output.phase !== 'E0') {
       return { score: null, label: 'n/a: not E0', explanation: null };
     }
+    const aborted = tier2Abort(output);
+    if (aborted) return aborted;
     let result: M3Result;
     try {
       result = m3Verdict(metadata.report_class, output.run);

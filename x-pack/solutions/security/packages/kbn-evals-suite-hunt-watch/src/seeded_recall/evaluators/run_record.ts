@@ -53,12 +53,20 @@ export interface InvalidVerdict {
 }
 
 /**
- * The one INVALID-cell rule, applied by all four evaluators before they read
- * anything else: a flagged record or a non-empty `metadata.controls.failures`
- * yields score null (excluded from the mean, never defaulted to 0 or 1).
+ * Skip reasons that stop the whole hunt, Tier 1 included, in every report class.
+ * `no_searchable_input` also has a gated form (`tier2_when: on_hits` and a report
+ * with no text, vendor or product), which the Worker (`always`) and these reports
+ * (all with text) cannot produce: here it means scope resolution failed.
+ */
+const HUNT_ABORT_SKIP: ReadonlySet<string> = new Set(['scope_blocked', 'no_searchable_input']);
+
+/**
+ * The one INVALID-cell rule, applied by every evaluator before it reads anything
+ * else: a flagged record, a non-empty `metadata.controls.failures` or an aborted
+ * hunt yields score null (excluded from the mean, never defaulted to 0 or 1).
  */
 export const invalidCellVerdict = (
-  record: Pick<HuntRunRecord, 'invalid'>,
+  record: Pick<HuntRunRecord, 'invalid' | 'run'>,
   metadata: { controls?: CellControls } | null | undefined
 ): InvalidVerdict | null => {
   if (record.invalid !== undefined) {
@@ -70,6 +78,14 @@ export const invalidCellVerdict = (
       score: null,
       label: 'INVALID',
       explanation: failures.map((f) => `${f.control}: ${f.detail}`).join('; '),
+    };
+  }
+  const skip = record.run.tier2_skipped_reason;
+  if (skip && HUNT_ABORT_SKIP.has(skip)) {
+    return {
+      score: null,
+      label: 'INVALID',
+      explanation: `the hunt stopped before it searched anything (${skip}); infrastructure failure, not a result`,
     };
   }
   return null;

@@ -6,7 +6,8 @@
  */
 
 import type { CorpusLabels } from '../datasets/labels';
-import { METRICS_EXAMPLE_COUNT, tier2Abort } from '../evaluators/recall_false_hits';
+import { tier2Abort } from '../evaluators/clean_validity';
+import { METRICS_EXAMPLE_COUNT } from '../evaluators/recall_false_hits';
 import {
   invalidCellVerdict,
   type CellControls,

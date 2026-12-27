@@ -661,6 +661,9 @@ describe('redactCredentials', () => {
     ['login failed password=hunter2&x=1', 'hunter2'],
     ['{"password": "two words"}', 'two words'],
     ['GET https://elastic:s3cr@t@host:9200/_search failed', 's3cr'],
+    ['body {\\"api_key\\":\\"abc123\\"}', 'abc123'],
+    ['body {\\"password\\":\\"two words\\"}', 'words'],
+    ['Authorization: Bearer "abc123"', 'abc123'],
   ])('removes the secret from %s', (text, secret) => {
     const redacted = redactCredentials(text);
     expect(redacted).not.toContain(secret);

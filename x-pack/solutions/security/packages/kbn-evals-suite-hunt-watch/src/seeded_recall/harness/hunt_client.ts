@@ -136,9 +136,9 @@ const describeSteps = (steps: readonly unknown[]): string =>
 
 export const redactCredentials = (text: string): string =>
   text
-    .replace(/\b(ApiKey|Bearer|Basic)\s+[\w+/=.-]+/gi, '$1 REDACTED')
+    .replace(/\b(ApiKey|Bearer|Basic)\s+(\\?["']?)[\w+/=.-]+/gi, '$1 $2REDACTED')
     .replace(
-      /(\b(?:api[_-]?key|password)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',&}]+)/gi,
+      /(\b(?:api[_-]?key|password)(?:\\?["'])?\s*[:=]\s*)(\\"(?:(?!\\")[\s\S])*\\"|"[^"]*"|'[^']*'|[^\s"',&}]+)/gi,
       '$1REDACTED'
     )
     .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]*@/gi, '$1REDACTED@')
