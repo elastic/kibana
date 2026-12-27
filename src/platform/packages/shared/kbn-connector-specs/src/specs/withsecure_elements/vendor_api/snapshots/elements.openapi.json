@@ -1,0 +1,4349 @@
+{
+  "components": {
+    "securitySchemes": {
+      "oAuth2": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "WithSecure™ Elements API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/devices/v1/devices": {
+      "get": {
+        "operationId": "devices",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "anchor",
+            "required": false,
+            "schema": {
+              "default": "no-value",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deviceId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "computer",
+                "connector",
+                "mobile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "blocked",
+                "inactive"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "serialNumber",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "online",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "clientVersion",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "protectionStatusOverview",
+            "required": false,
+            "schema": {
+              "enum": [
+                "isolated",
+                "inactive",
+                "critical",
+                "warning",
+                "allOk"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "patchOverallState",
+            "required": false,
+            "schema": {
+              "enum": [
+                "missingCriticalUpdates",
+                "missingImportantUpdates",
+                "importantUpdatesInstalled",
+                "disabled",
+                "outdatedScanResults",
+                "notScannedYet"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept",
+            "schema": {
+              "default": "application/json",
+              "enum": [
+                "application/json",
+                "application/vnd.withsecure.aggr+json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "publicIpAddress",
+            "required": false,
+            "schema": {
+              "maxLength": 45,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organizationName",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "osName",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "activeDirectoryGroup",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subscriptionKey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "enum": [
+                "protectionStatus",
+                "patchOverallState",
+                "firewallState",
+                "malwareState"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "histogram",
+            "required": false,
+            "schema": {
+              "enum": [
+                "protectionStatus"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "activeDirectoryGroup": {
+                                "type": "string"
+                              },
+                              "alias": {
+                                "type": "string"
+                              },
+                              "allowUsersToTurnOffSecurityFeatures": {
+                                "type": "boolean"
+                              },
+                              "allowUsersToUninstallProduct": {
+                                "type": "boolean"
+                              },
+                              "applicationControlState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled"
+                                ],
+                                "type": "string"
+                              },
+                              "assetGroups": {
+                                "items": {
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "biosVersion": {
+                                "type": "string"
+                              },
+                              "bitlockerOverallProtectionStatus": {
+                                "enum": [
+                                  "all",
+                                  "some",
+                                  "none"
+                                ],
+                                "type": "string"
+                              },
+                              "bitlockerRecoveryKeysCollectionEnabled": {
+                                "type": "boolean"
+                              },
+                              "bitlockerRecoveryKeysCollectionSuccess": {
+                                "type": "boolean"
+                              },
+                              "browsingProtectionExtensionChrome": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "unknown",
+                                  "failed",
+                                  "noBrowser"
+                                ],
+                                "type": "string"
+                              },
+                              "browsingProtectionExtensionEdge": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "unknown",
+                                  "failed",
+                                  "noBrowser"
+                                ],
+                                "type": "string"
+                              },
+                              "browsingProtectionExtensionFirefox": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "unknown",
+                                  "failed",
+                                  "noBrowser"
+                                ],
+                                "type": "string"
+                              },
+                              "browsingProtectionExtensionSafari": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "unknown",
+                                  "failed",
+                                  "noBrowser"
+                                ],
+                                "type": "string"
+                              },
+                              "businessContext": {
+                                "type": "string"
+                              },
+                              "clientVersion": {
+                                "type": "string"
+                              },
+                              "company": {
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "company",
+                                      "sop",
+                                      "sep"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "type": "object"
+                              },
+                              "computerModel": {
+                                "type": "string"
+                              },
+                              "connectivityStatus": {
+                                "enum": [
+                                  "connected",
+                                  "always",
+                                  "sometimes"
+                                ],
+                                "type": "string"
+                              },
+                              "currentUserAdmin": {
+                                "type": "boolean"
+                              },
+                              "dataguardState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled"
+                                ],
+                                "type": "string"
+                              },
+                              "defaultBrowser": {
+                                "type": "string"
+                              },
+                              "defaultBrowserStatus": {
+                                "type": "string"
+                              },
+                              "deviceControlState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled"
+                                ],
+                                "type": "string"
+                              },
+                              "discEncryptionEnabled": {
+                                "type": "boolean"
+                              },
+                              "diskEncryptionPolicy": {
+                                "type": "string"
+                              },
+                              "dnsAddress": {
+                                "type": "string"
+                              },
+                              "edrIncidents": {
+                                "properties": {
+                                  "riskHigh": {
+                                    "type": "integer"
+                                  },
+                                  "riskLow": {
+                                    "type": "integer"
+                                  },
+                                  "riskMedium": {
+                                    "type": "integer"
+                                  },
+                                  "riskSevere": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "encryptedDrives": {
+                                "items": {
+                                  "properties": {
+                                    "autounlock": {
+                                      "type": "boolean"
+                                    },
+                                    "autounlockStored": {
+                                      "type": "boolean"
+                                    },
+                                    "bitlockerRecoveryKeyId": {
+                                      "type": "string"
+                                    },
+                                    "drive": {
+                                      "type": "string"
+                                    },
+                                    "driveType": {
+                                      "enum": [
+                                        "system",
+                                        "fixed",
+                                        "removable"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "encryptionMethod": {
+                                      "enum": [
+                                        "none",
+                                        "aes_128_with_diffuser",
+                                        "aes_256_with_diffuser",
+                                        "aes_128",
+                                        "aes_256",
+                                        "hardware_encryption",
+                                        "xts_aes_128",
+                                        "xts_aes_256"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "encryptionPercentage": {
+                                      "maximum": 100,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "encryptionStatus": {
+                                      "enum": [
+                                        "fully_decrypted",
+                                        "fully_encrypted",
+                                        "encryption_in_progress",
+                                        "decryption_in_progress",
+                                        "encryption_paused",
+                                        "decryption_paused"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "pinPostponed": {
+                                      "type": "boolean"
+                                    },
+                                    "pinRequested": {
+                                      "type": "boolean"
+                                    },
+                                    "protectionStatus": {
+                                      "type": "boolean"
+                                    },
+                                    "protectors": {
+                                      "items": {
+                                        "enum": [
+                                          "tpm",
+                                          "external_key",
+                                          "numeric_password",
+                                          "tpm_and_pin",
+                                          "tpm_and_startup_key",
+                                          "tpm_and_pin_and_startup_key",
+                                          "public_key",
+                                          "passphrase",
+                                          "tpm_certificate",
+                                          "sid"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "systemDrive": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "failedConnections": {
+                                "items": {
+                                  "properties": {
+                                    "details": {
+                                      "type": "string"
+                                    },
+                                    "errorClass": {
+                                      "type": "string"
+                                    },
+                                    "frequency": {
+                                      "enum": [
+                                        "always",
+                                        "sometimes"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "internalDetails": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "firewallState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "disabledByGpo",
+                                  "disabledByGpoOk",
+                                  "disabledOk",
+                                  "disabledWs",
+                                  "disabledMacOs"
+                                ],
+                                "type": "string"
+                              },
+                              "fullDiskAccessGranted": {
+                                "type": "boolean"
+                              },
+                              "guestAccount": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "importance": {
+                                "enum": [
+                                  "critical",
+                                  "normal",
+                                  "minor"
+                                ],
+                                "type": "string"
+                              },
+                              "installationTags": {
+                                "type": "string"
+                              },
+                              "ipAddresses": {
+                                "type": "string"
+                              },
+                              "ipv6Addresses": {
+                                "type": "string"
+                              },
+                              "labels": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "lastRestartTime": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "lastUser": {
+                                "type": "string"
+                              },
+                              "macAddresses": {
+                                "type": "string"
+                              },
+                              "malwareDbUpdateTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "malwareDbVersion": {
+                                "type": "string"
+                              },
+                              "malwareState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "expired",
+                                  "dangerousExclusions",
+                                  "oldDefinitions",
+                                  "malfunction",
+                                  "notApplicable"
+                                ],
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "networkExtensionContentFilterServiceEnabled": {
+                                "type": "boolean"
+                              },
+                              "online": {
+                                "type": "boolean"
+                              },
+                              "os": {
+                                "properties": {
+                                  "endOfLife": {
+                                    "type": "boolean"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "platformBuild": {
+                                    "type": "string"
+                                  },
+                                  "platformVersion": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "patchLastInstallTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "patchLastScanTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "patchOverallState": {
+                                "enum": [
+                                  "missingCriticalUpdates",
+                                  "missingImportantUpdates",
+                                  "importantUpdatesInstalled",
+                                  "disabled",
+                                  "outdatedScanResults",
+                                  "notScannedYet"
+                                ],
+                                "type": "string"
+                              },
+                              "physicalMemoryFree": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "physicalMemoryTotalSize": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "policyUseTpm": {
+                                "type": "string"
+                              },
+                              "policyUseTpmWithStartupPin": {
+                                "type": "string"
+                              },
+                              "profileName": {
+                                "type": "string"
+                              },
+                              "profileState": {
+                                "enum": [
+                                  "assignInProgress",
+                                  "updateInProgress",
+                                  "upToDate"
+                                ],
+                                "type": "string"
+                              },
+                              "protectionStatus": {
+                                "enum": [
+                                  "activated",
+                                  "notConnected",
+                                  "protected",
+                                  "subscriptionExpired",
+                                  "firewallIssue",
+                                  "malwareIssue",
+                                  "isolated"
+                                ],
+                                "type": "string"
+                              },
+                              "protectionStatusOverview": {
+                                "enum": [
+                                  "isolated",
+                                  "inactive",
+                                  "critical",
+                                  "warning",
+                                  "allOk"
+                                ],
+                                "type": "string"
+                              },
+                              "publicInternet": {
+                                "type": "boolean"
+                              },
+                              "publicIpAddress": {
+                                "type": "string"
+                              },
+                              "registrationTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "serialNumber": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "enum": [
+                                  "active",
+                                  "blocked",
+                                  "inactive"
+                                ],
+                                "type": "string"
+                              },
+                              "statusUpdateTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "subscription": {
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "productVariant": {
+                                    "enum": [
+                                      "mobileprotection",
+                                      "mobileprotection_vpn",
+                                      "computerprotection",
+                                      "computerprotection_premium",
+                                      "computerprotection_edr",
+                                      "computerprotection_premium_edr",
+                                      "edr",
+                                      "radar",
+                                      "serversecurity",
+                                      "serverprotection_premium",
+                                      "serverprotection_premium_rdr",
+                                      "rdr_server",
+                                      "elements_connector"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "systemDriveFreeSpace": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "systemDriveTotalSize": {
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              "systemExtensionEnabled": {
+                                "type": "boolean"
+                              },
+                              "systemIntegrityProtectionEnabled": {
+                                "type": "boolean"
+                              },
+                              "tamperProtectionEnabled": {
+                                "type": "boolean"
+                              },
+                              "tpmAvailable": {
+                                "type": "boolean"
+                              },
+                              "type": {
+                                "enum": [
+                                  "computer"
+                                ],
+                                "type": "string"
+                              },
+                              "uninstallationPasswordEmpty": {
+                                "type": "boolean"
+                              },
+                              "uninstallationPasswordSet": {
+                                "type": "boolean"
+                              },
+                              "unreachableConnectionAddresses": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "unstableConnectionAddresses": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "userPrincipalName": {
+                                "type": "string"
+                              },
+                              "vmRiskScore": {
+                                "type": "integer"
+                              },
+                              "winsAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "alias": {
+                                "type": "string"
+                              },
+                              "assetGroups": {
+                                "items": {
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "businessContext": {
+                                "type": "string"
+                              },
+                              "clientVersion": {
+                                "type": "string"
+                              },
+                              "company": {
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "company",
+                                      "sop",
+                                      "sep"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "type": "object"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "importance": {
+                                "enum": [
+                                  "critical",
+                                  "normal",
+                                  "minor"
+                                ],
+                                "type": "string"
+                              },
+                              "labels": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "online": {
+                                "type": "boolean"
+                              },
+                              "os": {
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "profileName": {
+                                "type": "string"
+                              },
+                              "profileState": {
+                                "enum": [
+                                  "assignInProgress",
+                                  "updateInProgress",
+                                  "upToDate"
+                                ],
+                                "type": "string"
+                              },
+                              "protectionStatus": {
+                                "enum": [
+                                  "activated",
+                                  "notConnected",
+                                  "protected",
+                                  "subscriptionExpired",
+                                  "firewallIssue",
+                                  "malwareIssue",
+                                  "isolated"
+                                ],
+                                "type": "string"
+                              },
+                              "protectionStatusOverview": {
+                                "enum": [
+                                  "isolated",
+                                  "inactive",
+                                  "critical",
+                                  "warning",
+                                  "allOk"
+                                ],
+                                "type": "string"
+                              },
+                              "registrationTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "state": {
+                                "enum": [
+                                  "active",
+                                  "blocked",
+                                  "inactive"
+                                ],
+                                "type": "string"
+                              },
+                              "statusUpdateTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "subscription": {
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "productVariant": {
+                                    "enum": [
+                                      "mobileprotection",
+                                      "mobileprotection_vpn",
+                                      "computerprotection",
+                                      "computerprotection_premium",
+                                      "computerprotection_edr",
+                                      "computerprotection_premium_edr",
+                                      "edr",
+                                      "radar",
+                                      "serversecurity",
+                                      "serverprotection_premium",
+                                      "serverprotection_premium_rdr",
+                                      "rdr_server",
+                                      "elements_connector"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": {
+                                "enum": [
+                                  "connector"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "alias": {
+                                "type": "string"
+                              },
+                              "assetGroups": {
+                                "items": {
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "businessContext": {
+                                "type": "string"
+                              },
+                              "clientVersion": {
+                                "type": "string"
+                              },
+                              "company": {
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "company",
+                                      "sop",
+                                      "sep"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "type": "object"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "firstName": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "importance": {
+                                "enum": [
+                                  "critical",
+                                  "normal",
+                                  "minor"
+                                ],
+                                "type": "string"
+                              },
+                              "labels": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "lastName": {
+                                "type": "string"
+                              },
+                              "os": {
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "securityPatch": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "profileName": {
+                                "type": "string"
+                              },
+                              "profileState": {
+                                "enum": [
+                                  "assignInProgress",
+                                  "updateInProgress",
+                                  "upToDate"
+                                ],
+                                "type": "string"
+                              },
+                              "protectionStatus": {
+                                "enum": [
+                                  "activated",
+                                  "notConnected",
+                                  "protected",
+                                  "subscriptionExpired",
+                                  "firewallIssue",
+                                  "malwareIssue",
+                                  "isolated"
+                                ],
+                                "type": "string"
+                              },
+                              "protectionStatusOverview": {
+                                "enum": [
+                                  "isolated",
+                                  "inactive",
+                                  "critical",
+                                  "warning",
+                                  "allOk"
+                                ],
+                                "type": "string"
+                              },
+                              "registrationTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "state": {
+                                "enum": [
+                                  "active",
+                                  "blocked",
+                                  "inactive"
+                                ],
+                                "type": "string"
+                              },
+                              "statusUpdateTimestamp": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "subscription": {
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "productVariant": {
+                                    "enum": [
+                                      "mobileprotection",
+                                      "mobileprotection_vpn",
+                                      "computerprotection",
+                                      "computerprotection_premium",
+                                      "computerprotection_edr",
+                                      "computerprotection_premium_edr",
+                                      "edr",
+                                      "radar",
+                                      "serversecurity",
+                                      "serverprotection_premium",
+                                      "serverprotection_premium_rdr",
+                                      "rdr_server",
+                                      "elements_connector"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": {
+                                "enum": [
+                                  "mobile"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "nextAnchor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "title": "List devices response",
+                  "type": "object"
+                }
+              },
+              "application/vnd.withsecure.aggr+json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "count": {
+                                "type": "number"
+                              },
+                              "date": {
+                                "format": "date",
+                                "type": "string"
+                              },
+                              "protectionStatus": {
+                                "enum": [
+                                  "activated",
+                                  "notConnected",
+                                  "protected",
+                                  "subscriptionExpired",
+                                  "firewallIssue",
+                                  "malwareIssue",
+                                  "isolated"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "count": {
+                                "type": "number"
+                              },
+                              "patchOverallState": {
+                                "enum": [
+                                  "missingCriticalUpdates",
+                                  "missingImportantUpdates",
+                                  "importantUpdatesInstalled",
+                                  "disabled",
+                                  "outdatedScanResults",
+                                  "notScannedYet"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "count": {
+                                "type": "number"
+                              },
+                              "firewallState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "disabledByGpo",
+                                  "disabledByGpoOk",
+                                  "disabledOk",
+                                  "disabledWs",
+                                  "disabledMacOs"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "count": {
+                                "type": "number"
+                              },
+                              "malwareState": {
+                                "enum": [
+                                  "enabled",
+                                  "disabled",
+                                  "expired",
+                                  "dangerousExclusions",
+                                  "oldDefinitions",
+                                  "malfunction",
+                                  "notApplicable"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "title": "Aggregate devices response",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      }
+    },
+    "/devices/v1/operations": {
+      "get": {
+        "operationId": "getDeviceOperations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "expirationTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "lastUpdatedTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "metadata": {
+                            "additionalProperties": true,
+                            "properties": {
+                              "feature": {
+                                "type": "string"
+                              },
+                              "fileId": {
+                                "type": "string"
+                              },
+                              "profileId": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "operationName": {
+                            "type": "string"
+                          },
+                          "startedTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "pending",
+                              "finished",
+                              "ongoing",
+                              "failed",
+                              "internalError",
+                              "unknownError"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "operationId": "triggerDeviceOperation",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Content-Type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "operation": {
+                    "enum": [
+                      "assignProfile",
+                      "collectDiagnosticFile",
+                      "installSoftwareUpdates",
+                      "isolateFromNetwork",
+                      "releaseFromNetworkIsolation",
+                      "scanForMalware",
+                      "scanForUpdates",
+                      "sendFullStatus",
+                      "showMessage",
+                      "turnOnFeature",
+                      "restartProduct",
+                      "restartSystem"
+                    ],
+                    "type": "string"
+                  },
+                  "parameters": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "bulletinIds": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 200,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "consentMessage": {
+                        "maxLength": 512,
+                        "type": "string"
+                      },
+                      "feature": {
+                        "enum": [
+                          "debugLogging"
+                        ],
+                        "type": "string"
+                      },
+                      "forceClose": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "message": {
+                        "maxLength": 512,
+                        "type": "string"
+                      },
+                      "profileId": {
+                        "type": "number"
+                      },
+                      "severity": {
+                        "enum": [
+                          "critical",
+                          "everything",
+                          "important"
+                        ],
+                        "type": "string"
+                      },
+                      "turnOnTimeout": {
+                        "maximum": 1440,
+                        "minimum": 5,
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "targets": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 5,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "operation",
+                  "targets"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "207": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "multistatus": {
+                      "items": {
+                        "properties": {
+                          "details": {
+                            "type": "string"
+                          },
+                          "metadataParameters": {
+                            "additionalProperties": true,
+                            "properties": {
+                              "fileId": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "operationId": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer"
+                          },
+                          "target": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "transactionId",
+                    "multistatus"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.write"
+            ]
+          }
+        ]
+      }
+    },
+    "/incidents/v1/comments": {
+      "post": {
+        "operationId": "addCommentToIncident",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Content-Type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "comment": {
+                    "type": "string"
+                  },
+                  "targets": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "targets",
+                  "comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "comment": {
+                            "type": "string"
+                          },
+                          "incidentId": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "incidentId",
+                          "comment"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.write"
+            ]
+          }
+        ]
+      }
+    },
+    "/incidents/v1/detections": {
+      "get": {
+        "operationId": "detections",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "incidentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anchor",
+            "required": false,
+            "schema": {
+              "default": "no-value",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdTimestampStart",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdTimestampEnd",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "activityContext": {
+                            "items": {
+                              "additionalProperties": true,
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "cmdl": {
+                            "type": "string"
+                          },
+                          "createdTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "detectionClass": {
+                            "type": "string"
+                          },
+                          "detectionId": {
+                            "type": "string"
+                          },
+                          "deviceId": {
+                            "type": "string"
+                          },
+                          "exeHash": {
+                            "type": "string"
+                          },
+                          "exeName": {
+                            "type": "string"
+                          },
+                          "exePath": {
+                            "type": "string"
+                          },
+                          "incidentId": {
+                            "type": "string"
+                          },
+                          "initialReceivedTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "mitre": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "pid": {
+                            "type": "integer"
+                          },
+                          "privileges": {
+                            "type": "string"
+                          },
+                          "riskLevel": {
+                            "enum": [
+                              "info",
+                              "low",
+                              "medium",
+                              "high",
+                              "severe"
+                            ],
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "info",
+                              "low",
+                              "medium",
+                              "high",
+                              "critical"
+                            ],
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "detectionId",
+                          "incidentId",
+                          "detectionClass",
+                          "severity",
+                          "riskLevel",
+                          "createdTimestamp",
+                          "initialReceivedTimestamp"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "nextAnchor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      }
+    },
+    "/incidents/v1/incidents": {
+      "get": {
+        "operationId": "incidents",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "anchor",
+            "required": false,
+            "schema": {
+              "default": "no-value",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "incidentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdTimestampStart",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdTimestampEnd",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updatedTimestampStart",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updatedTimestampEnd",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclusiveStart",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "new",
+                "acknowledged",
+                "inProgress",
+                "monitoring",
+                "closed",
+                "waitingForCustomer"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resolution",
+            "required": false,
+            "schema": {
+              "enum": [
+                "unconfirmed",
+                "incident",
+                "falsePositive",
+                "merged",
+                "autoUnconfirmed",
+                "autoFalsePositive",
+                "securityTest",
+                "acceptedRisk",
+                "acceptedBehavior",
+                "inconclusive",
+                "confirmed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "riskLevel",
+            "required": false,
+            "schema": {
+              "enum": [
+                "info",
+                "low",
+                "medium",
+                "high",
+                "severe"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "enum": [
+                "endpoint",
+                "cloud",
+                "customer",
+                "endpointExpert",
+                "identityAzure",
+                "workloadAzure",
+                "workloadAws",
+                "aiSecurity"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "categories": {
+                            "items": {
+                              "enum": [
+                                "ABNORMAL_EXECUTABLE_MODIFICATION",
+                                "ABNORMAL_FILE_ACCESSES",
+                                "ABNORMAL_FILE_MODIFICATION",
+                                "ABNORMAL_LIBRARY_OR_MODULE",
+                                "ABNORMAL_NETWORK_CONNECTION",
+                                "ABNORMAL_PROCESS",
+                                "ABNORMAL_PROCESS_EXECUTION",
+                                "ABNORMAL_PROCESSES_RELATION",
+                                "ABNORMAL_USER_ACTIVITY",
+                                "ANOMALY",
+                                "BACKDOORED_FILE",
+                                "CC_NETWORK_CONNECTION",
+                                "CHANGING_FILE_VISIBILITY",
+                                "CHANGING_SECURITY_SETTINGS",
+                                "CHANGING_USER_INFORMATION",
+                                "COMPROMISED_CLEAN_PROCESS",
+                                "CREATING_ATTACK_TOOLS",
+                                "CREDENTIAL_THEFT",
+                                "DIRECTED_ATTACK",
+                                "INJECTION",
+                                "INJECTION_TARGET",
+                                "LATERAL_MOVEMENT",
+                                "LATERAL_MOVEMENT_INITIATOR",
+                                "LATERAL_MOVEMENT_TARGET",
+                                "LOG_ANOMALIES",
+                                "MALICIOUS_PROCESS",
+                                "MALWARE",
+                                "PERSISTENCE",
+                                "PHISHING",
+                                "PRIVILEGE_ESCALATION",
+                                "PUP",
+                                "RECON_ACTIVITIES",
+                                "SCRIPTING_ABUSE",
+                                "SENSITIVE_FILE_MODIFICATION",
+                                "SENSOR_TAMPER",
+                                "SPOOFING_FILES",
+                                "SPOOFING_INPUTS",
+                                "SPOOFING_MEMORY",
+                                "SPOOFING_NETWORK",
+                                "SPOOFING_SECURITY_SETTINGS",
+                                "SPOOFING_USER_INFORMATION",
+                                "SPOOFING_VULNERABILITIES",
+                                "SYSTEM_OR_TOOL_MISUSE"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "createdTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "incidentId": {
+                            "type": "string"
+                          },
+                          "incidentPublicId": {
+                            "type": "string"
+                          },
+                          "initialReceivedTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "organizationId": {
+                            "type": "string"
+                          },
+                          "resolution": {
+                            "enum": [
+                              "unconfirmed",
+                              "incident",
+                              "falsePositive",
+                              "merged",
+                              "autoUnconfirmed",
+                              "autoFalsePositive",
+                              "securityTest",
+                              "acceptedRisk",
+                              "acceptedBehavior",
+                              "inconclusive",
+                              "confirmed"
+                            ],
+                            "type": "string"
+                          },
+                          "riskLevel": {
+                            "enum": [
+                              "info",
+                              "low",
+                              "medium",
+                              "high",
+                              "severe"
+                            ],
+                            "type": "string"
+                          },
+                          "riskScore": {
+                            "format": "double",
+                            "type": "number"
+                          },
+                          "severity": {
+                            "enum": [
+                              "info",
+                              "low",
+                              "medium",
+                              "high",
+                              "critical"
+                            ],
+                            "type": "string"
+                          },
+                          "sources": {
+                            "items": {
+                              "enum": [
+                                "endpoint",
+                                "cloud",
+                                "customer",
+                                "endpointExpert",
+                                "identityAzure",
+                                "workloadAzure",
+                                "workloadAws",
+                                "aiSecurity"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "status": {
+                            "enum": [
+                              "new",
+                              "acknowledged",
+                              "inProgress",
+                              "monitoring",
+                              "closed",
+                              "waitingForCustomer"
+                            ],
+                            "type": "string"
+                          },
+                          "updatedTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "type": "array"
+                    },
+                    "nextAnchor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateIncident",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Content-Type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "resolution": {
+                    "enum": [
+                      "unconfirmed",
+                      "incident",
+                      "falsePositive",
+                      "merged",
+                      "autoUnconfirmed",
+                      "autoFalsePositive",
+                      "securityTest",
+                      "acceptedRisk",
+                      "acceptedBehavior",
+                      "inconclusive",
+                      "confirmed"
+                    ],
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "new",
+                      "acknowledged",
+                      "inProgress",
+                      "monitoring",
+                      "closed",
+                      "waitingForCustomer"
+                    ],
+                    "type": "string"
+                  },
+                  "targets": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "targets",
+                  "status"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "207": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "multistatus": {
+                      "items": {
+                        "properties": {
+                          "details": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer"
+                          },
+                          "target": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "target",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "multistatus"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.write"
+            ]
+          }
+        ]
+      }
+    },
+    "/incidents/v1/updates": {
+      "get": {
+        "operationId": "getIncidentUpdates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "incidentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "capabilityNeeds",
+                "categories",
+                "closeElevationMessage",
+                "comment",
+                "detection",
+                "elevateIncidentMessage",
+                "elevationMessage",
+                "merge",
+                "patch",
+                "responseAction",
+                "risk",
+                "threatInvestigationResult",
+                "threatValidationResult"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anchor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "comment": {
+                            "type": "string"
+                          },
+                          "createdTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "deleted": {
+                            "type": "boolean"
+                          },
+                          "detections": {
+                            "properties": {
+                              "added": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "modified": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "removed": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "elevationId": {
+                            "type": "string"
+                          },
+                          "fromDetections": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "fromIncidentId": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "incidentId": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "properties": {
+                              "type": {
+                                "enum": [
+                                  "engine",
+                                  "responseAction",
+                                  "service",
+                                  "user"
+                                ],
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "parameters": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "responseAction": {
+                            "type": "string"
+                          },
+                          "stateAfter": {
+                            "additionalProperties": true,
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "enum": [
+                                    "ABNORMAL_EXECUTABLE_MODIFICATION",
+                                    "ABNORMAL_FILE_ACCESSES",
+                                    "ABNORMAL_FILE_MODIFICATION",
+                                    "ABNORMAL_LIBRARY_OR_MODULE",
+                                    "ABNORMAL_NETWORK_CONNECTION",
+                                    "ABNORMAL_PROCESS",
+                                    "ABNORMAL_PROCESS_EXECUTION",
+                                    "ABNORMAL_PROCESSES_RELATION",
+                                    "ABNORMAL_USER_ACTIVITY",
+                                    "ANOMALY",
+                                    "BACKDOORED_FILE",
+                                    "CC_NETWORK_CONNECTION",
+                                    "CHANGING_FILE_VISIBILITY",
+                                    "CHANGING_SECURITY_SETTINGS",
+                                    "CHANGING_USER_INFORMATION",
+                                    "COMPROMISED_CLEAN_PROCESS",
+                                    "CREATING_ATTACK_TOOLS",
+                                    "CREDENTIAL_THEFT",
+                                    "DIRECTED_ATTACK",
+                                    "INJECTION",
+                                    "INJECTION_TARGET",
+                                    "LATERAL_MOVEMENT",
+                                    "LATERAL_MOVEMENT_INITIATOR",
+                                    "LATERAL_MOVEMENT_TARGET",
+                                    "LOG_ANOMALIES",
+                                    "MALICIOUS_PROCESS",
+                                    "MALWARE",
+                                    "PERSISTENCE",
+                                    "PHISHING",
+                                    "PRIVILEGE_ESCALATION",
+                                    "PUP",
+                                    "RECON_ACTIVITIES",
+                                    "SCRIPTING_ABUSE",
+                                    "SENSITIVE_FILE_MODIFICATION",
+                                    "SENSOR_TAMPER",
+                                    "SPOOFING_FILES",
+                                    "SPOOFING_INPUTS",
+                                    "SPOOFING_MEMORY",
+                                    "SPOOFING_NETWORK",
+                                    "SPOOFING_SECURITY_SETTINGS",
+                                    "SPOOFING_USER_INFORMATION",
+                                    "SPOOFING_VULNERABILITIES",
+                                    "SYSTEM_OR_TOOL_MISUSE"
+                                  ],
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "resolution": {
+                                "enum": [
+                                  "unconfirmed",
+                                  "incident",
+                                  "falsePositive",
+                                  "merged",
+                                  "autoUnconfirmed",
+                                  "autoFalsePositive",
+                                  "securityTest",
+                                  "acceptedRisk",
+                                  "acceptedBehavior",
+                                  "inconclusive",
+                                  "confirmed"
+                                ],
+                                "type": "string"
+                              },
+                              "riskLevel": {
+                                "enum": [
+                                  "info",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "severe"
+                                ],
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "new",
+                                  "acknowledged",
+                                  "inProgress",
+                                  "monitoring",
+                                  "closed",
+                                  "waitingForCustomer"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "stateBefore": {
+                            "additionalProperties": true,
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "enum": [
+                                    "ABNORMAL_EXECUTABLE_MODIFICATION",
+                                    "ABNORMAL_FILE_ACCESSES",
+                                    "ABNORMAL_FILE_MODIFICATION",
+                                    "ABNORMAL_LIBRARY_OR_MODULE",
+                                    "ABNORMAL_NETWORK_CONNECTION",
+                                    "ABNORMAL_PROCESS",
+                                    "ABNORMAL_PROCESS_EXECUTION",
+                                    "ABNORMAL_PROCESSES_RELATION",
+                                    "ABNORMAL_USER_ACTIVITY",
+                                    "ANOMALY",
+                                    "BACKDOORED_FILE",
+                                    "CC_NETWORK_CONNECTION",
+                                    "CHANGING_FILE_VISIBILITY",
+                                    "CHANGING_SECURITY_SETTINGS",
+                                    "CHANGING_USER_INFORMATION",
+                                    "COMPROMISED_CLEAN_PROCESS",
+                                    "CREATING_ATTACK_TOOLS",
+                                    "CREDENTIAL_THEFT",
+                                    "DIRECTED_ATTACK",
+                                    "INJECTION",
+                                    "INJECTION_TARGET",
+                                    "LATERAL_MOVEMENT",
+                                    "LATERAL_MOVEMENT_INITIATOR",
+                                    "LATERAL_MOVEMENT_TARGET",
+                                    "LOG_ANOMALIES",
+                                    "MALICIOUS_PROCESS",
+                                    "MALWARE",
+                                    "PERSISTENCE",
+                                    "PHISHING",
+                                    "PRIVILEGE_ESCALATION",
+                                    "PUP",
+                                    "RECON_ACTIVITIES",
+                                    "SCRIPTING_ABUSE",
+                                    "SENSITIVE_FILE_MODIFICATION",
+                                    "SENSOR_TAMPER",
+                                    "SPOOFING_FILES",
+                                    "SPOOFING_INPUTS",
+                                    "SPOOFING_MEMORY",
+                                    "SPOOFING_NETWORK",
+                                    "SPOOFING_SECURITY_SETTINGS",
+                                    "SPOOFING_USER_INFORMATION",
+                                    "SPOOFING_VULNERABILITIES",
+                                    "SYSTEM_OR_TOOL_MISUSE"
+                                  ],
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "resolution": {
+                                "enum": [
+                                  "unconfirmed",
+                                  "incident",
+                                  "falsePositive",
+                                  "merged",
+                                  "autoUnconfirmed",
+                                  "autoFalsePositive",
+                                  "securityTest",
+                                  "acceptedRisk",
+                                  "acceptedBehavior",
+                                  "inconclusive",
+                                  "confirmed"
+                                ],
+                                "type": "string"
+                              },
+                              "riskLevel": {
+                                "enum": [
+                                  "info",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "severe"
+                                ],
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "new",
+                                  "acknowledged",
+                                  "inProgress",
+                                  "monitoring",
+                                  "closed",
+                                  "waitingForCustomer"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "toIncidentId": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "capabilityNeeds",
+                              "categories",
+                              "closeElevationMessage",
+                              "comment",
+                              "detection",
+                              "elevateIncidentMessage",
+                              "elevationMessage",
+                              "merge",
+                              "patch",
+                              "responseAction",
+                              "risk",
+                              "threatInvestigationResult",
+                              "threatValidationResult"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "incidentId",
+                          "createdTimestamp"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nextAnchor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      }
+    },
+    "/response-actions/v1/execute/terminateProcess": {
+      "post": {
+        "operationId": "execute-terminateProcess",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Content-Type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "comment": {
+                    "type": "string"
+                  },
+                  "organizationId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "parameters": {
+                    "properties": {
+                      "match": {
+                        "enum": [
+                          "processIds",
+                          "processNames",
+                          "processNameRegexes",
+                          "processPaths",
+                          "processPathRegexes"
+                        ],
+                        "type": "string"
+                      },
+                      "memoryDumpFlag": {
+                        "default": "pmem",
+                        "enum": [
+                          "full",
+                          "pmem"
+                        ],
+                        "type": "string"
+                      },
+                      "os": {
+                        "enum": [
+                          "windows",
+                          "mac",
+                          "linux",
+                          "mac_or_linux"
+                        ],
+                        "type": "string"
+                      },
+                      "processIds": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "maxItems": 6,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "processMemoryDump": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "processNameRegexes": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 6,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "processNames": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 6,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "processPathRegexes": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 6,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "processPaths": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 6,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "os",
+                      "match"
+                    ],
+                    "type": "object"
+                  },
+                  "targets": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "targets",
+                  "organizationId",
+                  "parameters"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.write"
+            ]
+          }
+        ]
+      }
+    },
+    "/response-actions/v1/responses": {
+      "get": {
+        "operationId": "list-created-response-actions",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anchor",
+            "required": false,
+            "schema": {
+              "default": "no-value",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "blockUserAccess",
+                "deleteRegistry",
+                "deleteScheduledTasks",
+                "deleteServices",
+                "deleteWmiPersistence",
+                "endCurrentSession",
+                "enumerateProcesses",
+                "enumerateScheduledTasks",
+                "enumerateWmiPersistence",
+                "fullMemoryDump",
+                "mapFileSystem",
+                "mapRegistry",
+                "netstat",
+                "processMemoryDump",
+                "resetPassword",
+                "retrieveAmcache",
+                "retrieveAntivirusLogs",
+                "retrieveBrowserArtefacts",
+                "retrieveEventLogFiles",
+                "retrieveEventLogTracing",
+                "retrieveFiles",
+                "retrieveJumpList",
+                "retrieveLogEntries",
+                "retrieveMbr",
+                "retrieveMft",
+                "retrievePrefetch",
+                "retrieveRdpCache",
+                "retrieveRecentlyAccessed",
+                "retrieveRegistryHives",
+                "retrieveSrumdb",
+                "terminateProcess",
+                "terminateThread"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actionId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "created",
+                "initializing",
+                "sending",
+                "running",
+                "canceling",
+                "finished"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "comment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "author",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "enum": [
+                "succeeded",
+                "failed",
+                "timeout",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deviceId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "author": {
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "type": "string"
+                              },
+                              "source": {
+                                "enum": [
+                                  "oneId",
+                                  "clientCredentials",
+                                  "sso"
+                                ],
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "comment": {
+                            "type": "string"
+                          },
+                          "createdTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "devices": {
+                            "items": {
+                              "properties": {
+                                "deviceId": {
+                                  "format": "uuid",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "progress": {
+                            "properties": {
+                              "activeTasksCount": {
+                                "type": "integer"
+                              },
+                              "completedTasksCount": {
+                                "type": "integer"
+                              },
+                              "devicesCount": {
+                                "type": "integer"
+                              },
+                              "errorTasksCount": {
+                                "type": "integer"
+                              },
+                              "pendingTasksCount": {
+                                "type": "integer"
+                              },
+                              "successfullyCompletedTasksCount": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "result": {
+                            "enum": [
+                              "succeeded",
+                              "failed",
+                              "timeout",
+                              "cancelled"
+                            ],
+                            "type": "string"
+                          },
+                          "state": {
+                            "enum": [
+                              "created",
+                              "initializing",
+                              "sending",
+                              "running",
+                              "canceling",
+                              "finished"
+                            ],
+                            "type": "string"
+                          },
+                          "type": {
+                            "allOf": [
+                              {
+                                "enum": [
+                                  "blockUserAccess",
+                                  "deleteRegistry",
+                                  "deleteScheduledTasks",
+                                  "deleteServices",
+                                  "deleteWmiPersistence",
+                                  "endCurrentSession",
+                                  "enumerateProcesses",
+                                  "enumerateScheduledTasks",
+                                  "enumerateWmiPersistence",
+                                  "fullMemoryDump",
+                                  "mapFileSystem",
+                                  "mapRegistry",
+                                  "netstat",
+                                  "processMemoryDump",
+                                  "resetPassword",
+                                  "retrieveAmcache",
+                                  "retrieveAntivirusLogs",
+                                  "retrieveBrowserArtefacts",
+                                  "retrieveEventLogFiles",
+                                  "retrieveEventLogTracing",
+                                  "retrieveFiles",
+                                  "retrieveJumpList",
+                                  "retrieveLogEntries",
+                                  "retrieveMbr",
+                                  "retrieveMft",
+                                  "retrievePrefetch",
+                                  "retrieveRdpCache",
+                                  "retrieveRecentlyAccessed",
+                                  "retrieveRegistryHives",
+                                  "retrieveSrumdb",
+                                  "terminateProcess",
+                                  "terminateThread"
+                                ],
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "updatedTimestamp": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nextAnchor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "title": "List created response actions",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      }
+    },
+    "/whoami/v1/whoami": {
+      "get": {
+        "operationId": "whoami",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "clientId": {
+                      "type": "string"
+                    },
+                    "organizationId": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "number"
+                    },
+                    "details": {
+                      "type": "object"
+                    },
+                    "documentation": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "code",
+                    "transactionId"
+                  ],
+                  "title": "Common error schema",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oAuth2": [
+              "connect.api.read"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.connect.withsecure.com"
+    },
+    {
+      "url": "https://api.connect-stg.fsapi.com"
+    },
+    {
+      "url": "https://api.connect-ci.fsapi.com"
+    }
+  ]
+}

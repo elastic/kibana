@@ -1,0 +1,160 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/whoami/v1/whoami",
+        "source": "elements"
+      }
+    ],
+    "addIncidentComment": [
+      {
+        "method": "post",
+        "path": "/incidents/v1/comments",
+        "source": "elements"
+      }
+    ],
+    "isolateDevice": [
+      {
+        "method": "post",
+        "path": "/devices/v1/operations",
+        "source": "elements"
+      }
+    ],
+    "listDetections": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "anchor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextAnchor"
+          },
+          "style": "cursor"
+        },
+        "path": "/incidents/v1/detections",
+        "source": "elements"
+      }
+    ],
+    "listDeviceOperations": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/devices/v1/operations",
+        "source": "elements"
+      }
+    ],
+    "listDevices": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "anchor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextAnchor"
+          },
+          "style": "cursor"
+        },
+        "path": "/devices/v1/devices",
+        "source": "elements"
+      }
+    ],
+    "listIncidentUpdates": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "anchor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextAnchor"
+          },
+          "style": "cursor"
+        },
+        "path": "/incidents/v1/updates",
+        "source": "elements"
+      }
+    ],
+    "listIncidents": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "anchor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextAnchor"
+          },
+          "style": "cursor"
+        },
+        "path": "/incidents/v1/incidents",
+        "source": "elements"
+      }
+    ],
+    "listResponseActions": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "anchor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextAnchor"
+          },
+          "style": "cursor"
+        },
+        "path": "/response-actions/v1/responses",
+        "source": "elements"
+      }
+    ],
+    "releaseDevice": [
+      {
+        "method": "post",
+        "path": "/devices/v1/operations",
+        "source": "elements"
+      }
+    ],
+    "scanDevice": [
+      {
+        "method": "post",
+        "path": "/devices/v1/operations",
+        "source": "elements"
+      }
+    ],
+    "terminateProcess": [
+      {
+        "method": "post",
+        "path": "/response-actions/v1/execute/terminateProcess",
+        "source": "elements"
+      }
+    ],
+    "updateIncidentStatus": [
+      {
+        "method": "patch",
+        "path": "/incidents/v1/incidents",
+        "source": "elements"
+      }
+    ]
+  },
+  "sources": {
+    "elements": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-12-27T20:40:24.000Z",
+      "format": "openapi",
+      "note": "WithSecure publishes this spec at this URL, readable without an account (no licence stated). The snapshot keeps the operations that the connector calls.",
+      "url": "https://connect.withsecure.com/specs/elements/rendered/api-spec.yaml"
+    }
+  }
+}

@@ -1,0 +1,67 @@
+overlay: 1.0.0
+info:
+  title: WithSecure Elements API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/incidents/v1/incidents'].get.parameters[?@.name == 'status' || @.name == 'resolution' || @.name == 'riskLevel'].schema
+    description: >-
+      The schema takes one value, but the description of each of these parameters in
+      https://connect.withsecure.com/specs/elements/rendered/api-spec.yaml tells how to send
+      several, such as "To filter by multiple statuses, add this parameter multiple times." Removed
+      here and added back below as a list, since an update would keep the enum field.
+    remove: true
+
+  - target: $.paths['/incidents/v1/incidents'].get.parameters[?@.name == 'status']
+    description: '"To filter by multiple statuses, add this parameter multiple times."'
+    update:
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - new
+            - acknowledged
+            - inProgress
+            - monitoring
+            - closed
+            - waitingForCustomer
+
+  - target: $.paths['/incidents/v1/incidents'].get.parameters[?@.name == 'resolution']
+    description: '"To filter by multiple resolutions, add this parameter multiple times."'
+    update:
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - unconfirmed
+            - incident
+            - falsePositive
+            - merged
+            - autoUnconfirmed
+            - autoFalsePositive
+            - securityTest
+            - acceptedRisk
+            - acceptedBehavior
+            - inconclusive
+            - confirmed
+
+  - target: $.paths['/incidents/v1/incidents'].get.parameters[?@.name == 'riskLevel']
+    description: '"To filter by multiple risk levels, add this parameter multiple times."'
+    update:
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - info
+            - low
+            - medium
+            - high
+            - severe
