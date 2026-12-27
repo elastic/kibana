@@ -44,13 +44,18 @@ import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { selectEvaluators, type EvaluationDataset, type Example } from '@kbn/evals';
 import { evaluate } from '../src/evaluate';
-import { runRuleTuningWorkflow, type RuleTuningVerdict } from '../src/workflow_task';
+import {
+  cancelExecutions,
+  runRuleTuningWorkflow,
+  type RuleTuningVerdict,
+} from '../src/workflow_task';
 import {
   changeTypeAccuracy,
   changeTypeAccuracyUncontested,
   changeTypeAccuracyDefensible,
   validProposal,
 } from '../src/evaluators';
+import { VALID_PROPOSAL_CONTROLS } from '../src/evaluator_control';
 import {
   assertToolSpansReachable,
   createToolRoutingEvaluator,
@@ -426,9 +431,16 @@ evaluate.describe(
         );
 
         let probe: RuleTuningVerdict;
+        const started = new Set<string>();
         try {
-          probe = await runRuleTuningWorkflow({ fetch, log });
+          probe = await runRuleTuningWorkflow({
+            fetch,
+            log,
+            onExecution: (id) => started.add(id),
+          });
         } finally {
+          // A run can give up, thrown or returned, with its review still going.
+          await cancelExecutions({ fetch, log, executionIds: started });
           await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
         }
 
@@ -550,6 +562,7 @@ evaluate.describe(
                     uniqueRuleId
                   );
 
+                  const started = new Set<string>();
                   try {
                     // No per-run connector input: the worker schema rejects extra
                     // inputs, so the review's ai.agent resolves the space-default
@@ -557,8 +570,14 @@ evaluate.describe(
                     // connector once per worker, so the workflow runs the model the
                     // score docs are stamped with (asserted against the probe's chat
                     // spans in beforeAll).
-                    return await runRuleTuningWorkflow({ fetch, log });
+                    return await runRuleTuningWorkflow({
+                      fetch,
+                      log,
+                      onExecution: (id) => started.add(id),
+                    });
                   } finally {
+                    // A run can give up, thrown or returned, with its review still going.
+                    await cancelExecutions({ fetch, log, executionIds: started });
                     await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
                   }
                 },
@@ -577,84 +596,18 @@ evaluate.describe(
     // above is untrustworthy. Feed known-broken verdicts straight into the evaluators
     // and require rejection. A silent pass here means the suite's gates are vacuous.
     evaluate('rejects malformed diagnose output (evaluator control)', async () => {
+      const score = async (output: object, ruleType = 'query') =>
+        (await validProposal.evaluate?.({ output, metadata: { ruleType } } as never))?.score;
+
+      for (const { complete, change, ruleType } of VALID_PROPOSAL_CONTROLS) {
+        expect(await score(complete)).toBe(1);
+        expect(await score({ ...complete, ...change }, ruleType)).toBe(0);
+      }
+
       const completedRun = {
         executionId: 'evaluator-control',
         executionStatus: 'completed' as never,
       };
-      const summary = 'FPs are the sanctioned scanner, not a detection';
-
-      // change_type outside the six-branch union — the runtime gate would refuse the PATCH.
-      const outOfUnion = await validProposal.evaluate?.({
-        output: {
-          ...completedRun,
-          change_type: 'delete_rule' as ChangeType,
-          summary,
-        },
-        metadata: { ruleType: 'query' },
-      } as never);
-      expect(outOfUnion?.score).toBe(0);
-      expect(outOfUnion?.label).toBe('invalid');
-
-      // `suppression` is a label no branch emits
-      // (`threshold` is a real branch), so a model still returning it
-      // has not followed the prompt.
-      const legacyLabel = await validProposal.evaluate?.({
-        output: {
-          ...completedRun,
-          change_type: 'suppression' as ChangeType,
-          summary,
-        },
-        metadata: { ruleType: 'query' },
-      } as never);
-      expect(legacyLabel?.score).toBe(0);
-      expect((legacyLabel?.metadata as { changeTypeValid?: boolean }).changeTypeValid).toBe(false);
-
-      // Well-formed change_type but an empty payload — the exception branch's apply step
-      // iterates exception_entries, so an entry-less proposal renders an empty exception.
-      const noEntries = await validProposal.evaluate?.({
-        output: {
-          ...completedRun,
-          change_type: 'exception' as ChangeType,
-          summary,
-          exception_entries: [],
-        },
-        metadata: { ruleType: 'query' },
-      } as never);
-      expect(noEntries?.score).toBe(0);
-
-      // A query proposal on a rule type whose query is never previewed or applied —
-      // can_preview_query_change excludes machine learning rules, which have no query.
-      const queryOnUnsupportedRuleType = await validProposal.evaluate?.({
-        output: {
-          ...completedRun,
-          change_type: 'query' as ChangeType,
-          summary,
-          proposed_query: 'process.name:java',
-        },
-        metadata: { ruleType: 'machine_learning' },
-      } as never);
-      expect(queryOnUnsupportedRuleType?.score).toBe(0);
-
-      // risk_score outside the schema's 0-100 bounds and with an unlisted severity.
-      const badRiskScore = await validProposal.evaluate?.({
-        output: {
-          ...completedRun,
-          change_type: 'risk_score' as ChangeType,
-          summary,
-          proposed_risk_score: 140,
-          proposed_severity: 'urgent',
-        },
-        metadata: { ruleType: 'query' },
-      } as never);
-      expect(badRiskScore?.score).toBe(0);
-
-      // No summary at all — the review_tuning gate never opens, so no decision is
-      // possible whatever the branch.
-      const noSummary = await validProposal.evaluate?.({
-        output: { ...completedRun, change_type: 'manual' as ChangeType },
-        metadata: { ruleType: 'query' },
-      } as never);
-      expect(noSummary?.score).toBe(0);
 
       // No proposal at all (workflow failed upstream) — accuracy must score 0, not error.
       const noProposal = await changeTypeAccuracy.evaluate?.({

@@ -8,8 +8,18 @@
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
-import { RULE_TUNING_WORKER_ID, bindRuleTuningWorker } from './worker_identity';
-import { drainBindTick, findDispatchedSweepId, startWorkerSweep } from './workflow_task';
+import {
+  RULE_TUNING_WORKER_ID,
+  bindRuleTuningWorker,
+  withRestoredRuleTuningWorker,
+} from './worker_identity';
+import {
+  drainBindTick,
+  findDispatchedSweepId,
+  runRuleTuningToApprovalGate,
+  runRuleTuningWorkflow,
+  startWorkerSweep,
+} from './workflow_task';
 
 const WORKFLOW_ID = `${RULE_TUNING_WORKER_ID}-default`;
 
@@ -277,5 +287,157 @@ describe('startWorkerSweep', () => {
 
     expect(events).not.toContain('list-history');
     expect(events).toContain('run');
+  });
+});
+
+describe('withRestoredRuleTuningWorker', () => {
+  const log = { warning: jest.fn() } as unknown as ToolingLog;
+
+  const workerStore = (initial: { enabled: boolean; serviceAccountId?: string }) => {
+    const worker = {
+      id: RULE_TUNING_WORKER_ID,
+      enabled: initial.enabled,
+      settingsRevision: 3,
+      settings: {
+        autonomy: 'manual',
+        scheduleInterval: '24h',
+        serviceAccountId: initial.serviceAccountId,
+        extras: { analysisWindowDays: 30 },
+      } as Record<string, unknown>,
+    };
+    const patches: Array<{
+      enabled?: boolean;
+      settingsRevision?: number;
+      settings?: Record<string, unknown>;
+    }> = [];
+    let refuse = false;
+    const fetch = jest.fn(async (_url: string, options: { method?: string; body?: string }) => {
+      if (options.method !== 'PATCH') return { workers: [structuredClone(worker)] };
+      if (refuse) throw new Error('restore refused');
+      const body = JSON.parse(options.body!);
+      patches.push(body);
+      if (body.settings) {
+        expect(body.settingsRevision).toBe(worker.settingsRevision);
+        worker.settings = body.settings;
+        worker.settingsRevision += 1;
+      }
+      if (body.enabled !== undefined) worker.enabled = body.enabled;
+      return {};
+    });
+    const bind = () => {
+      worker.enabled = true;
+      worker.settingsRevision += 1;
+      worker.settings = { autonomy: 'assisted', scheduleInterval: '999d', serviceAccountId: 'sa' };
+    };
+    return {
+      fetch: fetch as unknown as HttpHandler,
+      worker,
+      patches,
+      bind,
+      refuseWrites: () => (refuse = true),
+    };
+  };
+
+  it('disables before it restores the previous interval', async () => {
+    const store = workerStore({ enabled: false });
+
+    await withRestoredRuleTuningWorker({ fetch: store.fetch, log }, async () => store.bind());
+
+    expect(store.patches[0]).toEqual({ enabled: false });
+    expect(store.worker.enabled).toBe(false);
+    expect(store.worker.settings).toMatchObject({
+      autonomy: 'manual',
+      scheduleInterval: '24h',
+      serviceAccountId: null,
+      extras: { analysisWindowDays: 30 },
+    });
+  });
+
+  it('restores the settings of a worker that was already enabled after a failed use', async () => {
+    const store = workerStore({ enabled: true, serviceAccountId: 'sa' });
+    const failure = new Error('test failed');
+
+    await expect(
+      withRestoredRuleTuningWorker({ fetch: store.fetch, log }, async () => {
+        store.bind();
+        throw failure;
+      })
+    ).rejects.toBe(failure);
+    expect(store.worker.enabled).toBe(true);
+    expect(store.worker.settings.scheduleInterval).toBe('24h');
+  });
+
+  it('writes nothing when the worker was not touched', async () => {
+    const store = workerStore({ enabled: false });
+
+    await withRestoredRuleTuningWorker({ fetch: store.fetch, log }, async () => {});
+
+    expect(store.patches).toEqual([]);
+  });
+
+  it('warns on a failed restore without hiding the test failure', async () => {
+    const store = workerStore({ enabled: false });
+    const failure = new Error('test failed');
+
+    await expect(
+      withRestoredRuleTuningWorker({ fetch: store.fetch, log }, async () => {
+        store.bind();
+        store.refuseWrites();
+        throw failure;
+      })
+    ).rejects.toBe(failure);
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('restore refused'));
+  });
+});
+
+describe('runRuleTuningToApprovalGate execution ids', () => {
+  const log = { info: jest.fn(), warning: jest.fn() } as unknown as ToolingLog;
+
+  const stuckStack = () => {
+    const stack = stackFetch({ honorsBinding: true, enabled: true });
+    const fetch = jest.fn(async (url: string, options: { method?: string } = {}) => {
+      if (url === `/api/workflows/workflow/${WORKFLOW_ID}/run`) {
+        return { workflowExecutionId: 'dispatcher-1' };
+      }
+      if (url === '/api/workflows/executions/dispatcher-1') {
+        return {
+          status: 'running',
+          stepExecutions: [{ stepId: 'run_rule_tuning', output: { executionId: 'sweep-1' } }],
+        };
+      }
+      if (url === '/api/workflows/executions/sweep-1') return { status: 'running' };
+      if (url === '/api/workflows/executions/review-1') {
+        return { id: 'review-1', status: 'running', stepExecutions: [] };
+      }
+      if (url.endsWith('/executions')) {
+        const query = (options as { query?: { statuses: string[] } }).query;
+        return query?.statuses.includes('completed')
+          ? {
+              results: [
+                { id: 'review-1', status: 'running', startedAt: new Date(Date.now() + 1000) },
+              ],
+            }
+          : { results: [] };
+      }
+      return stack.fetch(url, options as never);
+    });
+    return fetch as unknown as HttpHandler;
+  };
+
+  it.each([
+    ['approval gate', runRuleTuningToApprovalGate],
+    ['auto-approve', runRuleTuningWorkflow],
+  ])('reports the run ids before the %s harness gives up', async (_name, run) => {
+    const ids: string[] = [];
+
+    // One harness throws on a stuck run and the other returns it as unmeasured.
+    await run({
+      fetch: stuckStack(),
+      log,
+      maxWaitMs: 20,
+      pollIntervalMs: 5,
+      onExecution: (id) => ids.push(id),
+    }).catch(() => {});
+    expect(new Set(ids)).toEqual(new Set(['dispatcher-1', 'sweep-1', 'review-1']));
   });
 });

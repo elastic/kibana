@@ -311,6 +311,15 @@ export const redactCredentials = (text: string): string =>
     .replace(/(\/\/)[^/\s:@]+:[^/\s@]+@/g, '$1[redacted]@');
 
 /**
+ * Errors that quote the model's own output, so throttling words in them are the model's, not the
+ * provider's.
+ */
+const QUOTED_MODEL_OUTPUT_ERRORS = [
+  /Failed parsing arguments for /i,
+  /\b(MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL)\b/,
+];
+
+/**
  * Agent Builder error texts that only a model response can cause: an unusable answer, a bad
  * tool call, or no answer within the cycle budget. Anything not listed is not held against
  * the model, because connector and network errors reach the step as free text too.
@@ -320,12 +329,10 @@ const MODEL_ERROR_MESSAGES = [
   /Error processing structured response/i,
   /exceeded its cycle budget/i,
   /called but was not available/i,
-  /Failed parsing arguments for /i,
   /Tool call arguments for .+ were invalid/i,
   /tool_choice was "none" but/i,
   // The full sentence, so that a tokens-per-minute rate limit does not match.
   /Token limit reached\. Token limit is /i,
-  /\b(MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL)\b/,
   /No tool calls found in the response/i,
   /No tool call found with name /i,
 ];
@@ -339,8 +346,9 @@ const CONTEXT_LENGTH_MESSAGE =
   /exceeded the model's maximum context length|Context length exceeded and no history is left|exceed context limit|prompt is too long/i;
 
 /**
- * A throttled call says nothing about the model, whatever else its text matches: inference reports
- * some throttling ("Too many tokens, please wait") as a context error.
+ * A throttled call says nothing about the model, whatever else its text matches (except
+ * `QUOTED_MODEL_OUTPUT_ERRORS`): inference reports some throttling ("Too many tokens, please
+ * wait") as a context error.
  */
 const THROTTLING_MESSAGE =
   /throttl|rate.?limit|quota|per (second|minute|hour|day)|please wait|\b429\b/i;
@@ -408,6 +416,7 @@ export const classifyMissingProposal = (
     diagnose.status === ExecutionStatus.COMPLETED ||
     timedOut ||
     contextExceeded ||
+    QUOTED_MODEL_OUTPUT_ERRORS.some((pattern) => pattern.test(message)) ||
     (!throttled && MODEL_ERROR_MESSAGES.some((pattern) => pattern.test(message)))
   ) {
     const why = contextExceeded ? " (the model's maximum context length was exceeded)" : '';
@@ -631,6 +640,38 @@ export const drainBindTick = async ({
   );
 };
 
+/** Told each execution id as soon as it is known, so a caller can cancel a run that fails. */
+type OnExecution = (executionId: string) => void;
+
+/** Cancels and forgets the given executions. A failure is logged, so it never hides another. */
+export const cancelExecutions = async ({
+  fetch,
+  log,
+  executionIds,
+}: {
+  fetch: HttpHandler;
+  log: ToolingLog;
+  executionIds: Set<string>;
+}): Promise<void> => {
+  for (const executionId of executionIds) {
+    try {
+      await fetch(`/api/workflows/executions/${encodeURIComponent(executionId)}/cancel`, {
+        method: 'POST',
+        version: WORKFLOWS_API_VERSION,
+        headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+      });
+      log.info(`Cancelled execution ${executionId}`);
+    } catch (error) {
+      log.warning(
+        `Failed to cancel execution ${executionId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+  executionIds.clear();
+};
+
 /**
  * Start the worker sweep through the service-account-bound per-space worker. The global sweep
  * has no `run_as` of its own and its `run_review` children use `run-as-mode: inherit`,
@@ -643,10 +684,12 @@ export const startWorkerSweep = async ({
   fetch,
   log,
   pollIntervalMs,
+  onExecution,
 }: {
   fetch: HttpHandler;
   log: ToolingLog;
   pollIntervalMs: number;
+  onExecution?: OnExecution;
 }): Promise<{ workflowExecutionId: string; startedAt: number }> => {
   const bindStartedAt = Date.now();
   const { workflowId: workerWorkflowId, enabledByBind } = await bindRuleTuningWorker(fetch);
@@ -663,6 +706,7 @@ export const startWorkerSweep = async ({
       body: JSON.stringify({ inputs: {} }),
     }
   )) as { workflowExecutionId: string };
+  onExecution?.(dispatcherId);
   log.info(`Started bound rule-tuning worker execution ${dispatcherId}`);
 
   const deadline = startedAt + 60_000;
@@ -670,6 +714,7 @@ export const startWorkerSweep = async ({
     const dispatcher = await getExecution(fetch, dispatcherId);
     const workflowExecutionId = findDispatchedSweepId(dispatcher);
     if (workflowExecutionId) {
+      onExecution?.(workflowExecutionId);
       log.info(`Bound worker dispatched rule-tuning sweep execution ${workflowExecutionId}`);
       return { workflowExecutionId, startedAt };
     }
@@ -855,6 +900,7 @@ export const runRuleTuningWorkflow = async ({
   log,
   maxWaitMs = 12 * 60_000,
   pollIntervalMs = 3_000,
+  onExecution,
 }: {
   fetch: HttpHandler;
   log: ToolingLog;
@@ -867,12 +913,14 @@ export const runRuleTuningWorkflow = async ({
    */
   maxWaitMs?: number;
   pollIntervalMs?: number;
+  onExecution?: OnExecution;
 }): Promise<RuleTuningVerdict> => {
   await cancelStaleExecutions({ fetch, log, pollIntervalMs });
   const { workflowExecutionId, startedAt } = await startWorkerSweep({
     fetch,
     log,
     pollIntervalMs,
+    onExecution,
   });
 
   const deadline = Date.now() + maxWaitMs;
@@ -890,6 +938,7 @@ export const runRuleTuningWorkflow = async ({
     // gate — approve, don't leave parked.
     const activeReviews = await listActiveExecutions(fetch, RULE_TUNING_REVIEW_WORKFLOW_ID);
     for (const review of activeReviews.results ?? []) {
+      onExecution?.(review.id);
       if (
         !approvedReviews.has(review.id) &&
         (isAwaitingApproval(review.status) || review.status === ExecutionStatus.WAITING_FOR_CHILD)
@@ -950,6 +999,7 @@ export const runRuleTuningWorkflow = async ({
     workerOutput,
     startedAt,
   });
+  onExecution?.(reviewChild.id);
 
   // The review usually starts after the worker settled, so the loop above never saw it.
   // Drive it to a terminal status, approving its gate, so the proposal read sees a finished review.
@@ -1028,6 +1078,7 @@ export const runRuleTuningToApprovalGate = async ({
   log,
   maxWaitMs = 15 * 60_000,
   pollIntervalMs = 5_000,
+  onExecution,
 }: {
   fetch: HttpHandler;
   log: ToolingLog;
@@ -1038,12 +1089,14 @@ export const runRuleTuningToApprovalGate = async ({
    */
   maxWaitMs?: number;
   pollIntervalMs?: number;
+  onExecution?: OnExecution;
 }): Promise<RuleTuningApprovalRequest> => {
   await cancelStaleExecutions({ fetch, log, pollIntervalMs });
   const { workflowExecutionId, startedAt } = await startWorkerSweep({
     fetch,
     log,
     pollIntervalMs,
+    onExecution,
   });
 
   const deadline = Date.now() + maxWaitMs;
@@ -1085,6 +1138,7 @@ export const runRuleTuningToApprovalGate = async ({
       // Sweep is still coming up: no child to inspect on this tick.
       await sleep(pollIntervalMs);
     } else {
+      onExecution?.(child.id);
       const review = await getExecution(fetch, child.id);
       lastReviewStatus = review.status;
 

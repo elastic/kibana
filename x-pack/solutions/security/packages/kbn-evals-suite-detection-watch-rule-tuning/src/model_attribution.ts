@@ -377,41 +377,33 @@ export const assertWorkflowModelMatches = async ({
     conversationId: extractConversationId(probe),
   });
 
-  const countsForClause = async (clause: { name: string; where: string }) => {
-    try {
-      return await countChatModels(traceEsClient, clause.where);
-    } catch (error) {
-      log.debug(
-        `model attribution ${clause.name} join failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-      return [];
-    }
-  };
-
+  // Every join is read: the trace id can reach a few matching spans while the conversation id
+  // holds others from another model. A failed lookup propagates, because it is not "no spans".
+  const verifiedOn: string[] = [];
   for (const clause of clauses) {
-    const counts = await countsForClause(clause);
-
-    if (counts.length > 0) {
-      const unexpected = counts.filter(
-        ({ model }) => normalizeModelId(model) !== normalizeModelId(expected)
+    const counts = await countChatModels(traceEsClient, clause.where);
+    const unexpected = counts.filter(
+      ({ model }) => normalizeModelId(model) !== normalizeModelId(expected)
+    );
+    if (unexpected.length > 0) {
+      throw new Error(
+        `Model attribution mismatch: this run is stamped with "${expected}" but the workflow's ` +
+          `chat spans (joined on ${clause.name}) name ${describeModels(
+            unexpected
+          )}. The score docs ` +
+          `would attribute the numbers to a model the workflow never called — pin the eval ` +
+          `connector (pinWorkflowConnector) or fix the stack's ` +
+          `${GEN_AI_DEFAULT_CONNECTOR_SETTING}.`
       );
-      if (unexpected.length > 0) {
-        throw new Error(
-          `Model attribution mismatch: this run is stamped with "${expected}" but the workflow's ` +
-            `chat spans (joined on ${clause.name}) name ${describeModels(
-              unexpected
-            )}. The score docs ` +
-            `would attribute the numbers to a model the workflow never called — pin the eval ` +
-            `connector (pinWorkflowConnector) or fix the stack's ` +
-            `${GEN_AI_DEFAULT_CONNECTOR_SETTING}.`
-        );
-      }
-
-      log.info(`Model attribution verified on ${clause.name}: chat spans name ${expected}`);
-      return expected;
     }
+    if (counts.length > 0) verifiedOn.push(clause.name);
+  }
+
+  if (verifiedOn.length > 0) {
+    log.info(
+      `Model attribution verified on ${verifiedOn.join(' and ')}: chat spans name ${expected}`
+    );
+    return expected;
   }
 
   throw new Error(

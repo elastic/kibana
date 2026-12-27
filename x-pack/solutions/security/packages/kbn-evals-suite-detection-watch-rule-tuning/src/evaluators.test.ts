@@ -6,6 +6,7 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
+import { VALID_PROPOSAL_CONTROLS } from './evaluator_control';
 import {
   changeTypeAccuracy,
   changeTypeAccuracyDefensible,
@@ -168,6 +169,19 @@ describe('rule-tuning evaluators', () => {
       } as never);
       expect(result.score).toBe(1);
     });
+  });
+
+  describe('validProposal controls', () => {
+    it.each(VALID_PROPOSAL_CONTROLS)(
+      'passes the complete proposal and fails it with only $broken broken',
+      async ({ complete, change, ruleType }) => {
+        const score = async (output: object, type = 'query') =>
+          (await validProposal.evaluate!({ output, metadata: { ruleType: type } } as never)).score;
+
+        expect(await score(complete)).toBe(1);
+        expect(await score({ ...complete, ...change }, ruleType)).toBe(0);
+      }
+    );
   });
 
   describe('validProposal', () => {

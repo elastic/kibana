@@ -12,7 +12,7 @@ golden tuning path.
 |-----------|------|---------------|
 | `ChangeTypeAccuracy` | CODE (binary) | **gate** — predicted tuning path == golden label, all fixtures |
 | `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
-| `ChangeTypeAccuracyUncontested` | CODE (binary) | **gate** — same question on the fixtures whose labels are agreed (33/39); contested fixtures score N/A, so the run's N/A count states the coverage gap |
+| `ChangeTypeAccuracyUncontested` | CODE (binary) | **gate** — same question on the 27/39 fixtures with one agreed answer; the 12 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` or `schedule` fixture, so only `ChangeTypeAccuracy` measures those paths against their strict labels. |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
 | `Tool Routing` | CODE (trace) | **gate** — the agent actually retrieved the alerts (`investigate-rule.get_alerts_by_ids`); N/A when no span is reachable |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
@@ -29,7 +29,8 @@ Eleven fixtures were relabeled `manual` -> `exception` on that basis: `fp-volume
 
 6 fixtures stay contested (`CONTESTED_FIXTURE_IDS` in `src/constants.ts`): the low-value family,
 labeled `risk_score`, whose alerts share no entity beyond a process name. They await sign-off;
-`ChangeTypeAccuracyUncontested` reports the other 33/39 and scores these N/A.
+`ChangeTypeAccuracyUncontested` scores these N/A, together with the fixtures in
+`DEFENSIBLE_EXCEPTION_FIXTURE_IDS` (two overlap), and reports the other 27/39.
 
 See [CAPABILITY_PROFILE.md](./CAPABILITY_PROFILE.md) for the gate-vs-smoke contract, the N/A
 semantics and the (unratified) pass/kill thresholds.

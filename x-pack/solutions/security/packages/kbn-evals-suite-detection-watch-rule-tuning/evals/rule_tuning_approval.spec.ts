@@ -54,15 +54,10 @@ import { readProposal } from '../src/proposal_reading';
 import {
   describeStepExecutions,
   respondToReviewGate,
+  cancelExecutions,
   runRuleTuningToApprovalGate,
 } from '../src/workflow_task';
-import {
-  ACKNOWLEDGED_TAG,
-  APPLIED_TAG,
-  DISMISSED_TAG,
-  REVIEWED_TAG,
-  WORKFLOWS_API_VERSION,
-} from '../src/constants';
+import { ACKNOWLEDGED_TAG, APPLIED_TAG, DISMISSED_TAG, REVIEWED_TAG } from '../src/constants';
 import {
   ALERTS_INDEX,
   cleanupSeededArtifacts,
@@ -218,23 +213,7 @@ evaluate.describe(
     // every later run instead of failing alone. Cancelling first matters: a review that is
     // still parked can still resume and tag alerts while the sweep below is deleting them.
     evaluate.afterEach(async ({ fetch, esClient, log }) => {
-      for (const executionId of pendingExecutionIds) {
-        try {
-          await fetch(`/api/workflows/executions/${encodeURIComponent(executionId)}/cancel`, {
-            method: 'POST',
-            version: WORKFLOWS_API_VERSION,
-            headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-          });
-          log.info(`Cancelled execution ${executionId}`);
-        } catch (error) {
-          log.warning(
-            `Failed to cancel execution ${executionId}: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-        }
-      }
-      pendingExecutionIds.clear();
+      await cancelExecutions({ fetch, log, executionIds: pendingExecutionIds });
 
       if (seeded) {
         const { seededUuid, ruleId } = seeded;
@@ -258,9 +237,11 @@ evaluate.describe(
         // untouched by a diagnosis, two previews and a refused decision.
         const before = await readRule(fetch, seededUuid);
 
-        const gate = await runRuleTuningToApprovalGate({ fetch, log });
-        pendingExecutionIds.add(gate.workflowExecutionId);
-        pendingExecutionIds.add(gate.reviewExecutionId);
+        const gate = await runRuleTuningToApprovalGate({
+          fetch,
+          log,
+          onExecution: (id) => pendingExecutionIds.add(id),
+        });
 
         const proposal = readProposal(gate.proposal, FIXTURE.id, before.query);
         const proposedQuery = proposal.measured
@@ -339,9 +320,11 @@ evaluate.describe(
 
         const before = await readRule(fetch, seededUuid);
 
-        const gate = await runRuleTuningToApprovalGate({ fetch, log });
-        pendingExecutionIds.add(gate.workflowExecutionId);
-        pendingExecutionIds.add(gate.reviewExecutionId);
+        const gate = await runRuleTuningToApprovalGate({
+          fetch,
+          log,
+          onExecution: (id) => pendingExecutionIds.add(id),
+        });
 
         // The proposal is read from the PAUSED review's diagnose step — the same persisted
         // value the gate renders and the apply step interpolates — and captured before the

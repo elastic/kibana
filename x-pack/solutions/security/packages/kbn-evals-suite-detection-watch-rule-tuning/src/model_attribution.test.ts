@@ -460,3 +460,36 @@ describe('assertWorkflowModelMatches', () => {
     ).rejects.toThrow(/cannot verify model attribution/i);
   });
 });
+
+describe('assertWorkflowModelMatches across both joins', () => {
+  const answer = (model: string, chats: number) => ({
+    columns: [{ name: 'model' }, { name: 'chats' }],
+    values: [[model, chats]],
+  });
+  const verify = (query: jest.Mock) =>
+    assertWorkflowModelMatches({
+      traceEsClient: { esql: { query } } as unknown as EsClient,
+      probe: probe(),
+      connector: eisConnector,
+      log,
+    });
+
+  it('fails on wrong-model conversation spans although the trace join matches', async () => {
+    const query = jest.fn(async ({ query: esql }: { query: string }) =>
+      esql.includes('conv-1')
+        ? answer('anthropic-claude-5-sonnet', 9)
+        : answer('anthropic-claude-4.6-sonnet', 1)
+    );
+
+    await expect(verify(query)).rejects.toThrow(/anthropic-claude-5-sonnet \(9 chat span\(s\)\)/);
+  });
+
+  it('fails when one lookup errors instead of reading it as no spans', async () => {
+    const query = jest.fn(async ({ query: esql }: { query: string }) => {
+      if (esql.includes('conv-1')) throw new Error('search refused');
+      return answer('anthropic-claude-4.6-sonnet', 1);
+    });
+
+    await expect(verify(query)).rejects.toThrow(/search refused/);
+  });
+});

@@ -34,10 +34,11 @@ import { servers as ruleCreationConfig } from '../../evals_detection_watch_rule_
  * `xpack.security.serviceAccounts.enabled` is already on by default in stateful; it is passed so the
  * suite's boot requirement does not depend on that default.
  *
- * `investigateRuleSkill` gates registration of the `investigate-rule` Agent Builder skill (default
- * off). The review workflow's diagnose step is told to call `investigate-rule.get_alerts_by_ids`,
- * so without the flag the tool does not exist, the model can never call it, and Tool Routing reads
- * 0.000 for a stack reason rather than a model one.
+ * `investigateRuleSkill` gates registration of the `investigate-rule` Agent Builder skill. It is on
+ * by default and passed so the suite does not depend on that default: the review workflow's diagnose
+ * step is told to call `investigate-rule.get_alerts_by_ids`, so without the flag the tool does not
+ * exist, the model can never call it, and Tool Routing reads 0.000 for a stack reason rather than a
+ * model one.
  */
 const ENABLE_EXPERIMENTAL_PREFIX = '--xpack.securitySolution.enableExperimental=';
 const REQUIRED_EXPERIMENTAL_FEATURES = ['investigateRuleSkill'];

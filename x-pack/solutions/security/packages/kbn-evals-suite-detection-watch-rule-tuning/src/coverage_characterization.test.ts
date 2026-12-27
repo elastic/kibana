@@ -282,6 +282,11 @@ describe('rule-tuning coverage characterization', () => {
     expect([...UNCONTESTED_EXCLUDED_FIXTURE_IDS].sort()).toEqual([...excluded].sort());
     // ...and stays the majority of the dataset.
     expect(labels.size - excluded.size).toBe(27);
+    expect(excluded.size).toBe(12);
+    // No agreed fixture reaches the threshold or schedule path, so this subset cannot measure them.
+    const agreed = [...labels].filter(([id]) => !excluded.has(id)).map(([, label]) => label);
+    expect(agreed).not.toContain('threshold');
+    expect(agreed).not.toContain('schedule');
   });
 
   it('pins the seed fix: schedule alerts land inside the lookback and entity spreads defeat exception-first', () => {

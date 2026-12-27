@@ -9,6 +9,7 @@ import { evaluate as base, selectEvaluators, tags } from '@kbn/evals';
 import type { EsClient } from '@kbn/scout';
 import type { ConnectorPinClient, InferenceSettingsClient } from './model_attribution';
 import { withPinnedInferenceFeatures, withPinnedWorkflowConnector } from './model_attribution';
+import { withRestoredRuleTuningWorker } from './worker_identity';
 
 /**
  * Extends the base `@kbn/evals` fixture with an auto, worker-scoped pin of the
@@ -33,7 +34,12 @@ import { withPinnedInferenceFeatures, withPinnedWorkflowConnector } from './mode
  */
 export const evaluate = base.extend<
   {},
-  { pinnedWorkflowConnector: string; pinnedInferenceFeatures: string[]; traceEsClient: EsClient }
+  {
+    pinnedWorkflowConnector: string;
+    pinnedInferenceFeatures: string[];
+    restoredWorker: void;
+    traceEsClient: EsClient;
+  }
 >({
   // Agent Builder child spans are exported to local ES via ElasticsearchOtlpExporter,
   // not to the golden cluster TRACING_ES_URL points at.
@@ -62,6 +68,13 @@ export const evaluate = base.extend<
         { kbnClient: kbnClient as unknown as ConnectorPinClient, connector, log },
         use
       );
+    },
+    { scope: 'worker', auto: true },
+  ],
+  // Each run binds the rule-tuning worker; this puts the stack's own settings back afterwards.
+  restoredWorker: [
+    async ({ fetch, log }, use) => {
+      await withRestoredRuleTuningWorker({ fetch, log }, () => use());
     },
     { scope: 'worker', auto: true },
   ],

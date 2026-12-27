@@ -8,12 +8,18 @@
 import { createAgentExecutionError } from '@kbn/agent-builder-common/base/errors';
 import { AgentExecutionErrorCode } from '@kbn/agent-builder-common/agents';
 import type { HttpHandler } from '@kbn/core/public';
+import { ExecutionStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import {
   createContextLengthExceededError,
   createTokenLimitReachedError,
   createToolValidationError,
 } from '@kbn/inference-plugin/common/chat_complete/errors';
-import { runRuleTuningWorkflow, type RuleTuningVerdict } from './workflow_task';
+import { DIAGNOSE_STEP_ID } from './constants';
+import {
+  classifyMissingProposal,
+  runRuleTuningWorkflow,
+  type RuleTuningVerdict,
+} from './workflow_task';
 import {
   changeTypeAccuracy,
   changeTypeAccuracyDefensible,
@@ -351,5 +357,36 @@ describe('a review without a diagnosis', () => {
     expect(() =>
       assertRunMeasured([{ fixtureId: 'a', missingProposal: 'x' }, { fixtureId: 'b' }])
     ).not.toThrow();
+  });
+});
+
+describe('model errors that quote throttling words', () => {
+  const kindOf = (message: string) =>
+    classifyMissingProposal({
+      status: ExecutionStatus.FAILED,
+      stepExecutions: [
+        {
+          stepId: DIAGNOSE_STEP_ID,
+          stepType: 'ai.agent',
+          status: ExecutionStatus.FAILED,
+          error: { type: 'Error', message },
+        },
+      ],
+    } as unknown as WorkflowExecutionDto).kind;
+
+  it.each([
+    'Failed parsing arguments for structured_output: {"reasoning":"quota checks per minute"}',
+    'MALFORMED_FUNCTION_CALL: print(rate limit)',
+    'UNEXPECTED_TOOL_CALL: quota_check',
+  ])('scores %s against the model', (message) => {
+    expect(kindOf(message)).toBe('model');
+  });
+
+  it.each([
+    '429 Too Many Requests',
+    'agent returned an empty response: request was throttled',
+    'Token limit reached. Token limit is 1000 per minute, rate limit exceeded',
+  ])('leaves %s unmeasured', (message) => {
+    expect(kindOf(message)).toBe('unmeasured');
   });
 });
