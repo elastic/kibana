@@ -144,7 +144,8 @@ export const authenticateOwnerCredentialRequest = async (
     if (user.username !== params.owner.username) return { status: 'unavailable' };
     return { status: 'valid', request };
   } catch (error) {
-    const statusCode = (error as { statusCode?: number } | undefined)?.statusCode;
+    const err = error as { statusCode?: number; meta?: { statusCode?: number } } | undefined;
+    const statusCode = err?.statusCode ?? err?.meta?.statusCode;
     if (statusCode === 401) return { status: 'needs_repair' };
     if (statusCode === 403) return { status: 'access_denied' };
     return { status: 'unavailable' };

@@ -118,13 +118,21 @@ describe('owner credential', () => {
 
       authenticate
         .mockRejectedValueOnce({ statusCode: 401 })
+        .mockRejectedValueOnce({ meta: { statusCode: 401 } })
         .mockRejectedValueOnce({ statusCode: 403 })
+        .mockRejectedValueOnce({ meta: { statusCode: 403 } })
         .mockRejectedValueOnce({ statusCode: 503 })
         .mockResolvedValueOnce({ username: owner.username, enabled: false })
         .mockResolvedValueOnce({ username: 'bob', enabled: true });
 
       expect(await authenticateOwnerCredentialRequest(request, params, core.elasticsearch)).toEqual(
         { status: 'needs_repair' }
+      );
+      expect(await authenticateOwnerCredentialRequest(request, params, core.elasticsearch)).toEqual(
+        { status: 'needs_repair' }
+      );
+      expect(await authenticateOwnerCredentialRequest(request, params, core.elasticsearch)).toEqual(
+        { status: 'access_denied' }
       );
       expect(await authenticateOwnerCredentialRequest(request, params, core.elasticsearch)).toEqual(
         { status: 'access_denied' }
