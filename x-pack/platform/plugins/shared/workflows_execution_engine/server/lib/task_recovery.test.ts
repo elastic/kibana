@@ -1095,4 +1095,60 @@ describe('failExecutionMissingIdentity', () => {
       })
     ).rejects.toThrow('update rejected');
   });
+
+  it('releases trigger quota when a pending execution fails with missing identity', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.PENDING,
+      quotaKey: 'manual:1d',
+    } as EsWorkflowExecution);
+
+    const result = await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+    });
+
+    expect(result?.quotaKey).toBeNull();
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            document: expect.objectContaining({
+              id: 'exec-1',
+              status: ExecutionStatus.FAILED,
+              quotaKey: null,
+            }),
+          }),
+        ],
+        refresh: 'wait_for',
+      })
+    );
+  });
+
+  it('keeps trigger quota consumed when a running execution fails with missing identity', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.RUNNING,
+      quotaKey: 'manual:1d',
+    } as EsWorkflowExecution);
+
+    const result = await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+    });
+
+    expect(result?.quotaKey).toBe('manual:1d');
+    const [bulkCall] = workflowExecutionsDataClient.bulk.mock.calls;
+    expect(bulkCall[0].items[0].document).not.toHaveProperty('quotaKey');
+  });
 });

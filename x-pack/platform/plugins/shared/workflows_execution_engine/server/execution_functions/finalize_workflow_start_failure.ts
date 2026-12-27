@@ -75,12 +75,16 @@ async function finalizeWithoutRunner(
     const failure = execution.cancelRequested ? null : error;
     if (!failure) await cancelSteps(execution);
     if (attempt === 3) break;
+    // A pending run never started, so it gives its trigger quota back when it fails before running.
+    const releasesQuota =
+      execution.status === ExecutionStatus.PENDING && Boolean(execution.quotaKey);
     const terminalExecution: EsWorkflowExecution = {
       ...execution,
       status: failure ? ExecutionStatus.FAILED : ExecutionStatus.CANCELLED,
       finishedAt: new Date().toISOString(),
       error: failure ?? execution.error,
       context: { ...execution.context, serviceAccountFailureCleanupPending: true },
+      ...(releasesQuota && { quotaKey: null }),
     };
     // Complete step cleanup before publishing the status that stops UI polling.
     if (failure) {
@@ -97,6 +101,7 @@ async function finalizeWithoutRunner(
         finishedAt: terminalExecution.finishedAt,
         error: terminalExecution.error,
         context: terminalExecution.context,
+        ...(releasesQuota && { quotaKey: null }),
       },
       { seqNo, primaryTerm }
     );
