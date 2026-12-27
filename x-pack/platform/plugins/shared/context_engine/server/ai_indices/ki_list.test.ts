@@ -160,9 +160,9 @@ describe('ki_list', () => {
         `FROM "${BACKING_INDEX}" METADATA _id, _index`,
         'EVAL id = COALESCE(id, _id)',
         'EVAL revision_time = COALESCE(@timestamp, TO_DATETIME("1970-01-01T00:00:00Z"))',
-        'INLINE STATS latest = MAX(revision_time) BY _index, id',
+        'INLINE STATS latest = MAX(revision_time) BY id',
         'WHERE revision_time == latest',
-        'INLINE STATS latest_doc = MAX(_id) BY _index, id',
+        'INLINE STATS latest_doc = MAX(_id) BY id',
         'WHERE _id == latest_doc',
         'EVAL lifecycle_status = COALESCE(governance.lifecycle.status, "active")',
         'EVAL ki_status = CASE(lifecycle_status == "active" AND COALESCE(false, false), "expired", lifecycle_status)',
@@ -1279,8 +1279,8 @@ describe('latestRevisionPipeline', () => {
   const has = () => true;
 
   it('adds first_seen only when asked, so other callers keep their query', () => {
-    expect(latestRevisionPipeline(INDEX_DEST, has).join('\n')).not.toContain('first_seen');
-    expect(latestRevisionPipeline(DATA_STREAM_DEST, has, { firstSeen: true })).toContain(
+    expect(latestRevisionPipeline(has).join('\n')).not.toContain('first_seen');
+    expect(latestRevisionPipeline(has, { firstSeen: true })).toContain(
       'INLINE STATS latest = MAX(revision_time), first_seen = MIN(@timestamp) BY id'
     );
   });

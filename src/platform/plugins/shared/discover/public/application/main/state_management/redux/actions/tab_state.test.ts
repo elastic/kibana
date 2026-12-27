@@ -9,9 +9,9 @@
 
 import { waitFor } from '@testing-library/react';
 import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_state.mock';
+import { createTabItem } from '../../../../../utils/create_tab_item';
 import {
   DEFAULT_TAB_STATE,
-  createTabItem,
   type DiscoverAppState,
   internalStateActions,
   selectAllTabs,
