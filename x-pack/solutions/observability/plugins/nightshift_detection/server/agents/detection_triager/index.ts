@@ -12,7 +12,8 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../../common/constants';
 import { TRIAGER_FIELD_CONTRACTS } from '../../../common/detection_triager_answer';
-import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../../tools/detection_read_case_evidence/tool';
+import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../../tools/detection_sample_logs/tool';
+import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../../tools/detection_summarize_logs/tool';
 import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../../tools/lookup_service_topology/tool';
 import instructions from './instructions/detection_triager.md.text';
 
@@ -25,7 +26,8 @@ export const DETECTION_TRIAGER_AGENT_DESCRIPTION =
   'writes the title, summary and hypothesis.';
 
 export const DETECTION_TRIAGER_TOOL_IDS = [
-  DETECTION_READ_CASE_EVIDENCE_TOOL_ID,
+  DETECTION_SUMMARIZE_LOGS_TOOL_ID,
+  DETECTION_SAMPLE_LOGS_TOOL_ID,
   LOOKUP_SERVICE_TOPOLOGY_TOOL_ID,
 ] as const;
 
