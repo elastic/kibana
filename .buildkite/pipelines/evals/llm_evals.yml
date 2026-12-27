@@ -350,7 +350,8 @@ steps:
           EVAL_SUITE_ID: 'detection-watch-rule-tuning'
           EVAL_FANOUT: '1'
           EVAL_INCLUDE_EIS_MODELS: '1'
-          EVAL_MODEL_GROUPS: *weekly_eis_core_models
+          # One model, to limit weekly spend.
+          EVAL_MODEL_GROUPS: 'eis/openai-gpt-6.2-sol'
           EVAL_SERVER_CONFIG_SET: 'evals_detection_watch_rule_tuning'
         timeout_in_minutes: 60
         agents:
