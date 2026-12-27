@@ -62,7 +62,7 @@ export const createDetectionSummarizeLogsTool = ({
   type: ToolType.builtin,
   description: `Summarize what a scope holds: how many lines, over what span, and which kinds of message.
 
-Returns total, time span, up to ${GROUNDING_BOUNDS.max_patterns} patterns (count, span, example with available service and correlation context, ref for row_refs) and up to ${GROUNDING_BOUNDS.max_summary_columns} populated columns from the newest ${GROUNDING_BOUNDS.column_discovery_rows} rows. columns_omitted counts unlisted names. lines_without_field counts lines with no value in the grouped field, so no pattern covers them. Series digests have no refs. Examples without patterns do not establish frequency.`,
+Returns total, time span, up to ${GROUNDING_BOUNDS.max_patterns} patterns (count, span, example with available service and correlation context, ref for row_refs) and up to ${GROUNDING_BOUNDS.max_summary_columns} populated columns from the newest ${GROUNDING_BOUNDS.column_discovery_rows} rows. columns_omitted counts unlisted names. columns groups names by the part before their first dot: a field is prefix.name, or just the name when prefix is empty. lines_without_field counts lines with no value in the grouped field, so no pattern covers them. Series digests have no refs. Examples without patterns do not establish frequency.`,
   tags: ['nightshift', 'detection'],
   schema: summarizeLogsInputSchema,
   annotations: {

@@ -166,6 +166,29 @@ describe('summarizeLogs', () => {
     });
   });
 
+  it('stays partial when another column replaces a read that skipped a cluster', async () => {
+    const nullGroup = tableOf(
+      [
+        ['count', 'long'],
+        ['pattern', 'keyword'],
+      ],
+      [10, null]
+    );
+    const { esClient } = createEsqlClient((query) => {
+      if (isNewest(query)) return NEWEST;
+      if (query.endsWith('LIMIT 0')) return MAPPED_TEXT;
+      return query.includes('CATEGORIZE(message)') ? { ...nullGroup, is_partial: true } : PATTERNS;
+    });
+
+    expect(
+      await summarizeLogs({
+        scope: evidenceScope({ textFilterField: 'message' }),
+        esClient,
+        logger,
+      })
+    ).toMatchObject({ field: 'body.text', partial: true });
+  });
+
   it.each([
     { name: 'the agent names the field', field: 'message', other: PATTERNS },
     { name: 'no other column holds text', field: undefined, other: undefined },
@@ -371,6 +394,19 @@ describe('summarizeLogs', () => {
       expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toEqual({
         status: 'error',
         reason: expect.stringContaining('shards failed'),
+      });
+    });
+
+    it('marks the summary partial when a read with no text skipped a cluster', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (isNewest(query)) return noMessage;
+        if (query.endsWith('LIMIT 0')) return tableOf([['message', 'keyword']]);
+        return isGrouping(query) ? { ...nullGroup, is_partial: true } : totals;
+      });
+
+      expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toMatchObject({
+        partial: true,
+        patterns_state: 'no_text_field',
       });
     });
 
@@ -697,6 +733,22 @@ describe('summarizeLogs', () => {
           buckets_omitted: 0,
         },
       });
+    });
+
+    it('runs the series query as written', async () => {
+      const seriesQuery =
+        'FROM logs-* | WHERE id == 9223372036854775807 | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
+      const { esClient, queries } = createEsqlClient((query) =>
+        isNewest(query) ? NEWEST : PATTERNS
+      );
+
+      await summarizeLogs({
+        scope: evidenceScope({ kind: 'series', seriesQuery }),
+        esClient,
+        logger,
+      });
+
+      expect(queries).toContain(seriesQuery);
     });
 
     it('marks the summary partial when only the series read skipped a cluster', async () => {

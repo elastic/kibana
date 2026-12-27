@@ -1572,9 +1572,7 @@ describe('WorkflowTaskManager', () => {
         .mockRejectedValueOnce(new TaskAlreadyRunningError('claimed-task'))
         .mockResolvedValueOnce({ id: 'idle-task' } as any);
 
-      await expect(
-        workflowTaskManager.forceRunIdleTasks(workflowExecutionId)
-      ).resolves.toBeUndefined();
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(false);
 
       expect(mockTaskManager.runSoon).toHaveBeenCalledWith('idle-task');
     });
@@ -1603,10 +1601,12 @@ describe('WorkflowTaskManager', () => {
         .mockResolvedValueOnce({ docs: [] } as any)
         .mockResolvedValueOnce({ docs: [{ id: 'running-1', status: TaskStatus.Running }] } as any);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
-        spaceId: 'default',
-        fakeRequest,
-      });
+      await expect(
+        workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
+          spaceId: 'default',
+          fakeRequest,
+        })
+      ).resolves.toBe(false);
 
       expect(mockTaskManager.fetch).toHaveBeenCalledTimes(2);
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
@@ -1651,7 +1651,7 @@ describe('WorkflowTaskManager', () => {
 
       mockTaskManager.fetch.mockResolvedValue({ docs: mockIdleTasks } as any);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId);
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(true);
 
       ['task-1', 'task-2'].forEach((taskId) => {
         expect(mockTaskManager.runSoon).toHaveBeenCalledWith(taskId);
