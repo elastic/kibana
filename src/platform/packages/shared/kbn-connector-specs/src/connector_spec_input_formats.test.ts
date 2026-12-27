@@ -188,6 +188,42 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.keycloak',
+    field: 'userId',
+    // searchEvents also takes a user ID, as a filter and not in the path.
+    actions: [
+      'getUser',
+      'getUserGroups',
+      'listUserSessions',
+      'listUserCredentials',
+      'disableUser',
+      'enableUser',
+      'revokeUserSessions',
+      'deleteUserCredential',
+      'setRequiredActions',
+    ],
+    accepts: ['1ea40714-cf80-442c-a67d-f8afb3b35de8', 'f:0f7f5d3a:alice'],
+    rejects: ['.', '..', ''],
+  },
+  {
+    connector: '.keycloak',
+    field: 'sessionId',
+    accepts: ['rvx9sgZd4NiM1PjG2YZFoecq', 'xzFbJ-f4S0G4KKXzZdaaUd5o'],
+    rejects: ['.', '..', ''],
+  },
+  {
+    connector: '.keycloak',
+    field: 'credentialId',
+    accepts: ['65f9c099-c589-4de2-8679-880a0d5d0a3d'],
+    rejects: ['.', '..', ''],
+  },
+  ...['dateFrom', 'dateTo'].map((field) => ({
+    connector: '.keycloak',
+    field,
+    accepts: ['2026-12-27T00:00:00Z', '2026-12-27T23:59:59.999+01:00'],
+    rejects: ['2026-12-27T00:00:00', '2026-12-27'],
+  })),
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
