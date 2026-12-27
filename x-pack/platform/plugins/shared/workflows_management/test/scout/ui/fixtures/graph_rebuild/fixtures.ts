@@ -161,6 +161,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so NVD is never reached.
         secrets: { authType: 'none' },
       },
+      {
+        placeholder: '__WITHSECURE_ELEMENTS_CONNECTOR_ID__',
+        name: 'scout-rebuild-withsecure-elements',
+        connectorTypeId: '.withsecure_elements',
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://api.connect.withsecure.com/as/token.oauth2',
+          clientId: 'scout',
+          clientSecret: 'scout',
+          scope: 'connect.api.read connect.api.write',
+        },
+      },
     ],
     knownGaps: [],
   },
