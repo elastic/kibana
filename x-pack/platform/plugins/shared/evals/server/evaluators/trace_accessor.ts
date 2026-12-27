@@ -43,6 +43,8 @@ export interface TraceSearchSort {
 
 export interface TraceSearchParams {
   filter?: TraceFilter[];
+  additionalFilter?: QueryDslQueryContainer;
+  requireComplete?: boolean;
   fields?: string[];
   sort?: TraceSearchSort | TraceSearchSort[];
   size?: number;
@@ -85,6 +87,9 @@ export const createTraceAccessor = (traceAccessor: TraceAccessor): TraceAccessor
     const sortFields = sort ? (Array.isArray(sort) ? sort : [sort]) : undefined;
 
     const filterClauses: QueryDslQueryContainer[] = [{ term: { [field]: traceAccessor.traceId } }];
+    if (params.additionalFilter) {
+      filterClauses.push(params.additionalFilter);
+    }
     const mustNotClauses: QueryDslQueryContainer[] = [];
     for (const clause of filter) {
       if (clause.type === 'term') {
@@ -116,6 +121,10 @@ export const createTraceAccessor = (traceAccessor: TraceAccessor): TraceAccessor
         },
       },
     });
+
+    if (params.requireComplete && (response.timed_out || response._shards?.failed > 0)) {
+      throw new Error('Trace search timed out or had shard failures');
+    }
 
     const total =
       typeof response.hits.total === 'number' ? response.hits.total : response.hits.total?.value;

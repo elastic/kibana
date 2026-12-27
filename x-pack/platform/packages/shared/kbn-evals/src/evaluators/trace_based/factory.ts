@@ -36,6 +36,8 @@ export interface TraceBasedEvaluatorConfig {
     result: number | null,
     context: { response: EsqlResponse; traceIds: readonly string[] }
   ) => boolean;
+  // Checked before accepting either a score or an unreported metric, including the probe.
+  isTraceComplete?: (response: EsqlResponse) => boolean;
   // Trace is present but never emitted this metric, so retrying cannot help. Scored as unreported
   // rather than zero, which the provider never measured.
   isNotReported?: (response: EsqlResponse) => boolean;
@@ -110,6 +112,7 @@ export function createTraceBasedEvaluator({
     buildQuery,
     extractResult,
     isResultValid,
+    isTraceComplete,
     isNotReported,
     notReportedProbe,
     describeResult,
@@ -185,7 +188,16 @@ export function createTraceBasedEvaluator({
           throw error;
         }
 
-        if (!probeResponse.values?.length || !notReportedProbe.isTraceComplete(probeResponse)) {
+        if (!probeResponse.values?.length) {
+          throw error;
+        }
+
+        if (probeResponse.is_partial || (isTraceComplete && !isTraceComplete(probeResponse))) {
+          lastResult ??= null;
+          throw new Error(`${name} probe returned incomplete trace data, retrying`);
+        }
+
+        if (!notReportedProbe.isTraceComplete(probeResponse)) {
           throw error;
         }
 
@@ -224,6 +236,12 @@ export function createTraceBasedEvaluator({
             lastResultResponse = response;
           }
           throw new Error(`${name} query returned partial results, retrying`);
+        }
+
+        if (isTraceComplete && !isTraceComplete(response)) {
+          lastResult = extractResult(response);
+          lastResultResponse = response;
+          throw new Error(`${name} trace is incomplete, retrying`);
         }
 
         if (isNotReported?.(response)) {

@@ -9,6 +9,7 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { Evaluator } from '../../types';
 import { createTraceBasedEvaluator } from './factory';
+import { hasRootSpan, rootCount } from './span_metrics';
 
 // The ES client folds the root-cause reason into `message`. Pinned to this one column: any other
 // unknown column is a query bug and must stay a hard failure.
@@ -27,19 +28,20 @@ export function createOutputTokensEvaluator({
     log,
     config: {
       name: 'Output Tokens',
+      isTraceComplete: hasRootSpan,
       direction: 'minimize',
       // TO_LONG resolves union types (integer vs long across trace index generations).
       buildQuery: (traceId) => `FROM traces-*
-        | WHERE trace.id == "${traceId}"
-        | STATS 
-        output_tokens = SUM(TO_LONG(attributes.gen_ai.usage.output_tokens))`,
+        | WHERE trace.id == "${traceId}" AND span_id IS NOT NULL
+        | STATS tokens = MAX(TO_LONG(attributes.gen_ai.usage.output_tokens)), ${rootCount} BY span_id
+        | STATS output_tokens = SUM(tokens), root_count = SUM(root_count)`,
       extractResult: (response) => {
         const { columns, values } = response;
         const row = values[0];
         const outputTokensIdx = columns.findIndex((col) => col.name === 'output_tokens');
         return row[outputTokensIdx];
       },
-      isResultValid: (result) => result !== null && result > 0,
+      isResultValid: (result) => result !== null && result >= 0,
     },
   });
 }
@@ -56,19 +58,20 @@ export function createInputTokensEvaluator({
     log,
     config: {
       name: 'Input Tokens',
+      isTraceComplete: hasRootSpan,
       direction: 'minimize',
       // TO_LONG resolves union types (integer vs long across trace index generations).
       buildQuery: (traceId) => `FROM traces-*
-        | WHERE trace.id == "${traceId}"
-        | STATS 
-        input_tokens = SUM(TO_LONG(attributes.gen_ai.usage.input_tokens))`,
+        | WHERE trace.id == "${traceId}" AND span_id IS NOT NULL
+        | STATS tokens = MAX(TO_LONG(attributes.gen_ai.usage.input_tokens)), ${rootCount} BY span_id
+        | STATS input_tokens = SUM(tokens), root_count = SUM(root_count)`,
       extractResult: (response) => {
         const { columns, values } = response;
         const row = values[0];
         const inputTokensIdx = columns.findIndex((col) => col.name === 'input_tokens');
         return row[inputTokensIdx];
       },
-      isResultValid: (result) => result !== null && result > 0,
+      isResultValid: (result) => result !== null && result >= 0,
     },
   });
 }
@@ -85,14 +88,16 @@ export function createCachedTokensEvaluator({
     log,
     config: {
       name: 'Cached Tokens',
+      isTraceComplete: hasRootSpan,
       direction: 'neutral',
       // `input_tokens` is a liveness probe: providers that never report caching (most EIS models)
       // omit cache_read entirely, which otherwise looks like a trace that has not finished indexing.
       buildQuery: (traceId) => `FROM traces-*
-        | WHERE trace.id == "${traceId}"
-        | STATS 
-        cached_tokens = SUM(TO_LONG(attributes.gen_ai.usage.cache_read.input_tokens)),
-        input_tokens = SUM(TO_LONG(attributes.gen_ai.usage.input_tokens))`,
+        | WHERE trace.id == "${traceId}" AND span_id IS NOT NULL
+        | STATS cached = MAX(TO_LONG(attributes.gen_ai.usage.cache_read.input_tokens)),
+                inputs = MAX(TO_LONG(attributes.gen_ai.usage.input_tokens)),
+                ${rootCount} BY span_id
+        | STATS cached_tokens = SUM(cached), input_tokens = SUM(inputs), root_count = SUM(root_count)`,
       // A caching provider reports 0 on a miss, which scores normally. Absent from every span means
       // no measurement exists, and a 0 would misreport that as a fully missed cache.
       isNotReported: (response) => {
@@ -109,8 +114,8 @@ export function createCachedTokensEvaluator({
         matchesQueryError: (error) =>
           error instanceof Error && CACHE_READ_COLUMN_MISSING.test(error.message),
         buildQuery: (traceId) => `FROM traces-*
-        | WHERE trace.id == "${traceId}"
-        | STATS input_tokens = SUM(TO_LONG(attributes.gen_ai.usage.input_tokens))`,
+        | WHERE trace.id == "${traceId}" AND span_id IS NOT NULL
+        | STATS input_tokens = MAX(TO_LONG(attributes.gen_ai.usage.input_tokens)), ${rootCount}`,
         isTraceComplete: (response) => {
           const { columns, values } = response;
           const inputTokensIdx = columns.findIndex((col) => col.name === 'input_tokens');

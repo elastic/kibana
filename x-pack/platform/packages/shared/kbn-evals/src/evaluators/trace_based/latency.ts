@@ -9,6 +9,7 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { Evaluator } from '../../types';
 import { createTraceBasedEvaluator } from './factory';
+import { hasRootSpan, rootCount } from './span_metrics';
 
 export function createLatencyEvaluator({
   traceEsClient,
@@ -22,12 +23,13 @@ export function createLatencyEvaluator({
     log,
     config: {
       name: 'Latency',
+      isTraceComplete: hasRootSpan,
       direction: 'minimize',
       buildQuery: (traceId) => `FROM traces-*
-| WHERE trace.id == "${traceId}"
-| STATS total_duration_ns = MAX(duration)
+| WHERE trace.id == "${traceId}" AND span_id IS NOT NULL
+| STATS total_duration_ns = MAX(duration), ${rootCount}
 | EVAL latency_seconds = TO_DOUBLE(total_duration_ns) / 1000000000
-| KEEP latency_seconds`,
+| KEEP latency_seconds, root_count`,
       extractResult: (response) => {
         return response.values[0][0];
       },
@@ -62,12 +64,14 @@ export function createSpanLatencyEvaluator({
     log,
     config: {
       name: 'Latency',
+      isTraceComplete: hasRootSpan,
       direction: 'minimize',
       buildQuery: (traceId) => `FROM traces-*
-| WHERE trace.id == "${traceId}" AND ${spanFilter}
-| STATS total_duration_ns = SUM(duration)
+| WHERE trace.id == "${traceId}" AND span_id IS NOT NULL
+| STATS span_duration = MAX(duration) WHERE ${spanFilter}, ${rootCount} BY span_id
+| STATS total_duration_ns = SUM(span_duration), root_count = SUM(root_count)
 | EVAL latency_seconds = TO_DOUBLE(total_duration_ns) / 1000000000
-| KEEP latency_seconds`,
+| KEEP latency_seconds, root_count`,
       extractResult: (response) => {
         return response.values[0][0];
       },

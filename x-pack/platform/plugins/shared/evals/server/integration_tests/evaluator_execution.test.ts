@@ -62,6 +62,7 @@ const createMockSearch = ({ hasToolEvidence }: { hasToolEvidence: boolean }) => 
         return {
           ...withHits([]),
           aggregations: {
+            roots: { doc_count: 1 },
             total_duration_ns: { value: 2_500_000_000 },
           },
         };
