@@ -13,6 +13,7 @@ describe('cutText', () => {
     ['exactly the limit', 'abcde', 5, { text: 'abcde', cut: false }],
     ['one over the limit', 'abcdef', 5, { text: 'abcde', cut: true }],
     ['a limit of 0', 'abc', 0, { text: '', cut: true }],
+    ['inside a surrogate pair', 'ab😀', 3, { text: 'ab', cut: true }],
   ])('keeps text %s', (_title, text, maxLength, expected) => {
     expect(cutText(text, maxLength)).toEqual(expected);
   });
