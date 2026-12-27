@@ -290,11 +290,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     core,
     workflowRunId,
     spaceId,
+    taskAttempts,
+    maxAttempts,
     setCustomTaskRunEventFields,
   }: {
     core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
     workflowRunId: string;
     spaceId: string;
+    taskAttempts: number;
+    maxAttempts: number;
     setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
   }): { run: () => Promise<void>; cancel: () => Promise<void> } {
     return {
@@ -307,6 +311,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           workflowRunId,
           spaceId,
           logger: this.logger,
+          bestEffortStepCleanup: taskAttempts >= maxAttempts,
         });
         const execution =
           finalizedExecution ??
@@ -400,6 +405,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 error: { type, message },
                 workflowExecutionRepository,
                 stepExecutionRepository,
+                bestEffortStepCleanup:
+                  definition.maxAttempts !== undefined &&
+                  taskInstance.attempts >= definition.maxAttempts,
+                logger: this.logger,
               });
               const current =
                 failedExecution ??
@@ -598,6 +607,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               core,
               workflowRunId,
               spaceId,
+              taskAttempts: taskInstance.attempts,
+              maxAttempts: WORKFLOW_RUN_TASK_MAX_ATTEMPTS,
               setCustomTaskRunEventFields,
             });
           }
@@ -823,6 +834,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               core,
               workflowRunId,
               spaceId,
+              taskAttempts: taskInstance.attempts,
+              maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
               setCustomTaskRunEventFields,
             });
           }

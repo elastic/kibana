@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import { type EsWorkflowExecution, ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -15,6 +16,9 @@ interface FinalizeParams {
   spaceId: string;
   workflowExecutionRepository: WorkflowExecutionRepository;
   stepExecutionRepository: StepExecutionRepository;
+  /** On a final task attempt, do not let step-storage failures block terminalizing the execution. */
+  bestEffortStepCleanup?: boolean;
+  logger?: Logger;
 }
 
 export const finalizeWorkflowStartFailure = ({
@@ -28,9 +32,31 @@ export const finalizeOrphanedCancellation = (params: FinalizeParams) =>
 
 /** Finish without loading a checkpoint. Only a start failure may write FAILED. */
 async function finalizeWithoutRunner(
-  { workflowRunId, spaceId, workflowExecutionRepository, stepExecutionRepository }: FinalizeParams,
+  {
+    workflowRunId,
+    spaceId,
+    workflowExecutionRepository,
+    stepExecutionRepository,
+    bestEffortStepCleanup = false,
+    logger,
+  }: FinalizeParams,
   error?: { type: string; message: string }
 ): Promise<EsWorkflowExecution | null> {
+  const runStepCleanup = async (cleanup: () => Promise<void>): Promise<void> => {
+    try {
+      await cleanup();
+    } catch (stepError) {
+      if (!bestEffortStepCleanup) {
+        throw stepError;
+      }
+      logger?.warn(
+        `Step cleanup failed on final attempt while finalizing workflow execution ${workflowRunId}; continuing with terminal execution status: ${
+          stepError instanceof Error ? stepError.message : String(stepError)
+        }`
+      );
+    }
+  };
+
   const cancelSteps = async (execution: EsWorkflowExecution): Promise<void> => {
     const steps = await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
       execution.id,
@@ -69,11 +95,13 @@ async function finalizeWithoutRunner(
       return null;
     }
     if (isTerminalStatus(execution.status)) {
-      if (execution.status === ExecutionStatus.CANCELLED) await cancelSteps(execution);
+      if (execution.status === ExecutionStatus.CANCELLED) {
+        await runStepCleanup(() => cancelSteps(execution));
+      }
       return null;
     }
     const failure = execution.cancelRequested ? null : error;
-    if (!failure) await cancelSteps(execution);
+    if (!failure) await runStepCleanup(() => cancelSteps(execution));
     if (attempt === 3) break;
     // A pending run never started, so it gives its trigger quota back when it fails before running.
     const releasesQuota =
@@ -88,10 +116,12 @@ async function finalizeWithoutRunner(
     };
     // Complete step cleanup before publishing the status that stops UI polling.
     if (failure) {
-      await stepExecutionRepository.markNonTerminalStepsFailed(
-        execution.id,
-        failure,
-        execution.stepExecutionIds
+      await runStepCleanup(() =>
+        stepExecutionRepository.markNonTerminalStepsFailed(
+          execution.id,
+          failure,
+          execution.stepExecutionIds
+        )
       );
     }
     const updated = await workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion(

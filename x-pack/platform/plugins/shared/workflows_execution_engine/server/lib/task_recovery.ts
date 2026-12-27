@@ -436,9 +436,16 @@ export async function failExecutionMissingIdentity(params: {
   workflowRunId: string;
   spaceId: string;
   logger: Logger;
+  bestEffortStepCleanup?: boolean;
 }): Promise<EsWorkflowExecution | null> {
-  const { workflowExecutionRepository, stepExecutionRepository, workflowRunId, spaceId, logger } =
-    params;
+  const {
+    workflowExecutionRepository,
+    stepExecutionRepository,
+    workflowRunId,
+    spaceId,
+    logger,
+    bestEffortStepCleanup = false,
+  } = params;
 
   const execution = await workflowExecutionRepository.getWorkflowExecutionById(
     workflowRunId,
@@ -461,6 +468,8 @@ export async function failExecutionMissingIdentity(params: {
     error,
     workflowExecutionRepository,
     stepExecutionRepository,
+    bestEffortStepCleanup,
+    logger,
   });
   if (finalized) {
     logger.warn(

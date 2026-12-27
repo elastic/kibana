@@ -1151,4 +1151,128 @@ describe('failExecutionMissingIdentity', () => {
     const [bulkCall] = workflowExecutionsDataClient.bulk.mock.calls;
     expect(bulkCall[0].items[0].document).not.toHaveProperty('quotaKey');
   });
+
+  it('propagates step-storage failures before the final attempt so Task Manager retries', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.PENDING,
+      quotaKey: 'manual',
+    } as EsWorkflowExecution);
+    jest
+      .spyOn(stepExecutionRepository, 'markNonTerminalStepsFailed')
+      .mockRejectedValueOnce(new Error('step storage unavailable'));
+
+    await expect(
+      failExecutionMissingIdentity({
+        workflowExecutionRepository: repository,
+        stepExecutionRepository,
+        workflowRunId: 'exec-1',
+        spaceId: 'default',
+        logger,
+        bestEffortStepCleanup: false,
+      })
+    ).rejects.toThrow('step storage unavailable');
+    expect(workflowExecutionsDataClient.bulk).not.toHaveBeenCalled();
+  });
+
+  it('still marks FAILED and releases pending quota on the final attempt when step storage fails', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.PENDING,
+      quotaKey: 'manual',
+    } as EsWorkflowExecution);
+    jest
+      .spyOn(stepExecutionRepository, 'markNonTerminalStepsFailed')
+      .mockRejectedValueOnce(new Error('step storage unavailable'));
+
+    const result = await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+      bestEffortStepCleanup: true,
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'exec-1',
+        status: ExecutionStatus.FAILED,
+        quotaKey: null,
+        context: expect.objectContaining({ serviceAccountFailureCleanupPending: true }),
+      })
+    );
+    expectFailedWorkflowUpdate(workflowExecutionsDataClient, 'exec-1', {
+      type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
+      message: MISSING_EXECUTION_IDENTITY_MESSAGE,
+    });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            document: expect.objectContaining({
+              id: 'exec-1',
+              status: ExecutionStatus.FAILED,
+              quotaKey: null,
+            }),
+          }),
+        ],
+        refresh: 'wait_for',
+      })
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Step cleanup failed on final attempt')
+    );
+  });
+
+  it('preserves cancellation and releases pending quota on the final attempt when step cancellation fails', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.PENDING,
+      quotaKey: 'manual',
+      cancelRequested: true,
+      cancellationReason: 'Stopped by user',
+    } as EsWorkflowExecution);
+    jest
+      .spyOn(stepExecutionRepository, 'getStepExecutionsByWorkflowExecution')
+      .mockRejectedValueOnce(new Error('step storage unavailable'));
+
+    const result = await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+      bestEffortStepCleanup: true,
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'exec-1',
+        status: ExecutionStatus.CANCELLED,
+        quotaKey: null,
+        context: expect.objectContaining({ serviceAccountFailureCleanupPending: true }),
+      })
+    );
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            document: expect.objectContaining({
+              id: 'exec-1',
+              status: ExecutionStatus.CANCELLED,
+              quotaKey: null,
+            }),
+          }),
+        ],
+        refresh: 'wait_for',
+      })
+    );
+  });
 });

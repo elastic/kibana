@@ -1365,4 +1365,56 @@ describe('workflow:resume task runner event fields', () => {
       outcome: 'cancelled',
     });
   });
+
+  it('enables bestEffortStepCleanup only on the final attempt for missing-identity tasks', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-attempts';
+    const spaceId = 'default';
+
+    for (const taskType of [WORKFLOW_RUN_TASK_TYPE, WORKFLOW_RESUME_TASK_TYPE]) {
+      const maxAttempts = taskDefinitions[taskType].maxAttempts ?? 3;
+      mockFailExecutionMissingIdentity.mockClear();
+
+      for (const attempts of [1, maxAttempts]) {
+        const runner = taskDefinitions[taskType].createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: {
+              id: `${taskType}-${workflowRunId}-${attempts}`,
+              taskType,
+              params: { workflowRunId, spaceId },
+              state: {},
+              attempts,
+              scope: ['kibana'],
+              runAt: new Date('2024-01-01T10:00:00Z'),
+              scheduledAt: new Date('2024-01-01T09:55:00Z'),
+              startedAt: new Date('2024-01-01T10:00:00Z'),
+              retryAt: null,
+              status: TaskStatus.Running,
+              ownerId: 'kibana-instance-id',
+            } as ConcreteTaskInstance,
+            fakeRequest: undefined,
+            setCustomTaskRunEventFields: jest.fn(),
+          })
+        );
+        await runner.run();
+      }
+
+      expect(mockFailExecutionMissingIdentity).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          workflowRunId,
+          spaceId,
+          bestEffortStepCleanup: false,
+        })
+      );
+      expect(mockFailExecutionMissingIdentity).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          workflowRunId,
+          spaceId,
+          bestEffortStepCleanup: true,
+        })
+      );
+    }
+  });
 });
