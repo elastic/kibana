@@ -178,28 +178,69 @@ describe('trace metrics evaluators', () => {
     }
   });
 
-  it('discards the entire token sum when a later page has shard failures', async () => {
-    const { esClient, searchMock } = createEsClient();
-    searchMock
-      .mockResolvedValueOnce(page(12, 1, 'a'))
-      .mockResolvedValueOnce({ ...page(15, 1), _shards: { failed: 1 } });
-
-    await expect(
-      outputTokensEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log })
-    ).resolves.toEqual({ scores: [{ name: 'output_tokens', label: 'unavailable' }] });
+  it('restarts the token sum when a later page has shard failures', async () => {
+    jest.useFakeTimers();
+    try {
+      const { esClient, searchMock } = createEsClient();
+      searchMock
+        .mockResolvedValueOnce(page(12, 1, 'a'))
+        .mockResolvedValueOnce({ ...page(15, 1), _shards: { failed: 1 } })
+        .mockResolvedValueOnce(page(30, 1));
+      const result = outputTokensEvaluatorDef.evaluate({
+        trace: { traceId, esClient },
+        round,
+        log,
+      });
+      await jest.advanceTimersByTimeAsync(1000);
+      await expect(result).resolves.toEqual({ scores: [{ name: 'output_tokens', score: 30 }] });
+      expect(searchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
-  it('rejects timed-out latency even with a root and duration', async () => {
-    const { esClient, searchMock } = createEsClient();
-    searchMock.mockResolvedValue({
-      timed_out: true,
-      hits: { hits: [] },
-      aggregations: { roots: { doc_count: 1 }, total_duration_ns: { value: 40_000_000 } },
-    });
+  it('rejects timed-out latency after exhausting retries', async () => {
+    jest.useFakeTimers();
+    try {
+      const { esClient, searchMock } = createEsClient();
+      searchMock.mockResolvedValue({
+        timed_out: true,
+        hits: { hits: [] },
+        aggregations: { roots: { doc_count: 1 }, total_duration_ns: { value: 40_000_000 } },
+      });
+      const result = latencyEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log });
+      await jest.advanceTimersByTimeAsync(30_000);
+      await expect(result).resolves.toEqual({
+        scores: [{ name: 'latency', label: 'unavailable' }],
+      });
+      expect(searchMock).toHaveBeenCalledTimes(6);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
+  it.each([429, 503])('retries transient search status %i', async (statusCode) => {
+    jest.useFakeTimers();
+    try {
+      const { esClient, searchMock } = createEsClient();
+      searchMock
+        .mockRejectedValueOnce(Object.assign(new Error(), { statusCode }))
+        .mockResolvedValueOnce(page(12, 1));
+      const result = inputTokensEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log });
+      await jest.advanceTimersByTimeAsync(1000);
+      await expect(result).resolves.toEqual({ scores: [{ name: 'input_tokens', score: 12 }] });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not retry forbidden searches', async () => {
+    const { esClient, searchMock } = createEsClient();
+    searchMock.mockRejectedValue(Object.assign(new Error(), { statusCode: 403 }));
     await expect(
-      latencyEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log })
-    ).resolves.toEqual({ scores: [{ name: 'latency', label: 'unavailable' }] });
+      inputTokensEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log })
+    ).resolves.toEqual({ scores: [{ name: 'input_tokens', label: 'unavailable' }] });
+    expect(searchMock).toHaveBeenCalledTimes(1);
   });
 
   it('reads tokens again when the root arrives late', async () => {

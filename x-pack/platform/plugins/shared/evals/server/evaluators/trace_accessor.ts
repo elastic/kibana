@@ -15,6 +15,8 @@ import { isValidTraceId } from '@opentelemetry/api';
 import { LOGS_INDEX_PATTERN, TRACES_INDEX_PATTERN } from '@kbn/evals-common';
 import type { TraceAccessor } from './types';
 
+export class IncompleteTraceSearchError extends Error {}
+
 const TRACE_SOURCE = {
   traces: { index: TRACES_INDEX_PATTERN, field: 'trace.id' },
   logs: { index: LOGS_INDEX_PATTERN, field: 'trace_id' },
@@ -123,7 +125,7 @@ export const createTraceAccessor = (traceAccessor: TraceAccessor): TraceAccessor
     });
 
     if (params.requireComplete && (response.timed_out || response._shards?.failed > 0)) {
-      throw new Error('Trace search timed out or had shard failures');
+      throw new IncompleteTraceSearchError('Trace search timed out or had shard failures');
     }
 
     const total =

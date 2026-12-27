@@ -9,6 +9,7 @@ import pRetry from 'p-retry';
 import type { EvaluatorDefinition, EvaluatorResult } from '../types';
 import {
   createTraceAccessor,
+  IncompleteTraceSearchError,
   type TraceAccessorWithSearch,
   type TraceSearchResult,
 } from '../trace_accessor';
@@ -167,6 +168,14 @@ const evaluateSpanMetric =
         pRetry(
           async (attempt) => {
             const reading = await read(accessor, name).catch((error) => {
+              if (
+                error instanceof IncompleteTraceSearchError ||
+                error?.name === 'ConnectionError' ||
+                error?.name === 'TimeoutError' ||
+                [408, 429, 500, 502, 503, 504].includes(error?.statusCode)
+              ) {
+                throw error;
+              }
               throw new pRetry.AbortError(error);
             });
             if (traceShortfall === 'unstable') {
