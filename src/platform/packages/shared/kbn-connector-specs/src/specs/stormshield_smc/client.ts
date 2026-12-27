@@ -53,8 +53,6 @@ export const smcRequest = async <T>(
       url: `${new URL(apiUrl).origin}/papi/v1${path}`,
       params,
       data,
-      // A followed 301 or 302 turns POST /deployment into GET, whose answer looks like a success.
-      maxRedirects: 0,
     });
     // SMC documents its failures under status 200, and a proxy page can answer 200 too.
     if (response.data?.success !== true) {

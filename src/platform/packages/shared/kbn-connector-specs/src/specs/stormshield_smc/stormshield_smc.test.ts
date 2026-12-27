@@ -18,7 +18,7 @@ const run = async (name: string, request: jest.Mock, input: unknown) => {
 };
 
 /** The arguments of a read request. */
-const get = (path: string) => [{ method: 'GET', url: `${API_URL}${path}`, maxRedirects: 0 }];
+const get = (path: string) => [{ method: 'GET', url: `${API_URL}${path}` }];
 
 const FIREWALLS = [
   {
@@ -177,7 +177,6 @@ describe('StormshieldSmc', () => {
           method: 'POST',
           url: `${API_URL}/objects/hosts`,
           data: { name: 'blocked', ...fields, resolve: 'static', comment: 'Alert 42' },
-          maxRedirects: 0,
         },
       ],
     ]);
@@ -197,7 +196,6 @@ describe('StormshieldSmc', () => {
           method,
           url: `${API_URL}/objects/groups/soc%25blocklist/members`,
           data: { elements: [{ name: 'host-a' }, { name: 'host-b' }] },
-          maxRedirects: 0,
         },
       ],
     ]);
@@ -307,7 +305,6 @@ describe('StormshieldSmc', () => {
             logLevel: 'log',
             comment: 'Alert 42',
           },
-          maxRedirects: 0,
         },
       ],
     ]);
@@ -332,7 +329,6 @@ describe('StormshieldSmc', () => {
           url: `${API_URL}/firewalls/fw-paris/filter-policy/rules`,
           params: {},
           data: { enabled: false, action: 'reset', name: 'Block destinations', toDest: [GROUP] },
-          maxRedirects: 0,
         },
       ],
     ]);
@@ -342,7 +338,7 @@ describe('StormshieldSmc', () => {
     const request = jest.fn().mockResolvedValue(answer());
     await expect(run('deleteFilterRule', request, { uuid: RULE_UUID })).resolves.toEqual({});
     expect(request.mock.calls).toEqual([
-      [{ method: 'DELETE', url: `${API_URL}/rules/${RULE_UUID}`, maxRedirects: 0 }],
+      [{ method: 'DELETE', url: `${API_URL}/rules/${RULE_UUID}` }],
     ]);
   });
 
@@ -357,7 +353,6 @@ describe('StormshieldSmc', () => {
           method: 'POST',
           url: `${API_URL}/deployment`,
           data: { firewalls: ['fw-paris'], comment: 'Alert 42' },
-          maxRedirects: 0,
         },
       ],
     ]);

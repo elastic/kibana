@@ -29,9 +29,7 @@ describe('smcRequest', () => {
     await expect(
       smcRequest(mockCtx(request), { method: 'POST', path: '/deployment', data })
     ).resolves.toEqual({ revision: '00042' });
-    expect(request.mock.calls).toEqual([
-      [{ method: 'POST', url: `${API_URL}/deployment`, data, maxRedirects: 0 }],
-    ]);
+    expect(request.mock.calls).toEqual([[{ method: 'POST', url: `${API_URL}/deployment`, data }]]);
   });
 
   it('returns an empty object when SMC confirms a write without a result', async () => {
