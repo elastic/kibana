@@ -194240,7 +194240,7 @@ components:
         keepPoliciesUpToDate:
           type: boolean
         logsdb_columnar:
-          description: Use logsdb_columnar for eligible logs data streams on the next rollover. Enabling it requires columnar readiness on every logs data stream without a fixed index mode. Disabling it skips this readiness check. Both operations require the managed index templates. If a template is missing, reinstall the package and retry.
+          description: Use logsdb_columnar for eligible logs data streams across all policies and spaces on the next rollover. With Fleet space awareness enabled, changing this setting requires Integrations and Agent Policies write privileges in every space. Enabling it requires columnar readiness on every logs data stream without a fixed index mode. Disabling it skips this readiness check. Both operations require the managed index templates. If a template is missing, reinstall the package and retry.
           type: boolean
         namespace_customization_enabled_for:
           description: Namespaces for which namespace-level customization is enabled on this package.

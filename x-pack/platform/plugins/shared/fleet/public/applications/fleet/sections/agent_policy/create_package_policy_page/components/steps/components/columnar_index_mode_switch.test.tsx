@@ -27,7 +27,9 @@ describe('ColumnarIndexModeSwitch', () => {
     expect(result.getByTestId(COLUMNAR_INDEX_MODE_SWITCH_TEST_SUBJ)).toBeInTheDocument();
     expect(result.getByText('Columnar index mode')).toBeInTheDocument();
     expect(result.getByText('Technical preview')).toBeInTheDocument();
-    expect(result.getByText(/Enable LogsDB columnar mode\./)).toBeInTheDocument();
+    expect(
+      result.getByText(/across all policies and spaces at the next rollover/)
+    ).toBeInTheDocument();
     expect(result.getByRole('link', { name: /Learn more/ })).toHaveAttribute(
       'href',
       expect.stringContaining('reference/elasticsearch/columnar')
@@ -53,7 +55,7 @@ describe('ColumnarIndexModeSwitch', () => {
       "This integration isn't columnar-ready yet."
     );
     expect(result.getByRole('link', { name: /Learn more/ })).toBeInTheDocument();
-    expect(result.queryByText(/Enable LogsDB columnar mode/)).not.toBeInTheDocument();
+    expect(result.queryByText(/across all policies and spaces/)).not.toBeInTheDocument();
   });
 
   it('stays on and can be turned off when an integration on columnar is no longer ready', () => {
@@ -63,6 +65,9 @@ describe('ColumnarIndexModeSwitch', () => {
     const switchEl = result.getByTestId(COLUMNAR_INDEX_MODE_SWITCH_TEST_SUBJ);
     expect(switchEl).toBeChecked();
     expect(switchEl).not.toBeDisabled();
+    expect(
+      result.getByText(/across all policies and spaces at the next rollover/)
+    ).toBeInTheDocument();
     expect(result.getByTestId('columnarIndexModeNotReady')).toHaveTextContent(
       "This integration isn't columnar-ready yet."
     );

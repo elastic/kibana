@@ -118,6 +118,8 @@ import {
   runNamespacePreflightCheck,
   runAndLogNamespacePreflightCheck,
 } from '../../services/epm/packages/namespace_datastream_templates';
+import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
+import { assertPrivilegesInAllSpaces } from '../../services/security/assert_privileges_in_spaces';
 import { withColumnarLock } from '../../services/epm/packages/columnar_lock';
 import { scheduleColumnarRecovery } from '../../tasks/columnar_recovery_task';
 import { scheduleSyncNamespaceTemplatesTask } from '../../tasks/sync_namespace_templates_task';
@@ -346,6 +348,20 @@ export const updatePackageHandler: FleetRequestHandler<
   const savedObjectsClient = (await context.fleet).internalSoClient;
   const { pkgName } = request.params;
   const spaceId = savedObjectsClient.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
+
+  // Even an unchanged choice can repair shared templates and roll over writers.
+  if (request.body.logsdb_columnar !== undefined) {
+    await assertPrivilegesInAllSpaces({
+      request,
+      objectType: 'columnar index mode',
+      apiPrivileges: [
+        FLEET_API_PRIVILEGES.INTEGRATIONS.ALL,
+        FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL,
+      ],
+      errorMessage:
+        'Changing columnar index mode requires Integrations and Agent Policies write privileges in all spaces.',
+    });
+  }
 
   // Gate both added and removed namespaces on the current space's allowed_namespace_prefixes.
   const requestedList = request.body.namespace_customization_enabled_for;

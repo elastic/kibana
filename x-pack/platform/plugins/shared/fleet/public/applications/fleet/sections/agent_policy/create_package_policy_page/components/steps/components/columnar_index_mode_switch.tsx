@@ -82,21 +82,23 @@ export const ColumnarIndexModeSwitch: React.FunctionComponent<Props> = ({
             <EuiIcon type="info" color="subdued" aria-hidden={true} />
           </EuiFlexItem>
           <EuiFlexItem>
-            {!notReady ? (
-              <FormattedMessage
-                id="xpack.fleet.createPackagePolicy.stepConfigure.columnarIndexModeDescription"
-                defaultMessage="Enable LogsDB columnar mode. {learnMoreLink}"
-                values={{ learnMoreLink }}
-              />
-            ) : (
+            {notReady && (
               <span data-test-subj="columnarIndexModeNotReady">
                 <FormattedMessage
                   id="xpack.fleet.createPackagePolicy.stepConfigure.columnarIndexModeNotReady"
-                  defaultMessage="This integration isn't columnar-ready yet. {learnMoreLink}"
-                  values={{ learnMoreLink }}
-                />
+                  defaultMessage="This integration isn't columnar-ready yet."
+                />{' '}
               </span>
             )}
+            {(!notReady || checked) && (
+              <span>
+                <FormattedMessage
+                  id="xpack.fleet.createPackagePolicy.stepConfigure.columnarIndexModeDescription"
+                  defaultMessage="Changes apply to this integration’s eligible logs data streams across all policies and spaces at the next rollover."
+                />{' '}
+              </span>
+            )}
+            {learnMoreLink}
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiText>

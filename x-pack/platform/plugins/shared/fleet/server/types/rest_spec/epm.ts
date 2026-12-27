@@ -952,7 +952,7 @@ export const UpdatePackageRequestSchema = {
         schema.boolean({
           meta: {
             description:
-              'Use logsdb_columnar for eligible logs data streams on the next rollover. Enabling it requires columnar readiness on every logs data stream without a fixed index mode. Disabling it skips this readiness check. Both operations require the managed index templates. If a template is missing, reinstall the package and retry.',
+              'Use logsdb_columnar for eligible logs data streams across all policies and spaces on the next rollover. With Fleet space awareness enabled, changing this setting requires Integrations and Agent Policies write privileges in every space. Enabling it requires columnar readiness on every logs data stream without a fixed index mode. Disabling it skips this readiness check. Both operations require the managed index templates. If a template is missing, reinstall the package and retry.',
           },
         })
       ),

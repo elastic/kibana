@@ -483,6 +483,56 @@ export default function (providerContext: FtrProviderContext) {
       });
     });
 
+    describe('columnar index mode authorization', () => {
+      const pkg = { pkgName: 'nginx', pkgVersion: NGINX_PACKAGE_VERSION };
+      const readSharedState = async () => {
+        const { item } = await apiClient.getPackage(pkg, TEST_SPACE_1);
+        if (!('installationInfo' in item) || !item.installationInfo) {
+          throw new Error('Expected nginx to be installed');
+        }
+        const { index_templates: templates } = await esClient.indices.getIndexTemplate({
+          name: 'logs-nginx.access',
+        });
+        return { choice: item.installationInfo.logsdb_columnar_enabled, templates };
+      };
+
+      before(async () => {
+        await apiClient.postEnableSpaceAwareness();
+        await apiClient.installPackage({ ...pkg, force: true });
+      });
+
+      after(async () => {
+        await apiClient.uninstallPackage({ ...pkg, force: true });
+      });
+
+      for (const path of [
+        '/api/fleet/epm/packages/nginx',
+        `/api/fleet/epm/packages/nginx/${NGINX_PACKAGE_VERSION}`,
+      ]) {
+        it(`requires both privileges across spaces for PUT ${path}`, async () => {
+          // Turning off is valid even for an older package without a readiness declaration.
+          const update = ({ username, password }: (typeof testUsers)[string]) =>
+            supertestWithoutAuth
+              .put(path)
+              .auth(username, password)
+              .set('kbn-xsrf', 'xxxx')
+              .send({ logsdb_columnar: false });
+
+          const beforeUpdate = await readSharedState();
+          for (const user of [
+            testUsers.fleet_agent_policies_read_int_read,
+            testUsers.fleet_all_int_read,
+            testUsers.integr_all_only,
+            testUsers.fleet_all_int_all_default_space_only,
+          ]) {
+            await update(user).expect(403);
+          }
+          expect(await readSharedState()).to.eql(beforeUpdate);
+          await update(testUsers.fleet_all_int_all).expect(200);
+        });
+      }
+    });
+
     describe('multispace upgrade correctness', () => {
       describe('with package installed in default space and kibana assets installed in an additional space', () => {
         before(async () => {

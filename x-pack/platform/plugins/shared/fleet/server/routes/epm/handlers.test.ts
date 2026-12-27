@@ -16,6 +16,8 @@ import {
   isNamespaceAllowedByPrefixes,
 } from '../../services/spaces/policy_namespaces';
 
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from '../../services/spaces/helpers';
+import { withColumnarLock } from '../../services/epm/packages/columnar_lock';
 import { scheduleColumnarRecovery } from '../../tasks/columnar_recovery_task';
 
 import { getListHandler, rollbackPackageHandler, updatePackageHandler } from './handlers';
@@ -28,6 +30,7 @@ jest.mock('../../services', () => {
       isEnterprise: jest.fn(),
     },
     appContextService: {
+      getSecurity: jest.fn(),
       getTaskManagerStart: jest.fn().mockReturnValue({}),
       getIsFipsEnabled: jest.fn().mockReturnValue(false),
       getInternalUserSOClientWithoutSpaceExtension: jest.fn(),
@@ -82,6 +85,8 @@ jest.mock('../../tasks/columnar_recovery_task', () => {
     scheduleColumnarRecovery: jest.fn(),
   };
 });
+
+jest.mock('../../services/spaces/helpers');
 
 jest.mock('../../services/spaces/policy_namespaces', () => {
   return {
@@ -228,7 +233,7 @@ describe('updatePackageHandler — ILM policy validation', () => {
   });
 });
 
-describe('updatePackageHandler — logsdb_columnar recovery scheduling', () => {
+describe('updatePackageHandler — logsdb_columnar', () => {
   const updateContext = {
     core: Promise.resolve({ elasticsearch: { client: { asInternalUser: {} } } }),
     fleet: Promise.resolve({
@@ -238,10 +243,69 @@ describe('updatePackageHandler — logsdb_columnar recovery scheduling', () => {
   } as any;
   const updateResponse = { ok: jest.fn() } as any;
   const attributes = { version: '1.0.0', install_started_at: '2026-12-01T00:00:00.000Z' };
+  const atSpaces = jest.fn();
+  const changeMode = (enabled: boolean) =>
+    updatePackageHandler(
+      updateContext,
+      { ...request, body: { logsdb_columnar: enabled } },
+      updateResponse
+    );
 
   beforeEach(() => {
     jest.clearAllMocks();
     (getInstallation as jest.Mock).mockResolvedValue({});
+    (appContextService.getSecurity as jest.Mock).mockReturnValue({
+      authz: {
+        mode: { useRbacForRequest: () => true },
+        actions: { api: { get: (name: string) => name } },
+        checkPrivilegesWithRequest: () => ({ atSpaces }),
+      },
+    });
+    jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+    jest.mocked(getAllSpaceIds).mockResolvedValue({
+      spaceIds: new Set(['default', 'other']),
+      truncated: false,
+    });
+    atSpaces.mockResolvedValue({ hasAllRequested: true });
+  });
+
+  it.each([true, false])(
+    'checks both privileges in every space before setting %s',
+    async (enabled) => {
+      atSpaces.mockResolvedValue({ hasAllRequested: false });
+
+      await expect(changeMode(enabled)).rejects.toThrow(FleetUnauthorizedError);
+      expect(atSpaces).toHaveBeenCalledWith(['default', 'other'], {
+        kibana: ['integrations-all', 'fleet-agent-policies-all'],
+      });
+      expect(withColumnarLock).not.toHaveBeenCalled();
+      expect(updatePackage).not.toHaveBeenCalled();
+      expect(scheduleColumnarRecovery).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves unrelated settings on the existing route permissions', async () => {
+    (updatePackage as jest.Mock).mockResolvedValueOnce({
+      namespaceCustomizationDiff: { addedNamespaces: [], removedNamespaces: [] },
+      ilmPolicyChanges: [],
+    });
+    await updatePackageHandler(
+      updateContext,
+      { ...request, body: { keepPoliciesUpToDate: true } },
+      updateResponse
+    );
+    expect(getAllSpaceIds).not.toHaveBeenCalled();
+    expect(updatePackage).toHaveBeenCalledTimes(1);
+    expect(scheduleColumnarRecovery).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the space list is incomplete', async () => {
+    jest
+      .mocked(getAllSpaceIds)
+      .mockResolvedValue({ spaceIds: new Set(['default']), truncated: true });
+    await expect(changeMode(false)).rejects.toThrow(FleetUnauthorizedError);
+    expect(updatePackage).not.toHaveBeenCalled();
+    expect(scheduleColumnarRecovery).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -263,11 +327,8 @@ describe('updatePackageHandler — logsdb_columnar recovery scheduling', () => {
         };
       });
 
-      await updatePackageHandler(
-        updateContext,
-        { params: { pkgName: 'nginx' }, body: { logsdb_columnar: true } } as any,
-        updateResponse
-      );
+      await changeMode(true);
+      expect(atSpaces).toHaveBeenCalledTimes(1);
 
       expect(scheduleColumnarRecovery).toHaveBeenCalledTimes(expected);
       expect(updateResponse.ok).toHaveBeenCalled();
