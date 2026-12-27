@@ -147,24 +147,37 @@ export const filterFunctionDefinitions = (
   );
 };
 
+const uniqueFunctionsByLookup = new WeakMap<
+  Map<string, FunctionDefinition>,
+  FunctionDefinition[]
+>();
+
+/** The lookup also maps every alias, so it lists some definitions more than once. */
+function getUniqueFunctions(lookup: Map<string, FunctionDefinition>): FunctionDefinition[] {
+  const cached = uniqueFunctionsByLookup.get(lookup);
+  if (cached) {
+    return cached;
+  }
+
+  const seen = new Set<string>();
+  const uniqueFunctions: FunctionDefinition[] = [];
+  for (const fn of lookup.values()) {
+    if (!seen.has(fn.name)) {
+      seen.add(fn.name);
+      uniqueFunctions.push(fn);
+    }
+  }
+  uniqueFunctionsByLookup.set(lookup, uniqueFunctions);
+  return uniqueFunctions;
+}
+
 export function getAllFunctions(options?: {
   type?: Array<FunctionDefinition['type']> | FunctionDefinition['type'];
   includeOperators?: boolean;
 }) {
   const { type, includeOperators = true } = options ?? {};
 
-  const fns = buildFunctionLookup();
-  const seen = new Set<string>();
-  const uniqueFunctions: FunctionDefinition[] = [];
-
-  for (const fn of fns.values()) {
-    if (!seen.has(fn.name)) {
-      seen.add(fn.name);
-      uniqueFunctions.push(fn);
-    }
-  }
-
-  let result = uniqueFunctions;
+  let result = getUniqueFunctions(buildFunctionLookup());
 
   if (!includeOperators) {
     result = result.filter((fn) => fn.type !== FunctionDefinitionTypes.OPERATOR);
@@ -243,7 +256,19 @@ export function getFunctionSignatures(
   });
 }
 
+const functionSuggestions = new WeakMap<FunctionDefinition, ISuggestionItem>();
+
+/** Callers change `text` on the result, so every call returns a shallow copy. */
 export function getFunctionSuggestion(fn: FunctionDefinition): ISuggestionItem {
+  let suggestion = functionSuggestions.get(fn);
+  if (!suggestion) {
+    suggestion = buildFunctionSuggestion(fn);
+    functionSuggestions.set(fn, suggestion);
+  }
+  return { ...suggestion };
+}
+
+function buildFunctionSuggestion(fn: FunctionDefinition): ISuggestionItem {
   let detail = fn.description;
   const labels = [];
 
@@ -256,7 +281,7 @@ export function getFunctionSuggestion(fn: FunctionDefinition): ISuggestionItem {
   }
 
   if (labels.length > 0) {
-    detail = `${labels} ${detail}`;
+    detail = `${labels.join(' ')} ${detail}`;
   }
   const fullSignatures = getFunctionSignatures(fn, { capitalize: true, withTypes: true });
   const hasNoArguments = fn.signatures.every((sig) => sig.params.length === 0);
@@ -350,22 +375,19 @@ export const buildColumnSuggestions = (
   },
   variables?: ESQLControlVariable[]
 ): ISuggestionItem[] => {
+  // Recommended fields from extensions are only marked when they exist in the columns,
+  // so wrongly registered ones are never suggested.
+  const recommendedFieldNames = new Set(recommendedFieldsFromExtensions.map(({ name }) => name));
+  const unmappedSuffix = i18n.translate('esqlLanguage.esql.autocomplete.unmappedFieldTypeSuffix', {
+    defaultMessage: ' - Unmapped Field',
+  });
+
   const fieldsSuggestions = columns.map((column) => {
     const fieldType = column.type.charAt(0).toUpperCase() + column.type.slice(1);
-    const unmmapedSuffix = column.isUnmappedField
-      ? i18n.translate('esqlLanguage.esql.autocomplete.unmappedFieldTypeSuffix', {
-          defaultMessage: ' - Unmapped Field',
-        })
-      : '';
-
-    const titleCaseType = `${column.name} (${fieldType})${unmmapedSuffix}`;
-
-    // Check if the field is in the recommended fields from extensions list
-    // and if so, mark it as recommended. This also ensures that recommended fields
-    // that are registered wrongly, won't be shown as suggestions.
-    const fieldIsRecommended = recommendedFieldsFromExtensions.some(
-      (recommendedField) => recommendedField.name === column.name
-    );
+    const titleCaseType = `${column.name} (${fieldType})${
+      column.isUnmappedField ? unmappedSuffix : ''
+    }`;
+    const fieldIsRecommended = recommendedFieldNames.has(column.name);
 
     const category = getColumnSuggestionCategory(column, fieldIsRecommended);
 

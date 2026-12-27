@@ -23,7 +23,15 @@ const {
 
 const EMPTY_USAGE = {
   topPages: [],
-  breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
+  breakdowns: {
+    pageLoads: 0,
+    browsers: [],
+    operatingSystems: [],
+    devices: [],
+    countries: [],
+    regions: [],
+    cities: [],
+  },
   hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,

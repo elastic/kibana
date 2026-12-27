@@ -9,6 +9,7 @@ import type { SavedObjectsType } from '@kbn/core/server';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { CASE_OBSERVABLE_SAVED_OBJECT } from '../../../common/constants';
 import { modelVersion1 } from './model_versions/model_version_1';
+import { modelVersion2 } from './model_versions/model_version_2';
 
 /**
  * One saved object per case observable, referencing its case. Observables already in the case
@@ -35,6 +36,12 @@ export const createCaseObservableSavedObjectType = (): SavedObjectsType => ({
       value: {
         type: 'keyword',
         ignore_above: 1024,
+        fields: {
+          wildcard: {
+            type: 'wildcard',
+            ignore_above: 1024,
+          },
+        },
       },
       /*
       description: {
@@ -92,6 +99,7 @@ export const createCaseObservableSavedObjectType = (): SavedObjectsType => ({
   },
   modelVersions: {
     1: modelVersion1,
+    2: modelVersion2,
   },
   management: {
     importableAndExportable: true,
