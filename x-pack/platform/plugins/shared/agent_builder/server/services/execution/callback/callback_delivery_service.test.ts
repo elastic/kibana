@@ -165,6 +165,7 @@ describe('resolveConversation', () => {
     origin: { type: ConversationOriginType.Slack, external_conversation_id: 'thread-1' },
     spaceId: 'default',
     request: {} as KibanaRequest,
+    input: 'investigate checkout',
   };
 
   const setupService = ({
@@ -229,6 +230,27 @@ describe('resolveConversation', () => {
     });
   });
 
+  it('hands the answer its release, which never throws, and gives back an answer it skips', async () => {
+    const { service, callbacks, client } = setupService({
+      conversations: { 'investigation-2': 'agent-2' },
+    });
+    const skippedRelease = jest.fn().mockRejectedValue(new Error('ledger down'));
+    const keptRelease = jest.fn();
+    callbacks.registerConversationResolver(
+      jest.fn().mockResolvedValue({ conversationId: 'investigation-1', release: skippedRelease })
+    );
+    callbacks.registerConversationResolver(
+      jest.fn().mockResolvedValue({ conversationId: 'investigation-2', release: keptRelease })
+    );
+
+    const resolution = await service.resolveConversation(context, client);
+
+    expect(skippedRelease).toHaveBeenCalledTimes(1);
+    expect(keptRelease).not.toHaveBeenCalled();
+    await resolution?.release?.();
+    expect(keptRelease).toHaveBeenCalledTimes(1);
+  });
+
   it('returns the conversation that has the origin, without an agent, when no answer can be continued', async () => {
     const { service, callbacks, client } = setupService({ byOrigin: 'conversation-1' });
     callbacks.registerConversationResolver(jest.fn().mockResolvedValue(undefined));
@@ -279,6 +301,7 @@ describe('runOnBeforeNewConversation', () => {
     origin: { type: ConversationOriginType.Slack, external_conversation_id: 'thread-1' },
     spaceId: 'default',
     request: {} as KibanaRequest,
+    input: 'hello',
     agentId: 'agent-1',
   };
 

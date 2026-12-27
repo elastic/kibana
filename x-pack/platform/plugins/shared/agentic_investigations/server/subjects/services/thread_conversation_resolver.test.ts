@@ -23,6 +23,7 @@ const setup = ({ holder }: { holder?: string } = {}) => {
       origin: { type: ConversationOriginType.Slack, external_conversation_id: THREAD_KEY },
       spaceId: 'default',
       request,
+      input: 'hello',
     });
   return { resolveThread, findClaimHolder };
 };
