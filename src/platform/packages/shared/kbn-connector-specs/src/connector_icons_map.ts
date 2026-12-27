@@ -704,4 +704,13 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
   ],
   ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
+  [
+    '.crowdsec_security_engine',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCrowdsecSecurityEngine" */ './specs/crowdsec_security_engine/icon'
+        )
+    ),
+  ],
 ]);

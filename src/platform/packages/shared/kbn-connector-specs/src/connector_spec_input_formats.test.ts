@@ -188,6 +188,32 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.crowdsec_security_engine',
+    field: 'ip',
+    actions: ['getIpBlockStatus', 'checkAllowlist', 'unblockIp'],
+    accepts: ['192.0.2.10', '198.51.100.0/24', '2001:db8::1', '2001:db8::/32', '0.0.0.0/0'],
+    rejects: ['example.com', '999.1.1.1', '192.0.2.20 ', ''],
+  },
+  {
+    connector: '.crowdsec_security_engine',
+    field: 'ip',
+    actions: ['blockIp'],
+    accepts: ['192.0.2.10', '198.51.100.0/24', '2001:db8::1', '2001:db8::/32'],
+    rejects: ['example.com', '192.0.2.20 ', '0.0.0.0/0', '::/0', '0.0.0.0', '::'],
+  },
+  {
+    connector: '.crowdsec_security_engine',
+    field: 'source',
+    accepts: ['10.5.0.1', '10.5.0.0/16', '2001:db8::1'],
+    rejects: ['example.com', 'crowdsecurity/community-blocklist'],
+  },
+  ...['since', 'until'].map((field) => ({
+    connector: '.crowdsec_security_engine',
+    field,
+    accepts: ['30m', '24h', '7d'],
+    rejects: ['2026-12-27T00:00:00Z', 'abc', '-1h', '24'],
+  })),
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
