@@ -1,0 +1,1138 @@
+{
+  "components": {
+    "schemas": {
+      "CredentialRepresentation": {
+        "properties": {
+          "algorithm": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "config": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MultivaluedHashMapStringString"
+              }
+            ],
+            "deprecated": true,
+            "type": "object"
+          },
+          "counter": {
+            "deprecated": true,
+            "format": "int32",
+            "type": "integer"
+          },
+          "createdDate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credentialData": {
+            "type": "string"
+          },
+          "device": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "digits": {
+            "deprecated": true,
+            "format": "int32",
+            "type": "integer"
+          },
+          "federationLink": {
+            "type": "string"
+          },
+          "hashIterations": {
+            "deprecated": true,
+            "format": "int32",
+            "type": "integer"
+          },
+          "hashedSaltedValue": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "period": {
+            "deprecated": true,
+            "format": "int32",
+            "type": "integer"
+          },
+          "priority": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "salt": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "secretData": {
+            "type": "string"
+          },
+          "temporary": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          },
+          "userLabel": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EventRepresentation": {
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": "string"
+          },
+          "realmId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "time": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FederatedIdentityRepresentation": {
+        "properties": {
+          "identityProvider": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GroupRepresentation": {
+        "properties": {
+          "access": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "clientRoles": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "realmRoles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subGroupCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subGroups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupRepresentation"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "IssuedVerifiableCredentialRepresentation": {
+        "properties": {
+          "clientBaseUrl": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "credentialType": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MultivaluedHashMapStringString": {
+        "additionalProperties": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": "object"
+      },
+      "SocialLinkRepresentation": {
+        "properties": {
+          "socialProvider": {
+            "type": "string"
+          },
+          "socialUserId": {
+            "type": "string"
+          },
+          "socialUsername": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UserConsentRepresentation": {
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "createdDate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grantedClientScopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grantedRealmRoles": {
+            "deprecated": true,
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lastUpdatedDate": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "UserProfileAttributeGroupMetadata": {
+        "properties": {
+          "annotations": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "displayDescription": {
+            "type": "string"
+          },
+          "displayHeader": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UserProfileAttributeMetadata": {
+        "properties": {
+          "annotations": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "defaultValue": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "multivalued": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "validators": {
+            "additionalProperties": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "UserProfileMetadata": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/UserProfileAttributeMetadata"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/UserProfileAttributeGroupMetadata"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UserRepresentation": {
+        "properties": {
+          "access": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "applicationRoles": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "deprecated": true,
+            "type": "object"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "clientConsents": {
+            "items": {
+              "$ref": "#/components/schemas/UserConsentRepresentation"
+            },
+            "type": "array"
+          },
+          "clientRoles": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "createdTimestamp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialRepresentation"
+            },
+            "type": "array"
+          },
+          "disableableCredentialTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "federatedIdentities": {
+            "items": {
+              "$ref": "#/components/schemas/FederatedIdentityRepresentation"
+            },
+            "type": "array"
+          },
+          "federationLink": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedVerifiableCredentials": {
+            "items": {
+              "$ref": "#/components/schemas/IssuedVerifiableCredentialRepresentation"
+            },
+            "type": "array"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "notBefore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "realmRoles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "requiredActions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "self": {
+            "type": "string"
+          },
+          "serviceAccountClientId": {
+            "type": "string"
+          },
+          "socialLinks": {
+            "deprecated": true,
+            "items": {
+              "$ref": "#/components/schemas/SocialLinkRepresentation"
+            },
+            "type": "array"
+          },
+          "totp": {
+            "type": "boolean"
+          },
+          "userProfileMetadata": {
+            "$ref": "#/components/schemas/UserProfileMetadata"
+          },
+          "username": {
+            "type": "string"
+          },
+          "verifiableCredentials": {
+            "items": {
+              "$ref": "#/components/schemas/UserVerifiableCredentialRepresentation"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UserSessionRepresentation": {
+        "properties": {
+          "clients": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": "string"
+          },
+          "lastAccess": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rememberMe": {
+            "type": "boolean"
+          },
+          "start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "transientUser": {
+            "type": "boolean"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UserVerifiableCredentialRepresentation": {
+        "properties": {
+          "createdDate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credentialConfigurationId": {
+            "type": "string"
+          },
+          "credentialScopeName": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "updatedDate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "userAttributes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Keycloak Admin REST API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/admin/realms/{realm}/events": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "client",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dateFrom",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dateTo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ipAddress",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "schema": {
+              "default": "100",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {},
+          "403": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/admin/realms/{realm}/sessions/{session}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "isOffline",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/admin/realms/{realm}/users": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "briefRepresentation",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdAfter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdBefore",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "email",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "emailVerified",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "enabled",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exact",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "firstName",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "idpAlias",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "idpUserId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lastName",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "username",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/admin/realms/{realm}/users/{user-id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "userProfileMetadata",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRepresentation"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "user-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRepresentation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {}
+          },
+          "403": {},
+          "409": {
+            "content": {}
+          },
+          "500": {
+            "content": {}
+          }
+        }
+      }
+    },
+    "/admin/realms/{realm}/users/{user-id}/credentials": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CredentialRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "user-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/admin/realms/{realm}/users/{user-id}/credentials/{credentialId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "credentialId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "user-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/admin/realms/{realm}/users/{user-id}/groups": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "briefRepresentation",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "user-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/admin/realms/{realm}/users/{user-id}/logout": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "user-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "responses": {
+          "204": {},
+          "403": {}
+        }
+      }
+    },
+    "/admin/realms/{realm}/users/{user-id}/sessions": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserSessionRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "realm",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "user-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "listUsers": {
+    "input": [
+      {
+        "username": "contract-emulator-user"
+      },
+      {
+        "email": "contract-emulator@example.com"
+      },
+      {
+        "search": "contract"
+      }
+    ]
+  }
+}
