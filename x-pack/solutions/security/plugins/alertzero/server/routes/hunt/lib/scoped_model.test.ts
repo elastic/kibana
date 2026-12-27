@@ -28,7 +28,7 @@ const mockInference = {
   getConnectorById: jest.fn().mockResolvedValue(mockConnector),
 };
 
-const mockSearchInferenceEndpoints = {
+const mockInferenceManagement = {
   features: {
     get: jest.fn(),
   },
@@ -43,7 +43,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockUiSettingsClient.get.mockResolvedValue(undefined);
   mockInference.getDefaultConnector.mockResolvedValue(undefined);
-  mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({ endpoints: [] });
+  mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({ endpoints: [] });
 });
 
 describe('resolveScopedModel', () => {
@@ -63,7 +63,7 @@ describe('resolveScopedModel', () => {
   });
 
   it('passes the chat model options to the model it builds', async () => {
-    mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+    mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
       endpoints: [{ connectorId: 'tier-connector' }],
     });
     const chatModelOptions = {
@@ -72,7 +72,7 @@ describe('resolveScopedModel', () => {
 
     await resolveScopedModel({
       inference: mockInference as never,
-      searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+      searchInferenceEndpoints: mockInferenceManagement as never,
       featureId,
       request: mockRequest,
       uiSettingsClient: mockUiSettingsClient as never,
@@ -97,13 +97,13 @@ describe('resolveScopedModel', () => {
   });
 
   it('resolves via tier connector when available', async () => {
-    mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+    mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
       endpoints: [{ connectorId: 'tier-connector' }],
     });
 
     const result = await resolveScopedModel({
       inference: mockInference as never,
-      searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+      searchInferenceEndpoints: mockInferenceManagement as never,
       featureId,
       request: mockRequest,
       uiSettingsClient: mockUiSettingsClient as never,
@@ -123,7 +123,7 @@ describe('resolveScopedModel', () => {
 
     const result = await resolveScopedModel({
       inference: mockInference as never,
-      searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+      searchInferenceEndpoints: mockInferenceManagement as never,
       featureId,
       request: mockRequest,
       uiSettingsClient: mockUiSettingsClient as never,
@@ -147,7 +147,7 @@ describe('resolveScopedModel', () => {
   });
 
   it('falls through when tier connector build throws', async () => {
-    mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+    mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
       endpoints: [{ connectorId: 'broken-connector' }],
     });
     mockInference.getChatModel.mockRejectedValueOnce(new Error('connector unavailable'));
@@ -155,7 +155,7 @@ describe('resolveScopedModel', () => {
 
     const result = await resolveScopedModel({
       inference: mockInference as never,
-      searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+      searchInferenceEndpoints: mockInferenceManagement as never,
       featureId,
       request: mockRequest,
       uiSettingsClient: mockUiSettingsClient as never,
@@ -168,34 +168,34 @@ describe('resolveScopedModel', () => {
 
   describe('resolveConfiguredScopedModel', () => {
     it('returns undefined when the feature is not registered', async () => {
-      mockSearchInferenceEndpoints.features.get.mockReturnValue(undefined);
+      mockInferenceManagement.features.get.mockReturnValue(undefined);
 
       const result = await resolveConfiguredScopedModel({
         inference: mockInference as never,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+        searchInferenceEndpoints: mockInferenceManagement as never,
         featureId,
         request: mockRequest,
         logger,
       });
 
       expect(result).toBeUndefined();
-      expect(mockSearchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+      expect(mockInferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
     });
 
     it('returns undefined when the row has no saved model', async () => {
-      mockSearchInferenceEndpoints.features.get.mockReturnValue({ featureId });
-      mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({ endpoints: [] });
+      mockInferenceManagement.features.get.mockReturnValue({ featureId });
+      mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({ endpoints: [] });
 
       const result = await resolveConfiguredScopedModel({
         inference: mockInference as never,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+        searchInferenceEndpoints: mockInferenceManagement as never,
         featureId,
         request: mockRequest,
         logger,
       });
 
       expect(result).toBeUndefined();
-      expect(mockSearchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+      expect(mockInferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
         featureId,
         mockRequest,
         { onlyReturnConfigured: true }
@@ -204,14 +204,14 @@ describe('resolveScopedModel', () => {
     });
 
     it('builds the saved connector and does not fall through to the deployment default', async () => {
-      mockSearchInferenceEndpoints.features.get.mockReturnValue({ featureId });
-      mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+      mockInferenceManagement.features.get.mockReturnValue({ featureId });
+      mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
         endpoints: [{ connectorId: 'daybreak' }],
       });
 
       const result = await resolveConfiguredScopedModel({
         inference: mockInference as never,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+        searchInferenceEndpoints: mockInferenceManagement as never,
         featureId,
         request: mockRequest,
         logger,
@@ -232,8 +232,8 @@ describe('resolveScopedModel', () => {
     });
 
     it('passes the chat model options to the saved connector it builds', async () => {
-      mockSearchInferenceEndpoints.features.get.mockReturnValue({ featureId });
-      mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+      mockInferenceManagement.features.get.mockReturnValue({ featureId });
+      mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
         endpoints: [{ connectorId: 'daybreak' }],
       });
       const chatModelOptions = {
@@ -242,7 +242,7 @@ describe('resolveScopedModel', () => {
 
       await resolveConfiguredScopedModel({
         inference: mockInference as never,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints as never,
+        searchInferenceEndpoints: mockInferenceManagement as never,
         featureId,
         request: mockRequest,
         logger,

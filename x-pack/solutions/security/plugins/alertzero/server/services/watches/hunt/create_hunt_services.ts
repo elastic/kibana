@@ -10,20 +10,20 @@ import type { HuntServices } from './types';
 
 type HuntServicesContext = Pick<
   WorkerServerContext,
-  'getProposalsPlugin' | 'getInference' | 'getSearchInferenceEndpoints' | 'getMitreDataClient'
+  'getProposalsPlugin' | 'getInference' | 'getInferenceManagement' | 'getMitreDataClient'
 >;
 
 /** Builds Hunt's services from the Worker context; each resolves only when read. */
 export const createHuntServices = ({
   getProposalsPlugin,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
   getMitreDataClient,
 }: HuntServicesContext): HuntServices => ({
   getProposalsService: () => getProposalsPlugin().getProposalsService(),
   getProposalPrivileges: () => getProposalsPlugin().getProposalPrivileges(),
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
   get mitreDataClient() {
     return getMitreDataClient();
   },

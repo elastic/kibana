@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import {
   ALERTZERO_INFERENCE_PARENT_FEATURE_ID,
   type WorkerBlockingReason,
@@ -29,7 +29,7 @@ export type GetWorkerBlockingReasons = (request: KibanaRequest) => Promise<Worke
  * failure, answers with no reasons.
  */
 export const createGetWorkerBlockingReasons = (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined,
+  searchInferenceEndpoints: InferenceManagementPluginStart | undefined,
   logger: Logger
 ): GetWorkerBlockingReasons => {
   return async (request) => {

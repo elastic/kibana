@@ -8,7 +8,7 @@
 import type { IndicesGetMappingResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest, Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
@@ -35,7 +35,7 @@ export interface ReadinessDeps {
   getBootstrapReady: () => Promise<void>;
   request: KibanaRequest;
   getInference: () => InferenceServerStart | undefined;
-  getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  getInferenceManagement: () => InferenceManagementPluginStart | undefined;
 }
 
 const maxAggToIso = (
@@ -133,7 +133,7 @@ const featureHasEndpoint = async ({
   request,
   logger,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  searchInferenceEndpoints: InferenceManagementPluginStart | undefined;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
@@ -219,7 +219,7 @@ export const getThreatIntelReadiness = async ({
   getBootstrapReady,
   request,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
 }: ReadinessDeps): Promise<ReadinessResponse> => {
   const reasonCodes: string[] = [];
   const optional: string[] = [];
@@ -260,7 +260,7 @@ export const getThreatIntelReadiness = async ({
   }
 
   const inference = getInference();
-  const searchInferenceEndpoints = getSearchInferenceEndpoints();
+  const searchInferenceEndpoints = getInferenceManagement();
 
   const embeddingOk = await checkEmbeddingEndpoints(esClient, reportsMapping, logger);
   if (!embeddingOk) {

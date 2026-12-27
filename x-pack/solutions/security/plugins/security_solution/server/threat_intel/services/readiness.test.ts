@@ -98,7 +98,7 @@ const buildDefaultDeps = (
     getBootstrapReady: jest.fn().mockResolvedValue(undefined),
     request: httpServerMock.createKibanaRequest() as KibanaRequest,
     getInference: jest.fn().mockReturnValue({}),
-    getSearchInferenceEndpoints: jest.fn().mockReturnValue(searchInferenceEndpoints),
+    getInferenceManagement: jest.fn().mockReturnValue(searchInferenceEndpoints),
     ...overrides,
   } as ReadinessDeps & {
     esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -308,7 +308,7 @@ describe('getThreatIntelReadiness', () => {
 
   it('returns degraded with no_enrich_connector when the enrich feature has no endpoint', async () => {
     const deps = buildDefaultDeps({
-      getSearchInferenceEndpoints: jest.fn().mockReturnValue({
+      getInferenceManagement: jest.fn().mockReturnValue({
         features: { get: jest.fn().mockImplementation((featureId: string) => ({ featureId })) },
         endpoints: {
           getForFeature: jest.fn().mockResolvedValue({ endpoints: [] }),
@@ -329,7 +329,7 @@ describe('getThreatIntelReadiness', () => {
       endpoints: [{ connectorId: 'genai-default' }],
     });
     const deps = buildDefaultDeps({
-      getSearchInferenceEndpoints: jest.fn().mockReturnValue({
+      getInferenceManagement: jest.fn().mockReturnValue({
         features: {
           get: jest
             .fn()

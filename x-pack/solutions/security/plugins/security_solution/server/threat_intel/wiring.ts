@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type {
@@ -50,7 +50,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 export interface ThreatIntelRuntime {
   spacesService?: SpacesServiceStart;
   inference?: InferenceServerStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   taskManager?: TaskManagerStartContract;
   bootstrapReady: Promise<void>;
   /**
@@ -120,7 +120,7 @@ export const setupThreatIntel = ({
     logger: logger.get('threatIntel'),
     getSpacesService: () => runtime.spacesService,
     getInference: () => runtime.inference,
-    getSearchInferenceEndpoints: () => runtime.searchInferenceEndpoints,
+    getInferenceManagement: () => runtime.searchInferenceEndpoints,
     getTaskManager: () => runtime.taskManager,
     getBootstrapReady: () => runtime.bootstrapReady,
   });

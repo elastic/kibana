@@ -96,7 +96,7 @@ export const registerHuntBehaviorRoute = ({
             });
           }
           const { index_patterns: indexPatterns } = scope;
-          const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
+          const { getInference, getInferenceManagement, mitreDataClient } = getHuntServices();
 
           // Resolved by tier, not the deployment default — see resolveScopedModel's doc for
           // why that distinction matters. Extraction prefers a saved cyber-domain model.
@@ -104,7 +104,7 @@ export const registerHuntBehaviorRoute = ({
           // so a missing Frontier model still fails the request in that case.
           const { models, failures } = await resolveHuntModels({
             inference: getInference(),
-            searchInferenceEndpoints: getSearchInferenceEndpoints(),
+            searchInferenceEndpoints: getInferenceManagement(),
             telemetryPluginId: ALERTZERO_HUNT_TIER2_TELEMETRY_PLUGIN_ID,
             request,
             uiSettingsClient: core.uiSettings.client,

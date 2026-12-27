@@ -28,8 +28,8 @@ import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type {
   TaskManagerSetupContract,
@@ -60,7 +60,7 @@ export interface AutomaticImportPluginSetupDependencies {
   spaces?: SpacesPluginSetup;
   features: FeaturesPluginSetup;
   taskManager: TaskManagerSetupContract;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints?: InferenceManagementPluginSetup;
 }
 export interface AutomaticImportPluginStartDependencies {
   spaces?: SpacesPluginStart;
@@ -70,7 +70,7 @@ export interface AutomaticImportPluginStartDependencies {
   security: SecurityPluginStart;
   taskManager: TaskManagerStartContract;
   fieldsMetadata: FieldsMetadataServerStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
 }
 
 export interface AutomaticImportPluginApiRequestHandlerContext {

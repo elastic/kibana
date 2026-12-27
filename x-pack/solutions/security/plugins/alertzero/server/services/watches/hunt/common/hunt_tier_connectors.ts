@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 
 const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
@@ -91,7 +91,7 @@ export const readHuntTier = async ({
   logger,
   purpose = 'resolve',
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  searchInferenceEndpoints: InferenceManagementPluginStart | undefined;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
@@ -159,7 +159,7 @@ export const walkHuntTierConnectors = async <T extends object | string | number 
   purpose,
   accept,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  searchInferenceEndpoints: InferenceManagementPluginStart | undefined;
   inference: InferenceServerStart;
   uiSettingsClient: IUiSettingsClient;
   featureId: string;

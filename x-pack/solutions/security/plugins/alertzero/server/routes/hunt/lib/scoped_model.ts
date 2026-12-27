@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { walkHuntTierConnectors } from '../../../services/watches/hunt/common/hunt_tier_connectors';
 
@@ -71,7 +71,7 @@ export const resolveScopedModel = async ({
 }: {
   inference: InferenceServerStart | undefined;
   /** Optional plugin: absent deployments fall back to the connector chain below. */
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   /** AlertZero model tier to resolve, e.g. `alertzero_frontier` for Tier 2. */
   featureId: string;
   request: KibanaRequest;
@@ -129,7 +129,7 @@ export const resolveConfiguredScopedModel = async ({
   chatModelOptions = {},
 }: {
   inference: InferenceServerStart | undefined;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;

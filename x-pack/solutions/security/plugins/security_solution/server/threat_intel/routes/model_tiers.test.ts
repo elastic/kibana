@@ -51,7 +51,7 @@ describe('threat intel model tiers', () => {
       router,
       logger: loggingSystemMock.createLogger(),
       getInference: () => undefined,
-      getSearchInferenceEndpoints: () => undefined,
+      getInferenceManagement: () => undefined,
       getSpacesService: () => undefined,
       getBootstrapReady: async () => {},
     });

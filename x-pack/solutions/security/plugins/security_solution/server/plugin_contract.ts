@@ -60,8 +60,8 @@ import type {
 } from '@kbn/workflows-extensions/server';
 import type { EntityStoreSetupContract, EntityStoreStartContract } from '@kbn/entity-store/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type { CPSServerSetup, CPSServerStart } from '@kbn/cps/server';
 import type { MitreAttackServerStart } from '@kbn/mitre-attack-plugin/server';
@@ -93,7 +93,7 @@ export interface SecuritySolutionPluginSetupDependencies {
   workflowsManagement?: WorkflowsServerPluginSetup;
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   entityStore?: EntityStoreSetupContract;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints?: InferenceManagementPluginSetup;
   cps?: CPSServerSetup;
   /**
    * Optional. When present, `isEnabled` is the AlertZero soft-enable switch
@@ -119,7 +119,7 @@ export interface SecuritySolutionPluginStartDependencies {
   security: SecurityPluginStart;
   spaces?: SpacesPluginStart;
   taskManager?: TaskManagerPluginStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   telemetry: TelemetryPluginStart;
   share: SharePluginStart;
   actions: ActionsPluginStartContract;

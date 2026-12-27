@@ -7,14 +7,14 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { ALERTZERO_INFERENCE_PARENT_FEATURE_ID } from '@kbn/alertzero-common';
 import { createGetWorkerBlockingReasons } from './worker_blocking_reasons';
 
 const request = {} as KibanaRequest;
 
 const searchInferenceEndpointsReturning = (getForFeature: jest.Mock) =>
-  ({ endpoints: { getForFeature } }) as unknown as SearchInferenceEndpointsPluginStart;
+  ({ endpoints: { getForFeature } }) as unknown as InferenceManagementPluginStart;
 
 describe('createGetWorkerBlockingReasons', () => {
   it('has no reasons when the parent feature resolves at least one endpoint, in default mode', async () => {
