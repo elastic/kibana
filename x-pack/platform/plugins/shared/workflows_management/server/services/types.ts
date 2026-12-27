@@ -15,7 +15,7 @@ import type {
 } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { ExecutionCredentialClientContract } from '@kbn/task-manager-plugin/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type {
   IWorkflowLogsQueryService,
@@ -27,7 +27,6 @@ import type { ExecutionsIoClient } from '@kbn/workflows-execution-engine/server/
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 
 import type { IWorkflowChangeHistoryService } from './workflow_change_history_types';
-import type { WorkflowCrudService } from './workflow_crud_service';
 import type { WorkflowExecutionQueryService } from './workflow_execution_query_service';
 import type { WorkflowValidationService } from './workflow_validation_service';
 import type { WorkflowFormsSystemClient } from '../forms/workflow_forms_system_client';
@@ -44,7 +43,7 @@ export interface WorkflowStorageDeps {
 export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   runAsModesEnabled?: boolean;
   authz?: SecurityPluginStart['authz'];
-  taskManager?: Pick<TaskManagerStartContract, 'credentials'>;
+  ownerCredentials?: ExecutionCredentialClientContract;
   getSpaceId: (request: KibanaRequest) => string;
   getServiceAccountBindings: () => WorkflowsExecutionEnginePluginStart['serviceAccountBindings'];
   getSecurity: () => SecurityServiceStart | undefined;
@@ -64,7 +63,6 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
 
 /** Deps for WorkflowSearchService. */
 export interface WorkflowSearchDeps extends WorkflowStorageDeps {
-  getRunAsStatus?: WorkflowCrudService['getRunAsStatus'];
   esClient: ElasticsearchClient;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   userProfile: Pick<CoreStart['userProfile'], 'bulkGet' | 'suggest'>;

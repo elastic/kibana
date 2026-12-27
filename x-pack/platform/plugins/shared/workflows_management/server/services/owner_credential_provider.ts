@@ -9,7 +9,11 @@ import Boom from '@hapi/boom';
 import { isEqual } from 'lodash';
 import type { KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import type { TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
+import {
+  type ExecutionCredentialClientContract,
+  ExecutionCredentialDecryptionError,
+  type TaskManagerSetupContract,
+} from '@kbn/task-manager-plugin/server';
 import { getWorkflowPermissions, isOwner, type WorkflowDetailDto } from '@kbn/workflows';
 import {
   checkOwnerProfilesExecuteAccess,
@@ -42,9 +46,9 @@ const getParams = (document: WorkflowProperties) => {
 };
 
 /** Register workflow owner identity as an allowed execution-credential owner type. */
-export const registerOwnerCredentialOwner = (taskManager: TaskManagerSetupContract): void => {
-  taskManager.registerCredentialOwner(OWNER_CREDENTIAL_TYPE);
-};
+export const registerOwnerCredentialOwner = (
+  taskManager: TaskManagerSetupContract
+): ExecutionCredentialClientContract => taskManager.registerCredentialOwner(OWNER_CREDENTIAL_TYPE);
 
 export class OwnerCredentialProvider {
   private readonly identities: WorkflowIdentities;
@@ -112,9 +116,10 @@ export class OwnerCredentialProvider {
     try {
       if (!(await this.hasAccess(document, params))) return { run_as_error: 'access_denied' };
       const verified = await verifyStoredOwnerCredential(params, {
-        credentials: this.deps.taskManager?.credentials,
+        credentials: this.deps.ownerCredentials,
         elasticsearch: this.deps.getCoreStart().elasticsearch,
         isNotFoundError: SavedObjectsErrorHelpers.isNotFoundError,
+        isDecryptionError: (error) => error instanceof ExecutionCredentialDecryptionError,
       });
       switch (verified.status) {
         case 'valid':
@@ -158,27 +163,41 @@ export class OwnerCredentialProvider {
   }
 
   private async store(params: OwnerCredentialParams, request: KibanaRequest, repair: boolean) {
-    const { taskManager } = this.deps;
-    if (!taskManager) throw unavailable();
+    const { ownerCredentials } = this.deps;
+    if (!ownerCredentials) throw unavailable();
     const id = getOwnerCredentialId(params);
-    const expectation = { ownerType: OWNER_CREDENTIAL_TYPE, params };
+    const expectation = { params };
     const opts = { request, cloneApiKey: true };
+    let conflict = false;
     try {
       if (repair) {
         try {
-          await taskManager.credentials.replace(id, expectation, opts);
+          await ownerCredentials.replace(id, expectation, opts);
         } catch (error) {
           if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
-            await taskManager.credentials.create(id, expectation, opts);
+            await ownerCredentials.create(id, expectation, opts);
           } else {
             throw error;
           }
         }
       } else {
-        await taskManager.credentials.create(id, expectation, opts);
+        await ownerCredentials.create(id, expectation, opts);
       }
-    } catch {
-      throw unavailable();
+    } catch (error) {
+      if (repair && SavedObjectsErrorHelpers.isConflictError(error)) {
+        conflict = true;
+      } else {
+        throw unavailable();
+      }
+    }
+
+    if (conflict) {
+      // Another concurrent repair may have already created or replaced the credential for this
+      // activation; recheck once before failing with 503.
+      const current = await this.readCurrent(params);
+      if (!current || current.deleted_at) throw stale();
+      if (await this.needsRepair(current)) throw unavailable();
+      return;
     }
 
     // A purge or mode change can finish its own cleanup before credential storage completes.
@@ -226,12 +245,10 @@ export class OwnerCredentialProvider {
   }
 
   private async remove(params: Pick<OwnerCredentialParams, 'workflowUid' | 'activationId'>) {
-    const { taskManager } = this.deps;
-    if (!taskManager) throw unavailable();
+    const { ownerCredentials } = this.deps;
+    if (!ownerCredentials) throw unavailable();
     try {
-      await taskManager.credentials.removeIfExists(getOwnerCredentialId(params), {
-        ownerType: OWNER_CREDENTIAL_TYPE,
-      });
+      await ownerCredentials.removeIfExists(getOwnerCredentialId(params));
     } catch {
       throw unavailable();
     }

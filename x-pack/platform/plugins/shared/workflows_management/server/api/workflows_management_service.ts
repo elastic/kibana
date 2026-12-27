@@ -14,6 +14,7 @@ import type {
   KibanaRequest,
   Logger,
 } from '@kbn/core/server';
+import type { ExecutionCredentialClientContract } from '@kbn/task-manager-plugin/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type {
   CreateWorkflowCommand,
@@ -225,7 +226,8 @@ export class WorkflowsService {
     public readonly kibanaVersion: string,
     /** Set up by the plugin. Without it, workflows have no forms. */
     private readonly formsService?: WorkflowFormsService,
-    public readonly runAsModesEnabled = false
+    public readonly runAsModesEnabled = false,
+    private readonly ownerCredentials?: ExecutionCredentialClientContract
   ) {
     this.changeHistoryService = new WorkflowChangeHistoryService(logger, kibanaVersion);
     this.initPromise = this.initialize(core);
@@ -329,7 +331,6 @@ export class WorkflowsService {
     });
 
     this.searchService = new WorkflowSearchService({
-      getRunAsStatus: (document) => this.crudService.getRunAsStatus(document),
       logger: this.logger,
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
@@ -356,7 +357,7 @@ export class WorkflowsService {
 
     this.crudService = new WorkflowCrudService({
       runAsModesEnabled: this.runAsModesEnabled,
-      taskManager: pluginsStart.taskManager,
+      ownerCredentials: this.ownerCredentials,
       authz: this.pluginsStart.security?.authz,
       getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,

@@ -36,6 +36,7 @@ const makeDocument = (): WorkflowProperties => ({
   valid: true,
   created_at: '2026-09-10T00:00:00.000Z',
   updated_at: '2026-09-10T00:00:00.000Z',
+  workflowUid: 'wf-uid-1',
   owner_id: 'owner',
   access_control: { access_mode: 'private', entries: [] },
 });
@@ -221,6 +222,17 @@ describe('WorkflowAccessControlService', () => {
         allowed: false,
         reason: 'owner_has_no_profile',
       });
+
+      const missingUid = await enabled.toDto({ ...legacy, workflowUid: undefined }, request);
+      expect(missingUid.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'missing_workflow_uid',
+      });
+      expect(missingUid.run_as_permissions?.initiator).toEqual({
+        allowed: false,
+        reason: 'missing_workflow_uid',
+      });
+      expect(missingUid.run_as_permissions?.service_account.allowed).toBe(true);
     });
   });
 

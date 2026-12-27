@@ -14,8 +14,8 @@ import {
   checkOwnerProfilesExecuteAccess,
   getOwnerCredentialId,
   getOwnerCredentialParams,
-  OWNER_CREDENTIAL_TYPE,
   verifyStoredOwnerCredential,
+  withVerifiedOwnerCredential,
 } from './owner_credential';
 import { WorkflowsManagementApiActions } from '../../common/privileges';
 
@@ -36,7 +36,7 @@ describe('owner credential', () => {
 
   it('binds the identity to the space, creator, document and activation', () => {
     expect(getOwnerCredentialParams(workflow, 'space')).toEqual(params);
-    expect(getOwnerCredentialId(params)).toBe('workflow:uid:owner-identity:activation');
+    expect(getOwnerCredentialId(params)).toBe('uid:activation');
   });
 
   it.each([
@@ -101,8 +101,8 @@ describe('owner credential', () => {
       const scoped = elasticsearchServiceMock.createScopedClusterClient();
       scoped.asCurrentUser.security.authenticate.mockImplementation(authenticate);
       jest.spyOn(core.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
-      const getFakeRequest = jest.fn().mockResolvedValue(request);
-      return { core, request, authenticate, getFakeRequest };
+      const withRequest = jest.fn(async (_id, _expected, cb) => cb(request));
+      return { core, request, authenticate, withRequest };
     };
 
     it('authenticates matching enabled users and maps failures consistently', async () => {
@@ -140,43 +140,75 @@ describe('owner credential', () => {
       );
     });
 
-    it('distinguishes not-found credentials from mismatches and missing stores', async () => {
-      const { core, request, getFakeRequest } = createAuthDeps();
+    it('distinguishes not-found and decryption failures from mismatches and missing stores', async () => {
+      const { core, request, withRequest } = createAuthDeps();
       const isNotFoundError = SavedObjectsErrorHelpers.isNotFoundError;
+      class DecryptionError extends Error {}
+      const isDecryptionError = (error: Error) => error instanceof DecryptionError;
+
       expect(
         await verifyStoredOwnerCredential(params, {
-          credentials: { getFakeRequest },
+          credentials: { withRequest },
           elasticsearch: core.elasticsearch,
           isNotFoundError,
+          isDecryptionError,
         })
-      ).toEqual({ status: 'valid', request });
-      expect(getFakeRequest).toHaveBeenCalledWith('workflow:uid:owner-identity:activation', {
-        ownerType: OWNER_CREDENTIAL_TYPE,
-        params,
+      ).toEqual({ status: 'valid' });
+      expect(withRequest).toHaveBeenCalledWith('uid:activation', { params }, expect.any(Function));
+
+      const callback = jest.fn(async (scopedRequest) => {
+        expect(scopedRequest).toBe(request);
+        return 'ok';
       });
+      expect(
+        await withVerifiedOwnerCredential(
+          params,
+          {
+            credentials: { withRequest },
+            elasticsearch: core.elasticsearch,
+            isNotFoundError,
+            isDecryptionError,
+          },
+          callback
+        )
+      ).toEqual({ status: 'valid', value: 'ok' });
+      expect(callback).toHaveBeenCalledWith(request);
 
       expect(
         await verifyStoredOwnerCredential(params, {
           elasticsearch: core.elasticsearch,
           isNotFoundError,
+          isDecryptionError,
         })
       ).toEqual({ status: 'unavailable' });
 
-      getFakeRequest.mockRejectedValueOnce(SavedObjectsErrorHelpers.createGenericNotFoundError());
+      withRequest.mockRejectedValueOnce(SavedObjectsErrorHelpers.createGenericNotFoundError());
       expect(
         await verifyStoredOwnerCredential(params, {
-          credentials: { getFakeRequest },
+          credentials: { withRequest },
           elasticsearch: core.elasticsearch,
           isNotFoundError,
+          isDecryptionError,
         })
       ).toEqual({ status: 'needs_repair' });
 
-      getFakeRequest.mockRejectedValueOnce(new Error('mismatch'));
+      withRequest.mockRejectedValueOnce(new DecryptionError('cannot decrypt'));
       expect(
         await verifyStoredOwnerCredential(params, {
-          credentials: { getFakeRequest },
+          credentials: { withRequest },
           elasticsearch: core.elasticsearch,
           isNotFoundError,
+          isDecryptionError,
+        })
+      ).toEqual({ status: 'needs_repair' });
+
+      withRequest.mockRejectedValueOnce(new Error('mismatch'));
+      expect(
+        await verifyStoredOwnerCredential(params, {
+          credentials: { withRequest },
+          elasticsearch: core.elasticsearch,
+          isNotFoundError,
+          isDecryptionError,
         })
       ).toEqual({ status: 'unavailable' });
     });

@@ -21,7 +21,6 @@ export type OwnerCredentialParams = Readonly<{
 }>;
 
 export type OwnerCredentialExpectation = Readonly<{
-  ownerType: typeof OWNER_CREDENTIAL_TYPE;
   params: OwnerCredentialParams;
 }>;
 
@@ -40,8 +39,18 @@ export interface OwnerProfilePrivilegeChecker {
 }
 
 export interface OwnerCredentialStoreReader {
-  getFakeRequest: (id: string, expectation: OwnerCredentialExpectation) => Promise<KibanaRequest>;
+  withRequest: <T>(
+    id: string,
+    expectation: OwnerCredentialExpectation,
+    callback: (request: KibanaRequest) => Promise<T>
+  ) => Promise<T>;
 }
+
+export type OwnerCredentialStatusResult =
+  | { status: 'valid' }
+  | { status: 'needs_repair' }
+  | { status: 'access_denied' }
+  | { status: 'unavailable' };
 
 export type OwnerCredentialCheckResult =
   | { status: 'valid'; request: KibanaRequest }
@@ -49,12 +58,18 @@ export type OwnerCredentialCheckResult =
   | { status: 'access_denied' }
   | { status: 'unavailable' };
 
-/** Builds the deterministic execution-credential ID for a workflow owner activation. */
+export type OwnerCredentialWithRequestResult<T> =
+  | { status: 'valid'; value: T }
+  | { status: 'needs_repair' }
+  | { status: 'access_denied' }
+  | { status: 'unavailable' };
+
+/** Builds the deterministic owner-local execution-credential ID for a workflow owner activation. */
 export const getOwnerCredentialId = ({
   workflowUid,
   activationId,
 }: Pick<OwnerCredentialParams, 'workflowUid' | 'activationId'>): string =>
-  `workflow:${workflowUid}:owner-identity:${activationId}`;
+  `${workflowUid}:${activationId}`;
 
 /** Build the same expectation for storage and retrieval, without copying any extra fields. */
 export const getOwnerCredentialParams = (
@@ -139,26 +154,55 @@ export const authenticateOwnerCredentialRequest = async (
   }
 };
 
-/** Fetches the stored owner execution credential as a fake request and authenticates it. */
-export const verifyStoredOwnerCredential = async (
+export interface VerifyStoredOwnerCredentialDeps {
+  credentials?: OwnerCredentialStoreReader;
+  elasticsearch: CoreStart['elasticsearch'];
+  isNotFoundError: (error: Error) => boolean;
+  isDecryptionError?: (error: Error) => boolean;
+}
+
+/**
+ * Fetches and authenticates the stored owner execution credential inside a scoped `withRequest`
+ * callback, invoking `callback(request)` only when the credential is valid.
+ */
+export const withVerifiedOwnerCredential = async <T>(
   params: OwnerCredentialParams,
-  deps: {
-    credentials?: OwnerCredentialStoreReader;
-    elasticsearch: CoreStart['elasticsearch'];
-    isNotFoundError: (error: Error) => boolean;
-  }
-): Promise<OwnerCredentialCheckResult> => {
+  deps: VerifyStoredOwnerCredentialDeps,
+  callback: (request: KibanaRequest) => Promise<T>
+): Promise<OwnerCredentialWithRequestResult<T>> => {
   if (!deps.credentials) return { status: 'unavailable' };
-  let request: KibanaRequest;
   try {
-    request = await deps.credentials.getFakeRequest(getOwnerCredentialId(params), {
-      ownerType: OWNER_CREDENTIAL_TYPE,
-      params,
-    });
+    return await deps.credentials.withRequest(
+      getOwnerCredentialId(params),
+      { params },
+      async (request) => {
+        const verified = await authenticateOwnerCredentialRequest(
+          request,
+          params,
+          deps.elasticsearch
+        );
+        if (verified.status !== 'valid') return verified;
+        return { status: 'valid' as const, value: await callback(request) };
+      }
+    );
   } catch (error) {
-    // Task Manager can also refuse mismatched metadata. Only a missing credential proves absence.
-    if (error instanceof Error && deps.isNotFoundError(error)) return { status: 'needs_repair' };
+    // Only missing credentials or matched undecryptable credentials are repairable;
+    // metadata mismatches and outages remain unavailable.
+    if (
+      error instanceof Error &&
+      (deps.isNotFoundError(error) || deps.isDecryptionError?.(error))
+    ) {
+      return { status: 'needs_repair' };
+    }
     return { status: 'unavailable' };
   }
-  return authenticateOwnerCredentialRequest(request, params, deps.elasticsearch);
+};
+
+/** Verifies the stored owner execution credential without letting its fake request escape. */
+export const verifyStoredOwnerCredential = async (
+  params: OwnerCredentialParams,
+  deps: VerifyStoredOwnerCredentialDeps
+): Promise<OwnerCredentialStatusResult> => {
+  const result = await withVerifiedOwnerCredential(params, deps, async () => undefined);
+  return result.status === 'valid' ? { status: 'valid' } : result;
 };

@@ -35,7 +35,11 @@ describe('getRunAsPermissions', () => {
     caller: creator,
     canEdit: true,
     canBind: true,
-    workflow: { run_as_owner: creator, definition: { triggers: [{ type: 'manual' }] } },
+    workflow: {
+      workflowUid: 'uid',
+      run_as_owner: creator,
+      definition: { triggers: [{ type: 'manual' }] },
+    },
   };
   const allowed = { allowed: true };
   const notOwner = { allowed: false, reason: 'not_owner' };
@@ -98,6 +102,7 @@ describe('getRunAsPermissions', () => {
 
   it('lets the legacy ACL owner_id opt in when run_as_owner is absent on a non-user-mode workflow', () => {
     const legacy = {
+      workflowUid: 'uid',
       owner_id: creator.profile_uid,
       definition: { triggers: [{ type: 'manual' }] },
     };
@@ -113,6 +118,7 @@ describe('getRunAsPermissions', () => {
     });
     // Never falls back when the workflow is already in a user mode with missing run_as_owner.
     const corruptOwner = {
+      workflowUid: 'uid',
       owner_id: creator.profile_uid,
       definition: { settings: { run_as: 'owner' }, triggers: [{ type: 'manual' }] },
     };
@@ -120,6 +126,36 @@ describe('getRunAsPermissions', () => {
     expect(getRunAsPermissions({ ...input, workflow: corruptOwner })).toEqual({
       owner: noProfile,
       initiator: noProfile,
+      service_account: allowed,
+    });
+  });
+
+  it('disables user modes with missing_workflow_uid when workflowUid is absent', () => {
+    const missingUid = { allowed: false, reason: 'missing_workflow_uid' };
+    expect(
+      getRunAsPermissions({
+        ...input,
+        workflow: {
+          run_as_owner: creator,
+          definition: { triggers: [{ type: 'manual' }] },
+        },
+      })
+    ).toEqual({
+      owner: missingUid,
+      initiator: missingUid,
+      service_account: allowed,
+    });
+    expect(
+      getRunAsPermissions({
+        ...input,
+        workflow: {
+          owner_id: creator.profile_uid,
+          definition: { triggers: [{ type: 'manual' }] },
+        },
+      })
+    ).toEqual({
+      owner: missingUid,
+      initiator: missingUid,
       service_account: allowed,
     });
   });

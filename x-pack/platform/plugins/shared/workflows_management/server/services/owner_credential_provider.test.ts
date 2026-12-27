@@ -14,7 +14,10 @@ import {
 } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
-import { ExecutionCredentialError } from '@kbn/task-manager-plugin/server';
+import {
+  ExecutionCredentialDecryptionError,
+  ExecutionCredentialError,
+} from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { OwnerCredentialProvider, registerOwnerCredentialOwner } from './owner_credential_provider';
@@ -22,9 +25,9 @@ import type { WorkflowCrudDeps } from './types';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 const owner = { username: 'alice', profile_uid: 'u_alice', realm: 'native1' };
-const credentialId = 'workflow:uid:owner-identity:first';
+const ownerType = 'workflow:owner-identity';
+const credentialId = 'uid:first';
 const expected = {
-  ownerType: 'workflow:owner-identity',
   params: { owner, spaceId: 'default', workflowUid: 'uid', activationId: 'first' },
 };
 const document: WorkflowProperties = {
@@ -82,14 +85,14 @@ const setup = (overrides?: Partial<WorkflowCrudDeps>) => {
   const authz = securityMock.createStart().authz;
   const atSpace = jest.fn().mockResolvedValue({ hasPrivilegeUids: [owner.profile_uid] });
   authz.checkUserProfilesPrivileges.mockReturnValue({ atSpace });
-  const taskManager = taskManagerMock.createStart();
-  jest.mocked(taskManager.credentials.getFakeRequest).mockResolvedValue(taskRequest);
+  const ownerCredentials = taskManagerMock.createCredentialClient();
+  ownerCredentials.withRequest.mockImplementation(async (_id, _expected, cb) => cb(taskRequest));
   const search = jest.fn().mockResolvedValue(result(document));
   const logger = loggerMock.create();
   const provider = new OwnerCredentialProvider({
     logger,
     authz,
-    taskManager,
+    ownerCredentials,
     getCoreStart: () => core,
     runAsModesEnabled: true,
     workflowStorage: { getClient: jest.fn().mockReturnValue({ search }) },
@@ -102,8 +105,7 @@ const setup = (overrides?: Partial<WorkflowCrudDeps>) => {
     authz,
     atSpace,
     bulkGet,
-    taskManager,
-    credentials: jest.mocked(taskManager.credentials),
+    credentials: ownerCredentials,
     taskRequest,
     authenticate,
     client: core.elasticsearch.client,
@@ -115,8 +117,9 @@ const setup = (overrides?: Partial<WorkflowCrudDeps>) => {
 describe('OwnerCredentialProvider', () => {
   it('registers the workflow owner identity credential owner type', () => {
     const setupContract = taskManagerMock.createSetup();
-    registerOwnerCredentialOwner(setupContract);
-    expect(setupContract.registerCredentialOwner).toHaveBeenCalledWith(expected.ownerType);
+    const client = registerOwnerCredentialOwner(setupContract);
+    expect(setupContract.registerCredentialOwner).toHaveBeenCalledWith(ownerType);
+    expect(client).toBeDefined();
   });
 
   it('activates only on entry, including a draft without a definition', async () => {
@@ -158,9 +161,7 @@ describe('OwnerCredentialProvider', () => {
     expect(credentials.replace).not.toHaveBeenCalled();
     expect(await provider.status(document)).toEqual({ run_as_needs_repair: false });
     await provider.afterWrite(document, serviceAccount, request);
-    expect(credentials.removeIfExists).toHaveBeenCalledWith(credentialId, {
-      ownerType: expected.ownerType,
-    });
+    expect(credentials.removeIfExists).toHaveBeenCalledWith(credentialId);
   });
 
   it('uses only the original UID and activation for delayed cleanup', async () => {
@@ -172,10 +173,7 @@ describe('OwnerCredentialProvider', () => {
       run_as_activation_id: 'second',
     });
     await provider.invalidate(serviceAccount);
-    expect(credentials.removeIfExists.mock.calls).toEqual([
-      [credentialId, { ownerType: expected.ownerType }],
-      ['workflow:recreated:owner-identity:second', { ownerType: expected.ownerType }],
-    ]);
+    expect(credentials.removeIfExists.mock.calls).toEqual([[credentialId], ['recreated:second']]);
   });
 
   it('does not fail the committed save or disclose Task Manager errors', async () => {
@@ -184,7 +182,7 @@ describe('OwnerCredentialProvider', () => {
     credentials.replace.mockRejectedValue(new Error(credentialId));
     await expect(provider.afterWrite(null, document, request)).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith('Could not activate the workflow owner credential.');
-    credentials.getFakeRequest.mockRejectedValue(
+    credentials.withRequest.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError()
     );
     expect(await provider.status(document)).toEqual({ run_as_needs_repair: true });
@@ -200,13 +198,17 @@ describe('OwnerCredentialProvider', () => {
   it('authenticates only the request verified against the complete credential expectation', async () => {
     const { provider, credentials, taskRequest, client, authz, atSpace } = setup();
     expect(await provider.status(serviceAccount)).toEqual({});
-    expect(credentials.getFakeRequest).not.toHaveBeenCalled();
+    expect(credentials.withRequest).not.toHaveBeenCalled();
     expect(await provider.status(document)).toEqual({ run_as_needs_repair: false });
     expect(authz.checkUserProfilesPrivileges).toHaveBeenCalledWith(new Set(['u_alice']));
     expect(atSpace).toHaveBeenCalledWith('default', {
       kibana: [authz.actions.api.get(WorkflowsManagementApiActions.execute)],
     });
-    expect(credentials.getFakeRequest).toHaveBeenCalledWith(credentialId, expected);
+    expect(credentials.withRequest).toHaveBeenCalledWith(
+      credentialId,
+      expected,
+      expect.any(Function)
+    );
     expect(client.asScoped).toHaveBeenCalledWith(taskRequest);
   });
 
@@ -224,7 +226,7 @@ describe('OwnerCredentialProvider', () => {
     expect(await provider.status(invalid)).toEqual({ run_as_error: 'missing_metadata' });
     await provider.afterWrite(null, invalid, request);
     await expect(provider.repair(invalid, request)).rejects.toThrow('metadata is missing');
-    expect(credentials.getFakeRequest).not.toHaveBeenCalled();
+    expect(credentials.withRequest).not.toHaveBeenCalled();
     expect(credentials.create).not.toHaveBeenCalled();
     expect(credentials.replace).not.toHaveBeenCalled();
   });
@@ -236,7 +238,7 @@ describe('OwnerCredentialProvider', () => {
     await expect(provider.repair(document, request)).rejects.toMatchObject({
       output: { statusCode: 403 },
     });
-    expect(credentials.getFakeRequest).not.toHaveBeenCalled();
+    expect(credentials.withRequest).not.toHaveBeenCalled();
     expect(credentials.create).not.toHaveBeenCalled();
     expect(credentials.replace).not.toHaveBeenCalled();
   });
@@ -267,14 +269,32 @@ describe('OwnerCredentialProvider', () => {
     await provider.afterWrite(null, document, request);
     atSpace.mockResolvedValue({ hasPrivilegeUids: [], errors: { count: 1 } });
     expect(await provider.status(document)).toEqual({ run_as_error: 'unavailable' });
-    expect(credentials.getFakeRequest).not.toHaveBeenCalled();
+    expect(credentials.withRequest).not.toHaveBeenCalled();
     expect(credentials.create).not.toHaveBeenCalled();
     expect(credentials.replace).not.toHaveBeenCalled();
   });
 
+  it('treats undecryptable credentials as repairable while keeping mismatches unavailable', async () => {
+    const { provider, request, credentials } = setup();
+    credentials.withRequest.mockRejectedValueOnce(
+      new ExecutionCredentialDecryptionError(credentialId, 'decrypt failed')
+    );
+    expect(await provider.status(document)).toEqual({ run_as_needs_repair: true });
+
+    credentials.withRequest.mockRejectedValueOnce(
+      new ExecutionCredentialDecryptionError(credentialId, 'decrypt failed')
+    );
+    await provider.repair(document, request);
+    expect(credentials.replace).toHaveBeenCalledWith(credentialId, expected, {
+      request,
+      cloneApiKey: true,
+    });
+    expect(credentials.create).not.toHaveBeenCalled();
+  });
+
   it('never treats mismatched or inconclusive credential metadata as a missing credential', async () => {
     const { provider, request, credentials } = setup();
-    credentials.getFakeRequest.mockRejectedValue(
+    credentials.withRequest.mockRejectedValue(
       new ExecutionCredentialError(credentialId, 'mismatch')
     );
     expect(await provider.status(document)).toEqual({ run_as_error: 'unavailable' });
@@ -295,7 +315,7 @@ describe('OwnerCredentialProvider', () => {
       output: { statusCode: 403 },
     });
     await provider.afterWrite(null, document, request);
-    expect(credentials.getFakeRequest).not.toHaveBeenCalled();
+    expect(credentials.withRequest).not.toHaveBeenCalled();
     expect(credentials.create).not.toHaveBeenCalled();
     expect(credentials.replace).not.toHaveBeenCalled();
   });
@@ -324,7 +344,7 @@ describe('OwnerCredentialProvider', () => {
 
   it('falls back to creating the credential on repair when it was never stored', async () => {
     const { provider, request, credentials } = setup();
-    credentials.getFakeRequest.mockRejectedValueOnce(
+    credentials.withRequest.mockRejectedValueOnce(
       SavedObjectsErrorHelpers.createGenericNotFoundError()
     );
     credentials.replace.mockRejectedValueOnce(
@@ -344,12 +364,12 @@ describe('OwnerCredentialProvider', () => {
 
   it('verifies that a repair actually restored a usable credential', async () => {
     const { provider, request, credentials } = setup();
-    credentials.getFakeRequest.mockRejectedValueOnce(
+    credentials.withRequest.mockRejectedValueOnce(
       SavedObjectsErrorHelpers.createGenericNotFoundError()
     );
     await provider.repair(document, request);
-    expect(credentials.getFakeRequest).toHaveBeenCalledTimes(2);
-    credentials.getFakeRequest.mockRejectedValue(
+    expect(credentials.withRequest).toHaveBeenCalledTimes(2);
+    credentials.withRequest.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError()
     );
     await expect(provider.repair(document, request)).rejects.toMatchObject({
@@ -373,6 +393,41 @@ describe('OwnerCredentialProvider', () => {
     expect(credentials.removeIfExists).not.toHaveBeenCalled();
   });
 
+  it('treats a concurrent create conflict during repair as success when the credential is now healthy', async () => {
+    const { provider, request, credentials } = setup();
+    credentials.withRequest.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createGenericNotFoundError()
+    );
+    credentials.replace.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createGenericNotFoundError()
+    );
+    credentials.create.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError('so', credentialId)
+    );
+
+    await expect(provider.repair(document, request)).resolves.toBeUndefined();
+    expect(credentials.withRequest).toHaveBeenCalledTimes(2);
+    expect(credentials.removeIfExists).not.toHaveBeenCalled();
+  });
+
+  it('still fails with 503 on a repair conflict if the credential remains unusable', async () => {
+    const { provider, request, credentials } = setup();
+    credentials.withRequest.mockRejectedValue(
+      SavedObjectsErrorHelpers.createGenericNotFoundError()
+    );
+    credentials.replace.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createGenericNotFoundError()
+    );
+    credentials.create.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError('so', credentialId)
+    );
+
+    await expect(provider.repair(document, request)).rejects.toMatchObject({
+      output: { statusCode: 503 },
+    });
+    expect(credentials.removeIfExists).not.toHaveBeenCalled();
+  });
+
   it.each([
     result(),
     result(serviceAccount),
@@ -382,20 +437,15 @@ describe('OwnerCredentialProvider', () => {
     const { provider, request, credentials, search } = setup();
     search.mockResolvedValueOnce(after);
     await provider.afterWrite(null, document, request);
-    expect(credentials.removeIfExists.mock.calls).toEqual([
-      [credentialId, { ownerType: expected.ownerType }],
-    ]);
-    credentials.getFakeRequest.mockRejectedValue(
+    expect(credentials.removeIfExists.mock.calls).toEqual([[credentialId]]);
+    credentials.withRequest.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError()
     );
     search.mockResolvedValueOnce(result(document)).mockResolvedValueOnce(after);
     await expect(provider.repair(document, request)).rejects.toMatchObject({
       output: { statusCode: 409 },
     });
-    expect(credentials.removeIfExists.mock.calls).toEqual([
-      [credentialId, { ownerType: expected.ownerType }],
-      [credentialId, { ownerType: expected.ownerType }],
-    ]);
+    expect(credentials.removeIfExists.mock.calls).toEqual([[credentialId], [credentialId]]);
     expect(credentials.create).toHaveBeenCalledTimes(1);
     expect(credentials.replace).toHaveBeenCalledTimes(1);
   });

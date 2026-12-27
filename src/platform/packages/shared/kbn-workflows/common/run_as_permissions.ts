@@ -23,6 +23,7 @@ export type RunAsOwner = z.infer<typeof runAsOwnerSchema>;
 export type RunAsPermissionReason =
   | 'not_owner'
   | 'owner_has_no_profile'
+  | 'missing_workflow_uid'
   | 'has_schedule'
   | 'has_event_trigger'
   | 'has_alert_action'
@@ -50,6 +51,7 @@ export const isOwner = (owner?: RunAsOwner, caller?: RunAsOwner): boolean => {
 };
 
 interface RunAsSubject {
+  workflowUid?: string;
   owner_id?: string;
   run_as_owner?: RunAsOwner;
   definition?: {
@@ -90,6 +92,8 @@ export const getRunAsPermissions = ({
   if (creator?.profile_uid) {
     if (!isOwner(creator, caller)) {
       owner = { allowed: false, reason: 'not_owner' };
+    } else if (!workflow.workflowUid) {
+      owner = { allowed: false, reason: 'missing_workflow_uid' };
     } else if (!canBind && getRunAsServiceAccountId(workflow.definition?.settings)) {
       // Security requires the bind privilege for removal until it supports scoped unbinding.
       owner = { allowed: false, reason: 'needs_unbind_permission' };
@@ -99,6 +103,8 @@ export const getRunAsPermissions = ({
   } else if (canClaimLegacyOwner(workflow)) {
     if (!caller?.profile_uid || caller.profile_uid !== legacyOwnerId) {
       owner = { allowed: false, reason: 'not_owner' };
+    } else if (!workflow.workflowUid) {
+      owner = { allowed: false, reason: 'missing_workflow_uid' };
     } else if (!canBind && getRunAsServiceAccountId(workflow.definition?.settings)) {
       owner = { allowed: false, reason: 'needs_unbind_permission' };
     } else {
