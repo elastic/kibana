@@ -130,6 +130,16 @@ const OVERVIEW_DISPLAY_ONLY_FIELDS: ReadonlySet<string> = new Set([
 export const isOverviewContextField = (fieldPath: string): boolean =>
   !OVERVIEW_DISPLAY_ONLY_FIELDS.has(fieldPath.split('.')[0]);
 
+const overviewExecutedByProfiles = new WeakMap<
+  WorkflowStepExecutionDto,
+  WorkflowExecutionDto['executedByProfile']
+>();
+
+/** Returns the resolved `executedByProfile` attached to an overview pseudo-step without polluting its displayed input tree. */
+export const getOverviewExecutedByProfile = (
+  stepExecution: WorkflowStepExecutionDto
+): WorkflowExecutionDto['executedByProfile'] => overviewExecutedByProfiles.get(stepExecution);
+
 export function buildOverviewStepExecutionFromContext(
   workflowExecution: WorkflowExecutionDto
 ): WorkflowStepExecutionDto {
@@ -205,7 +215,7 @@ export function buildOverviewStepExecutionFromContext(
     };
   }
 
-  return {
+  const overviewStepExecution: WorkflowStepExecutionDto = {
     id: '__overview',
     stepId: 'Overview',
     stepType: '__overview',
@@ -220,4 +230,10 @@ export function buildOverviewStepExecutionFromContext(
     topologicalIndex: -1,
     globalExecutionIndex: -1,
   };
+
+  if (workflowExecution.executedByProfile) {
+    overviewExecutedByProfiles.set(overviewStepExecution, workflowExecution.executedByProfile);
+  }
+
+  return overviewStepExecution;
 }

@@ -16,9 +16,11 @@ import {
 } from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { ServiceAccountName } from '../../entities/service_accounts';
+import { executedByFallbackLabel, getExecutedByLabel } from '../../entities/user_profiles';
+import { useKibana } from '../../hooks/use_kibana';
 
 type RunIdentity = NonNullable<WorkflowExecutionDto['effectiveIdentity']>;
-type Starter = Pick<WorkflowExecutionDto, 'executedBy' | 'triggeredBy'>;
+type Starter = Pick<WorkflowExecutionDto, 'executedBy' | 'executedByProfile' | 'triggeredBy'>;
 
 export const startedByLabel = i18n.translate('workflows.execution.startedBy', {
   defaultMessage: 'Started by',
@@ -101,14 +103,20 @@ export const ExecutionIdentity = ({
   ...starter
 }: Starter & { identity: RunIdentity }) => {
   const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
+  const { cloud } = useKibana().services;
+  const resolvedExecutedBy = showExecutor
+    ? getExecutedByLabel(
+        starter.executedByProfile,
+        executedByFallbackLabel(starter.executedBy, !cloud?.isServerlessEnabled)
+      )
+    : undefined;
   return (
     <EuiDescriptionList
       data-test-subj="workflowExecutionIdentity"
       listItems={[
         {
           title: startedByLabel,
-          description:
-            scheduleStarter(starter) ?? (showExecutor ? starter.executedBy : undefined) ?? '-',
+          description: scheduleStarter(starter) || resolvedExecutedBy || '-',
         },
         {
           title: getRunAsTitle(identity),

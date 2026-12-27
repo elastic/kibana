@@ -146,6 +146,56 @@ describe('WorkflowExecutionOverview', () => {
     expect(screen.getByText('sa-proof')).toBeInTheDocument();
   });
 
+  it('displays the resolved user profile name instead of a raw profile UID and hides unresolved UIDs on Serverless', () => {
+    const baseExecution: WorkflowExecutionDto = {
+      id: 'run-profile',
+      workflowId: 'workflow',
+      spaceId: 'default',
+      status: ExecutionStatus.COMPLETED,
+      isTestRun: false,
+      startedAt: '2026-09-27T10:00:00Z',
+      finishedAt: '2026-09-27T10:00:01Z',
+      executedBy: 'u_bob_0',
+      executedByProfile: {
+        uid: 'u_bob_0',
+        enabled: true,
+        data: {},
+        user: { username: 'bob', full_name: 'Bob Smith' },
+      },
+      effectiveIdentity: { type: 'service_account', id: 'sa-proof' },
+      error: null,
+      context: {},
+      stepExecutions: [],
+      duration: 1000,
+      yaml: '',
+      workflowDefinition: {
+        version: '1',
+        name: 'Identity test',
+        enabled: true,
+        triggers: [{ type: 'manual' }],
+        steps: [],
+      },
+    };
+    const overviewStep = buildOverviewStepExecutionFromContext(baseExecution);
+    expect(
+      (overviewStep.input as { execution?: Record<string, unknown> }).execution
+    ).not.toHaveProperty('executedByProfile');
+
+    const { rerender } = renderWithIntl(<WorkflowExecutionOverview stepExecution={overviewStep} />);
+    expect(screen.getByText('Bob Smith')).toBeInTheDocument();
+    expect(screen.queryByText('u_bob_0')).not.toBeInTheDocument();
+
+    const serverlessServices = createStartServicesMock();
+    serverlessServices.cloud = { isServerlessEnabled: true } as typeof serverlessServices.cloud;
+    jest.mocked(useKibana).mockReturnValue(createUseKibanaMockValue(serverlessServices));
+    const unresolvedStep = buildOverviewStepExecutionFromContext({
+      ...baseExecution,
+      executedByProfile: undefined,
+    });
+    rerender(<WorkflowExecutionOverview stepExecution={unresolvedStep} />);
+    expect(screen.queryByText('u_bob_0')).not.toBeInTheDocument();
+  });
+
   it('separates the triggering user from the service account identity', () => {
     const stepExecution = createMockStepExecution({
       input: {

@@ -27,6 +27,7 @@ import {
   type ApprovalLabels,
   ResumeExecutionButton,
 } from '../../workflow_execution_detail/ui/resume_execution_button';
+import { getOverviewExecutedByProfile } from '../../workflow_execution_detail/ui/workflow_pseudo_step_context';
 
 interface WorkflowExecutionOverviewProps {
   stepExecution: WorkflowStepExecutionDto;
@@ -86,6 +87,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
           effectiveIdentity?: WorkflowExecutionDto['effectiveIdentity'];
         }
       | undefined;
+    const executedByProfile = getOverviewExecutedByProfile(stepExecution);
     const isTestRun = executionData?.isTestRun === true;
     const executionStarted = stepExecution.startedAt;
     const executionEnded = stepExecution.finishedAt || (context?.now as string | undefined);
@@ -109,6 +111,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
               <ExecutionIdentity
                 identity={executionData.effectiveIdentity}
                 executedBy={executionData.executedBy}
+                executedByProfile={executedByProfile}
                 triggeredBy={executionData.triggeredBy}
               />
             </EuiFlexItem>

@@ -20,6 +20,7 @@ import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_sc
 import { type ApprovalLabels, ResumeExecutionButton } from './resume_execution_button';
 import { ResumeUnavailableCallout } from './resume_unavailable_callout';
 import { StepExecutionDataView } from './step_execution_data_view';
+import { getOverviewExecutedByProfile } from './workflow_pseudo_step_context';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations/status_translations';
 import { ExecutionIdentity } from '../../../shared/ui/execution_identity';
@@ -91,6 +92,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
           effectiveIdentity?: WorkflowExecutionDto['effectiveIdentity'];
         }
       | undefined;
+    const executedByProfile = getOverviewExecutedByProfile(stepExecution);
     const isTestRun = executionData?.isTestRun === true;
     const executionStarted = stepExecution.startedAt;
     const executionEnded = stepExecution.finishedAt || (context?.now as string | undefined);
@@ -114,6 +116,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
               <ExecutionIdentity
                 identity={executionData.effectiveIdentity}
                 executedBy={executionData.executedBy}
+                executedByProfile={executedByProfile}
                 triggeredBy={executionData.triggeredBy}
               />
             </EuiFlexItem>
