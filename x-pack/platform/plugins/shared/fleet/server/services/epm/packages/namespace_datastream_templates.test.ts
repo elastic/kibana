@@ -267,6 +267,42 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
 
   const packageInfo = { policy_templates: [] } as any;
 
+  it('reads the unsuffixed OTel base template and keeps the suffix in the namespace pattern', async () => {
+    mockedAppContextService.getExperimentalFeatures.mockReturnValueOnce({
+      enableOtelIntegrations: true,
+    } as ReturnType<typeof appContextService.getExperimentalFeatures>);
+    mockedGetInstallation.mockResolvedValue({
+      name: 'nginx',
+      version: '1.0.0',
+      namespace_customization_enabled_for: ['production'],
+    } as NonNullable<Awaited<ReturnType<typeof getInstallation>>>);
+    const esClient = makeEsClientWithTemplate();
+    await handleNamespaceTemplateRestoreAfterPackageInstall({
+      soClient,
+      esClient,
+      packageName: 'nginx',
+      packageInfo,
+      dataStreams: [{ ...dataStreams[0], use_otel_suffix: true }],
+      columnarChange: true,
+      strict: true,
+    });
+    expect(esClient.indices.getIndexTemplate).toHaveBeenCalledWith(
+      { name: 'logs-nginx.access' },
+      expect.anything()
+    );
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index_patterns: ['logs-nginx.access.otel-production'],
+        composed_of: [
+          ...BASE_COMPOSED_OF.slice(0, -1),
+          'production@custom',
+          'logs-nginx.access@custom',
+        ],
+      }),
+      expect.anything()
+    );
+  });
+
   it('is a no-op when there are no data streams', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     await handleNamespaceTemplateRestoreAfterPackageInstall({

@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract, ElasticsearchClient } from '@kbn/core/server';
+import type {
+  SavedObject,
+  SavedObjectsClientContract,
+  ElasticsearchClient,
+} from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   savedObjectsClientMock,
@@ -14,6 +18,7 @@ import {
 } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
+import type { Installation } from '../../../../../types';
 import { FLEET_INSTALL_FORMAT_VERSION } from '../../../../../constants';
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../../../../common/constants';
 import { appContextService } from '../../../../app_context';
@@ -45,6 +50,62 @@ describe('updateLatestExecutedState', () => {
     mockedAuditLoggingService.writeCustomSoAuditLog.mockReset();
     soClient.get.mockReset();
     soClient.update.mockReset();
+  });
+
+  it('surfaces namespace restore failure when an unsupported sibling forces fallback', async () => {
+    soClient.get.mockResolvedValue({
+      id: 'nginx',
+      attributes: {
+        name: 'nginx',
+        version: '2.0.0',
+        logsdb_columnar_enabled: true,
+        namespace_customization_enabled_for: ['production'],
+      },
+    } as SavedObject<Installation>);
+    jest
+      .mocked(esClient.indices.getIndexTemplate)
+      .mockRejectedValue(new Error('base template unavailable'));
+    await expect(
+      stepSaveSystemObject({
+        savedObjectsClient: soClient,
+        esClient,
+        logger,
+        packageInstallContext: {
+          archiveIterator: createArchiveIteratorFromMap(new Map()),
+          paths: [],
+          packageInfo: {
+            title: 'Nginx',
+            name: 'nginx',
+            version: '2.0.0',
+            type: 'integration',
+            owner: { github: 'elastic/fleet' },
+            elasticsearch: { logsdb_columnar: 'opt_in' },
+            data_streams: [
+              {
+                type: 'logs',
+                dataset: 'nginx.access',
+                package: 'nginx',
+                path: 'access',
+                title: 'Access',
+                release: 'ga',
+              },
+              {
+                type: 'logs',
+                dataset: 'nginx.error',
+                package: 'nginx',
+                path: 'error',
+                title: 'Error',
+                release: 'ga',
+                elasticsearch: { logsdb_columnar: 'unsupported' },
+              },
+            ],
+          },
+        },
+        installType: 'update',
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+      })
+    ).rejects.toThrow('base template unavailable');
   });
 
   it('Should save the SO and should not call packagePolicy upgrade if keep_policies_up_to_date = false', async () => {

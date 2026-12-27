@@ -16,12 +16,16 @@ import { appContextService } from '../../app_context';
 import {
   updateCurrentWriteIndices,
   generateNamespaceTemplateName,
+  generateTemplateName,
   generateNamespaceTemplateIndexPattern,
   getNamespaceTemplatePriority,
 } from '../elasticsearch/template/template';
 import { isUserSettingsTemplate } from '../elasticsearch/template/utils';
 import { deleteComponentTemplates } from '../elasticsearch/template/remove';
-import { getRegistryDataStreamAssetBaseName } from '../../../../common/services';
+import {
+  getRegistryDataStreamAssetBaseName,
+  isLogsdbDataStream,
+} from '../../../../common/services';
 import { MAX_CONCURRENT_COMPONENT_TEMPLATES } from '../../../constants';
 import { throwIfAborted } from '../../../tasks/utils';
 import type { PackageInfo } from '../../../../common/types';
@@ -134,7 +138,7 @@ function buildNamespaceTemplate({
   const composedOf = insertNamespaceCustomTemplate(
     [...(baseTemplate.composed_of ?? [])],
     namespace,
-    templateName
+    generateTemplateName(dataStream)
   );
 
   const ignoreMissing = composedOf.filter(isUserSettingsTemplate);
@@ -196,8 +200,15 @@ async function createNamespaceTemplatesForPackage({
     if (signal) throwIfAborted(signal);
     const isOtelInputType = isOtelDataStream(dataStream, packageInfo);
     const templateName = getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType);
-    const baseTemplate = await fetchIndexTemplate(esClient, templateName, logContext, signal);
-    if (!baseTemplate) return;
+    // OTel patterns and namespace assets have a suffix. The base template uses the dataset ID.
+    const baseTemplateName = generateTemplateName(dataStream);
+    const baseTemplate = await fetchIndexTemplate(esClient, baseTemplateName, logContext, signal);
+    if (!baseTemplate) {
+      if (strict && isLogsdbDataStream(dataStream)) {
+        throw new Error(`Missing base index template ${baseTemplateName} during namespace restore`);
+      }
+      return;
+    }
 
     for (const namespace of namespaces) {
       if (strictFailure) return;
@@ -214,7 +225,7 @@ async function createNamespaceTemplatesForPackage({
         updatedIndexTemplates.push({ templateName: nsName, indexTemplate: nsTemplate });
       } catch (err) {
         if (
-          !strict &&
+          (!strict || !isLogsdbDataStream(dataStream)) &&
           isResponseError(err) &&
           err.statusCode === 400 &&
           err.body?.error?.type === 'illegal_argument_exception'
@@ -269,7 +280,7 @@ async function createNamespaceTemplatesForPackage({
   const freshInstallation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
-    ...(columnarChange && { failOnUnexpectedError: true }),
+    ...((columnarChange || strict) && { failOnUnexpectedError: true }),
   });
   const assetsToAdd = updatedIndexTemplates.map(({ templateName }) => ({
     id: templateName,
@@ -415,7 +426,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   const installation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
-    ...(columnarChange && { failOnUnexpectedError: true }),
+    ...((columnarChange || strict) && { failOnUnexpectedError: true }),
   });
   const namespaces = installation?.namespace_customization_enabled_for ?? [];
   if (namespaces.length === 0) {
@@ -442,6 +453,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
     packageName,
     signal,
     columnarStreams: columnarChange ? dataStreams : undefined,
+    strict,
   });
 }
 
@@ -639,7 +651,7 @@ export async function runNamespacePreflightCheck({
           esClient,
           dataStream,
           indexName,
-          baseTemplateName: templateName,
+          baseTemplateName: generateTemplateName(dataStream),
           nsTemplateName,
           namespace,
           logger,
