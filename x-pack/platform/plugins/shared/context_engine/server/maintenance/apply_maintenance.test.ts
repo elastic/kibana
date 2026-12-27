@@ -52,8 +52,8 @@ const mergeGroup = (overrides: Partial<MaintenanceGroup> = {}): MaintenanceGroup
   item: 'merge into e-1',
   writes: [{ id: 'e-1', build: (current) => current && { ...current, content: 'Merged.' } }],
   moves: [
-    { id: 'rel-new', document: entity('rel-new', { type: 'memory.relationship' }) },
-    { id: 'rel-existing', document: entity('rel-existing', { type: 'memory.relationship' }) },
+    { id: 'rel-new', document: entity('rel-new', { type: 'relationship' }) },
+    { id: 'rel-existing', document: entity('rel-existing', { type: 'relationship' }) },
   ],
   tombstones: ['e-2'],
   changes: [
@@ -80,7 +80,7 @@ describe('applyMaintenanceGroups', () => {
     }));
     stored.set('e-1', entity('e-1'));
     stored.set('e-2', entity('e-2'));
-    stored.set('rel-existing', entity('rel-existing', { type: 'memory.relationship' }));
+    stored.set('rel-existing', entity('rel-existing', { type: 'relationship' }));
   });
 
   it('writes the kept item, then the moved relationships that do not exist, then tombstones', async () => {
@@ -177,10 +177,7 @@ describe('applyMaintenanceGroups', () => {
   });
 
   it('tombstones a fix for any audience', async () => {
-    stored.set(
-      'rel-bad',
-      entity('rel-bad', { type: 'memory.relationship', permissions: restricted })
-    );
+    stored.set('rel-bad', entity('rel-bad', { type: 'relationship', permissions: restricted }));
 
     const result = await applyMaintenanceGroups(context({ audience: 'own' }), [
       {

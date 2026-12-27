@@ -7,17 +7,20 @@
 
 import { createHash } from 'crypto';
 import { uniq } from 'lodash';
-import { Parser, Walker } from '@elastic/esql';
+import { Parser, Walker, isParens } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
 import { MAX_TEXT_LENGTH } from '../../../../common/detection_signal';
+import {
+  COLUMN_PROJECTIONS,
+  OUTPUT_ONLY_COMMANDS,
+  readsTimestamp,
+} from '../esql_command_semantics';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import { MINUTE_COUNTS_FIELD, SERIES_FIELD } from './stored_series';
 
 /** Commands that decide which lines a knowledge indicator matches. */
 const FILTER_COMMANDS = new Set(['from', 'where']);
-/** Commands that only shape the output, so dropping them leaves the matched lines unchanged. */
-const OUTPUT_ONLY_COMMANDS = new Set(['keep', 'drop', 'sort']);
 /** Lines an evidence query returns, enough to read what failed without flooding the judge. */
 const EVIDENCE_LINES = 100;
 /**
@@ -59,14 +62,15 @@ function sliceCommands(
   }
 
   const [from] = root.commands;
-  if (from?.name.toLowerCase() !== 'from') {
+  if (from?.name !== 'from') {
     return { reason: 'does not start with FROM' };
   }
   // A subquery in `FROM` parses as a `parens` argument and could aggregate before the count.
-  if (from.args.some((arg) => !Array.isArray(arg) && arg.type === 'parens')) {
+  if (from.args.some(isParens)) {
     return { reason: 'reads from a subquery' };
   }
-  const names = root.commands.map((command) => command.name.toLowerCase());
+  // The parser lowercases command names.
+  const names = root.commands.map(({ name }) => name);
   const others = names.filter(
     (name) => !FILTER_COMMANDS.has(name) && !OUTPUT_ONLY_COMMANDS.has(name)
   );
@@ -82,7 +86,7 @@ function sliceCommands(
     return { reason: 'has no WHERE, so it would count every line of its index' };
   }
 
-  const kept = root.commands.filter((command) => FILTER_COMMANDS.has(command.name.toLowerCase()));
+  const kept = root.commands.filter(({ name }) => FILTER_COMMANDS.has(name));
   const reason = getOwnTimeOrParamsReason(kept);
   if (reason) {
     return { reason };
@@ -97,9 +101,7 @@ function sliceCommands(
     commands.map(({ location }) => codePoints.slice(location.min, location.max + 1).join(''));
   return {
     filters: slice(kept),
-    fieldChoice: slice(
-      root.commands.filter((command) => ['keep', 'drop'].includes(command.name.toLowerCase()))
-    ),
+    fieldChoice: slice(root.commands.filter(({ name }) => COLUMN_PROJECTIONS.has(name))),
   };
 }
 
@@ -115,12 +117,7 @@ function getOwnTimeOrParamsReason(kept: ESQLCommand[]): string | undefined {
     return 'uses ? parameters, which the rule cannot bind';
   }
   const hasOwnTime = kept.some(
-    (command) =>
-      Walker.hasFunction(command, 'now') ||
-      Walker.find(
-        command,
-        (node) => node.type === 'column' && node.parts.join('.') === '@timestamp'
-      ) !== undefined
+    (command) => Walker.hasFunction(command, 'now') || readsTimestamp(command)
   );
   if (hasOwnTime) {
     return 'bounds its own time with NOW() or @timestamp, so the minutes outside it would count as zero matches';

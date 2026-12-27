@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ConfigSchema } from './config';
 import { coreMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { of } from 'rxjs';
@@ -23,7 +24,8 @@ import { SignificantEventsPlugin } from './plugin';
 
 jest.mock('./routes', () => ({ significantEventsRouteRepository: {} }));
 
-const createPlugin = () => new SignificantEventsPlugin(coreMock.createPluginInitializerContext());
+const createPlugin = () =>
+  new SignificantEventsPlugin(coreMock.createPluginInitializerContext(ConfigSchema.validate({})));
 
 const createCoreSetup = () => {
   const core = coreMock.createSetup();

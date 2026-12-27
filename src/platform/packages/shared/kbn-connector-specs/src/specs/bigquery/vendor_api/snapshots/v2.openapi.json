@@ -869,7 +869,20 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -884,14 +897,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -905,7 +911,7 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -914,33 +920,6 @@
             "in": "query",
             "name": "access_token",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
@@ -957,9 +936,31 @@
           },
           {
             "in": "query",
-            "name": "pageToken",
+            "name": "fields",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxResults",
+            "schema": {
+              "format": "uint32",
+              "type": "integer"
             }
           },
           {
@@ -978,10 +979,9 @@
           },
           {
             "in": "query",
-            "name": "maxResults",
+            "name": "pageToken",
             "schema": {
-              "format": "uint32",
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -1029,7 +1029,20 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1044,14 +1057,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1065,7 +1071,7 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -1079,7 +1085,18 @@
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1093,25 +1110,8 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "oauth_token",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
               "type": "string"
             }
           }
@@ -1177,7 +1177,20 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1192,14 +1205,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1213,7 +1219,7 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -1227,7 +1233,18 @@
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1241,26 +1258,32 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "oauth_token",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "timeoutMs",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
+              "format": "uint32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxResults",
+            "schema": {
+              "format": "uint32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "formatOptions.useInt64Timestamp",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -1286,37 +1309,14 @@
           },
           {
             "in": "query",
-            "name": "location",
+            "name": "pageToken",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "timeoutMs",
-            "schema": {
-              "format": "uint32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "formatOptions.useInt64Timestamp",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "format": "uint32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pageToken",
+            "name": "location",
             "schema": {
               "type": "string"
             }
