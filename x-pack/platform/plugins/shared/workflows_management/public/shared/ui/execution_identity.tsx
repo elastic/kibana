@@ -9,7 +9,11 @@ import { EuiDescriptionList } from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
-import { isScheduleStartedExecution, type WorkflowExecutionDto } from '@kbn/workflows';
+import {
+  EXECUTION_RUN_AS_MODES,
+  isScheduleStartedExecution,
+  type WorkflowExecutionDto,
+} from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { ServiceAccountName } from '../../entities/service_accounts';
 
@@ -32,6 +36,17 @@ export const runAsModeNames = {
     defaultMessage: 'Service account',
   }),
 };
+
+export const runAsModeFilterOptions = [
+  {
+    value: '',
+    text: i18n.translate('workflows.execution.identity.all', { defaultMessage: 'All' }),
+  },
+  ...EXECUTION_RUN_AS_MODES.map((mode) => ({
+    value: mode,
+    text: runAsModeNames[mode],
+  })),
+];
 
 export const scheduleStarter = (starter: Starter): string | undefined =>
   isScheduleStartedExecution(starter)

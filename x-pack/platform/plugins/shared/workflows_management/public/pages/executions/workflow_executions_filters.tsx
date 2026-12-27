@@ -30,7 +30,7 @@ import {
 } from './workflow_executions_scope_filters';
 import { useKibana } from '../../hooks/use_kibana';
 import { useSpaceId } from '../../hooks/use_space_id';
-import { runAsModeLabel, runAsModeNames } from '../../shared/ui/execution_identity';
+import { runAsModeFilterOptions, runAsModeLabel } from '../../shared/ui/execution_identity';
 import {
   type FilterControlConfig,
   FilterControls,
@@ -130,20 +130,6 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
       [dataViews]
     );
 
-    const runAsModeOptions = useMemo(
-      () => [
-        {
-          value: '',
-          text: i18n.translate('workflows.execution.identity.all', { defaultMessage: 'All' }),
-        },
-        ...EXECUTION_RUN_AS_MODES.map((mode) => ({
-          value: mode,
-          text: runAsModeNames[mode],
-        })),
-      ],
-      []
-    );
-
     const handleRunAsModeChange = useCallback(
       ({ target }: React.ChangeEvent<HTMLSelectElement>) => {
         onRunAsModeChange?.(EXECUTION_RUN_AS_MODES.find((mode) => mode === target.value));
@@ -214,7 +200,7 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
               prepend={runAsModeLabel}
               aria-label={runAsModeLabel}
               data-test-subj="workflowExecutionsRunAsModeFilter"
-              options={runAsModeOptions}
+              options={runAsModeFilterOptions}
               value={runAsMode ?? ''}
               onChange={handleRunAsModeChange}
             />

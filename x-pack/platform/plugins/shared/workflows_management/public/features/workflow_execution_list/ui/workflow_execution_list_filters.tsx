@@ -30,7 +30,11 @@ import { EXECUTION_RUN_AS_MODES, ExecutionStatus, ExecutionType } from '@kbn/wor
 import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
 import type { ExecutionListFiltersQueryParams } from './workflow_execution_list_stateful';
 import { getStatusLabel } from '../../../shared/translations';
-import { ranAsLabel, runAsModeLabel, runAsModeNames } from '../../../shared/ui/execution_identity';
+import {
+  ranAsLabel,
+  runAsModeFilterOptions,
+  runAsModeLabel,
+} from '../../../shared/ui/execution_identity';
 
 export interface ExecutedByFilterOption {
   label: string;
@@ -428,13 +432,7 @@ export function ExecutionListFilters({
           <EuiSelect
             compressed
             aria-label={runAsModeLabel}
-            options={[
-              allOption,
-              ...EXECUTION_RUN_AS_MODES.map((mode) => ({
-                value: mode,
-                text: runAsModeNames[mode],
-              })),
-            ]}
+            options={runAsModeFilterOptions}
             value={filters.runAsMode ?? ''}
             onChange={({ target }) =>
               onFiltersChange({
