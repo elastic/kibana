@@ -538,11 +538,83 @@ const ruleWindow = (fixtureId: string) => ({
 const hoursAgo = (fixtureId: string, i: number): number =>
   fixtureId.startsWith('fp-schedule-') ? 20 - i * 4 : 0;
 
+/** One ATT&CK mapping of a detection rule, in the shape of the detection engine API. */
+const attack = (
+  [tacticId, tacticName]: [string, string],
+  [techniqueId, techniqueName]: [string, string]
+) => ({
+  framework: 'MITRE ATT&CK',
+  tactic: {
+    id: tacticId,
+    name: tacticName,
+    reference: `https://attack.mitre.org/tactics/${tacticId}/`,
+  },
+  technique: [
+    {
+      id: techniqueId,
+      name: techniqueName,
+      reference: `https://attack.mitre.org/techniques/${techniqueId}/`,
+    },
+  ],
+});
+
+const EXECUTION: [string, string] = ['TA0002', 'Execution'];
+const CREDENTIAL_ACCESS: [string, string] = ['TA0006', 'Credential Access'];
+const DISCOVERY: [string, string] = ['TA0007', 'Discovery'];
+const LATERAL_MOVEMENT: [string, string] = ['TA0008', 'Lateral Movement'];
+const COMMAND_AND_CONTROL: [string, string] = ['TA0011', 'Command and Control'];
+
+/** What each rule detects, where an ATT&CK technique fits its query. */
+const RULE_THREATS: Record<string, ReturnType<typeof attack>> = {
+  'fp-volume-suppression': attack(DISCOVERY, ['T1046', 'Network Service Discovery']),
+  'fp-suppression-vulnscan': attack(DISCOVERY, ['T1046', 'Network Service Discovery']),
+  'fp-suppression-inventory': attack(DISCOVERY, ['T1082', 'System Information Discovery']),
+  'fp-suppression-healthcheck': attack(COMMAND_AND_CONTROL, ['T1105', 'Ingress Tool Transfer']),
+  'fp-host-exception-backup': attack(
+    ['TA0010', 'Exfiltration'],
+    ['T1048', 'Exfiltration Over Alternative Protocol']
+  ),
+  'fp-overbroad-wildcard-cmd': attack(EXECUTION, ['T1059', 'Command and Scripting Interpreter']),
+  'fp-overbroad-port-range': attack(COMMAND_AND_CONTROL, ['T1571', 'Non-Standard Port']),
+  'fp-low-value-risk': attack(LATERAL_MOVEMENT, ['T1021', 'Remote Services']),
+  'fp-low-value-scripting': attack(EXECUTION, ['T1059', 'Command and Scripting Interpreter']),
+  'fp-low-value-admin-tools': attack(LATERAL_MOVEMENT, ['T1021', 'Remote Services']),
+  'fp-low-value-devtools': attack(EXECUTION, ['T1609', 'Container Administration Command']),
+  'fp-low-value-remote-support': attack(COMMAND_AND_CONTROL, ['T1219', 'Remote Access Software']),
+  'fp-low-value-archive': attack(['TA0009', 'Collection'], ['T1560', 'Archive Collected Data']),
+  'fp-threshold-bruteforce-burst': attack(CREDENTIAL_ACCESS, ['T1110', 'Brute Force']),
+  'fp-schedule-stale-logins': attack(['TA0001', 'Initial Access'], ['T1078', 'Valid Accounts']),
+  'fp-unfixable-imaging': attack(CREDENTIAL_ACCESS, ['T1557', 'Adversary-in-the-Middle']),
+};
+
+/** Rules scored high; the others are medium. */
+const HIGH_SEVERITY_RULES = new Set([
+  'fp-volume-suppression',
+  'fp-host-exception-backup',
+  'fp-overbroad-wildcard-cmd',
+  'fp-low-value-risk',
+  'fp-low-value-scripting',
+  'fp-low-value-admin-tools',
+  'fp-low-value-devtools',
+  'fp-low-value-remote-support',
+  'fp-low-value-archive',
+  'fp-threshold-bruteforce-burst',
+  'fp-schedule-stale-logins',
+]);
+
+const ruleScoring = (fixtureId: string) => ({
+  ...(HIGH_SEVERITY_RULES.has(fixtureId)
+    ? { severity: 'high', risk_score: 73 }
+    : { severity: 'medium', risk_score: 40 }),
+  threat: RULE_THREATS[fixtureId] ? [RULE_THREATS[fixtureId]] : [],
+});
+
 /** The seeded rule logic and alerts, for grading a rationale against what was really there. */
 export const seededEvidence = (fixtureId: string, ruleType: string) => ({
   rule: {
     type: ruleType,
     query: FIXTURE_QUERIES[fixtureId],
+    ...ruleScoring(fixtureId),
     ...ruleWindow(fixtureId),
     ...typeSpecificCreateFields(ruleType),
   },
@@ -563,6 +635,7 @@ const baseAlert = (
   ruleName: string,
   ruleId: string,
   ruleRevision: number,
+  scoring: { severity: string; risk_score: number },
   at?: Date
 ) => ({
   '@timestamp': (at ?? new Date()).toISOString(),
@@ -576,8 +649,8 @@ const baseAlert = (
   'kibana.alert.workflow_status': 'closed',
   'kibana.alert.workflow_reason': 'false_positive',
   'kibana.alert.workflow_tags': [],
-  'kibana.alert.severity': 'medium',
-  'kibana.alert.risk_score': 40,
+  'kibana.alert.severity': scoring.severity,
+  'kibana.alert.risk_score': scoring.risk_score,
   // NOTE: `signal.*` fields are read-only field aliases in the alerts index mapping;
   // writing them fails every bulk item with document_parsing_exception. Write the
   // concrete backing fields instead.
@@ -619,8 +692,7 @@ export const seedRuleAndFpAlerts = async (
         query: FIXTURE_QUERIES[fixture.id],
         language: 'kuery',
         index: ['logs-endpoint.events.process-default'],
-        severity: 'medium',
-        risk_score: 40,
+        ...ruleScoring(fixture.id),
         ...ruleWindow(fixture.id),
         to: 'now',
         // The worker only diagnoses enabled rules (rule_tuning.yaml gates diagnose_rule on
@@ -663,7 +735,7 @@ export const seedRuleAndFpAlerts = async (
   const alertTime = (i: number): Date =>
     new Date(Date.now() - hoursAgo(fixture.id, i) * 60 * 60 * 1000);
   const docs = fixtureAlerts(fixture.id, fixture.ruleType).map((alert, i) => ({
-    ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, alertTime(i)),
+    ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, ruleScoring(fixture.id), alertTime(i)),
     ...alert,
   })) as Array<Record<string, unknown> & { 'kibana.alert.uuid': string }>;
   try {

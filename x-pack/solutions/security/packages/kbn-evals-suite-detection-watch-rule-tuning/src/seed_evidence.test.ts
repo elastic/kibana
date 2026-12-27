@@ -141,4 +141,64 @@ describe('seeded alert evidence', () => {
     await cleanupSeededArtifacts(ctx, RULE_UUID, 'eval-rt-x');
     expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('cluster_block'));
   });
+
+  const seedAll = () =>
+    Promise.all(FIXTURES.map(async (fixture) => ({ ...fixture, ...(await seed(fixture.id)) })));
+
+  const strings = (value: unknown): string[] => {
+    if (typeof value === 'string') return [value];
+    return value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
+  };
+
+  it('gives the rules labelled risk_score an ATT&CK mapping and a high severity', async () => {
+    for (const { expected, rule } of await seedAll()) {
+      if (expected === 'risk_score') {
+        expect(rule.threat).not.toHaveLength(0);
+        expect(rule).toMatchObject({ severity: 'high', risk_score: 73 });
+      }
+    }
+  });
+
+  it('uses mappings and high severity across several expected classes', async () => {
+    const seeded = await seedAll();
+    const classes = (has: (rule: Doc) => boolean) =>
+      new Set(seeded.filter(({ rule }) => has(rule)).map(({ expected }) => expected));
+    expect(
+      [...classes((rule) => (rule.threat as unknown[] | undefined)?.length! > 0)].sort()
+    ).toEqual(['exception', 'manual', 'query', 'risk_score', 'schedule', 'threshold']);
+    expect([...classes((rule) => rule.severity === 'high')].sort()).toEqual([
+      'exception',
+      'query',
+      'risk_score',
+      'schedule',
+      'threshold',
+    ]);
+  });
+
+  it('gives the alerts and the judge the same rule scoring as the rule itself', async () => {
+    for (const { id, ruleType, rule, docs } of await seedAll()) {
+      const { severity, risk_score: riskScore, threat } = rule;
+      expect(seededEvidence(id, ruleType).rule).toMatchObject({
+        severity,
+        risk_score: riskScore,
+        threat,
+      });
+      for (const doc of docs) {
+        expect(doc).toMatchObject({
+          'kibana.alert.severity': severity,
+          'kibana.alert.risk_score': riskScore,
+        });
+      }
+    }
+  });
+
+  it('puts no fixture id or hint at the label in any rule field', async () => {
+    for (const { id, rule } of await seedAll()) {
+      const visible = strings(rule).join('\n');
+      expect(visible).not.toContain(id);
+      expect(visible).not.toMatch(
+        /low[- ](value|priority)|downgrade|risk.?score|noise|noisy|routine|benign|sanctioned|unremarkable|exception|manual|change_type|eval-seed/i
+      );
+    }
+  });
 });

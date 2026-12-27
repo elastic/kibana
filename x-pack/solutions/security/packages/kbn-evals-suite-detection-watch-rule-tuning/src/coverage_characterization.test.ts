@@ -96,15 +96,6 @@ const requiredFields = (chunk: string): string[] => {
 };
 
 describe('rule-tuning coverage characterization', () => {
-  it('characterizes seeded alert scoring as a shared medium/40 literal', () => {
-    // The seeder writes the SAME severity/risk_score onto every alert row and every rule,
-    // regardless of fixture. Pin the literal so threading per-fixture scoring through is a
-    // visible, deliberate change rather than an unnoticed one.
-    const seeder = readSeeder();
-    expect(seeder).toMatch(/'kibana\.alert\.severity': 'medium'/);
-    expect(seeder).toMatch(/'kibana\.alert\.risk_score': 40/);
-  });
-
   it('characterizes seeded alerts as uniformly closed false positives with no true-positive minority', () => {
     const seeder = readSeeder();
     expect(seeder).toMatch(/'kibana\.alert\.workflow_status': 'closed'/);
