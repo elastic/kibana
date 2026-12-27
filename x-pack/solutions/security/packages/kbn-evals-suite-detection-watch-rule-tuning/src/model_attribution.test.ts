@@ -21,6 +21,8 @@ import {
   expectedModelId,
   pinInferenceFeatures,
   pinWorkflowConnector,
+  withPinnedInferenceFeatures,
+  withPinnedWorkflowConnector,
   type ConnectorPinClient,
   type InferenceSettingsClient,
 } from './model_attribution';
@@ -80,8 +82,11 @@ const pinClientWith = ({ readBack }: { readBack: string | null }) => {
   const update = jest.fn(async () => undefined);
   const get = jest.fn(async () => readBack);
   const waitForEventualCacheRefresh = jest.fn(async () => undefined);
+  const unset = jest.fn(async () => undefined);
   return {
-    kbnClient: { uiSettings: { update, get, waitForEventualCacheRefresh } } as ConnectorPinClient,
+    kbnClient: {
+      uiSettings: { update, get, unset, waitForEventualCacheRefresh },
+    } as ConnectorPinClient,
     update,
     get,
   };
@@ -291,6 +296,95 @@ describe('pinInferenceFeatures', () => {
   });
 });
 
+/** A fake uiSettings store; `undefined` means the setting was never saved. */
+const uiSettingsStore = (initial?: string) => {
+  let saved = initial;
+  const uiSettings = {
+    update: jest.fn(async (values: Record<string, unknown>) => {
+      saved = values[GEN_AI_DEFAULT_CONNECTOR_SETTING] as string;
+    }),
+    unset: jest.fn(async () => {
+      saved = undefined;
+    }),
+    get: jest.fn(async () => saved),
+    waitForEventualCacheRefresh: jest.fn(async () => undefined),
+  };
+  return {
+    kbnClient: { uiSettings } as unknown as ConnectorPinClient,
+    uiSettings,
+    saved: () => saved,
+  };
+};
+
+describe('withPinnedWorkflowConnector', () => {
+  const pin = (kbnClient: ConnectorPinClient, use: (id: string) => Promise<void>) =>
+    withPinnedWorkflowConnector({ kbnClient, connector: eisConnector, log }, use);
+
+  it.each([['previous-connector'], [undefined]])(
+    'puts %s back after use, whether or not use succeeds',
+    async (previous) => {
+      for (const failure of [undefined, new Error('test failed')]) {
+        const { kbnClient, saved } = uiSettingsStore(previous);
+        const run = pin(kbnClient, async (id) => {
+          expect(saved()).toBe(id);
+          if (failure) throw failure;
+        });
+
+        if (failure) await expect(run).rejects.toBe(failure);
+        else await run;
+        expect(saved()).toBe(previous);
+      }
+    }
+  );
+
+  it('warns on a failed restore without hiding the test failure', async () => {
+    const { kbnClient, uiSettings } = uiSettingsStore();
+    uiSettings.unset.mockRejectedValue(new Error('restore refused'));
+    const failure = new Error('test failed');
+
+    await expect(
+      pin(kbnClient, async () => {
+        throw failure;
+      })
+    ).rejects.toBe(failure);
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('restore refused'));
+  });
+});
+
+describe('withPinnedInferenceFeatures', () => {
+  const previous = [
+    { feature_id: 'other_feature', endpoints: [{ id: 'keep-me' }] },
+    { feature_id: 'alertzero_balanced', endpoints: [{ id: 'previous-pick' }] },
+  ];
+  const stored = async (kbnClient: InferenceSettingsClient) =>
+    (await kbnClient.request<{ data: { features: StoredFeature[] } }>({ path: '', method: 'GET' }))
+      .data.data.features;
+
+  it.each([
+    ['saved picks', previous],
+    ['nothing saved', []],
+  ])('puts back %s after a failed use', async (_name, initial) => {
+    const { kbnClient } = inferenceSettingsServer({ initial });
+    const failure = new Error('test failed');
+
+    await expect(
+      withPinnedInferenceFeatures({ kbnClient, connector: eisConnector, log }, async () => {
+        throw failure;
+      })
+    ).rejects.toBe(failure);
+    expect(await stored(kbnClient)).toEqual(initial);
+  });
+
+  it('warns on a failed restore without failing the run', async () => {
+    const { kbnClient, request } = inferenceSettingsServer();
+
+    await withPinnedInferenceFeatures({ kbnClient, connector: eisConnector, log }, async () => {
+      request.mockRejectedValue(new Error('restore refused'));
+    });
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('restore refused'));
+  });
+});
+
 describe('assertWorkflowModelMatches', () => {
   it('verifies the model when a chat span names it', async () => {
     await expect(
@@ -324,6 +418,24 @@ describe('assertWorkflowModelMatches', () => {
         log,
       })
     ).rejects.toThrow(/anthropic-claude-5-sonnet \(4744 chat span\(s\)\)/);
+  });
+
+  it('THROWS on a mixed-model run, naming only the unexpected models and their span counts', async () => {
+    const error = await assertWorkflowModelMatches({
+      traceEsClient: traceEsWith([
+        { model: 'anthropic-claude-4.6-sonnet', chats: 129 },
+        { model: 'anthropic-claude-5-sonnet', chats: 1 },
+      ]),
+      probe: probe(),
+      connector: eisConnector,
+      log,
+    }).then(
+      () => undefined,
+      (e: Error) => e
+    );
+
+    expect(error?.message).toContain('name anthropic-claude-5-sonnet (1 chat span(s))');
+    expect(error?.message).not.toContain('(129 chat span(s))');
   });
 
   it('THROWS when no chat span is reachable at all', async () => {

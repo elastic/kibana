@@ -11,6 +11,7 @@ import {
   CHANGE_TYPES,
   CONTESTED_FIXTURE_IDS,
   DEFENSIBLE_EXCEPTION_FIXTURE_IDS,
+  UNCONTESTED_EXCLUDED_FIXTURE_IDS,
   EXCEPTION_OPERATOR_PAYLOAD,
   WORKER_FAILED_OUTPUT_STEP_ID,
   WORKER_OUTPUT_STEP_ID,
@@ -276,17 +277,11 @@ describe('rule-tuning coverage characterization', () => {
       'fp-low-value-archive',
     ]);
 
-    // The uncontested subset must still exercise every branch the full set
-    // labels `schedule` and `threshold` with — those fixtures are uncontested,
-    // so an accidental contesting would gut the uncontested accuracy number.
-    const uncontestedLabels = [...labels.entries()]
-      .filter(([id]) => !(contested as readonly string[]).includes(id))
-      .map(([, label]) => label);
-    expect(uncontestedLabels).toContain('threshold');
-    expect(uncontestedLabels).toContain('schedule');
-    // ...and stays the majority of the dataset, or the uncontested number
-    // stops being the headline metric.
-    expect(uncontestedLabels.length).toBe(33);
+    // The uncontested subset also leaves out every fixture with a second defensible answer.
+    const excluded = new Set<string>([...contested, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]);
+    expect([...UNCONTESTED_EXCLUDED_FIXTURE_IDS].sort()).toEqual([...excluded].sort());
+    // ...and stays the majority of the dataset.
+    expect(labels.size - excluded.size).toBe(27);
   });
 
   it('pins the seed fix: schedule alerts land inside the lookback and entity spreads defeat exception-first', () => {

@@ -22,6 +22,8 @@ const collectingLog = (): { log: ToolingLog; lines: string[] } => {
   };
 };
 
+const scored = (...scores: Array<number | null>) => scores.map((score) => ({ score }));
+
 const evaluatorNamed = (name: string, score: number | null): Evaluator => ({
   name,
   kind: 'CODE',
@@ -34,7 +36,7 @@ describe('withScoreCollection', () => {
     const sink: ScoreSink = new Map();
     const [first] = withScoreCollection([evaluatorNamed('ChangeTypeAccuracy', 1)], sink);
     await expect(first.evaluate({} as never)).resolves.toEqual({ score: 1 });
-    expect(sink.get('ChangeTypeAccuracy')).toEqual([1]);
+    expect(sink.get('ChangeTypeAccuracy')).toEqual([{ score: 1 }]);
   });
 
   it('preserves the evaluator list shape so the run reports the same evaluators', () => {
@@ -50,8 +52,7 @@ describe('withScoreCollection', () => {
     const sink: ScoreSink = new Map();
     const [naEvaluator] = withScoreCollection([evaluatorNamed('ToolRouting', null)], sink);
     await naEvaluator.evaluate({} as never);
-    expect(sink.get('ToolRouting')).toEqual([null]);
-    expect(sink.get('ToolRouting')).not.toEqual([0]);
+    expect(sink.get('ToolRouting')).toEqual([{ score: null }]);
   });
 });
 
@@ -61,8 +62,8 @@ describe('logRunSummary', () => {
     // expected to saturate — its job is schema conformance, not discrimination) must be
     // reported, never averaged into a pass/fail claim, and the run log must say so.
     const sink: ScoreSink = new Map([
-      ['ChangeTypeAccuracy', [1, 0, 1, 1, 0, 1]],
-      ['ValidProposal', [1, 1, 1, 1, 1, 1]],
+      ['ChangeTypeAccuracy', scored(1, 0, 1, 1, 0, 1)],
+      ['ValidProposal', scored(1, 1, 1, 1, 1, 1)],
     ]);
     const { log, lines } = collectingLog();
 
@@ -74,7 +75,7 @@ describe('logRunSummary', () => {
     expect(proposal).toBeDefined();
 
     expect(accuracy).toContain('mean 0.667');
-    expect(accuracy).toMatch(/\(n=6\)/);
+    expect(accuracy).toContain('(n=6, 6 scores)');
     expect(accuracy).not.toContain('SATURATED');
 
     expect(proposal).toContain('SATURATED(no signal)');
@@ -82,7 +83,7 @@ describe('logRunSummary', () => {
   });
 
   it('reports an all-N/A evaluator as unmeasured rather than as a zero', () => {
-    const sink: ScoreSink = new Map([['ToolRouting', [null, null]]]);
+    const sink: ScoreSink = new Map([['ToolRouting', scored(null, null)]]);
     const { log, lines } = collectingLog();
 
     logRunSummary({ sink, datasetName: 'd', log });
@@ -93,12 +94,53 @@ describe('logRunSummary', () => {
   });
 
   it('flags a single observation as carrying no resolvable interval', () => {
-    const sink: ScoreSink = new Map([['ChangeTypeAccuracy', [1]]]);
+    const sink: ScoreSink = new Map([['ChangeTypeAccuracy', scored(1)]]);
     const { log, lines } = collectingLog();
 
     logRunSummary({ sink, datasetName: 'd', log });
 
     expect(lines[0]).toContain('±n/a(n=1)');
+  });
+});
+
+describe('repetitions of one fixture', () => {
+  const summarise = async (runs: Array<[string, number | null]>) => {
+    const sink: ScoreSink = new Map();
+    let next: number | null = null;
+    const [wrapped] = withScoreCollection(
+      [{ ...evaluatorNamed('A', 0), evaluate: async () => ({ score: next }) }],
+      sink
+    );
+    for (const [fixtureId, score] of runs) {
+      next = score;
+      await wrapped.evaluate({ metadata: { fixtureId } } as never);
+    }
+    const { log, lines } = collectingLog();
+    const [row] = logRunSummary({ sink, datasetName: 'd', log });
+    return { row, line: lines[0] };
+  };
+
+  it('counts as one sample, with the raw scores still shown', async () => {
+    const { row, line } = await summarise([
+      ['a', 1],
+      ['a', 1],
+      ['a', 0],
+    ]);
+    expect(row.stats.n).toBe(1);
+    expect(line).toContain('mean 0.667 ±n/a(n=1) (n=1, 3 scores)');
+  });
+
+  it('averages within a fixture before averaging across fixtures', async () => {
+    const { row, line } = await summarise([
+      ['a', 1],
+      ['a', 1],
+      ['a', null],
+      ['b', 0],
+      ['c', null],
+      ['c', null],
+    ]);
+    expect(row.stats).toMatchObject({ n: 2, mean: 0.5, naCount: 1 });
+    expect(line).toContain('(n=2, 3 scores) [N/A×1]');
   });
 });
 
@@ -116,6 +158,7 @@ describe('the suite pipeline (real evaluators through the real summary)', () => 
       fp_pattern: 'the build agent runs java on every build',
       reasoning: '1. grouped the FPs 2. one host dominates 3. exception is tightest',
       confidence: 'high',
+      exception_name: 'Build agent',
       exception_entries: [{ field: 'host.name', operator: 'is', value: 'build-agent-01' }],
     };
 
@@ -136,7 +179,7 @@ describe('the suite pipeline (real evaluators through the real summary)', () => 
     const accuracy = lines.find((line) => line.includes('ChangeTypeAccuracy'));
     const valid = lines.find((line) => line.includes('ValidProposal'));
     expect(accuracy).toContain('mean 0.667 ±');
-    expect(accuracy).toContain('(n=3)');
+    expect(accuracy).toContain('(n=3, 3 scores)');
     expect(accuracy).not.toContain('SATURATED');
     expect(valid).toContain('mean 1.000');
     expect(valid).toContain('SATURATED(no signal)');

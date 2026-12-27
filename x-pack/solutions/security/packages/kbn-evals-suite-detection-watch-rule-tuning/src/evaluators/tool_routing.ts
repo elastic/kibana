@@ -257,7 +257,7 @@ export function createToolRoutingEvaluator({
             ? `the cluster holds ${total} TOOL span(s) but none match this run's join keys — ` +
               'attribute drift, compare gen_ai.conversation.id / trace.id on a recent span'
             : 'the cluster holds NO TOOL spans at all — agent spans are not exported to the ' +
-              'tracing ES this suite queries (check TRACING_ES_URL and EDOT export)';
+              'local Scout ES this suite queries (TRACING_ES_URL is ignored; check the EDOT export)';
       } catch (error) {
         diagnosis = `probe failed: ${error instanceof Error ? error.message : String(error)}`;
       }
@@ -321,6 +321,7 @@ export const assertToolSpansReachable = async ({
     `No agent TOOL spans are reachable for the setup probe (tried: ${
       clauses.map((c) => c.name).join(', ') || 'no join keys at all'
     }). Trace-based evaluators would score N/A on every example and the suite would still ` +
-      'report a pass. Check that Agent Builder spans are exported to TRACING_ES_URL.'
+      'report a pass. Check that Agent Builder spans are exported to the local Scout ES ' +
+      '(TRACING_ES_URL is ignored).'
   );
 };

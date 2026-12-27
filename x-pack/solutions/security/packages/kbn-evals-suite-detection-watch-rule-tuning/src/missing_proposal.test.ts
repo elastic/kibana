@@ -278,6 +278,42 @@ describe('a review without a diagnosis', () => {
     }
   });
 
+  it('keeps credentials out of the cause of a scored 0', async () => {
+    const verdict = await run(
+      'failed',
+      failedWith(
+        'Tool call arguments for x were invalid: Authorization: Bearer abc.def-123 api_key=hunter2 https://user:pw@host.test/v1'
+      )
+    );
+    expect(verdict.missingProposal).toContain('Tool call arguments');
+    for (const evaluator of [changeTypeAccuracy, validProposal, judge]) {
+      const { score, explanation } = await evaluator.evaluate(args(verdict));
+      expect(score).toBe(0);
+      for (const secret of ['abc.def-123', 'hunter2', 'user:pw']) {
+        expect(explanation).not.toContain(secret);
+      }
+    }
+  });
+
+  it.each([
+    ['prompt is too long: 210000 tokens > 200000 maximum'],
+    ['input length and max_tokens exceed context limit: 199000 + 8000 > 200000'],
+  ])('scores 0 for the context-length text %p', async (message) => {
+    const verdict = await run('failed', failedWith(message));
+    expect(verdict.missingProposal).toContain('maximum context length was exceeded');
+    expect(await scores(verdict)).toEqual([0, 0, 0, 0]);
+  });
+
+  it.each([
+    ['Tool call arguments for x were invalid: 429 Too Many Requests'],
+    ['No tool calls found in the response: you exceeded your current quota'],
+    ['agent returned an empty response: request was throttled'],
+  ])('leaves %p unmeasured, because the call was throttled', async (message) => {
+    const verdict = await run('failed', failedWith(message));
+    expect(verdict.missingProposal).toBeUndefined();
+    expect(await scores(verdict)).toEqual([null, null, null, null]);
+  });
+
   it('records the remaining examples after an unmeasured one, then fails the run', async () => {
     const verdicts: FixtureVerdict[] = [];
     await measureExample({

@@ -18,7 +18,11 @@ import {
   neverRan,
   type RuleTuningVerdict,
 } from './workflow_task';
-import { QUERY_TUNABLE_RULE_TYPES, type ChangeType } from './constants';
+import {
+  QUERY_TUNABLE_RULE_TYPES,
+  type ChangeType,
+  DEFENSIBLE_EXCEPTION_FIXTURE_IDS,
+} from './constants';
 
 describe('rule-tuning evaluators', () => {
   describe('changeTypeAccuracy', () => {
@@ -132,6 +136,18 @@ describe('rule-tuning evaluators', () => {
       expect(result.metadata).toEqual({ predicted: 'query', expected: 'exception' });
     });
 
+    it.each(DEFENSIBLE_EXCEPTION_FIXTURE_IDS.map((id) => [id]))(
+      'scores N/A on %s, where exception is also defensible',
+      async (fixtureId) => {
+        const result = await changeTypeAccuracyUncontested.evaluate!({
+          output: verdict('exception'),
+          expected: { change_type: 'threshold' },
+          metadata: { fixtureId },
+        } as never);
+        expect(result.score).toBeNull();
+      }
+    );
+
     it('treats a missing fixtureId as uncontested rather than silently skipping', async () => {
       const result = await changeTypeAccuracyUncontested.evaluate!({
         output: verdict('query'),
@@ -163,6 +179,7 @@ describe('rule-tuning evaluators', () => {
       reasoning: '1. grouped the FPs 2. one host dominates 3. exception is tightest',
       confidence: 'high',
       exception_entries: [{ field: 'host.name', operator: 'is', value: 'build-agent-01' }],
+      exception_name: 'CI build agent',
       executionId: 'exec-4',
       executionStatus: 'completed' as never,
     };
@@ -193,6 +210,16 @@ describe('rule-tuning evaluators', () => {
       } as never);
       expect(result.score).toBe(1);
     });
+
+    it.each([[undefined], [''], ['  '], [7]])(
+      'rejects an exception proposal whose exception_name is %p',
+      async (name) => {
+        const result = await validProposal.evaluate!({
+          output: { ...base, exception_name: name },
+        } as never);
+        expect(result.score).toBe(0);
+      }
+    );
 
     it('rejects an exception proposal with no entries', async () => {
       const result = await validProposal.evaluate!({

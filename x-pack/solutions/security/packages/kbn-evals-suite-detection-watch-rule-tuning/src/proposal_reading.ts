@@ -12,7 +12,7 @@ import type { ChangeType } from './constants';
  * nothing to measure.
  *
  * The approval arms assert on a *persisted query change*: the gate message renders
- * `proposed_query`, and `apply_query_tuning` interpolates the same string into its patch. That
+ * `proposed_query`, and `propose_query` passes the same string to the rule-edit action. That
  * makes `proposed_query` the only honest oracle for "was the proposal applied?". A run whose
  * review proposes a non-query branch (or proposes the rule's existing query verbatim) has no
  * such oracle, so the arm must report UNMEASURED — failing the suite would blame the suite for

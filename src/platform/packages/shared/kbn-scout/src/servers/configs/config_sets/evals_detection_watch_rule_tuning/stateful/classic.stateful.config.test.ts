@@ -8,7 +8,6 @@
  */
 
 import { servers } from './classic.stateful.config';
-import { serviceAccountsServerArgs } from '../../service_accounts/shared';
 
 const serverArgs = servers.kbnTestServer.serverArgs ?? [];
 
@@ -39,8 +38,11 @@ describe('evals_detection_watch_rule_tuning Scout config set', () => {
   });
 
   it('enables service accounts, without which every alertzero route answers 503', () => {
-    expect(serviceAccountsServerArgs).toContain('--xpack.security.serviceAccounts.enabled=true');
-    expect(serviceAccountsServerArgs.filter((arg) => !serverArgs.includes(arg))).toEqual([]);
+    expect(serverArgs).toContain('--xpack.security.serviceAccounts.enabled=true');
+  });
+
+  it('loads no security test plugin, because the suite calls none of its routes', () => {
+    expect(serverArgs.filter((arg) => arg.includes('plugins/service_accounts'))).toEqual([]);
   });
 
   it('enables the evals plugin so the suite can export its scores', () => {

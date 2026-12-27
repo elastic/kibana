@@ -92,8 +92,8 @@ export const EXCEPTION_OPERATOR_PAYLOAD = {
  * `exception` and are no longer disputed. What remains is the low-value family (labeled
  * `risk_score`): its alerts share no entity beyond a process name, and exception still
  * outranks `risk_score` in the prompt's preference order (tuning_review.yaml:538), so
- * these labels await the same sign-off. `ChangeTypeAccuracyUncontested` scores only the
- * remaining fixtures; the coverage-characterization test asserts this list stays well-formed.
+ * these labels await the same sign-off. `ChangeTypeAccuracyUncontested` leaves these
+ * and the defensible-answer fixtures below out; the coverage-characterization test asserts this list stays well-formed.
  */
 export const CONTESTED_FIXTURE_IDS = [
   'fp-low-value-risk',
@@ -129,6 +129,11 @@ export const DEFENSIBLE_EXCEPTION_FIXTURE_IDS = [
   'fp-unfixable-telemetry',
 ] as const;
 
+/** What `ChangeTypeAccuracyUncontested` leaves out: a disputed label or a second defensible answer. */
+export const UNCONTESTED_EXCLUDED_FIXTURE_IDS: readonly string[] = [
+  ...new Set<string>([...CONTESTED_FIXTURE_IDS, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]),
+];
+
 /** Tag prefix the workflow writes to harvested alerts. Isolated to the eval namespace. */
 export const EVAL_TAG_PREFIX = 'eval-rule-tuning';
 
@@ -136,7 +141,7 @@ export const EVAL_TAG_PREFIX = 'eval-rule-tuning';
  * Tags the review workflow's `security.setAlertTags` steps write onto the harvested alerts,
  * mirroring `consts.*_tag` in `tuning_review.yaml`. The approval spec asserts on these
  * tags as the observable side effect of each gate arm: `dismissed` only on a rejection,
- * `applied` only once `record_outcome.rule_patched` is true (i.e. the rule was really
+ * `applied` only once `record_proposal_action_decision.output.applied` is true (i.e. the rule was really
  * patched). Keep in sync with the yaml — `approval_gate_contract.test.ts` fails if they drift.
  */
 export const REVIEWED_TAG = 'detection-watch:tuning-reviewed';

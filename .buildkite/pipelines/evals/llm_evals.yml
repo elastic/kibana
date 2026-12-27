@@ -353,13 +353,14 @@ steps:
           # One model, to limit weekly spend.
           EVAL_MODEL_GROUPS: 'eis/openai-gpt-6.2-sol'
           EVAL_SERVER_CONFIG_SET: 'evals_detection_watch_rule_tuning'
+          # The per-model steps read this; they do not inherit this step's agent block.
+          EVAL_AGENT_DISK_SIZE_GB: '130'
         timeout_in_minutes: 60
         agents:
           image: family/kibana-ubuntu-2404
           imageProject: elastic-images-prod
           provider: gcp
           machineType: n2-standard-8
-          diskSizeGb: 130
           preemptible: true
         retry:
           automatic:

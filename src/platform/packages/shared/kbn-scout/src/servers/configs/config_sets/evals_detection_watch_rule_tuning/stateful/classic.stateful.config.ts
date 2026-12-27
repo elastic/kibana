@@ -9,7 +9,6 @@
 
 import type { ScoutServerConfig } from '../../../../../types';
 import { servers as ruleCreationConfig } from '../../evals_detection_watch_rule_creation/stateful/classic.stateful.config';
-import { serviceAccountsServerArgs } from '../../service_accounts/shared';
 
 /**
  * Config set for the detection-watch-rule-tuning eval suite. The suite drives the managed
@@ -30,10 +29,10 @@ import { serviceAccountsServerArgs } from '../../service_accounts/shared';
  * stack creates its Default space with no solution. `xpack.spaces.defaultSolution=security`
  * makes the Default space a Security space when it is created at boot.
  *
- * Service accounts must be enabled at boot: since #295215 alertzero reports missing dependencies, and
- * `withAlertZeroEnabled` answers every route with 503 "AlertZero dependencies are unavailable", while
- * `xpack.security.serviceAccounts.enabled` is off. The suite binds the worker to a service account, so
- * the flag (and the test plugin backing it) is spread in from the shared service_accounts set.
+ * Service accounts must be enabled: since #295215 `withAlertZeroEnabled` answers every route with
+ * 503 "AlertZero dependencies are unavailable" without them, and the suite binds the worker to one.
+ * `xpack.security.serviceAccounts.enabled` is already on by default in stateful; it is passed so the
+ * suite's boot requirement does not depend on that default.
  *
  * `investigateRuleSkill` gates registration of the `investigate-rule` Agent Builder skill (default
  * off). The review workflow's diagnose step is told to call `investigate-rule.get_alerts_by_ids`,
@@ -47,6 +46,7 @@ const DEFAULT_SECURITY_SOLUTION_ARG = '--xpack.spaces.defaultSolution=security';
 // A judge's /internal/inference/prompt call can outlast the 120 s default, and the dropped socket
 // fails the whole experiment, so the fixtures already graded lose their scores too.
 const SOCKET_TIMEOUT_ARG = '--server.socketTimeout=900000';
+const SERVICE_ACCOUNTS_ARG = '--xpack.security.serviceAccounts.enabled=true';
 
 const inheritedArgs = ruleCreationConfig.kbnTestServer.serverArgs;
 const inheritedExperimental = inheritedArgs
@@ -67,7 +67,7 @@ export const servers: ScoutServerConfig = {
       ENABLE_ALERTZERO_ARG,
       DEFAULT_SECURITY_SOLUTION_ARG,
       SOCKET_TIMEOUT_ARG,
-      ...serviceAccountsServerArgs,
+      SERVICE_ACCOUNTS_ARG,
       `${ENABLE_EXPERIMENTAL_PREFIX}${JSON.stringify([
         ...new Set([...inheritedExperimental, ...REQUIRED_EXPERIMENTAL_FEATURES]),
       ])}`,

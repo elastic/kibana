@@ -60,9 +60,8 @@ kbn-evals-suite-detection-watch-rule-tuning/
    Without the workflows settings the managed workflow is never installed and every request 404s.
 2. A connector configured for the review's `ai.agent` step (space default) and one for the LLM
    judge. `node scripts/evals init` walks through connector discovery.
-3. **Agent Builder spans exported to a tracing cluster.** Point the suite at it with the tracing
-   Elasticsearch env vars documented in `x-pack/platform/packages/shared/kbn-evals/README.md`
-   (the suite falls back to its own ES cluster when they are unset). `Tool Routing` joins on the
+3. **Agent Builder spans exported to the local Scout Elasticsearch.** The suite always reads
+   traces from that cluster and ignores `TRACING_ES_URL`. `Tool Routing` joins on the
    review execution's `trace.id`, then on the diagnose step's `gen_ai.conversation.id`. The spec's
    `beforeAll` probes reachability once and **fails setup** if neither key reaches a TOOL span —
    otherwise every trace score would be N/A and the run would still look green.
@@ -76,8 +75,8 @@ node scripts/evals start --suite detection-watch-rule-tuning --repetitions 3
 # Stack already up (e.g. a Scout server started earlier in this session):
 EVAL_REPETITIONS=3 node scripts/evals run --suite detection-watch-rule-tuning
 
-# Iterating on one fixture (noise-tolerant; do not use for a comparison):
-node scripts/evals start --suite detection-watch-rule-tuning --repetitions 1 --grep "fp-host-exception"
+# Iterating on the first fixture only (noise-tolerant; do not use for a comparison):
+EVAL_EXAMPLES=1 node scripts/evals start --suite detection-watch-rule-tuning --repetitions 1
 ```
 
 `EVAL_REPETITIONS` overrides the suite's `playwright.config.ts` default; `--repetitions` sets the
@@ -119,7 +118,8 @@ model would give no proposal for the rule in production either.
 
 The workflow's concurrency group is `max: 1, strategy: drop`, so the experiment runs at
 `concurrency: 1` and **wall time scales linearly with the fixture count**: measured ~233s per fixture,
-i.e. ~6.9h for 39 fixtures × 3 repetitions. `playwright.config.ts` therefore sets `timeout: 8h`, and
+i.e. ~7.6h for 39 fixtures × 3 repetitions. `playwright.config.ts` therefore sets `timeout: 8h`
+(about 26 minutes of headroom), and
 `evals.suites.json` sets `stepTimeoutInMinutes: 540` so the per-model CI step outlives it; the
 previous 30m budget killed every attempt with `Test timeout of 1800000ms exceeded` regardless of
 model quality. Re-measure both numbers whenever the fixture count or the workflow's step cost moves.
@@ -131,8 +131,9 @@ because the harness in `src/workflow_task.ts` answers every gate with `approved:
 that ignored its input would score identically.
 
 `evals/rule_tuning_approval.spec.ts` closes that hole with two deterministic tests over the
-`fp-overbroad-query` fixture (a plain `query` rule, so an approval can actually reach
-`apply_query_tuning`):
+`fp-overbroad-query` fixture (a plain `query` rule, so an approval can patch its query). The review
+proposes the change through `propose_query`, and the `system-create-alertzero-proposal` child
+workflow applies it once approved:
 
 | Arm | Response | Asserted against |
 |-----|----------|------------------|
@@ -152,28 +153,31 @@ Wall time is ~233s per arm per repetition (same worker sweep, preview pair and g
 fixture), and each test has its own budget — they do **not** share the decision suite's 8h
 timeout arithmetic in `src/eval_budget.test.ts`.
 
-`src/approval_gate_contract.test.ts` pins the same arms without a stack: it evaluates the review
-workflow's own gate conditions with the engine the workflow runs on. It is the mutation target —
-invert `apply_query_tuning.if` in `tuning_review.yaml` and the reject-arm test goes red.
+`src/approval_gate_contract.test.ts` runs without a stack, with the engine the workflows run on. It
+pins how the proposal workflow reads the gate response (`proposals/create_proposal.yaml`) and how
+the review turns the outcome into alert tags (`tuning_review.yaml`): invert
+`mark_alerts_applied.if` and it goes red. It does not pin the rule patch itself or the hand-off
+between the two workflows; only the eval arms above observe those.
 
 ## Reading a run
 
-Each dataset run (i.e. each repetition) ends with one line per evaluator:
+Each dataset run ends with one line per evaluator, summarising all its repetitions:
 
 ```
-📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracy: mean 0.667 ±0.365 (n=39)
-📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracyUncontested: mean 0.706 ±0.353 (n=22) [N/A×17]
-📊 security: rule-tuning-workflow-decision | ValidProposal: mean 1.000 ±0.000 (n=39) [SATURATED(no signal)]
-📊 security: rule-tuning-workflow-decision | Tool Routing: mean 1.000 ±0.000 (n=38) [N/A×1]
+📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracy: mean 0.667 ±0.150 (n=39, 117 scores)
+📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracyUncontested: mean 0.704 ±0.176 (n=27, 81 scores) [N/A×12]
+📊 security: rule-tuning-workflow-decision | ValidProposal: mean 1.000 ±0.000 (n=39, 117 scores) [SATURATED(no signal)]
+📊 security: rule-tuning-workflow-decision | Tool Routing: mean 1.000 ±0.000 (n=38, 114 scores) [N/A×1]
 ```
 
 (Numbers are illustrative of the line format, not a recorded run — read the
 `SATURATED`, `N/A` and `n=` annotations, not the means.)
 
-`n` counts one repetition's examples; the framework's score table aggregates the repetitions for the
-final per-model numbers.
+Repetitions of one fixture are not independent samples, so each fixture's scored repetitions are
+averaged first: `n`, the mean and the CI95 are over fixtures, and `scores` counts the raw scores
+behind them. A fixture with no scored repetition counts as N/A.
 
-- `mean ± ci95 (n=N)` — the resolution limit of the number next to it. Deltas smaller than the
+- `mean ± ci95 (n=N, S scores)` — the resolution limit of the number next to it. Deltas smaller than the
   combined CI95 of two runs are not resolvable at that n.
 - `SATURATED(no signal)` — every score identical *and* at an extreme (0 or 1). Report it; never
   average it into a pass/fail claim. `ValidProposal` is expected to saturate.

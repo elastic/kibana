@@ -9,11 +9,11 @@ import type { Evaluator } from '@kbn/evals';
 import {
   CHANGE_TYPES,
   CONFIDENCE_LEVELS,
-  CONTESTED_FIXTURE_IDS,
   DEFENSIBLE_EXCEPTION_FIXTURE_IDS,
   EXCEPTION_OPERATOR_PAYLOAD,
   PROPOSED_SEVERITIES,
   QUERY_TUNABLE_RULE_TYPES,
+  UNCONTESTED_EXCLUDED_FIXTURE_IDS,
   type ChangeType,
 } from './constants';
 import type { ExceptionEntry, RuleTuningProposal } from './workflow_task';
@@ -75,9 +75,8 @@ const withCause = (explanation: string, output: unknown): string => {
 /**
  * Primary metric: did the review workflow's `diagnose_rule` step pick the golden tuning path?
  * Binary per example; the mean across the dataset is the model's tuning-decision accuracy.
- * Contested fixtures (CONTESTED_FIXTURE_IDS) stay in the dataset — their labels are the
- * current gold until sign-off — but `ChangeTypeAccuracyUncontested` below reports the
- * mean on the agreed subset so the primary number is not dominated by the dispute.
+ * Fixtures whose label is disputed stay in the dataset — their labels are the current gold
+ * until sign-off — but `ChangeTypeAccuracyUncontested` below reports the mean without them.
  */
 export const changeTypeAccuracy: Evaluator = {
   name: 'ChangeTypeAccuracy',
@@ -105,7 +104,7 @@ export const changeTypeAccuracy: Evaluator = {
 
 /**
  * Same question as `ChangeTypeAccuracy`, scored only on the uncontested subset:
- * fixtures whose golden labels are agreed. Contested fixtures score N/A (null)
+ * fixtures with one agreed answer. UNCONTESTED_EXCLUDED_FIXTURE_IDS score N/A (null)
  * — not skipped silently — so the run's N/A count states exactly how much of
  * the dataset the uncontested number does not speak for.
  */
@@ -118,11 +117,11 @@ export const changeTypeAccuracyUncontested: Evaluator = {
     if (unmeasured) return unmeasured;
 
     const fixtureId = (metadata as { fixtureId?: string } | undefined)?.fixtureId;
-    if (fixtureId != null && (CONTESTED_FIXTURE_IDS as readonly string[]).includes(fixtureId)) {
+    if (fixtureId != null && UNCONTESTED_EXCLUDED_FIXTURE_IDS.includes(fixtureId)) {
       return {
         score: null,
         label: 'contested',
-        explanation: `fixture "${fixtureId}" has a contested golden label — scored by ChangeTypeAccuracy only`,
+        explanation: `fixture "${fixtureId}" has a contested label or a second defensible answer — scored by ChangeTypeAccuracy only`,
         metadata: { fixtureId, contested: true },
       };
     }
@@ -212,6 +211,8 @@ export const validProposal: Evaluator = {
         // The workflow renders and applies exception_entries one by one; a bare
         // change_type with no entries produces an empty exception.
         payloadValid =
+          typeof proposal.exception_name === 'string' &&
+          proposal.exception_name.trim() !== '' &&
           Array.isArray(proposal.exception_entries) &&
           proposal.exception_entries.length > 0 &&
           proposal.exception_entries.every(isValidExceptionEntry);

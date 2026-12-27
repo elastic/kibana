@@ -28,6 +28,7 @@ export interface ConnectorPinClient {
       options?: { space?: string }
     ) => Promise<unknown>;
     get: (setting: string, options?: { space?: string }) => Promise<unknown>;
+    unset: (setting: string, options?: { space?: string }) => Promise<unknown>;
     waitForEventualCacheRefresh: () => Promise<void>;
   };
 }
@@ -181,6 +182,17 @@ const readInferenceFeatures = async (
   return data?.data?.features ?? [];
 };
 
+const writeInferenceFeatures = (
+  kbnClient: InferenceSettingsClient,
+  features: InferenceFeatureSetting[]
+) =>
+  kbnClient.request({
+    path: INFERENCE_SETTINGS_ROUTE,
+    method: 'PUT',
+    headers: { ...INFERENCE_SETTINGS_HEADERS },
+    body: { features },
+  });
+
 /**
  * Point every inference feature the workflow tree resolves a model through at the eval connector.
  *
@@ -217,20 +229,13 @@ export const pinInferenceFeatures = async ({
   const pinned = new Set<string>(featureIds);
 
   const existing = await readInferenceFeatures(kbnClient);
-  await kbnClient.request({
-    path: INFERENCE_SETTINGS_ROUTE,
-    method: 'PUT',
-    headers: { ...INFERENCE_SETTINGS_HEADERS },
-    body: {
-      features: [
-        ...existing.filter(({ feature_id: id }) => !pinned.has(id)),
-        ...featureIds.map((featureId) => ({
-          feature_id: featureId,
-          endpoints: [{ id: connectorId }],
-        })),
-      ],
-    },
-  });
+  await writeInferenceFeatures(kbnClient, [
+    ...existing.filter(({ feature_id: id }) => !pinned.has(id)),
+    ...featureIds.map((featureId) => ({
+      feature_id: featureId,
+      endpoints: [{ id: connectorId }],
+    })),
+  ]);
 
   const after = await readInferenceFeatures(kbnClient);
   const unpinned = featureIds.filter((featureId) => {
@@ -251,6 +256,64 @@ export const pinInferenceFeatures = async ({
     )})`
   );
   return [...featureIds];
+};
+
+const restoreOrWarn = async (what: string, restore: () => Promise<unknown>, log: ToolingLog) => {
+  try {
+    await restore();
+  } catch (error) {
+    log.warning(
+      `Failed to restore ${what}, the stack keeps the eval's value: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+};
+
+/** `pinWorkflowConnector` for the duration of `use`, then the previously saved value again. */
+export const withPinnedWorkflowConnector = async (
+  args: Parameters<typeof pinWorkflowConnector>[0],
+  use: (connectorId: string) => Promise<void>
+): Promise<void> => {
+  const { kbnClient, log, space } = args;
+  const previous = await kbnClient.uiSettings.get(GEN_AI_DEFAULT_CONNECTOR_SETTING, { space });
+  try {
+    await use(await pinWorkflowConnector(args));
+  } finally {
+    await restoreOrWarn(
+      GEN_AI_DEFAULT_CONNECTOR_SETTING,
+      () =>
+        typeof previous === 'string'
+          ? kbnClient.uiSettings.update({ [GEN_AI_DEFAULT_CONNECTOR_SETTING]: previous }, { space })
+          : kbnClient.uiSettings.unset(GEN_AI_DEFAULT_CONNECTOR_SETTING, { space }),
+      log
+    );
+  }
+};
+
+/** `pinInferenceFeatures` for the duration of `use`, then the previous picks for those features. */
+export const withPinnedInferenceFeatures = async (
+  args: Parameters<typeof pinInferenceFeatures>[0],
+  use: (featureIds: string[]) => Promise<void>
+): Promise<void> => {
+  const { kbnClient, log, featureIds = PINNED_INFERENCE_FEATURE_IDS } = args;
+  const pinned = new Set<string>(featureIds);
+  const previous = await readInferenceFeatures(kbnClient);
+  try {
+    await use(await pinInferenceFeatures(args));
+  } finally {
+    await restoreOrWarn(
+      `inference features ${featureIds.join(', ')}`,
+      async () => {
+        const current = await readInferenceFeatures(kbnClient);
+        await writeInferenceFeatures(kbnClient, [
+          ...current.filter(({ feature_id: id }) => !pinned.has(id)),
+          ...previous.filter(({ feature_id: id }) => pinned.has(id)),
+        ]);
+      },
+      log
+    );
+  }
 };
 
 interface ChatModelCount {
@@ -331,14 +394,14 @@ export const assertWorkflowModelMatches = async ({
     const counts = await countsForClause(clause);
 
     if (counts.length > 0) {
-      const matched = counts.some(
-        ({ model }) => normalizeModelId(model) === normalizeModelId(expected)
+      const unexpected = counts.filter(
+        ({ model }) => normalizeModelId(model) !== normalizeModelId(expected)
       );
-      if (!matched) {
+      if (unexpected.length > 0) {
         throw new Error(
           `Model attribution mismatch: this run is stamped with "${expected}" but the workflow's ` +
             `chat spans (joined on ${clause.name}) name ${describeModels(
-              counts
+              unexpected
             )}. The score docs ` +
             `would attribute the numbers to a model the workflow never called — pin the eval ` +
             `connector (pinWorkflowConnector) or fix the stack's ` +

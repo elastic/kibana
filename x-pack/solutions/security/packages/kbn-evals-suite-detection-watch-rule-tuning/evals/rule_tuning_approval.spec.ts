@@ -27,14 +27,13 @@
  *            carry the applied tag.
  *
  * Both arms assert on engine state, not on the workflow's self-report: the tag steps are
- * gated on `record_outcome.rule_patched`, so "the applied tag landed" IS the claim "this
+ * gated on `record_proposal_action_decision.output.applied`, so "the applied tag landed" IS the claim "this
  * pipeline patched the rule".
  *
  * The fixture is `fp-overbroad-query` — an over-broad query on a plain `query` rule whose FPs
- * share no entity. That matters for the approve arm specifically: `apply_query_tuning` needs
- * `can_preview_query_change.supported == true` (change_type `query`, rule type `query`, no
- * data view / timestamp override / alert suppression) AND both backtest previews to succeed,
- * or the approve arm would assert a patch the workflow was never going to make.
+ * share no entity. That matters for the approve arm specifically: the review proposes a `query`
+ * change through `propose_query`, and the `system-create-alertzero-proposal` child workflow runs
+ * the rule-edit action once approved.
  *
  * ISOLATION: each arm seeds its own rule with a unique uuid and sweeps it in `afterEach`.
  * The worker harvests every unreviewed closed-FP cluster in the space and the harness
@@ -283,7 +282,7 @@ evaluate.describe(
         if (after.query !== before.query) {
           throw new Error(
             `A rejected tuning changed the rule query — before: "${before.query}", ` +
-              `after: "${after.query}". apply_query_tuning is gated on the approved response; ` +
+              `after: "${after.query}". the rule-edit action is gated on the approved response; ` +
               `if this fires on a rejection the gate is not enforced.`
           );
         }
@@ -375,7 +374,7 @@ evaluate.describe(
           );
         }
 
-        // `mark_alerts_applied` only fires when record_outcome.rule_patched is true, so this
+        // `mark_alerts_applied` only fires when the proposal's action succeeded, so this
         // is an independent confirmation that the patch really happened.
         const observed = await waitForTag({
           esClient,

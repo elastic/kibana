@@ -8,13 +8,15 @@
 /**
  * Contract tests for the approval gate the `rule_tuning_approval.spec.ts` arms assert on.
  *
- * The eval spec can only show what the gate does on a live stack; these tests pin WHAT IT
- * MUST DO, using the engine the workflow itself runs on (`createWorkflowLiquidEngine` from
+ * The eval spec can only show what the gate does on a live stack; these tests evaluate the real
+ * workflow conditions with the engine the workflows run on (`createWorkflowLiquidEngine` from
  * `@kbn/workflows`, whose `evalValueSync` is what the execution engine feeds to
- * `evaluateCondition`). They are the mutation target for the gate: invert
- * `apply_query_tuning.if` in `tuning_review.yaml` and the reject-arm case below fails,
- * because a rejected decision would then be applied. A gate test that stays green with the
- * gate removed proves nothing, so this file is deliberately sensitive to that edit.
+ * `evaluateCondition`). They pin:
+ *   - how `proposals/create_proposal.yaml` reads the gate response into `gate_approved`;
+ *   - how `tuning_review.yaml` aggregates the proposal outcome and gates its alert tag steps,
+ *     so inverting `mark_alerts_applied.if` turns a case below red.
+ * They do not pin the rule patch itself or the hand-off between the two workflows, which happen
+ * in the child workflows; the propose step outputs below are hand-built.
  *
  * `resolve`/`missing path` semantics matter here: the engine renders an unresolved path as
  * undefined (`strictVariables: false`), and KQL term evaluation is false for a missing path,
@@ -43,6 +45,20 @@ const REVIEW_YAML =
   '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning/tuning_review.yaml';
 
 const readReview = () => readFileSync(join(__dirname, REVIEW_YAML), 'utf8');
+
+const PROPOSAL_YAML =
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/proposals/create_proposal.yaml';
+
+/** The expression the proposal workflow reads a gate response with. */
+const gateExpression = (): string => {
+  const match = /gate_approved: '\$\{\{(.*steps\.await_decision.*)\}\}'/.exec(
+    readFileSync(join(__dirname, PROPOSAL_YAML), 'utf8')
+  );
+  if (!match) {
+    throw new Error('create_proposal.yaml no longer derives gate_approved from await_decision');
+  }
+  return match[1].trim();
+};
 
 /** Every `  - name: <id>` step, mapped to its raw block (up to the next step). */
 const stepBlocks = (): Map<string, string> => {
@@ -320,13 +336,11 @@ describe('rule-tuning approval gate contract', () => {
     });
   });
 
-  describe('the preview path the approve arm depends on', () => {
+  describe('the backtest preview eligibility', () => {
     /**
-     * `propose_tuning` only raises a proposal for change types whose patch the
-     * preview API can simulate (`can_preview_query_change.supported`), so that
-     * computed flag decides whether an approval can patch anything. The approval
-     * spec's approve arm asserts a patch, which is vacuous unless the seeded
-     * fixture really satisfies this.
+     * `can_preview_query_change.supported` decides whether the review backtests the
+     * proposed change before asking for approval. It does not gate the proposal or
+     * the patch.
      */
     const supported = (fetchRule: Record<string, unknown>, changeType = 'query') =>
       evaluates(
@@ -384,6 +398,15 @@ describe('rule-tuning approval gate contract', () => {
   });
 
   describe('the gate is fail-closed', () => {
+    it.each([
+      [{ approved: true }, true],
+      [{ approved: false }, false],
+      [undefined, false],
+    ])('the proposal workflow reads the response %p as approved=%p', (response, approved) => {
+      const context = { steps: { await_decision: { output: { response } } } };
+      expect(evaluates(gateExpression(), context, 'gate_approved')).toBe(approved);
+    });
+
     it('does not apply when the proposal never recorded an outcome', () => {
       // `strictVariables: false` renders the missing step as undefined and KQL
       // equality is false for it, so an unrecorded decision cannot be read as

@@ -17,7 +17,29 @@ import { computeScoreStats, type ScoreStats } from '../score_stats';
  */
 type RuleEvaluator = Evaluator;
 
-export type ScoreSink = Map<string, Array<number | null>>;
+export interface ObservedScore {
+  fixtureId?: string;
+  score: number | null;
+}
+
+export type ScoreSink = Map<string, ObservedScore[]>;
+
+/**
+ * Repetitions of one fixture are not independent samples: each fixture contributes the mean of
+ * its scored repetitions, or null when none was scored.
+ */
+const scorePerFixture = (observed: ObservedScore[]): Array<number | null> => {
+  const byFixture = new Map<string | number, number[]>();
+  observed.forEach(({ fixtureId, score }, index) => {
+    const key = fixtureId ?? index;
+    const scores = byFixture.get(key) ?? [];
+    if (score != null) scores.push(score);
+    byFixture.set(key, scores);
+  });
+  return [...byFixture.values()].map((scores) =>
+    scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : null
+  );
+};
 
 /**
  * Wraps each evaluator so every observed score is recorded, keyed by evaluator
@@ -33,7 +55,8 @@ export const withScoreCollection = (
     evaluate: async (args: Parameters<RuleEvaluator['evaluate']>[0]) => {
       const result = await evaluator.evaluate(args);
       const bucket = sink.get(evaluator.name) ?? [];
-      bucket.push(result.score ?? null);
+      const { fixtureId } = (args?.metadata ?? {}) as { fixtureId?: string };
+      bucket.push({ fixtureId, score: result.score ?? null });
       sink.set(evaluator.name, bucket);
       return result;
     },
@@ -64,8 +87,9 @@ export const logRunSummary = ({
   log: ToolingLog;
 }): EvaluatorSummaryRow[] => {
   const rows: EvaluatorSummaryRow[] = [];
-  for (const [name, scores] of sink) {
-    const stats = computeScoreStats(scores);
+  for (const [name, observed] of sink) {
+    const stats = computeScoreStats(scorePerFixture(observed));
+    const rawScores = observed.filter(({ score }) => score != null).length;
     rows.push({ name, stats });
     const ci = stats.n > 1 ? `±${stats.ci95.toFixed(3)}` : stats.n === 1 ? '±n/a(n=1)' : 'n/a';
     const flags = [
@@ -78,7 +102,7 @@ export const logRunSummary = ({
     log.info(
       `📊 ${datasetName} | ${name}: mean ${
         Number.isNaN(stats.mean) ? 'n/a' : stats.mean.toFixed(3)
-      } ${ci} (n=${stats.n})${flags ? ` [${flags}]` : ''}`
+      } ${ci} (n=${stats.n}, ${rawScores} scores)${flags ? ` [${flags}]` : ''}`
     );
   }
   return rows;

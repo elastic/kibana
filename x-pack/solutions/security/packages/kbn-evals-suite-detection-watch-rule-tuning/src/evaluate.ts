@@ -8,7 +8,7 @@
 import { evaluate as base, selectEvaluators, tags } from '@kbn/evals';
 import type { EsClient } from '@kbn/scout';
 import type { ConnectorPinClient, InferenceSettingsClient } from './model_attribution';
-import { pinInferenceFeatures, pinWorkflowConnector } from './model_attribution';
+import { withPinnedInferenceFeatures, withPinnedWorkflowConnector } from './model_attribution';
 
 /**
  * Extends the base `@kbn/evals` fixture with an auto, worker-scoped pin of the
@@ -25,6 +25,8 @@ import { pinInferenceFeatures, pinWorkflowConnector } from './model_attribution'
  * The pin is verified by read-back (and again against the run's own chat spans in
  * `assertWorkflowModelMatches`), so a pin that does not stick fails the run
  * instead of silently mis-attributing it.
+ *
+ * Both pins put the previously saved values back when the worker ends.
  *
  * Everything else (executorClient, inferenceClient, connector, evaluators, log)
  * comes from the base fixture unchanged.
@@ -47,23 +49,19 @@ export const evaluate = base.extend<
   // below does not reach them.
   pinnedInferenceFeatures: [
     async ({ kbnClient, connector, log }, use) => {
-      const pinned = await pinInferenceFeatures({
-        kbnClient: kbnClient as unknown as InferenceSettingsClient,
-        connector,
-        log,
-      });
-      await use(pinned);
+      await withPinnedInferenceFeatures(
+        { kbnClient: kbnClient as unknown as InferenceSettingsClient, connector, log },
+        use
+      );
     },
     { scope: 'worker', auto: true },
   ],
   pinnedWorkflowConnector: [
     async ({ kbnClient, connector, log }, use) => {
-      const pinned = await pinWorkflowConnector({
-        kbnClient: kbnClient as unknown as ConnectorPinClient,
-        connector,
-        log,
-      });
-      await use(pinned);
+      await withPinnedWorkflowConnector(
+        { kbnClient: kbnClient as unknown as ConnectorPinClient, connector, log },
+        use
+      );
     },
     { scope: 'worker', auto: true },
   ],

@@ -64,6 +64,7 @@ export interface RuleTuningProposal {
   fp_pattern?: string;
   reasoning?: string;
   confidence?: string;
+  exception_name?: string;
   exception_entries?: ExceptionEntry[];
   proposed_query?: string;
   proposed_risk_score?: number;
@@ -329,11 +330,18 @@ const MODEL_ERROR_MESSAGES = [
   /No tool call found with name /i,
 ];
 
-/** A model that cannot take the rule's prompt gives no proposal for it in production either. */
+/**
+ * A model that cannot take the rule's prompt gives no proposal for it in production either.
+ * `exceed context limit` is Anthropic's text as listed in the inference plugin's
+ * `convert_upstream_error.ts`; `prompt is too long` is the one in Anthropic's API docs.
+ */
 const CONTEXT_LENGTH_MESSAGE =
-  /exceeded the model's maximum context length|Context length exceeded and no history is left/i;
+  /exceeded the model's maximum context length|Context length exceeded and no history is left|exceed context limit|prompt is too long/i;
 
-/** Inference reports some throttling ("Too many tokens, please wait") as a context error. */
+/**
+ * A throttled call says nothing about the model, whatever else its text matches: inference reports
+ * some throttling ("Too many tokens, please wait") as a context error.
+ */
 const THROTTLING_MESSAGE =
   /throttl|rate.?limit|quota|per (second|minute|hour|day)|please wait|\b429\b/i;
 
@@ -394,12 +402,13 @@ export const classifyMissingProposal = (
   const message = diagnose.error?.message ?? '';
   const timedOut =
     diagnose.error?.type === 'TimeoutError' && STEP_TIMEOUT_MESSAGE.test(diagnose.error.message);
-  const contextExceeded = CONTEXT_LENGTH_MESSAGE.test(message) && !THROTTLING_MESSAGE.test(message);
+  const throttled = THROTTLING_MESSAGE.test(message);
+  const contextExceeded = !throttled && CONTEXT_LENGTH_MESSAGE.test(message);
   if (
     diagnose.status === ExecutionStatus.COMPLETED ||
     timedOut ||
     contextExceeded ||
-    MODEL_ERROR_MESSAGES.some((pattern) => pattern.test(message))
+    (!throttled && MODEL_ERROR_MESSAGES.some((pattern) => pattern.test(message)))
   ) {
     const why = contextExceeded ? " (the model's maximum context length was exceeded)" : '';
     return {
@@ -1171,7 +1180,7 @@ export const respondToReviewGate = async ({
 /**
  * One line per step execution of a settled review, for failure messages: which steps ran,
  * and which of the apply/tag steps errored. A skipped step leaves no record, so an absent
- * `apply_query_tuning` here is itself the answer to "why was nothing applied?".
+ * `propose_query` here is itself the answer to "why was nothing applied?".
  */
 export const describeStepExecutions = (execution: WorkflowExecutionDto): string =>
   (execution.stepExecutions ?? [])
