@@ -22,6 +22,9 @@ dependsOn:
   - '@kbn/tooling-log'
   - '@kbn/workflows'
   - '@kbn/core'
+  - '@kbn/alertzero-common'
+  - '@kbn/agent-builder-common'
+  - '@kbn/inference-plugin'
 tags:
   - functional-tests
   - package
@@ -33,6 +36,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}
