@@ -188,6 +188,21 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  ...[
+    'ticketId',
+    'organizationId',
+    'callerId',
+    'serviceId',
+    'serviceSubcategoryId',
+    'teamId',
+    'agentId',
+    'configurationItemId',
+  ].map((field) => ({
+    connector: '.itop',
+    field,
+    accepts: ['1', '51', '9223372036854775807'],
+    rejects: ['0', '007', '', 'I-000013', "SELECT Organization WHERE name = 'Demo'", 12],
+  })),
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);

@@ -704,4 +704,5 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
   ],
   ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
+  ['.itop', lazy(() => import(/* webpackChunkName: "connectorIconItop" */ './specs/itop/icon'))],
 ]);

@@ -20,11 +20,11 @@ import {
 import {
   answering,
   API_URL,
-  INVALID_LOGIN,
   itopObject,
   makeCtx,
   NOTHING_FOUND,
   sentOperation,
+  VENDOR_REFUSALS,
 } from './test_helpers';
 
 const NOT_ITOP =
@@ -63,19 +63,7 @@ describe('iTop client', () => {
       expect(request.mock.calls[0][0].url).toBe(expected);
     });
 
-    // iTop sends all of these with HTTP 200.
-    it.each([
-      [INVALID_LOGIN],
-      [{ code: 3, message: "Error: Missing parameter 'json_data'" }],
-      [{ code: 100, message: 'Error: Invalid object Incident::99999' }],
-      [
-        {
-          code: 100,
-          message: "Invalid stimulus: 'ev_resolve' on the object I-000006 in state 'new'",
-          objects: null,
-        },
-      ],
-    ])('throws the code and the message of %j', async (body) => {
+    it.each(VENDOR_REFUSALS)('throws the code and the message of %j', async (body) => {
       const request = answering(body);
       await expect(itopRequest(makeCtx(request), listOperations)).rejects.toThrow(
         `iTop refused the request (code ${body.code}): ${body.message}`

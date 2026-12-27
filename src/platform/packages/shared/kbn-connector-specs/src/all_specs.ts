@@ -141,3 +141,4 @@ export * from './specs/microsoft_exchange_online/microsoft_exchange_online';
 export * from './specs/cloudflare/cloudflare';
 export * from './specs/qualys/qualys';
 export * from './specs/nvd/nvd';
+export * from './specs/itop/itop';
