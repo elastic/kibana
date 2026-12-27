@@ -21,6 +21,7 @@ import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
+import type { ExecutionRunAsMode } from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { RerunWorkflowExecutionParams } from './build_replay_inputs_from_execution_context';
 import { useWorkflowExecutionsGridSelection } from './use_workflow_executions_grid_selection';
@@ -63,6 +64,7 @@ const gridWrapperCss = getWorkflowExecutionsTableGridWrapperCss;
 export interface WorkflowExecutionsTableProps {
   query: Query;
   filters: Filter[];
+  runAsMode?: ExecutionRunAsMode;
   liveUpdateIntervalMs?: number;
   onReRunExecution?: (params: RerunWorkflowExecutionParams) => Promise<void>;
   onViewAllExecutionsForWorkflow?: (workflowId: string) => void;
@@ -79,6 +81,7 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     onViewAllExecutionsForWorkflow,
     onTimeRangeLinkClick,
     query,
+    runAsMode,
     spaceId,
     timeRange,
   }) => {
@@ -121,8 +124,8 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     const maxPageIndex = useMemo(() => getMaxPageIndex(pageSize), [pageSize]);
 
     const searchCriteriaKey = useMemo(
-      () => JSON.stringify({ query, filters, spaceId, timeRange }),
-      [query, filters, spaceId, timeRange]
+      () => JSON.stringify({ query, filters, runAsMode, spaceId, timeRange }),
+      [query, filters, runAsMode, spaceId, timeRange]
     );
 
     const {
@@ -133,6 +136,7 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     } = useWorkflowExecutionsSearch({
       query,
       filters,
+      runAsMode,
       timeRange,
       spaceId,
       pageIndex,

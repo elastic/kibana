@@ -64,12 +64,6 @@ export const DEFAULT_EXECUTION_PAGE_FILTERS: FilterControlConfig[] = [
     field_name: RAN_AS_PROFILE_FIELD,
   },
   {
-    title: i18n.translate('workflows.executionsPage.filterRunAsMode', {
-      defaultMessage: 'Run as mode',
-    }),
-    field_name: RUN_AS_MODE_FIELD,
-  },
-  {
     title: i18n.translate('workflows.executionsPage.filterExecutionNameLabel', {
       defaultMessage: 'Execution name',
     }),

@@ -9,6 +9,7 @@ import { EuiSpacer } from '@elastic/eui';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
+import type { ExecutionRunAsMode } from '@kbn/workflows';
 import { useWorkflowExecutionRerun } from './use_workflow_executions_bulk_actions';
 import { useWorkflowExecutionsPageFilters } from './use_workflow_executions_page_filters';
 import { WorkflowExecutionDetailFlyout } from './workflow_execution_detail_flyout';
@@ -60,6 +61,7 @@ export const WorkflowExecutionsPageContent = React.memo(() => {
   const [submittedQuery, setSubmittedQuery] = useState<Query>(DEFAULT_QUERY);
   const [timeRange, setTimeRange] = useState<TimeRange>(DEFAULT_TIME_RANGE);
   const [controlFilters, setControlFilters] = useState<Filter[]>([]);
+  const [runAsMode, setRunAsMode] = useState<ExecutionRunAsMode | undefined>(undefined);
   const [searchBarFilters, setSearchBarFilters] = useState<Filter[]>([]);
   const [isRefreshPaused, setIsRefreshPaused] = useState(false);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState(DEFAULT_REFRESH_INTERVAL_MS);
@@ -69,6 +71,7 @@ export const WorkflowExecutionsPageContent = React.memo(() => {
     useWorkflowExecutionsPageFilters();
   const previousSubmittedSearchKey = useRef<string | null>(null);
   const previousControlFiltersKey = useRef<string | null>(null);
+  const previousRunAsModeKey = useRef<string | null>(null);
   const previousSearchBarFiltersKey = useRef<string | null>(null);
 
   const combinedFilters = useMemo(
@@ -140,6 +143,20 @@ export const WorkflowExecutionsPageContent = React.memo(() => {
         telemetry.reportWorkflowExecutionsFilterApplied({ filterTypes });
       }
       clearSelectedExecutionIfChanged(previousControlFiltersKey, nextKey, () =>
+        setSelectedExecution(null, { replace: true })
+      );
+    },
+    [setSelectedExecution, telemetry]
+  );
+
+  const handleRunAsModeChange = useCallback(
+    (nextMode: ExecutionRunAsMode | undefined) => {
+      setRunAsMode(nextMode);
+      const nextKey = nextMode ?? '';
+      if (previousRunAsModeKey.current !== nextKey && nextMode) {
+        telemetry.reportWorkflowExecutionsFilterApplied({ filterTypes: ['runAsMode'] });
+      }
+      clearSelectedExecutionIfChanged(previousRunAsModeKey, nextKey, () =>
         setSelectedExecution(null, { replace: true })
       );
     },
@@ -232,7 +249,9 @@ export const WorkflowExecutionsPageContent = React.memo(() => {
         filters={controlFilters}
         onFilterGroupInit={onFilterGroupInit}
         onFiltersChange={handleControlFiltersChange}
+        onRunAsModeChange={handleRunAsModeChange}
         query={submittedQuery}
+        runAsMode={runAsMode}
         setControlsUrlState={setControlsUrlState}
         timeRange={timeRange}
       />
@@ -247,6 +266,7 @@ export const WorkflowExecutionsPageContent = React.memo(() => {
           onViewAllExecutionsForWorkflow={handleViewAllExecutionsForWorkflow}
           onTimeRangeLinkClick={handleTimeRangeLinkClick}
           query={submittedQuery}
+          runAsMode={runAsMode}
           spaceId={spaceId}
           timeRange={timeRange}
         />

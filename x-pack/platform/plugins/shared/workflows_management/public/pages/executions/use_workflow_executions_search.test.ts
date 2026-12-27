@@ -7,6 +7,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import type { Filter } from '@kbn/es-query';
+import type { ExecutionRunAsMode } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
 import { createMockWorkflowApi, type MockWorkflowApi } from '@kbn/workflows-ui/mocks';
 import { useWorkflowExecutionsSearch } from './use_workflow_executions_search';
@@ -33,13 +34,14 @@ const rangeFilter = (key: string, params: { gte?: string; lt?: string }): Filter
 describe('useWorkflowExecutionsSearch', () => {
   let mockWorkflowApi: MockWorkflowApi;
 
-  const renderSearchHook = async (filters: Filter[]) => {
+  const renderSearchHook = async (filters: Filter[], runAsMode?: ExecutionRunAsMode) => {
     const queryClient = createTestQueryClient();
     const { result } = renderHook(
       () =>
         useWorkflowExecutionsSearch({
           query: { query: '', language: 'kuery' },
           filters,
+          runAsMode,
           timeRange: { from: 'now-15m', to: 'now' },
           spaceId: 'default',
           pageIndex: 0,
@@ -73,6 +75,13 @@ describe('useWorkflowExecutionsSearch', () => {
     expect(params?.kql).toBe(
       '(effectiveIdentity.profileUid: u_alice) and (effectiveIdentity.mode: initiator)'
     );
+  });
+
+  it('sends runAsMode as a structured param including service accounts', async () => {
+    const params = await renderSearchHook([], 'service_account');
+
+    expect(params?.runAsMode).toBe('service_account');
+    expect(params?.kql).toBeUndefined();
   });
 
   it('sends a phrase filter on a non-structured field as KQL', async () => {
