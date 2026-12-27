@@ -13,7 +13,7 @@ import { expect } from '../../../../../api';
 apiTest.describe(
   `SAML Auth fixture`,
   {
-    tag: [...tags.serverless.all, ...tags.stateful.all],
+    tag: [...tags.serverless.all, ...tags.stateful.all, tags.subset.stagingGate],
   },
   () => {
     apiTest(`should create a session for 'admin' role`, async ({ samlAuth }) => {

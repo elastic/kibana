@@ -127,6 +127,8 @@ Scout composes the subset tag with the deployment tag, so only suites carrying *
 
 `scout discover-playwright-configs` takes the same `--subset` flag, and reports only the configs that hold a suite in the slice, so a pipeline that creates a deployment per config doesn't create one with nothing to run.
 
+Both commands read the `SCOUT_SUBSET` environment variable when the flag is omitted, the same way `--targetAttribute` reads `SCOUT_TARGET_ATTRIBUTES`. An empty value means no subset.
+
 ### Custom server configuration [scout-run-tests-server-config-set]
 
 By default, Scout starts Kibana and Elasticsearch using the built-in `default` configuration set. This works for most tests and requires no extra flags. Because all suites that use the default config share the same servers, they can be grouped together in CI, saving both time and resources.

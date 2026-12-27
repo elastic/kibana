@@ -13,7 +13,7 @@ import { expect } from '../../../../../ui';
 test.describe(
   `Stateful deployment`,
   {
-    tag: [...tags.stateful.classic],
+    tag: [...tags.stateful.classic, tags.subset.stagingGate],
   },
   () => {
     test(`should successfully load home page`, async ({ browserAuth, page }) => {

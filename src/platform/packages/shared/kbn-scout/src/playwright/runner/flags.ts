@@ -55,7 +55,8 @@ export const TEST_FLAG_OPTIONS: FlagOptions = {
                         Valid attributes: ${targetAttributes.all.join(', ')}
     --subset            Run only the tests tagged for this named subset, on top of the test
                         target's own tag. Tests without the tag are skipped; omit the flag to
-                        run everything tagged for the target, as usual.
+                        run everything tagged for the target, as usual. Defaults to
+                        SCOUT_SUBSET; an empty value means no subset.
                         Valid subsets: ${testSubsets.all.join(', ')}
   `,
 };

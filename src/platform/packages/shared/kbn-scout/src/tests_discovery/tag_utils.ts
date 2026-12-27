@@ -119,10 +119,16 @@ export const selectTestsForTargetAttributes = <T extends LimitableTest>(
 
 /**
  * Resolve the test subset a run asks for, if any.
+ *
+ * The subset comes from `--subset` and falls back to the `SCOUT_SUBSET` environment
+ * variable, the same way `--targetAttribute` falls back to `SCOUT_TARGET_ATTRIBUTES`. An
+ * empty flag value falls back to the variable too, and an empty variable means no subset
+ * rather than a parse error, so a caller can turn the subset off by exporting an empty
+ * value instead of building a different command.
  */
 export const resolveSubset = (rawSubset: string | undefined): ScoutTestSubset | undefined =>
   rawSubset === undefined || rawSubset.trim().length === 0
-    ? undefined
+    ? testSubsets.current()
     : testSubsets.fromString(rawSubset.trim());
 
 /**

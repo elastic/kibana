@@ -35,6 +35,7 @@ export const testSubsets: {
   playwrightTag(subset: ScoutTestSubset): string;
   isPlaywrightTag(playwrightTag: string): boolean;
   fromString(raw: string): ScoutTestSubset;
+  current(): ScoutTestSubset | undefined;
 } = {
   all: SCOUT_TEST_SUBSET_VALUES,
 
@@ -66,5 +67,19 @@ export const testSubsets: {
 
       throw e;
     }
+  },
+
+  /**
+   * Subset declared for the current process via SCOUT_SUBSET, mirroring
+   * `targetAttributes.current()`. Undefined when the variable is unset or empty: a run
+   * asks for a subset explicitly, it is never inferred.
+   *
+   * Reading the subset from the environment, rather than only from a flag, is what lets
+   * an external runner such as `qaf` narrow discovery and the test run together without
+   * building two command strings that have to agree.
+   */
+  current() {
+    const raw = process.env.SCOUT_SUBSET;
+    return raw === undefined || raw.trim().length === 0 ? undefined : this.fromString(raw.trim());
   },
 };

@@ -13,7 +13,7 @@ import { expect } from '../../../../../ui';
 test.describe(
   `Serverless project`,
   {
-    tag: [...tags.serverless.all],
+    tag: [...tags.serverless.all, tags.subset.stagingGate],
   },
   () => {
     test(`should successfully load home page`, async ({ browserAuth, page }) => {
