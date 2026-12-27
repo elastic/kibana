@@ -70,6 +70,11 @@
     "apiType": "not_an_api_client",
     "reason": "Inbound webhook receiver with `actions: {}`. It makes no outbound ctx.client requests to any vendor API."
   },
+  ".itop": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Combodo publishes no OpenAPI or Swagger description of the iTop REST/JSON API: it documents it in HTML, and its only machine-readable artifact is a Postman collection of examples, which the vendor API tooling cannot read and which has no request for core/get_related. Every operation is a form post to one address, webservices/rest.php, with the operation in a json_data field. It is not JSON-RPC 2.0, and the classes and fields depend on the modules of each installation."
+  },
   ".jenkins": {
     "category": "permanent",
     "apiType": "self_hosted",
