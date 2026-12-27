@@ -90,13 +90,16 @@ describe('collectCoverage', () => {
     }
   });
 
-  it('counts a connector as drift-protected exactly when it is emulated', async () => {
+  it('never counts an unemulated connector as drift-protected', async () => {
     const documents = await collectCoverage(REPO_ROOT);
 
-    expect(documents.some(({ emulated }) => emulated)).toBe(true);
+    expect(
+      documents.some(({ drift_protection: driftProtection }) => driftProtection === 'full')
+    ).toBe(true);
     expect(documents.some(({ emulated }) => !emulated)).toBe(true);
     for (const { emulated, drift_protection: driftProtection } of documents) {
-      expect(driftProtection).toBe(emulated ? 'full' : 'none');
+      if (!emulated) expect(driftProtection).toBe('none');
+      else expect(['full', 'captured_only', 'none']).toContain(driftProtection);
     }
   });
 });

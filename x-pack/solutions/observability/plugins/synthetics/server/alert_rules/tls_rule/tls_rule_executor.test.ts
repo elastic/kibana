@@ -157,6 +157,9 @@ describe('tlsRuleExecutor', () => {
     });
 
     it('should filter monitors based on KQL query', async () => {
+      soClient.find.mockResolvedValueOnce({
+        aggregations: { longest: { value: 180 }, legacyLongest: { value: null } },
+      } as any);
       const tlsRule = new TLSRuleExecutor(
         ...getTLSRuleExecutorParams({ kqlQuery: 'monitor.type : "tcp" ' })
       );

@@ -9,7 +9,6 @@ import React from 'react';
 import { EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import type { ApplicationStart } from '@kbn/core/public';
 import type {
   ConversationEventUIDefinition,
   ConversationEventsServiceStartContract,
@@ -21,6 +20,7 @@ import {
   type EscalationAttachmentsSyncedEventData,
   type EscalationInvestigationEventData,
 } from '../../../common/escalations/conversation_events';
+import type { OpenInChat } from '../../hooks/use_open_in_chat';
 import { InvestigationLink } from './investigation_link';
 
 type Definition<
@@ -36,9 +36,9 @@ const getHeader = () => ({
 });
 
 export const createEscalationConversationEventUiDefinitions = ({
-  application,
+  openInChat,
 }: {
-  application: ApplicationStart;
+  openInChat: OpenInChat;
 }): [
   Definition<typeof ESCALATION_CREATED_FROM_INVESTIGATION_EVENT_TYPE>,
   Definition<typeof ESCALATION_INVESTIGATION_LINKED_EVENT_TYPE>,
@@ -50,7 +50,7 @@ export const createEscalationConversationEventUiDefinitions = ({
     title,
   }: EscalationInvestigationEventData) => (
     <InvestigationLink
-      application={application}
+      openInChat={openInChat}
       conversationId={id}
       agentId={agentId}
       title={title}
@@ -102,13 +102,13 @@ export const createEscalationConversationEventUiDefinitions = ({
 
 export const registerEscalationConversationEventUiDefinitions = ({
   conversationEvents,
-  application,
+  openInChat,
 }: {
   conversationEvents: ConversationEventsServiceStartContract;
-  application: ApplicationStart;
+  openInChat: OpenInChat;
 }): void => {
   const [createdFrom, linked, attachmentsSynced] = createEscalationConversationEventUiDefinitions({
-    application,
+    openInChat,
   });
   conversationEvents.register(createdFrom);
   conversationEvents.register(linked);

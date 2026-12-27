@@ -36,6 +36,7 @@ import { useDiscardConfirm } from '../../hooks/use_discard_confirm';
 import { BlockDisableOverlay } from '../draggable_steps';
 import { describeComponentStatus, type ComponentChecker } from '../../services/component_catalogue';
 import { allocateComponentId, type UnitSignal } from '../../services/unit_pipeline';
+import type { StepSummary } from '../../services/unit_preview/simulate_results';
 import type { DraftProcessor } from '../../services/unit_processing';
 import {
   ComponentDefinitionForm,
@@ -46,6 +47,7 @@ import {
 import { getSignalLabel } from '../streams_layout/destinations/destination_type_config';
 import { CheckOutcomeCallout, type CheckOutcome } from './check_outcome_callout';
 import { toProcessorHelp } from './processor_help';
+import { hasStepResult, ProcessorStepResult } from './processor_step_result';
 import {
   deleteProcessorPromptOptions,
   discardProcessorChangesPromptOptions,
@@ -120,6 +122,13 @@ interface ProcessorEditorProps {
   onCommit: (processor: DraftProcessor, options?: { unchecked?: boolean }) => void;
   onCancel: () => void;
   onChange: () => void;
+  /**
+   * Called with the processor as the form has it whenever that changes, for the preview. It is
+   * `undefined` while the form was not changed, or cannot make a processor yet.
+   */
+  onDraftChange?: (draft: DraftProcessor | undefined) => void;
+  /** What the preview says the processor did with the sampled records. */
+  result?: StepSummary;
   /** Deletes the step being edited; omitted when creating a processor. */
   onDelete?: () => void;
 }
@@ -168,6 +177,8 @@ export function ProcessorEditor({
   onCommit,
   onCancel,
   onChange,
+  onDraftChange,
+  result: stepResult,
   onDelete,
 }: ProcessorEditorProps) {
   const form = useProcessorForm({ catalogue, step, telemetry });
@@ -176,6 +187,11 @@ export function ProcessorEditor({
       onChange();
     }
   }, [form.isDirty, onChange]);
+  // A form that was only opened has nothing the list does not have, so it has no draft.
+  const draft = form.isDirty ? form.draft : undefined;
+  useEffect(() => {
+    onDraftChange?.(draft);
+  }, [draft, onDraftChange]);
   const { type, component, definition, signals, doesNotFit } = form;
   const check = useComponentCheck(checkComponent);
   const [outcome, setOutcome] = useState<CheckOutcome>();
@@ -470,6 +486,12 @@ export function ProcessorEditor({
               }}
             />
           </div>
+          {hasStepResult(stepResult) ? (
+            <>
+              <EuiSpacer size="m" />
+              <ProcessorStepResult result={stepResult} />
+            </>
+          ) : null}
           <EuiFlexGroup
             justifyContent="spaceBetween"
             alignItems="center"

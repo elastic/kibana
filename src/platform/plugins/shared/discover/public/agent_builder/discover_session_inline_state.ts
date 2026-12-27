@@ -19,14 +19,10 @@ import type {
 import { DataGridDensity } from '@kbn/discover-session-constants';
 import type { TimeRange } from '@kbn/es-query';
 import { omit } from 'lodash';
-import { isDiscoverSessionEsqlTab } from '../../common/session/type_guards';
-import {
-  fromStoredSearchEmbeddableByValue,
-  toStoredSearchEmbeddableByValue,
-} from '../../common/embeddable/transform_utils';
 import { NEW_TAB_ID } from '../../common/constants';
 import type { DiscoverAppLocatorParams, DiscoverSessionEmbeddableByValueState } from '../../common';
 import type { SearchEmbeddableInputState } from '../embeddable/types';
+import { fromSessionApiTab } from '../embeddable/utils/panel_tab';
 
 export const DEFAULT_DISCOVER_SESSION_TIME_RANGE: TimeRange = { from: 'now-24h', to: 'now' };
 
@@ -49,22 +45,12 @@ export const toSearchEmbeddableByValueState = (
   data: DiscoverSessionApiData
 ): DiscoverSessionEmbeddableByValueState => {
   const [tab] = data.tabs;
-  const { state: storedState, references } = toStoredSearchEmbeddableByValue({
-    title: data.title,
-    tabs: [tab],
-  });
-  const { tabs } = fromStoredSearchEmbeddableByValue(storedState, references);
-  const [embeddableTab] = tabs;
-
-  // Sample_size was already exposed for ES|QL in the GA embeddable API.
-  // Preserve chat's existing Classic-only behavior.
-  if (isDiscoverSessionEsqlTab(tab)) {
-    delete embeddableTab.sample_size;
-  }
+  // Keeps only the fields a panel tab has. Like a linked panel, ES|QL gets no sample_size.
+  const { tab: panelTab } = fromSessionApiTab(tab);
 
   const state: DiscoverSessionEmbeddableByValueState = {
     title: data.title,
-    tabs,
+    tabs: [panelTab],
   };
 
   if (data.description) {

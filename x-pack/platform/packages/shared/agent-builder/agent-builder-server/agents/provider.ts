@@ -416,6 +416,10 @@ export interface AgentHandlerContext {
    */
   parentExecutionId?: string;
   /**
+   * The conversation this one is a thread of, when it is a thread and its parent could be read.
+   */
+  parentConversation?: Conversation;
+  /**
    * How this run relates to its conversation, see {@link ExecutionConversationAccess}.
    */
   conversationAccess: ExecutionConversationAccess;

@@ -126,6 +126,7 @@ export class WorkflowRunFixture {
     triggeredBy = 'system',
     executionId = 'fake_workflow_execution_id',
     effectiveIdentity,
+    concurrencyGroupKey,
   }: {
     workflowYaml: string;
     inputs?: Record<string, unknown>;
@@ -143,6 +144,8 @@ export class WorkflowRunFixture {
     executionId?: string;
     /** The identity the execution runs as, which templates read as `execution.effectiveIdentity`. */
     effectiveIdentity?: EsWorkflowExecution['effectiveIdentity'];
+    /** The evaluated concurrency group the execution was admitted into. */
+    concurrencyGroupKey?: string;
   }) {
     // clean up before running workflow
     this.cleanup();
@@ -165,6 +168,7 @@ export class WorkflowRunFixture {
       createdBy: 'system',
       triggeredBy, // <-- new field for scheduled workflows
       ...(effectiveIdentity ? { effectiveIdentity } : {}),
+      ...(concurrencyGroupKey ? { concurrencyGroupKey } : {}),
     };
     this.workflowExecutionRepositoryMock.workflowExecutions.set(
       executionId,
@@ -376,6 +380,7 @@ export class WorkflowRunFixture {
   }
 
   private runExecutionById(executionId: string) {
+    this.bindIoClient();
     return runWorkflow({
       workflowRunId: executionId,
       spaceId: this.spaceId,
@@ -392,6 +397,7 @@ export class WorkflowRunFixture {
   }
 
   private resumeExecutionById(executionId: string) {
+    this.bindIoClient();
     return resumeWorkflow({
       workflowRunId: executionId,
       spaceId: this.spaceId,
