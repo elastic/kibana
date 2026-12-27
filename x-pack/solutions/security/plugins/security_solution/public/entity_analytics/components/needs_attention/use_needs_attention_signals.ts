@@ -737,7 +737,7 @@ export const useNeedsAttentionSignals = ({
     ]
   );
 
-  const tileEntityIds = useMemo(
+  const signalsEntityIds = useMemo(
     () => ({
       entitiesWithAlerts: alerts.severeAlertsEntityIds,
       entitiesWithAnomalies: anomalies.entityIds,
@@ -770,7 +770,7 @@ export const useNeedsAttentionSignals = ({
 
   return {
     cards,
-    tileEntityIds,
+    signalsEntityIds,
     isAnySignalCountPending:
       alerts.isCountPending ||
       anomalies.isCountPending ||
