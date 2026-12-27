@@ -24,6 +24,7 @@ import type { ExecutionCredentialAttributes } from '../saved_objects/schemas/exe
 import { ExecutionCredentialDecryptionError } from './decryption_error';
 import { ExecutionCredentialError } from './errors';
 import {
+  createExecutionCredentialClient,
   ExecutionCredentialStore,
   toExecutionCredentialStoredId,
 } from './execution_credential_store';
@@ -113,7 +114,7 @@ const setupStore = ({
 
   return {
     store,
-    client: store.forOwner(OWNER_TYPE),
+    client: createExecutionCredentialClient(OWNER_TYPE, () => store),
     coreStart,
     credentialSoClient,
     invalidationSoClient,
@@ -214,8 +215,8 @@ describe('ExecutionCredentialStore', () => {
         return map;
       });
 
-      const workflowsClient = store.forOwner(OWNER_TYPE);
-      const alertingClient = store.forOwner(otherOwner);
+      const workflowsClient = createExecutionCredentialClient(OWNER_TYPE, () => store);
+      const alertingClient = createExecutionCredentialClient(otherOwner, () => store);
 
       await workflowsClient.create(
         sharedId,

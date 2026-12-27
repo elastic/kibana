@@ -8,6 +8,7 @@
 export { ExecutionCredentialDecryptionError } from './decryption_error';
 export { ExecutionCredentialError } from './errors';
 export {
+  createExecutionCredentialClient,
   ExecutionCredentialStore,
   toExecutionCredentialStoredId,
 } from './execution_credential_store';

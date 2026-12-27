@@ -217,6 +217,18 @@ const getInvalidationTargets = (
  * Manages `execution-credential` Encrypted Saved Objects using Task Manager's
  * existing API-key strategy, fake-request enricher, and invalidation pipeline.
  */
+/** Creates an owner-scoped credential client backed by a lazily initialized store. */
+export const createExecutionCredentialClient = (
+  ownerType: string,
+  getStore: () => ExecutionCredentialStore
+): ExecutionCredentialClientContract => ({
+  create: async (id, input, opts) => await getStore().create(ownerType, id, input, opts),
+  replace: async (id, expected, opts) => await getStore().replace(ownerType, id, expected, opts),
+  removeIfExists: async (id) => await getStore().removeIfExists(ownerType, id),
+  withRequest: async (id, expected, callback) =>
+    await getStore().withRequest(ownerType, id, expected, callback),
+});
+
 export class ExecutionCredentialStore {
   private esoClient?: EncryptedSavedObjectsClient;
   private isEncryptionError?: (error: Error) => boolean;
@@ -231,16 +243,6 @@ export class ExecutionCredentialStore {
   ): void {
     this.esoClient = client;
     this.isEncryptionError = isEncryptionError;
-  }
-
-  /** Returns a client whose operations are scoped to a single registered `ownerType`. */
-  public forOwner(ownerType: string): ExecutionCredentialClientContract {
-    return {
-      create: (id, input, opts) => this.create(ownerType, id, input, opts),
-      replace: (id, expected, opts) => this.replace(ownerType, id, expected, opts),
-      removeIfExists: (id) => this.removeIfExists(ownerType, id),
-      withRequest: (id, expected, callback) => this.withRequest(ownerType, id, expected, callback),
-    };
   }
 
   private async readForMutation(storedId: string) {

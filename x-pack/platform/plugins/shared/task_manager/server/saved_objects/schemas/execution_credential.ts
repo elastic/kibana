@@ -22,8 +22,6 @@ export const executionCredentialApiKeysMetaSchemaV1 = schema.object({
   userName: schema.maybe(schema.string()),
 });
 
-export type ExecutionCredentialApiKeysMeta = TypeOf<typeof executionCredentialApiKeysMetaSchemaV1>;
-
 /**
  * Decrypted shape of the encrypted `secrets` attribute, aligned 1-to-1 with
  * `ApiKeys` in the shared execution credential model.

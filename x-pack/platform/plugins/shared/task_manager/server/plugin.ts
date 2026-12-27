@@ -96,7 +96,7 @@ import {
 } from './invalidate_api_keys/invalidate_api_keys_task';
 import { createApiKeyStrategy } from './api_key_strategy';
 import type { ExecutionCredentialClientContract } from './execution_credentials';
-import { ExecutionCredentialStore } from './execution_credentials';
+import { createExecutionCredentialClient, ExecutionCredentialStore } from './execution_credentials';
 
 export interface TaskManagerSetupContract {
   /**
@@ -407,14 +407,7 @@ export class TaskManagerPlugin implements Plugin<
           return this.credentialStore;
         };
 
-        return {
-          create: async (id, input, opts) => await getStore().create(normalized, id, input, opts),
-          replace: async (id, expected, opts) =>
-            await getStore().replace(normalized, id, expected, opts),
-          removeIfExists: async (id) => await getStore().removeIfExists(normalized, id),
-          withRequest: async (id, expected, callback) =>
-            await getStore().withRequest(normalized, id, expected, callback),
-        };
+        return createExecutionCredentialClient(normalized, getStore);
       },
       registerCanEncryptedSavedObjects: (canEncrypt: boolean) => {
         this.canEncryptSavedObjects = canEncrypt;
