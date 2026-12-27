@@ -203,6 +203,12 @@ const FIELDS: ReadonlyArray<{
     accepts: ['1', '51', '9223372036854775807'],
     rejects: ['0', '007', '', 'I-000013', "SELECT Organization WHERE name = 'Demo'", 12],
   })),
+  {
+    connector: '.itop',
+    field: 'ipAddress',
+    accepts: ['10.0.0.5', '10.0.0.77'],
+    rejects: ['10.0.0.0/24', '10.0.0', '2001:db8::1', ''],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);

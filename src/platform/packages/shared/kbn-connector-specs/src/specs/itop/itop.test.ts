@@ -12,7 +12,7 @@ import { Itop } from './itop';
 import { answering, INVALID_LOGIN, makeCtx, sentOperation } from './test_helpers';
 
 describe('iTop connector spec', () => {
-  it('offers its actions to agents, and marks those that change a ticket', () => {
+  it('offers its twelve actions to agents, and marks those that change a ticket', () => {
     expect(
       Object.entries(Itop.actions).map(([name, { scope, isTool }]) => [name, scope, isTool])
     ).toEqual([
@@ -25,6 +25,9 @@ describe('iTop connector spec', () => {
       ['resolveTicket', 'destroy', true],
       ['reopenTicket', 'destroy', true],
       ['searchReferenceData', 'read', true],
+      ['searchConfigurationItems', 'read', true],
+      ['getConfigurationItem', 'read', true],
+      ['getImpactedItems', 'read', true],
     ]);
   });
 
