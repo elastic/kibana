@@ -175,10 +175,12 @@ export const createDiscoveryHandover = ({
    * Turns off the space's scheduled detection and review workflows, its scheduled discovery
    * toggle and the rules behind its knowledge indicator queries. KI generation, onboarding,
    * reconciliation and sync are left alone: the engine reads what they write. `ruleIds` are the
-   * rules behind the queries of now, or `undefined` when they couldn't be listed.
+   * rules that still exist among those behind the queries of now and `recordedRuleIds`, or
+   * `undefined` when they couldn't be listed.
    */
   const sweep = async (
-    spaceId: SpaceId
+    spaceId: SpaceId,
+    recordedRuleIds: string[]
   ): Promise<Omit<DiscoveryHandover, 'state' | 'ruleIds'> & { ruleIds?: string[] }> => {
     const failures: SignificantEventsMaintenanceFailure[] = [];
     const workflows = SCHEDULED_DISCOVERY_WORKFLOW_IDS.map((id) => ({
@@ -200,11 +202,16 @@ export const createDiscoveryHandover = ({
 
     let ruleIds: string[] | undefined;
     try {
-      const found = uniq(await internalRuleBackedRules.listRuleIds(spaceId));
-      ruleIds = found;
+      // A recorded rule can outlive its query link (a failed uninstall), so it is kept until the
+      // disable reports it gone; a gone rule is neither toggled nor failed.
+      const found = uniq([
+        ...(await internalRuleBackedRules.listRuleIds(spaceId)),
+        ...recordedRuleIds,
+      ]);
       const result = await runRulesInBatches(found, (chunk) =>
         internalRuleBackedRules.bulkDisableRules({ ids: chunk })
       );
+      ruleIds = [...result.toggledIds, ...result.failedIds];
       failures.push(...result.failures);
     } catch (error) {
       failures.push({ target: 'rules', error: toMessage(error) });
@@ -232,7 +239,7 @@ export const createDiscoveryHandover = ({
         fresh.state === 'active' ? { ...fresh, state: 'retiring' } : undefined
       );
     }
-    const swept = await sweep(spaceId);
+    const swept = await sweep(spaceId, current.ruleIds);
     const next = await commit(spaceId, (fresh) =>
       fresh.state === 'purged' ? undefined : afterSweep(fresh, swept)
     );
@@ -319,7 +326,7 @@ export const createDiscoveryHandover = ({
     if (current.state === 'active') {
       return;
     }
-    const swept = await sweep(spaceId);
+    const swept = await sweep(spaceId, current.ruleIds);
     const next = await commit(spaceId, (fresh) => {
       if (fresh.state === 'active') {
         return undefined;

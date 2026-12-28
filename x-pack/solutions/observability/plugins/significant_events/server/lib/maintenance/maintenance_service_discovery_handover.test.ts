@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ALERTING_ERROR_CODES } from '@kbn/alerting-v2-plugin/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED } from '@kbn/management-settings-ids';
@@ -318,20 +319,29 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
       });
     });
 
-    it('records only the rules of the queries that still exist', async () => {
-      const ruleBackedRuleIds = ['rule-1', 'rule-2'];
-      const { service, soClient } = makeService({
+    it('keeps a recorded rule until it is gone, even without its query link', async () => {
+      const ruleBackedRuleIds = ['rule-1', 'rule-2', 'rule-3'];
+      const { service, internalRuleBackedRules, soClient } = makeService({
         management: makeManagementApi().api,
         ruleBackedRuleIds,
       });
       await service.retireDiscovery({ spaceId: SPACE_ID });
-      // The query behind rule-2 was deleted, and its rule with it.
-      ruleBackedRuleIds.pop();
+      // rule-2 went with its deleted query; rule-3 lost its link when an uninstall failed.
+      ruleBackedRuleIds.splice(1, 2);
+      internalRuleBackedRules.bulkDisableRules.mockResolvedValueOnce({
+        affected_count: 2,
+        errors: [
+          { id: 'rule-2', error: { code: ALERTING_ERROR_CODES.RULE_NOT_FOUND, message: 'gone' } },
+        ],
+      });
 
       await service.reassertPause();
 
+      expect(internalRuleBackedRules.bulkDisableRules).toHaveBeenLastCalledWith({
+        ids: ['rule-1', 'rule-2', 'rule-3'],
+      });
       expect(soClient.readDocument('default')).toMatchObject({
-        handover: { state: 'retired', ruleIds: ['rule-1'] },
+        handover: { state: 'retired', ruleIds: ['rule-1', 'rule-3'] },
       });
     });
 
