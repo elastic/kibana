@@ -14,3 +14,10 @@ export { installResourcesWithLock } from './install_resources_with_lock';
 export type { ResourceInstallLockManager } from './install_resources_with_lock';
 export { isValidAlertIndexName } from './is_valid_alert_index_name';
 export { getAlertSnoozeSnapshot } from './get_alert_snooze_snapshot';
+export { getAlertSnoozeSnapshots } from './get_alert_snooze_snapshots';
+export type {
+  AlertSnoozeSnapshotTarget,
+  GetAlertSnoozeSnapshotsParams,
+} from './get_alert_snooze_snapshots';
+export { getExistingAlerts } from './get_existing_alerts';
+export type { AlertExistenceTarget, GetExistingAlertsParams } from './get_existing_alerts';

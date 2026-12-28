@@ -57,11 +57,17 @@ import {
   createOrUpdateIndexTemplate,
   createConcreteWriteIndex,
   getAlertSnoozeSnapshot,
+  getAlertSnoozeSnapshots,
+  getExistingAlerts,
   installWithTimeout,
   InstallShutdownError,
   installResourcesWithLock,
 } from './lib';
-import type { ResourceInstallLockManager } from './lib';
+import type {
+  GetAlertSnoozeSnapshotsParams,
+  GetExistingAlertsParams,
+  ResourceInstallLockManager,
+} from './lib';
 import type { LegacyAlertsClientParams, AlertRuleData } from '../alerts_client';
 import { AlertsClient } from '../alerts_client';
 import type { IAlertsClient } from '../alerts_client/types';
@@ -618,6 +624,26 @@ export class AlertsService implements IAlertsService {
     params: GetAlertSnoozeSnapshotParams
   ): Promise<Record<string, unknown> | null> {
     return getAlertSnoozeSnapshot({
+      logger: this.options.logger,
+      esClient: await this.options.elasticsearchClientPromise,
+      ...params,
+    });
+  }
+
+  public async getExistingAlerts(
+    params: GetExistingAlertsParams
+  ): Promise<Map<string, Set<string>>> {
+    return getExistingAlerts({
+      logger: this.options.logger,
+      esClient: await this.options.elasticsearchClientPromise,
+      ...params,
+    });
+  }
+
+  public async getAlertSnoozeSnapshots(
+    params: GetAlertSnoozeSnapshotsParams
+  ): Promise<Map<string, Map<string, Record<string, unknown>>>> {
+    return getAlertSnoozeSnapshots({
       logger: this.options.logger,
       esClient: await this.options.elasticsearchClientPromise,
       ...params,
