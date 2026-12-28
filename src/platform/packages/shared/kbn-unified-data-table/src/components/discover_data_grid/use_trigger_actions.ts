@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createRef, useEffect, useMemo, useState, type RefObject } from 'react';
+import { createRef, useEffect, useMemo, type RefObject } from 'react';
+import useAsync from 'react-use/lib/useAsync';
 import { sortBy } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type {
@@ -104,36 +105,20 @@ export const useTriggerActions = ({
       );
   }, [fields, triggerId, metadata, uiActions, toastNotifications]);
 
-  const [loaded, setLoaded] = useState<{
-    request: typeof request;
-    columns: Array<ReturnType<typeof createColumnActions> | undefined>;
-  }>();
+  const { value, error } = useAsync(
+    async () => request && { request, columns: await request() },
+    [request]
+  );
   useEffect(() => {
-    if (!request) {
-      return;
+    if (error) {
+      toastNotifications.addError(error, {
+        title: i18n.translate('unifiedDataTable.grid.loadCellActionsFailed', {
+          defaultMessage: 'Could not load cell actions',
+        }),
+      });
     }
-    let active = true;
-    request().then(
-      (columns) => {
-        if (active) {
-          setLoaded({ request, columns });
-        }
-      },
-      (error) => {
-        if (active) {
-          toastNotifications.addError(error, {
-            title: i18n.translate('unifiedDataTable.grid.loadCellActionsFailed', {
-              defaultMessage: 'Could not load cell actions',
-            }),
-          });
-        }
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [request, toastNotifications]);
+  }, [error, toastNotifications]);
 
-  // A new trigger, metadata or column order invalidates the previous result immediately.
-  return loaded && loaded.request === request ? loaded.columns : undefined;
+  // useAsync retains its last value while a new request is pending.
+  return value && value.request === request ? value.columns : undefined;
 };

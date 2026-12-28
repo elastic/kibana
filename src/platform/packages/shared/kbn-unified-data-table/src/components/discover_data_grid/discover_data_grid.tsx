@@ -29,9 +29,8 @@ import {
 } from '@kbn/discover-utils';
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
-import type { UseDataGridColumnsCellActionsProps } from '@kbn/cell-actions';
+import type { CellActionFieldValue } from '@kbn/cell-actions';
 import { UnifiedDataTableContext } from '../../table_context';
-import type { UnifiedDataTableSettings } from '../../types';
 import { SOURCE_COLUMN } from '../../utils/columns';
 import { CELL_CLASS } from '../../utils/get_render_cell_value';
 import {
@@ -55,6 +54,9 @@ import { useTriggerActions } from './use_trigger_actions';
 
 const columnHelper = createDataGridColumnHelper<DataTableRecord>();
 const getDocumentId = (row: DataTableRecord) => row.id;
+// Field names can also be inherited object properties, e.g. "constructor".
+const getColumnOverride = <T,>(overrides: Record<string, T> | undefined, id: string) =>
+  overrides && Object.hasOwn(overrides, id) ? overrides[id] : undefined;
 const container = css({ display: 'flex', flexDirection: 'column', height: '100%' });
 
 // ES|QL can return multiple results for one document. Reserve every document ID before
@@ -107,6 +109,8 @@ interface DiscoverDataGridProps
       | 'externalCustomRenderers'
       | 'customGridColumnsConfiguration'
       | 'showColumnTokens'
+      | 'settings'
+      | 'services'
     >,
     Pick<
       SourceDocumentJsonModeProps,
@@ -121,12 +125,6 @@ interface DiscoverDataGridProps
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
   visibleColumns: string[];
-  settings?: UnifiedDataTableSettings;
-  services: Pick<
-    UnifiedDataTableProps['services'],
-    'fieldFormats' | 'toastNotifications' | 'uiActions'
-  >;
-  getCellValue: UseDataGridColumnsCellActionsProps['getCellValue'];
   isInteractive: boolean;
   showSelection: boolean;
   showExpand: boolean;
@@ -156,7 +154,6 @@ export const DiscoverDataGrid = ({
   gridStyle: { cellPadding = 's', fontSize = 's' },
   rowLineHeight,
   isCompressed,
-  getCellValue,
   isInteractive,
   showSelection,
   showExpand,
@@ -247,218 +244,205 @@ export const DiscoverDataGrid = ({
     return result;
   }, [showSelection, showExpand, offset, selectionRef]);
 
-  const columns = useMemo(
-    () =>
-      visibleColumns.map((columnId, columnIndex) => {
-        const field = fields[columnIndex];
-        const registered = triggerActions?.[columnIndex];
-        const columnSettings = settings?.columns?.[columnId];
-        const renderer =
-          externalCustomRenderers && Object.hasOwn(externalCustomRenderers, columnId)
-            ? externalCustomRenderers[columnId]
-            : undefined;
-        const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
-        const { display, displayAsText } = getColumnHeader({
-          columnName: columnId,
-          columnDisplay: columnSettings?.display,
-          dataView,
-          dataViewField: field,
-          dataSource,
-          documentsDisplayMode,
-          isInteractive,
-          showColumnTokens,
-          headerRowHeight,
-          sortedColumns,
-        });
-        const configure =
-          documentsDisplayMode !== 'json' &&
-          customGridColumnsConfiguration &&
-          Object.hasOwn(customGridColumnsConfiguration, columnId)
-            ? customGridColumnsConfiguration[columnId]
-            : undefined;
-        const configured = configure?.({
-          column: {
-            id: columnId,
-            display,
-            displayAsText,
-            initialWidth: columnSettings?.width,
-            isResizable: isInteractive,
-            visibleCellActions,
-          },
-          headerRowHeight,
-        });
-        const width = configured?.initialWidth ?? columnSettings?.width;
-        const visibleActions = configured?.visibleCellActions ?? visibleCellActions;
-        const isExpandable =
-          allowActions &&
-          (configured?.isExpandable ?? (visibleActions !== undefined || Boolean(renderer)));
-        // Profiles can clear actions without supplying EUI action components to the new grid.
-        const hasActions = allowActions && configured?.cellActions?.length !== 0;
-        const renderValue = (
-          {
-            row,
-            value,
-            displayIndex,
-            isExpanded,
-            closePopover,
-          }: DataGridCellRenderContext<DataTableRecord, unknown>,
-          isDetails: boolean
-        ) => {
-          if (columnId === SOURCE_COLUMN && documentsDisplayMode === 'json') {
-            return (
-              <SourceDocumentJsonMode
-                row={row}
-                dataView={dataView}
-                dataSource={dataSource}
-                shouldShowFieldHandler={shouldShowFieldHandler}
-                fieldFormats={fieldFormats}
-                jsonModeSettings={jsonModeSettings}
-                selectedColumns={selectedColumns}
-              />
-            );
-          }
-
-          const cellRef = isDetails ? undefined : registered?.getCellRef(row);
-          if (renderer) {
-            return (
-              <CustomCell
-                renderer={renderer}
-                cellRef={cellRef}
-                row={row}
-                rowIndex={offset + displayIndex}
-                columnId={columnId}
-                colIndex={controls.length + columnIndex}
-                isDetails={isDetails}
-                isExpanded={isExpanded}
-                closePopover={closePopover}
-                isExpandable={isExpandable}
-                isCompressed={isCompressed}
-                dataView={dataView}
-                dataSource={dataSource}
-                fieldFormats={fieldFormats}
-              />
-            );
-          }
-          const useTopLevelObjectColumns = Boolean(
-            columnId !== SOURCE_COLUMN &&
-            value === undefined &&
-            !field &&
-            row.raw.fields &&
-            !Object.hasOwn(row.raw.fields, columnId)
+  const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
+  const columns = useMemo(() => {
+    const cellProps = { dataView, dataSource, fieldFormats };
+    return visibleColumns.map((columnId, columnIndex) => {
+      const field = fields[columnIndex];
+      const registered = triggerActions?.[columnIndex];
+      const columnSettings = settings?.columns?.[columnId];
+      const renderer = getColumnOverride(externalCustomRenderers, columnId);
+      const isSource = columnId === SOURCE_COLUMN;
+      const { display, displayAsText } = getColumnHeader({
+        columnName: columnId,
+        columnDisplay: columnSettings?.display,
+        dataView,
+        dataViewField: field,
+        dataSource,
+        documentsDisplayMode,
+        isInteractive,
+        showColumnTokens,
+        headerRowHeight,
+        sortedColumns,
+      });
+      const configure =
+        documentsDisplayMode === 'json'
+          ? undefined
+          : getColumnOverride(customGridColumnsConfiguration, columnId);
+      const configured = configure?.({
+        column: {
+          id: columnId,
+          display,
+          displayAsText,
+          initialWidth: columnSettings?.width,
+          isResizable: isInteractive,
+          visibleCellActions,
+        },
+        headerRowHeight,
+      });
+      const width = configured?.initialWidth ?? columnSettings?.width;
+      const visibleActions = configured?.visibleCellActions ?? visibleCellActions;
+      const isExpandable =
+        allowActions &&
+        (configured?.isExpandable ?? (visibleActions !== undefined || Boolean(renderer)));
+      // Profiles can clear actions without supplying EUI action components to the new grid.
+      const hasActions = allowActions && configured?.cellActions?.length !== 0;
+      const renderValue = (
+        {
+          row,
+          value,
+          displayIndex,
+          isExpanded,
+          closePopover,
+        }: DataGridCellRenderContext<DataTableRecord, unknown>,
+        isDetails: boolean
+      ) => {
+        if (isSource && documentsDisplayMode === 'json') {
+          return (
+            <SourceDocumentJsonMode
+              row={row}
+              {...cellProps}
+              shouldShowFieldHandler={shouldShowFieldHandler}
+              jsonModeSettings={jsonModeSettings}
+              selectedColumns={selectedColumns}
+            />
           );
-          if (columnId === SOURCE_COLUMN || useTopLevelObjectColumns) {
-            if (isDetails) {
-              return (
-                <SourcePopoverContent
-                  row={row}
-                  columnId={columnId}
-                  useTopLevelObjectColumns={useTopLevelObjectColumns}
-                  width="100%"
-                />
-              );
-            }
-            const summary = (
-              <SourceDocument
+        }
+
+        const cellRef = isDetails ? undefined : registered?.getCellRef(row);
+        if (renderer) {
+          return (
+            <CustomCell
+              renderer={renderer}
+              cellRef={cellRef}
+              row={row}
+              rowIndex={offset + displayIndex}
+              columnId={columnId}
+              colIndex={controls.length + columnIndex}
+              isDetails={isDetails}
+              isExpanded={isExpanded}
+              closePopover={closePopover}
+              isExpandable={isExpandable}
+              isCompressed={isCompressed}
+              {...cellProps}
+            />
+          );
+        }
+        const useTopLevelObjectColumns = Boolean(
+          !isSource &&
+          value === undefined &&
+          !field &&
+          row.raw.fields &&
+          !Object.hasOwn(row.raw.fields, columnId)
+        );
+        if (isSource || useTopLevelObjectColumns) {
+          if (isDetails) {
+            return (
+              <SourcePopoverContent
                 row={row}
                 columnId={columnId}
-                dataView={dataView}
-                dataSource={dataSource}
-                fieldFormats={fieldFormats}
-                shouldShowFieldHandler={shouldShowFieldHandler}
-                maxEntries={maxDocFieldsDisplayed}
-                isCompressed={isCompressed}
-                isInteractive={isInteractive}
                 useTopLevelObjectColumns={useTopLevelObjectColumns}
+                width="100%"
               />
             );
-            return cellRef ? <span ref={cellRef}>{summary}</span> : summary;
           }
-
-          const content = formatFieldValueReact({
-            value:
-              isDetails && field?.type === 'string' && typeof value === 'string'
-                ? (tryPrettyPrintJsonBlocks(value) ?? value)
-                : value,
-            hit: row.raw,
-            fieldFormats,
-            dataView,
-            field,
-            options: { isInteractive },
-            maxDisplayLength: isDetails ? undefined : MAX_RENDERED_FIELD_VALUE_LENGTH,
-          });
-          return isDetails ? (
-            <div css={{ whiteSpace: 'pre-wrap' }}>{content}</div>
-          ) : (
-            <span className={CELL_CLASS} ref={cellRef}>
-              {content}
-            </span>
+          const summary = (
+            <SourceDocument
+              row={row}
+              columnId={columnId}
+              {...cellProps}
+              shouldShowFieldHandler={shouldShowFieldHandler}
+              maxEntries={maxDocFieldsDisplayed}
+              isCompressed={isCompressed}
+              isInteractive={isInteractive}
+              useTopLevelObjectColumns={useTopLevelObjectColumns}
+            />
           );
-        };
-        return columnHelper.accessor({
-          // A field can have the same name as a control column.
-          id: `field:${columnId}`,
-          header: configured?.display ?? configured?.displayAsText ?? display ?? displayAsText,
-          sizing: {
-            defaultWidth: width,
-            grow: width ? 0 : 1,
-            resizable: isInteractive && configured?.isResizable !== false,
-          },
-          getValue: (row) => row.flattened[columnId],
-          getTextValue: ({ displayIndex }) =>
-            valueToStringConverter(offset + displayIndex, columnId).formattedString,
-          getActions: hasActions
-            ? ({ row, displayIndex }) => {
-                const rowIndex = offset + displayIndex;
-                const extra = registered?.getActions(row, getCellValue(columnId, rowIndex));
-                if (extra && cellActionsHandling === 'replace') {
-                  return extra;
-                }
-                const defaults = getDefaultActions(columnId, field, row, rowIndex);
-                return extra ? [...defaults, ...extra] : defaults;
-              }
-            : undefined,
-          visibleActions,
-          // The grid only limits inline actions when the rest are available in cell details.
-          renderDetails: isExpandable
-            ? (context) => (
-                <CellDetails closeRef={closeDetailsRef} closePopover={context.closePopover}>
-                  {renderValue(context, true)}
-                </CellDetails>
-              )
-            : undefined,
-          renderCell: (context) => renderValue(context, false),
+          return cellRef ? <span ref={cellRef}>{summary}</span> : summary;
+        }
+
+        const content = formatFieldValueReact({
+          value:
+            isDetails && field?.type === 'string' && typeof value === 'string'
+              ? (tryPrettyPrintJsonBlocks(value) ?? value)
+              : value,
+          hit: row.raw,
+          fieldFormats,
+          dataView,
+          field,
+          options: { isInteractive },
+          maxDisplayLength: isDetails ? undefined : MAX_RENDERED_FIELD_VALUE_LENGTH,
         });
-      }),
-    [
-      visibleColumns,
-      selectedColumns,
-      shouldShowFieldHandler,
-      maxDocFieldsDisplayed,
-      jsonModeSettings,
-      dataView,
-      dataSource,
-      controls.length,
-      externalCustomRenderers,
-      customGridColumnsConfiguration,
-      headerRowHeightLines,
-      showColumnTokens,
-      sortedColumns,
-      isCompressed,
-      fields,
-      allowActions,
-      cellActionsHandling,
-      visibleCellActions,
-      getCellValue,
-      getDefaultActions,
-      triggerActions,
-      settings,
-      documentsDisplayMode,
-      offset,
-      valueToStringConverter,
-      fieldFormats,
-      isInteractive,
-    ]
-  );
+        return isDetails ? (
+          <div css={{ whiteSpace: 'pre-wrap' }}>{content}</div>
+        ) : (
+          <span className={CELL_CLASS} ref={cellRef}>
+            {content}
+          </span>
+        );
+      };
+      return columnHelper.accessor({
+        // A field can have the same name as a control column.
+        id: `field:${columnId}`,
+        header: configured?.display ?? configured?.displayAsText ?? display ?? displayAsText,
+        sizing: {
+          defaultWidth: width,
+          grow: width ? 0 : 1,
+          resizable: isInteractive && configured?.isResizable !== false,
+        },
+        getValue: (row) => row.flattened[columnId],
+        getTextValue: ({ displayIndex }) =>
+          valueToStringConverter(offset + displayIndex, columnId).formattedString,
+        getActions: hasActions
+          ? ({ row, displayIndex, value }) => {
+              const extra = registered?.getActions(row, value as CellActionFieldValue);
+              if (extra && cellActionsHandling === 'replace') {
+                return extra;
+              }
+              const defaults = getDefaultActions(columnId, field, row, offset + displayIndex);
+              return extra ? [...defaults, ...extra] : defaults;
+            }
+          : undefined,
+        visibleActions,
+        // The grid only limits inline actions when the rest are available in cell details.
+        renderDetails: isExpandable
+          ? (context) => (
+              <CellDetails closeRef={closeDetailsRef} closePopover={context.closePopover}>
+                {renderValue(context, true)}
+              </CellDetails>
+            )
+          : undefined,
+        renderCell: (context) => renderValue(context, false),
+      });
+    });
+  }, [
+    visibleColumns,
+    selectedColumns,
+    shouldShowFieldHandler,
+    maxDocFieldsDisplayed,
+    jsonModeSettings,
+    dataView,
+    dataSource,
+    controls.length,
+    externalCustomRenderers,
+    customGridColumnsConfiguration,
+    headerRowHeight,
+    showColumnTokens,
+    sortedColumns,
+    isCompressed,
+    fields,
+    allowActions,
+    cellActionsHandling,
+    visibleCellActions,
+    getDefaultActions,
+    triggerActions,
+    settings,
+    documentsDisplayMode,
+    offset,
+    valueToStringConverter,
+    fieldFormats,
+    isInteractive,
+  ]);
 
   return (
     <div css={container}>

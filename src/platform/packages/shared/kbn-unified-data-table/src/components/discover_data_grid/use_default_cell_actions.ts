@@ -11,6 +11,7 @@ import { type RefObject, useCallback, useContext } from 'react';
 import type { DataGridCellAction } from '@kbn/discover-data-grid';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
+import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import { shouldShowFieldFilterInOutActions } from '@kbn/unified-doc-viewer/utils/should_show_field_filter_actions';
 import { useFindSimilarValuesAction } from '../../hooks/use_find_similar_values';
 import { UnifiedDataTableContext } from '../../table_context';
@@ -50,17 +51,13 @@ export const useDefaultCellActions = (
           onFilter,
         })
       ) {
+        const filterAndClose: DocViewFilterFn = (...args) => {
+          onFilter?.(...args);
+          closeDetailsRef.current?.();
+        };
         for (const mode of ['+', '-'] as const) {
-          const action = getFilterAction(mode, field, columnId, row, onFilter);
-          if (action) {
-            actions.push({
-              ...action,
-              onExecute: () => {
-                action.onExecute();
-                closeDetailsRef.current?.();
-              },
-            });
-          }
+          const action = getFilterAction(mode, field, columnId, row, filterAndClose);
+          if (action) actions.push(action);
         }
       }
       actions.push(

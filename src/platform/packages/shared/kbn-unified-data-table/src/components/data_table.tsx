@@ -1726,7 +1726,6 @@ const InternalUnifiedDataTable = React.forwardRef<
                 gridStyle={gridStyle}
                 rowLineHeight={rowHeightsOptions.lineHeight}
                 isCompressed={dataGridDensity === DataGridDensity.COMPACT}
-                getCellValue={getCellValue}
                 isInteractive={isInteractive}
                 showSelection={isInteractive && controlColumnIds.includes(SELECT_ROW)}
                 showExpand={
