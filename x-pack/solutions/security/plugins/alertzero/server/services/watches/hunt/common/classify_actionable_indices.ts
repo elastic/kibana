@@ -101,12 +101,23 @@ export const collapseToDataSourcePattern = (name: string): string | undefined =>
   return joinRemoteCluster({ cluster, index: `${family}-${dataset}-*` });
 };
 
-const isInternalPattern = (pattern: string): boolean => {
+/**
+ * AlertZero's own Agent Builder otel stream. Excluded from actionable_indices only (it
+ * maps process.pid but is not a Defend target). Kept out of INTERNAL_DATASET_PREFIXES so
+ * discovery and coverage KIs still see it. Delimiter match: a dashed space id leaks into
+ * the parsed dataset (`agent_builder.otel-my-space`), and `agent_builder.otel_custom`
+ * must not match.
+ */
+const isAgentBuilderOtelDataset = (dataset: string): boolean =>
+  dataset === 'agent_builder.otel' ||
+  dataset.startsWith('agent_builder.otel.') ||
+  dataset.startsWith('agent_builder.otel-');
+
+const isExcludedFromActionable = (pattern: string): boolean => {
   const parsed = parseDataStreamName(withoutWildcard(pattern));
-  return (
-    parsed !== undefined &&
-    INTERNAL_DATASET_PREFIXES.some((prefix) => parsed.dataset.startsWith(prefix))
-  );
+  if (parsed === undefined) return false;
+  if (INTERNAL_DATASET_PREFIXES.some((prefix) => parsed.dataset.startsWith(prefix))) return true;
+  return isAgentBuilderOtelDataset(parsed.dataset);
 };
 
 /**
@@ -154,7 +165,9 @@ export const boundTargetPatterns = (
  * Names the indices where a hit can become a Defend response action, from what the
  * customer's mappings say rather than a seed list: every index in the universe whose
  * mapping carries `process.entity_id` or `process.pid`. Returned as `*`-suffixed
- * stream / index patterns, agent-internal datasets dropped. This is a mapping
+ * stream / index patterns. Agent-internal datasets (`elastic_agent`, `fleet_server`) and
+ * AlertZero's own `agent_builder.otel` telemetry are dropped here only; discovery and
+ * coverage KIs still use INTERNAL_DATASET_PREFIXES without otel. This is a mapping
  * classifier, not an enrollment check: whether a Fleet agent owns the host is decided
  * later, at packaging.
  *
@@ -203,7 +216,7 @@ export const classifyActionableIndices = async ({
   }
 
   const patterns = uniqSorted(Array.from(named).map(collapseIndexName)).filter(
-    (pattern) => !isInternalPattern(pattern)
+    (pattern) => !isExcludedFromActionable(pattern)
   );
   const bounded = boundTargetPatterns(patterns);
   if (!bounded.collapsed) return { patterns: bounded.patterns, degraded: false };

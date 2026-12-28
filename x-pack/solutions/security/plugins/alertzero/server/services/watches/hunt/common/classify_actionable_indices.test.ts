@@ -349,6 +349,31 @@ describe('classifyActionableIndices', () => {
     expect(result.patterns).toEqual(['logs-endpoint.events.process-default*']);
   });
 
+  it('drops agent_builder.otel telemetry from actionable indices only', async () => {
+    fieldCapsMock.mockResolvedValue({
+      indices: [
+        '.ds-logs-agent_builder.otel-default-2026.09.30-000001',
+        '.ds-logs-agent_builder.otel-my-space-2026.09.30-000001',
+        'remote:.ds-logs-agent_builder.otel-default-2026.09.30-000001',
+        '.ds-traces-agent_builder.otel-default-2026.09.30-000001',
+        '.ds-logs-endpoint.events.process-default-2026.09.30-000001',
+        '.ds-logs-agent_builder.custom-default-2026.09.30-000001',
+        '.ds-logs-agent_builder.otel_custom-default-2026.09.30-000001',
+        '.ds-logs-agent_builder_custom.events-default-2026.09.30-000001',
+      ],
+      fields: { 'process.pid': { long: capability() } },
+    });
+
+    const result = await classifyActionableIndices({ esClient, indexPatterns: UNIVERSE });
+
+    expect(result.patterns).toEqual([
+      'logs-agent_builder.custom-default*',
+      'logs-agent_builder.otel_custom-default*',
+      'logs-agent_builder_custom.events-default*',
+      'logs-endpoint.events.process-default*',
+    ]);
+  });
+
   it('collapses past the request-path bound to one pattern per dataset and reads degraded', async () => {
     const logger = loggerMock.create();
     const indices = Array.from(
