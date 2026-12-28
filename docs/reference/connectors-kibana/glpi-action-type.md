@@ -17,7 +17,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Before you create a GLPI connector:
 
-- You need an Elastic Enterprise subscription (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need GLPI 11.0.3 or later.
 - GLPI must be served over `https`.
 - {{kib}} must be able to reach GLPI over the network.
@@ -37,10 +38,10 @@ The connector signs in with a GLPI account. That account needs the rights of the
 | `searchTickets`, `getTicket` | **See all tickets** |
 | `createTicket` | **Create** |
 | `updateTicket`, `addSolution` | **See all tickets** and **Update** |
-| `getTicketTimeline` | **See all tickets**, and **See public ones** (followups) to read follow-ups. Tasks, documents, and approvals need their own rights in the GLPI profile. |
+| `getTicketTimeline` | **See all tickets**, **See public ones** (followups) to read public follow-ups, and **See private ones** (followups) to read private follow-ups. Tasks, documents, and approvals need their own rights in the GLPI profile. |
 | `addFollowup` | **See all tickets** and **Add to all items** (followups) |
 
-GLPI applies the rights of the account's **Default profile**, so the profile that has these rights must be the default one.
+Give these rights to the account's **Default profile**, which is the profile that GLPI applies.
 
 ### Get API credentials [glpi-api-credentials]
 
@@ -53,10 +54,12 @@ These steps need a GLPI administrator. By default, only the **Super-Admin** prof
 
 ### Connector configuration [glpi-connector-configuration]
 
+The connector authenticates with the OAuth 2.0 password grant. {{kib}} stores your credentials as encrypted secrets and sends them to the token URL over HTTPS to get an access token. It reuses the token until it expires, and then signs in again with the same credentials.
+
 GLPI connectors have the following configuration properties:
 
 GLPI URL
-:   The `https` address of GLPI, for example `https://glpi.example.com`. If GLPI is served from a folder, include the folder, for example `https://example.com/glpi`. Leave out `/api.php`, because the connector adds the API path.
+:   The `https` address of GLPI, for example `https://glpi.example.com`. If GLPI is served from a folder, include the folder, for example `https://example.com/glpi`. Leave out `/api.php`, because the connector adds the API path. The connector doesn't follow redirects. Enter the address that GLPI answers on directly.
 
 Token URL
 :   The address the connector signs in at: the GLPI URL followed by `/api.php/token`, for example `https://glpi.example.com/api.php/token`.
@@ -93,9 +96,9 @@ The test doesn't check the rights of the account. It also succeeds when the acco
 
 If the connection fails, use the HTTP status to find what to check:
 
-- **HTTP 400**: the username and the password of the account.
-- **HTTP 401**: the client ID and the client secret.
-- **HTTP 403**: whether the API is turned on in GLPI and whether the OAuth client has the `api` scope.
+- **HTTP 400**: Check the username and password of the account.
+- **HTTP 401**: Check the client ID and client secret.
+- **HTTP 403**: Check that the API is turned on in GLPI and that the OAuth client has the `api` scope.
 
 ## Connector actions [glpi-connector-actions]
 
@@ -104,12 +107,12 @@ The connector has the following actions. For the values of `status`, `type`, `ur
 ### Read actions [glpi-read-actions]
 
 `searchTickets`
-:   Searches tickets and returns one page of them, newest first. The search leaves out tickets in the trash. A ticket must match every filter you send (`status`, `externalId`, and `titleContains`). For `status`, matching any one of the codes is enough. Without a filter, the search matches every ticket the account can see, except those in the trash. Optional inputs:
+:   Searches tickets and returns one page of them, newest first. A ticket must match every filter you send (`status`, `externalId`, and `titleContains`). For `status`, matching any one of the codes is enough. Without a filter, the search matches every ticket the account can see. With or without filters, it leaves out tickets in the trash. Optional inputs:
 
-    - `status`: a list of status codes.
-    - `externalId`: the whole external ID of the ticket, with the same limits as `externalId` in `createTicket`. The search ignores case.
-    - `titleContains`: text that the title contains, up to 255 characters, without double quotes, backslashes, or line breaks. The search ignores case, and `*` is a wildcard that matches any text.
-    - `start` and `limit`: the page to return. Refer to [Paging](#glpi-paging).
+    - `status`: A list of status codes.
+    - `externalId`: The whole external ID of the ticket, with the same limits as `externalId` in `createTicket`. The search ignores case.
+    - `titleContains`: Text that the title contains, up to 255 characters, without double quotes, backslashes, or line breaks. The search ignores case, and `*` is a wildcard that matches any text.
+    - `start` and `limit`: The page to return. Refer to [Paging](#glpi-paging).
 
     Returns `tickets` and `total`, the number of tickets that match.
 
@@ -121,34 +124,44 @@ The connector has the following actions. For the values of `status`, `type`, `ur
 
 ### Change actions [glpi-change-actions]
 
-Agents in Agent Builder can use all the actions of the connector. When an agent calls one of the following four actions directly, Agent Builder doesn't ask for a confirmation first.
+Agents in Agent Builder can use all the actions of the connector. When an agent calls one of the following actions directly, Agent Builder doesn't ask for a confirmation first.
 
-To keep agents from using these actions, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows, so create a second connector if your workflows need more actions.
+To keep agents from using these actions, set **Actions** to **Custom** on the connector they use. By default, **Custom** selects only the read actions. The selection also applies to workflows and the Run a connector API. If your workflows need more actions, create a second connector for them and don't assign it to your agents. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
 
 The `href` that some of these actions return is a path in the GLPI API, not a link to the ticket page.
 
 `createTicket`
 :   Creates a ticket. Required inputs:
 
-    - `title`: up to 255 characters.
-    - `description`: text or HTML, up to 100,000 characters.
+    - `title`: Up to 255 characters.
+    - `description`: Text or HTML, up to 100,000 characters.
 
     Optional inputs:
 
-    - `type`, `urgency`, and `impact`: refer to [Ticket codes](#glpi-ticket-codes).
-    - `categoryId`: the ID of a ticket category. To find it, read `category.id` on a ticket that has this category. If no category has this ID, GLPI leaves the ticket without a category.
-    - `externalId`: your own ID for the ticket, such as an alert ID, up to 255 characters, without double quotes, backslashes, or line breaks. It can't be the word `null`. To avoid a second ticket for the same ID, refer to [Avoid duplicates](#glpi-duplicates).
+    - `type`, `urgency`, and `impact`: Refer to [Ticket codes](#glpi-ticket-codes).
+    - `categoryId`: The ID of a ticket category. To find it, read `category.id` on a ticket that has this category. If no category has this ID, GLPI leaves the ticket without a category.
+    - `externalId`: Your own ID for the ticket, such as an alert ID, up to 255 characters, without double quotes, backslashes, or line breaks. It can't be the word `null`. To avoid a second ticket for the same ID, refer to [Avoid duplicates](#glpi-duplicates).
 
     Returns the `id` of the ticket and its `href`.
 
 `updateTicket`
-:   Changes the fields you send and leaves the others as they are. Required inputs: `ticketId` and at least one field to change: `status`, or any input of `createTicket`. If no category has the `categoryId` you send, GLPI removes the current category of the ticket. To change a closed ticket, first send only `status` with the value `2` to reopen it. Then send the changes in a second call. Returns the updated ticket. Without the **Update** right, GLPI can ignore some fields without an error, so check the returned ticket.
+:   Changes the fields you send and leaves the others as they are. Required inputs: `ticketId` and at least one field to change: `status`, or any input of `createTicket`. If no category has the `categoryId` you send, GLPI removes the current category of the ticket. Returns the updated ticket.
+
+    To change a closed ticket, first send only `status` with the value `2` to reopen it. Then send the changes in a second call.
+
+    Without the **Update** right, GLPI can ignore some fields without an error. Check the returned ticket.
 
 `addFollowup`
-:   Adds a follow-up (a comment) to a ticket. Required inputs: `ticketId` and `content` (text or HTML, up to 100,000 characters). Optional input: `isPrivate`. A follow-up is public by default. To make it private, set `isPrivate` to `true`. The action fails on a closed ticket, and GLPI reports this as a missing permission. A solved ticket accepts the follow-up but can stay solved. To reopen it, use `updateTicket` and send only `status` with the value `2`. Before you send a follow-up again after a timeout or an error, refer to [Avoid duplicates](#glpi-duplicates). Returns the `id` of the follow-up and its `href`.
+:   Adds a follow-up (a comment) to a ticket. Required inputs: `ticketId` and `content` (text or HTML, up to 100,000 characters). Optional input: `isPrivate`. A follow-up is public by default. To make it private, set `isPrivate` to `true`. Returns the `id` of the follow-up and its `href`.
+
+    The action fails on a closed ticket, and GLPI reports this as a missing permission. A solved ticket accepts the follow-up but can stay solved. To reopen it, use `updateTicket` and send only `status` with the value `2`.
+
+    Before you send a follow-up again after a timeout or an error, refer to [Avoid duplicates](#glpi-duplicates).
 
 `addSolution`
-:   Adds a solution to a ticket, which sets the status of the ticket to Solved. Required inputs: `ticketId` and `content` (text or HTML, up to 100,000 characters). The action fails when the ticket is already solved or closed. For a closed ticket, GLPI reports this as a missing permission. Returns the `id` of the solution and its `href`.
+:   Adds a solution to a ticket, which sets the status of the ticket to Solved. Required inputs: `ticketId` and `content` (text or HTML, up to 100,000 characters). Returns the `id` of the solution and its `href`.
+
+    The action fails when the ticket is already solved or closed. For a closed ticket, GLPI reports this as a missing permission. To add another solution, reopen the ticket first. Use `updateTicket` and send only `status` with the value `2`.
 
 ### Ticket codes [glpi-ticket-codes]
 
@@ -175,14 +188,14 @@ If a response is too large for {{kib}}, use a lower `limit`.
 GLPI can create a ticket or add a follow-up even when the action ends with a timeout or an error. To avoid a second one:
 
 - Put the ID of the alert in `externalId`, and search for it with `searchTickets` before you create a ticket. GLPI accepts two tickets with the same external ID.
-- Don't add a retry to a `createTicket` or `addFollowup` step. If `createTicket` fails, run the whole workflow again, so that it searches first.
+- Don't add a retry to a `createTicket` or `addFollowup` step. If `createTicket` fails, run the whole workflow again. The workflow then searches for the ticket before it creates one.
 - Before you send a follow-up again, look for it with `getTicketTimeline`. If it was private and isn't there, check in GLPI, because the account might not have the right to see it.
 
 ## Workflow example [glpi-workflow-example]
 
-Create a ticket for an alert, or add a private follow-up when the alert already has a ticket. The search leaves out closed tickets, so an alert whose ticket is closed gets a new one. A solved ticket gets the follow-up but can stay solved. To get a new ticket in that case too, remove `5` from `status`.
+This workflow creates a ticket for an alert, or adds a private follow-up when the alert already has a ticket. Its `status` filter leaves out closed tickets. When the ticket of an alert is closed, the workflow creates a new one. A solved ticket gets the follow-up but can stay solved. To get a new ticket in that case too, remove `5` from `status`.
 
-With the `concurrency` setting, a second run for the same alert waits until the first one ends, so it finds the ticket.
+The `concurrency` setting makes a second run for the same alert wait until the first one ends. The second run then finds the ticket.
 
 ```yaml
 name: GLPI documentation example
@@ -234,4 +247,4 @@ steps:
 
 When `ticketId` comes from a template, write it with `${{ }}`, as in this example, to keep it a number. With `{{ }}`, it becomes text, and the action fails with `expected number, received string`.
 
-For a text such as `externalId`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead, so `searchTickets` runs without that filter and can return tickets that have nothing to do with the alert.
+For a text input such as `externalId`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead. `searchTickets` then runs without that filter and can return tickets that have nothing to do with the alert.
