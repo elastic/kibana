@@ -9,8 +9,10 @@
 
 import fs from 'fs';
 import path from 'path';
+import { endpointsFileSchema } from './endpoints/endpoints_file';
 
 const SRC = __dirname;
+const SPECS = path.join(SRC, 'specs');
 const IS_RECORD = path.join(SRC, 'lib/is_record.ts');
 
 const sourceFiles = (directory: string): string[] =>
@@ -41,5 +43,75 @@ describe('connector specs conventions', () => {
       });
 
     expect(violations).toEqual([]);
+  });
+
+  describe('endpoints.json', () => {
+    // Connectors that still keep their hosts in code. Migrating one means deleting its line here:
+    // the list may only shrink.
+    const NOT_MIGRATED: readonly string[] = fs
+      .readFileSync(path.join(SRC, 'endpoints/not_migrated.txt'), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'));
+
+    const connectors = fs
+      .readdirSync(SPECS, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => name)
+      .sort();
+    const fileOf = (connector: string): string => path.join(SPECS, connector, 'endpoints.json');
+    const migrated = connectors.filter((connector) => fs.existsSync(fileOf(connector)));
+
+    // A URL with a host, or a bare host under a common public suffix, inside a string literal.
+    const HOST_LITERAL =
+      /(['"`])(?:https?:\/\/[^\s'"`]+|[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|eu|us|it|in|ca|ae|uk|au|ksa|cloud|app|dev)(?::\d+)?(?:\/[^\s'"`]*)?)\1/g;
+    // What is not a host the connector calls: OAuth scopes and audiences, Kubernetes API groups,
+    // documentation links and placeholders.
+    const EXEMPT_LITERAL: readonly RegExp[] = [
+      /\/auth\//,
+      /\/\.default\b/,
+      /^https?:\/\/(?:www\.)?(?:docs?|developer|developers|support|help)\./,
+      /\bexample\.(?:com|org|net)\b/,
+      /\.k8s\.io\b/,
+      /\{/,
+    ];
+
+    it('lists only connectors that exist and have no endpoints.json yet', () => {
+      expect(NOT_MIGRATED.filter((name) => !connectors.includes(name))).toEqual([]);
+      expect(NOT_MIGRATED.filter((name) => migrated.includes(name))).toEqual([]);
+    });
+
+    it('exists for every connector that is not listed as not migrated', () => {
+      expect(
+        connectors.filter((name) => !migrated.includes(name) && !NOT_MIGRATED.includes(name))
+      ).toEqual([]);
+    });
+
+    it.each(migrated)('is valid for %s', (connector) => {
+      const result = endpointsFileSchema.safeParse(
+        JSON.parse(fs.readFileSync(fileOf(connector), 'utf8'))
+      );
+      expect(result.success ? [] : result.error.issues.map(({ message }) => message)).toEqual([]);
+    });
+
+    it.each(migrated)('is the only place %s names its hosts', (connector) => {
+      const violations = sourceFiles(path.join(SPECS, connector))
+        .filter((file) => !/test_helpers?\.ts$/.test(file))
+        .flatMap((file) => {
+          const source = fs.readFileSync(file, 'utf8');
+          return [...source.matchAll(HOST_LITERAL)]
+            .filter(([literal]) => !EXEMPT_LITERAL.some((exempt) => exempt.test(literal)))
+            .filter(({ index }) => {
+              // Skip comments, doc blocks and form placeholders.
+              const line = source.slice(source.lastIndexOf('\n', index) + 1, index).trimStart();
+              return !/^(\/\/|\*|\/\*|placeholder:)/.test(line);
+            })
+            .map(
+              ({ 0: literal, index }) =>
+                `${path.relative(SRC, file)}:${lineAt(source, index)} ${literal}`
+            );
+        });
+      expect(violations).toEqual([]);
+    });
   });
 });
