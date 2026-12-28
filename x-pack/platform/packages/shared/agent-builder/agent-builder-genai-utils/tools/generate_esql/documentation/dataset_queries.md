@@ -3,21 +3,27 @@
 
 # External Dataset Query Rules
 
-External datasets read files from an external service. Every query must be bounded
-by time so the engine can prune files; an unbounded scan opens every file and will
-time out or hit the file-count limit.
+External datasets read files from an external service. Unbounded scans can open
+every file and time out or hit the file-count limit. The rules below help keep
+queries efficient.
 
 ## Time filtering
 
-**Always** include `WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend`, even when
-the query buckets `@timestamp` with `BUCKET` or `TBUCKET`. This overrides the
-general "a timestamp WHERE is not needed" advice.
+**Exception — fixing an existing query:** When the task is to fix, correct, or
+debug a query the user provided, do not add a `WHERE @timestamp` filter the
+original query did not already have — unless the caller's context shows the
+query timed out or hit a file-count limit, in which case the missing time
+filter is the actual problem. This exception takes priority over the rules
+below.
 
-When `disable_named_params` is set, use the literal time bounds from the request
-instead of `?_tstart` / `?_tend`.
+For new queries: when the resource block lists a **date** field (e.g.
+`@timestamp [date]`), always include a `WHERE` range on that field, even when
+the query buckets it with `BUCKET` or `TBUCKET`. This overrides the general
+"a timestamp WHERE is not needed" advice — the engine uses the filter to
+narrow file discovery.
 
-When the task is to fix an existing query, do not add a time filter it did not
-already have.
+When the resource block shows **no date field**, do not add a time filter.
+Use `KEEP` and `LIMIT` to control read scope instead.
 
 ## Column selection
 
@@ -33,11 +39,15 @@ must be cast with `TO_DOUBLE` or `TO_LONG` before a numeric aggregation such as
 
 ## Partition pruning
 
-When the resource block shows a `partition_spec` that maps `@timestamp`
+When the resource block shows a `partition_spec` that maps the date field
 (e.g. `hour(@timestamp)`, `day(@timestamp)`), the engine prunes files
-automatically from the `@timestamp` filter. Do **not** add extra `WHERE`
+automatically from the date filter. Do **not** add extra `WHERE`
 equalities on the partition columns (`year`, `month`, `day`, `hour`).
 Never hardcode partition values.
+
+When no `partition_spec` is present, the date filter alone does not prune
+files. If the resource path contains Hive-style `key=*` segments, adding
+`WHERE` equalities on those keys narrows file discovery.
 
 ## Sentinel tokens
 

@@ -49,6 +49,16 @@ const datasetResource: ResolvedResourceWithSampling = {
   isTsdb: false,
 };
 
+const datasetWithoutDateField: ResolvedResourceWithSampling = {
+  name: 'employees',
+  type: EsResourceType.dataset,
+  fields: [
+    { path: 'emp_no', type: 'integer', meta: {}, stats: { values: [] } },
+    { path: 'department', type: 'keyword', meta: {}, stats: { values: [] } },
+  ] as ResolvedResourceWithSampling['fields'],
+  isTsdb: false,
+};
+
 const getSystemPrompt = ({ requestedKeywords }: { requestedKeywords: string[] }): string => {
   const previousActions: Action[] = [
     { type: 'request_documentation', requestedKeywords, fetchedDoc: {} },
@@ -91,6 +101,21 @@ describe('createGenerateEsqlPrompt', () => {
     const [[, systemPrompt]] = createGenerateEsqlPrompt({
       nlQuery: 'count rows',
       resource: datasetResource,
+      documentation,
+      previousActions,
+    }) as Array<[string, string]>;
+
+    expect(systemPrompt).toContain(DATASET_DOC_CONTENT);
+    expect(systemPrompt).toContain('<dataset-documentation>');
+  });
+
+  it('includes dataset documentation for a dataset without a date field', () => {
+    const previousActions: Action[] = [
+      { type: 'request_documentation', requestedKeywords: ['STATS'], fetchedDoc: {} },
+    ];
+    const [[, systemPrompt]] = createGenerateEsqlPrompt({
+      nlQuery: 'count rows by department',
+      resource: datasetWithoutDateField,
       documentation,
       previousActions,
     }) as Array<[string, string]>;
