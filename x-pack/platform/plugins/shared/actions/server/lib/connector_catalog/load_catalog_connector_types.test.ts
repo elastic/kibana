@@ -760,6 +760,43 @@ describe('loadCatalogConnectorTypes', () => {
       expect(iconStore.get('.declarative-b')?.toString()).toBe('<svg id="b"/>');
     });
 
+    it('reads icons only for connectors with a registered catalog version', async () => {
+      registry.register(getConnectorType({ id: '.in-tree', name: 'In tree' }));
+      const storage = createStorage({
+        manifest: createManifest(
+          [
+            { id: '.in-tree', version: '1.0' },
+            { id: '.failed', version: '1.0' },
+            { id: '.declarative-a', version: '2.0' },
+            { id: '.declarative-a', version: '1.0' },
+          ],
+          {
+            '.in-tree': iconHash('b'),
+            '.failed': iconHash('c'),
+            '.declarative-a': iconHash('a'),
+          }
+        ),
+        definitions: [
+          createDefinition('.in-tree', '1.0'),
+          createDefinition('.failed', '1.0', 'id: [unclosed'),
+          createDefinition('.declarative-a', '2.0', 'id: [unclosed'),
+          createDefinition('.declarative-a', '1.0'),
+        ],
+        assets: [
+          createAsset(iconHash('a')),
+          createAsset(iconHash('b')),
+          createAsset(iconHash('c')),
+        ],
+      });
+
+      await expect(load(storage)).resolves.toBe(1);
+
+      expect(storage.getAssets).toHaveBeenCalledWith([iconHash('a')], expect.anything());
+      expect(iconStore.has('.in-tree')).toBe(false);
+      expect(iconStore.has('.failed')).toBe(false);
+      expect(iconStore.get('.declarative-a')?.toString()).toBe(SVG);
+    });
+
     it('loads an icon without a source path using its normalized hash', async () => {
       const sha256 = iconHash('a');
       const storage = createStorage({

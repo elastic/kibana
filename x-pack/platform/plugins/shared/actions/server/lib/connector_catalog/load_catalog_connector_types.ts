@@ -222,7 +222,9 @@ export const loadCatalogConnectorTypes = async ({
     const icons = await readIcons({
       storage,
       iconHashes,
-      connectorIds: new Set(rows.map(({ id }) => id)),
+      connectorIds: new Set(
+        rows.map(({ id }) => id).filter((id) => actionTypeRegistry.isVersioned(id))
+      ),
       logger,
       signal,
     });
