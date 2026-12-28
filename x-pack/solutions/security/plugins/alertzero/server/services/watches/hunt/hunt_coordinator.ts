@@ -147,10 +147,7 @@ export interface HuntCoordinatorCoreResult {
    * events to name. Empty when neither signal matched.
    */
   report_intent_targets: string[];
-  /**
-   * Fixed explanatory text for people reading `actionable_indices` in JSON. Copied from
-   * the resolved scope when present; omitted when there was no usable scope.
-   */
+  /** Copied from the resolved scope when present; omitted with no usable scope. */
   actionable_indices_note?: string;
   /**
    * Streams and indices in the universe whose mapping carries `process.entity_id` or

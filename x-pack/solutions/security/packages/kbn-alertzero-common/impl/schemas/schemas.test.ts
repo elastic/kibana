@@ -141,9 +141,7 @@ describe('HuntBehaviorRequestBody excluded_iocs', () => {
 });
 
 describe('actionable_indices_note durability', () => {
-  // Both objects are validated whole. A maxLength on the note would turn a longer note from a
-  // newer node into a failed parse of the entire scope or result. Assert the parsed value, not
-  // only success: non-strict Zod would strip an undeclared key and still return success.
+  // Assert the value: non-strict Zod strips an undeclared key and still returns success.
   const longNote = 'n'.repeat(10_000);
 
   it('accepts a HuntScope note longer than 2048 characters', () => {

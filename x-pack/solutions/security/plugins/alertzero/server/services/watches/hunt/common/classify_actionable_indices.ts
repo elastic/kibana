@@ -19,10 +19,7 @@ import {
 } from './discover_hunt_datasets';
 import { fitsRequestPath, vendorWildcards } from './scope_bounds';
 
-/**
- * Fixed explanatory text for people reading `actionable_indices` in JSON. Not the hunt
- * scope: IOC Hunt searches `index_patterns`. Keep numbers out so the text cannot go stale.
- */
+/** Explanatory text for JSON readers: `actionable_indices` is not the hunt scope. */
 export const ACTIONABLE_INDICES_NOTE =
   'Not the hunt scope: IOC Hunt searches index_patterns. actionable_indices lists only the indices whose mapping has process.entity_id or process.pid, where a hit can become an Elastic Defend response action. A long list is collapsed to broader patterns to fit a request-size bound, which does not change what IOC Hunt searches.';
 
@@ -101,13 +98,7 @@ export const collapseToDataSourcePattern = (name: string): string | undefined =>
   return joinRemoteCluster({ cluster, index: `${family}-${dataset}-*` });
 };
 
-/**
- * Agent Builder otel stream. Excluded from actionable_indices only (it maps process.pid
- * but is not a Defend target). Kept out of INTERNAL_DATASET_PREFIXES so discovery and
- * coverage KIs still see it. Delimiter match: a dashed space id leaks into the parsed
- * dataset (`logs-agent_builder.otel-my-space` → dataset `agent_builder.otel-my`), and
- * `agent_builder.otel_custom` must not match.
- */
+/** Local denylist: dashed space ids leak into the dataset; `otel_custom` must not match. */
 const isAgentBuilderOtelDataset = (dataset: string): boolean =>
   dataset === 'agent_builder.otel' ||
   dataset.startsWith('agent_builder.otel.') ||
@@ -165,11 +156,9 @@ export const boundTargetPatterns = (
  * Names the indices where a hit can become a Defend response action, from what the
  * customer's mappings say rather than a seed list: every index in the universe whose
  * mapping carries `process.entity_id` or `process.pid`. Returned as `*`-suffixed
- * stream / index patterns. Agent-internal datasets (`elastic_agent`, `fleet_server`) and
- * Agent Builder `agent_builder.otel` telemetry are dropped here only; discovery and
- * coverage KIs still use INTERNAL_DATASET_PREFIXES without otel. This is a mapping
- * classifier, not an enrollment check: whether a Fleet agent owns the host is decided
- * later, at packaging.
+ * stream / index patterns. Agent-internal and Agent Builder otel datasets are dropped
+ * here only (not via INTERNAL_DATASET_PREFIXES). This is a mapping classifier, not an
+ * enrollment check: whether a Fleet agent owns the host is decided later, at packaging.
  *
  * A list that does not fit the request path collapses to one pattern per dataset, then to
  * one wildcard pair per vendor, and reads `degraded`. Any error is logged once and
