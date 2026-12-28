@@ -76,7 +76,7 @@ describe('transformBackfillToBackfillResponse', () => {
       });
     });
 
-    it('serializes rrule rule schedules into strings', () => {
+    it('transforms rrule rule schedules into expressions', () => {
       const result = transformBackfillToBackfillResponse({
         ...mockBackfillResult,
         rule: {
@@ -86,7 +86,9 @@ describe('transformBackfillToBackfillResponse', () => {
           },
         },
       });
-      expect(result.rule.schedule).toEqual({ rrule: 'RRULE:FREQ=WEEKLY;BYDAY=FR' });
+      expect(result.rule.schedule).toEqual({
+        rrule: { expression: 'FREQ=WEEKLY;BYDAY=FR', timezone: 'UTC' },
+      });
     });
   });
 });

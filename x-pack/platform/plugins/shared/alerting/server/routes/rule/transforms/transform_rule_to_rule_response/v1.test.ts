@@ -106,14 +106,16 @@ describe('transformRuleToRuleResponse', () => {
       expect(transformRuleToRuleResponse(rule).schedule).toEqual({ interval: '1s' });
     });
 
-    it('serializes rrule schedules into strings', () => {
+    it('transforms rrule schedules into expressions', () => {
       const res = transformRuleToRuleResponse({
         ...rule,
         schedule: {
           rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [8], byminute: [0] },
         },
       });
-      expect(res.schedule).toEqual({ rrule: 'RRULE:FREQ=DAILY;BYHOUR=8;BYMINUTE=0' });
+      expect(res.schedule).toEqual({
+        rrule: { expression: 'FREQ=DAILY;BYHOUR=8;BYMINUTE=0', timezone: 'UTC' },
+      });
     });
   });
 });

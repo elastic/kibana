@@ -6,3 +6,4 @@
  */
 
 export { validateDuration } from './validate_duration';
+export { validateRruleSchedule } from './validate_rrule_schedule';

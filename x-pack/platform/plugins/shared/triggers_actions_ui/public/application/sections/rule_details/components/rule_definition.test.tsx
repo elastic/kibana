@@ -280,6 +280,45 @@ describe('Rule Definition', () => {
     const editButton = screen.queryByTestId('ruleDetailsEditButton');
     expect(editButton).toBeNull();
   });
+
+  describe('rules scheduled by rrule', () => {
+    const mockRruleRule = () =>
+      mockRule({
+        schedule: {
+          rrule: { expression: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0', timezone: 'Europe/Rome' },
+        },
+      });
+
+    it('shows the rrule', async () => {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <RuleDefinition
+            rule={mockRruleRule()}
+            actionTypeRegistry={actionTypeRegistry}
+            onEditRule={jest.fn()}
+            ruleTypeRegistry={ruleTypeRegistry}
+          />
+        </QueryClientProvider>
+      );
+      expect(screen.getByTestId('ruleSummaryRuleInterval')).toHaveTextContent(
+        'FREQ=DAILY;BYHOUR=9;BYMINUTE=0 (Europe/Rome)'
+      );
+    });
+
+    it('hides the edit button', async () => {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <RuleDefinition
+            rule={mockRruleRule()}
+            actionTypeRegistry={actionTypeRegistry}
+            onEditRule={jest.fn()}
+            ruleTypeRegistry={ruleTypeRegistry}
+          />
+        </QueryClientProvider>
+      );
+      expect(screen.queryByTestId('ruleDetailsEditButton')).toBeNull();
+    });
+  });
 });
 
 function mockRule(overwrite = {}): Rule {

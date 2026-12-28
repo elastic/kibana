@@ -271,6 +271,8 @@ export interface RuleTableItem extends Rule {
   enabledInLicense: boolean;
   showIntervalWarning?: boolean;
   isInternallyManaged: boolean;
+  // Rules scheduled by rrule can't be edited in the UI
+  hasRruleSchedule?: boolean;
 }
 
 export interface RuleTypeParamsExpressionProps<

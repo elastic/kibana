@@ -4,9 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
 import type { TypeOf } from '@kbn/config-schema';
-import type { ruleScheduleRequestSchemaV1, ruleScheduleResponseSchemaV1 } from '../..';
+import type { ruleScheduleResponseSchemaV1 } from '../..';
 
-export type RuleScheduleRequest = TypeOf<typeof ruleScheduleRequestSchemaV1>;
 export type RuleScheduleResponse = TypeOf<typeof ruleScheduleResponseSchemaV1>;

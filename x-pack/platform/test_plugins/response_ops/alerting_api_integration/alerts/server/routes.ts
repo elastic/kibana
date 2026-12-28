@@ -1283,6 +1283,65 @@ export function defineRoutes(
     }
   );
 
+  // The rule APIs don't accept rrule schedules, so the tests use the rules client directly
+  router.post(
+    {
+      path: '/api/alerts_fixture/rules_client/{method}',
+      security: {
+        authz: {
+          enabled: false,
+          reason:
+            'This route is opted out from authorization because it is used solely for functional testing',
+        },
+      },
+      validate: {
+        params: schema.object({
+          method: schema.oneOf([
+            schema.literal('create'),
+            schema.literal('update'),
+            schema.literal('bulk_edit'),
+          ]),
+        }),
+        body: schema.any(),
+      },
+    },
+    async (
+      context: RequestHandlerContext,
+      req: KibanaRequest<any, any, any, any>,
+      res: KibanaResponseFactory
+    ): Promise<IKibanaResponse<any>> => {
+      const [_, { alerting }] = await core.getStartServices();
+      const rulesClient = await alerting.getRulesClientWithRequest(req);
+      try {
+        switch (req.params.method) {
+          case 'create':
+            return res.ok({ body: await rulesClient.create({ data: req.body.data }) });
+          case 'update':
+            return res.ok({
+              body: await rulesClient.update({ id: req.body.id, data: req.body.data }),
+            });
+          case 'bulk_edit':
+            return res.ok({
+              body: await rulesClient.bulkEdit({
+                ids: req.body.ids,
+                operations: req.body.operations,
+              }),
+            });
+          default:
+            return res.badRequest({ body: { message: `Unknown method ${req.params.method}` } });
+        }
+      } catch (err) {
+        if (err.isBoom) {
+          return res.customError({
+            statusCode: err.output.statusCode,
+            body: { message: err.message },
+          });
+        }
+        throw err;
+      }
+    }
+  );
+
   router.post(
     {
       path: '/api/alerts_fixture/rule/internally_managed',

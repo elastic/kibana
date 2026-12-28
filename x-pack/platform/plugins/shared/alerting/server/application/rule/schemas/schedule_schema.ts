@@ -7,7 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import { scheduleRruleSchemaV3 as scheduleRruleSchema } from '@kbn/task-manager-plugin/server';
-import { validateDuration } from '../validation';
+import { validateDuration, validateRruleSchedule } from '../validation';
 
 export { scheduleRruleSchema };
 
@@ -18,11 +18,12 @@ export const intervalScheduleSchema = schema.object({
 // A rule is scheduled either by interval or by rrule, never by both.
 export const scheduleSchema = schema.oneOf([intervalScheduleSchema, scheduleRruleSchema]);
 
-// Same as scheduleSchema, but checks the interval is a valid duration string.
-// Used for the schedule callers pass in, not for the one read back from the saved object.
+// Same as scheduleSchema, but checks the interval is a valid duration string and the rrule is one
+// task manager can run. Used for the schedule callers pass in, not for the one read back from the
+// saved object.
 export const validatedScheduleSchema = schema.oneOf([
   schema.object({
     interval: schema.string({ validate: validateDuration }),
   }),
-  scheduleRruleSchema,
+  schema.object(scheduleRruleSchema.getPropSchemas(), { validate: validateRruleSchedule }),
 ]);

@@ -16,6 +16,7 @@ import {
   transformRuleActionsV1,
   transformRuleLastRunV1,
   transformFlappingV1,
+  transformRuleScheduleResponseV1,
 } from '../../../../../transforms';
 
 type RuleDomainResponse = FindResult<{}>['data'][number];
@@ -32,7 +33,7 @@ export const transformPartialRule = (
     ...(rule.tags ? { tags: rule.tags } : {}),
     ...(rule.alertTypeId !== undefined ? { rule_type_id: rule.alertTypeId } : {}),
     ...(rule.consumer !== undefined ? { consumer: rule.consumer } : {}),
-    ...(rule.schedule ? { schedule: rule.schedule } : {}),
+    ...(rule.schedule ? { schedule: transformRuleScheduleResponseV1(rule.schedule) } : {}),
     ...(rule.actions || rule.systemActions
       ? { actions: transformRuleActionsV1(rule.actions || [], rule.systemActions || []) }
       : {}),

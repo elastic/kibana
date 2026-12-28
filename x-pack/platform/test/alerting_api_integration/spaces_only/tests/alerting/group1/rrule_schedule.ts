@@ -4,7 +4,6 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
 import expect from '@kbn/expect';
 import { Frequency } from '@kbn/task-manager-plugin/server';
 import { Spaces } from '../../../scenarios';
@@ -12,10 +11,8 @@ import type { TaskManagerDoc } from '../../../../common/lib';
 import { getUrlPrefix, getTestRuleData, ObjectRemover } from '../../../../common/lib';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 
-// 2099-01-05 is a Monday, so the first run is the DTSTART itself
-const RRULE_WITH_DTSTART =
-  'DTSTART;TZID=Europe/Rome:20990105T090000\nRRULE:FREQ=WEEKLY;BYHOUR=9;BYMINUTE=0;BYDAY=MO';
-const TASK_RRULE_WITH_DTSTART = {
+// 2099-01-05 is a Monday, so the first run is the dtstart itself
+const RRULE_WITH_DTSTART = {
   freq: Frequency.WEEKLY,
   interval: 1,
   tzid: 'Europe/Rome',
@@ -24,14 +21,22 @@ const TASK_RRULE_WITH_DTSTART = {
   byhour: [9],
   byminute: [0],
 };
+const RESPONSE_RRULE_WITH_DTSTART = {
+  expression: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0',
+  start: '2099-01-05T09:00:00',
+  timezone: 'Europe/Rome',
+};
 
-const RRULE_WITHOUT_DTSTART = 'RRULE:FREQ=DAILY;INTERVAL=2;BYHOUR=6;BYMINUTE=30';
-const TASK_RRULE_WITHOUT_DTSTART = {
+const RRULE_WITHOUT_DTSTART = {
   freq: Frequency.DAILY,
   interval: 2,
   tzid: 'UTC',
   byhour: [6],
   byminute: [30],
+};
+const RESPONSE_RRULE_WITHOUT_DTSTART = {
+  expression: 'FREQ=DAILY;INTERVAL=2;BYHOUR=6;BYMINUTE=30',
+  timezone: 'UTC',
 };
 
 export default function rruleScheduleTests({ getService }: FtrProviderContext) {
@@ -63,103 +68,122 @@ export default function rruleScheduleTests({ getService }: FtrProviderContext) {
         }
       });
 
-    const createRule = async (schedule: Record<string, string>) => {
-      const { body } = await supertest
-        .post(`${urlPrefix}/api/alerting/rule`)
+    const getRuleData = (schedule: Record<string, unknown>) => ({
+      enabled: true,
+      name: 'rrule rule',
+      tags: [],
+      alertTypeId: 'test.noop',
+      consumer: 'alertsFixture',
+      schedule,
+      actions: [],
+      params: {},
+    });
+
+    // The rule APIs don't accept rrule schedules, so these go through the rules client
+    const callRulesClient = (method: 'create' | 'update' | 'bulk_edit', body: object) =>
+      supertest
+        .post(`${urlPrefix}/api/alerts_fixture/rules_client/${method}`)
         .set('kbn-xsrf', 'foo')
-        .send(getTestRuleData({ schedule }))
-        .expect(200);
+        .send(body);
+
+    const createRule = async (schedule: Record<string, unknown>) => {
+      const { body } = await callRulesClient('create', { data: getRuleData(schedule) }).expect(200);
       objectRemover.add(Spaces.space1.id, body.id, 'rule', 'alerting');
       return body;
     };
 
-    it('schedules the rule task with the DTSTART and its timezone', async () => {
-      const rule = await createRule({ rrule: RRULE_WITH_DTSTART });
-      expect(rule.schedule).to.eql({ rrule: RRULE_WITH_DTSTART });
+    const getRule = async (id: string) => {
+      const { body } = await supertest.get(`${urlPrefix}/api/alerting/rule/${id}`).expect(200);
+      return body;
+    };
 
-      const { task } = await getScheduledTask(rule.scheduled_task_id);
-      expect(task.schedule).to.eql({ rrule: TASK_RRULE_WITH_DTSTART });
+    it('schedules the rule task with the dtstart and returns the rrule', async () => {
+      const rule = await createRule({ rrule: RRULE_WITH_DTSTART });
+
+      const { task } = await getScheduledTask(rule.scheduledTaskId);
+      expect(task.schedule).to.eql({ rrule: RRULE_WITH_DTSTART });
       expect(task.runAt).to.eql('2099-01-05T08:00:00.000Z');
 
-      const { body: fetchedRule } = await supertest
-        .get(`${urlPrefix}/api/alerting/rule/${rule.id}`)
-        .expect(200);
-      expect(fetchedRule.schedule).to.eql({ rrule: RRULE_WITH_DTSTART });
+      expect((await getRule(rule.id)).schedule).to.eql({ rrule: RESPONSE_RRULE_WITH_DTSTART });
     });
 
-    it('schedules the rule task in UTC without a dtstart when DTSTART is missing', async () => {
+    it('schedules the rule task without a dtstart at the next occurrence', async () => {
       const rule = await createRule({ rrule: RRULE_WITHOUT_DTSTART });
-      expect(rule.schedule).to.eql({ rrule: RRULE_WITHOUT_DTSTART });
 
-      const { task } = await getScheduledTask(rule.scheduled_task_id);
-      expect(task.schedule).to.eql({ rrule: TASK_RRULE_WITHOUT_DTSTART });
-
-      // Task manager picks the next occurrence after now
+      const { task } = await getScheduledTask(rule.scheduledTaskId);
+      expect(task.schedule).to.eql({ rrule: RRULE_WITHOUT_DTSTART });
       const runAt = new Date(task.runAt);
       expect(runAt.getTime()).to.be.greaterThan(Date.now());
       expect(runAt.getUTCHours()).to.eql(6);
       expect(runAt.getUTCMinutes()).to.eql(30);
+
+      expect((await getRule(rule.id)).schedule).to.eql({
+        rrule: RESPONSE_RRULE_WITHOUT_DTSTART,
+      });
     });
 
-    it('ignores the RRULE parts that rules do not support', async () => {
-      const rule = await createRule({ rrule: 'RRULE:FREQ=DAILY;BYHOUR=6;COUNT=3' });
+    it('returns the rrule in the find APIs', async () => {
+      const rule = await createRule({ rrule: RRULE_WITH_DTSTART });
 
-      const { task } = await getScheduledTask(rule.scheduled_task_id);
-      expect(task.schedule).to.eql({
-        rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [6] },
-      });
+      const { body: externalFind } = await supertest
+        .get(`${urlPrefix}/api/alerting/rules/_find`)
+        .query({ filter: `alert.id:"alert:${rule.id}"` })
+        .expect(200);
+      expect(externalFind.data[0].schedule).to.eql({ rrule: RESPONSE_RRULE_WITH_DTSTART });
+
+      const { body: internalFind } = await supertest
+        .post(`${urlPrefix}/internal/alerting/rules/_find`)
+        .set('kbn-xsrf', 'foo')
+        .send({ filter: `alert.id:"alert:${rule.id}"` })
+        .expect(200);
+      expect(internalFind.data[0].schedule).to.eql({ rrule: RESPONSE_RRULE_WITH_DTSTART });
     });
 
     it('reschedules the rule task when updating from an interval to an rrule', async () => {
       const rule = await createRule({ interval: '1m' });
-      await waitForFirstRun(rule.scheduled_task_id);
+      await waitForFirstRun(rule.scheduledTaskId);
 
-      const { body: updatedRule } = await supertest
-        .put(`${urlPrefix}/api/alerting/rule/${rule.id}`)
-        .set('kbn-xsrf', 'foo')
-        .send({
-          name: rule.name,
-          tags: rule.tags,
-          params: rule.params,
-          schedule: { rrule: RRULE_WITH_DTSTART },
-          actions: [],
-          throttle: rule.throttle,
-          notify_when: rule.notify_when,
-        })
-        .expect(200);
-      expect(updatedRule.schedule).to.eql({ rrule: RRULE_WITH_DTSTART });
+      const { name, tags, params, actions } = getRuleData({});
+      await callRulesClient('update', {
+        id: rule.id,
+        data: { name, tags, params, actions, schedule: { rrule: RRULE_WITH_DTSTART } },
+      }).expect(200);
 
-      const { task } = await getScheduledTask(rule.scheduled_task_id);
-      expect(task.schedule).to.eql({ rrule: TASK_RRULE_WITH_DTSTART });
+      const { task } = await getScheduledTask(rule.scheduledTaskId);
+      expect(task.schedule).to.eql({ rrule: RRULE_WITH_DTSTART });
+      expect((await getRule(rule.id)).schedule).to.eql({ rrule: RESPONSE_RRULE_WITH_DTSTART });
     });
 
     it('reschedules the rule task when bulk editing the schedule', async () => {
       const rule = await createRule({ interval: '1m' });
-      await waitForFirstRun(rule.scheduled_task_id);
+      await waitForFirstRun(rule.scheduledTaskId);
 
-      const { body } = await supertest
-        .post(`${urlPrefix}/internal/alerting/rules/_bulk_edit`)
-        .set('kbn-xsrf', 'foo')
-        .send({
-          ids: [rule.id],
-          operations: [
-            { operation: 'set', field: 'schedule', value: { rrule: RRULE_WITHOUT_DTSTART } },
-          ],
-        })
-        .expect(200);
-      expect(body.rules[0].schedule).to.eql({ rrule: RRULE_WITHOUT_DTSTART });
+      await callRulesClient('bulk_edit', {
+        ids: [rule.id],
+        operations: [
+          { operation: 'set', field: 'schedule', value: { rrule: RRULE_WITHOUT_DTSTART } },
+        ],
+      }).expect(200);
 
-      const { task } = await getScheduledTask(rule.scheduled_task_id);
-      expect(task.schedule).to.eql({ rrule: TASK_RRULE_WITHOUT_DTSTART });
+      const { task } = await getScheduledTask(rule.scheduledTaskId);
+      expect(task.schedule).to.eql({ rrule: RRULE_WITHOUT_DTSTART });
     });
 
-    it('rejects an rrule with an unsupported frequency', async () => {
-      const { body } = await supertest
+    it('rejects rrules task manager can not run as intended', async () => {
+      const { body } = await callRulesClient('create', {
+        data: getRuleData({
+          rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byminute: [30] },
+        }),
+      }).expect(400);
+      expect(body.message).to.contain('rRule byminute requires byhour');
+    });
+
+    it('does not accept rrule schedules in the create API', async () => {
+      await supertest
         .post(`${urlPrefix}/api/alerting/rule`)
         .set('kbn-xsrf', 'foo')
-        .send(getTestRuleData({ schedule: { rrule: 'RRULE:FREQ=YEARLY' } }))
+        .send(getTestRuleData({ schedule: { rrule: RESPONSE_RRULE_WITH_DTSTART } }))
         .expect(400);
-      expect(body.message).to.contain('Unsupported FREQ "YEARLY"');
     });
   });
 }
