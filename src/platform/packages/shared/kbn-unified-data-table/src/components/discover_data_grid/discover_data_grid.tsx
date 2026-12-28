@@ -32,6 +32,10 @@ import { getColumnDisplayName, OPEN_DETAILS, SELECT_ROW } from '../data_table_co
 import { DocumentSelectionCheckbox } from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
 import type { UnifiedDataTableProps } from '../data_table';
+import {
+  SourceDocumentJsonMode,
+  type SourceDocumentJsonModeProps,
+} from '../source_document_json_mode';
 import { CustomCell } from './custom_cell';
 import { useDefaultCellActions } from './use_default_cell_actions';
 import { useTriggerActions } from './use_trigger_actions';
@@ -65,14 +69,20 @@ const createGetRowId = (sourceRows: DataTableRecord[]) => {
   return (row: DataTableRecord) => duplicateIds.get(row) ?? row.id;
 };
 
-interface DiscoverDataGridProps extends Pick<
-  UnifiedDataTableProps,
-  | 'cellActionsTriggerId'
-  | 'cellActionsMetadata'
-  | 'cellActionsHandling'
-  | 'visibleCellActions'
-  | 'externalCustomRenderers'
-> {
+interface DiscoverDataGridProps
+  extends
+    Pick<
+      UnifiedDataTableProps,
+      | 'cellActionsTriggerId'
+      | 'cellActionsMetadata'
+      | 'cellActionsHandling'
+      | 'visibleCellActions'
+      | 'externalCustomRenderers'
+    >,
+    Pick<
+      SourceDocumentJsonModeProps,
+      'selectedColumns' | 'shouldShowFieldHandler' | 'jsonModeSettings'
+    > {
   isCompressed: boolean;
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
@@ -94,6 +104,9 @@ export const DiscoverDataGrid = ({
   sourceRows,
   displayedRows,
   visibleColumns,
+  selectedColumns,
+  shouldShowFieldHandler,
+  jsonModeSettings,
   settings,
   services,
   cellActionsTriggerId,
@@ -180,9 +193,7 @@ export const DiscoverDataGrid = ({
         const registered = triggerActions?.[columnIndex];
         const columnSettings = settings?.columns?.[columnId];
         const renderer =
-          externalCustomRenderers &&
-          Object.hasOwn(externalCustomRenderers, columnId) &&
-          !(columnId === SOURCE_COLUMN && documentsDisplayMode === 'json')
+          externalCustomRenderers && Object.hasOwn(externalCustomRenderers, columnId)
             ? externalCustomRenderers[columnId]
             : undefined;
         const isExpandable =
@@ -199,6 +210,20 @@ export const DiscoverDataGrid = ({
           }: DataGridCellRenderContext<DataTableRecord, unknown>,
           isDetails: boolean
         ) => {
+          if (columnId === SOURCE_COLUMN && documentsDisplayMode === 'json') {
+            return (
+              <SourceDocumentJsonMode
+                row={row}
+                dataView={dataView}
+                dataSource={dataSource}
+                shouldShowFieldHandler={shouldShowFieldHandler}
+                fieldFormats={fieldFormats}
+                jsonModeSettings={jsonModeSettings}
+                selectedColumns={selectedColumns}
+              />
+            );
+          }
+
           const cellRef = isDetails ? undefined : registered?.getCellRef(row);
           if (renderer) {
             return (
@@ -275,6 +300,9 @@ export const DiscoverDataGrid = ({
       }),
     [
       visibleColumns,
+      selectedColumns,
+      shouldShowFieldHandler,
+      jsonModeSettings,
       dataView,
       dataSource,
       controls.length,

@@ -481,19 +481,59 @@ describe('UnifiedDataTable', () => {
       expect(cell).toHaveAccessibleName('bergen true false');
     });
 
-    it('keeps the JSON source view ahead of custom Summary renderers', async () => {
+    it('renders selected fields in the JSON tree instead of a custom Summary and copies JSON', async () => {
       const renderSummary = jest.fn(() => <span>Custom summary</span>);
       render(
         <DataTableWithI18n
           {...getRendererProps()}
           useDiscoverDataGrid
+          rows={[rows[0]]}
           columns={['name']}
           documentsDisplayModeState="json"
           externalCustomRenderers={{ _source: renderSummary }}
         />
       );
-      expect(await screen.findByRole('gridcell', { name: /"name": "Bergen"/ })).toBeVisible();
+
+      const cell = await screen.findByRole('gridcell', { name: /JSON tree view/ });
+      const tree = within(cell).getByRole('tree');
+      expect(tree).toHaveTextContent('Bergen');
+      expect(tree).not.toHaveTextContent('bytes');
       expect(renderSummary).not.toHaveBeenCalled();
+
+      await userEvent.click(cell);
+      const setData = jest.fn();
+      fireEvent.copy(cell, { clipboardData: { setData } });
+      expect(setData).toHaveBeenCalledWith(
+        'text/plain',
+        JSON.stringify({ name: 'Bergen' }, null, 2)
+      );
+    });
+
+    it('applies JSON settings and lets users expand and filter array values', async () => {
+      const props = getRendererProps();
+      render(
+        <DataTableWithI18n
+          {...props}
+          useDiscoverDataGrid
+          rows={[{ id: 'one', raw: {}, flattened: { name: null, bytes: [100, 200] } }]}
+          columns={[]}
+          documentsDisplayModeState="json"
+          jsonModeSettingsState={{ hideNulls: true, defaultRenderedNodes: 0 }}
+        />
+      );
+
+      const tree = await screen.findByRole('tree');
+      expect(tree).not.toHaveTextContent('name');
+      const bytes = within(tree).getByRole('treeitem', { expanded: false });
+      await userEvent.click(bytes);
+      expect(bytes).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.hover(within(tree).getByRole('treeitem', { name: /200/ }));
+      await userEvent.click(within(tree).getByTestId('jsonTreeViewerFilterFor-bytes.1'));
+      expect(props.onFilter).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'bytes' }),
+        [200],
+        '+'
+      );
     });
 
     it('limits inline actions and keeps all actions available in cell details', async () => {
