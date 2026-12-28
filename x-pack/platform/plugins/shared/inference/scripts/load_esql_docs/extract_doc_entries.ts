@@ -8,8 +8,9 @@
 import Fs from 'fs/promises';
 import Path from 'path';
 import fastGlob from 'fast-glob';
-import type { Cheerio, AnyNode } from 'cheerio';
-import $, { load } from 'cheerio';
+import type { Cheerio } from 'cheerio';
+import { load } from 'cheerio';
+import type { AnyNode } from 'domhandler';
 import { partition } from 'lodash';
 import type { ToolingLog } from '@kbn/tooling-log';
 import pLimit from 'p-limit';
@@ -17,6 +18,9 @@ import type { ScriptInferenceClient } from '../util/kibana_client';
 import { convertToMarkdownPrompt } from './prompts/convert_to_markdown';
 import type { PromptCaller } from './utils/output_executor';
 import { bindOutput } from './utils/output_executor';
+
+// wraps nodes of already loaded documents, as cheerio's default export did before 1.0
+const $ = load([]);
 
 /**
  * The pages that will be extracted but only used as context
