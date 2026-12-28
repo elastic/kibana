@@ -265,13 +265,13 @@ export function createToolRoutingEvaluator({
         };
       }
 
-      if (uncalled && joinFailed) {
+      if (joinFailed) {
         return {
           score: null,
           label: 'unavailable',
           explanation:
-            'A tool span join query failed and no other join found the call, so the call ' +
-            'may sit on the key that could not be read',
+            'A trace lookup for tool spans failed and the graded call was not found, so it may ' +
+            'be among the spans that could not be read',
           metadata: undefined,
         };
       }

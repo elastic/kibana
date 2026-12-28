@@ -207,6 +207,49 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.label).toBe('unavailable');
   });
 
+  const expectFailedLookup = (res: { score?: number | null; explanation?: string }) => {
+    expect(res.score).toBeNull();
+    expect(res.explanation).toContain('A trace lookup for tool spans failed');
+    expect(res.explanation).not.toMatch(/drift|export/);
+  };
+
+  it('names the failed lookup when no other one finds TOOL spans', async () => {
+    const client = esWith((q) => {
+      if (q.includes('STATS tool_spans')) return spans(57);
+      if (q.includes('conversation.id')) throw new Error('es down');
+      return counts(0, 0);
+    });
+    expectFailedLookup(await evaluateWith(client, result()));
+  });
+
+  it('names the failed lookup when the recount fails', async () => {
+    let finished = false;
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) {
+        finished = true;
+        return runSpans(1, 2);
+      }
+      if (q.includes('STATS tool_spans')) return spans(57);
+      if (q.includes('trace.id')) return counts(0, 0);
+      if (finished) throw new Error('es down');
+      return counts(4, 0);
+    });
+    expectFailedLookup(await evaluateWith(client, result()));
+  });
+
+  it('does not recount over a failed first lookup', async () => {
+    let failed = false;
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) return runSpans(1, 2);
+      if (q.includes('trace.id') && !failed) {
+        failed = true;
+        throw new Error('es down');
+      }
+      return counts(4, 0);
+    });
+    expectFailedLookup(await evaluateWith(client, result()));
+  });
+
   it('does not score 0 on the trace join while the conversation join has the call', async () => {
     const client = esWith((q) => (q.includes('trace.id') ? counts(2, 0) : counts(1, 1)));
     const res = await evaluateWith(client, result());
