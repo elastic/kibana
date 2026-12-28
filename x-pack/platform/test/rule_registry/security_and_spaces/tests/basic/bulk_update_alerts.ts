@@ -266,6 +266,35 @@ export default ({ getService }: FtrProviderContext) => {
       });
     });
 
+    describe('ids of alerts in another space', () => {
+      const SPACE1_ALERT_ID = 'space1alert';
+
+      const getAlertSource = async () => {
+        const { _source: source } = await esClient.get({
+          index: APM_ALERT_INDEX,
+          id: SPACE1_ALERT_ID,
+        });
+        return source;
+      };
+
+      it('should not update an alert that belongs to another space', async () => {
+        const sourceBefore = await getAlertSource();
+
+        await supertestWithoutAuth
+          .post(`${getSpaceUrlPrefix(SPACE2)}${TEST_URL}/bulk_update`)
+          .auth(obsOnlySpacesAll.username, obsOnlySpacesAll.password)
+          .set('kbn-xsrf', 'true')
+          .send({
+            ids: [SPACE1_ALERT_ID],
+            status: 'closed',
+            index: APM_ALERT_INDEX,
+          })
+          .expect(404);
+
+        expect(await getAlertSource()).to.eql(sourceBefore);
+      });
+    });
+
     describe('KQL query with a wildcard value that contains spaces', () => {
       before(async () => {
         await createRuleNameAlerts(esClient);
