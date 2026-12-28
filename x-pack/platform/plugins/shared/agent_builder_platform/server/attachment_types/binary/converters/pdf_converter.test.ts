@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createPdfConverter } from './pdf_converter';
 
 const mockExtractDocument = jest.fn();

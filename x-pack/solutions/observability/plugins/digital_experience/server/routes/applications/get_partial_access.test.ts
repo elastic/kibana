@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { hasPartialReadAccess } from './get_partial_access';
 
 const OTEL = ['logs-*.otel-*', 'traces-*.otel-*'];

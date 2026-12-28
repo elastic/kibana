@@ -88,7 +88,7 @@ dependsOn:
   - '@kbn/agent-builder-sml-plugin'
   - '@kbn/server-http-tools'
   - '@kbn/task-manager-plugin'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/data-plugin'
 tags:
   - plugin

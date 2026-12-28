@@ -19,7 +19,7 @@ import {
   ClientMock,
 } from './configure_client.test.mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ClusterConnectionPool } from '@elastic/elasticsearch';
 import type { ElasticsearchClientConfig } from '@kbn/core-elasticsearch-server';
 import { configureClient } from './configure_client';

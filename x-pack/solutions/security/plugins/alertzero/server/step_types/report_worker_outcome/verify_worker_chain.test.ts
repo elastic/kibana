@@ -6,7 +6,7 @@
  */
 
 import { SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID } from '@kbn/alertzero-common';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { ReportWorkerOutcomeSkipReason } from './skip_reasons';
 import type { VerifyWorkerChainParams, WorkerChainExecution } from './verify_worker_chain';
 import { MAX_LINEAGE_HOPS, verifyWorkerChain } from './verify_worker_chain';

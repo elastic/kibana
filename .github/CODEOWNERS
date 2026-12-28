@@ -207,12 +207,9 @@ src/core/packages/lifecycle/browser-mocks @elastic/kibana-core
 src/core/packages/lifecycle/server @elastic/kibana-core
 src/core/packages/lifecycle/server-internal @elastic/kibana-core
 src/core/packages/lifecycle/server-mocks @elastic/kibana-core
-src/core/packages/logging/browser-internal @elastic/kibana-core
-src/core/packages/logging/browser-mocks @elastic/kibana-core
+src/core/packages/logging/browser @elastic/kibana-core
 src/core/packages/logging/common-internal @elastic/kibana-core
 src/core/packages/logging/server @elastic/kibana-core
-src/core/packages/logging/server-internal @elastic/kibana-core
-src/core/packages/logging/server-mocks @elastic/kibana-core
 src/core/packages/metrics/collectors-server @elastic/kibana-core
 src/core/packages/metrics/server @elastic/kibana-core
 src/core/packages/metrics/server-internal @elastic/kibana-core

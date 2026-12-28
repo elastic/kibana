@@ -25,7 +25,7 @@
     "@kbn/core",
     "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-http-server-internal",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-security-server",
     "@kbn/core-spaces-common",

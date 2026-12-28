@@ -8,7 +8,7 @@
 import { initDashboard } from './create_gen_ai_dashboard';
 import { getDashboard } from './gen_ai_dashboard';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { Logger } from '@kbn/logging';
 
 jest.mock('uuid', () => ({

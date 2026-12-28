@@ -11,7 +11,7 @@ import { setTimeout as timer } from 'timers/promises';
 import { join } from 'path';
 import { rm, mkdtemp, readFile, readdir } from 'fs/promises';
 import moment from 'moment-timezone';
-import { getNextRollingTime } from '@kbn/core-logging-server-internal';
+import { getNextRollingTime } from '@kbn/core-logging-server/internal';
 import { createRoot as createkbnTestServerRoot } from '@kbn/core-test-helpers-kbn-server';
 
 const flushDelay = 2000;

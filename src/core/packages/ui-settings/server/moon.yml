@@ -31,7 +31,7 @@ dependsOn:
   - '@kbn/core-saved-objects-server-internal'
   - '@kbn/config'
   - '@kbn/core-saved-objects-api-server-internal'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/core-saved-objects-common'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'

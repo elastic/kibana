@@ -15,7 +15,7 @@ import {
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
 } from '@kbn/alertzero-common';
 import { coreMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { ManagedWorkflowStateApi } from '@kbn/workflows/server/types';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';

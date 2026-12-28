@@ -7,7 +7,7 @@
 
 import type { ActionsClientMock } from '@kbn/actions-plugin/server/actions_client/actions_client.mock';
 import { responseActionsClientMock } from '../mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { Logger } from '@kbn/logging';
 import type { NormalizedExternalConnectorClientExecuteOptions } from './normalized_external_connector_client';
 import { NormalizedExternalConnectorClient } from './normalized_external_connector_client';

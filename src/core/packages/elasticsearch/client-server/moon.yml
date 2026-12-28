@@ -25,7 +25,7 @@ dependsOn:
   - '@kbn/core-http-router-server-internal'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/core-http-server-internal'
   - '@kbn/core-metrics-server'
   - '@kbn/config-schema'

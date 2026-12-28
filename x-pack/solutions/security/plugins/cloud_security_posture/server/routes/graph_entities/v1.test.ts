@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { getEntities } from './v1';
 import { fetchEntities } from './fetch';

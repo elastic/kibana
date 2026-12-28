@@ -7,7 +7,7 @@
 
 import { createHash } from 'crypto';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AnyIDataStreamClient } from '@kbn/data-streams';
 import type { EvaluationScoreDocument } from '@kbn/evals-common';
 import { EvaluationIndices, buildSpaceFilter } from '@kbn/evals-common';

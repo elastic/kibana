@@ -40,7 +40,7 @@
     "@kbn/fleet-plugin",
     "@kbn/serverless-security-settings",
     "@kbn/core-elasticsearch-server",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/actions-plugin",
     "@kbn/discover-plugin",
     "@kbn/logging",

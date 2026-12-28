@@ -9,7 +9,7 @@ import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 import type { FleetStartContract } from '@kbn/fleet-plugin/server';
 import { createFleetStartContractMock } from '@kbn/fleet-plugin/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { SavedObjectsClientFactory } from '../saved_objects';
 import type {
   EndpointFleetServicesFactoryInterface,

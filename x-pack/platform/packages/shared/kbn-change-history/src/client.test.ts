@@ -7,7 +7,7 @@
 
 import type { UserProfile } from '@kbn/core/server';
 import { elasticsearchServiceMock, userProfileServiceMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { DataStreamClient } from '@kbn/data-streams';
 import { withSpan } from '@kbn/apm-utils';
 import { FLAGS } from './constants';

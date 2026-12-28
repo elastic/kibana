@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-browser/mocks';
 
 import type { BackoffFactory } from '@kbn/response-ops-retry-service';
 import { CasesConnectorError } from './cases_connector_error';

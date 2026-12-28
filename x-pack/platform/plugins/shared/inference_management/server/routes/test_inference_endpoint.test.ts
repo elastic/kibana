@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { RequestHandlerContext } from '@kbn/core/server';
 import { createInferenceProviderError } from '@kbn/inference-common';
 import { ROUTE_VERSIONS } from '../../common/constants';

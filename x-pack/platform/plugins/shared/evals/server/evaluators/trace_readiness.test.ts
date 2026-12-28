@@ -6,7 +6,7 @@
  */
 
 import { errors as EsErrors } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   awaitTraceReady,
   type AwaitTraceReadyOptions,

@@ -10,7 +10,7 @@ import { errors } from '@elastic/elasticsearch';
 import { GEN_AI_SETTINGS_INFERENCE_STREAMING } from '@kbn/management-settings-ids';
 import { InferenceConnector, type InferenceConnectorDependencies } from './inference';
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { Readable, Transform } from 'stream';
 import {} from '@kbn/actions-plugin/server/types';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { keys, size } from 'lodash';
 import { Alert } from '../alert';
 import { toRawAlertInstances } from './to_raw_alert_instances';

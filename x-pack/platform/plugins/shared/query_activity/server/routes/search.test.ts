@@ -7,7 +7,7 @@
 
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   API_BASE_PATH,
   QUERY_ACTIVITY_MIN_RUNNING_TIME_DEFAULT_MS,

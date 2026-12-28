@@ -17,7 +17,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { errors as EsErrors } from '@elastic/elasticsearch';

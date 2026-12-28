@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { LocalTailSamplingControlApi, SLOW_CONTROL_API_MS } from './control_api';
 import { getPoliciesHash } from './get_policies_hash';
 

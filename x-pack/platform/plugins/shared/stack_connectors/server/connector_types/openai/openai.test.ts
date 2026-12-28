@@ -17,7 +17,7 @@ import {
   RunActionResponseSchema,
   StreamingResponseSchema,
 } from '@kbn/connector-schemas/openai';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { initDashboard } from '../lib/gen_ai/create_gen_ai_dashboard';
 import { PassThrough, Transform } from 'stream';

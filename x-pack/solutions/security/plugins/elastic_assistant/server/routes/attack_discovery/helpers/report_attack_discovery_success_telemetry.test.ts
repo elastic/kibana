@@ -6,7 +6,7 @@
  */
 
 import moment from 'moment/moment';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { coreMock } from '@kbn/core/server/mocks';
 
 import { reportAttackDiscoverySuccessTelemetry } from './report_attack_discovery_success_telemetry';

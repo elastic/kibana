@@ -67,7 +67,7 @@
     "@kbn/core-application-common",
     "@kbn/core-notifications-browser",
     "@kbn/logging",
-    "@kbn/core-logging-browser-mocks",
+    "@kbn/core-logging-browser",
     "@kbn/core-http-router-server-mocks",
     "@kbn/core-application-browser-internal",
     "@kbn/ui-theme",

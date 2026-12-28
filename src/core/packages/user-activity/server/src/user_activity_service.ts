@@ -9,7 +9,7 @@
 
 import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { Logger } from '@kbn/logging';
-import type { InternalLoggingServiceSetup } from '@kbn/core-logging-server-internal';
+import type { InternalLoggingServiceSetup } from '@kbn/core-logging-server/internal';
 import type { ISavedObjectTypeRegistry } from '@kbn/core-saved-objects-server';
 import { combineLatest, distinctUntilChanged, map } from 'rxjs';
 import { AsyncLocalStorage } from 'async_hooks';

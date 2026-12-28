@@ -9,7 +9,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-interna
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { KibanaRequest } from '@kbn/core/server';
 import { getExecutorServices } from './get_executor_services';
 import { resolveCpsData } from './resolve_cps_data';

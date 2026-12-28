@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   MAX_STREAMS_UNIT_STATS_COMPONENTS,
   streamsUnitStatsResponseSchema,

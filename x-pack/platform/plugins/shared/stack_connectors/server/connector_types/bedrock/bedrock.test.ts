@@ -8,7 +8,7 @@ import aws from 'aws4';
 import { PassThrough, Transform } from 'stream';
 import { BedrockConnector } from './bedrock';
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import {
   CONNECTOR_ID,

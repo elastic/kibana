@@ -14,7 +14,7 @@ import {
   type TestKibanaUtils,
   type TestUtils,
 } from '@kbn/core-test-helpers-kbn-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createOrUpgradeSavedConfig } from '@kbn/core-ui-settings-server/internal';
 

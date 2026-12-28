@@ -14,7 +14,7 @@ import {
   InjectedMetadataService,
   type InjectedMetadataParams,
 } from '@kbn/core-injected-metadata-browser/internal';
-import { BrowserLoggingSystem } from '@kbn/core-logging-browser-internal';
+import { BrowserLoggingSystem } from '@kbn/core-logging-browser/internal';
 import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
 import { ThemeService } from '@kbn/core-theme-browser/internal';
 import type { AnalyticsServiceSetup, AnalyticsServiceStart } from '@kbn/core-analytics-browser';

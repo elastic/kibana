@@ -16,7 +16,7 @@ import type { HotObservable } from 'rxjs/internal/testing/HotObservable';
 
 import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import { config as RawLoggingConfig } from '@kbn/core-logging-server-internal';
+import { config as RawLoggingConfig } from '@kbn/core-logging-server/internal';
 import { config as RawElasticsearchConfig } from '@kbn/core-elasticsearch-server-internal';
 import {
   config as RawHttpConfig,

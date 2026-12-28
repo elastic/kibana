@@ -30,6 +30,6 @@
     "@kbn/charts-theme",
     "@kbn/logging",
     "@kbn/react-query",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
   ]
 }

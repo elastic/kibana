@@ -10,7 +10,7 @@
 import type { Type, TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
-import { appendersSchema } from '@kbn/core-logging-server-internal';
+import { appendersSchema } from '@kbn/core-logging-server/internal';
 import type { filterPolicies } from './user_activity_filters';
 
 type AppendersType = TypeOf<typeof appendersSchema>;

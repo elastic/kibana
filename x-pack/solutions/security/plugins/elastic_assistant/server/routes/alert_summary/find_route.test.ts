@@ -11,7 +11,7 @@ import { serverMock } from '../../__mocks__/server';
 import { requestContextMock } from '../../__mocks__/request_context';
 import { getFindAlertSummaryResultWithSingleHit } from '../../__mocks__/response';
 import { findAlertSummaryRoute } from './find_route';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import { actionsClientMock } from '@kbn/actions-plugin/server/actions_client/actions_client.mock';
 import { getAlertSummaryMock } from '../../__mocks__/alert_summary.mock';

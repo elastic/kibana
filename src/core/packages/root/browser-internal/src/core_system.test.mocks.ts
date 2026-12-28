@@ -24,7 +24,7 @@ import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { integrationsServiceMock } from '@kbn/core-integrations-browser/mocks';
 import { coreAppsMock } from '@kbn/core-apps-browser/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-browser/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
 import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
@@ -163,7 +163,7 @@ jest.doMock('@kbn/core-theme-browser/internal', () => ({
 
 export const MockLoggingSystem = loggingSystemMock.create();
 export const LoggingSystemConstructor = jest.fn().mockImplementation(() => MockLoggingSystem);
-jest.doMock('@kbn/core-logging-browser-internal', () => ({
+jest.doMock('@kbn/core-logging-browser/internal', () => ({
   BrowserLoggingSystem: LoggingSystemConstructor,
 }));
 

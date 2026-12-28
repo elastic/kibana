@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { shouldScheduleAction } from './should_schedule_action';
 import { ruleRunMetricsStoreMock } from '../../../lib/rule_run_metrics_store.mock';
 import { ActionsCompletion } from '@kbn/alerting-state-types';

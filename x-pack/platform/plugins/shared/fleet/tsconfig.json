@@ -93,7 +93,7 @@
     "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-saved-objects-api-server",
     "@kbn/logging",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/ml-is-populated-object",
     "@kbn/utils",
     "@kbn/core-http-request-handler-context-server",

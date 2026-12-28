@@ -158,7 +158,7 @@ dependsOn:
   - '@kbn/es-archiver'
   - '@kbn/test'
   - '@kbn/tooling-log'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/ui-callout'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-browser'

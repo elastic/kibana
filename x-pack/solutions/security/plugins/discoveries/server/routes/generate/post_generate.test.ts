@@ -7,7 +7,7 @@
 
 import type { IRouter } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { IEventLogger } from '@kbn/event-log-plugin/server';
 
 import { AT_LEAST_ONE_RETRIEVAL_TOGGLE_MESSAGE } from '@kbn/discoveries-schemas';

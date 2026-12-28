@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { cleanupOutdatedIndices, getOutdatedIndices } from './cleanup_outdated_indices';
 

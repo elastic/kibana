@@ -6,7 +6,7 @@
  */
 
 import { PDFDocument } from 'pdf-lib';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ExecutionError } from '@kbn/workflows/server';
 import type { ScorecardReport } from '../../common/types/scorecard';
 import { asDrawn, contentOfPage, linksOfPage } from '../lib/report/pdf/pdf_test_helpers';

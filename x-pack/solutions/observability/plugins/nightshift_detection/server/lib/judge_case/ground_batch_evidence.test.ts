@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { summarizeLogs } from '../grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../grounding/types';
 import { groundBatchEvidence } from './ground_batch_evidence';

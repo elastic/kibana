@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AiSummaryMetadataDoc, AiSummaryVariantMode } from '@kbn/entity-store/common';
 import { AI_SUMMARY_EVENT_ACTION, buildAiSummaryVariantFilter } from '@kbn/entity-store/common';
 import { AI_SUMMARY_TEXT_MAX_LENGTH } from '@kbn/cloud-security-posture-common/schema/graph/v1';

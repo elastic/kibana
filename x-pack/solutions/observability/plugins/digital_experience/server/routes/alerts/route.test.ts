@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,

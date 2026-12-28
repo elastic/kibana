@@ -57,7 +57,7 @@ dependsOn:
   - '@kbn/core-http-server-internal'
   - '@kbn/security-solution-features'
   - '@kbn/discoveries-schemas'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/alerts-as-data-utils'
   - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-ui-settings-server'

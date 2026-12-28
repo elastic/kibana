@@ -8,7 +8,7 @@
 import type { AuthenticatedUser, Logger } from '@kbn/core/server';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { getKnowledgeBaseEntry } from './get_knowledge_base_entry';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import {
   getKnowledgeBaseEntryMock,

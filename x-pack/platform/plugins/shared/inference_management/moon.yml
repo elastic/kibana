@@ -45,7 +45,7 @@ dependsOn:
   - '@kbn/cloud-plugin'
   - '@kbn/core-http-router-server-mocks'
   - '@kbn/cloud-connect-plugin'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/core-security-server'
   - '@kbn/inference-common'
   - '@kbn/inference-plugin'

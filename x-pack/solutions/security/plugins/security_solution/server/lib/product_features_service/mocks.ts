@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { featuresPluginMock } from '@kbn/features-plugin/server/mocks';
 
 import type { ProductFeatureKeys } from '@kbn/security-solution-features';

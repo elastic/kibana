@@ -40,8 +40,7 @@ dependsOn:
   - '@kbn/core-http-router-server-mocks'
   - '@kbn/config-mocks'
   - '@kbn/core-usage-data-server-internal'
-  - '@kbn/core-logging-server-internal'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'
 tags:

@@ -7,7 +7,7 @@
 
 import type { CoreSetup } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-browser/mocks';
 import type { ManagementSection } from '@kbn/management-plugin/public';
 import { managementPluginMock } from '@kbn/management-plugin/public/mocks';
 

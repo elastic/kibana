@@ -6,7 +6,7 @@
  */
 
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { EvaluationScoreDocument, IngestScoresRequestBody } from '@kbn/evals-common';

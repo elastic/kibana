@@ -11,7 +11,7 @@
     "**/*.ts",
   ],
   "kbn_references": [
-    "@kbn/core-logging-server-internal",
+    "@kbn/core-logging-server",
     "@kbn/core-analytics-server",
     "@kbn/core-preboot-server",
     "@kbn/core-http-context-server",

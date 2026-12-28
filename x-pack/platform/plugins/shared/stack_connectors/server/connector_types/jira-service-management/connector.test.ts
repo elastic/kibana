@@ -11,7 +11,7 @@ import crypto from 'crypto';
 import type { ActionsConfigurationUtilities } from '@kbn/actions-plugin/server/actions_config';
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { CONNECTOR_ID, SUB_ACTION } from '@kbn/connector-schemas/jira-service-management';
 import type { CreateAlertParams } from '@kbn/connector-schemas/jira-service-management';

@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { clustersOfSettings, getRemoteClustersStatus } from './remote_clusters_status';
 
 /** A search response whose `_clusters` details are the given clusters', each with its status and shards. */

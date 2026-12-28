@@ -9,7 +9,7 @@ import { readFileSync } from 'fs';
 import { readFile } from 'fs/promises';
 import path from 'path';
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import * as Registry from '../registry';
 

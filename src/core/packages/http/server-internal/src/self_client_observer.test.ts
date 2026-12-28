@@ -8,7 +8,7 @@
  */
 
 import type { Lifecycle, Request, ResponseToolkit } from '@hapi/hapi';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   createSelfCallPreHandler,
   createSelfCallPreResponseHandler,

@@ -7,7 +7,7 @@
 
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { ActionsAuthorization } from '@kbn/actions-plugin/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import type { AlertingAuthorization } from '../authorization';
 import { ConnectorAdapterRegistry } from '../connector_adapters/connector_adapter_registry';

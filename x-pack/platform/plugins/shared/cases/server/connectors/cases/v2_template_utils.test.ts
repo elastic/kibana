@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { SavedObject, Logger } from '@kbn/core/server';
 import { CustomFieldTypes } from '../../../common/types/domain';
 import type { Template } from '../../../common/types/domain/template/v1';

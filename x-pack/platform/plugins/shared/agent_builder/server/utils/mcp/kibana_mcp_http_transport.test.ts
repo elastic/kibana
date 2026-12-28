@@ -8,7 +8,7 @@
 import { KibanaMcpHttpTransport } from './kibana_mcp_http_transport';
 import type { KibanaRequest, KibanaResponseFactory, RouteMethod } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type {
   CallToolResult,
   JSONRPCMessage,

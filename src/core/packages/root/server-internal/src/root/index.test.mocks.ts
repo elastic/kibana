@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 export const logger = loggingSystemMock.create();
-jest.doMock('@kbn/core-logging-server-internal', () => ({
+jest.doMock('@kbn/core-logging-server/internal', () => ({
   LoggingSystem: jest.fn(() => logger),
 }));
 

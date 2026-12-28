@@ -6,7 +6,7 @@
  */
 
 import { Subject, of, throwError } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { IScopedSearchClient } from '@kbn/data-plugin/server';
 
 import { exportResultsToStream } from './export_results_to_stream';

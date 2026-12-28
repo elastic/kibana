@@ -31,7 +31,7 @@
     "@kbn/spaces-plugin",
     "@kbn/search-inference-endpoints",
     "@kbn/scout",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-http-browser",
     "@kbn/context-engine-common"
   ]

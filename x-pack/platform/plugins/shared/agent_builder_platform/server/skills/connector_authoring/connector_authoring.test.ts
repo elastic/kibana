@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { AgentsStart } from '@kbn/agent-builder-server';
 import type {

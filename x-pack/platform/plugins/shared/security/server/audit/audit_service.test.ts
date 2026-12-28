@@ -22,7 +22,7 @@ import type {
   FileAppenderPluginConfig,
   OtelAppenderPluginConfig,
 } from '@kbn/core-logging-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import type { SecurityLicense, SecurityLicenseFeatures } from '@kbn/security-plugin-types-common';
 import type { AuditEvent } from '@kbn/security-plugin-types-server';

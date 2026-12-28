@@ -12,7 +12,7 @@ import { rulesSettingsClientMock } from '@kbn/alerting-plugin/server/rules_setti
 import type { IScopedClusterClient } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { mockRouter as createMockRouter } from '@kbn/core-http-router-server-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import type { WorkflowsRequestHandlerContext } from '../../../types';
 import type { WorkflowsManagementApi } from '../../workflows_management_api';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-browser/mocks';
 import type { Logger } from '@kbn/core/server';
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import { CasesAnalyticsRetryService } from './cases_analytics_retry_service';

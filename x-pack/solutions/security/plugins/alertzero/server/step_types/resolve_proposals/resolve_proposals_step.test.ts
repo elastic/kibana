@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { RESOLVE_PROPOSALS_STEP_ID } from '../../../common/step_types/resolve_proposals';
 import {
   buildProposalSubjectKey,

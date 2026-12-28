@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/core'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/core-saved-objects-utils-server'
 tags:
   - shared-server

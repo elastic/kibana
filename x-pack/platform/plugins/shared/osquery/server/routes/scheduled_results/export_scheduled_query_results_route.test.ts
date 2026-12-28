@@ -7,7 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { escapeKuery } from '@kbn/es-query';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 
 import { allowedExperimentalValues } from '../../../common';

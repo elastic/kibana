@@ -6,7 +6,7 @@
  */
 
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { SESSIONS_SYNC_DELAY_SECONDS, SESSIONS_TASK_ID } from '../../../common/sessions';
 import { RUN_SOON_MIN_GAP_MS, runSessionsSoon } from './run_sessions_soon';

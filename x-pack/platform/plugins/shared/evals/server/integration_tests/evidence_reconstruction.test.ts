@@ -7,7 +7,7 @@
 
 import { kibanaResponseFactory, type ElasticsearchClient } from '@kbn/core/server';
 import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServiceMock } from '@kbn/core/server/mocks';
 import {
   createRootWithCorePlugins,

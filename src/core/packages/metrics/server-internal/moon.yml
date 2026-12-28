@@ -27,7 +27,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/core-elasticsearch-client-server'
   - '@kbn/config-mocks'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/core-http-server'
   - '@kbn/core-threads-server-internal'
   - '@kbn/core-feature-flags-server'

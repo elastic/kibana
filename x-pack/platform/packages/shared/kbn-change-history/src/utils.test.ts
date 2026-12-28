@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { UserProfile } from '@kbn/core/server';
 import { userProfileServiceMock } from '@kbn/core/server/mocks';
 import { sha256, sanitizeFields, REDACTED, enrichWithProfiles } from './utils';

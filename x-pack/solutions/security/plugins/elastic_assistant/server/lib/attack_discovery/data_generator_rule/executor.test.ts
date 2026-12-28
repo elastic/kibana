@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { mockCreateAttackDiscoveryAlertsParams } from '../../../__mocks__/mock_create_attack_discovery_alerts_params';
 import { attackDiscoveryDataGeneratorExecutor } from './executor';
 

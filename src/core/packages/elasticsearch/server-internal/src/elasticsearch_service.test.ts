@@ -35,7 +35,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import { Env } from '@kbn/config';
 import { configServiceMock, getEnvOptions } from '@kbn/config-mocks';
 import type { CoreContext } from '@kbn/core-base-server/internal';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';

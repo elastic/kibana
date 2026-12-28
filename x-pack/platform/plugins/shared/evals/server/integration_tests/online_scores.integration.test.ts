@@ -13,7 +13,7 @@ import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   API_VERSIONS,
   EVALS_ONLINE_SCORES_URL,

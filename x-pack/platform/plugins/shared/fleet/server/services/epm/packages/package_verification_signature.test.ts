@@ -8,7 +8,7 @@
 import { readFile } from 'fs/promises';
 
 import * as openpgp from 'openpgp';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import * as Registry from '../registry';
 

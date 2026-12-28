@@ -19,7 +19,7 @@ import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
-import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
+import { loggingServiceMock } from '@kbn/core-logging-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';

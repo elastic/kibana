@@ -6,7 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { FindOrCreateWorkerInvestigationResponse } from '@kbn/alertzero-common';
 import type { RouteDependencies } from '../register_routes';
 import { registerFindOrCreateWorkerInvestigationRoute } from './find_or_create_investigation';

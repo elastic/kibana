@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { authenticatedUser } from '../../__mocks__/user';
 import type { DeleteAllConversationsParams } from './delete_all_conversations';
 import { deleteAllConversations } from './delete_all_conversations';

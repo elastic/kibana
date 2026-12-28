@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { buildRuleUrl } from './build_rule_url';
 import { getRule } from '../test_fixtures';

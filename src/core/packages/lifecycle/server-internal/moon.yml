@@ -17,7 +17,7 @@ project:
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/lifecycle/server-internal
 dependsOn:
-  - '@kbn/core-logging-server-internal'
+  - '@kbn/core-logging-server'
   - '@kbn/core-analytics-server'
   - '@kbn/core-preboot-server'
   - '@kbn/core-http-context-server'

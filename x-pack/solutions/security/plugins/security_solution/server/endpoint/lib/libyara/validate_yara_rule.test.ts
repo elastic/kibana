@@ -6,7 +6,7 @@
  */
 
 import { createHash } from 'crypto';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   clearYaraValidateCache,
   getYaraEngineVersion,

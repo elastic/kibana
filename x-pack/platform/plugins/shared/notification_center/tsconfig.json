@@ -21,7 +21,7 @@
     "@kbn/core-user-storage-server",
     "@kbn/core-user-storage-common",
     "@kbn/task-manager-plugin",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/test",
     "@kbn/tooling-log"
   ]

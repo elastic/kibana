@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
 import type { DependencyEdge } from '../../../common/dependency_map';

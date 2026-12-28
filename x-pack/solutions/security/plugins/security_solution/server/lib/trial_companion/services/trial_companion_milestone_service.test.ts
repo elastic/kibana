@@ -6,7 +6,7 @@
  */
 
 import { TrialCompanionMilestoneServiceImpl } from './trial_companion_milestone_service';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 import type { TrialCompanionMilestoneRepository } from './trial_companion_milestone_repository.types';

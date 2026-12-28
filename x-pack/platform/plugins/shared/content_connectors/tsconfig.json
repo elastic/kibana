@@ -63,6 +63,6 @@
     "@kbn/app-header",
     "@kbn/ui-callout",
     "@kbn/usage-collection-plugin",
-    "@kbn/core-logging-server-mocks"
+    "@kbn/core-logging-server"
   ]
 }

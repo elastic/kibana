@@ -165,7 +165,7 @@
     "@kbn/alerts-ui-shared",
     "@kbn/saved-search-plugin",
     "@kbn/navigation-plugin",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-lifecycle-browser",
     "@kbn/security-solution-features",
     "@kbn/content-management-plugin",

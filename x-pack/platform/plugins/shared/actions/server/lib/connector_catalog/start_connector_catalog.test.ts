@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { getConnectorType } from '../../fixtures';
 import { createCatalogIconStore } from './catalog_icon_store';
 import { CATALOG_START_LOAD_TIMEOUT_MS } from './constants';

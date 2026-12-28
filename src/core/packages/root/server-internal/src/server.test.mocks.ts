@@ -17,7 +17,7 @@ import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { statusServiceMock } from '@kbn/core-status-server/mocks';
-import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
+import { loggingServiceMock } from '@kbn/core-logging-server/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
@@ -122,8 +122,8 @@ jest.doMock('@kbn/core-status-server/internal', () => ({
 }));
 
 export const mockLoggingService = loggingServiceMock.create();
-jest.doMock('@kbn/core-logging-server-internal', () => ({
-  ...jest.requireActual('@kbn/core-logging-server-internal'),
+jest.doMock('@kbn/core-logging-server/internal', () => ({
+  ...jest.requireActual('@kbn/core-logging-server/internal'),
   LoggingService: jest.fn(() => mockLoggingService),
 }));
 

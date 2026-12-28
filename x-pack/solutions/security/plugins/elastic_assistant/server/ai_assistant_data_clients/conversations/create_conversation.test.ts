@@ -7,7 +7,7 @@
 
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { createConversation } from './create_conversation';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { getConversation } from './get_conversation';
 import { authenticatedUser } from '../../__mocks__/user';
 import type { ConversationCreateProps, ConversationResponse } from '@kbn/elastic-assistant-common';

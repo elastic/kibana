@@ -100,7 +100,7 @@
     "@kbn/core-chrome-browser",
     "@kbn/scout",
     "@kbn/core-http-browser",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-http-request-handler-context-server",
     "@kbn/core-security-server",
     "@kbn/rrule",

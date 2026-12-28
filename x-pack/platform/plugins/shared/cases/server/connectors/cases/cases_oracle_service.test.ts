@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { stableStringify } from '@kbn/std';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import { CasesOracleService } from './cases_oracle_service';
 import { CASE_RULES_SAVED_OBJECT } from '../../../common/constants';

@@ -12,7 +12,7 @@ import {
   transformToCreateSchema,
   transformToUpdateSchema,
 } from './create_knowledge_base_entry';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { coreMock } from '@kbn/core/server/mocks';
 import { getKnowledgeBaseEntry } from './get_knowledge_base_entry';
 import type { KnowledgeBaseEntryResponse } from '@kbn/elastic-assistant-common';

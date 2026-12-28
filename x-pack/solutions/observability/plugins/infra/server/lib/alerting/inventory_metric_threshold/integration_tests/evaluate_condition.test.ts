@@ -6,7 +6,7 @@
  */
 
 import { EsArchiver } from '@kbn/es-archiver';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { InventoryItemType, SnapshotMetricType } from '@kbn/metrics-data-access-plugin/common';
 import { COMPARATORS } from '@kbn/alerting-comparators';
 import type { EsTestCluster } from '@kbn/test';

@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { encode } from '@kbn/rison';
 import { LOCAL_INDICES } from '../../../common/indices';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';

@@ -30,7 +30,7 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/config-schema'
   - '@kbn/test-jest-helpers'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/features-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/data-plugin'

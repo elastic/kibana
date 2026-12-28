@@ -33,7 +33,7 @@
     "@kbn/core-custom-branding-common",
     "@kbn/core-user-settings-server",
     "@kbn/core-logging-common-internal",
-    "@kbn/core-logging-server-internal",
+    "@kbn/core-logging-server",
     "@kbn/core-i18n-server",
     "@kbn/apm-config-loader",
     "@kbn/core-feature-flags-server-internal",

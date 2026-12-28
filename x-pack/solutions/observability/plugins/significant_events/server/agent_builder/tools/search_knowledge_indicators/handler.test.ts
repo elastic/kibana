@@ -7,7 +7,7 @@
 
 import type { Feature, StreamQuery } from '@kbn/significant-events-schema';
 import type { COMPUTED_FEATURE_TYPES } from '@kbn/significant-events-schema';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import type { KnowledgeIndicatorClient } from '../../../lib/knowledge_indicators';
 import type { SourceCatalog } from '../../utils/resolve_source_slugs';

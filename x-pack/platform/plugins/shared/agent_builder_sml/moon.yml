@@ -36,7 +36,7 @@ dependsOn:
   - '@kbn/agent-builder-common'
   - '@kbn/agent-builder-server'
   - '@kbn/core-http-server-internal'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/logging-mocks'
   - '@kbn/es-errors'
   - '@kbn/context-engine-plugin'

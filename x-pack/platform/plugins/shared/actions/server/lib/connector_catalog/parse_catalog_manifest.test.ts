@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { parseCatalogManifest } from './parse_catalog_manifest';
 
 const sha256 = 'a'.repeat(64);

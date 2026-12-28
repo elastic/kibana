@@ -6,7 +6,7 @@
  */
 
 import type { BaseFeature } from '@kbn/significant-events-schema';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createFeatureKnowledgeIndicatorToolHandler } from './handler';
 
 describe('createFeatureKnowledgeIndicatorToolHandler', () => {

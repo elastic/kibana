@@ -11,7 +11,7 @@ import { setTimeout as timer } from 'timers/promises';
 import { of, BehaviorSubject, firstValueFrom, Observable } from 'rxjs';
 
 import { type ServiceStatus, ServiceStatusLevels, type CoreStatus } from '@kbn/core-status-common';
-import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
+import type { ILoggingSystem } from '@kbn/core-logging-server/internal';
 import { first, take, toArray } from 'rxjs';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
@@ -22,7 +22,7 @@ import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-server';
 
 import {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ENRICH_REPORT_CORE_MAX_TECHNOLOGIES } from '../../../common/threat_intel';
 import { extractTechnologies, technologySchema, type ReportTechnologies } from './technologies';
 

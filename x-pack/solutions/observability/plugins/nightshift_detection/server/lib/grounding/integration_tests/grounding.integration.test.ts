@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { MINUTE_MS } from '../../../../common/time';
 import {

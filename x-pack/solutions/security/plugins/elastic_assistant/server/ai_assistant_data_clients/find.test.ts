@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { estypes } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { findDocuments } from './find';
 import type { EsConversationSchema } from './conversations/types';
 import { getEsConversationSchemaMock } from '../__mocks__/conversations_schema.mock';

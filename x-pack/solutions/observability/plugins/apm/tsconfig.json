@@ -187,7 +187,7 @@
     "@kbn/slo-constants",
     "@kbn/trace-latency-map",
     "@kbn/esql-utils",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/kibana-utils-browser",
     "@kbn/test-jest-helpers"
   ],

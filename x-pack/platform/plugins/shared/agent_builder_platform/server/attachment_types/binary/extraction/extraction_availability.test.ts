@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   DOCUMENT_EXTRACTION_AVAILABILITY_INTERVAL_MS,
   DOCUMENT_EXTRACTION_AVAILABILITY_RETRY_MS,

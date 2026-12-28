@@ -14,7 +14,7 @@
     "@kbn/config",
     "@kbn/logging",
     "@kbn/core-base-server",
-    "@kbn/core-logging-server-internal",
+    "@kbn/core-logging-server",
     "@kbn/core-http-server",
     "@kbn/core-http-server-internal",
     "@kbn/core-elasticsearch-server",

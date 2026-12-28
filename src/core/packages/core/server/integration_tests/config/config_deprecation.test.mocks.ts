@@ -7,12 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 export const mockLoggingSystem = loggingSystemMock.create();
 mockLoggingSystem.asLoggerFactory.mockImplementation(() => mockLoggingSystem);
-jest.doMock('@kbn/core-logging-server-internal', () => {
-  const realModule = jest.requireActual('@kbn/core-logging-server-internal');
+jest.doMock('@kbn/core-logging-server/internal', () => {
+  const realModule = jest.requireActual('@kbn/core-logging-server/internal');
   return {
     ...realModule,
     LoggingSystem: jest.fn(() => mockLoggingSystem),

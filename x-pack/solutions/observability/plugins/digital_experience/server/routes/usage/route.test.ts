@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { applicationRouteTestCases } from '../application_route.test_helpers';
 import { APPLICATION_USAGE_ENDPOINT, usageRouteRepository } from './route';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { TrialCompanionUserNBAService } from './trial_companion_user_nba_service.types';
 import { TrialCompanionUserNBAServiceImpl } from './trial_companion_user_nba_service';
 import { Milestone } from '../../../../common/trial_companion/types';

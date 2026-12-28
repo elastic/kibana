@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { setWorkflowEventChainContext } from '@kbn/workflows-extensions/server';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createMockToolContext, invokeHandler, mockSourcesClient } from '../../utils/test_helpers';

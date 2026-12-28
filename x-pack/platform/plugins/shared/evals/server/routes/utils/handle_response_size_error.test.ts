@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { kibanaResponseFactory } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { handleMaximumResponseSizeExceededError } from './handle_response_size_error';
 
 describe('handleMaximumResponseSizeExceededError', () => {

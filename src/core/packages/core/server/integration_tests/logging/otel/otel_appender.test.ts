@@ -18,7 +18,7 @@
 
 import { Server, ServerCredentials, status as grpcStatus } from '@grpc/grpc-js';
 import { setTimeout as timer } from 'timers/promises';
-import { config as loggingConfig, LoggingSystem } from '@kbn/core-logging-server-internal';
+import { config as loggingConfig, LoggingSystem } from '@kbn/core-logging-server/internal';
 
 jest.setTimeout(60_000);
 
