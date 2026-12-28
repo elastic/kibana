@@ -76,12 +76,11 @@ describe('ADMINISTERS_INTEGRATION_RELATIONSHIP_CONFIGS', () => {
   );
 
   it.each(ADMINISTERS_INTEGRATION_RELATIONSHIP_CONFIGS)(
-    '$id: override query also tries the lowercased host.name (AD keeps DC components in their original case)',
+    '$id: override query lowercases host.name (AD keeps DC components in their original case)',
     (config) => {
       const query = buildTargetsPerActorQuery(config, 'default');
-      expect(query).toContain('MV_DEDUPE(MV_APPEND(rawKey0, TO_LOWER(rawKey0)))');
-      // The non-matching casing is only pruned when targets are validated.
-      expect(config.validateTargetIds).toBe(true);
+      expect(query).toContain('EVAL rawKey0 = TO_LOWER(rawKey0)');
+      expect(query).not.toContain('MV_APPEND');
     }
   );
 

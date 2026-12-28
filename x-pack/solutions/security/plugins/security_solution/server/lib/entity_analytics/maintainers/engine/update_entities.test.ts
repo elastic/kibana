@@ -528,7 +528,7 @@ describe('writeEntityIds — validateTargetIds', () => {
     ]);
   });
 
-  it('keeps only the existing casing when both original and lowercased candidates are emitted', async () => {
+  it('keeps only the casing that exists when both casings are proposed', async () => {
     const crudClient = makeCrudClient();
     const esClient = makeSearchEsClient(['host:ws01.corp.local']);
     const records: EntityRelationshipRecord[] = [
