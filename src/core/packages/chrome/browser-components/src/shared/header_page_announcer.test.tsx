@@ -21,6 +21,58 @@ import {
 } from './resolve_chrome_header_announcement';
 
 describe('HeaderPageAnnouncer', () => {
+  const renderDashboard = () => {
+    const deps = createMockChromeComponentsDeps();
+    const currentAppId$ = new BehaviorSubject<string | undefined>('dashboards');
+    deps.application.currentAppId$ = currentAppId$;
+    const announcer = <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />;
+    const { rerender, getByTestId } = render(announcer, {
+      wrapper: ({ children }) => <TestChromeProviders deps={deps}>{children}</TestChromeProviders>,
+    });
+    return {
+      deps,
+      currentAppId$,
+      getByTestId,
+      hide: () => rerender(<></>),
+      show: () => rerender(announcer),
+    };
+  };
+
+  it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
+    const { deps, hide, show } = renderDashboard();
+    expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
+
+    // Chrome removes the header while it's hidden, and mounts a new one once it's shown again
+    hide();
+    show();
+
+    expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces the same title again after leaving the app while chrome was hidden', () => {
+    const { deps, currentAppId$, hide, show } = renderDashboard();
+    hide();
+    // e.g. a chromeless redirect app, which navigates back to the same page
+    currentAppId$.next('r');
+    currentAppId$.next('dashboards');
+    show();
+
+    expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not arm the skip link when chrome is hidden and shown on the same page', () => {
+    const { getByTestId, hide, show } = renderDashboard();
+    fireEvent.mouseDown(window);
+    hide();
+
+    show();
+    const skipLink = getByTestId('skipToMainButton');
+    skipLink.focus = jest.fn();
+    fireEvent.keyDown(window, { key: 'Tab' });
+
+    expect(skipLink.focus).not.toHaveBeenCalled();
+  });
+
   it('announces the page title with the default brand when no branding is provided', () => {
     const deps = createMockChromeComponentsDeps();
     render(
@@ -268,11 +320,13 @@ describe('ChromeHeaderPageAnnouncer', () => {
     docTitleParts$.next(['Elastic']);
 
     const renderAnnouncer = () =>
-      render(
-        <TestChromeProviders chrome={chrome} deps={deps}>
-          <ChromeHeaderPageAnnouncer />
-        </TestChromeProviders>
-      );
+      render(<ChromeHeaderPageAnnouncer />, {
+        wrapper: ({ children }) => (
+          <TestChromeProviders chrome={chrome} deps={deps}>
+            {children}
+          </TestChromeProviders>
+        ),
+      });
 
     const getAnnouncements = () =>
       deps.notifications.screenReader.notify.mock.calls.map(([message]) => message);
@@ -295,6 +349,39 @@ describe('ChromeHeaderPageAnnouncer', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
+    const { chrome, docTitleParts$, renderAnnouncer, getAnnouncements } = createHarness();
+    chrome.appHeader.set({ title: 'My Dashboard' });
+    docTitleParts$.next(['My Dashboard', 'Elastic']);
+
+    const { rerender } = renderAnnouncer();
+    flushAnnouncement();
+    expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
+
+    // Chrome removes the header while it's hidden, and mounts a new one once it's shown again
+    rerender(<></>);
+    rerender(<ChromeHeaderPageAnnouncer />);
+    flushAnnouncement();
+
+    expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
+  });
+
+  it('does not arm the skip link when chrome is hidden and shown on the same page', () => {
+    const { renderAnnouncer } = createHarness();
+
+    const { rerender, getByTestId } = renderAnnouncer();
+    flushAnnouncement();
+    fireEvent.mouseDown(window);
+    rerender(<></>);
+    rerender(<ChromeHeaderPageAnnouncer />);
+    flushAnnouncement();
+    const skipLink = getByTestId('skipToMainButton');
+    skipLink.focus = jest.fn();
+    fireEvent.keyDown(window, { key: 'Tab' });
+
+    expect(skipLink.focus).not.toHaveBeenCalled();
   });
 
   it('lets an inline title win over registered, document, and navigation titles', () => {

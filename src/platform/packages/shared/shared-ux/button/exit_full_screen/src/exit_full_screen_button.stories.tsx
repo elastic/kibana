@@ -30,11 +30,13 @@ export default {
 };
 
 const mock = new ExitFullScreenButtonStorybookMock();
+// Created once, so that re-rendering the story doesn't announce full screen mode again
+const services = mock.getServices();
 
 export const ExitFullScreenButton = {
   render: (params: ExitFullScreenButtonStorybookParams) => {
     return (
-      <ExitFullScreenButtonProvider {...mock.getServices()}>
+      <ExitFullScreenButtonProvider {...services}>
         <Component {...mock.getProps(params)} />
       </ExitFullScreenButtonProvider>
     );

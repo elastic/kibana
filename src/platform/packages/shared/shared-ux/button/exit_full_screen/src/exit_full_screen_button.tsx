@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect } from 'react';
 import { useEuiTheme, keys } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { i18n } from '@kbn/i18n';
 import useMountedState from 'react-use/lib/useMountedState';
 import useObservable from 'react-use/lib/useObservable';
 
@@ -18,13 +19,23 @@ import type { ExitFullScreenButtonProps as Props } from '../types';
 import { ExitFullScreenButton as Component } from './exit_full_screen_button.component';
 import { useServices } from './services';
 
+const openedFullScreenMessage = i18n.translate(
+  'sharedUXPackages.exitFullScreenButton.openedFullScreenModeAnnouncement',
+  { defaultMessage: 'Opened full screen mode. Press ESC to exit.' }
+);
+
+const exitedFullScreenMessage = i18n.translate(
+  'sharedUXPackages.exitFullScreenButton.exitedFullScreenModeAnnouncement',
+  { defaultMessage: 'Exited full screen mode' }
+);
+
 /**
  * A service-enabled component that provides Kibana-specific functionality to the `ExitFullScreenButton`
  * pure component.
  */
 export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }: Props) => {
   const { euiTheme } = useEuiTheme();
-  const { setIsFullscreen, customBranding$ } = useServices();
+  const { setIsFullscreen, customBranding$, announceToScreenReader } = useServices();
   const isMounted = useMountedState();
   const customBranding = useObservable(customBranding$);
   const customLogo = customBranding?.logo;
@@ -58,6 +69,15 @@ export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }:
       document.removeEventListener('keydown', onKeyDown, false);
     };
   }, [onKeyDown, toggleChrome, setIsFullscreen, onClick]);
+
+  // Entering and leaving are only visible on screen, so both are announced, whether or not chrome is
+  // toggled. This has an effect of its own because the one above re-runs whenever its handlers
+  // change identity, which would repeat the announcements.
+  useEffect(() => {
+    announceToScreenReader(openedFullScreenMessage);
+
+    return () => announceToScreenReader(exitedFullScreenMessage);
+  }, [announceToScreenReader]);
 
   useEffect(() => {
     if (!isMounted() && toggleChrome) {

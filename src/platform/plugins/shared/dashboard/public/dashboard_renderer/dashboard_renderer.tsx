@@ -234,7 +234,11 @@ export function DashboardRenderer({
       >
         <GlobalPrintStyles />
         <ExitFullScreenButtonKibanaProvider
-          coreStart={{ chrome: coreServices.chrome, customBranding: coreServices.customBranding }}
+          coreStart={{
+            chrome: coreServices.chrome,
+            customBranding: coreServices.customBranding,
+            notifications: coreServices.notifications,
+          }}
         >
           <KibanaContextProvider services={{ uiActions: uiActionsService }}>
             <DashboardContext.Provider value={dashboard.api}>

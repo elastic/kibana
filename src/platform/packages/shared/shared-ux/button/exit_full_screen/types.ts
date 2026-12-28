@@ -19,6 +19,11 @@ export interface Services {
   setIsFullscreen: (isFullscreen: boolean) => void;
   /** Observable that emits the value of custom branding, if set*/
   customBranding$: Observable<CustomBranding>;
+  /**
+   * Announces a message to screen reader users without moving focus. Full screen mode hides the
+   * chrome, which is a change sighted users see and others would otherwise miss.
+   */
+  announceToScreenReader: (message: string) => void;
 }
 
 /**
@@ -36,6 +41,11 @@ export interface KibanaDependencies {
     };
     customBranding: {
       customBranding$: Observable<CustomBranding>;
+    };
+    notifications: {
+      screenReader: {
+        notify: (message: string, options?: { key?: string }) => void;
+      };
     };
   };
 }

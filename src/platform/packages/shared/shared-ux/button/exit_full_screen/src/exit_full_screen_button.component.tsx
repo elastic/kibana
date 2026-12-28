@@ -16,7 +16,6 @@ import {
   useEuiTheme,
   useEuiShadow,
   makeHighContrastColor,
-  EuiLiveAnnouncer,
   useEuiButtonFocusCSS,
 } from '@elastic/eui';
 // EUI allows reaching into internal folders for component-specific exports, but they aren't typed in Kibana
@@ -31,13 +30,6 @@ import type { ExitFullScreenButtonComponentProps as Props } from '../types';
 const text = i18n.translate('sharedUXPackages.exitFullScreenButton.exitFullScreenModeButtonText', {
   defaultMessage: 'Exit full screen',
 });
-
-const description = i18n.translate(
-  'sharedUXPackages.exitFullScreenButton.fullScreenModeDescription',
-  {
-    defaultMessage: 'In full screen mode, press ESC to exit.',
-  }
-);
 
 /**
  * A presentational component that renders a button designed to exit "full screen" mode.
@@ -63,7 +55,6 @@ export const ExitFullScreenButton = ({ onClick, className, customLogo }: Props) 
 
   return (
     <div>
-      <EuiLiveAnnouncer>{description}</EuiLiveAnnouncer>
       <button
         css={buttonCSS}
         className={cx('exitFullScreenButton', className)}

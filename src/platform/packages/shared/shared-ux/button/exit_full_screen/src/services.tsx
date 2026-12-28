@@ -19,6 +19,12 @@ import type {
 const ExitFullScreenButtonContext = React.createContext<Services | null>(null);
 
 /**
+ * Entering and leaving full screen mode share a key, so that doing both before either is read
+ * announces only the mode the user ends up in.
+ */
+const FULL_SCREEN_ANNOUNCEMENT_KEY = 'fullScreenMode';
+
+/**
  * Abstract external service Provider.
  */
 export const ExitFullScreenButtonProvider: FC<PropsWithChildren<ExitFullScreenButtonServices>> = ({
@@ -44,10 +50,19 @@ export const ExitFullScreenButtonKibanaProvider: FC<
     },
     [services.coreStart.chrome]
   );
+  const announceToScreenReader = useCallback(
+    (message: string) => {
+      services.coreStart.notifications.screenReader.notify(message, {
+        key: FULL_SCREEN_ANNOUNCEMENT_KEY,
+      });
+    },
+    [services.coreStart.notifications]
+  );
   return (
     <ExitFullScreenButtonContext.Provider
       value={{
         setIsFullscreen,
+        announceToScreenReader,
         customBranding$: services.coreStart.customBranding.customBranding$,
       }}
     >

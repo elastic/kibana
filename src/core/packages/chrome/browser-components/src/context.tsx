@@ -8,7 +8,8 @@
  */
 
 import type { FC, PropsWithChildren } from 'react';
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
+import { skip } from 'rxjs';
 import type { InternalApplicationStart } from '@kbn/core-application-browser-internal';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
@@ -26,7 +27,16 @@ export interface ChromeComponentsDeps {
   notifications: Pick<NotificationsStart, 'screenReader'>;
 }
 
-const ChromeComponentsContext = createContext<ChromeComponentsDeps | null>(null);
+interface AnnouncedPage {
+  title?: string;
+  location?: string;
+}
+
+interface ChromeComponentsContextValue extends ChromeComponentsDeps {
+  announcedPage: React.MutableRefObject<AnnouncedPage>;
+}
+
+const ChromeComponentsContext = createContext<ChromeComponentsContextValue | null>(null);
 
 /**
  * Provides `ChromeComponentsDeps` to all context-aware Chrome components
@@ -39,13 +49,28 @@ const ChromeComponentsContext = createContext<ChromeComponentsDeps | null>(null)
 export const ChromeComponentsProvider: FC<PropsWithChildren<{ value: ChromeComponentsDeps }>> = ({
   value,
   children,
-}) => <ChromeComponentsContext.Provider value={value}>{children}</ChromeComponentsContext.Provider>;
+}) => {
+  // The provider stays mounted when full screen hides the header and its skip link.
+  const announcedPage = useRef<AnnouncedPage>({});
+  const { currentAppId$ } = value.application;
+  useEffect(() => {
+    const subscription = currentAppId$.pipe(skip(1)).subscribe(() => {
+      announcedPage.current = {};
+    });
+    return () => subscription.unsubscribe();
+  }, [currentAppId$]);
+
+  const context = useMemo(() => ({ ...value, announcedPage }), [value]);
+  return (
+    <ChromeComponentsContext.Provider value={context}>{children}</ChromeComponentsContext.Provider>
+  );
+};
 
 /**
  * Reads `ChromeComponentsDeps` from the nearest `ChromeComponentsProvider`.
  * Throws if called outside the provider.
  */
-export const useChromeComponentsDeps = (): ChromeComponentsDeps => {
+export const useChromeComponentsDeps = (): ChromeComponentsContextValue => {
   const ctx = useContext(ChromeComponentsContext);
   if (!ctx) throw new Error('useChromeComponentsDeps must be used within ChromeComponentsProvider');
   return ctx;

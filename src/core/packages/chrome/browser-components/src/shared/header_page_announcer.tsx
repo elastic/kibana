@@ -30,21 +30,21 @@ const PageAnnouncerView: FC<{
   shouldHandleTab: boolean;
   onInteraction: () => void;
 }> = ({ routeTitle, shouldHandleTab, onInteraction }) => {
-  const { notifications } = useChromeComponentsDeps();
+  const { notifications, announcedPage } = useChromeComponentsDeps();
   const skipLinkRef = useRef<HTMLAnchorElement | null>(null);
   const onInteractionRef = useRef(onInteraction);
   onInteractionRef.current = onInteraction;
-  const lastAnnouncedTitle = useRef('');
 
   // Announced through the shared screen reader queue, so a page change and a toast caused by the
   // same action are announced together instead of interrupting each other. Only a different title
-  // is announced: apps that keep state in the URL hash change the location without a new page.
+  // is announced: apps that keep state in the URL hash change the location without a new page, and
+  // chrome that was hidden and shown again, e.g. by full screen mode, comes back on the same page.
   useEffect(() => {
-    if (routeTitle && routeTitle !== lastAnnouncedTitle.current) {
-      lastAnnouncedTitle.current = routeTitle;
+    if (routeTitle && routeTitle !== announcedPage.current.title) {
+      announcedPage.current.title = routeTitle;
       notifications.screenReader.notify(routeTitle, { key: PAGE_TITLE_ANNOUNCEMENT_KEY });
     }
-  }, [routeTitle, notifications]);
+  }, [routeTitle, notifications, announcedPage]);
 
   useEffect(() => {
     const events: Array<keyof WindowEventMap> = ['keydown', 'mousedown'];
@@ -97,6 +97,7 @@ export const HeaderPageAnnouncer: FC<{
   breadcrumbs: ChromeBreadcrumb[];
 }> = ({ breadcrumbs }) => {
   const [routeTitle, setRouteTitle] = useState('');
+  const { announcedPage } = useChromeComponentsDeps();
   const branding = useCustomBranding()?.pageTitle || DEFAULT_BRAND;
   const [shouldHandleTab, setShouldHandleTab] = useState(false);
 
@@ -127,9 +128,12 @@ export const HeaderPageAnnouncer: FC<{
 
     if (routeTitle !== joinedBreadcrumbs) {
       setRouteTitle(joinedBreadcrumbs);
-      setShouldHandleTab(true);
+      // Chrome shown again on the page the user was already told about isn't a page change
+      if (joinedBreadcrumbs !== announcedPage.current.title) {
+        setShouldHandleTab(true);
+      }
     }
-  }, [breadcrumbs, branding, routeTitle]);
+  }, [breadcrumbs, branding, routeTitle, announcedPage]);
 
   return (
     <PageAnnouncerView
@@ -142,7 +146,7 @@ export const HeaderPageAnnouncer: FC<{
 
 export const ChromeHeaderPageAnnouncer: FC = () => {
   const chrome = useChromeService();
-  const { application } = useChromeComponentsDeps();
+  const { application, announcedPage } = useChromeComponentsDeps();
 
   const inline$ = useMemo(() => chrome.inlineAppHeader.get$(), [chrome]);
   const registered$ = useMemo(() => chrome.appHeader.get$(), [chrome]);
@@ -165,11 +169,13 @@ export const ChromeHeaderPageAnnouncer: FC = () => {
 
   const [routeTitle, setRouteTitle] = useState('');
   const [shouldHandleTab, setShouldHandleTab] = useState(false);
-  const previousLocationRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    const locationChanged = previousLocationRef.current !== location;
-    previousLocationRef.current = location;
+    // The location is empty until it's first read, which isn't a page change
+    const locationChanged = Boolean(location) && location !== announcedPage.current.location;
+    if (location) {
+      announcedPage.current.location = location;
+    }
 
     if (locationChanged) {
       setShouldHandleTab(true);
@@ -187,7 +193,7 @@ export const ChromeHeaderPageAnnouncer: FC = () => {
         clearTimeout(timeout);
       }
     };
-  }, [announcement, location]);
+  }, [announcement, location, announcedPage]);
 
   return (
     <PageAnnouncerView
