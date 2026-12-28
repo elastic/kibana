@@ -57,3 +57,6 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: check_joe_sandbox_online
+    type: joe_sandbox.isOnline
+    connector-id: __JOE_SANDBOX_CONNECTOR_ID__

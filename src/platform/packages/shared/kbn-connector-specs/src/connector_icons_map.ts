@@ -72,6 +72,12 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconJina" */ './specs/jina/icon/jina')),
   ],
   [
+    '.joe_sandbox',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconjoesandbox" */ './specs/joe_sandbox/icon')
+    ),
+  ],
+  [
     '.sharepoint-online',
     lazy(
       () =>
