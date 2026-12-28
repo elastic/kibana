@@ -7,7 +7,7 @@
 
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { Logger } from '@kbn/core/server';
-import { type EsWorkflowExecution, isTerminalStatus } from '@kbn/workflows';
+import { type EsWorkflowExecution, ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { resumeSyncParentIfNeeded } from './resume_sync_parent_if_needed';
 import {
   drainConcurrencyQueueSlots,
@@ -133,6 +133,21 @@ export async function handlePostExecutionLoop({
     await workflowExecutionRepository.updateWorkflowExecution({
       id: finalExecution.id,
       context: { ...finalExecution.context, serviceAccountFailureCleanupPending: false },
+    });
+  }
+
+  // Cancellation can arrive before the step schedules its wake task.
+  if (
+    finalExecution.cancelRequested &&
+    (finalExecution.status === ExecutionStatus.WAITING_FOR_INPUT ||
+      finalExecution.status === ExecutionStatus.WAITING_FOR_CHILD)
+  ) {
+    await workflowTaskManager?.runExistingResumeTask(workflowRunId).catch((err) => {
+      logger.warn(
+        `Failed to wake workflow ${workflowRunId} for cancellation: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
     });
   }
 
