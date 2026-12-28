@@ -140,6 +140,44 @@ export const getOverviewExecutedByProfile = (
   stepExecution: WorkflowStepExecutionDto
 ): WorkflowExecutionDto['executedByProfile'] => overviewExecutedByProfiles.get(stepExecution);
 
+/** Omits user identity fields from the overview context tree when executor visibility is disabled. */
+export const redactOverviewStepExecution = (
+  stepExecution: WorkflowStepExecutionDto,
+  showExecutor: boolean
+): WorkflowStepExecutionDto => {
+  if (showExecutor || !stepExecution.input || typeof stepExecution.input !== 'object') {
+    return stepExecution;
+  }
+  const input = stepExecution.input as Record<string, unknown>;
+  const execution = input.execution;
+  if (!execution || typeof execution !== 'object') {
+    return stepExecution;
+  }
+  const {
+    executedBy: _executedBy,
+    effectiveIdentity,
+    ...restExecution
+  } = execution as {
+    executedBy?: unknown;
+    effectiveIdentity?: WorkflowExecutionDto['effectiveIdentity'];
+    [key: string]: unknown;
+  };
+  const redactedIdentity =
+    effectiveIdentity?.type === 'user'
+      ? { type: effectiveIdentity.type, mode: effectiveIdentity.mode }
+      : effectiveIdentity;
+  return {
+    ...stepExecution,
+    input: {
+      ...input,
+      execution: {
+        ...restExecution,
+        ...(redactedIdentity ? { effectiveIdentity: redactedIdentity } : {}),
+      },
+    },
+  };
+};
+
 export function buildOverviewStepExecutionFromContext(
   workflowExecution: WorkflowExecutionDto
 ): WorkflowStepExecutionDto {

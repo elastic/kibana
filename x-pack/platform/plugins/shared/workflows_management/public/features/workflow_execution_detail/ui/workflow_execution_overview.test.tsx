@@ -32,6 +32,9 @@ jest.mock('./step_execution_data_view', () => ({
   StepExecutionDataView: ({ stepExecution, mode }: any) => (
     <div data-test-subj="mocked-step-execution-data-view">
       {`Mode: ${mode}, Step: ${stepExecution.stepId}`}
+      <span data-test-subj="mocked-step-execution-input">
+        {JSON.stringify(stepExecution.input)}
+      </span>
     </div>
   ),
 }));
@@ -77,22 +80,32 @@ const createMockStepExecution = (
 
 describe('WorkflowExecutionOverview', () => {
   beforeEach(() => {
+    mockShowExecutor.mockReturnValue(true);
     jest.mocked(useKibana).mockImplementation(() => createUseKibanaMockValue());
   });
 
   it('shows the mode but not user details when identities are hidden', () => {
-    mockShowExecutor.mockReturnValueOnce(false);
+    mockShowExecutor.mockReturnValue(false);
     const stepExecution = createMockStepExecution({
       input: {
         execution: {
           executedBy: 'bob',
-          effectiveIdentity: { type: 'user', username: 'alice', mode: 'owner', realm: 'native' },
+          effectiveIdentity: {
+            type: 'user',
+            username: 'alice',
+            mode: 'owner',
+            realm: 'native',
+            profileUid: 'u_alice',
+          },
         },
       },
     });
     renderWithIntl(<WorkflowExecutionOverview stepExecution={stepExecution} />);
     expect(screen.getByText('Owner')).toBeInTheDocument();
-    expect(screen.queryByText(/bob|alice/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/bob|alice|u_alice|native/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('mocked-step-execution-input').textContent).not.toMatch(
+      /bob|alice|u_alice|native/i
+    );
   });
 
   it('resolves the execution identity rather than a workflow definition account', async () => {

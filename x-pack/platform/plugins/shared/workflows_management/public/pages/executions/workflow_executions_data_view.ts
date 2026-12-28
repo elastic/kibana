@@ -92,10 +92,13 @@ export function getWorkflowExecutionsFilterDataViewSpec(showExecutor: boolean): 
   };
 }
 
-export function createWorkflowExecutionsDataView(fieldFormats: FieldFormatsStart): DataView {
+export function createWorkflowExecutionsDataView(
+  fieldFormats: FieldFormatsStart,
+  showExecutor = true
+): DataView {
   return new DataView({
     spec: {
-      ...WORKFLOW_EXECUTIONS_DATA_VIEW_SPEC,
+      ...getWorkflowExecutionsFilterDataViewSpec(showExecutor),
       allowNoIndex: true,
     },
     fieldFormats,

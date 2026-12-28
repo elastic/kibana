@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsWorkflowExecution } from '@kbn/workflows';
+import type { EsWorkflowExecution, WorkflowExecutionDto } from '@kbn/workflows';
 
 /** Only legacy executions used createdBy for the starter; a schedule needs no user. */
 export const getExecutionStarter = ({
@@ -15,3 +15,12 @@ export const getExecutionStarter = ({
   createdBy,
 }: EsWorkflowExecution): string | undefined =>
   executedBy ?? (triggeredBy === 'scheduled' || effectiveIdentity ? undefined : createdBy);
+
+/** Drops internal Owner activation bookkeeping before returning effectiveIdentity over HTTP. */
+export const toPublicEffectiveIdentity = (
+  identity: EsWorkflowExecution['effectiveIdentity']
+): WorkflowExecutionDto['effectiveIdentity'] => {
+  if (identity?.type !== 'user') return identity;
+  const { activationId: _activationId, ...publicIdentity } = identity;
+  return publicIdentity;
+};

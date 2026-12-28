@@ -10,11 +10,13 @@ import { css } from '@emotion/react';
 import React from 'react';
 
 import { i18n } from '@kbn/i18n';
+import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import type {
   WorkflowExecutionDto,
   WorkflowStepExecutionDto,
   WorkflowTokenUsage,
 } from '@kbn/workflows';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { getExecutionStatusIcon } from './shared/status_badge';
 import { TokenUsageBadge } from './shared/token_usage_badge';
@@ -27,7 +29,10 @@ import {
   type ApprovalLabels,
   ResumeExecutionButton,
 } from '../../workflow_execution_detail/ui/resume_execution_button';
-import { getOverviewExecutedByProfile } from '../../workflow_execution_detail/ui/workflow_pseudo_step_context';
+import {
+  getOverviewExecutedByProfile,
+  redactOverviewStepExecution,
+} from '../../workflow_execution_detail/ui/workflow_pseudo_step_context';
 
 interface WorkflowExecutionOverviewProps {
   stepExecution: WorkflowStepExecutionDto;
@@ -77,8 +82,13 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
     waitingStepExecutionId,
   }) => {
     const { euiTheme } = useEuiTheme();
+    const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
 
     const context = stepExecution.input as Record<string, unknown> | undefined;
+    const dataViewStepExecution = React.useMemo(
+      () => redactOverviewStepExecution(stepExecution, showExecutor),
+      [stepExecution, showExecutor]
+    );
     const executionData = context?.execution as
       | {
           isTestRun?: boolean;
@@ -250,7 +260,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
             </EuiFlexItem>
           )}
           <EuiFlexItem css={{ overflow: 'hidden', minHeight: 0 }}>
-            <StepExecutionDataView stepExecution={stepExecution} mode="input" />
+            <StepExecutionDataView stepExecution={dataViewStepExecution} mode="input" />
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiPanel>

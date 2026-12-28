@@ -383,5 +383,47 @@ describe('searchWorkflowExecutions', () => {
         expect.stringContaining('Failed to search workflow executions')
       );
     });
+
+    it('strips internal activationId from user effectiveIdentity in list results', async () => {
+      mockWorkflowDataClient.search.mockResolvedValue({
+        hits: {
+          total: { value: 1, relation: 'eq' },
+          hits: [
+            {
+              _id: 'exec-owner-1',
+              _source: {
+                spaceId: 'default',
+                status: 'completed',
+                startedAt: '2024-01-01T12:00:00Z',
+                workflowId: 'workflow-1',
+                effectiveIdentity: {
+                  type: 'user',
+                  mode: 'owner',
+                  username: 'alice',
+                  realm: 'native',
+                  profileUid: 'u_alice',
+                  activationId: 'act-secret-1',
+                },
+              },
+            },
+          ],
+        },
+      } as any);
+
+      const result = await searchWorkflowExecutions({
+        workflowExecutionsDataClient: mockWorkflowDataClient,
+        logger: mockLogger,
+        query: { term: { workflowId: 'workflow-1' } },
+      });
+
+      expect(result.results[0]?.effectiveIdentity).toEqual({
+        type: 'user',
+        mode: 'owner',
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+      });
+      expect(result.results[0]?.effectiveIdentity).not.toHaveProperty('activationId');
+    });
   });
 });

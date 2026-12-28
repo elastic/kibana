@@ -9,7 +9,9 @@ import { EuiSpacer } from '@elastic/eui';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
+import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import type { ExecutionRunAsMode } from '@kbn/workflows';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { useWorkflowExecutionRerun } from './use_workflow_executions_bulk_actions';
 import { useWorkflowExecutionsPageFilters } from './use_workflow_executions_page_filters';
 import { WorkflowExecutionDetailFlyout } from './workflow_execution_detail_flyout';
@@ -53,9 +55,13 @@ const clearSelectedExecutionIfChanged = (
 
 export const WorkflowExecutionsPageContent = React.memo(() => {
   const { fieldFormats, notifications } = useKibana().services;
+  const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
   const spaceId = useSpaceId();
   const telemetry = useTelemetry();
-  const dataView = useMemo(() => createWorkflowExecutionsDataView(fieldFormats), [fieldFormats]);
+  const dataView = useMemo(
+    () => createWorkflowExecutionsDataView(fieldFormats, showExecutor),
+    [fieldFormats, showExecutor]
+  );
 
   const [query, setQuery] = useState<Query>(DEFAULT_QUERY);
   const [submittedQuery, setSubmittedQuery] = useState<Query>(DEFAULT_QUERY);

@@ -62,6 +62,7 @@ export function WorkflowExecutionList({ workflowId }: WorkflowExecutionListProps
   } = useWorkflowExecutions({
     workflowId,
     ...executionListFilters,
+    executedBy: showExecutor ? executionListFilters.executedBy : [],
     ranAsProfileUid: showExecutor ? executionListFilters.ranAsProfileUid : undefined,
     runName,
   });

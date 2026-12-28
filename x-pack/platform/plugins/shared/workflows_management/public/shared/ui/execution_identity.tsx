@@ -93,7 +93,7 @@ export const RunIdentityName = ({
   identity.type === 'service_account' ? (
     <ServiceAccountName id={identity.id} />
   ) : (
-    <span title={showExecutor ? (identity.profileUid ?? identity.realm) : undefined}>
+    <span title={showExecutor ? identity.realm : undefined}>
       {getRunIdentityLabel(identity, showExecutor)}
     </span>
   );
