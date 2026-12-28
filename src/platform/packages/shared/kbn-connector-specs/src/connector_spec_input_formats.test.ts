@@ -188,6 +188,18 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.crowdsec_cti',
+    field: 'ip',
+    accepts: ['1.2.3.4', '2001:db8::1'],
+    rejects: ['example.com', '1.2.3.0/24', '1.2.3.4 ', ''],
+  },
+  {
+    connector: '.crowdsec_cti',
+    field: 'since',
+    accepts: ['30m', '1h', '3d'],
+    rejects: ['2026-12-27T00:00:00Z', 'abc', '-1h', '24'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
