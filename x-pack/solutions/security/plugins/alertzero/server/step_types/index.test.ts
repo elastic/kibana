@@ -76,10 +76,11 @@ describe('registerStepDefinitions', () => {
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   });
 
-  // The workflow editor rejects a step type that the server registers but the browser does not.
-  it('has a browser definition for every step the server registers', () => {
+  // The workflow editor rejects a step type that the server registers but the browser does not, and
+  // a browser-only definition would offer a step that cannot run.
+  it('registers the same step ids on the server and in the browser', () => {
     const registerStepDefinition = jest.fn();
-    const workflowsExtensions = { registerStepDefinition } as never;
+    const workflowsExtensions = { registerStepDefinition };
 
     registerAlertZeroStepDefinitions({
       workflowsExtensions,
@@ -99,9 +100,7 @@ describe('registerStepDefinitions', () => {
     });
 
     const browserIds = alertZeroStepDefinitions.map(({ id }) => id);
-    expect(registeredIds(registerStepDefinition).filter((id) => !browserIds.includes(id))).toEqual(
-      []
-    );
+    expect([...browserIds].sort()).toEqual(registeredIds(registerStepDefinition).sort());
   });
 
   it('keeps resolve_proposals off the proposals plugin until AlertZero has finished starting', () => {

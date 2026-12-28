@@ -39,6 +39,7 @@ describe('AlertZero public step definitions', () => {
   it('resolves to every AlertZero step that a managed workflow uses in the editor', async () => {
     const resolved = await loadDefinitions();
 
+    // Each Worker's step_definitions.test.ts checks the individual step ids of its list.
     expect(resolved.map(({ id }) => id)).toEqual([
       ReportWorkerOutcomeStepId,
       ...alertTriagePublicStepDefinitions.map(({ id }) => id),

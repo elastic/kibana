@@ -406,7 +406,7 @@ export const WorkerSettingsPanel = React.memo(function WorkerSettingsPanel({
           </p>
         </EuiText>
       </SettingRow>
-      {/* Watch-owned settings for this Worker's `extras`; extras replaces whole-object on save. */}
+      {/* Worker-owned settings for this Worker's `extras`; extras replaces whole-object on save. */}
       {CustomSettings ? (
         <CustomSettings
           worker={worker}
