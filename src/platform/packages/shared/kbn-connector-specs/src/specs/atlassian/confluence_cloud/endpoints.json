@@ -1,0 +1,7 @@
+{
+  "$schema": "../../../endpoints/endpoints.schema.json",
+  "variables": {
+    "subdomain": { "label": "Subdomain" }
+  },
+  "servers": [{ "id": "site", "url": "https://{subdomain}.atlassian.net", "purpose": "api" }]
+}

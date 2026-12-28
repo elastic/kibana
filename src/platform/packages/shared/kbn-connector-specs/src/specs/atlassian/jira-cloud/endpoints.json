@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../endpoints/endpoints.schema.json",
+  "variables": {
+    "subdomain": { "label": "Subdomain" },
+    "cloudId": { "label": "Cloud ID" }
+  },
+  "servers": [
+    { "id": "site", "url": "https://{subdomain}.atlassian.net", "purpose": "api" },
+    {
+      "id": "gateway",
+      "url": "https://api.atlassian.com/ex/jira/{cloudId}",
+      "purpose": "api",
+      "authTypes": ["oauth_authorization_code"]
+    },
+    {
+      "id": "authorize",
+      "url": "https://auth.atlassian.com/authorize",
+      "purpose": "authorize",
+      "authTypes": ["oauth_authorization_code"]
+    },
+    {
+      "id": "token",
+      "url": "https://auth.atlassian.com/oauth/token",
+      "purpose": "token",
+      "authTypes": ["oauth_authorization_code"]
+    }
+  ]
+}

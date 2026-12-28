@@ -54,11 +54,21 @@ describe('connector specs conventions', () => {
       .map((line) => line.trim())
       .filter((line) => line !== '' && !line.startsWith('#'));
 
-    const connectors = fs
-      .readdirSync(SPECS, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map(({ name }) => name)
-      .sort();
+    // A connector directory holds its own .ts files. A directory with none (atlassian) only groups
+    // connectors, so look inside it. Names are paths below specs/, such as atlassian/jira-cloud.
+    const hasOwnSource = (directory: string): boolean =>
+      fs
+        .readdirSync(directory, { withFileTypes: true })
+        .some((entry) => entry.name.endsWith('.ts'));
+    const connectorsIn = (directory: string): string[] =>
+      fs
+        .readdirSync(directory, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .flatMap(({ name }) => {
+          const child = path.join(directory, name);
+          return hasOwnSource(child) ? [path.relative(SPECS, child)] : connectorsIn(child);
+        });
+    const connectors = connectorsIn(SPECS).sort();
     const fileOf = (connector: string): string => path.join(SPECS, connector, 'endpoints.json');
     const migrated = connectors.filter((connector) => fs.existsSync(fileOf(connector)));
 
