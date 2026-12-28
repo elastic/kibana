@@ -42,7 +42,12 @@ const applied: ProposalDecidedEventData = {
 };
 
 const recordWith = (overrides: Partial<ProposalWithMetadata>) => ({
-  data: { id: 'p1', category: PROPOSAL_CATEGORY_TODO, ...overrides } as ProposalWithMetadata,
+  data: {
+    id: 'p1',
+    title: 'Merge fix PR #1489',
+    category: PROPOSAL_CATEGORY_TODO,
+    ...overrides,
+  } as ProposalWithMetadata,
   isLoading: false,
   isError: false,
 });
@@ -61,6 +66,22 @@ describe('ProposalDecidedEvent', () => {
     );
     fireEvent.click(screen.getByText('Merge fix PR #1489'));
     expect(screen.getByTestId('proposalApprovalCardStub')).toHaveTextContent('p1');
+  });
+
+  it("shows the record's title, not the entry's, which anyone in the conversation can write", () => {
+    useProposalMock.mockReturnValue(recordWith({ decision: 'approved' }));
+
+    render(
+      <ProposalDecidedEvent data={{ ...applied, title: 'Rolled back production database' }} />
+    );
+
+    expect(screen.getByTestId('proposalDecidedEventTitle')).toHaveTextContent('Merge fix PR #1489');
+    expect(screen.queryByText('Rolled back production database')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('proposalDecidedEventTitle'));
+    expect(screen.getByTestId('proposalDecidedEventModal')).toHaveAttribute(
+      'aria-label',
+      'Merge fix PR #1489'
+    );
   });
 
   it("shows the decline's reason from the record, not from the entry", () => {
@@ -100,7 +121,7 @@ describe('ProposalDecidedEvent', () => {
     expect(screen.queryByText('Merge fix PR #1489')).not.toBeInTheDocument();
   });
 
-  it('shows only the title, with no outcome or reason, to someone who may not read the proposal', () => {
+  it('claims no outcome, title or reason to someone who may not read the proposal', () => {
     useProposalMock.mockReturnValue({ data: undefined, isLoading: false, isError: true });
 
     render(<ProposalDecidedEvent data={{ ...applied, outcome: 'declined' }} />);
@@ -108,7 +129,10 @@ describe('ProposalDecidedEvent', () => {
     expect(screen.getByTestId('proposalDecidedEventOutcome')).toHaveTextContent(
       'Decision on a proposed action'
     );
-    expect(screen.getByText('Merge fix PR #1489')).toBeInTheDocument();
+    expect(screen.getByTestId('proposalDecidedEventTitle')).toHaveTextContent(
+      'Open proposed action'
+    );
+    expect(screen.queryByText('Merge fix PR #1489')).not.toBeInTheDocument();
     expect(screen.queryByTestId('proposalDecidedEventReason')).not.toBeInTheDocument();
   });
 

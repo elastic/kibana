@@ -33,6 +33,10 @@ const UNREADABLE_LABEL = i18n.translate('xpack.proposals.decidedEvent.unreadable
   defaultMessage: 'Decision on a proposed action',
 });
 
+const UNREADABLE_LINK = i18n.translate('xpack.proposals.decidedEvent.unreadableLink', {
+  defaultMessage: 'Open proposed action',
+});
+
 const UNVERIFIED_TEXT = i18n.translate('xpack.proposals.decidedEvent.unverifiedText', {
   defaultMessage: "This entry doesn't match the proposed action's record.",
 });
@@ -52,9 +56,9 @@ const getDeclineReason = ({
 };
 
 /**
- * The proposed action a decision was made on, read from the proposal itself: the entry carries
- * only what the conversation already shows, and anyone who can write to the conversation can add
- * one. What it claims is shown only when the proposal's record backs it, and the reason only to
+ * The proposed action a decision was made on, read from the proposal itself: anyone who can write
+ * to the conversation can add an entry, so nothing in it is shown as fact. The outcome, title and
+ * reason come from the proposal's record, shown only when that record backs the entry and only to
  * someone who may read the proposal.
  */
 export const ProposalDecidedEvent = ({ data }: ProposalDecidedEventProps) => {
@@ -80,6 +84,9 @@ export const ProposalDecidedEvent = ({ data }: ProposalDecidedEventProps) => {
 
   const declineReason =
     readable && data.outcome === 'declined' ? getDeclineReason(proposal) : undefined;
+  // The record's title, never the event's: a forged entry can name a real decided proposal and
+  // pass the check above with a made-up title. Without the record there is no title to trust.
+  const title = readable ? proposal.title : UNREADABLE_LINK;
 
   return (
     <>
@@ -92,7 +99,7 @@ export const ProposalDecidedEvent = ({ data }: ProposalDecidedEventProps) => {
       <EuiText size="s" data-test-subj="proposalDecidedEvent">
         <p>
           <EuiLink onClick={open} data-test-subj="proposalDecidedEventTitle">
-            {data.title}
+            {title}
           </EuiLink>
         </p>
         {declineReason && (
@@ -105,11 +112,7 @@ export const ProposalDecidedEvent = ({ data }: ProposalDecidedEventProps) => {
         )}
       </EuiText>
       {isOpen && (
-        <EuiModal
-          aria-label={data.title}
-          onClose={close}
-          data-test-subj="proposalDecidedEventModal"
-        >
+        <EuiModal aria-label={title} onClose={close} data-test-subj="proposalDecidedEventModal">
           <EuiModalBody>
             <ProposalApprovalCard proposalId={data.proposalId} />
           </EuiModalBody>
