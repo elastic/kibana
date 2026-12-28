@@ -120,6 +120,12 @@ export const ConnectorIconsMap: Map<
     '.databricks',
     lazy(() => import(/* webpackChunkName: "connectorIconDatabricks" */ './specs/databricks/icon')),
   ],
+  [
+    '.domaintools',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIcondomaintools" */ './specs/domaintools/icon')
+    ),
+  ],
   ['.figma', lazy(() => import(/* webpackChunkName: "connectorIconFigma" */ './specs/figma/icon'))],
   [
     '.confluence-cloud',

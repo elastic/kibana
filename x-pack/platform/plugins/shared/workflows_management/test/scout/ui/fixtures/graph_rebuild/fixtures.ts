@@ -146,6 +146,13 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__DOMAINTOOLS_CONNECTOR_ID__',
+        name: 'scout-rebuild-domaintools',
+        connectorTypeId: '.domaintools',
+        // Creating a connector does not call out, so the API is never reached.
+        secrets: { authType: 'api_key_header', apiKey: 'scout', headerField: 'X-Api-Key' },
+      },
     ],
     knownGaps: [],
   },

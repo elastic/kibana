@@ -57,3 +57,8 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: get_domain_reputation
+    type: domaintools.getDomainReputation
+    connector-id: __DOMAINTOOLS_CONNECTOR_ID__
+    with:
+      domain: example.com
