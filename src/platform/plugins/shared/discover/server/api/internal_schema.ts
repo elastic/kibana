@@ -7,30 +7,34 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 import { dataViewReferenceSchema, dataViewSpecSchema } from '@kbn/as-code-data-views-schema';
 import {
   discoverSessionApiClassicTabSchema,
   discoverSessionApiDataSchema,
   discoverSessionApiEsqlTabSchema,
   discoverSessionApiMetricsTabSchema,
+  sessionColumns,
 } from '@kbn/as-code-discover-schema';
 import { MAX_DISCOVER_SESSION_TABS } from '@kbn/discover-session-constants';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
 import { discoverSessionApiResponseSchema, discoverSessionGetResponseSchema } from './schema';
 
-const internalTabSchema = z.union([
-  discoverSessionApiClassicTabSchema.extend({
-    data_source: z.discriminatedUnion('type', [
-      dataViewReferenceSchema,
-      dataViewSpecSchema.extend({
-        id: z.string().min(1).max(MAX_SAVED_OBJECT_ID_LENGTH).optional(),
-      }),
-    ]),
-  }),
-  discoverSessionApiEsqlTabSchema,
-  discoverSessionApiMetricsTabSchema,
-]);
+const internalTabSchema = lazySchema(() =>
+  z.union([
+    discoverSessionApiClassicTabSchema.extend({
+      ...sessionColumns,
+      data_source: z.discriminatedUnion('type', [
+        dataViewReferenceSchema,
+        dataViewSpecSchema.extend({
+          id: z.string().min(1).max(MAX_SAVED_OBJECT_ID_LENGTH).optional(),
+        }),
+      ]),
+    }),
+    discoverSessionApiEsqlTabSchema.extend(sessionColumns),
+    discoverSessionApiMetricsTabSchema.extend(sessionColumns),
+  ])
+);
 
 /** Uses the public session format while preserving inline Data View IDs for Discover. */
 export const discoverSessionInternalDataSchema = discoverSessionApiDataSchema.extend({

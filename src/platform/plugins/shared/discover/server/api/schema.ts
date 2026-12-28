@@ -17,7 +17,10 @@ import {
   PAGINATION_MAX_SIZE,
 } from '@kbn/as-code-shared-schemas';
 import type { discoverSessionApiControlPanelsSchema } from '@kbn/as-code-discover-schema';
-import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
+import {
+  discoverSessionApiDataSchema,
+  discoverSessionGetDataSchema,
+} from '@kbn/as-code-discover-schema';
 import {
   MAX_DISCOVER_SESSION_TAGS,
   MAX_SEARCH_QUERY_LENGTH,
@@ -88,9 +91,12 @@ export const discoverSessionWarningsSchema = z
       'Warnings about content omitted from the API response due to conversion or validation errors. The saved session is not modified.',
   });
 
-export const discoverSessionGetResponseSchema = discoverSessionApiResponseSchema.extend({
-  warnings: discoverSessionWarningsSchema.optional(),
-});
+export const discoverSessionGetResponseSchema = lazySchema(() =>
+  discoverSessionApiResponseSchema.extend({
+    data: discoverSessionGetDataSchema,
+    warnings: discoverSessionWarningsSchema.optional(),
+  })
+);
 
 // Matches the Dashboard sanitize route so the shared import flyout behaves the same in both apps.
 export const MAX_RELATED_ITEMS = 100;

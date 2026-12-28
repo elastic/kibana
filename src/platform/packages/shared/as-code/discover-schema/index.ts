@@ -19,6 +19,8 @@ export {
   discoverSessionApiDataSchema,
 } from './src/schemas';
 
+export { discoverSessionGetDataSchema, sessionColumns } from './src/schemas/session_data';
+
 export type {
   DiscoverSessionApiClassicTabBase,
   DiscoverSessionApiEsqlTabBase,

@@ -36234,7 +36234,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-discover-session-data'
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-discover-session-get-data'
                   id:
                     description: The Discover session ID.
                     type: string
@@ -180937,6 +180937,613 @@ components:
         - type
         - key
       title: Dropped property
+      type: object
+    Kibana_HTTP_APIs_kbn-discover-session-get-data:
+      additionalProperties: false
+      description: Configuration data for a Discover session.
+      properties:
+        description:
+          default: ''
+          description: A short description of the Discover session.
+          maxLength: 10000
+          type: string
+        tabs:
+          description: Ordered list of tabs in the Discover session. Each tab requires a stable, unique ID, which other saved objects and links can reference.
+          items:
+            anyOf:
+              - additionalProperties: false
+                type: object
+                properties:
+                  breakdown_field:
+                    description: Field name used to split chart data into series.
+                    maxLength: 1000
+                    type: string
+                  chart_interval:
+                    description: Time interval for the chart histogram on this tab.
+                    enum:
+                      - auto
+                      - ms
+                      - s
+                      - m
+                      - h
+                      - d
+                      - w
+                      - M
+                      - 'y'
+                    type: string
+                  column_order:
+                    description: Ordered list of field names to display in the data table. If omitted, defaults to the `defaultColumns` advanced setting.
+                    items:
+                      description: Field name of a column in display order.
+                      type: string
+                    maxItems: 10000
+                    type: array
+                  column_settings:
+                    additionalProperties:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        width:
+                          description: Optional width of the column in pixels.
+                          minimum: 0
+                          type: number
+                    description: Per-column settings keyed by field name, such as width. Keys should correspond to entries in `column_order` when both are set.
+                    type: object
+                  control_panels:
+                    description: The ES|QL controls of the tab.
+                    items:
+                      $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-discover-session-api-esql-control-panel'
+                    maxItems: 1000
+                    type: array
+                  data_source:
+                    description: The data view used by the tab, specified by reference or defined inline.
+                    discriminator:
+                      mapping:
+                        data_view_reference: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-reference-schema'
+                        data_view_spec: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-spec-schema'
+                      propertyName: type
+                    oneOf:
+                      - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-reference-schema'
+                      - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-spec-schema'
+                  default_rendered_nodes:
+                    description: The number of nodes each JSON cell renders by default in the JSON document view.
+                    maximum: 200
+                    minimum: 10
+                    type: number
+                  density:
+                    description: The table row spacing. If omitted, Kibana determines the density from its current settings, such as the user preference.
+                    enum:
+                      - compact
+                      - expanded
+                      - normal
+                    type: string
+                  documents_display_mode:
+                    description: 'How documents are shown: `table` for a formatted table or `json` for a raw JSON tree.'
+                    enum:
+                      - table
+                      - json
+                    type: string
+                  filters:
+                    default: []
+                    description: List of filters to apply to the data in the tab.
+                    items:
+                      $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeFilterSchema'
+                    maxItems: 100
+                    type: array
+                  header_row_height:
+                    anyOf:
+                      - maximum: 5
+                        minimum: 1
+                        type: number
+                      - enum:
+                          - auto
+                        type: string
+                    description: The table header row height, as a number of lines, or `auto` to size it based on content. If omitted, Kibana determines the height from its current settings, such as the user preference.
+                  hide_aggregated_preview:
+                    description: Applies to the field statistics view. When `true`, hides the distribution preview shown for each field. If omitted, previews are shown.
+                    type: boolean
+                  hide_chart:
+                    default: false
+                    description: When `true`, the chart is hidden.
+                    type: boolean
+                  hide_nulls:
+                    description: When `true`, fields with null values are hidden in the JSON document view.
+                    type: boolean
+                  hide_table:
+                    default: false
+                    description: When `true`, the data table is hidden.
+                    type: boolean
+                  id:
+                    description: A unique identifier. Must contain only lowercase letters, numbers, hyphens, and underscores.
+                    maxLength: 250
+                    minLength: 1
+                    type: string
+                  label:
+                    description: The label of the tab.
+                    maxLength: 120
+                    type: string
+                  query:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-query'
+                  refresh_interval:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-service-server-refreshIntervalSchema'
+                    description: The refresh interval of the tab. Applied only when `time_range` is set. When omitted, Discover uses the global refresh interval.
+                  row_height:
+                    anyOf:
+                      - maximum: 20
+                        minimum: 1
+                        type: number
+                      - enum:
+                          - auto
+                        type: string
+                    description: The table data row height, as a number of lines, or `auto` to size it based on content. If omitted, defaults to the `discover:rowHeightOption` advanced setting.
+                  rows_per_page:
+                    description: The number of rows to display per page in the data table. If omitted, defaults to the `discover:sampleRowsPerPage` advanced setting. Has no effect on ES|QL tabs.
+                    maximum: 10000
+                    minimum: 1
+                    type: number
+                  sample_size:
+                    description: The number of documents to sample for the data table. If omitted, defaults to the `discover:sampleSize` advanced setting.
+                    maximum: 10000
+                    minimum: 10
+                    type: number
+                  sort:
+                    default: []
+                    description: Sort configuration for the data table (field and direction).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        direction:
+                          description: 'The sort direction: `asc` for ascending or `desc` for descending.'
+                          enum:
+                            - asc
+                            - desc
+                          type: string
+                        name:
+                          description: The name of the field to sort by.
+                          type: string
+                      required:
+                        - name
+                        - direction
+                    maxItems: 100
+                    type: array
+                  time_range:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-es-query-server-timeRangeSchema'
+                    description: Time range to restore when the tab is opened. When omitted, Discover uses the global time settings.
+                  type:
+                    default: default
+                    description: The tab type. `default` tabs have no type-specific settings.
+                    enum:
+                      - default
+                    type: string
+                  view_mode:
+                    default: documents
+                    description: 'The Discover view mode: `documents` (search hits), `patterns` (pattern analysis), or `aggregated` (field statistics).'
+                    enum:
+                      - documents
+                      - patterns
+                      - aggregated
+                    type: string
+                  vis_context:
+                    additionalProperties: false
+                    description: The saved chart configuration. Discover reuses it when compatible with the tab’s current settings and query results; otherwise, it rebuilds the chart.
+                    type: object
+                    properties:
+                      attributes:
+                        additionalProperties: {}
+                        description: Lens visualization attributes used to render the Discover chart.
+                        type: object
+                      suggestion_type:
+                        description: Chart suggestion type used by Discover to generate this histogram configuration.
+                        enum:
+                          - lensSuggestion
+                          - histogramForESQL
+                          - histogramForDataView
+                        type: string
+                    required:
+                      - suggestion_type
+                      - attributes
+                  wrap_lines:
+                    description: When `true`, long values wrap in the JSON document view. When `false`, they are truncated to a single line.
+                    type: boolean
+                required:
+                  - id
+                  - label
+                  - data_source
+              - additionalProperties: false
+                type: object
+                properties:
+                  breakdown_field:
+                    description: Field name used to split chart data into series.
+                    maxLength: 1000
+                    type: string
+                  column_order:
+                    description: Ordered list of field names to display in the data table. If omitted, defaults to the `defaultColumns` advanced setting.
+                    items:
+                      description: Field name of a column in display order.
+                      type: string
+                    maxItems: 10000
+                    type: array
+                  column_settings:
+                    additionalProperties:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        width:
+                          description: Optional width of the column in pixels.
+                          minimum: 0
+                          type: number
+                    description: Per-column settings keyed by field name, such as width. Keys should correspond to entries in `column_order` when both are set.
+                    type: object
+                  control_panels:
+                    description: The ES|QL controls of the tab.
+                    items:
+                      $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-discover-session-api-esql-control-panel'
+                    maxItems: 1000
+                    type: array
+                  data_source:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
+                  default_rendered_nodes:
+                    description: The number of nodes each JSON cell renders by default in the JSON document view.
+                    maximum: 200
+                    minimum: 10
+                    type: number
+                  density:
+                    description: The table row spacing. If omitted, Kibana determines the density from its current settings, such as the user preference.
+                    enum:
+                      - compact
+                      - expanded
+                      - normal
+                    type: string
+                  documents_display_mode:
+                    description: 'How documents are shown: `table` for a formatted table or `json` for a raw JSON tree.'
+                    enum:
+                      - table
+                      - json
+                    type: string
+                  esql_approximation:
+                    description: When `true`, ES|QL visualizations that use `STATS` run with [approximate execution](https://www.elastic.co/docs/reference/query-languages/esql/esql-query-approximation) for faster, estimated results.
+                    type: boolean
+                  header_row_height:
+                    anyOf:
+                      - maximum: 5
+                        minimum: 1
+                        type: number
+                      - enum:
+                          - auto
+                        type: string
+                    description: The table header row height, as a number of lines, or `auto` to size it based on content. If omitted, Kibana determines the height from its current settings, such as the user preference.
+                  hide_chart:
+                    default: false
+                    description: When `true`, the chart is hidden.
+                    type: boolean
+                  hide_nulls:
+                    description: When `true`, fields with null values are hidden in the JSON document view.
+                    type: boolean
+                  hide_table:
+                    default: false
+                    description: When `true`, the data table is hidden.
+                    type: boolean
+                  id:
+                    description: A unique identifier. Must contain only lowercase letters, numbers, hyphens, and underscores.
+                    maxLength: 250
+                    minLength: 1
+                    type: string
+                  label:
+                    description: The label of the tab.
+                    maxLength: 120
+                    type: string
+                  refresh_interval:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-service-server-refreshIntervalSchema'
+                    description: The refresh interval of the tab. Applied only when `time_range` is set. When omitted, Discover uses the global refresh interval.
+                  row_height:
+                    anyOf:
+                      - maximum: 20
+                        minimum: 1
+                        type: number
+                      - enum:
+                          - auto
+                        type: string
+                    description: The table data row height, as a number of lines, or `auto` to size it based on content. If omitted, defaults to the `discover:rowHeightOption` advanced setting.
+                  rows_per_page:
+                    description: The number of rows to display per page in the data table. If omitted, defaults to the `discover:sampleRowsPerPage` advanced setting. Has no effect on ES|QL tabs.
+                    maximum: 10000
+                    minimum: 1
+                    type: number
+                  sort:
+                    default: []
+                    description: Sort configuration for the data table (field and direction).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        direction:
+                          description: 'The sort direction: `asc` for ascending or `desc` for descending.'
+                          enum:
+                            - asc
+                            - desc
+                          type: string
+                        name:
+                          description: The name of the field to sort by.
+                          type: string
+                      required:
+                        - name
+                        - direction
+                    maxItems: 100
+                    type: array
+                  time_range:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-es-query-server-timeRangeSchema'
+                    description: Time range to restore when the tab is opened. When omitted, Discover uses the global time settings.
+                  type:
+                    default: default
+                    description: The tab type. `default` tabs have no type-specific settings.
+                    enum:
+                      - default
+                    type: string
+                  vis_context:
+                    additionalProperties: false
+                    description: The saved chart configuration. Discover reuses it when compatible with the tab’s current settings and query results; otherwise, it rebuilds the chart.
+                    type: object
+                    properties:
+                      attributes:
+                        additionalProperties: {}
+                        description: Lens visualization attributes used to render the Discover chart.
+                        type: object
+                      suggestion_type:
+                        description: Chart suggestion type used by Discover to generate this histogram configuration.
+                        enum:
+                          - lensSuggestion
+                          - histogramForESQL
+                          - histogramForDataView
+                        type: string
+                    required:
+                      - suggestion_type
+                      - attributes
+                  wrap_lines:
+                    description: When `true`, long values wrap in the JSON document view. When `false`, they are truncated to a single line.
+                    type: boolean
+                required:
+                  - id
+                  - label
+                  - data_source
+              - additionalProperties: false
+                description: An ES|QL tab with saved metrics grid settings.
+                properties:
+                  breakdown_field:
+                    description: Field name used to split chart data into series.
+                    maxLength: 1000
+                    type: string
+                  column_order:
+                    description: Ordered list of field names to display in the data table. If omitted, defaults to the `defaultColumns` advanced setting.
+                    items:
+                      description: Field name of a column in display order.
+                      type: string
+                    maxItems: 10000
+                    type: array
+                  column_settings:
+                    additionalProperties:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        width:
+                          description: Optional width of the column in pixels.
+                          minimum: 0
+                          type: number
+                    description: Per-column settings keyed by field name, such as width. Keys should correspond to entries in `column_order` when both are set.
+                    type: object
+                  control_panels:
+                    description: The ES|QL controls of the tab.
+                    items:
+                      $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-discover-session-api-esql-control-panel'
+                    maxItems: 1000
+                    type: array
+                  counter_aggregation:
+                    description: Aggregation applied to counter metric fields.
+                    enum:
+                      - avg
+                      - sum
+                      - min
+                      - max
+                    type: string
+                  data_source:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
+                  default_rendered_nodes:
+                    description: The number of nodes each JSON cell renders by default in the JSON document view.
+                    maximum: 200
+                    minimum: 10
+                    type: number
+                  density:
+                    description: The table row spacing. If omitted, Kibana determines the density from its current settings, such as the user preference.
+                    enum:
+                      - compact
+                      - expanded
+                      - normal
+                    type: string
+                  dimensions:
+                    description: Fields used to group metrics in the metrics grid.
+                    items:
+                      maxLength: 1000
+                      type: string
+                    maxItems: 5
+                    type: array
+                  documents_display_mode:
+                    description: 'How documents are shown: `table` for a formatted table or `json` for a raw JSON tree.'
+                    enum:
+                      - table
+                      - json
+                    type: string
+                  esql_approximation:
+                    description: When `true`, ES|QL visualizations that use `STATS` run with [approximate execution](https://www.elastic.co/docs/reference/query-languages/esql/esql-query-approximation) for faster, estimated results.
+                    type: boolean
+                  gauge_aggregation:
+                    description: Aggregation applied to gauge metric fields.
+                    enum:
+                      - avg
+                      - sum
+                      - min
+                      - max
+                    type: string
+                  grid_sort_direction:
+                    description: Direction of the metrics grid order. If omitted, defaults to ascending.
+                    enum:
+                      - asc
+                      - desc
+                    type: string
+                  grid_sort_field:
+                    description: Criterion used to order metrics in the metrics grid. `recency` orders by the metrics the viewing user explored most recently in their own browser. If omitted, metrics are ordered alphabetically.
+                    enum:
+                      - alphabetically
+                      - recency
+                    type: string
+                  header_row_height:
+                    anyOf:
+                      - maximum: 5
+                        minimum: 1
+                        type: number
+                      - enum:
+                          - auto
+                        type: string
+                    description: The table header row height, as a number of lines, or `auto` to size it based on content. If omitted, Kibana determines the height from its current settings, such as the user preference.
+                  hide_chart:
+                    default: false
+                    description: When `true`, the chart is hidden.
+                    type: boolean
+                  hide_nulls:
+                    description: When `true`, fields with null values are hidden in the JSON document view.
+                    type: boolean
+                  hide_table:
+                    default: false
+                    description: When `true`, the data table is hidden.
+                    type: boolean
+                  histogram_percentile:
+                    description: Percentile displayed for histogram metric fields.
+                    enum:
+                      - p50
+                      - p75
+                      - p90
+                      - p95
+                      - p99
+                    type: string
+                  histogram_visualization:
+                    description: How histogram metrics are drawn. If omitted, Discover uses the distribution chart.
+                    enum:
+                      - lnsXY
+                      - lnsHeatmap
+                    type: string
+                  id:
+                    description: A unique identifier. Must contain only lowercase letters, numbers, hyphens, and underscores.
+                    maxLength: 250
+                    minLength: 1
+                    type: string
+                  label:
+                    description: The label of the tab.
+                    maxLength: 120
+                    type: string
+                  refresh_interval:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-service-server-refreshIntervalSchema'
+                    description: The refresh interval of the tab. Applied only when `time_range` is set. When omitted, Discover uses the global refresh interval.
+                  row_height:
+                    anyOf:
+                      - maximum: 20
+                        minimum: 1
+                        type: number
+                      - enum:
+                          - auto
+                        type: string
+                    description: The table data row height, as a number of lines, or `auto` to size it based on content. If omitted, defaults to the `discover:rowHeightOption` advanced setting.
+                  rows_per_page:
+                    description: The number of rows to display per page in the data table. If omitted, defaults to the `discover:sampleRowsPerPage` advanced setting. Has no effect on ES|QL tabs.
+                    maximum: 10000
+                    minimum: 1
+                    type: number
+                  search_term:
+                    description: Search term used to filter metrics in the metrics grid.
+                    maxLength: 1000
+                    type: string
+                  sort:
+                    default: []
+                    description: Sort configuration for the data table (field and direction).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        direction:
+                          description: 'The sort direction: `asc` for ascending or `desc` for descending.'
+                          enum:
+                            - asc
+                            - desc
+                          type: string
+                        name:
+                          description: The name of the field to sort by.
+                          type: string
+                      required:
+                        - name
+                        - direction
+                    maxItems: 100
+                    type: array
+                  time_range:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-es-query-server-timeRangeSchema'
+                    description: Time range to restore when the tab is opened. When omitted, Discover uses the global time settings.
+                  type:
+                    description: A tab with saved metrics grid settings. Requires an ES|QL data source. These settings are used only when the query supports the metrics experience.
+                    enum:
+                      - metrics
+                    type: string
+                  vis_context:
+                    additionalProperties: false
+                    description: The saved chart configuration. Discover reuses it when compatible with the tab’s current settings and query results; otherwise, it rebuilds the chart.
+                    type: object
+                    properties:
+                      attributes:
+                        additionalProperties: {}
+                        description: Lens visualization attributes used to render the Discover chart.
+                        type: object
+                      suggestion_type:
+                        description: Chart suggestion type used by Discover to generate this histogram configuration.
+                        enum:
+                          - lensSuggestion
+                          - histogramForESQL
+                          - histogramForDataView
+                        type: string
+                    required:
+                      - suggestion_type
+                      - attributes
+                  wrap_lines:
+                    description: When `true`, long values wrap in the JSON document view. When `false`, they are truncated to a single line.
+                    type: boolean
+                required:
+                  - id
+                  - label
+                  - data_source
+                  - type
+                  - dimensions
+                  - search_term
+                  - counter_aggregation
+                  - gauge_aggregation
+                  - histogram_percentile
+                title: Metrics tab
+                type: object
+            description: A Discover tab definition. `data_source.type` identifies the data source; `type` identifies the tab type. The tab type describes the saved settings and does not change how Discover displays the tab. Default tabs support data views and ES|QL; metrics tabs support only ES|QL.
+          maxItems: 25
+          minItems: 1
+          type: array
+        tags:
+          default: []
+          description: Tag IDs to associate with this Discover session.
+          items:
+            maxLength: 250
+            type: string
+          maxItems: 1000
+          type: array
+        title:
+          description: The title of the Discover session.
+          maxLength: 1000
+          minLength: 1
+          type: string
+      required:
+        - title
+        - tabs
+      title: Discover session data
       type: object
     Kibana_HTTP_APIs_kbn-es-query-server-timeRangeSchema:
       additionalProperties: false
