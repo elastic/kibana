@@ -92,8 +92,8 @@
   },
   "sources": {
     "platform": {
-      "apiVersion": "1.0.170",
-      "fetchedAt": "2026-12-21T11:19:58.941Z",
+      "apiVersion": "1.0.171",
+      "fetchedAt": "2026-12-28T11:29:01.639Z",
       "format": "openapi",
       "url": "https://api.platform.censys.io/openapi.json"
     }

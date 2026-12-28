@@ -4288,6 +4288,9 @@
                                           "format": "int32",
                                           "type": "integer"
                                         },
+                                        "accelerator_pool_id": {
+                                          "type": "string"
+                                        },
                                         "accelerator_type": {
                                           "enum": [
                                             "GPU_1xA10",
@@ -4881,6 +4884,9 @@
                                                   "format": "int32",
                                                   "type": "integer"
                                                 },
+                                                "accelerator_pool_id": {
+                                                  "type": "string"
+                                                },
                                                 "accelerator_type": {
                                                   "enum": [
                                                     "GPU_1xA10",
@@ -4977,6 +4983,9 @@
                                   },
                                   "compute": {
                                     "properties": {
+                                      "accelerator_pool_id": {
+                                        "type": "string"
+                                      },
                                       "hardware_accelerator": {
                                         "enum": [
                                           "GPU_1xA10",
@@ -5968,6 +5977,50 @@
                                       "connection_resource_name": {
                                         "type": "string"
                                       },
+                                      "incremental_refresh_config": {
+                                        "properties": {
+                                          "archive_window_granularity": {
+                                            "enum": [
+                                              "REFRESH_GRANULARITY_DAY",
+                                              "REFRESH_GRANULARITY_MONTH",
+                                              "REFRESH_GRANULARITY_QUARTER",
+                                              "REFRESH_GRANULARITY_YEAR"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "archive_window_periods": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          },
+                                          "detect_data_changes": {
+                                            "type": "boolean"
+                                          },
+                                          "mode": {
+                                            "enum": [
+                                              "REFRESH_POLICY_MODE_HYBRID",
+                                              "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "only_refresh_complete_periods": {
+                                            "type": "boolean"
+                                          },
+                                          "refresh_window_granularity": {
+                                            "enum": [
+                                              "REFRESH_GRANULARITY_DAY",
+                                              "REFRESH_GRANULARITY_MONTH",
+                                              "REFRESH_GRANULARITY_QUARTER",
+                                              "REFRESH_GRANULARITY_YEAR"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "refresh_window_periods": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
                                       "power_bi_model": {
                                         "properties": {
                                           "authentication_method": {
@@ -6004,6 +6057,12 @@
                                         "items": {
                                           "properties": {
                                             "catalog": {
+                                              "type": "string"
+                                            },
+                                            "detect_data_changes_column": {
+                                              "type": "string"
+                                            },
+                                            "incremental_refresh_datetime_column": {
                                               "type": "string"
                                             },
                                             "name": {
@@ -7181,6 +7240,50 @@
                               "connection_resource_name": {
                                 "type": "string"
                               },
+                              "incremental_refresh_config": {
+                                "properties": {
+                                  "archive_window_granularity": {
+                                    "enum": [
+                                      "REFRESH_GRANULARITY_DAY",
+                                      "REFRESH_GRANULARITY_MONTH",
+                                      "REFRESH_GRANULARITY_QUARTER",
+                                      "REFRESH_GRANULARITY_YEAR"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "archive_window_periods": {
+                                    "format": "int32",
+                                    "type": "integer"
+                                  },
+                                  "detect_data_changes": {
+                                    "type": "boolean"
+                                  },
+                                  "mode": {
+                                    "enum": [
+                                      "REFRESH_POLICY_MODE_HYBRID",
+                                      "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "only_refresh_complete_periods": {
+                                    "type": "boolean"
+                                  },
+                                  "refresh_window_granularity": {
+                                    "enum": [
+                                      "REFRESH_GRANULARITY_DAY",
+                                      "REFRESH_GRANULARITY_MONTH",
+                                      "REFRESH_GRANULARITY_QUARTER",
+                                      "REFRESH_GRANULARITY_YEAR"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "refresh_window_periods": {
+                                    "format": "int32",
+                                    "type": "integer"
+                                  }
+                                },
+                                "type": "object"
+                              },
                               "power_bi_model": {
                                 "properties": {
                                   "authentication_method": {
@@ -7217,6 +7320,12 @@
                                 "items": {
                                   "properties": {
                                     "catalog": {
+                                      "type": "string"
+                                    },
+                                    "detect_data_changes_column": {
+                                      "type": "string"
+                                    },
+                                    "incremental_refresh_datetime_column": {
                                       "type": "string"
                                     },
                                     "name": {
@@ -10066,6 +10175,9 @@
                                               "format": "int32",
                                               "type": "integer"
                                             },
+                                            "accelerator_pool_id": {
+                                              "type": "string"
+                                            },
                                             "accelerator_type": {
                                               "enum": [
                                                 "GPU_1xA10",
@@ -10659,6 +10771,9 @@
                                                       "format": "int32",
                                                       "type": "integer"
                                                     },
+                                                    "accelerator_pool_id": {
+                                                      "type": "string"
+                                                    },
                                                     "accelerator_type": {
                                                       "enum": [
                                                         "GPU_1xA10",
@@ -10755,6 +10870,9 @@
                                       },
                                       "compute": {
                                         "properties": {
+                                          "accelerator_pool_id": {
+                                            "type": "string"
+                                          },
                                           "hardware_accelerator": {
                                             "enum": [
                                               "GPU_1xA10",
@@ -11746,6 +11864,50 @@
                                           "connection_resource_name": {
                                             "type": "string"
                                           },
+                                          "incremental_refresh_config": {
+                                            "properties": {
+                                              "archive_window_granularity": {
+                                                "enum": [
+                                                  "REFRESH_GRANULARITY_DAY",
+                                                  "REFRESH_GRANULARITY_MONTH",
+                                                  "REFRESH_GRANULARITY_QUARTER",
+                                                  "REFRESH_GRANULARITY_YEAR"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "archive_window_periods": {
+                                                "format": "int32",
+                                                "type": "integer"
+                                              },
+                                              "detect_data_changes": {
+                                                "type": "boolean"
+                                              },
+                                              "mode": {
+                                                "enum": [
+                                                  "REFRESH_POLICY_MODE_HYBRID",
+                                                  "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "only_refresh_complete_periods": {
+                                                "type": "boolean"
+                                              },
+                                              "refresh_window_granularity": {
+                                                "enum": [
+                                                  "REFRESH_GRANULARITY_DAY",
+                                                  "REFRESH_GRANULARITY_MONTH",
+                                                  "REFRESH_GRANULARITY_QUARTER",
+                                                  "REFRESH_GRANULARITY_YEAR"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "refresh_window_periods": {
+                                                "format": "int32",
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
                                           "power_bi_model": {
                                             "properties": {
                                               "authentication_method": {
@@ -11782,6 +11944,12 @@
                                             "items": {
                                               "properties": {
                                                 "catalog": {
+                                                  "type": "string"
+                                                },
+                                                "detect_data_changes_column": {
+                                                  "type": "string"
+                                                },
+                                                "incremental_refresh_datetime_column": {
                                                   "type": "string"
                                                 },
                                                 "name": {
@@ -12959,6 +13127,50 @@
                                   "connection_resource_name": {
                                     "type": "string"
                                   },
+                                  "incremental_refresh_config": {
+                                    "properties": {
+                                      "archive_window_granularity": {
+                                        "enum": [
+                                          "REFRESH_GRANULARITY_DAY",
+                                          "REFRESH_GRANULARITY_MONTH",
+                                          "REFRESH_GRANULARITY_QUARTER",
+                                          "REFRESH_GRANULARITY_YEAR"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "archive_window_periods": {
+                                        "format": "int32",
+                                        "type": "integer"
+                                      },
+                                      "detect_data_changes": {
+                                        "type": "boolean"
+                                      },
+                                      "mode": {
+                                        "enum": [
+                                          "REFRESH_POLICY_MODE_HYBRID",
+                                          "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "only_refresh_complete_periods": {
+                                        "type": "boolean"
+                                      },
+                                      "refresh_window_granularity": {
+                                        "enum": [
+                                          "REFRESH_GRANULARITY_DAY",
+                                          "REFRESH_GRANULARITY_MONTH",
+                                          "REFRESH_GRANULARITY_QUARTER",
+                                          "REFRESH_GRANULARITY_YEAR"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "refresh_window_periods": {
+                                        "format": "int32",
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
                                   "power_bi_model": {
                                     "properties": {
                                       "authentication_method": {
@@ -12995,6 +13207,12 @@
                                     "items": {
                                       "properties": {
                                         "catalog": {
+                                          "type": "string"
+                                        },
+                                        "detect_data_changes_column": {
+                                          "type": "string"
+                                        },
+                                        "incremental_refresh_datetime_column": {
                                           "type": "string"
                                         },
                                         "name": {
@@ -15958,6 +16176,9 @@
                                                 "format": "int32",
                                                 "type": "integer"
                                               },
+                                              "accelerator_pool_id": {
+                                                "type": "string"
+                                              },
                                               "accelerator_type": {
                                                 "enum": [
                                                   "GPU_1xA10",
@@ -16551,6 +16772,9 @@
                                                         "format": "int32",
                                                         "type": "integer"
                                                       },
+                                                      "accelerator_pool_id": {
+                                                        "type": "string"
+                                                      },
                                                       "accelerator_type": {
                                                         "enum": [
                                                           "GPU_1xA10",
@@ -16647,6 +16871,9 @@
                                         },
                                         "compute": {
                                           "properties": {
+                                            "accelerator_pool_id": {
+                                              "type": "string"
+                                            },
                                             "hardware_accelerator": {
                                               "enum": [
                                                 "GPU_1xA10",
@@ -17638,6 +17865,50 @@
                                             "connection_resource_name": {
                                               "type": "string"
                                             },
+                                            "incremental_refresh_config": {
+                                              "properties": {
+                                                "archive_window_granularity": {
+                                                  "enum": [
+                                                    "REFRESH_GRANULARITY_DAY",
+                                                    "REFRESH_GRANULARITY_MONTH",
+                                                    "REFRESH_GRANULARITY_QUARTER",
+                                                    "REFRESH_GRANULARITY_YEAR"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "archive_window_periods": {
+                                                  "format": "int32",
+                                                  "type": "integer"
+                                                },
+                                                "detect_data_changes": {
+                                                  "type": "boolean"
+                                                },
+                                                "mode": {
+                                                  "enum": [
+                                                    "REFRESH_POLICY_MODE_HYBRID",
+                                                    "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "only_refresh_complete_periods": {
+                                                  "type": "boolean"
+                                                },
+                                                "refresh_window_granularity": {
+                                                  "enum": [
+                                                    "REFRESH_GRANULARITY_DAY",
+                                                    "REFRESH_GRANULARITY_MONTH",
+                                                    "REFRESH_GRANULARITY_QUARTER",
+                                                    "REFRESH_GRANULARITY_YEAR"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "refresh_window_periods": {
+                                                  "format": "int32",
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "type": "object"
+                                            },
                                             "power_bi_model": {
                                               "properties": {
                                                 "authentication_method": {
@@ -17674,6 +17945,12 @@
                                               "items": {
                                                 "properties": {
                                                   "catalog": {
+                                                    "type": "string"
+                                                  },
+                                                  "detect_data_changes_column": {
+                                                    "type": "string"
+                                                  },
+                                                  "incremental_refresh_datetime_column": {
                                                     "type": "string"
                                                   },
                                                   "name": {
@@ -18851,6 +19128,50 @@
                                     "connection_resource_name": {
                                       "type": "string"
                                     },
+                                    "incremental_refresh_config": {
+                                      "properties": {
+                                        "archive_window_granularity": {
+                                          "enum": [
+                                            "REFRESH_GRANULARITY_DAY",
+                                            "REFRESH_GRANULARITY_MONTH",
+                                            "REFRESH_GRANULARITY_QUARTER",
+                                            "REFRESH_GRANULARITY_YEAR"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "archive_window_periods": {
+                                          "format": "int32",
+                                          "type": "integer"
+                                        },
+                                        "detect_data_changes": {
+                                          "type": "boolean"
+                                        },
+                                        "mode": {
+                                          "enum": [
+                                            "REFRESH_POLICY_MODE_HYBRID",
+                                            "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "only_refresh_complete_periods": {
+                                          "type": "boolean"
+                                        },
+                                        "refresh_window_granularity": {
+                                          "enum": [
+                                            "REFRESH_GRANULARITY_DAY",
+                                            "REFRESH_GRANULARITY_MONTH",
+                                            "REFRESH_GRANULARITY_QUARTER",
+                                            "REFRESH_GRANULARITY_YEAR"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "refresh_window_periods": {
+                                          "format": "int32",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
                                     "power_bi_model": {
                                       "properties": {
                                         "authentication_method": {
@@ -18887,6 +19208,12 @@
                                       "items": {
                                         "properties": {
                                           "catalog": {
+                                            "type": "string"
+                                          },
+                                          "detect_data_changes_column": {
+                                            "type": "string"
+                                          },
+                                          "incremental_refresh_datetime_column": {
                                             "type": "string"
                                           },
                                           "name": {

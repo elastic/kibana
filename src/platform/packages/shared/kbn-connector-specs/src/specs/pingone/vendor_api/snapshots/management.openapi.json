@@ -5857,6 +5857,10 @@
                 "format": "password",
                 "type": "string"
               },
+              "clientSecretSigningKeyHash": {
+                "readOnly": true,
+                "type": "string"
+              },
               "keyId": {
                 "type": "string"
               },
@@ -5866,7 +5870,6 @@
             },
             "required": [
               "clientId",
-              "clientSecretSigningKey",
               "keyId",
               "teamId"
             ],
@@ -5943,11 +5946,14 @@
               "clientSecret": {
                 "format": "password",
                 "type": "string"
+              },
+              "clientSecretHash": {
+                "readOnly": true,
+                "type": "string"
               }
             },
             "required": [
-              "clientId",
-              "clientSecret"
+              "clientId"
             ],
             "type": "object"
           }
@@ -6057,11 +6063,14 @@
               "appSecret": {
                 "format": "password",
                 "type": "string"
+              },
+              "appSecretHash": {
+                "readOnly": true,
+                "type": "string"
               }
             },
             "required": [
-              "appId",
-              "appSecret"
+              "appId"
             ],
             "type": "object"
           }
@@ -6099,6 +6108,10 @@
                 "format": "password",
                 "type": "string"
               },
+              "clientSecretHash": {
+                "readOnly": true,
+                "type": "string"
+              },
               "discoveryEndpoint": {
                 "type": "string"
               },
@@ -6133,7 +6146,6 @@
             "required": [
               "authorizationEndpoint",
               "clientId",
-              "clientSecret",
               "issuer",
               "jwksEndpoint",
               "scopes",
@@ -6160,12 +6172,15 @@
               "clientSecret": {
                 "format": "password",
                 "type": "string"
+              },
+              "clientSecretHash": {
+                "readOnly": true,
+                "type": "string"
               }
             },
             "required": [
               "clientEnvironment",
-              "clientId",
-              "clientSecret"
+              "clientId"
             ],
             "type": "object"
           }

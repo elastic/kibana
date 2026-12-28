@@ -8917,7 +8917,8 @@
                 "container_registry_push",
                 "duo_workflow",
                 "pipeline_execution_policy_schedule",
-                "dependency_management_security_update"
+                "dependency_management_security_update",
+                "environment_service"
               ],
               "nullable": true,
               "type": "string"

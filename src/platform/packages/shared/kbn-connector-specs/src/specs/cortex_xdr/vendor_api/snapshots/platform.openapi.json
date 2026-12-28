@@ -1609,6 +1609,9 @@
                                   "type": "string"
                                 },
                                 {
+                                  "type": "integer"
+                                },
+                                {
                                   "items": {
                                     "type": "string"
                                   },

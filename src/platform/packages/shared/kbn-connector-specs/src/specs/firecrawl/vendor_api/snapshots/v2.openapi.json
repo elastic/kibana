@@ -1401,6 +1401,9 @@
             },
             "type": "array"
           },
+          "sitemapFound": {
+            "type": "boolean"
+          },
           "success": {
             "type": "boolean"
           },

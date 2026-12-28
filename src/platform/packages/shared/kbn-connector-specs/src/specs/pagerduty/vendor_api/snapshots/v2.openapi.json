@@ -133,39 +133,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/responses/Conflict/content/application~1json/schema"
-            }
-          }
-        }
-      },
-      "Conflict": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "properties": {
-                "error": {
-                  "properties": {
-                    "code": {
-                      "readOnly": true,
-                      "type": "integer"
-                    },
-                    "errors": {
-                      "items": {
-                        "readOnly": true,
-                        "type": "string"
-                      },
-                      "readOnly": true,
-                      "type": "array"
-                    },
-                    "message": {
-                      "readOnly": true,
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              },
-              "type": "object"
+              "$ref": "#/components/schemas/Error"
             }
           }
         }
@@ -174,7 +142,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/responses/Conflict/content/application~1json/schema"
+              "$ref": "#/components/schemas/Error"
             }
           }
         }
@@ -183,7 +151,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/responses/Conflict/content/application~1json/schema"
+              "$ref": "#/components/schemas/Error"
             }
           }
         }
@@ -192,7 +160,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/responses/Conflict/content/application~1json/schema"
+              "$ref": "#/components/schemas/Error"
             }
           }
         }
@@ -201,7 +169,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/responses/Conflict/content/application~1json/schema"
+              "$ref": "#/components/schemas/Error"
             }
           }
         }
@@ -714,6 +682,32 @@
         "required": [
           "type"
         ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "readOnly": true,
+                "type": "integer"
+              },
+              "errors": {
+                "items": {
+                  "readOnly": true,
+                  "type": "string"
+                },
+                "readOnly": true,
+                "type": "array"
+              },
+              "message": {
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "EscalationPolicy": {
