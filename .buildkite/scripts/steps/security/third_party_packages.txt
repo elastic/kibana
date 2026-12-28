@@ -94,3 +94,9 @@ tabbable
 @rrweb/types
 rrweb
 rrweb-snapshot
+@configcat/sdk
+@openfeature/config-cat-core
+@openfeature/config-cat-provider
+@rjsf/core
+@rjsf/utils
+@spotify-confidence/openfeature-server-provider-local

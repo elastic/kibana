@@ -15,10 +15,11 @@ import { createCache } from 'cache-manager';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 /**
- * Creating a Cloud session is a login call to the Cloud console, an endpoint shared by every test
- * job running against Cloud that starts responding with 429 when many of them log in at once. The
- * session depends on the console hostname and the user credentials only, so it is cached on disk
- * and reused by every test process started from the same checkout.
+ * Creating a Cloud session is a login call to Elastic Cloud ('TEST_CLOUD_HOST_NAME'), an endpoint
+ * shared by every test job running against Cloud that starts responding with 429 when many of them
+ * log in at once. The session depends on that hostname and the user credentials only, so it is
+ * cached on disk and reused by every test process started from the same checkout. See
+ * 'createCloudSAMLSession' for what this token is and is not.
  */
 
 /** Cache lifetime in minutes, '0' disables caching. */
@@ -38,6 +39,8 @@ export interface CloudSessionKey {
 }
 
 export interface CloudSessionCache {
+  /** Where the cache keeps its entries, so that the login lock can live beside them. */
+  readonly dir: string;
   get(key: CloudSessionKey): Promise<string | undefined>;
   set(key: CloudSessionKey, token: string): Promise<void>;
   delete(key: CloudSessionKey): Promise<void>;
@@ -101,6 +104,8 @@ export const createCloudSessionCache = ({
   const toCacheKey = ({ hostname, email }: CloudSessionKey) => `${hostname}|${email}`;
 
   return {
+    dir: cacheDir,
+
     async get(key) {
       try {
         const token = await cache.get<string>(toCacheKey(key));

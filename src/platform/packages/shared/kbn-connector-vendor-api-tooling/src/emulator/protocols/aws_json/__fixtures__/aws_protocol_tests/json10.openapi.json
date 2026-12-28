@@ -1,0 +1,1762 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Sample Json 1.0 Protocol Service",
+    "version": "2020-07-14"
+  },
+  "servers": [
+    {
+      "url": "https://jsonrpc10.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/ContentTypeParameters": {
+      "post": {
+        "operationId": "ContentTypeParameters",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentTypeParametersRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentTypeParametersRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ContentTypeParameters 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTypeParametersResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTypeParametersResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/EmptyInputAndEmptyOutput": {
+      "post": {
+        "operationId": "EmptyInputAndEmptyOutput",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInputAndEmptyOutputRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInputAndEmptyOutputRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "EmptyInputAndEmptyOutput 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyInputAndEmptyOutputResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyInputAndEmptyOutputResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/EndpointOperation": {
+      "post": {
+        "operationId": "EndpointOperation",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointOperationRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointOperationRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "EndpointOperation 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOperationResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOperationResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/EndpointWithHostLabelOperation": {
+      "post": {
+        "operationId": "EndpointWithHostLabelOperation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointWithHostLabelOperationRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointWithHostLabelOperationRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "EndpointWithHostLabelOperation 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointWithHostLabelOperationResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointWithHostLabelOperationResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/GreetingWithErrors": {
+      "post": {
+        "operationId": "GreetingWithErrors",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GreetingWithErrorsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/GreetingWithErrorsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "GreetingWithErrors 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GreetingWithErrorsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/GreetingWithErrorsResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ComplexErrorResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidGreetingResponseContent"
+                    }
+                  ]
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ComplexErrorResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidGreetingResponseContent"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FooErrorResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/FooErrorResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HostWithPathOperation": {
+      "post": {
+        "operationId": "HostWithPathOperation",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostWithPathOperationRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/HostWithPathOperationRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HostWithPathOperation 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostWithPathOperationResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostWithPathOperationResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/JsonUnions": {
+      "post": {
+        "operationId": "JsonUnions",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonUnionsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonUnionsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JsonUnions 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonUnionsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonUnionsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/NoInputAndNoOutput": {
+      "post": {
+        "operationId": "NoInputAndNoOutput",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoInputAndNoOutputRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/NoInputAndNoOutputRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NoInputAndNoOutput 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoInputAndNoOutputResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoInputAndNoOutputResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/NoInputAndOutput": {
+      "post": {
+        "operationId": "NoInputAndOutput",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoInputAndOutputRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/NoInputAndOutputRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NoInputAndOutput 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoInputAndOutputResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoInputAndOutputResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/OperationWithDefaults": {
+      "post": {
+        "operationId": "OperationWithDefaults",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithDefaultsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithDefaultsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OperationWithDefaults 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithDefaultsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithDefaultsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/OperationWithNestedStructure": {
+      "post": {
+        "operationId": "OperationWithNestedStructure",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithNestedStructureRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithNestedStructureRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OperationWithNestedStructure 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithNestedStructureResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithNestedStructureResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/OperationWithRequiredMembers": {
+      "post": {
+        "operationId": "OperationWithRequiredMembers",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithRequiredMembersRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithRequiredMembersRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OperationWithRequiredMembers 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithRequiredMembersResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithRequiredMembersResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/OperationWithRequiredMembersWithDefaults": {
+      "post": {
+        "operationId": "OperationWithRequiredMembersWithDefaults",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithRequiredMembersWithDefaultsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationWithRequiredMembersWithDefaultsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OperationWithRequiredMembersWithDefaults 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithRequiredMembersWithDefaultsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationWithRequiredMembersWithDefaultsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/PutWithContentEncoding": {
+      "post": {
+        "operationId": "PutWithContentEncoding",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutWithContentEncodingRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/PutWithContentEncodingRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PutWithContentEncoding 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PutWithContentEncodingResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/PutWithContentEncodingResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/QueryIncompatibleOperation": {
+      "post": {
+        "operationId": "QueryIncompatibleOperation",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryIncompatibleOperationRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryIncompatibleOperationRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "QueryIncompatibleOperation 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryIncompatibleOperationResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryIncompatibleOperationResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SimpleScalarProperties": {
+      "post": {
+        "operationId": "SimpleScalarProperties",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimpleScalarPropertiesRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/SimpleScalarPropertiesRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SimpleScalarProperties 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleScalarPropertiesResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleScalarPropertiesResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ContentTypeParametersRequestContent": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ContentTypeParametersResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "EmptyInputAndEmptyOutputRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "EmptyInputAndEmptyOutputResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "EndpointOperationRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "EndpointOperationResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "EndpointWithHostLabelOperationRequestContent": {
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "EndpointWithHostLabelOperationResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "GreetingWithErrorsRequestContent": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string"
+          }
+        }
+      },
+      "ComplexNestedErrorData": {
+        "type": "object",
+        "properties": {
+          "Foo": {
+            "type": "string"
+          }
+        }
+      },
+      "ComplexErrorResponseContent": {
+        "type": "object",
+        "properties": {
+          "TopLevel": {
+            "type": "string"
+          },
+          "Nested": {
+            "$ref": "#/components/schemas/ComplexNestedErrorData"
+          },
+          "__type": {
+            "type": "string"
+          }
+        }
+      },
+      "FooErrorResponseContent": {
+        "type": "object",
+        "properties": {
+          "__type": {
+            "type": "string"
+          }
+        }
+      },
+      "InvalidGreetingResponseContent": {
+        "type": "object",
+        "properties": {
+          "Message": {
+            "type": "string"
+          },
+          "__type": {
+            "type": "string"
+          }
+        }
+      },
+      "GreetingWithErrorsResponseContent": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string"
+          }
+        }
+      },
+      "HostWithPathOperationRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "HostWithPathOperationResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "MyUnion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "stringValue": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stringValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "booleanValue": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "booleanValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "numberValue": {
+                "type": "integer",
+                "format": "int32"
+              }
+            },
+            "required": [
+              "numberValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "blobValue": {
+                "type": "string",
+                "format": "byte"
+              }
+            },
+            "required": [
+              "blobValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "timestampValue": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "required": [
+              "timestampValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "enumValue": {
+                "$ref": "#/components/schemas/FooEnum"
+              }
+            },
+            "required": [
+              "enumValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "intEnumValue": {
+                "$ref": "#/components/schemas/IntegerEnum"
+              }
+            },
+            "required": [
+              "intEnumValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "listValue": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "listValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mapValue": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "mapValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "structureValue": {
+                "$ref": "#/components/schemas/GreetingStruct"
+              }
+            },
+            "required": [
+              "structureValue"
+            ]
+          }
+        ]
+      },
+      "FooEnum": {
+        "type": "string",
+        "enum": [
+          "Foo",
+          "Baz",
+          "Bar",
+          "1",
+          "0"
+        ]
+      },
+      "IntegerEnum": {
+        "type": "integer",
+        "enum": [
+          1,
+          2,
+          3
+        ]
+      },
+      "GreetingStruct": {
+        "type": "object",
+        "properties": {
+          "hi": {
+            "type": "string"
+          }
+        }
+      },
+      "JsonUnionsRequestContent": {
+        "type": "object",
+        "properties": {
+          "contents": {
+            "$ref": "#/components/schemas/MyUnion"
+          }
+        }
+      },
+      "JsonUnionsResponseContent": {
+        "type": "object",
+        "properties": {
+          "contents": {
+            "$ref": "#/components/schemas/MyUnion"
+          }
+        }
+      },
+      "NoInputAndNoOutputRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "NoInputAndNoOutputResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "NoInputAndOutputRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "NoInputAndOutputResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "Defaults": {
+        "type": "object",
+        "properties": {
+          "defaultString": {
+            "type": "string",
+            "default": "hi"
+          },
+          "defaultBoolean": {
+            "type": "boolean",
+            "default": true
+          },
+          "defaultList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "defaultDocumentMap": {
+            "default": {}
+          },
+          "defaultDocumentString": {
+            "default": "hi"
+          },
+          "defaultDocumentBoolean": {
+            "default": true
+          },
+          "defaultDocumentList": {
+            "default": []
+          },
+          "defaultNullDocument": {},
+          "defaultTimestamp": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "defaultBlob": {
+            "type": "string",
+            "format": "byte",
+            "default": "YWJj"
+          },
+          "defaultByte": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "defaultShort": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "defaultInteger": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10
+          },
+          "defaultLong": {
+            "type": "integer",
+            "format": "int64",
+            "default": 100
+          },
+          "defaultFloat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 1
+          },
+          "defaultDouble": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 1
+          },
+          "defaultMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "defaultEnum": {
+            "$ref": "#/components/schemas/TestEnum"
+          },
+          "defaultIntEnum": {
+            "$ref": "#/components/schemas/TestIntEnum"
+          },
+          "emptyString": {
+            "type": "string",
+            "default": ""
+          },
+          "falseBoolean": {
+            "type": "boolean",
+            "default": false
+          },
+          "emptyBlob": {
+            "type": "string",
+            "format": "byte",
+            "default": ""
+          },
+          "zeroByte": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "zeroShort": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "zeroInteger": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "zeroLong": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "zeroFloat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 0
+          },
+          "zeroDouble": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 0
+          }
+        }
+      },
+      "TestEnum": {
+        "type": "string",
+        "enum": [
+          "FOO",
+          "BAR",
+          "BAZ"
+        ]
+      },
+      "TestIntEnum": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ]
+      },
+      "ClientOptionalDefaults": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "OperationWithDefaultsRequestContent": {
+        "type": "object",
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/Defaults"
+          },
+          "clientOptionalDefaults": {
+            "$ref": "#/components/schemas/ClientOptionalDefaults"
+          },
+          "topLevelDefault": {
+            "type": "string",
+            "default": "hi"
+          },
+          "otherTopLevelDefault": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "OperationWithDefaultsResponseContent": {
+        "type": "object",
+        "properties": {
+          "defaultString": {
+            "type": "string",
+            "default": "hi"
+          },
+          "defaultBoolean": {
+            "type": "boolean",
+            "default": true
+          },
+          "defaultList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "defaultDocumentMap": {
+            "default": {}
+          },
+          "defaultDocumentString": {
+            "default": "hi"
+          },
+          "defaultDocumentBoolean": {
+            "default": true
+          },
+          "defaultDocumentList": {
+            "default": []
+          },
+          "defaultNullDocument": {},
+          "defaultTimestamp": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "defaultBlob": {
+            "type": "string",
+            "format": "byte",
+            "default": "YWJj"
+          },
+          "defaultByte": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "defaultShort": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "defaultInteger": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10
+          },
+          "defaultLong": {
+            "type": "integer",
+            "format": "int64",
+            "default": 100
+          },
+          "defaultFloat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 1
+          },
+          "defaultDouble": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 1
+          },
+          "defaultMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "defaultEnum": {
+            "$ref": "#/components/schemas/TestEnum"
+          },
+          "defaultIntEnum": {
+            "$ref": "#/components/schemas/TestIntEnum"
+          },
+          "emptyString": {
+            "type": "string",
+            "default": ""
+          },
+          "falseBoolean": {
+            "type": "boolean",
+            "default": false
+          },
+          "emptyBlob": {
+            "type": "string",
+            "format": "byte",
+            "default": ""
+          },
+          "zeroByte": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "zeroShort": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "zeroInteger": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "zeroLong": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "zeroFloat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 0
+          },
+          "zeroDouble": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 0
+          }
+        }
+      },
+      "TopLevel": {
+        "type": "object",
+        "properties": {
+          "dialog": {
+            "$ref": "#/components/schemas/Dialog"
+          },
+          "dialogList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dialog"
+            },
+            "default": []
+          },
+          "dialogMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Dialog"
+            },
+            "default": {}
+          }
+        },
+        "required": [
+          "dialog"
+        ]
+      },
+      "Dialog": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "greeting": {
+            "type": "string",
+            "default": "hi"
+          },
+          "farewell": {
+            "$ref": "#/components/schemas/Farewell"
+          }
+        }
+      },
+      "Farewell": {
+        "type": "object",
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "default": "bye"
+          }
+        }
+      },
+      "OperationWithNestedStructureRequestContent": {
+        "type": "object",
+        "required": [
+          "topLevel"
+        ],
+        "properties": {
+          "topLevel": {
+            "$ref": "#/components/schemas/TopLevel"
+          }
+        }
+      },
+      "OperationWithNestedStructureResponseContent": {
+        "type": "object",
+        "required": [
+          "dialog"
+        ],
+        "properties": {
+          "dialog": {
+            "$ref": "#/components/schemas/Dialog"
+          },
+          "dialogList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dialog"
+            },
+            "default": []
+          },
+          "dialogMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Dialog"
+            },
+            "default": {}
+          }
+        }
+      },
+      "OperationWithRequiredMembersRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "OperationWithRequiredMembersResponseContent": {
+        "type": "object",
+        "required": [
+          "requiredString",
+          "requiredBoolean",
+          "requiredList",
+          "requiredTimestamp",
+          "requiredBlob",
+          "requiredByte",
+          "requiredShort",
+          "requiredInteger",
+          "requiredLong",
+          "requiredFloat",
+          "requiredDouble",
+          "requiredMap"
+        ],
+        "properties": {
+          "requiredString": {
+            "type": "string"
+          },
+          "requiredBoolean": {
+            "type": "boolean"
+          },
+          "requiredList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredTimestamp": {
+            "type": "number",
+            "format": "double"
+          },
+          "requiredBlob": {
+            "type": "string",
+            "format": "byte"
+          },
+          "requiredByte": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requiredShort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requiredInteger": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requiredLong": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requiredFloat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "requiredDouble": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "requiredMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OperationWithRequiredMembersWithDefaultsRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "RequiredEnum": {
+        "type": "string",
+        "enum": [
+          "FOO",
+          "BAR",
+          "BAZ"
+        ]
+      },
+      "RequiredIntEnum": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ]
+      },
+      "OperationWithRequiredMembersWithDefaultsResponseContent": {
+        "type": "object",
+        "properties": {
+          "requiredString": {
+            "type": "string",
+            "default": "hi"
+          },
+          "requiredBoolean": {
+            "type": "boolean",
+            "default": true
+          },
+          "requiredList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "requiredTimestamp": {
+            "type": "number",
+            "format": "double",
+            "default": 1
+          },
+          "requiredBlob": {
+            "type": "string",
+            "format": "byte",
+            "default": "YmxvYg=="
+          },
+          "requiredByte": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "requiredShort": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "requiredInteger": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10
+          },
+          "requiredLong": {
+            "type": "integer",
+            "format": "int64",
+            "default": 100
+          },
+          "requiredFloat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 1
+          },
+          "requiredDouble": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "default": 1
+          },
+          "requiredMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "requiredEnum": {
+            "$ref": "#/components/schemas/RequiredEnum"
+          },
+          "requiredIntEnum": {
+            "$ref": "#/components/schemas/RequiredIntEnum"
+          }
+        }
+      },
+      "PutWithContentEncodingRequestContent": {
+        "type": "object",
+        "properties": {
+          "encoding": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          }
+        }
+      },
+      "PutWithContentEncodingResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "QueryIncompatibleOperationRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "QueryIncompatibleOperationResponseContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "SimpleScalarPropertiesRequestContent": {
+        "type": "object",
+        "properties": {
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "SimpleScalarPropertiesResponseContent": {
+        "type": "object",
+        "properties": {
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ],
+  "x-amz-json": {
+    "version": "1.0",
+    "targetPrefix": "JsonRpc10",
+    "endpointPrefix": "jsonrpc10"
+  }
+}

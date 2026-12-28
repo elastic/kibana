@@ -22,7 +22,11 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
-import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../common/ebt_constants';
 import { formatTimestamp } from '../../../common/format_timestamp';
 import { useToggleAutomation, type Automation } from '../../../data/automations/use_automations';
 import {
@@ -277,7 +281,7 @@ export const AutomationsTable = ({
             {...getEbtProps({
               action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION,
               element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
-              detail: isEnabled ? 'pause' : 'enable',
+              detail: isEnabled ? NIGHTSHIFT_EBT_DETAILS.PAUSE : NIGHTSHIFT_EBT_DETAILS.ENABLE,
             })}
             onChange={(event) =>
               toggleAutomation.mutate({

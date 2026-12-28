@@ -720,7 +720,7 @@
       "matchDepNames": ["@elastic/charts"],
       "reviewers": ["team:kibana-dashboards", "markov00", "nickofthyme"],
       "matchBaseBranches": ["main"],
-      "labels": ["release_note:skip", "backport:skip", "Team:Visualizations"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Dashboards"],
       "enabled": true
     },
     {
@@ -765,6 +765,28 @@
         "@launchdarkly/node-server-sdk",
         "@launchdarkly/openfeature-node-server"
       ],
+      "reviewers": ["team:kibana-security", "team:kibana-core"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "ConfigCat",
+      "matchDepNames": [
+        "@configcat/sdk",
+        "@openfeature/config-cat-core",
+        "@openfeature/config-cat-provider"
+      ],
+      "reviewers": ["team:kibana-security", "team:kibana-core"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "Confidence",
+      "matchDepNames": ["@spotify-confidence/openfeature-server-provider-local"],
       "reviewers": ["team:kibana-security", "team:kibana-core"],
       "matchBaseBranches": ["main"],
       "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
@@ -1065,6 +1087,15 @@
       "enabled": true
     },
     {
+      "groupName": "react-jsonschema-form",
+      "matchDepNames": ["@rjsf/core", "@rjsf/utils"],
+      "reviewers": ["team:workflows-eng"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:One Workflow"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "workflow-yaml",
       "matchDepNames": [
         "@hey-api/openapi-ts",
@@ -1210,7 +1241,7 @@
       "matchDepNames": ["jquery", "@types/jquery"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Visualizations"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1219,7 +1250,7 @@
       "matchDepNames": ["memoize-one"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Visualizations"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1228,7 +1259,7 @@
       "matchDepNames": ["chroma-js", "@types/chroma-js"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Visualizations"],
+      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1237,7 +1268,7 @@
       "matchDepNames": ["@types/hjson", "hjson"],
       "reviewers": ["team:kibana-dashboards", "team:streams-ui"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Feature:Vega", "Team:Visualizations"],
+      "addLabels": ["Feature:Vega", "Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1253,8 +1284,17 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Visualizations"],
+      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Dashboards"],
       "dependencyDashboardApproval": true,
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "d3-hierarchy",
+      "matchDepNames": ["d3-hierarchy", "@types/d3-hierarchy"],
+      "reviewers": ["team:context-eng"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1266,7 +1306,6 @@
         "@types/d3-array",
         "@types/d3-brush",
         "@types/d3-color",
-        "@types/d3-hierarchy",
         "@types/d3-interpolate",
         "@types/d3-scale",
         "@types/d3-selection",
@@ -1274,7 +1313,6 @@
         "d3",
         "d3-array",
         "d3-brush",
-        "d3-hierarchy",
         "d3-interpolate",
         "d3-scale",
         "d3-selection",
@@ -1282,7 +1320,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Feature:Vega", "Team:Visualizations"],
+      "addLabels": ["Feature:Vega", "Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1369,7 +1407,7 @@
       "matchDepNames": ["@elastic/ems-client"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1378,7 +1416,7 @@
       "matchDepNames": ["@loaders.gl/core", "@loaders.gl/json", "@loaders.gl/shapefile"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1387,7 +1425,7 @@
       "matchDepNames": ["@mapbox/mapbox-gl-draw"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<1.5.0"
@@ -1397,7 +1435,7 @@
       "matchDepNames": ["@mapbox/mapbox-gl-rtl-text"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<0.3.0"
@@ -1407,7 +1445,7 @@
       "matchDepNames": ["@mapbox/vector-tile", "@types/mapbox__vector-tile"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<2.0.0"
@@ -1418,7 +1456,7 @@
       "matchDepNames": ["@mapbox/mapbox-gl-supported"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<3.0.0"
@@ -1433,7 +1471,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1442,7 +1480,7 @@
       "matchDepNames": ["jsts", "pbf", "@types/flot", "@types/pbf"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1456,7 +1494,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1465,7 +1503,7 @@
       "matchDepNames": ["bitmap-sdf", "canvg", "wellknown"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1474,7 +1512,7 @@
       "matchDepNames": ["safe-squel"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1512,7 +1550,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -2411,7 +2449,7 @@
       "matchDepNames": ["re2js"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Visualizations"],
+      "addLabels": ["Team:Dashboards"],
       "enabled": true,
       "minimumReleaseAge": "14 days"
     },

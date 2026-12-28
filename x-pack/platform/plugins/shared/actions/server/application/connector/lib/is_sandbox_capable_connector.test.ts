@@ -8,6 +8,7 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ActionType } from '../../../types';
 import type { ActionTypeRegistry } from '../../../action_type_registry';
+import { SpecVersionUnavailableError } from '../../../lib/errors';
 import {
   hasSandboxCapableAuth,
   isSandboxCapableConnector,
@@ -255,5 +256,45 @@ describe('isSandboxCapableConnector', () => {
         actionTypeRegistry: createRegistry({ isSystemActionType: true }),
       })
     ).toBe(false);
+  });
+
+  it('passes specVersion to the registry and returns false when the version is unavailable', () => {
+    const actionTypeRegistry = createRegistry();
+    (actionTypeRegistry.get as jest.Mock).mockImplementationOnce(() => {
+      throw new SpecVersionUnavailableError({
+        reason: 'not_loaded',
+        actionTypeId: '.github',
+        specVersion: '1.4',
+      });
+    });
+
+    expect(
+      isSandboxCapableConnector({
+        actionTypeId: '.github',
+        specVersion: '1.4',
+        config: { authType: 'bearer' },
+        actionTypeRegistry,
+      })
+    ).toBe(false);
+    expect(actionTypeRegistry.get).toHaveBeenCalledWith('.github', '1.4', {
+      requireMajorOne: true,
+    });
+  });
+
+  it('uses a pre-resolved actionType instead of querying the registry', () => {
+    const actionTypeRegistry = createRegistry({ sandboxSupportedAuthTypes: ['bearer'] });
+
+    expect(
+      hasSandboxCapableAuth({
+        actionTypeId: '.github',
+        actionType: {
+          sandboxSupportedAuthTypes: [],
+          isSystemActionType: false,
+        } as unknown as ActionType,
+        config: { authType: 'bearer' },
+        actionTypeRegistry,
+      })
+    ).toBe(false);
+    expect(actionTypeRegistry.get).not.toHaveBeenCalled();
   });
 });

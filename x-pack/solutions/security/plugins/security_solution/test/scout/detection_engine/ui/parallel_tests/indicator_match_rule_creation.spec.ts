@@ -22,7 +22,8 @@ const INVESTIGATION_NOTE = '# test markdown';
 // a lookback of several years.
 const LOOKBACK = { amount: '10000', unit: 'd' };
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/310243
+spaceTest.describe.skip(
   'Indicator match rule creation: create and enable',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {

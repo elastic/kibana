@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Sha256 } from '@kbn/crypto-browser';
+import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
 import { matchedFilterValues } from './page_url';
@@ -16,6 +18,7 @@ import {
   type OverviewFilters,
 } from './overview_filters';
 import { cleanedValue } from './esql_values';
+import { EVENT_NAVIGATION_TIMING } from './otel_data';
 import {
   FIELD_VALUE_LABELS,
   FILTER_SOURCE_FIELDS,
@@ -78,15 +81,25 @@ const anyOf = (conditions: string[]): string =>
  * The conditions of one filter: any included value and none of the excluded. A document without
  * the field has none of the excluded values, as the searches' `must_not` keeps it too.
  */
-const filterConditions = (name: OverviewFilterName, filters: OverviewFilters): string[] => {
+const filterConditions = (
+  name: OverviewFilterName,
+  filters: OverviewFilters,
+  hashValues = false
+): string[] => {
   const partitioned = partitionFilterValues(filters[name] ?? []);
   const include = matchedFilterValues(name, partitioned.include);
   const exclude = matchedFilterValues(name, partitioned.exclude);
   const column = filterValueOf(name);
-  const matching = (values: string[]): string =>
-    isFreeTextFilter(name)
-      ? anyOf(values.map((text) => containsCondition(column, text)))
-      : `${column} IN (${values.map(escapeStringValue).join(', ')})`;
+  const matching = (values: string[]): string => {
+    if (isFreeTextFilter(name)) {
+      return anyOf(values.map((text) => containsCondition(column, text)));
+    }
+    if (hashValues) {
+      const hashes = values.map((value) => new Sha256().update(value, 'utf8').digest('hex'));
+      return `SHA256(${column}) IN (${hashes.map(escapeStringValue).join(', ')})`;
+    }
+    return `${column} IN (${values.map(escapeStringValue).join(', ')})`;
+  };
   return [
     ...(include.length > 0 ? [matching(include)] : []),
     ...(exclude.length > 0 ? [`(${column} IS NULL OR NOT ${matching(exclude)})`] : []),
@@ -132,9 +145,28 @@ export const esqlDocumentConditions = (filters: OverviewFilters): string[] =>
   );
 
 /** The selected page filter, which narrows the logs only, as `WHERE` conditions. */
-export const esqlLogConditions = (filters: OverviewFilters): string[] =>
-  LOG_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
+export const esqlLogConditions = (
+  filters: OverviewFilters,
+  { hashPageUrls = false } = {}
+): string[] => LOG_FILTER_NAMES.flatMap((name) => filterConditions(name, filters, hashPageUrls));
 
 /** The selected filters on the URL text, which narrow the page loads only, as `WHERE` conditions. */
 export const esqlPageLoadConditions = (filters: OverviewFilters): string[] =>
   URL_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
+
+/**
+ * The condition of the documents that tell a session viewed the page the page filters select, or
+ * `undefined` without a page filter. A page route is on every log of the page, so any log left by
+ * the route's filter (`esqlLogConditions`) is a view of it; the URL text is on the page loads
+ * only, which are then the views. The HTTP request spans carry the URL they request, so a session
+ * with nothing but spans, or with logs of other pages, is not one that viewed the page.
+ */
+export const esqlPageViewCondition = (filters: OverviewFilters): string | undefined => {
+  const urlText = esqlPageLoadConditions(filters);
+  if (urlText.length > 0) {
+    return [`${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`, ...urlText].join(
+      ' AND '
+    );
+  }
+  return esqlLogConditions(filters).length > 0 ? `${OTEL_EVENT_NAME} IS NOT NULL` : undefined;
+};

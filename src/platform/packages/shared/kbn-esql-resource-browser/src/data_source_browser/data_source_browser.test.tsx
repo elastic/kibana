@@ -11,9 +11,14 @@ import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import type { EsqlView, EsqlViewsResult } from '@kbn/esql-types';
+import type {
+  ESQLSourceResult,
+  EsqlView,
+  EsqlViewsResult,
+  IndicesAutocompleteResult,
+} from '@kbn/esql-types';
 import { SOURCES_TYPES } from '@kbn/esql-types';
-import { getDatasets, getESQLSources, getViews } from '@kbn/esql-utils';
+import { getDatasets, getESQLSources, getTimeseriesIndices, getViews } from '@kbn/esql-utils';
 import { DataSourceBrowser } from './data_source_browser';
 import { DataSourceSelectionChange } from '../types';
 import { DATA_SOURCE_BROWSER_I18N_KEYS } from './i18n';
@@ -32,6 +37,9 @@ const getDatasetsMock = getDatasets as unknown as jest.MockedFunction<
   () => Promise<{ datasets: [] }>
 >;
 const getESQLSourcesMock = getESQLSources as jest.MockedFunction<typeof getESQLSources>;
+const getTimeseriesIndicesMock = getTimeseriesIndices as jest.MockedFunction<
+  typeof getTimeseriesIndices
+>;
 
 const views: EsqlView[] = [
   { name: 'errors_view', query: 'FROM logs-* | WHERE log.level == "error"' },
@@ -56,7 +64,13 @@ const renderBrowser = ({
   onSelect = jest.fn(),
   esql,
   capabilities = canReadViewsCapabilities,
+  getSources,
+  isTimeseries = false,
+  getTimeseriesIndices: getTimeseriesIndicesProp,
 }: {
+  getSources?: () => Promise<ESQLSourceResult[]>;
+  isTimeseries?: boolean;
+  getTimeseriesIndices?: () => Promise<IndicesAutocompleteResult>;
   onSelect?: jest.Mock;
   esql?: { enrichViews?: (views: EsqlView[]) => Promise<EsqlView[]> };
   capabilities?: Record<string, Record<string, boolean>>;
@@ -65,7 +79,9 @@ const renderBrowser = ({
     <KibanaContextProvider services={{ core: { http, application: { capabilities } }, esql }}>
       <DataSourceBrowser
         isOpen
-        isTimeseries={false}
+        isTimeseries={isTimeseries}
+        getSources={getSources}
+        getTimeseriesIndices={getTimeseriesIndicesProp}
         onClose={jest.fn()}
         onSelect={onSelect}
         position={{ top: 0, left: 0 }}
@@ -227,5 +243,53 @@ describe('DataSourceBrowser views', () => {
     expect(onSelect).toHaveBeenCalledWith('logs-*', DataSourceSelectionChange.Add, {
       isView: false,
     });
+  });
+});
+
+describe('DataSourceBrowser sources', () => {
+  it('fetches the sources itself when no way to fetch them is given', async () => {
+    renderBrowser();
+
+    expect(await getResourceList().findByRole('option', { name: /logs-\*/ })).toBeInTheDocument();
+    expect(getESQLSourcesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the given way to fetch the sources', async () => {
+    const getSources = jest
+      .fn()
+      .mockResolvedValue([{ name: 'metrics-*', hidden: false, type: SOURCES_TYPES.DATA_STREAM }]);
+
+    renderBrowser({ getSources });
+
+    expect(
+      await getResourceList().findByRole('option', { name: /metrics-\*/ })
+    ).toBeInTheDocument();
+    expect(getSources).toHaveBeenCalledTimes(1);
+    expect(getESQLSourcesMock).not.toHaveBeenCalled();
+  });
+
+  it('fetches the time series indices itself when no way to fetch them is given', async () => {
+    getTimeseriesIndicesMock.mockResolvedValue({
+      indices: [{ name: 'metrics-tsdb', mode: 'time_series', aliases: [] }],
+    });
+
+    renderBrowser({ isTimeseries: true });
+
+    expect(
+      await getResourceList().findByRole('option', { name: /metrics-tsdb/ })
+    ).toBeInTheDocument();
+    expect(getTimeseriesIndicesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the given way to fetch the time series indices', async () => {
+    const getTimeseriesIndicesProp = jest
+      .fn()
+      .mockResolvedValue({ indices: [{ name: 'cpu-tsdb', mode: 'time_series', aliases: [] }] });
+
+    renderBrowser({ isTimeseries: true, getTimeseriesIndices: getTimeseriesIndicesProp });
+
+    expect(await getResourceList().findByRole('option', { name: /cpu-tsdb/ })).toBeInTheDocument();
+    expect(getTimeseriesIndicesProp).toHaveBeenCalledTimes(1);
+    expect(getTimeseriesIndicesMock).not.toHaveBeenCalled();
   });
 });

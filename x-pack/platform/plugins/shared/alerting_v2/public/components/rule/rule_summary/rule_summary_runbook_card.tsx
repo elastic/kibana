@@ -43,7 +43,7 @@ export const RuleSummaryRunbookCard: React.FC<RuleSummarySectionProps> = ({ rule
   }, [content, contentNode, isExpanded]);
 
   if (!runbook) {
-    // Match the Alert episode flyout Investigation empty state: bordered panel,
+    // Match the alert flyout Investigation empty state: bordered panel,
     // "Runbook" title, and subdued body copy — not a large EuiEmptyPrompt.
     return (
       <EuiPanel

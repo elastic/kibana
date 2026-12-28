@@ -352,16 +352,24 @@ TEST_CLOUD=1 TEST_CLOUD_HOST_NAME="CLOUD_HOST_NAME" TEST_ES_URL="https://testing
 
 ### Cloud session cache
 
-Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
-processes authenticate at once. The session token depends on the console hostname and the user
-credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
-from the same checkout. The cache is only used when running against Cloud, and a token rejected by
-Cloud is replaced with a new login. Temporary Cloud failures leave the cached token in place.
+Logging in to Elastic Cloud (`TEST_CLOUD_HOST_NAME`) is a shared endpoint that starts responding
+with `429` when many test processes authenticate at once. The Elastic Cloud session token depends
+on that hostname and the user credentials only, so it is cached in `data/cloud_sessions` and reused
+by every test process started from the same checkout. The cache is only used when running against
+Cloud, and a token rejected by Cloud is replaced with a new login. Temporary Cloud failures leave
+the cached token in place.
+
+Only that token is cached, never the Kibana session cookie, so `forceNewSession: true` costs a SAML
+handshake and no Elastic Cloud login.
 
 Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
 `TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes and `0` disables the cache and
-logs in for every session. Cloud login retries 429, 5xx and network failures with jittered backoff,
-for one minute by default and two minutes in Scout, and honors `Retry-After` when present.
+logs in for every session. When the cache is enabled, a lock file beside the cache entries keeps
+test processes from logging in as the same user at the same time: one logs in while the rest wait
+and then reuse the session it cached. Cloud login retries 429, 5xx and network failures with
+jittered backoff, for one minute by default and two minutes in Scout, and honors `Retry-After` when
+present. A retry is only made when the time left covers an attempt as slow as the slowest one so
+far.
 
 ## Skipping tests for MKI run
 

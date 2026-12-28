@@ -89,19 +89,45 @@
     "relationships": [
       {
         "type": "has_plan",
-        "description": "A customer is on a plan."
+        "description": "A customer is on a plan.",
+        "from": [
+          "customer"
+        ],
+        "to": [
+          "plan"
+        ]
       },
       {
         "type": "experienced",
-        "description": "A customer ran into a problem."
+        "description": "A customer ran into a problem.",
+        "from": [
+          "customer"
+        ],
+        "to": [
+          "problem"
+        ]
       },
       {
         "type": "lives_in",
-        "description": "A customer lives in a region."
+        "description": "A customer lives in a region.",
+        "from": [
+          "customer"
+        ],
+        "to": [
+          "region"
+        ]
       },
       {
         "type": "affects",
-        "description": "A problem affects a plan, product or region."
+        "description": "A problem affects a plan, product or region.",
+        "from": [
+          "problem"
+        ],
+        "to": [
+          "plan",
+          "product",
+          "region"
+        ]
       }
     ]
   }

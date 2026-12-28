@@ -10,6 +10,7 @@ import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { getEventActorDisplayName, type ConversationRoundStep } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { MessageRole, type Message, type ToolCall } from '@kbn/inference-common';
 import type { ActionCatalogEntry, ProposalDecision, ProposalStatus } from '@kbn/proposals-common';
 import {
@@ -97,6 +98,7 @@ export interface RecorderProposals {
 export interface FindingsPassDeps {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   getAgenticInvestigations: () => AgenticInvestigationsPluginStart | undefined;
@@ -633,6 +635,7 @@ const runTrackedFindingsPass = async (
       roundConnectorId: connectorId,
       agentBuilder,
       inference: deps.getInference(),
+      searchInferenceEndpoints: deps.getSearchInferenceEndpoints?.(),
       savedObjects: deps.getSavedObjects(),
       uiSettings: deps.getUiSettings(),
       telemetryMetadata: createInvestigationUsageTelemetry(conversationId),

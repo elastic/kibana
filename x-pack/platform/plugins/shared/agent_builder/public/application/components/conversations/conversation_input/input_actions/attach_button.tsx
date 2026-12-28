@@ -10,11 +10,11 @@ import { EuiButtonIcon, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 const attachButtonLabel = i18n.translate(
-  'xpack.agentBuilder.conversationInput.inputActions.attachButtonLabel',
-  { defaultMessage: 'Attach images' }
+  'xpack.agentBuilder.conversationInput.inputActions.attachFilesButtonLabel',
+  { defaultMessage: 'Attach files' }
 );
 
-/** Opens the file picker and passes on the images the user picks. */
+/** Opens the file picker and passes on the files the user picks. */
 export const AttachButton: React.FC<{
   accept: string;
   isDisabled: boolean;

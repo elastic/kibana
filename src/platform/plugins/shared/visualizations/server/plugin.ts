@@ -26,15 +26,15 @@ import { makeVisualizeEmbeddableFactory } from './embeddable/make_visualize_embe
 import { getVisualizationSavedObjectType, registerReadOnlyVisType } from './saved_objects';
 import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
-import { getLegacyPanelMigrationRegistry } from './legacy_panel_migrations/registry';
-import { getLegacyVisReplacementPanel } from './legacy_panel_migrations/get_replacement_panel';
+import { getLegacyPanelReplacementRegistry } from './legacy_panel_replacements/registry';
+import { getLegacyVisReplacementPanel } from './legacy_panel_replacements/get_replacement_panel';
 
 export class VisualizationsPlugin implements Plugin<
   VisualizationsServerSetup,
   VisualizationsServerStart
 > {
   private readonly logger: Logger;
-  private readonly legacyPanelMigrationRegistry = getLegacyPanelMigrationRegistry();
+  private readonly legacyPanelReplacementRegistry = getLegacyPanelReplacementRegistry();
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -64,7 +64,7 @@ export class VisualizationsPlugin implements Plugin<
       title: 'Legacy visualization',
       getTransforms,
       getReplacementPanel: getLegacyVisReplacementPanel(
-        this.legacyPanelMigrationRegistry.getLegacyPanelMigration
+        this.legacyPanelReplacementRegistry.getLegacyPanelReplacement
       ),
     });
 
@@ -81,7 +81,8 @@ export class VisualizationsPlugin implements Plugin<
 
     return {
       registerReadOnlyVisType,
-      registerLegacyPanelMigration: this.legacyPanelMigrationRegistry.registerLegacyPanelMigration,
+      registerLegacyPanelReplacement:
+        this.legacyPanelReplacementRegistry.registerLegacyPanelReplacement,
     };
   }
 

@@ -18,6 +18,7 @@ import { archiveWikiPageRoute } from './archive_wiki_page';
 import { getWikiAvailabilityRoute } from './get_wiki_availability';
 import { getSandboxConnectorsRoute } from './get_sandbox_connectors';
 import { getSandboxConnectorTypesRoute } from './get_sandbox_connector_types';
+import { finishSandboxSessionRoute } from './finish_sandbox_session';
 import { sandboxAllowlistRoutes } from './sandbox_allowlist';
 import { customContextRoutes } from './custom_context';
 import { investigationQuotaRoutes } from './investigation_quotas';
@@ -56,6 +57,7 @@ import {
   previewKnowledgePurgeRoute,
   purgeKnowledgeRoute,
 } from './purge_knowledge';
+import { trackAlertOutcomeRoute } from './track_alert_outcome';
 
 export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
@@ -72,6 +74,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...getWikiAvailabilityRoute,
   ...getSandboxConnectorsRoute,
   ...getSandboxConnectorTypesRoute,
+  ...finishSandboxSessionRoute,
   ...sandboxAllowlistRoutes,
   ...customContextRoutes,
   ...investigationQuotaRoutes,
@@ -104,6 +107,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
   ...getKnowledgePurgeStatusRoute,
+  ...trackAlertOutcomeRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

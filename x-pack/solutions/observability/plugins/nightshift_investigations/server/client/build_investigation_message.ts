@@ -62,6 +62,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const ALERT_DATA_FENCE = /<\s*\/?\s*alert_data\s*\/?\s*>/gi;
+
 /**
  * Rule names, reasons, tags and parameters are written by whoever authored the rule, and this
  * string is handed to an agent as its brief. A newline in any of them ends the line it was
@@ -74,9 +76,18 @@ function sanitize(value: string): string {
       // JS `\s` covers neither NEL nor the zero-width and bidi characters, all of which can hide a
       // line break or an instruction from a reader while the model still sees it.
       .replace(/[\s\u0085\u200b-\u200f\u2028\u2029\ufeff]+/g, ' ')
-      .replace(/<\s*\/?\s*alert_data\s*\/?\s*>/gi, '[alert_data]')
+      .replace(ALERT_DATA_FENCE, '[alert_data]')
       .trim()
   );
+}
+
+function sanitizeBlock(value: string): string {
+  return value
+    .replace(/[\u0085\u2028\u2029]/g, '\n')
+    .replace(/[\r\u200b-\u200f\ufeff]/g, '')
+    .replace(/\t/g, ' ')
+    .replace(ALERT_DATA_FENCE, '[alert_data]')
+    .trim();
 }
 
 function isString(value: unknown): value is string {
@@ -238,6 +249,10 @@ function describeAlert(alert: InvestigationAlertSnapshot): string {
     lines.push(`Rule parameters: ${sanitize(JSON.stringify(bounded(alert.rule_parameters)))}`);
   }
 
+  if (alert.rule_type_context) {
+    lines.push(`Rule type context:\n${sanitizeBlock(alert.rule_type_context)}`);
+  }
+
   return lines.join('\n');
 }
 
@@ -349,11 +364,78 @@ export function buildAlertRecoveredFollowUpMessage({
       : [];
   if (tags.length > 0) lines.push(`Rule tags: ${tags.map(sanitize).join(', ')}`);
 
+  return buildRecoveryRoundMessage(lines);
+}
+
+export interface ExternalAlertRecoveredMessageInput {
+  alertUuid: string;
+  instanceId?: string;
+  ruleId?: string;
+  ruleName?: string;
+  ruleTypeId?: string;
+  alertStart?: string;
+  connectorId?: string;
+  /** When the alert post arrived; a reference point, not an observation of the alert firing. */
+  postReceivedAt: string;
+  /** The last check that saw the alert firing; absent when no check did. */
+  firingSeenAt?: string;
+  /** The check that saw it recovered. */
+  recoveredBy: string;
+  /** When the alerting system says it recovered, if it said. */
+  reportedRecoveredAt?: string;
+}
+
+/**
+ * The recovery round for an alert Nightshift did not start, found by polling its source. Polling
+ * only brackets the recovery, so the brief gives the window and asks for the exact time.
+ */
+export function buildExternalAlertRecoveredFollowUpMessage({
+  alertUuid,
+  instanceId,
+  ruleId,
+  ruleName,
+  ruleTypeId,
+  alertStart,
+  connectorId,
+  postReceivedAt,
+  firingSeenAt,
+  recoveredBy,
+  reportedRecoveredAt,
+}: ExternalAlertRecoveredMessageInput): string {
+  const identifiers = [
+    `UUID ${sanitize(alertUuid)}`,
+    instanceId ? `instance "${sanitize(instanceId)}"` : undefined,
+    ruleId ? `rule ${sanitize(ruleId)}` : undefined,
+    ruleTypeId ? `type ${sanitize(ruleTypeId)}` : undefined,
+  ].filter(isString);
+  const window = firingSeenAt
+    ? `was seen firing at ${sanitize(firingSeenAt)} and recovered by ${sanitize(recoveredBy)}`
+    : `was posted about at ${sanitize(postReceivedAt)} and seen recovered by ${sanitize(
+        recoveredBy
+      )}; no check saw it firing, so it may have recovered before the post`;
+  const lines = [
+    `Alert "${sanitize(ruleName || alertUuid)}" (${identifiers.join(', ')}) ${window}${
+      alertStart ? `, first active at ${sanitize(alertStart)}` : ''
+    }.`,
+    reportedRecoveredAt
+      ? `The alerting system recorded the recovery at ${sanitize(reportedRecoveredAt)}.`
+      : undefined,
+    'Determine the actual recovery time from telemetry.',
+    connectorId
+      ? `The alert lives on a remote cluster: read its document from the ${CLASSIC_ALERT_INDICES} indices through the connector ${sanitize(
+          connectorId
+        )} (filter on kibana.alert.uuid).`
+      : undefined,
+  ].filter(isString);
+  return buildRecoveryRoundMessage(lines);
+}
+
+function buildRecoveryRoundMessage(alertLines: string[]): string {
   return [
     `${ALERT_RECOVERED_MESSAGE_PREFIX} ${ALERT_DATA_GUARD}`,
     '',
     ALERT_DATA_FENCE_OPEN,
-    lines.join('\n'),
+    alertLines.join('\n'),
     ALERT_DATA_FENCE_CLOSE,
     '',
     RECOVERY_VERIFY_HEADER,

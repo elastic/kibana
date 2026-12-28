@@ -15,6 +15,9 @@ const { surfaces, validate } = createIsomerRuntime({ packs: [componentsPack] });
 const node = (text: string): MarkdownNode => ({ type: 'markdown', text });
 const view = (text: string) => ({ type: 'view' as const, body: [node(text)] });
 const react = (text: string) => renderToStaticMarkup(surfaces.react.renderNode(node(text)));
+// The element structure, without the classes the pack styles each element with.
+const structure = (text: string) =>
+  react(text).replace(/ class="componentsMarkdown[A-Za-z]*-[^"]*"/g, '');
 const html = (text: string) => surfaces.html.render(view(text)).html;
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -25,7 +28,7 @@ describe('markdown', () => {
   });
 
   it('renders GFM tables and emphasis to React', () => {
-    const markup = react('**bold**\n\n| a | b |\n| - | - |\n| 1 | 2 |');
+    const markup = structure('**bold**\n\n| a | b |\n| - | - |\n| 1 | 2 |');
 
     expect(markup).toContain('<strong>bold</strong>');
     expect(markup).toContain('<table>');
@@ -40,13 +43,37 @@ describe('markdown', () => {
   });
 
   it('renders headings, code, and tight and loose lists to React', () => {
-    expect(react('## Title')).toContain('<h2>Title</h2>');
-    expect(react('```js\nconst a = 1;\n```')).toContain(
+    expect(structure('## Title')).toContain('<h2>Title</h2>');
+    expect(structure('```js\nconst a = 1;\n```')).toContain(
       '<pre><code class="language-js">const a = 1;</code></pre>'
     );
-    expect(react('- a\n- b')).toContain('<ul><li>a</li><li>b</li></ul>');
-    expect(react('- a\n\n- b')).toContain('<li><p>a</p></li>');
-    expect(react('3. a\n4. b')).toContain('<ol start="3">');
+    expect(structure('- a\n- b')).toContain('<ul><li>a</li><li>b</li></ul>');
+    expect(structure('- a\n\n- b')).toContain('<li><p>a</p></li>');
+    expect(structure('3. a\n4. b')).toContain('<ol start="3">');
+  });
+
+  it('classes each element by its type, heading depth and list nesting', () => {
+    const markup = react('## Title\n\n1. a\n   1. b\n      1. c\n\n```\nx\n```');
+
+    expect(markup).toContain(
+      '<h2 class="componentsMarkdownHeading-base componentsMarkdownHeading-spaced componentsMarkdownHeading-level2">'
+    );
+    expect(markup).toContain(
+      '<ol class="componentsMarkdownList-base componentsMarkdownList-topLevel componentsMarkdownList-ordered">'
+    );
+    expect(markup).toContain(
+      '<ol class="componentsMarkdownList-base componentsMarkdownList-nested componentsMarkdownList-orderedNested">'
+    );
+    expect(markup).toContain(
+      '<ol class="componentsMarkdownList-base componentsMarkdownList-nested componentsMarkdownList-orderedDeep">'
+    );
+    expect(markup).toContain('<pre class="componentsMarkdownCode-block"><code>x</code></pre>');
+    expect(react('Text[^a].\n\n[^a]: Alpha.')).toMatch(
+      /<sup class="componentsMarkdownLink-base"><a [^>]*>1<\/a><\/sup>.*<a [^>]*data-footnote-backref[^>]*class="componentsMarkdownLink-base"/
+    );
+    expect(react('# Title')).toContain(
+      '<h1 class="componentsMarkdownHeading-base componentsMarkdownHeading-level1">'
+    );
   });
 
   it('renders task list items as disabled checkboxes', () => {
@@ -56,28 +83,30 @@ describe('markdown', () => {
   });
 
   it('resolves reference links through their definitions', () => {
-    const markup = react('[docs][1]\n\n[1]: https://www.elastic.co "Elastic"');
+    const markup = structure('[docs][1]\n\n[1]: https://www.elastic.co "Elastic"');
 
     expect(markup).toContain('<a href="https://www.elastic.co" title="Elastic">docs</a>');
     expect(react('[docs][missing]')).not.toContain('<a');
   });
 
   it('resolves duplicate definitions to the first one', () => {
-    const markup = react('[docs][x]\n\n[x]: https://first.example\n[x]: https://second.example');
+    const markup = structure(
+      '[docs][x]\n\n[x]: https://first.example\n[x]: https://second.example'
+    );
 
     expect(markup).toContain('<a href="https://first.example">docs</a>');
     expect(markup).not.toContain('second.example');
   });
 
   it('renders each table row at the header width', () => {
-    const markup = react('| a | b |\n| - | - |\n| 1 |\n| 1 | 2 | 3 |');
+    const markup = structure('| a | b |\n| - | - |\n| 1 |\n| 1 | 2 | 3 |');
 
     expect(markup).toContain('<tr><td>1</td><td></td></tr>');
     expect(markup).toContain('<tr><td>1</td><td>2</td></tr>');
   });
 
   it('renders footnotes as numbered references with their definitions after the content', () => {
-    const markup = react('Text[^a].\n\n[^a]: Alpha.');
+    const markup = structure('Text[^a].\n\n[^a]: Alpha.');
 
     expect(markup).toMatch(/<p>Text<sup><a [^>]*data-footnote-ref[^>]*>1<\/a><\/sup>\.<\/p>/);
     expect(markup).toMatch(/<section class="footnotes"[^>]*><ol><li [^>]*><p>Alpha\. /);

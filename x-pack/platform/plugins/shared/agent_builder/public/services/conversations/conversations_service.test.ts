@@ -35,10 +35,11 @@ describe('ConversationsService', () => {
     const result = await service.createThread({
       parentConversationId: 'parent-1',
       cutEventId: 'event-7',
+      entryPoint: 'message',
     });
 
     expect(http.post).toHaveBeenCalledWith(`${internalApiPath}/conversations/parent-1/threads`, {
-      body: JSON.stringify({ cut_event_id: 'event-7' }),
+      body: JSON.stringify({ cut_event_id: 'event-7', entry_point: 'message' }),
     });
     expect(result).toEqual(response);
   });
@@ -53,6 +54,31 @@ describe('ConversationsService', () => {
     expect(http.post).toHaveBeenCalledWith(`${internalApiPath}/conversations/parent-1/threads`, {
       body: JSON.stringify({}),
     });
+  });
+
+  it('lists thread summaries for a parent conversation', async () => {
+    const response = {
+      results: [
+        {
+          id: 'thread-1',
+          user: { id: 'user-1', username: 'jdoe', type: 'user' },
+          title: 'Log volume spike',
+          created_at: '2026-12-07T10:00:00.000Z',
+          updated_at: '2026-12-07T10:05:00.000Z',
+          read: true,
+          message_count: 2,
+          participant_count: 1,
+        },
+      ],
+    };
+    const http = httpServiceMock.createSetupContract();
+    http.get.mockResolvedValue(response);
+    const service = new ConversationsService({ http });
+
+    const result = await service.listThreads({ parentConversationId: 'parent-1' });
+
+    expect(http.get).toHaveBeenCalledWith(`${internalApiPath}/conversations/parent-1/threads`);
+    expect(result).toEqual(response);
   });
 
   it('requests _search with the snake_case query mapping', async () => {

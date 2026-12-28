@@ -69,6 +69,7 @@ import {
   normalizeBase64,
   type SlackWhoAmIInput,
 } from './types';
+import { isRecord } from '../../lib/is_record';
 
 const SLACK_API_BASE = 'https://slack.com/api';
 
@@ -80,9 +81,6 @@ const SLACK_MAX_RETRIES = 5;
 
 // Tiny async sleep helper
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const asString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
@@ -1409,7 +1407,7 @@ export const Slack: ConnectorSpec = {
             : Buffer.from(typedInput.content, 'utf8');
         const contentLength = contentBuffer.length;
 
-        // Step 1: Get an upload URL from Slack.
+        // Step 1: Get an upload URL from Slack. This method only takes a form body, not JSON.
         ctx.log.debug(
           `Slack uploadFile step 1 — getUploadURLExternal: filename=${typedInput.filename} length=${contentLength}`
         );
@@ -1421,8 +1419,11 @@ export const Slack: ConnectorSpec = {
             request: () =>
               ctx.client.post(
                 `${SLACK_API_BASE}/files.getUploadURLExternal`,
-                { filename: typedInput.filename, length: contentLength },
-                { headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+                new URLSearchParams({
+                  filename: typedInput.filename,
+                  length: String(contentLength),
+                }),
+                { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
               ),
           });
 

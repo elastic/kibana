@@ -11,12 +11,9 @@ import { omit, pick } from 'lodash';
 import deepEqual from 'react-fast-compare';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, combineLatest, map, skip, Subject } from 'rxjs';
+import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
 import type { Adapters } from '@kbn/inspector-plugin/common';
-import type {
-  ISearchSource,
-  SearchSourceFields,
-  SerializedSearchSourceFields,
-} from '@kbn/data-plugin/common';
+import type { ISearchSource, SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type {
@@ -51,11 +48,28 @@ import { EDITABLE_SAVED_SEARCH_KEYS } from '../../common/embeddable/constants';
 import type {
   PublishesWritableSavedSearch,
   SearchEmbeddablePanelTab,
-  SearchEmbeddableSerializedAttributes,
   SearchEmbeddableStateManager,
+  SearchEmbeddableTableState,
 } from './types';
-import type { StoredTableSettings } from '../../common/session/search_and_table_mapping';
-import { toPanelTabAttributes, withSearchSource, withTableSettings } from './utils/panel_tab';
+import {
+  toStoredQueryAndFilters,
+  toStoredTableState,
+  type StoredTableSettings,
+} from '../../common/session/search_and_table_mapping';
+import {
+  toTabInitState,
+  withDataView,
+  withFilters,
+  withQuery,
+  withTableSettings,
+} from './utils/panel_tab';
+
+type TableStateKey = keyof SearchEmbeddableTableState;
+type TableSubjects = {
+  [Key in TableStateKey]: BehaviorSubject<SearchEmbeddableTableState[Key]>;
+};
+
+const tableStateKeys = [...EDITABLE_SAVED_SEARCH_KEYS, 'viewMode'] as const;
 
 const initializeSearchSource = async (
   discoverServices: DiscoverServices,
@@ -64,6 +78,7 @@ const initializeSearchSource = async (
 ) => {
   let searchSource: ISearchSource;
   let parentSearchSource: ISearchSource;
+  let missingDataViewError: SavedObjectNotFound | undefined;
   // The ES|QL data view is resolved from the query below; hydrating the saved one would only
   // cost a field caps request and cache a DataView under the id the ES|QL shim uses.
   const searchSourceFields = isOfAggregateQueryType(serializedSearchSource?.query)
@@ -77,6 +92,7 @@ const initializeSearchSource = async (
     ]);
   } catch (error) {
     if (error instanceof SavedObjectNotFound) {
+      missingDataViewError = error;
       [searchSource, parentSearchSource] = await Promise.all([
         discoverServices.data.search.searchSource.create(),
         discoverServices.data.search.searchSource.create(),
@@ -98,7 +114,7 @@ const initializeSearchSource = async (
       previousSourceId,
     });
     searchSource.setField('index', esqlDataView);
-    return { searchSource, dataView: esqlDataView, esqlSource };
+    return { searchSource, dataView: esqlDataView, esqlSource, missingDataViewError };
   }
 
   if (previousSourceId) {
@@ -106,25 +122,22 @@ const initializeSearchSource = async (
     unregisterFromDataViewsCache(previousSourceId);
   }
 
-  return { searchSource, dataView, esqlSource: undefined };
+  return { searchSource, dataView, esqlSource: undefined, missingDataViewError };
 };
 
-const initializedSavedSearch = (
-  stateManager: SearchEmbeddableStateManager,
-  searchSource: ISearchSource,
-  discoverServices: DiscoverServices,
-  tabTypeState: SavedSearch['tabTypeState']
-): SavedSearch => {
-  return {
-    ...Object.keys(stateManager).reduce((prev, key) => {
-      return {
-        ...prev,
-        [key]: stateManager[key as keyof SearchEmbeddableStateManager].getValue(),
-      };
-    }, discoverServices.savedSearch.getNew()),
-    searchSource,
-    tabTypeState,
-  };
+// A by-value tab has no inline ID. Keep the one assigned on load so filters can reference it.
+const withGeneratedDataViewId = (
+  panelTab: SearchEmbeddablePanelTab,
+  dataView: DataView | undefined
+): SearchEmbeddablePanelTab => {
+  const { tab, inlineDataViewId } = panelTab;
+  const generatedId = dataView?.id;
+
+  if (tab?.data_source.type === AS_CODE_DATA_VIEW_SPEC_TYPE && !inlineDataViewId && generatedId) {
+    return { ...panelTab, inlineDataViewId: generatedId };
+  }
+
+  return panelTab;
 };
 
 const getProjectRoutingOverrides = (query: Query | AggregateQuery | undefined) => {
@@ -151,6 +164,8 @@ export const initializeSearchEmbeddableApi = async ({
   internalApi: {
     setApproximationApplied: (approximationApplied?: boolean) => void;
   };
+  /** Set when the data view of the tab the panel shows no longer exists */
+  missingDataViewError$: BehaviorSubject<SavedObjectNotFound | undefined>;
   stateManager: SearchEmbeddableStateManager;
   anyStateChange$: Observable<void>;
   cleanup: () => void;
@@ -159,16 +174,19 @@ export const initializeSearchEmbeddableApi = async ({
   reinitializeState: (panelTab: SearchEmbeddablePanelTab) => Promise<void>;
   esqlSource$: BehaviorSubject<EsqlSource | undefined>;
 }> => {
-  /** The tab the panel shows, which the subjects below publish */
-  let panelTab = initialTab;
-  const initialState = toPanelTabAttributes(initialTab);
+  const initialState = toTabInitState(initialTab);
 
   /** We **must** have a search source, so start by initializing it  */
-  const { searchSource, dataView, esqlSource } = await initializeSearchSource(
+  const { searchSource, dataView, esqlSource, missingDataViewError } = await initializeSearchSource(
     discoverServices,
     initialState.serializedSearchSource
   );
+  /** The tab the panel shows, which the subjects below publish */
+  let panelTab = withGeneratedDataViewId(initialTab, dataView);
   const searchSource$ = new BehaviorSubject<ISearchSource>(searchSource);
+  const missingDataViewError$ = new BehaviorSubject<SavedObjectNotFound | undefined>(
+    missingDataViewError
+  );
   const dataSources$ = new BehaviorSubject<DataView[] | undefined>(
     dataView ? [dataView] : undefined
   );
@@ -191,11 +209,7 @@ export const initializeSearchEmbeddableApi = async ({
   const sort$ = new BehaviorSubject<SortOrder[] | undefined>(initialState.sort);
   const savedSearchViewMode$ = new BehaviorSubject<VIEW_MODE | undefined>(initialState.viewMode);
 
-  /**
-   * This is the state that comes from the search source that needs individual publishing subjects for the API
-   * - Note that these subjects can't currently be changed on their own, and therefore we do not need to keep
-   *   them "in sync" with changes to the search source. This would change with inline editing.
-   */
+  // Loading a tab or editing its query or filters updates the values published through the API.
   const filters$ = new BehaviorSubject<Filter[] | undefined>(
     searchSource.getField('filter') as Filter[]
   );
@@ -246,15 +260,17 @@ export const initializeSearchEmbeddableApi = async ({
     isLoadingMore: isLoadingMore$,
   };
 
-  /** The saved search should be the source of truth for all state  */
-  const savedSearch$ = new BehaviorSubject(
-    initializedSavedSearch(stateManager, searchSource, discoverServices, initialState.tabTypeState)
-  );
+  // Consumers that need a live SavedSearch get one derived from the tab and its SearchSource.
+  const savedSearch$ = new BehaviorSubject<SavedSearch>({
+    ...pick(initialState, tableStateKeys),
+    searchSource,
+    tabTypeState: initialState.tabTypeState,
+    managed: false,
+  });
 
-  /** This will fire when any of the **editable** state changes */
-  const onAnyStateChange: Observable<Partial<SearchEmbeddableSerializedAttributes>> = combineLatest(
-    pick(stateManager, EDITABLE_SAVED_SEARCH_KEYS)
-  );
+  // Watch the table settings and the tab's view mode.
+  const tableSubjects: TableSubjects = pick(stateManager, tableStateKeys);
+  const tableState$: Observable<SearchEmbeddableTableState> = combineLatest(tableSubjects);
 
   /** Fires when a change made on the panel updates its tab, but not when a tab is loaded */
   const tabChange$ = new Subject<void>();
@@ -270,64 +286,69 @@ export const initializeSearchEmbeddableApi = async ({
     }
   };
 
-  const publishTableSettings = (state: SearchEmbeddableSerializedAttributes) => {
-    publish(sort$, state.sort);
-    publish(columns$, state.columns);
-    publish(grid$, state.grid);
-    publish(sampleSize$, state.sampleSize);
-    publish(rowsPerPage$, state.rowsPerPage);
-    publish(rowHeight$, state.rowHeight);
-    publish(headerRowHeight$, state.headerRowHeight);
-    publish(density$, state.density);
-    publish(documentsDisplayMode$, state.documentsDisplayMode);
-    publish(jsonModeSettings$, state.jsonModeSettings);
+  const publishTableState = (state: SearchEmbeddableTableState) => {
+    tableStateKeys.forEach(<Key extends TableStateKey>(key: Key) => {
+      publish<SearchEmbeddableTableState[Key]>(tableSubjects[key], state[key]);
+    });
   };
 
   const updateTableSettings = (tableSettings: StoredTableSettings) => {
+    const { tab } = panelTab;
+
     // Without a tab, the panel shows a prompt instead of a table
-    if (!panelTab.tab) {
+    if (!tab) {
       return;
     }
 
-    const nextPanelTab = withTableSettings(panelTab, tableSettings);
+    const nextTab = withTableSettings(tab, tableSettings);
 
-    setPanelTab(nextPanelTab);
-    publishTableSettings(toPanelTabAttributes(nextPanelTab));
+    setPanelTab({ ...panelTab, tab: nextTab });
+    const tableState = toStoredTableState(nextTab);
+    publishTableState(tableState);
   };
 
-  /** APIs for updating search source properties */
-  const setSearchSourceField = <Key extends keyof SearchSourceFields>(
-    key: Key,
-    value: SearchSourceFields[Key]
-  ) => {
-    // Reinitializing the panel replaces its SearchSource
-    const currentSearchSource = searchSource$.getValue();
+  /** Saves the new tab, then reads the search query and filters back from it. */
+  const updateSearch = (nextPanelTab: SearchEmbeddablePanelTab, nextDataViews?: DataView[]) => {
+    const { tab } = nextPanelTab;
 
-    currentSearchSource.setField(key, value);
-
-    if (panelTab.tab) {
-      setPanelTab(withSearchSource(panelTab, currentSearchSource.getSerializedFields()));
+    // If the tab didn't accept the change, leave the search alone too.
+    if (nextPanelTab === panelTab || !tab) {
+      return;
     }
 
-    return currentSearchSource;
+    const { query, filter } = toStoredQueryAndFilters(tab);
+    // Other apps set fields on this SearchSource, so keep using the same object.
+    const currentSearchSource = searchSource$.getValue();
+
+    currentSearchSource.setField('query', query);
+    currentSearchSource.setField('filter', filter);
+    setPanelTab(nextPanelTab);
+    publish(query$, query);
+    publish(filters$, filter);
+
+    // The tab only describes the Data View, so the search needs the loaded one.
+    if (nextDataViews) {
+      currentSearchSource.setField('index', nextDataViews[0]);
+      dataSources$.next(nextDataViews);
+    }
+
+    searchSource$.next(currentSearchSource);
   };
 
   const setDataSources = (nextDataViews: DataView[]) => {
-    const currentSearchSource = setSearchSourceField('index', nextDataViews[0]);
-    dataSources$.next(nextDataViews);
-    searchSource$.next(currentSearchSource);
+    const [nextDataView] = nextDataViews;
+    const nextPanelTab = withDataView(panelTab, nextDataView);
+    updateSearch(nextPanelTab, nextDataViews);
   };
 
   const setFilters = (filters: Filter[] | undefined) => {
-    const currentSearchSource = setSearchSourceField('filter', filters);
-    filters$.next(filters);
-    searchSource$.next(currentSearchSource);
+    const nextPanelTab = withFilters(panelTab, filters);
+    updateSearch(nextPanelTab);
   };
 
-  const setQuery = (query: Query | AggregateQuery | undefined) => {
-    const currentSearchSource = setSearchSourceField('query', query);
-    query$.next(query);
-    searchSource$.next(currentSearchSource);
+  const setQuery = (query: Query | undefined) => {
+    const nextPanelTab = withQuery(panelTab, query);
+    updateSearch(nextPanelTab);
   };
 
   const setColumns = (columns: string[] | undefined) => {
@@ -335,7 +356,7 @@ export const initializeSearchEmbeddableApi = async ({
   };
 
   const reinitializeState = async (nextPanelTab: SearchEmbeddablePanelTab) => {
-    const state = toPanelTabAttributes(nextPanelTab);
+    const state = toTabInitState(nextPanelTab);
 
     // Trigger dataLoading$ and clear rows$ to show the initial loading state
     dataLoading$.next(true);
@@ -347,6 +368,7 @@ export const initializeSearchEmbeddableApi = async ({
       searchSource: newSearchSource,
       dataView: newDataView,
       esqlSource: newEsqlSource,
+      missingDataViewError: newMissingDataViewError,
     } = await initializeSearchSource(
       discoverServices,
       state.serializedSearchSource,
@@ -354,7 +376,7 @@ export const initializeSearchEmbeddableApi = async ({
     );
 
     // A tab the panel cannot load leaves the tab it shows unchanged
-    panelTab = nextPanelTab;
+    panelTab = withGeneratedDataViewId(nextPanelTab, newDataView);
 
     // Ensure all state updates happen synchronously to prevent multiple reloads
     savedSearch$.next({ ...savedSearch$.getValue(), tabTypeState: state.tabTypeState });
@@ -362,18 +384,18 @@ export const initializeSearchEmbeddableApi = async ({
 
     dataSources$.next(newDataView ? [newDataView] : undefined);
     esqlSource$.next(newEsqlSource);
+    missingDataViewError$.next(newMissingDataViewError);
 
     const newQuery = newSearchSource.getField('query');
     const newFilters = newSearchSource.getField('filter') as Filter[] | undefined;
 
     query$.next(newQuery);
     filters$.next(newFilters);
-    publishTableSettings(state);
-    savedSearchViewMode$.next(state.viewMode);
+    publishTableState(state);
   };
 
   /** Keep the saved search in sync with any state changes */
-  const syncSavedSearch = combineLatest([onAnyStateChange, searchSource$])
+  const syncSavedSearch = combineLatest([tableState$, searchSource$])
     .pipe(
       skip(1),
       map(([newState, newSearchSource]) => ({
@@ -419,6 +441,7 @@ export const initializeSearchEmbeddableApi = async ({
       }
     },
     esqlSource$,
+    missingDataViewError$,
     internalApi: {
       setApproximationApplied,
     },

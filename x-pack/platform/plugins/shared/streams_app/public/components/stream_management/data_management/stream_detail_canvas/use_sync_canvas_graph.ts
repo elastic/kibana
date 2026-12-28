@@ -82,9 +82,17 @@ export const useSyncCanvasGraph = ({
     const knownNodeIds = knownNodeIdsRef.current;
     knownNodeIdsRef.current = new Set(graph.nodes.map((node) => node.id));
 
+    // React Flow hides a node without `measured`, and measures a node that stays on
+    // screen again only when its size changes, so keep the size it reported.
+    const liveNodesById = new Map(liveNodesRef.current.map((node) => [node.id, node]));
     const positionedNodes = graph.nodes.map((node) => {
       const storedPosition = nodePositionsRef.current[node.id];
-      return storedPosition ? { ...node, position: storedPosition } : node;
+      const measured = liveNodesById.get(node.id)?.measured;
+      return {
+        ...node,
+        ...(storedPosition && { position: storedPosition }),
+        ...(measured && { measured }),
+      };
     });
     setEdges(graph.edges);
 
@@ -110,12 +118,9 @@ export const useSyncCanvasGraph = ({
     }
 
     // Tidy from where the nodes are on screen right now, as the menu action does.
-    const liveNodesById = new Map(liveNodesRef.current.map((node) => [node.id, node]));
     const liveNodes = positionedNodes.map((node) => {
       const liveNode = liveNodesById.get(node.id);
-      return liveNode
-        ? { ...node, position: liveNode.position, measured: liveNode.measured }
-        : node;
+      return liveNode ? { ...node, position: liveNode.position } : node;
     });
     const flowNodeIds = getConnectedNodeIds(placedNodeIds, graph.edges);
     // The placed node is not on screen yet, so keep the flow where its other nodes are.

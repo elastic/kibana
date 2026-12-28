@@ -37,7 +37,6 @@ dependsOn:
   - '@kbn/chart-test-jest-helpers'
   - '@kbn/field-formats-common'
   - '@kbn/visualizations-common'
-  - '@kbn/visualizations-components'
   - '@kbn/kibana-utils-browser'
 tags:
   - plugin

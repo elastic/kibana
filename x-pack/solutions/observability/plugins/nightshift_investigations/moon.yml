@@ -46,6 +46,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/significant-events-schema'
   - '@kbn/nightshift-ai'
+  - '@kbn/search-inference-endpoints'
   - '@kbn/nightshift-shared'
   - '@kbn/nightshift-sources-plugin'
   - '@kbn/agent-builder-server'

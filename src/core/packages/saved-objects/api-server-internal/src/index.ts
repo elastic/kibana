@@ -9,4 +9,5 @@
 
 export { SavedObjectsClient } from './saved_objects_client';
 export { SavedObjectsClientProvider, SavedObjectsRepository, PointInTimeFinder } from './lib';
+export { getUnsupportedFindAggsReason } from './lib';
 export type { ISavedObjectsClientProvider } from './lib';

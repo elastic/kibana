@@ -7,7 +7,10 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ISavedObjectsSerializer, Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import type { ObservableSortField } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+
+export type { ObservableSortField };
 
 export interface ObservableServiceContext {
   log: Logger;
@@ -17,7 +20,11 @@ export interface ObservableServiceContext {
   namespace: string;
 }
 
-export type ObservableSortField = 'createdAt' | 'value' | 'typeKey';
+/**
+ * The values an observable sorts by, as `getSortFields` lists the fields. `null` is a keyword the
+ * index could not sort on because it is longer than the mapping's `ignore_above`.
+ */
+export type ObservableSortValues = Array<string | number | null>;
 
 export interface ObservableKey {
   typeKey: string;
@@ -49,25 +56,43 @@ export interface GetObservablesPreviewsOptions {
 }
 
 export interface ObservablesPreview {
-  /** How many `cases-observables` objects the case holds. */
+  /** How many of the case's `cases-observables` objects matched: all of them for a preview. */
   count: number;
-  /** The case's oldest objects, oldest first. */
+  /** The oldest of them, oldest first. */
   oldest: Observable[];
 }
 
 export interface ObservablesPageItem {
   observable: Observable;
-  /** The sort values of the item; pass the last item's as `searchAfter` to get the next page. */
-  sort: estypes.SortResults;
+  /** The indexed sort values; items with identical values are ordered by observable ID. */
+  sort: ObservableSortValues;
 }
 
 export interface FindObservablesPageArgs {
   caseId: string;
   perPage: number;
-  searchAfter?: estypes.SortResults;
+  searchAfter?: ObservableSortValues;
+  /** Resume within a split group of equal sort values, after this saved-object ID. */
+  afterTieId?: string;
   sortField: ObservableSortField;
   sortOrder: estypes.SortOrder;
   typeKeys?: string[];
-  /** Matches values that start with it, ignoring case. */
+  /** Matches values that contain it, ignoring case. */
   search?: string;
+}
+
+export interface FindCasesByKeysArgs {
+  keys: ObservableKey[];
+  /** Only objects of these owners count, so none do when it is empty. Every owner when not given. */
+  owners?: string[];
+  /** A case whose objects do not count, such as the case a search starts from. */
+  excludeCaseId?: string;
+  /** Most cases kept. */
+  size: number;
+}
+
+export interface CasesHoldingKeys {
+  caseIds: string[];
+  /** More cases hold the keys than were kept. */
+  capped: boolean;
 }

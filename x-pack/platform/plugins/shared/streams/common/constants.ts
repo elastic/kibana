@@ -31,6 +31,9 @@ export const getStreamsUiMetadataSavedObjectId = (configurationSavedObjectId: st
 /** `attributes.data.reason` of a 404 for a stream whose type (query or draft) was removed. */
 export const REMOVED_STREAM_TYPE_NOT_FOUND_REASON = 'removed_stream_type';
 
+/** `attributes.data.code` of a unit save error sent before anything was minted or written. */
+export const UNIT_REJECTED_BEFORE_WRITE_CODE = 'rejected_before_write';
+
 export const STREAMS_API_PRIVILEGES = {
   read: 'read_stream',
   manage: 'manage_stream',

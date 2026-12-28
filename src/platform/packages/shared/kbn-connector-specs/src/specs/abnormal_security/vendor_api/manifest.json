@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "pageNumber",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "threats"
+          },
+          "style": "page"
+        },
+        "path": "/threats",
+        "source": "abnormal"
+      }
+    ],
     "getAbuseCampaign": [
       {
         "method": "get",

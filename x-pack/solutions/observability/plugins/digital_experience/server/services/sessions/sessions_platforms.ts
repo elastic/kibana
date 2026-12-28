@@ -13,6 +13,7 @@ import {
   MOBILE_SESSIONS_VERSION,
   SESSIONS_INDEX_BASE,
   SESSIONS_MAX_SESSION_HOURS,
+  SESSIONS_SYNC_DELAY_SECONDS,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
@@ -25,6 +26,7 @@ import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
   MOBILE_REBUILD_HOURS,
   mobileSessionEvents,
+  mobileSessionRequestDurationQuery,
   mobileSessionSummaryQuery,
 } from './mobile_summary_queries';
 import { sessionsIndexTemplate, type SessionsIndex } from './sessions_index';
@@ -35,6 +37,7 @@ import {
   type CompanionQueryOf,
   type SessionEvents,
   type SummaryQueryOf,
+  type SupplementQueryOf,
 } from './summary_queries';
 
 /**
@@ -48,6 +51,60 @@ export interface SummaryDocument {
   start_time: string;
   end_time: string;
 }
+
+/** Configuration for bucket-count-gated reconciliation of late-arriving events. */
+export interface BucketReconcileConfig {
+  /** Fixed bucket width in ms (must be a whole number of seconds). */
+  bucketMs: number;
+  /** How far back from the checkpoint to track and probe buckets for late arrivals. */
+  horizonMs: number;
+  /** Minimum interval between probes when caught up and no dirty buckets remain. */
+  probeIntervalMs: number;
+  /** How often the recent probe recounts the newest buckets. */
+  recentProbeIntervalMs: number;
+  /** How far back from the newest sealed bucket the recent probe looks. */
+  recentWindowMs: number;
+  /** The share of its baseline a bucket must gain for the recent probe to take it. */
+  recentMinGain: number;
+  /** How long the recent probe may run, checked between query rounds. */
+  recentBudgetMs: number;
+  /**
+   * How far behind now the regular pass may stop to wait for events a lagging ingest pipeline
+   * still holds: it summarizes no further than the newest event Elasticsearch has.
+   */
+  maxIngestLagMs: number;
+}
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/**
+ * The hourly probe recounts every bucket of the horizon, so how often it runs sets how many times
+ * each event is counted: hourly over three hours counts it three times. The horizon exceeds the
+ * interval by two hours, so an event up to about two hours late is still caught. Between hourly
+ * probes, the recent one recounts the newest half hour every 10 minutes, which reflects late events
+ * there in minutes for one more count of each event; it only takes a bucket that gained 1%, so
+ * stragglers wait for the hourly probe.
+ */
+export const BROWSER_RECONCILE_CONFIG: BucketReconcileConfig = {
+  bucketMs: 5 * MINUTE_MS,
+  horizonMs: 3 * HOUR_MS,
+  probeIntervalMs: HOUR_MS,
+  recentProbeIntervalMs: 10 * MINUTE_MS,
+  recentWindowMs: 30 * MINUTE_MS,
+  recentMinGain: 0.01,
+  recentBudgetMs: 20 * 1000,
+  maxIngestLagMs: 3 * MINUTE_MS,
+};
+
+/**
+ * How far behind now a platform's summaries may wait for their events: the sync delay, or the
+ * ingest watermark's cap for a platform that waits for a lagging pipeline.
+ */
+export const sessionsWaitSecondsOf = ({
+  bucketReconcile,
+}: Pick<SessionsPlatform, 'bucketReconcile'>): number =>
+  Math.max(SESSIONS_SYNC_DELAY_SECONDS, (bucketReconcile?.maxIngestLagMs ?? 0) / 1000);
 
 /**
  * Where a summary goes: its document id, and the times whose weeks name its index and a stranded
@@ -68,13 +125,14 @@ export interface PlacedDocument {
 /**
  * Summaries a platform writes next to its sessions' from the same batch, into weekly indices of
  * their own, which enabling creates and retention and a new version drop as they do the sessions'.
- * Each runs a summary query of its own per batch, beside the sessions'.
+ * Each runs a summary query of its own per batch, beside the sessions', and its documents can take
+ * what they share with their session from the batch's session rows.
  */
 export interface SessionsCompanion extends SessionsIndex {
   /** Names the companion in logs, e.g. `crash_groups`. */
   name: string;
   summaryQuery: CompanionQueryOf;
-  toPlacedDocuments: (rows: EsqlRow[]) => PlacedDocument[];
+  toPlacedDocuments: (rows: EsqlRow[], sessionRows: EsqlRow[]) => PlacedDocument[];
 }
 
 /** A companion of documents of type `T`, which `placementOf` keys and dates. */
@@ -83,12 +141,15 @@ export const sessionsCompanion = <T extends object>({
   placementOf,
   ...companion
 }: Omit<SessionsCompanion, 'toPlacedDocuments'> & {
-  toDocuments: (rows: EsqlRow[]) => T[];
+  toDocuments: (rows: EsqlRow[], sessionRows: EsqlRow[]) => T[];
   placementOf: (document: T) => BulkPlacement;
 }): SessionsCompanion => ({
   ...companion,
-  toPlacedDocuments: (rows) =>
-    toDocuments(rows).map((document) => ({ document, placement: placementOf(document) })),
+  toPlacedDocuments: (rows, sessionRows) =>
+    toDocuments(rows, sessionRows).map((document) => ({
+      document,
+      placement: placementOf(document),
+    })),
 });
 
 /**
@@ -117,6 +178,13 @@ export interface SessionsPlatform extends SessionsIndex {
   version: number;
   events: SessionEvents;
   summaryQuery: SummaryQueryOf;
+  /**
+   * Queries with at most one row per session, by `service` and `session`, whose other columns join
+   * the summary query's rows before `toDocuments`: for what one pass over the events can't count,
+   * such as each request once. Read for the sessions the summary query returned. None for most
+   * platforms.
+   */
+  supplementQueries?: readonly SupplementQueryOf[];
   toDocuments: (rows: EsqlRow[]) => SummaryDocument[];
   taskType: string;
   taskId: string;
@@ -124,11 +192,30 @@ export interface SessionsPlatform extends SessionsIndex {
   taskDescription: string;
   /** Rebuilds the recent sessions every so often, for a platform whose events arrive late. */
   reconcile: boolean;
+  /** Probes fixed time buckets for late arrivals and rebuilds only stale sessions in dirty ones. */
+  bucketReconcile?: BucketReconcileConfig;
   /** How far before its window a changed session is rebuilt from. */
   rebuildHours: number;
   /** Summaries written from each batch beside the sessions'; none for most platforms. */
   companions: readonly SessionsCompanion[];
 }
+
+/**
+ * The platform with each summary it writes naming the Kibana that built it, so a session found
+ * through another cluster can be opened where it lives. Left as it is without a public base URL
+ * (`server.publicBaseUrl`), which is not always set.
+ */
+export const withKibanaUrl = (
+  platform: SessionsPlatform,
+  kibanaUrl: string | undefined
+): SessionsPlatform =>
+  kibanaUrl
+    ? {
+        ...platform,
+        toDocuments: (rows) =>
+          platform.toDocuments(rows).map((document) => ({ ...document, kibana_url: kibanaUrl })),
+      }
+    : platform;
 
 export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   name: 'browser',
@@ -145,6 +232,7 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   taskDescription:
     'Summarizes the RUM sessions with new events into the Digital Experience sessions index.',
   reconcile: false,
+  bucketReconcile: BROWSER_RECONCILE_CONFIG,
   rebuildHours: SESSIONS_MAX_SESSION_HOURS,
   companions: [],
 };
@@ -157,6 +245,7 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   indexTemplate: mobileSessionsIndexTemplate,
   events: mobileSessionEvents,
   summaryQuery: mobileSessionSummaryQuery,
+  supplementQueries: [mobileSessionRequestDurationQuery],
   toDocuments: toMobileSessionDocuments,
   taskType: MOBILE_SESSIONS_TASK_TYPE,
   taskId: MOBILE_SESSIONS_TASK_ID,

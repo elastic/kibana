@@ -56,7 +56,7 @@ import {
   SESSION_ERROR_REASON_HEADER,
 } from '../../common/constants';
 import { shouldProviderUseLoginForm } from '../../common/model';
-import { LogoutReason } from '../../common/types';
+import { isSessionExpiredLogoutReason, LogoutReason } from '../../common/types';
 import { accessAgreementAcknowledgedEvent, userLoginEvent, userLogoutEvent } from '../audit';
 import type { ConfigType } from '../config';
 import { getDetailedErrorMessage, getErrorStatusCode } from '../errors';
@@ -1441,13 +1441,8 @@ export class Authenticator {
    * provider in the chain (default) is assumed.
    */
   private getLoggedOutURL(request: KibanaRequest, providerType?: string) {
-    const sessionExpiredReasons: string[] = [
-      LogoutReason.SESSION_EXPIRED,
-      LogoutReason.SESSION_IDLE_TIMEOUT,
-      LogoutReason.SESSION_LIFESPAN_TIMEOUT,
-    ];
-    const sessionExpired = sessionExpiredReasons.includes(
-      request.url.searchParams.get(LOGOUT_REASON_QUERY_STRING_PARAMETER) ?? ''
+    const sessionExpired = isSessionExpiredLogoutReason(
+      request.url.searchParams.get(LOGOUT_REASON_QUERY_STRING_PARAMETER)
     );
 
     if (this.options.customLogoutURL && !sessionExpired) {

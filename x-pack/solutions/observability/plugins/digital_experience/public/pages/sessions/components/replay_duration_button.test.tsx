@@ -27,7 +27,7 @@ jest.mock('@kbn/session-replay-player', () => ({
 
 const SNAPSHOT = { viewport: { width: 800, height: 600 }, fullSnapshot: { type: 2 } };
 
-const renderButton = (props: { compact?: boolean } = {}) =>
+const renderButton = (props: { compact?: boolean; cluster?: string | null } = {}) =>
   render(
     <ReplayDurationButton
       {...props}
@@ -89,6 +89,20 @@ describe('ReplayDurationButton', () => {
       expect.objectContaining({ params: { path: { serviceName: 'shop', sessionId: 's-1' } } })
     );
     expect(mockExtract).toHaveBeenCalledWith([{ type: 4 }]);
+  });
+
+  it('reads the preview from the cluster of a session that lives on a remote one', async () => {
+    renderButton({ cluster: 'eu-west' });
+
+    hover();
+
+    expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'true');
+    expect(mockFetch).toHaveBeenCalledWith(
+      'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events',
+      expect.objectContaining({
+        params: { path: { serviceName: 'shop', sessionId: 's-1' }, query: { cluster: 'eu-west' } },
+      })
+    );
   });
 
   it('shows the placeholder when the recording has no first frame', async () => {

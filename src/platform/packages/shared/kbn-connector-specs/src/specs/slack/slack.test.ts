@@ -256,7 +256,7 @@ describe('Slack', () => {
         params: {
           types: 'public_channel',
           exclude_archived: true,
-          limit: 1000,
+          limit: 999,
         },
       });
       expect(result).toEqual({
@@ -301,14 +301,14 @@ describe('Slack', () => {
         1,
         'https://slack.com/api/conversations.list',
         {
-          params: { types: 'public_channel', exclude_archived: true, limit: 1000 },
+          params: { types: 'public_channel', exclude_archived: true, limit: 999 },
         }
       );
       expect(mockClient.get).toHaveBeenNthCalledWith(
         2,
         'https://slack.com/api/conversations.list',
         {
-          params: { types: 'public_channel', exclude_archived: true, limit: 1000, cursor: 'c2' },
+          params: { types: 'public_channel', exclude_archived: true, limit: 999, cursor: 'c2' },
         }
       );
       expect(result).toMatchObject({
@@ -360,7 +360,7 @@ describe('Slack', () => {
         params: {
           types: 'public_channel',
           exclude_archived: true,
-          limit: 1000,
+          limit: 999,
         },
       });
       expect(result).toEqual({
@@ -1069,7 +1069,7 @@ describe('Slack', () => {
         params: {
           types: 'public_channel,private_channel,im,mpim',
           exclude_archived: true,
-          limit: 1000,
+          limit: 999,
           user: 'U123',
         },
       });
@@ -1098,7 +1098,7 @@ describe('Slack', () => {
         params: {
           types: 'public_channel,private_channel,im,mpim',
           exclude_archived: true,
-          limit: 1000,
+          limit: 999,
         },
       });
     });
@@ -1962,13 +1962,14 @@ describe('Slack', () => {
         })
       );
 
-      // Step 1 — getUploadURLExternal
-      expect(mockClient.post).toHaveBeenNthCalledWith(
-        1,
-        'https://slack.com/api/files.getUploadURLExternal',
-        expect.objectContaining({ filename: 'report.txt' }),
-        expect.any(Object)
-      );
+      // Step 1 — getUploadURLExternal, which only takes a form body
+      const [uploadUrlRequestUrl, uploadUrlBody, uploadUrlConfig] = mockClient.post.mock.calls[0];
+      expect(uploadUrlRequestUrl).toBe('https://slack.com/api/files.getUploadURLExternal');
+      expect(uploadUrlBody).toBeInstanceOf(URLSearchParams);
+      expect((uploadUrlBody as URLSearchParams).get('filename')).toBe('report.txt');
+      expect(uploadUrlConfig).toEqual({
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      });
       // Step 2 — POST content
       expect(mockClient.post).toHaveBeenNthCalledWith(
         2,
@@ -2004,12 +2005,9 @@ describe('Slack', () => {
         })
       );
 
-      expect(mockClient.post).toHaveBeenNthCalledWith(
-        1,
-        'https://slack.com/api/files.getUploadURLExternal',
-        { filename: 'hello.txt', length: 5 },
-        expect.any(Object)
-      );
+      const [uploadUrlRequestUrl, uploadUrlBody] = mockClient.post.mock.calls[0];
+      expect(uploadUrlRequestUrl).toBe('https://slack.com/api/files.getUploadURLExternal');
+      expect(String(uploadUrlBody)).toBe('filename=hello.txt&length=5');
       expect(mockClient.post).toHaveBeenNthCalledWith(
         2,
         'https://files.slack.com/upload/v1/abc',
@@ -2171,6 +2169,24 @@ describe('Slack', () => {
       mockClient.get.mockRejectedValue(new Error('Network timeout'));
 
       await expect(testSpec.handler(mockContext)).rejects.toThrow();
+    });
+  });
+
+  describe('cursor page limits', () => {
+    it.each([
+      ['resolveChannelId', SlackResolveChannelIdInputSchema, { name: 'general' }],
+      ['listChannels', SlackListChannelsInputSchema, {}],
+      ['getConversationHistory', SlackGetConversationHistoryInputSchema, { channel: 'C123' }],
+      ['listUsers', SlackListUsersInputSchema, {}],
+      ['listUserConversations', SlackListUserConversationsInputSchema, {}],
+      [
+        'getConversationReplies',
+        SlackGetConversationRepliesInputSchema,
+        { channel: 'C123', ts: '1699990000.000100' },
+      ],
+    ] as const)('%s accepts a limit of 999 and rejects 1000', (_name, schema, base) => {
+      expect(schema.safeParse({ ...base, limit: 999 }).success).toBe(true);
+      expect(schema.safeParse({ ...base, limit: 1000 }).success).toBe(false);
     });
   });
 });
