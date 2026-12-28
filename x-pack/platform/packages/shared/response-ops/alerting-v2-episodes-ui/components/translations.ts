@@ -454,3 +454,9 @@ export const ALERTS_GROUP_BY_CUSTOM_FIELD_ADD_BUTTON = i18n.translate(
     defaultMessage: 'Add',
   }
 );
+
+export const getAlertsGroupByDragHandleAriaLabel = (field: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.alerts.grouping.dragHandleAriaLabel', {
+    defaultMessage: 'Reorder {field} grouping',
+    values: { field },
+  });

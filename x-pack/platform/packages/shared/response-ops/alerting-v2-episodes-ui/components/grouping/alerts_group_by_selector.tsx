@@ -9,19 +9,28 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButton,
+  EuiCheckboxControl,
   EuiComboBox,
-  EuiContextMenu,
   EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiDataGridToolbarControl,
+  EuiDragDropContext,
+  EuiDraggable,
+  EuiDroppable,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiForm,
   EuiFormRow,
+  EuiHorizontalRule,
+  EuiIcon,
+  EuiPanel,
   EuiPopover,
   EuiSpacer,
   EuiToolTip,
+  euiDragDropReorder,
   useEuiTheme,
+  type DropResult,
   type EuiComboBoxOptionOption,
-  type EuiContextMenuPanelDescriptor,
-  type EuiContextMenuPanelItemDescriptor,
 } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { useAlertGroupableFields } from '../../hooks/use_alert_groupable_fields';
@@ -44,11 +53,12 @@ import {
   ALERTS_GROUP_BY_OPTION_NONE,
   ALERTS_GROUP_BY_POPOVER_ARIA_LABEL,
   getAlertsGroupByButtonTooltip,
+  getAlertsGroupByDragHandleAriaLabel,
   getAlertsGroupByPanelTitle,
 } from '../translations';
 
-const OPTIONS_PANEL_ID = 'groupByOptionsPanel';
-const CUSTOM_FIELD_PANEL_ID = 'customFieldPanel';
+type GroupByPanelView = 'options' | 'custom';
+const SELECTED_DROPPABLE_ID = 'alertsGroupBySelectedOrder';
 const OPTIONS_PANEL_WIDTH = 260;
 const CUSTOM_FIELD_PANEL_WIDTH = 440;
 
@@ -132,6 +142,10 @@ export interface AlertsGroupBySelectorProps {
   onGroupByChange: (nextGroupBy: string[]) => void;
   http: HttpStart;
   alerts?: readonly AlertEpisode[];
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  customFields?: readonly string[];
+  onCustomFieldsChange?: (nextCustomFields: string[]) => void;
   'data-test-subj'?: string;
 }
 
@@ -140,11 +154,19 @@ export const AlertsGroupBySelector = ({
   onGroupByChange,
   http,
   alerts,
+  isOpen: controlledIsOpen,
+  onOpenChange,
+  customFields: controlledCustomFields,
+  onCustomFieldsChange,
   'data-test-subj': dataTestSubj,
 }: AlertsGroupBySelectorProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const [sessionCustomFields, setSessionCustomFields] = useState<string[]>([]);
+  const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<GroupByPanelView>('options');
+  const [uncontrolledCustomFields, setUncontrolledCustomFields] = useState<string[]>([]);
+
+  const isPopoverOpen = controlledIsOpen ?? uncontrolledIsOpen;
+  const sessionCustomFields = controlledCustomFields ?? uncontrolledCustomFields;
 
   const effectiveGroupBy = useMemo(() => normalizeGroupByFields(groupBy), [groupBy]);
 
@@ -165,16 +187,52 @@ export const AlertsGroupBySelector = ({
     [visibleCustomFields]
   );
 
-  const rememberCustomFields = useCallback((fields: readonly string[]) => {
-    const customFields = fields.filter((field) => !isAlertGroupByPreset(field));
-    if (customFields.length === 0) {
-      return;
-    }
-    setSessionCustomFields((prev) => {
-      const missing = customFields.filter((field) => !prev.includes(field));
-      return missing.length > 0 ? [...prev, ...missing] : prev;
-    });
-  }, []);
+  const unselectedFields = useMemo(() => {
+    const selectedSet = new Set(effectiveGroupBy);
+    return [...ALERT_GROUP_BY_PRESETS, ...visibleCustomFields].filter(
+      (field) => !selectedSet.has(field)
+    );
+  }, [effectiveGroupBy, visibleCustomFields]);
+
+  const rememberCustomFields = useCallback(
+    (fields: readonly string[]) => {
+      const nextCustomFields = fields.filter((field) => !isAlertGroupByPreset(field));
+      if (nextCustomFields.length === 0) {
+        return;
+      }
+      const missing = nextCustomFields.filter((field) => !sessionCustomFields.includes(field));
+      if (missing.length === 0) {
+        return;
+      }
+      const merged = [...sessionCustomFields, ...missing];
+      if (controlledCustomFields === undefined) {
+        setUncontrolledCustomFields(merged);
+      }
+      onCustomFieldsChange?.(merged);
+    },
+    [controlledCustomFields, onCustomFieldsChange, sessionCustomFields]
+  );
+
+  const setPopoverOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (controlledIsOpen === undefined) {
+        setUncontrolledIsOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen);
+      if (!nextOpen) {
+        setActivePanel('options');
+      }
+    },
+    [controlledIsOpen, onOpenChange]
+  );
+
+  const closePopover = useCallback(() => {
+    setPopoverOpen(false);
+  }, [setPopoverOpen]);
+
+  const togglePopover = useCallback(() => {
+    setPopoverOpen(!isPopoverOpen);
+  }, [isPopoverOpen, setPopoverOpen]);
 
   const toggleField = useCallback(
     (field: string) => {
@@ -196,7 +254,6 @@ export const AlertsGroupBySelector = ({
     if (effectiveGroupBy.length > 0) {
       onGroupByChange([]);
     }
-    setIsPopoverOpen(false);
   }, [effectiveGroupBy.length, onGroupByChange, rememberCustomFields, visibleCustomFields]);
 
   const handleAddCustomField = useCallback(
@@ -205,97 +262,58 @@ export const AlertsGroupBySelector = ({
       if (effectiveGroupBy.length < MAX_GROUPING_LEVELS && !effectiveGroupBy.includes(field)) {
         onGroupByChange([...effectiveGroupBy, field]);
       }
-      setIsPopoverOpen(false);
+      setActivePanel('options');
     },
     [effectiveGroupBy, onGroupByChange, rememberCustomFields, visibleCustomFields]
   );
 
-  const panels = useMemo<EuiContextMenuPanelDescriptor[]>(() => {
-    const isAtMaxLevels = effectiveGroupBy.length >= MAX_GROUPING_LEVELS;
-
-    const buildFieldItem = (field: string): EuiContextMenuPanelItemDescriptor => {
-      const isSelected = effectiveGroupBy.includes(field);
-      return {
-        key: `option-${field}`,
-        renderItem: () => (
-          <EuiContextMenuItem
-            data-test-subj={`alertsGroupByOption-${field}`}
-            role="menuitemcheckbox"
-            aria-checked={isSelected}
-            icon={isSelected ? 'check' : 'empty'}
-            disabled={isAtMaxLevels && !isSelected}
-            onClick={() => toggleField(field)}
-          >
-            {getGroupByFieldLabel(field)}
-          </EuiContextMenuItem>
-        ),
-      };
-    };
-
-    return [
-      {
-        id: OPTIONS_PANEL_ID,
-        title: getAlertsGroupByPanelTitle(MAX_GROUPING_LEVELS),
-        width: OPTIONS_PANEL_WIDTH,
-        items: [
-          {
-            key: 'option-none',
-            renderItem: () => (
-              <EuiContextMenuItem
-                data-test-subj="alertsGroupByOption-none"
-                role="menuitemcheckbox"
-                aria-checked={effectiveGroupBy.length === 0}
-                icon={effectiveGroupBy.length === 0 ? 'check' : 'empty'}
-                onClick={handleSelectNone}
-              >
-                {ALERTS_GROUP_BY_OPTION_NONE}
-              </EuiContextMenuItem>
-            ),
-          },
-          ...ALERT_GROUP_BY_PRESETS.map(buildFieldItem),
-          ...visibleCustomFields.map(buildFieldItem),
-          {
-            'data-test-subj': 'alertsGroupByOption-custom',
-            name: ALERTS_GROUP_BY_OPTION_CUSTOM_FIELD,
-            icon: 'empty',
-            disabled: isAtMaxLevels,
-            panel: CUSTOM_FIELD_PANEL_ID,
-            hasPanel: true,
-          },
-        ],
-      },
-      {
-        id: CUSTOM_FIELD_PANEL_ID,
-        title: ALERTS_GROUP_BY_CUSTOM_PANEL_TITLE,
-        width: CUSTOM_FIELD_PANEL_WIDTH,
-        content: (
-          <CustomFieldPanel
-            existingFieldKeys={existingFieldKeys}
-            http={http}
-            alerts={alerts}
-            onSubmit={handleAddCustomField}
-          />
-        ),
-      },
-    ];
-  }, [
-    alerts,
-    effectiveGroupBy,
-    existingFieldKeys,
-    handleAddCustomField,
-    handleSelectNone,
-    http,
-    toggleField,
-    visibleCustomFields,
-  ]);
+  const handleDragEnd = useCallback(
+    ({ source, destination }: DropResult) => {
+      if (!destination || source.index === destination.index) {
+        return;
+      }
+      onGroupByChange(euiDragDropReorder(effectiveGroupBy, source.index, destination.index));
+    },
+    [effectiveGroupBy, onGroupByChange]
+  );
 
   const selectedSummary = useMemo(
     () => effectiveGroupBy.map(getGroupByFieldLabel).join(', '),
     [effectiveGroupBy]
   );
 
-  const togglePopover = useCallback(() => setIsPopoverOpen((open) => !open), []);
-  const closePopover = useCallback(() => setIsPopoverOpen(false), []);
+  const isAtMaxLevels = effectiveGroupBy.length >= MAX_GROUPING_LEVELS;
+  const isDragEnabled = effectiveGroupBy.length > 1;
+
+  const optionLabelCss = useMemo(
+    () => css`
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    `,
+    []
+  );
+
+  const dragHandleCss = useMemo(
+    () => css`
+      display: inline-flex;
+      align-items: center;
+      cursor: grab;
+      padding: ${euiTheme.size.xs} ${euiTheme.size.s} ${euiTheme.size.xs} ${euiTheme.size.xs};
+      border-radius: ${euiTheme.border.radius.control};
+
+      &:hover {
+        background-color: ${euiTheme.colors.backgroundBaseInteractiveHover};
+      }
+    `,
+    [
+      euiTheme.border.radius.control,
+      euiTheme.colors.backgroundBaseInteractiveHover,
+      euiTheme.size.s,
+      euiTheme.size.xs,
+    ]
+  );
 
   const button = (
     <EuiToolTip
@@ -331,11 +349,145 @@ export const AlertsGroupBySelector = ({
       panelPaddingSize="none"
       data-test-subj="alertsGroupByPopover"
     >
-      <EuiContextMenu
-        initialPanelId={OPTIONS_PANEL_ID}
-        panels={panels}
-        data-test-subj="alertsGroupByContextMenu"
-      />
+      {activePanel === 'custom' ? (
+        <EuiContextMenuPanel
+          title={ALERTS_GROUP_BY_CUSTOM_PANEL_TITLE}
+          onClose={() => setActivePanel('options')}
+          css={css`
+            inline-size: ${CUSTOM_FIELD_PANEL_WIDTH}px;
+          `}
+          data-test-subj="alertsGroupByCustomFieldContextPanel"
+        >
+          <CustomFieldPanel
+            existingFieldKeys={existingFieldKeys}
+            http={http}
+            alerts={alerts}
+            onSubmit={handleAddCustomField}
+          />
+        </EuiContextMenuPanel>
+      ) : (
+        <EuiContextMenuPanel
+          title={getAlertsGroupByPanelTitle(MAX_GROUPING_LEVELS)}
+          css={css`
+            inline-size: ${OPTIONS_PANEL_WIDTH}px;
+          `}
+          data-test-subj="alertsGroupByContextMenu"
+        >
+          <EuiContextMenuItem
+            data-test-subj="alertsGroupByOption-none"
+            icon={effectiveGroupBy.length === 0 ? 'check' : 'empty'}
+            aria-pressed={effectiveGroupBy.length === 0}
+            onClick={handleSelectNone}
+          >
+            {ALERTS_GROUP_BY_OPTION_NONE}
+          </EuiContextMenuItem>
+
+          {effectiveGroupBy.length > 0 ? (
+            <EuiDragDropContext onDragEnd={handleDragEnd}>
+              <EuiDroppable
+                droppableId={SELECTED_DROPPABLE_ID}
+                isDropDisabled={!isDragEnabled}
+                data-test-subj="alertsGroupBySelectedList"
+              >
+                {effectiveGroupBy.map((field, index) => {
+                  const label = getGroupByFieldLabel(field);
+                  return (
+                    <EuiDraggable
+                      key={field}
+                      draggableId={field}
+                      index={index}
+                      isDragDisabled={!isDragEnabled}
+                      customDragHandle
+                      hasInteractiveChildren
+                      usePortal
+                    >
+                      {(provided, snapshot) => (
+                        <EuiPanel
+                          color={snapshot.isDragging ? 'plain' : 'transparent'}
+                          hasBorder={false}
+                          hasShadow={snapshot.isDragging}
+                          paddingSize="none"
+                          data-test-subj={`alertsGroupBySelectedItem-${field}`}
+                        >
+                          <EuiFlexGroup
+                            alignItems="center"
+                            justifyContent="spaceBetween"
+                            gutterSize="none"
+                            responsive={false}
+                          >
+                            <EuiFlexItem
+                              css={css`
+                                min-inline-size: 0;
+                              `}
+                            >
+                              <EuiContextMenuItem
+                                role="checkbox"
+                                aria-checked={true}
+                                icon={<EuiCheckboxControl checked />}
+                                onClick={() => toggleField(field)}
+                                data-test-subj={`alertsGroupByOption-${field}`}
+                              >
+                                <span css={optionLabelCss} title={label}>
+                                  {label}
+                                </span>
+                              </EuiContextMenuItem>
+                            </EuiFlexItem>
+                            {isDragEnabled ? (
+                              <EuiFlexItem grow={false}>
+                                <span
+                                  {...provided.dragHandleProps}
+                                  css={dragHandleCss}
+                                  aria-label={getAlertsGroupByDragHandleAriaLabel(label)}
+                                  data-test-subj={`alertsGroupByDragHandle-${field}`}
+                                >
+                                  <EuiIcon type="dragVertical" color="subdued" aria-hidden="true" />
+                                </span>
+                              </EuiFlexItem>
+                            ) : null}
+                          </EuiFlexGroup>
+                        </EuiPanel>
+                      )}
+                    </EuiDraggable>
+                  );
+                })}
+              </EuiDroppable>
+            </EuiDragDropContext>
+          ) : null}
+
+          {effectiveGroupBy.length > 0 && unselectedFields.length > 0 ? (
+            <EuiHorizontalRule margin="xs" data-test-subj="alertsGroupByDivider" />
+          ) : null}
+
+          {unselectedFields.map((field) => {
+            const label = getGroupByFieldLabel(field);
+            return (
+              <EuiContextMenuItem
+                key={field}
+                role="checkbox"
+                aria-checked={false}
+                disabled={isAtMaxLevels}
+                icon={<EuiCheckboxControl checked={false} disabled={isAtMaxLevels} />}
+                onClick={() => toggleField(field)}
+                data-test-subj={`alertsGroupByOption-${field}`}
+              >
+                <span css={optionLabelCss} title={label}>
+                  {label}
+                </span>
+              </EuiContextMenuItem>
+            );
+          })}
+
+          <EuiContextMenuItem
+            data-test-subj="alertsGroupByOption-custom"
+            icon="empty"
+            disabled={isAtMaxLevels}
+            hasPanel
+            onClick={() => setActivePanel('custom')}
+          >
+            {ALERTS_GROUP_BY_OPTION_CUSTOM_FIELD}
+          </EuiContextMenuItem>
+        </EuiContextMenuPanel>
+      )}
     </EuiPopover>
   );
 };
