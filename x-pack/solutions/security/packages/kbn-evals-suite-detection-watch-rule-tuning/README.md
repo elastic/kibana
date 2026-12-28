@@ -200,7 +200,24 @@ behind them. A fixture with no scored repetition counts as N/A.
 - The model check reads one setup run and does not detect partial trace results, so a shard failure can
   hide calls made by another model.
 - If setup reports that no TOOL spans are reachable, check trace cluster shard health as well as span
-  export.
+  export. A model that answers the setup fixture without calling a tool gives the same error and stops
+  the suite before any example is scored.
+
+### Known limits of the scores and fixtures
+
+- `TuningQuality` asks the summary to justify the chosen path against the alternatives, but the workflow
+  prompt asks for that only on `manual`. A proposal that follows the prompt on another path can lose
+  that criterion.
+- No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
+  checks the shape of the payload only, so a query identical to the current one still scores 1.
+- Every seeded alert is closed by an analyst as a false positive. No fixture covers open alerts that
+  triage tagged `az:model_fp`, which the sweep also reads.
+- A diagnosis that hits its 10-minute step timeout takes about 6 minutes longer than the average
+  fixture, so about five of them in a full run use up the headroom of the 8h timeout.
+- Both approval arms need a changed `query` proposal. If the model picks another path, the arm fails as
+  `UNMEASURED` without a second attempt.
+- The weekly model is not one of the models recommended for the tier the diagnosis runs on, so a weekly
+  run says nothing about those models.
 
 ## Unit tests
 
