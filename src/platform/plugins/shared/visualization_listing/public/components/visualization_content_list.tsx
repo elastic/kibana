@@ -65,11 +65,16 @@ type VisualizationLibraryItem = Awaited<
 const getVisualization = ({ visualization }: ContentListItem) =>
   visualization as VisualizationLibraryItem;
 
+const managedVisualizationRestriction = i18n.translate(
+  'visualizationListing.managedLegacyVisMessage',
+  {
+    defaultMessage: 'Elastic manages this visualization. Changing it is not possible.',
+  }
+);
+
 const getEditRestriction = (item: ContentListItem): string | undefined => {
   if (item.managed) {
-    return i18n.translate('visualizationListing.managedLegacyVisMessage', {
-      defaultMessage: 'Elastic manages this visualisation. Changing it is not possible.',
-    });
+    return managedVisualizationRestriction;
   }
 
   const { readOnly, error, editor } = getVisualization(item);
@@ -80,6 +85,9 @@ const getEditRestriction = (item: ContentListItem): string | undefined => {
     });
   }
 };
+
+const getDeleteRestriction = ({ managed }: ContentListItem): string | undefined =>
+  managed ? managedVisualizationRestriction : undefined;
 
 type VisualizationContentListProps = Parameters<DashboardListingTab['load']>[0] & {
   core: CoreStart;
@@ -232,6 +240,7 @@ export const VisualizationContentList = ({
         edit: { onItemAction: edit, restriction: getEditRestriction },
         ...(canDelete && {
           delete: {
+            restriction: getDeleteRestriction,
             onBulkAction: async (items) => {
               const results = await Promise.allSettled(
                 items.map((row) => {
