@@ -13,6 +13,7 @@ import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import {
   experienceCountsOf,
   experienceScore,
+  NO_EXPERIENCE_COUNTS,
   type ExperienceCounts,
 } from '../../../common/experience_score';
 import { toComparedValue } from '../../../common/compared_value';
@@ -138,7 +139,10 @@ export const getMobileKpis = async ({
     ),
   ]);
 
-  const experienceCounts = rowExperienceCountsOf(current);
+  // Unscored, the counts are of the sessions summarized so far: none, as the score shows none.
+  const experienceCounts = canScoreMobileRange(start, scoredFrom)
+    ? rowExperienceCountsOf(current)
+    : NO_EXPERIENCE_COUNTS;
   return {
     hasData: (kpiOf(current, RESULT_COLUMNS.sessions) ?? 0) > 0,
     sessions: toComparedValue(
@@ -156,7 +160,7 @@ export const getMobileKpis = async ({
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     experienceScore: toComparedValue(
-      canScoreMobileRange(start, scoredFrom) ? experienceScore(experienceCounts) : null,
+      experienceScore(experienceCounts),
       experienceScore(rowExperienceCountsOf(before))
     ),
     experienceCounts,

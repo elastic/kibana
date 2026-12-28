@@ -1,0 +1,36 @@
+# A managed _bulk source: documents an application writes with the Elasticsearch bulk API,
+# routed on a field of the document. Completed business events get their own index.
+sources:
+  - id: business-events
+    type: async_bulk
+    supported_telemetry: [docs]
+destinations:
+  - id: es-completed
+    description: Business events that completed.
+    type: elasticsearch
+    supported_telemetry: [docs]
+    config:
+      - name: index
+        value: logs-events.completed-default
+      - name: api_key
+        value: { credential: es-completed-api-key }
+  - id: es-attention
+    description: Business events that failed or were reversed.
+    type: elasticsearch
+    supported_telemetry: [docs]
+    config:
+      - name: index
+        value: logs-events.attention-default
+      - name: api_key
+        value: { credential: es-attention-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [docs]
+    config:
+      - name: sources
+        value: [business-events]
+      - name: routes
+        value:
+          - when: 'body["event.outcome"] == "success"'
+            destinations: [es-completed]
+          - destinations: [es-attention]

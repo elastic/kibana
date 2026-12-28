@@ -8,21 +8,28 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { pushFilter, readPage, xdrPost, xdrRequest } from './client';
+import { endpointIdFilter, pushFilter, readPage, xdrPost, xdrRequest } from './client';
 import type { Filter } from './client';
 import {
   GetAuditLogsInputSchema,
   GetIndicatorsInputSchema,
   GetRiskyUsersInputSchema,
   GetScriptsInputSchema,
+  GetScriptResultsInputSchema,
   GetXqlResultsInputSchema,
+  InsertIndicatorsInputSchema,
+  RunScriptInputSchema,
   RunXqlQueryInputSchema,
 } from './types';
 import type {
   GetAuditLogsInput,
   GetIndicatorsInput,
   GetScriptsInput,
+  GetScriptResultsInput,
   GetXqlResultsInput,
+  IndicatorInput,
+  InsertIndicatorsInput,
+  RunScriptInput,
   RunXqlQueryInput,
 } from './types';
 
@@ -50,6 +57,33 @@ const unwrap = <T>(body: unknown): T =>
   (typeof body === 'object' && body !== null && 'reply' in body
     ? (body as { reply: T }).reply
     : body) as T;
+
+interface InsertBody {
+  reply?: { success?: boolean; validation_errors?: unknown[] };
+}
+
+/** Why Cortex XDR did not confirm an insert: the refused indicators, or the answer itself. */
+const insertRefusal = (body: InsertBody | undefined): string => {
+  const reply = body?.reply;
+  if (reply?.validation_errors?.length) {
+    return JSON.stringify(reply.validation_errors).slice(0, 500);
+  }
+  if (typeof reply === 'object' && reply !== null) return 'no indicator was accepted';
+  return JSON.stringify(body ?? null).slice(0, 500);
+};
+
+const toVendorIndicator = (indicator: IndicatorInput) =>
+  Object.fromEntries(
+    Object.entries({
+      indicator: indicator.indicator,
+      type: indicator.type,
+      severity: indicator.severity,
+      expiration_date: indicator.expirationDate,
+      comment: indicator.comment,
+      reputation: indicator.reputation,
+      reliability: indicator.reliability,
+    }).filter(([, value]) => value !== undefined)
+  );
 
 export const investigationActions: ConnectorSpec['actions'] = {
   getScripts: {
@@ -181,6 +215,60 @@ export const investigationActions: ConnectorSpec['actions'] = {
       const users = Array.isArray(body?.reply) ? [...body.reply] : [];
       users.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
       return { reply: users };
+    },
+  },
+  runScript: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Run a library script (script_uid from getScripts) on 1 to 1000 endpoints, with optional parameters and timeout. Cannot be undone; check is_high_risk in getScripts first. Returns actionId for getActionStatus and getScriptResults.',
+    input: RunScriptInputSchema,
+    handler: async (ctx, input: RunScriptInput) => {
+      const body = await xdrPost<{ reply?: { action_id?: unknown } }>(ctx, '/scripts/run_script', {
+        script_uid: input.scriptUid,
+        filters: endpointIdFilter(input.endpointIds),
+        // The tenant refuses a run without parameters_values (HTTP 500), so it is always sent.
+        parameters_values: input.parameters ?? {},
+        timeout: input.timeout,
+        ...(input.caseId ? { incident_id: input.caseId } : {}),
+      });
+      const actionId = body?.reply?.action_id;
+      return {
+        reply: body?.reply ?? null,
+        actionId: actionId === undefined || actionId === null ? null : String(actionId),
+      };
+    },
+  },
+  getScriptResults: {
+    isTool: true,
+    scope: 'read',
+    description:
+      'Get the results of a runScript action by its action id: reply.script_name, reply.error_message and reply.results[] per endpoint (execution status, standard output, retrieved and failed files).',
+    input: GetScriptResultsInputSchema,
+    handler: async (ctx, input: GetScriptResultsInput) =>
+      xdrPost(ctx, '/scripts/get_script_execution_results', {
+        action_id: String(input.actionId),
+      }),
+  },
+  insertIndicators: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Insert IOCs (1 to 1000), each with indicator, type and severity and optional expiration, comment, reputation and reliability. Returns success and validation_errors[] (the indicators Cortex XDR refused).',
+    input: InsertIndicatorsInputSchema,
+    handler: async (ctx, input: InsertIndicatorsInput) => {
+      // validate: true makes Cortex XDR list the refused indicators instead of only answering true.
+      const body = await xdrRequest<InsertBody>(ctx, {
+        path: '/indicators/insert_jsons',
+        body: { request_data: input.indicators.map(toVendorIndicator), validate: true },
+      });
+      const reply = body?.reply;
+      if (reply?.success !== true) {
+        throw new Error(
+          `insertIndicators: Cortex XDR did not confirm the change: ${insertRefusal(body)}`
+        );
+      }
+      return { success: true, validation_errors: reply.validation_errors ?? [] };
     },
   },
 };

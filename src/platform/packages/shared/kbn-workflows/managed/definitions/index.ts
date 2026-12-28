@@ -131,6 +131,7 @@ import {
   THREAT_INTEL_ENRICH_REPORT_WORKFLOW,
   THREAT_INTEL_INGEST_FEEDS_WORKFLOW,
 } from './threat_intel';
+import { WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW } from './web_crawler';
 import {
   EXAMPLE_MANAGED_WORKFLOW,
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW,
@@ -344,6 +345,8 @@ export {
   ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID,
   ENDPOINT_POLICY_MANAGEMENT_WORKFLOW_IDS,
 } from './endpoint/policy_management';
+export { WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID, WEB_CRAWLER_SCHEDULE_UNITS } from './web_crawler';
+export type { WebCrawlerScheduleUnit, WebCrawlerScheduledCrawlTemplateValues } from './web_crawler';
 
 // Registering the AD workflow definitions in the managed-workflows registry is
 // FF-off safe: membership only makes a definition *discoverable by id* (which the
@@ -479,4 +482,5 @@ export const managedWorkflowDefinitions = [
   ENDPOINT_POLICY_MANAGEMENT_ROLLOUT_WORKFLOW,
   ENDPOINT_POLICY_MANAGEMENT_ASSESS_WORKFLOW,
   ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW,
+  WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW,
 ] as const;
