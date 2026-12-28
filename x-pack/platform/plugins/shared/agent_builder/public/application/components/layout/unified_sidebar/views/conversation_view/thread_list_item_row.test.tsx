@@ -22,9 +22,15 @@ jest.mock('../../../../../hooks/use_toasts', () => ({
   useToasts: () => ({ addSuccessToast: jest.fn(), addErrorToast: jest.fn() }),
 }));
 
+const mockReportUiClick = jest.fn();
+jest.mock('../../../../../hooks/use_report_ui_click', () => ({
+  useReportUiClick: () => mockReportUiClick,
+}));
+
 const mockUseConversationListMutations = jest.mocked(useConversationListMutations);
 
 const threadId = 'thread-1';
+const onItemClick = jest.fn();
 
 const renderThreadRow = ({
   title = 'Thread title',
@@ -51,6 +57,7 @@ const renderThreadRow = ({
             routeConversationId={threadId}
             read={read}
             isLastThread={isLastThread}
+            onItemClick={onItemClick}
             permissions={{
               rename: false,
               delete: false,
@@ -104,5 +111,20 @@ describe('ThreadListItemRow', () => {
       screen.getByTestId(`agentBuilderSidebarConversationRename-${threadId}`)
     ).toBeInTheDocument();
     expect(screen.getByText('Mark as read')).toBeInTheDocument();
+  });
+
+  it('reports the click that opens the thread and marks the link as a thread', () => {
+    renderThreadRow();
+
+    const link = screen.getByTestId(`agentBuilderSidebarConversation-${threadId}`);
+    fireEvent.click(link);
+
+    expect(link).toHaveAttribute('data-ebt-action', 'thread_sidebar_open');
+    expect(mockReportUiClick).toHaveBeenCalledWith({
+      ebt_element: 'agentBuilder.sidebar',
+      ebt_action: 'thread_sidebar_open',
+      element_kind: 'link',
+    });
+    expect(onItemClick).toHaveBeenCalledTimes(1);
   });
 });

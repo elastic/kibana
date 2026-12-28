@@ -21,8 +21,8 @@ import { groupKiReferences } from './view_ki_document_helpers';
 import { ViewKiReferencesSection } from './view_ki_references_section';
 
 const mockOpenKi = jest.fn();
-const mockGetKiLinkProps = jest.fn(({ id, index }: { id: string; index: string }) => ({
-  href: `/kd/${index}?doc=${id}`,
+const mockGetKiLinkProps = jest.fn(({ id }: { id: string }) => ({
+  href: `/kd?doc=${id}`,
   onClick: mockOpenKi,
 }));
 
@@ -74,7 +74,7 @@ describe('ViewKiReferencesSection', () => {
   beforeEach(() => {
     mockOpenKi.mockReset();
     mockUseSelectedKi.mockReturnValue({
-      selectedKi: { kiId: 'current', index: 'my-index' },
+      selectedKi: { kiId: 'current' },
       selectKi: jest.fn(),
       getKiLinkProps: mockGetKiLinkProps,
       clearSelectedKi: jest.fn(),
@@ -94,7 +94,7 @@ describe('ViewKiReferencesSection', () => {
     expect(screen.getAllByTestId('contextViewKiReferenceLink')).toHaveLength(1);
 
     const link = within(list).getByTestId('contextViewKiReferenceLink');
-    expect(link).toHaveAttribute('href', '/kd/my-index?doc=m1');
+    expect(link).toHaveAttribute('href', '/kd?doc=m1');
     fireEvent.click(link);
     expect(mockOpenKi).toHaveBeenCalledTimes(1);
   });
@@ -166,7 +166,7 @@ describe('ViewKiReferencesSection', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('labels a KI and opens it in its own index', () => {
+  it('labels a KI and links to it', () => {
     renderSection([
       kiReference('target-ki', 'relates_to', {
         label: 'New name',
@@ -177,7 +177,7 @@ describe('ViewKiReferencesSection', () => {
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(within(link).getByText('New name')).toBeInTheDocument();
     expect(screen.queryByTestId('contextViewKiReferenceStatus')).not.toBeInTheDocument();
-    expect(link).toHaveAttribute('href', '/kd/other-backing-index?doc=target-ki');
+    expect(link).toHaveAttribute('href', '/kd?doc=target-ki');
   });
 
   it('links a deleted KI and marks it deleted', () => {
@@ -191,7 +191,7 @@ describe('ViewKiReferencesSection', () => {
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(within(link).getByText('Gone fact')).toBeInTheDocument();
     expect(screen.getByTestId('contextViewKiReferenceStatus')).toHaveTextContent('deleted');
-    expect(link).toHaveAttribute('href', '/kd/my-index?doc=gone');
+    expect(link).toHaveAttribute('href', '/kd?doc=gone');
   });
 
   it('renders a KI that was not found as plain text', () => {

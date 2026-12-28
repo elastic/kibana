@@ -51,8 +51,9 @@ describe('useKiConnections', () => {
     const response: ListKiConnectionsResponse = {
       connections: [
         {
-          relationship: { id: 'rel-1', index: 'ai-index-idx-sample-ki' },
+          relationship: { id: 'rel-1' },
           relation: 'hosts',
+          direction: 'outgoing',
           ki: { id: 'ki-2', type: 'entity.service' },
         },
       ],

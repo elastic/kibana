@@ -161,7 +161,7 @@ describe('overlay points', () => {
         bubbleSeriesStyle: {
           point: {
             shape: PointShape.Diamond,
-            radius: 3.5,
+            radius: 4,
             strokeWidth: 1,
             fill: colors.textSubdued,
             stroke: colors.backgroundBasePlain,

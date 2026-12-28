@@ -8,7 +8,10 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
-import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
+import {
+  finalizeOrphanedCancellation,
+  finalizeWorkflowStartFailure,
+} from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
 import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
@@ -37,6 +40,9 @@ import { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_mana
 
 /** Delay before re-reading an execution whose loaded resume response was taken back. */
 const LOST_RESUME_INPUT_RETRY_MS = 1_000;
+
+// Give the owner time to observe cancellation and flush its final updates.
+const CANCEL_GRACE_MS = 30_000;
 
 async function resumeWorkflowWithRequest({
   workflowRunId,
@@ -241,6 +247,24 @@ export const resumeWorkflow = async (
   );
   if (!execution) {
     throw new Error('Workflow execution not found.');
+  }
+  if (execution.status === ExecutionStatus.RUNNING && execution.cancelRequested) {
+    const retryAt = Date.parse(execution.cancelledAt ?? '') + CANCEL_GRACE_MS;
+    if (retryAt > Date.now()) return { retryAt: new Date(retryAt) };
+
+    const workflowTaskManager = new WorkflowTaskManager(params.dependencies.taskManager);
+    if (await workflowTaskManager.hasActiveInitialRunner(execution)) {
+      return { retryAt: new Date(Date.now() + 1000) };
+    }
+    // The owner may have disappeared before it wrote even the first checkpoint.
+    const cancelled = await finalizeOrphanedCancellation(params);
+    if (!cancelled) return { retryAt: new Date(Date.now() + 1000) };
+    await handlePostExecutionLoop({
+      ...params,
+      workflowTaskManager,
+      cloudSetup: params.dependencies.cloudSetup,
+    });
+    return {};
   }
   if (isTerminalStatus(execution.status)) {
     await completeStartFailureCleanup(execution, {

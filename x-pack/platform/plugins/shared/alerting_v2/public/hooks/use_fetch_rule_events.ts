@@ -102,7 +102,7 @@ export const useFetchRuleEvents = ({
   const selectionEnabled = enabled && topNSeriesQuery.isSuccess && topNHashes.length > 0;
 
   const selectionQuery = useQuery({
-    queryKey: ruleOverviewQueryKeys.episodeSelection(
+    queryKey: ruleOverviewQueryKeys.alertSelection(
       ruleId ?? '',
       windowStartMs,
       windowEndMs,
@@ -140,7 +140,7 @@ export const useFetchRuleEvents = ({
   const phasesEnabled = selectionEnabled && selectionQuery.isSuccess && selectedAlertIds.length > 0;
 
   const phasesQuery = useQuery({
-    queryKey: ruleOverviewQueryKeys.episodePhases(
+    queryKey: ruleOverviewQueryKeys.alertPhases(
       spaceId ?? '',
       ruleId ?? '',
       windowStartMs,
@@ -172,7 +172,7 @@ export const useFetchRuleEvents = ({
   // display window. Sibling to the phases query (same gate, no dependency between
   // them) → runs in parallel. Merged into the phase rows below. ---
   const startsQuery = useQuery({
-    queryKey: ruleOverviewQueryKeys.episodeStarts(ruleId ?? '', selectedAlertIds),
+    queryKey: ruleOverviewQueryKeys.alertStarts(ruleId ?? '', selectedAlertIds),
     enabled: phasesEnabled,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
@@ -190,11 +190,11 @@ export const useFetchRuleEvents = ({
     select: (raw) => esqlResponseToObjectRows<AlertStartRow>(raw),
   });
 
-  // Per-(episode, status) true start, keyed for the merge below.
+  // Per-(alert, status) true start, keyed for the merge below.
   const startsMs = useMemo(() => {
     const map = new Map<string, number>();
     for (const row of startsQuery.data ?? []) {
-      const startMs = Date.parse(row.episode_start);
+      const startMs = Date.parse(row.alert_start);
       if (Number.isFinite(startMs)) {
         map.set(makeEpisodeStartKey(row['episode.id'], row['episode.status']), startMs);
       }

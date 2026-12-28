@@ -103,7 +103,7 @@ export {
   type UseActionPolicyConnectorTypesResult,
 } from './flyout/compose_discover/compose_discover_form/use_action_policy_connector_types';
 
-// Threshold rule-builder ES|QL parser + types — consumed by the episode trend chart
+// Threshold rule-builder ES|QL parser + types — consumed by the alert trend chart
 export { parseThresholdEsql } from './flyout/compose_discover/rule_builder/threshold/parse_esql';
 export {
   Aggregation,
