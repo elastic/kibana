@@ -57,6 +57,12 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: list_asset_groups
+    type: qualys.listAssetGroups
+    connector-id: __QUALYS_CONNECTOR_ID__
+    with:
+      truncationLimit: 100
+
   - name: ban_ip
     type: stormshield_sns.banIp
     connector-id: __STORMSHIELD_SNS_CONNECTOR_ID__
