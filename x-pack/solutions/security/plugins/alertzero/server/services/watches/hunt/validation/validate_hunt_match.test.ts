@@ -20,7 +20,8 @@ interface PinnedPrompts {
 
 const RERUN_EVAL =
   'The prompt the match validator sends no longer matches the prompt the match validation eval measured. ' +
-  'Rerun the match validation eval on the new prompt, then update validate_hunt_match_prompt.fixture.json.';
+  'Rerun the match validation eval on the new prompt, then update validate_hunt_match_prompt.fixture.json ' +
+  'with x-pack/solutions/security/plugins/alertzero/scripts/regenerate_hunt_match_prompt_fixture.js.';
 
 const pinned: PinnedPrompts = JSON.parse(
   readFileSync(join(__dirname, 'validate_hunt_match_prompt.fixture.json'), 'utf8')
