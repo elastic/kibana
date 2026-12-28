@@ -12,6 +12,7 @@ import { ServiceMetrics } from './service_metrics';
 import { JsonMetricsDashboard } from './static_dashboard';
 import { hasDashboard } from './static_dashboard/helper';
 
+let mockAgentName = 'java';
 const mockCreate = jest.fn();
 const mockAddDanger = jest.fn();
 const mockCallApmApi = jest.fn();
@@ -27,12 +28,12 @@ jest.mock('../../../services/rest/create_call_apm_api', () => ({
   callApmApi: () => mockCallApmApi(),
 }));
 jest.mock('../../../context/apm_service/use_apm_service_context', () => ({
-  useApmServiceContext: () => ({ agentName: 'java', serviceAgentStatus: 'success' }),
+  useApmServiceContext: () => ({ agentName: mockAgentName, serviceAgentStatus: 'success' }),
 }));
 jest.mock('../../../hooks/use_apm_params', () => ({ useApmParams: () => ({ query: {} }) }));
 jest.mock('../../../hooks/use_time_range', () => ({ useTimeRange: () => ({}) }));
 jest.mock('../../../hooks/use_service_mixed_ingestion_fetcher', () => ({
-  useServiceMixedIngestionFetcher: () => ({}),
+  useServiceMixedIngestionFetcher: () => ({ data: { hasMultipleAgentTypes: true } }),
 }));
 jest.mock('../../../hooks/use_fetcher', () => ({
   FETCH_STATUS: { LOADING: 'loading', SUCCESS: 'success', FAILURE: 'failure' },
@@ -42,13 +43,14 @@ jest.mock('./static_dashboard', () => ({ JsonMetricsDashboard: jest.fn(() => nul
 jest.mock('./service_metrics', () => ({ ServiceMetrics: jest.fn(() => null) }));
 jest.mock('./serverless_metrics', () => ({}));
 jest.mock('./jvm_metrics_overview', () => ({}));
-jest.mock('./metrics_callouts', () => ({}));
+jest.mock('./metrics_callouts', () => ({ MixedAgentCallout: () => <div>Mixed agents</div> }));
 
 describe('Metrics with the ad hoc APM data view', () => {
   const apmIndices = { metric: 'metrics*' };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAgentName = 'java';
     jest.mocked(hasDashboard).mockReturnValue(true);
     mockCallApmApi.mockResolvedValue({ apmDataViewIndexPattern: 'metrics*', apmIndices });
   });
@@ -60,6 +62,8 @@ describe('Metrics with the ad hoc APM data view', () => {
 
     render(<Metrics />);
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.getByText('Loading metrics')).toBeInTheDocument();
+    expect(screen.getByText('Mixed agents')).toBeInTheDocument();
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     expect(JsonMetricsDashboard).not.toHaveBeenCalled();
@@ -84,6 +88,7 @@ describe('Metrics with the ad hoc APM data view', () => {
       toastCount: 0,
     },
   ])('shows an error for $stage', async ({ request, message, toastCount }) => {
+    mockAgentName = 'opentelemetry/nodejs/elastic';
     request.mockRejectedValueOnce(new Error(message));
     render(<Metrics />);
 
@@ -91,8 +96,21 @@ describe('Metrics with the ad hoc APM data view', () => {
       await screen.findByText('Unable to load the data view for the metrics dashboard.')
     ).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText('Mixed agents')).toBeInTheDocument();
     expect(mockAddDanger).toHaveBeenCalledTimes(toastCount);
     expect(ServiceMetrics).not.toHaveBeenCalled();
+    expect(JsonMetricsDashboard).not.toHaveBeenCalled();
+  });
+
+  it.each(['java', 'nodejs'])('keeps classic %s charts below the error', async (agentName) => {
+    mockAgentName = agentName;
+    mockCreate.mockRejectedValueOnce(new Error('Request failed'));
+    render(<Metrics />);
+
+    expect(
+      await screen.findByText('Unable to load the data view for the metrics dashboard.')
+    ).toBeInTheDocument();
+    expect(ServiceMetrics).toHaveBeenCalled();
     expect(JsonMetricsDashboard).not.toHaveBeenCalled();
   });
 

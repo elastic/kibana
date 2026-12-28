@@ -53,9 +53,11 @@ async function setup({
   const setTimeSpy = jest.fn();
   const setRefreshIntervalSpy = jest.fn();
 
-  jest
-    .spyOn(useApmDataViewHook, 'useAdHocApmDataView')
-    .mockReturnValue({ dataView: undefined, apmIndices: undefined });
+  jest.spyOn(useApmDataViewHook, 'useAdHocApmDataView').mockReturnValue({
+    dataView: undefined,
+    apmIndices: undefined,
+    status: useFetcherHook.FETCH_STATUS.LOADING,
+  });
   jest.spyOn(useFetcherHook, 'useFetcher').mockReturnValue({} as any);
 
   render(
@@ -231,6 +233,7 @@ describe('UnifiedSearchBar', () => {
     (useLocation as jest.Mock).mockReturnValue({ search, pathname });
     jest.spyOn(useApmParamsHook, 'useApmParams').mockReturnValue({ query: urlParams, path: {} });
     jest.spyOn(useApmDataViewHook, 'useAdHocApmDataView').mockReturnValue({
+      status: useFetcherHook.FETCH_STATUS.SUCCESS,
       dataView: {
         title: 'apm',
         fields: [
