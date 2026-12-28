@@ -16,7 +16,7 @@ const authSchema = lazySchema(() =>
   z
     .object({
       webhookUrl: z
-        .url({ error: i18n.WEBHOOK_URL_REQUIRED_MESSAGE })
+        .url({ protocol: /^https?$/, error: i18n.WEBHOOK_URL_INVALID_MESSAGE })
         .max(2048)
         .meta({
           sensitive: true,
