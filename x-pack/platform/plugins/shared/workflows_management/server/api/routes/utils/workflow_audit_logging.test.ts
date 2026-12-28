@@ -316,6 +316,28 @@ describe('WorkflowManagementAuditLog', () => {
       expect(l2.mock.calls[0][0].event.action).toBe(WorkflowManagementAuditActions.MGET);
     });
 
+    it('logWorkflowQuotaRead (success and failure)', async () => {
+      const { audit, request, log } = await createAuditHarness();
+      audit.logWorkflowQuotaRead(request, { requestedCount: 5, returnedCount: 3 });
+      expect(log).toHaveBeenCalledWith({
+        message: 'User read workflow trigger quota usage: requested 5, returned 3',
+        event: {
+          action: 'workflow_quota_read',
+          category: ['database'],
+          type: ['access'],
+          outcome: 'success',
+        },
+      });
+
+      const { audit: a2, request: r2, log: l2 } = await createAuditHarness();
+      a2.logWorkflowQuotaRead(r2, { requestedCount: 5, error: err });
+      expect(l2.mock.calls[0][0]).toMatchObject({
+        message: 'User failed to read workflow trigger quota usage: requested 5',
+        event: { action: 'workflow_quota_read', outcome: 'failure' },
+        error: { message: err.message },
+      });
+    });
+
     it('logWorkflowRun (success and failure)', async () => {
       const { audit, request, log } = await createAuditHarness();
       audit.logWorkflowRun(request, {

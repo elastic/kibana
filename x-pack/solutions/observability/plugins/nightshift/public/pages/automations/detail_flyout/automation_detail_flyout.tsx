@@ -89,6 +89,18 @@ import { RunHistory, STATUSES, type Run } from './run_history';
 import { RunDetail } from './run_detail';
 import { UnconnectedSlackChannelsCallout } from './unconnected_slack_channels_callout';
 
+const OPEN_IN_AUTOMATIONS = i18n.translate('xpack.nightshift.flyout.openInAutomations', {
+  defaultMessage: 'Open in Automations',
+});
+
+const HOSTED_RUN_FLYOUT_TITLE = i18n.translate('xpack.nightshift.flyout.runFlyoutTitle', {
+  defaultMessage: 'Run',
+});
+
+const HOSTED_READ_ONLY_REASON = i18n.translate('xpack.nightshift.flyout.automationReadOnlyReason', {
+  defaultMessage: 'Manage this automation from the Automations page.',
+});
+
 const LINKED_RUN_LOOKBACK_MS = 48 * 60 * 60 * 1000;
 
 const labels = {
@@ -154,6 +166,50 @@ const labels = {
   }),
 };
 
+interface SharedDetailFlyoutProps {
+  automations: Automation[];
+  automation: Automation;
+  canManage: boolean;
+  /** Why editing is not possible, shown on the disabled controls instead of hiding them. */
+  editDisabledReason?: string;
+  usedToday: number;
+  runRange: RunRange;
+  rangeLabel: string;
+  onClose: () => void;
+  /** When omitted, Actions → Clone is hidden. */
+  onClone?: (automation: Automation) => void;
+  /**
+   * Embedded (onboarding) hosts select another automation without routing. When set, prev/next
+   * and keyboard shortcuts call this instead of `history.push`.
+   */
+  onSelectAutomation?: (automation: Automation) => void;
+  /**
+   * Keep Overview / Run history off `/automations/:id[/runs]` routes, so the flyout can sit on a
+   * page that is not the Automations list. Tab state is owned by the host so prev/next keep it.
+   */
+  embedded?: boolean;
+  embeddedRunsTab?: boolean;
+  onEmbeddedRunsTabChange?: (isRunsTab: boolean) => void;
+}
+
+interface ManagedDetailFlyoutProps extends SharedDetailFlyoutProps {
+  historyKey?: undefined;
+  onRun: (automation: Automation) => void;
+  isRunPending: boolean;
+  onDelete: (automation: Automation) => void;
+}
+
+interface HostedDetailFlyoutProps extends SharedDetailFlyoutProps {
+  /** Stacks a read-only flyout in the history group of another flyout, so its menu offers Back. */
+  historyKey: symbol;
+  canManage: false;
+  onRun?: undefined;
+  isRunPending?: undefined;
+  onDelete?: undefined;
+}
+
+type AutomationDetailFlyoutProps = ManagedDetailFlyoutProps | HostedDetailFlyoutProps;
+
 export const AutomationDetailFlyout = ({
   automations,
   automation,
@@ -171,35 +227,10 @@ export const AutomationDetailFlyout = ({
   embedded = false,
   embeddedRunsTab = false,
   onEmbeddedRunsTabChange,
-}: {
-  automations: Automation[];
-  automation: Automation;
-  canManage: boolean;
-  /** Why editing is not possible, shown on the disabled controls instead of hiding them. */
-  editDisabledReason?: string;
-  usedToday: number;
-  runRange: RunRange;
-  rangeLabel: string;
-  onClose: () => void;
-  onRun: (automation: Automation) => void;
-  isRunPending: boolean;
-  /** When omitted, Actions → Clone is hidden. */
-  onClone?: (automation: Automation) => void;
-  onDelete: (automation: Automation) => void;
-  /**
-   * Embedded (onboarding) hosts select another automation without routing. When set, prev/next
-   * and keyboard shortcuts call this instead of `history.push`.
-   */
-  onSelectAutomation?: (automation: Automation) => void;
-  /**
-   * Keep Overview / Run history off `/automations/:id[/runs]` routes, so the flyout can sit on a
-   * page that is not the Automations list. Tab state is owned by the host so prev/next keep it.
-   */
-  embedded?: boolean;
-  embeddedRunsTab?: boolean;
-  onEmbeddedRunsTabChange?: (isRunsTab: boolean) => void;
-}) => {
+  historyKey,
+}: AutomationDetailFlyoutProps) => {
   const titleId = useGeneratedHtmlId();
+  const runTitleId = useGeneratedHtmlId();
   const { euiTheme } = useEuiTheme();
   const history = useHistory();
   const {
@@ -318,6 +349,9 @@ export const AutomationDetailFlyout = ({
     }
     history.push(path);
   };
+  const automationAppHref = basePath.prepend(
+    `${NIGHTSHIFT_APP_ROUTE}/automations/${automation.id}`
+  );
   const hasUnsavedChanges = isEditing && isDirty;
   const requestClose = () => {
     if (hasUnsavedChanges) {
@@ -356,7 +390,7 @@ export const AutomationDetailFlyout = ({
     navigate(`/automations/${selected.id}${isRunsTab ? '/runs' : ''}`);
   };
   useEffect(() => {
-    if (isEditing || selectedRun || !isInList) return;
+    if (isEditing || selectedRun || !isInList || historyKey) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
       if (
@@ -437,6 +471,9 @@ export const AutomationDetailFlyout = ({
       paddingSize="none"
       hideCloseButton
       ownFocus={isEditing}
+      session={historyKey ? 'start' : undefined}
+      historyKey={historyKey}
+      flyoutMenuProps={historyKey ? { title: automation.name } : undefined}
       aria-labelledby={titleId}
       onClose={requestClose}
       data-test-subj="automationDetailFlyout"
@@ -448,76 +485,78 @@ export const AutomationDetailFlyout = ({
           height: 100%;
         `}
       >
-        <div
-          css={css`
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 0 ${isEditing ? euiTheme.size.base : euiTheme.size.s};
-            min-height: ${euiTheme.size.xxxl};
-            border-bottom: ${euiTheme.border.thin};
-          `}
-        >
-          {isRunsTab && selectedRun ? (
-            <EuiButtonEmpty
-              iconType="undo"
-              size="xs"
-              color="text"
-              data-test-subj="automationRunDetailBack"
-              {...getEbtProps({
-                action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_AUTOMATION_RUNS,
-                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
-              })}
-              onClick={() => {
-                setSelectedRunId(undefined);
-                navigate(`/automations/${automation.id}/runs`);
-              }}
-            >
-              {labels.back}
-            </EuiButtonEmpty>
-          ) : isEditing ? (
-            <EuiTitle size="xs">
-              <h2 id={titleId}>{labels.editAutomation}</h2>
-            </EuiTitle>
-          ) : isInList ? (
-            <>
-              <EuiToolTip content={labels.previous} disableScreenReaderOutput>
-                <EuiButtonIcon
-                  iconType="chevronSingleUp"
-                  size="xs"
-                  color="text"
-                  aria-label={labels.previous}
-                  data-test-subj="automationPreviousButton"
-                  isDisabled={!previous}
-                  onClick={() => previous && selectAutomation(previous)}
-                />
-              </EuiToolTip>
-              <EuiToolTip content={labels.next} disableScreenReaderOutput>
-                <EuiButtonIcon
-                  iconType="chevronSingleDown"
-                  size="xs"
-                  color="text"
-                  aria-label={labels.next}
-                  data-test-subj="automationNextButton"
-                  isDisabled={!next}
-                  onClick={() => next && selectAutomation(next)}
-                />
-              </EuiToolTip>
-            </>
-          ) : null}
-          <EuiFlexItem />
-          <EuiToolTip content={labels.close} disableScreenReaderOutput>
-            <EuiButtonIcon
-              data-test-subj="automationCloseButton"
-              iconType="cross"
-              size="xs"
-              color="text"
-              aria-label={labels.close}
-              onClick={requestClose}
-            />
-          </EuiToolTip>
-        </div>
-        {isRunsTab && selectedRun ? (
+        {!historyKey && (
+          <div
+            css={css`
+              display: flex;
+              align-items: center;
+              gap: ${euiTheme.size.s};
+              padding: 0 ${isEditing ? euiTheme.size.base : euiTheme.size.s};
+              min-height: ${euiTheme.size.xxxl};
+              border-bottom: ${euiTheme.border.thin};
+            `}
+          >
+            {isRunsTab && selectedRun ? (
+              <EuiButtonEmpty
+                iconType="undo"
+                size="xs"
+                color="text"
+                data-test-subj="automationRunDetailBack"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_AUTOMATION_RUNS,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                })}
+                onClick={() => {
+                  setSelectedRunId(undefined);
+                  navigate(`/automations/${automation.id}/runs`);
+                }}
+              >
+                {labels.back}
+              </EuiButtonEmpty>
+            ) : isEditing ? (
+              <EuiTitle size="xs">
+                <h2 id={titleId}>{labels.editAutomation}</h2>
+              </EuiTitle>
+            ) : isInList ? (
+              <>
+                <EuiToolTip content={labels.previous} disableScreenReaderOutput>
+                  <EuiButtonIcon
+                    iconType="chevronSingleUp"
+                    size="xs"
+                    color="text"
+                    aria-label={labels.previous}
+                    data-test-subj="automationPreviousButton"
+                    isDisabled={!previous}
+                    onClick={() => previous && selectAutomation(previous)}
+                  />
+                </EuiToolTip>
+                <EuiToolTip content={labels.next} disableScreenReaderOutput>
+                  <EuiButtonIcon
+                    iconType="chevronSingleDown"
+                    size="xs"
+                    color="text"
+                    aria-label={labels.next}
+                    data-test-subj="automationNextButton"
+                    isDisabled={!next}
+                    onClick={() => next && selectAutomation(next)}
+                  />
+                </EuiToolTip>
+              </>
+            ) : null}
+            <EuiFlexItem />
+            <EuiToolTip content={labels.close} disableScreenReaderOutput>
+              <EuiButtonIcon
+                data-test-subj="automationCloseButton"
+                iconType="cross"
+                size="xs"
+                color="text"
+                aria-label={labels.close}
+                onClick={requestClose}
+              />
+            </EuiToolTip>
+          </div>
+        )}
+        {isRunsTab && selectedRun && !historyKey ? (
           <RunDetail
             run={selectedRun}
             automationName={automation.name}
@@ -548,7 +587,13 @@ export const AutomationDetailFlyout = ({
                       {
                         title: labels.enabled,
                         value: (
-                          <EuiToolTip content={editDisabledReason ?? toggleDisabledReason}>
+                          <EuiToolTip
+                            content={
+                              historyKey
+                                ? HOSTED_READ_ONLY_REASON
+                                : (editDisabledReason ?? toggleDisabledReason)
+                            }
+                          >
                             <EuiSwitch
                               compressed
                               showLabel={false}
@@ -745,7 +790,26 @@ export const AutomationDetailFlyout = ({
                 wrap
                 css={{ padding: euiTheme.size.m }}
               >
-                {isEditing ? (
+                {historyKey ? (
+                  <EuiButton
+                    size="s"
+                    href={automationAppHref}
+                    data-test-subj="automationOpenInAppButton"
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                    })}
+                    onClick={(event: React.MouseEvent) => {
+                      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
+                        return;
+                      }
+                      event.preventDefault();
+                      void application.navigateToUrl(automationAppHref);
+                    }}
+                  >
+                    {OPEN_IN_AUTOMATIONS}
+                  </EuiButton>
+                ) : isEditing ? (
                   <>
                     <EuiButtonEmpty
                       data-test-subj="automationCancelEditButton"
@@ -854,7 +918,7 @@ export const AutomationDetailFlyout = ({
                                   }),
                                   onClick: () => {
                                     setIsActionsOpen(false);
-                                    onRun(automation);
+                                    onRun?.(automation);
                                   },
                                 },
                                 ...(onClone
@@ -888,7 +952,7 @@ export const AutomationDetailFlyout = ({
                                     element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
                                   }),
                                   onClick: () => {
-                                    onDelete(automation);
+                                    onDelete?.(automation);
                                     setIsActionsOpen(false);
                                   },
                                 },
@@ -934,6 +998,31 @@ export const AutomationDetailFlyout = ({
             values: { name: automation.name },
           })}
         </EuiConfirmModal>
+      )}
+      {historyKey && isRunsTab && selectedRun && (
+        <EuiFlyout
+          type="overlay"
+          side="right"
+          size={780}
+          minWidth={420}
+          maxWidth={960}
+          paddingSize="none"
+          hideCloseButton
+          session="start"
+          historyKey={historyKey}
+          flyoutMenuProps={{ title: HOSTED_RUN_FLYOUT_TITLE }}
+          aria-labelledby={runTitleId}
+          onClose={() => setSelectedRunId(undefined)}
+          data-test-subj="automationRunFlyout"
+        >
+          <RunDetail
+            run={selectedRun}
+            automationName={automation.name}
+            titleId={runTitleId}
+            headerCss={headerCss}
+            bodyCss={bodyCss}
+          />
+        </EuiFlyout>
       )}
     </EuiFlyout>
   );

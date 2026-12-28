@@ -92,6 +92,7 @@ const mockEsqlReferenceHref = 'https://www.elastic.co/docs/reference/esql';
 const mockScopedLogger = { __sentinel: 'scopedLogger' };
 const mockLogger = { __sentinel: 'logger', get: jest.fn(() => mockScopedLogger) };
 const mockFeatureFlags = { __sentinel: 'featureFlags' };
+const mockChrome = { __sentinel: 'chrome' };
 const mockStorage = {
   get: jest.fn((): unknown => null),
   set: jest.fn(),
@@ -118,6 +119,7 @@ jest.mock('../../../../../hooks/use_discover_services', () => ({
     logger: mockLogger,
     core: {
       featureFlags: mockFeatureFlags,
+      chrome: mockChrome,
       http: mockHttp,
     },
     storage: mockStorage,
@@ -226,7 +228,7 @@ describe('MetricsExperienceGridWrapper', () => {
     });
   });
 
-  it('forwards externalServices (discoverShared, dataViews, notifications, docLinks, scoped logger, featureFlags) to the metrics grid', () => {
+  it('forwards externalServices (discoverShared, dataViews, notifications, docLinks, scoped logger, featureFlags, chrome) to the metrics grid', () => {
     renderChartSection();
 
     expect(mockLogger.get).toHaveBeenCalledWith(METRICS_DATA_SOURCE_PROFILE_ID);
@@ -241,6 +243,7 @@ describe('MetricsExperienceGridWrapper', () => {
       }),
       logger: mockScopedLogger,
       featureFlags: mockFeatureFlags,
+      chrome: mockChrome,
     });
   });
 

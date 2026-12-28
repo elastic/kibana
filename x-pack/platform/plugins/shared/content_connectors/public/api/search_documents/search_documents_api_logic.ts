@@ -17,7 +17,7 @@ export interface SearchDocumentsApiLogicArgs {
   indexName: string;
   pagination: { pageIndex: number; pageSize: number };
   query?: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface SearchDocumentsApiLogicValues {
@@ -44,7 +44,7 @@ export const searchDocuments = async ({
     size: docsPerPage || pagination.pageSize,
   };
 
-  const response = await http?.post<SearchDocumentsApiLogicValues>(route, {
+  const response = await http.post<SearchDocumentsApiLogicValues>(route, {
     body: JSON.stringify({
       searchQuery,
     }),

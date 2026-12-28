@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { z, lazySchema } from '@kbn/zod/v4';
-import { epochMs, filterEndpointIds, maxResults, searchFrom } from './input_fields';
+import {
+  CaseIdNumberSchema,
+  epochMs,
+  filterEndpointIds,
+  maxResults,
+  searchFrom,
+} from './input_fields';
 
 // ---------------------------------------------------------------------------
 // Cases and issues
@@ -233,3 +239,153 @@ export type GetAuditLogsInput = z.infer<typeof GetAuditLogsInputSchema>;
 
 export const GetRiskyUsersInputSchema = lazySchema(() => z.object({}));
 export type GetRiskyUsersInput = z.infer<typeof GetRiskyUsersInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Case and issue updates
+// ---------------------------------------------------------------------------
+
+const isResolved = (status?: string) => status?.trim().toLowerCase() === 'resolved';
+
+export const UpdateCaseInputSchema = lazySchema(() =>
+  z
+    .strictObject({
+      caseId: CaseIdNumberSchema,
+      status: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .optional()
+        .describe('New status: "New", "In Progress", "Resolved", or a custom status of the tenant'),
+      resolveReason: z
+        .string()
+        .trim()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe('Resolve reason, required when status is "Resolved"'),
+      resolveComment: z
+        .string()
+        .max(4096)
+        .optional()
+        .describe('Resolve comment, only with status "Resolved"'),
+      userSeverity: z
+        .enum(['low', 'medium', 'high', 'critical', ''])
+        .optional()
+        .describe('Manual severity; an empty string clears it'),
+      assignedUser: z
+        .email()
+        .max(320)
+        .optional()
+        .describe('Email of the user to assign the case to'),
+      notes: z.string().max(4096).optional().describe('Case notes'),
+    })
+    .refine(
+      (input) =>
+        [
+          input.status,
+          input.resolveReason,
+          input.resolveComment,
+          input.userSeverity,
+          input.assignedUser,
+          input.notes,
+        ].some((value) => value !== undefined),
+      {
+        message: 'Give at least one field to update',
+      }
+    )
+    .refine(({ status, resolveReason }) => !isResolved(status) || resolveReason !== undefined, {
+      message: 'resolveReason is required when status is "Resolved"',
+      path: ['resolveReason'],
+    })
+    .refine(({ status, resolveComment }) => resolveComment === undefined || isResolved(status), {
+      message: 'resolveComment can only be set together with status "Resolved"',
+      path: ['resolveComment'],
+    })
+);
+export type UpdateCaseInput = z.infer<typeof UpdateCaseInputSchema>;
+
+export const UpdateIssueInputSchema = lazySchema(() =>
+  z
+    .strictObject({
+      issueId: z
+        .number()
+        .int()
+        .min(1)
+        .max(Number.MAX_SAFE_INTEGER)
+        .describe('Issue id from getIssues'),
+      status: z.enum(['New', 'In Progress', 'Resolved']).optional().describe('New status'),
+      severity: z
+        .enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
+        .optional()
+        .describe('New severity'),
+      resolutionReason: z
+        .enum([
+          'Resolved - Threat Handled',
+          'Resolved - Known Issue',
+          'Resolved - Duplicate Issue',
+          'Resolved - False Positive',
+          'Resolved - Other',
+          'Resolved - True Positive',
+          'Resolved - Security Testing',
+          'Resolved - Risk Accepted',
+          'Resolved - Fixed',
+          'Resolved - Dismissed',
+        ])
+        .optional()
+        .describe('Resolution reason'),
+      resolutionComment: z.string().max(4096).optional().describe('Resolution comment'),
+    })
+    .refine(
+      (input) =>
+        [input.status, input.severity, input.resolutionReason, input.resolutionComment].some(
+          (value) => value !== undefined
+        ),
+      { message: 'Give at least one of status, severity, resolutionReason or resolutionComment' }
+    )
+);
+export type UpdateIssueInput = z.infer<typeof UpdateIssueInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Indicator inserts
+// ---------------------------------------------------------------------------
+
+const IndicatorSchema = lazySchema(() =>
+  z.strictObject({
+    indicator: z
+      .string()
+      .min(1)
+      .max(2048)
+      .describe('Indicator value: a hash, IP, domain name or file name'),
+    type: z.enum(['HASH', 'IP', 'DOMAIN_NAME', 'FILENAME']).describe('Indicator type'),
+    severity: z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).describe('Severity of matches'),
+    expirationDate: z
+      .number()
+      .int()
+      .min(0)
+      .max(Number.MAX_SAFE_INTEGER)
+      .optional()
+      .describe('Expiration time (epoch milliseconds); without it the default of the type applies'),
+    comment: z.string().max(1024).optional().describe('Comment'),
+    reputation: z
+      .enum(['GOOD', 'BAD', 'SUSPICIOUS', 'UNKNOWN', 'NO_REPUTATION'])
+      .optional()
+      .describe('Reputation'),
+    reliability: z
+      .enum(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
+      .optional()
+      .describe('Source reliability, A (most reliable) to G'),
+  })
+);
+export type IndicatorInput = z.infer<typeof IndicatorSchema>;
+
+export const InsertIndicatorsInputSchema = lazySchema(() =>
+  z.strictObject({
+    indicators: z
+      .array(IndicatorSchema)
+      .min(1)
+      .max(1000)
+      .describe('Indicators to insert, 1 to 1000'),
+  })
+);
+export type InsertIndicatorsInput = z.infer<typeof InsertIndicatorsInputSchema>;

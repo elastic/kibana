@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/esql-utils'
   - '@kbn/data-source'
   - '@kbn/es-query'
+  - '@kbn/field-types'
   - '@kbn/search-types'
   - '@kbn/custom-content-common'
   - '@kbn/custom-content-renderer'

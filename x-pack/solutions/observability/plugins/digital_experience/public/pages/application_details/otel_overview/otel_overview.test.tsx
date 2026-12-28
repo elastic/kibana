@@ -185,8 +185,8 @@ const respond = respondWith(1533);
 
 const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
   entryPages: [
-    { page: '/', sessions: 30, bounceRate: 0.4 },
-    { page: '/products', sessions: 10, bounceRate: 0.1 },
+    { page: '/', sessions: 30, recordedSessions: 30, bounceRate: 0.4 },
+    { page: '/products', sessions: 10, recordedSessions: 10, bounceRate: 0.1 },
   ],
   hasSummaries: true,
   isComplete: true,
@@ -231,6 +231,7 @@ const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
 
 const USAGE_RESPONSE: ApplicationUsageResponse = {
   serviceName: 'shop',
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   environments: [],
   summariesQuery: null,
   topPages: [
@@ -246,10 +247,14 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
       inpSamples: null,
       clsSamples: null,
       jsErrors: null,
+      apdex: null,
+      apdexSamples: 0,
     },
   ],
   breakdowns: {
     pageLoads: 9,
+    regions: [],
+    cities: [],
     browsers: [{ name: 'Chrome', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
     operatingSystems: [
       { name: 'macOS', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
@@ -280,7 +285,7 @@ const response = (pageLoads: number): ApplicationOverviewResponse => ({
       fcp: NO_VITAL,
       ttfb: NO_VITAL,
     },
-    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5 }],
+    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5, experienceScore: null }],
     trendHistogram: { interval: { value: 60, unit: 's' }, start: 0, end: 60_000 },
   },
   environments: ['production', 'staging'],
@@ -316,6 +321,8 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   jsErrors: compared(3, 3),
   failedHttpRequests: compared(0.25, 0.25),
   requestLatency: compared(180, null),
+  experienceScore: compared(0.9, 0.85),
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'sessions-query',
     errorFreeSessions: 'error-free-query',
@@ -328,6 +335,8 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   counts: {
     sessionsWithErrors: 40,
     loadTimeSamples: pageLoads,
+    experience: { good: 90, tolerating: 0, frustrated: 10 },
+    experienceSamples: 100,
     httpRequests: 8,
     failedHttpRequests: 2,
   },
@@ -400,6 +409,8 @@ const mockSearch = ({
 const mockTimeZoneSetting = (timeZoneSetting: string) =>
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    // A reader: the Session Apdex KPI offers no edit of T.
+    application: { capabilities: {} },
     uiSettings: createUiSettingsMock({ 'dateFormat:tz': timeZoneSetting }),
   } as unknown as ReturnType<typeof useKibanaServices>);
 
@@ -423,6 +434,8 @@ beforeEach(() => {
   jest.mocked(useTimeRange).mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    // A reader: the Session Apdex KPI offers no edit of T.
+    application: { capabilities: {} },
     lens: { EmbeddableComponent: jest.fn() },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);

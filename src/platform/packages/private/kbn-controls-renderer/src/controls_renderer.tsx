@@ -131,7 +131,10 @@ const controlsGroupStyles = {
       --controlsActivePanelBorderStyle: ${euiTheme.border.width.thick} solid
         ${euiTheme.colors.vis.euiColorVis0};
 
-      padding-top: 0; // remove padding added by FlexLayout
+      // FlexLayout adds a gutter-sized padding on all sides. It makes the control group
+      // larger than its controls, so neighbouring UI cannot align with them. The gap
+      // between the controls comes from the layout gap, not from this padding.
+      padding: 0;
 
       // hide hover actions while a control's edit flyout is open; the doubled selector
       // outranks the floating actions' hover/focus visibility rule without !important
