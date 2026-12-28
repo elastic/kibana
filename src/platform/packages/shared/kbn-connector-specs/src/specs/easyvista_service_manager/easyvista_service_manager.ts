@@ -46,11 +46,11 @@ const withoutBraces = (guid: string): string => guid.replace(/[{}]/g, '');
 const write = async (ctx: ActionContext, request: EasyVistaRequest) =>
   toTicketRef(await easyvistaRequest(ctx, request));
 
-export const Easyvista: ConnectorSpec = {
+export const EasyVistaServiceManager: ConnectorSpec = {
   metadata: {
-    id: '.easyvista',
+    id: '.easyvista_service_manager',
     displayName: 'EasyVista Service Manager',
-    description: i18n.translate('connectorSpecs.easyvista.metadata.description', {
+    description: i18n.translate('connectorSpecs.easyvistaServiceManager.metadata.description', {
       defaultMessage:
         'Create, search, read, update, and close tickets, and list catalog entries in EasyVista Service Manager.',
     }),
@@ -66,33 +66,42 @@ export const Easyvista: ConnectorSpec = {
         isRecommended: true,
         defaults: {},
         overrides: {
-          label: i18n.translate('connectorSpecs.easyvista.auth.label', {
+          label: i18n.translate('connectorSpecs.easyvistaServiceManager.auth.label', {
             defaultMessage: 'Access token',
           }),
           meta: {
             token: {
-              label: i18n.translate('connectorSpecs.easyvista.auth.token.label', {
+              label: i18n.translate('connectorSpecs.easyvistaServiceManager.auth.token.label', {
                 defaultMessage: 'Access token',
               }),
-              helpText: i18n.translate('connectorSpecs.easyvista.auth.token.helpText', {
-                defaultMessage:
-                  'Paste the access token only, without a Bearer prefix. An administrator creates it in Administration > Access Management > Access Tokens, and EasyVista shows it once. The user of the token needs a profile with REST API selected and these methods allowed: GET, POST, and PUT/PATCH on requests, and GET on catalog-requests. The user also needs access to the domains of the tickets. Every action runs with the rights of that user.',
-              }),
+              helpText: i18n.translate(
+                'connectorSpecs.easyvistaServiceManager.auth.token.helpText',
+                {
+                  defaultMessage:
+                    'Paste the access token only, without a Bearer prefix. An administrator creates it in Administration > Access Management > Access Tokens, and EasyVista shows it once. The user of the token needs a profile with REST API selected and these methods allowed: GET, POST, and PUT/PATCH on requests, and GET on catalog-requests. The user also needs access to the domains of the tickets. Every action runs with the rights of that user.',
+                }
+              ),
             },
             caCert: {
-              label: i18n.translate('connectorSpecs.easyvista.auth.caCert.label', {
+              label: i18n.translate('connectorSpecs.easyvistaServiceManager.auth.caCert.label', {
                 defaultMessage: 'Server CA certificate (PEM)',
               }),
-              helpText: i18n.translate('connectorSpecs.easyvista.auth.caCert.helpText', {
-                defaultMessage:
-                  'Upload the certificate authority that signed the EasyVista server certificate when it is not a public one.',
-              }),
+              helpText: i18n.translate(
+                'connectorSpecs.easyvistaServiceManager.auth.caCert.helpText',
+                {
+                  defaultMessage:
+                    'Upload the certificate authority that signed the EasyVista server certificate when it is not a public one.',
+                }
+              ),
             },
             verificationMode: {
-              helpText: i18n.translate('connectorSpecs.easyvista.auth.verificationMode.helpText', {
-                defaultMessage:
-                  '"full" checks the certificate and the host name. Use "certificate" when the EasyVista URL does not match the certificate name. "none" turns the checks off and is not recommended.',
-              }),
+              helpText: i18n.translate(
+                'connectorSpecs.easyvistaServiceManager.auth.verificationMode.helpText',
+                {
+                  defaultMessage:
+                    '"full" checks the certificate and the host name. Use "certificate" when the EasyVista URL does not match the certificate name. "none" turns the checks off and is not recommended.',
+                }
+              ),
             },
           },
         },
@@ -106,9 +115,12 @@ export const Easyvista: ConnectorSpec = {
         url: z
           .url({
             protocol: /^https$/,
-            error: i18n.translate('connectorSpecs.easyvista.config.url.httpsErrorMessage', {
-              defaultMessage: 'Use an https:// URL.',
-            }),
+            error: i18n.translate(
+              'connectorSpecs.easyvistaServiceManager.config.url.httpsErrorMessage',
+              {
+                defaultMessage: 'Use an https:// URL.',
+              }
+            ),
           })
           .max(2048)
           .describe('EasyVista server address')
@@ -116,7 +128,7 @@ export const Easyvista: ConnectorSpec = {
             widget: 'text',
             placeholder: 'https://your-company.easyvista.com',
             validate: { allowedHosts: true },
-            label: i18n.translate('connectorSpecs.easyvista.config.url.label', {
+            label: i18n.translate('connectorSpecs.easyvistaServiceManager.config.url.label', {
               defaultMessage: 'EasyVista URL',
             }),
           }),
@@ -126,7 +138,7 @@ export const Easyvista: ConnectorSpec = {
           // Kept as text, so that leading zeros are not lost.
           .regex(DIGITS_PATTERN, {
             message: i18n.translate(
-              'connectorSpecs.easyvista.config.accountId.digitsErrorMessage',
+              'connectorSpecs.easyvistaServiceManager.config.accountId.digitsErrorMessage',
               {
                 defaultMessage: 'Use digits only.',
               }
@@ -136,13 +148,16 @@ export const Easyvista: ConnectorSpec = {
           .meta({
             widget: 'text',
             placeholder: '50004',
-            label: i18n.translate('connectorSpecs.easyvista.config.accountId.label', {
+            label: i18n.translate('connectorSpecs.easyvistaServiceManager.config.accountId.label', {
               defaultMessage: 'Account number',
             }),
-            helpText: i18n.translate('connectorSpecs.easyvista.config.accountId.helpText', {
-              defaultMessage:
-                'The number after /api/v1/ in EasyVista REST API addresses, for example 50004.',
-            }),
+            helpText: i18n.translate(
+              'connectorSpecs.easyvistaServiceManager.config.accountId.helpText',
+              {
+                defaultMessage:
+                  'The number after /api/v1/ in EasyVista REST API addresses, for example 50004.',
+              }
+            ),
           }),
       })
       .strict()
@@ -153,7 +168,7 @@ export const Easyvista: ConnectorSpec = {
   test: {
     // enabled must be explicitly set to true, otherwise the "Test connector" button stays disabled.
     enabled: true,
-    description: i18n.translate('connectorSpecs.easyvista.test.description', {
+    description: i18n.translate('connectorSpecs.easyvistaServiceManager.test.description', {
       defaultMessage:
         'Reads one ticket number to check the URL, the certificate, the account, the token, and the right to read tickets. It counts as one EasyVista API call. It does not check the right to create or update tickets.',
     }),

@@ -70,8 +70,8 @@ steps:
       resultsPerPage: 3
 
   - name: create_easyvista_ticket
-    type: easyvista.createTicket
-    connector-id: __EASYVISTA_CONNECTOR_ID__
+    type: easyvista_service_manager.createTicket
+    connector-id: __EASYVISTA_SERVICE_MANAGER_CONNECTOR_ID__
     with:
       catalogCode: "46"
       title: "Alert"

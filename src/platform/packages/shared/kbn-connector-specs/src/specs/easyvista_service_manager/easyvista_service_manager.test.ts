@@ -8,7 +8,7 @@
  */
 
 import { CLOSED_STATUS_GUID } from './types';
-import { Easyvista } from './easyvista';
+import { EasyVistaServiceManager } from './easyvista_service_manager';
 import { API, httpError, makeCtx, run, sentUrl } from './test_helpers';
 
 const GUID = '16B692A5-0F35-4153-B0E1-0F2E0155365D';
@@ -18,11 +18,9 @@ const query = (url: URL) => Object.fromEntries(url.searchParams);
 
 describe('EasyVista connector spec', () => {
   it('declares who can run what', () => {
-    const rows = Object.entries(Easyvista.actions).map(([name, { isTool, scope }]) => [
-      name,
-      isTool,
-      scope,
-    ]);
+    const rows = Object.entries(EasyVistaServiceManager.actions).map(
+      ([name, { isTool, scope }]) => [name, isTool, scope]
+    );
     expect(rows).toEqual([
       ['searchTickets', true, 'read'],
       ['getTicket', true, 'read'],
@@ -31,14 +29,14 @@ describe('EasyVista connector spec', () => {
       ['updateTicket', true, 'destroy'],
       ['closeTicket', false, 'destroy'],
     ]);
-    expect(Easyvista.metadata).toMatchObject({
-      id: '.easyvista',
+    expect(EasyVistaServiceManager.metadata).toMatchObject({
+      id: '.easyvista_service_manager',
       displayName: 'EasyVista Service Manager',
       minimumLicense: 'enterprise',
       isTechnicalPreview: true,
       supportedFeatureIds: ['workflows', 'agentBuilder'],
     });
-    expect(Easyvista.validateUrls).toEqual({ fields: ['url'] });
+    expect(EasyVistaServiceManager.validateUrls).toEqual({ fields: ['url'] });
   });
 
   it.each([
@@ -48,14 +46,14 @@ describe('EasyVista connector spec', () => {
     [{ url: 'https://ev.example.com' }, false],
     [{ url: 'https://ev.example.com', accountId: '50004', account: '50004' }, false],
   ])('checks the configuration %j', (config, accepted) => {
-    expect(Easyvista.schema?.safeParse(config).success).toBe(accepted);
+    expect(EasyVistaServiceManager.schema?.safeParse(config).success).toBe(accepted);
   });
 
   it.each([
     [{ url: 'http://ev.example.com', accountId: '50004' }, 'Use an https:// URL.'],
     [{ url: 'https://ev.example.com', accountId: 'acme' }, 'Use digits only.'],
   ])('says what is wrong with the configuration %j', (config, expected) => {
-    const result = Easyvista.schema?.safeParse(config);
+    const result = EasyVistaServiceManager.schema?.safeParse(config);
     expect(result?.error?.issues.map(({ message }) => message)).toEqual([expected]);
   });
 
@@ -74,7 +72,9 @@ describe('EasyVista connector spec', () => {
       maxRows: 1,
       offset: 1,
     };
-    await expect(run(Easyvista.actions, 'searchTickets', ctx, input)).resolves.toEqual(page);
+    await expect(
+      run(EasyVistaServiceManager.actions, 'searchTickets', ctx, input)
+    ).resolves.toEqual(page);
     expect(calls).toHaveLength(1);
     const url = sentUrl(calls[0]);
     expect([calls[0].method, url.pathname]).toEqual(['GET', '/api/v1/50004/requests']);
@@ -90,7 +90,7 @@ describe('EasyVista connector spec', () => {
 
   it('sends only the row limit when nothing else is given', async () => {
     const { ctx, calls } = makeCtx(() => ({ records: [] }));
-    await run(Easyvista.actions, 'searchTickets', ctx, {});
+    await run(EasyVistaServiceManager.actions, 'searchTickets', ctx, {});
     expect(query(sentUrl(calls[0]))).toEqual({ max_rows: '25' });
   });
 
@@ -101,15 +101,15 @@ describe('EasyVista connector spec', () => {
       DESCRIPTION: { HREF: `${API}/requests/description/${ticketNumber}` },
     };
     const { ctx, calls } = makeCtx(() => ticket);
-    await expect(run(Easyvista.actions, 'getTicket', ctx, { ticketNumber })).resolves.toEqual(
-      ticket
-    );
+    await expect(
+      run(EasyVistaServiceManager.actions, 'getTicket', ctx, { ticketNumber })
+    ).resolves.toEqual(ticket);
     expect(calls.map((call) => [call.method, sentUrl(call).href])).toEqual([['GET', href]]);
   });
 
   it('gets only the requested fields of a ticket', async () => {
     const { ctx, calls } = makeCtx(() => ({ RFC_NUMBER: ticketNumber }));
-    await run(Easyvista.actions, 'getTicket', ctx, {
+    await run(EasyVistaServiceManager.actions, 'getTicket', ctx, {
       ticketNumber,
       fields: 'urgency_id,external_reference',
     });
@@ -120,7 +120,7 @@ describe('EasyVista connector spec', () => {
 
   it('finds catalog entries by title and asks for their GUID', async () => {
     const { ctx, calls } = makeCtx(() => ({ records: [] }));
-    await run(Easyvista.actions, 'listCatalogEntries', ctx, {
+    await run(EasyVistaServiceManager.actions, 'listCatalogEntries', ctx, {
       text: 'VPN & Wi-Fi',
       language: 'fr',
       offset: 25,
@@ -221,7 +221,7 @@ describe('EasyVista connector spec', () => {
   ];
   it.each(writes)('sends %s with %s', async (_label, action, input, method, url, body) => {
     const { ctx, calls } = makeCtx(() => ({ HREF: href }));
-    await expect(run(Easyvista.actions, action, ctx, input)).resolves.toEqual({
+    await expect(run(EasyVistaServiceManager.actions, action, ctx, input)).resolves.toEqual({
       ticketNumber,
       href,
     });
@@ -233,20 +233,22 @@ describe('EasyVista connector spec', () => {
   it('refuses a blank description and sends nothing', async () => {
     const { ctx, calls } = makeCtx(() => ({ HREF: href }));
     await expect(
-      run(Easyvista.actions, 'updateTicket', ctx, { ticketNumber, description: '\n' })
+      run(EasyVistaServiceManager.actions, 'updateTicket', ctx, { ticketNumber, description: '\n' })
     ).rejects.toThrow('Give some text, or leave this field out.');
     expect(calls).toEqual([]);
   });
 
   it('tests the connection with one small read', async () => {
     const { ctx, calls } = makeCtx(() => ({ records: [] }));
-    await expect(Easyvista.test?.handler(ctx)).resolves.toEqual({});
+    await expect(EasyVistaServiceManager.test?.handler(ctx)).resolves.toEqual({});
     expect(calls.map((call) => [call.method, sentUrl(call).href])).toEqual([
       ['GET', `${API}/requests?max_rows=1&fields=rfc_number`],
     ]);
     const refused = makeCtx(() => {
       throw httpError(401, { error: 'Invalid Login / Password' });
     });
-    await expect(Easyvista.test?.handler(refused.ctx)).rejects.toThrow(/Invalid Login/);
+    await expect(EasyVistaServiceManager.test?.handler(refused.ctx)).rejects.toThrow(
+      /Invalid Login/
+    );
   });
 });

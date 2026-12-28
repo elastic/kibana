@@ -162,9 +162,9 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: { authType: 'none' },
       },
       {
-        placeholder: '__EASYVISTA_CONNECTOR_ID__',
-        name: 'scout-rebuild-easyvista',
-        connectorTypeId: '.easyvista',
+        placeholder: '__EASYVISTA_SERVICE_MANAGER_CONNECTOR_ID__',
+        name: 'scout-rebuild-easyvista-service-manager',
+        connectorTypeId: '.easyvista_service_manager',
         config: { url: 'https://ev.example.com', accountId: '50004' },
         // Creating a connector does not call out, so the server is never reached.
         secrets: { authType: 'bearer_with_tls', token: 'scout' },

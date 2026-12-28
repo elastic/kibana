@@ -706,7 +706,12 @@ export const ConnectorIconsMap: Map<
   ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
 
   [
-    '.easyvista',
-    lazy(() => import(/* webpackChunkName: "connectorIconEasyvista" */ './specs/easyvista/icon')),
+    '.easyvista_service_manager',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconEasyVistaServiceManager" */ './specs/easyvista_service_manager/icon'
+        )
+    ),
   ],
 ]);
