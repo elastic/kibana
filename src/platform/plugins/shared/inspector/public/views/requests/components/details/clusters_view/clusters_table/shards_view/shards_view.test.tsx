@@ -28,11 +28,12 @@ describe('render', () => {
   });
 
   test.each([
-    { successful: 27, failed: 0, summary: '27 of 198 successful, 171 skipped' },
-    { successful: 198, failed: 0, summary: '198 of 198 successful, including 171 skipped' },
-    { successful: 197, failed: 1, summary: '197 of 198 successful, including 171 skipped' },
-  ])('renders $summary', ({ successful, failed, summary }) => {
-    const shardStats = { total: 198, successful, skipped: 171, failed };
+    { successful: 198, skipped: 0, failed: 0, summary: '198 of 198 successful' },
+    { successful: 27, skipped: 171, failed: 0, summary: '27 of 198 successful, 171 skipped' },
+    { successful: 198, skipped: 171, failed: 0, summary: '198 of 198 successful, including 171 skipped' },
+    { successful: 197, skipped: 171, failed: 1, summary: '197 of 198 successful, including 171 skipped' },
+  ])('renders $summary', ({ successful, skipped, failed, summary }) => {
+    const shardStats = { total: 198, successful, skipped, failed };
 
     render(<ShardsView failures={[]} shardStats={shardStats} />);
 

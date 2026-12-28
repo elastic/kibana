@@ -19,14 +19,14 @@ interface Props {
 }
 
 const getShardSummary = ({ total, successful, skipped, failed }: estypes.ShardStatistics) => {
-  if (!skipped || Number(skipped) === 0) {
+  if (!skipped) {
     return i18n.translate('inspector.requests.clusters.shards.successfulShardsLabel', {
       defaultMessage: '{successful} of {total} successful',
       values: { successful, total },
     });
   }
 
-  if (Number(successful) + Number(failed) === Number(total)) {
+  if (successful + failed === total) {
     return i18n.translate('inspector.requests.clusters.shards.includingSkippedLabel', {
       defaultMessage: '{successful} of {total} successful, including {skipped} skipped',
       values: { successful, total, skipped },
