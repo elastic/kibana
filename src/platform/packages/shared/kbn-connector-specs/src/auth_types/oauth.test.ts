@@ -50,6 +50,17 @@ describe('OAuth (client credentials)', () => {
     expect(OAuth.schema.safeParse({ ...SECRETS, audience: '' }).success).toBe(false);
   });
 
+  it('accepts an optional PEM CA certificate and verification mode', () => {
+    expect(
+      OAuth.schema.safeParse({
+        ...SECRETS,
+        caCert: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
+        verificationMode: 'certificate',
+      }).success
+    ).toBe(true);
+    expect(OAuth.schema.safeParse({ ...SECRETS, verificationMode: 'off' }).success).toBe(false);
+  });
+
   describe('configure', () => {
     it('calls ctx.getToken and sets the Authorization default', async () => {
       const ctx = createMockContext();

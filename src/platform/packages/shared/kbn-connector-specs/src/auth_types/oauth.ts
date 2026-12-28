@@ -9,6 +9,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AuthTypeDefinition } from '../connector_spec';
+import { pemCaTlsSchemaFields } from './pem_ca_tls_schema';
 import * as i18n from './translations';
 import { stringDefault } from '../lib/string_default';
 
@@ -45,6 +46,7 @@ const authSchema = lazySchema(() =>
         .max(2048)
         .optional()
         .meta({ label: i18n.OAUTH_AUDIENCE_LABEL, hidden: true }),
+      ...pemCaTlsSchemaFields(),
     })
     .meta({ label: i18n.OAUTH_LABEL })
 );
