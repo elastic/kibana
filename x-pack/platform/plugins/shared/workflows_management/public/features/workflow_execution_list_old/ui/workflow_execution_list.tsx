@@ -177,6 +177,7 @@ export const WorkflowExecutionList = ({
               <EuiFlexItem grow={false}>
                 <WorkflowExecutionListItem
                   status={execution.status}
+                  cancellationReason={execution.cancellationReason}
                   isTestRun={execution.isTestRun}
                   startedAt={toValidDate(execution.startedAt)}
                   duration={execution.duration}

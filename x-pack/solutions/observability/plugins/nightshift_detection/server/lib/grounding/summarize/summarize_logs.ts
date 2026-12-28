@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { esql as composeEsql } from '@elastic/esql';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import {
   readColumnNames,
+  runEsqlQuery,
   runGrounding,
   toRecords,
   toUnknownField,
@@ -180,13 +180,14 @@ export const summarizeLogs = async ({
     scope.textFilterField ??
     TEXT_FIELD_FALLBACKS.find((name) => columnNames.includes(name));
   let mappedFields: string[] = [];
-  let mappingPartial = false;
+  // Set by an incomplete column read, or by a pattern read the summary does not use.
+  let discoveryPartial = false;
   if (namedField === undefined) {
     // The newest lines may all lack a text column that older lines carry, so ask the mapping.
     const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
     if ('result' in mapped) return toError(mapped);
     mappedFields = TEXT_FIELD_FALLBACKS.filter((name) => mapped.names.includes(name));
-    mappingPartial = mapped.partial;
+    discoveryPartial = mapped.partial;
   }
   const contextFields = EXAMPLE_FIELDS.filter(
     (name) => name !== namedField && columnNames.includes(name)
@@ -204,6 +205,9 @@ export const summarizeLogs = async ({
     esClient,
     logger,
     abortSignal,
+    onDiscardedPartial: () => {
+      discoveryPartial = true;
+    },
   };
   const readText = async () => {
     if (namedField === undefined) {
@@ -225,13 +229,15 @@ export const summarizeLogs = async ({
     // Only a mapped column can hold the text, and a failed column read must not lose the named answer.
     const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
     if ('result' in mapped) return named;
-    mappingPartial = mapped.partial;
+    discoveryPartial ||= mapped.partial;
     const fallback = await readFirstWithText(
       TEXT_FIELD_FALLBACKS.filter((name) => name !== namedField && mapped.names.includes(name)),
       params
     );
     // The named field was read, so a failed look at another column must not lose that answer.
-    return fallback === undefined || 'status' in fallback.grouping ? named : fallback;
+    if (fallback === undefined || 'status' in fallback.grouping) return named;
+    discoveryPartial ||= grouping.aggregates.partial;
+    return fallback;
   };
   const [{ textField, grouping }, series] = await Promise.all([
     readText(),
@@ -240,7 +246,7 @@ export const summarizeLogs = async ({
   if ('status' in grouping) return grouping;
 
   const { aggregates, state } = grouping;
-  const partial = newest.partial || mappingPartial || aggregates.partial || series.partial;
+  const partial = newest.partial || discoveryPartial || aggregates.partial || series.partial;
   // A projection with only null cells also has no populated columns. Use the count, not the names.
   if (aggregates.total === 0) {
     return { status: 'empty', ...(partial ? { partial: true as const } : {}) };
@@ -295,13 +301,20 @@ const hasText = ({ patterns, examples }: Aggregates): boolean =>
 /** Groups the first mapped field that holds text or fails to be read; undefined when none holds text. */
 const readFirstWithText = async (
   textFields: string[],
-  params: Omit<Parameters<typeof readAggregates>[0], 'textField' | 'fromMapping'>
+  {
+    onDiscardedPartial,
+    ...params
+  }: Omit<Parameters<typeof readAggregates>[0], 'textField' | 'fromMapping'> & {
+    /** A read that found no text skipped a cluster, which may hold it. */
+    onDiscardedPartial: () => void;
+  }
 ): Promise<{ textField: string; grouping: Grouping } | undefined> => {
   for (const textField of textFields) {
     const grouping = await readAggregates({ ...params, textField, fromMapping: true });
     if ('status' in grouping || hasText(grouping.aggregates)) {
       return { textField, grouping };
     }
+    if (grouping.aggregates.partial) onDiscardedPartial();
   }
   return undefined;
 };
@@ -414,10 +427,11 @@ const readSeries = async ({
 }> => {
   const { seriesQuery } = scope;
   if (scope.kind !== 'series' || seriesQuery === undefined) return { partial: false };
-  const run = await runGrounding({
+  const run = await runEsqlQuery({
     esClient,
     logger,
-    toQuery: () => composeEsql(seriesQuery),
+    // Not reprinted, so the filters run as the indicator wrote them.
+    toQuery: () => seriesQuery,
     label: 'summary series',
     abortSignal,
   });

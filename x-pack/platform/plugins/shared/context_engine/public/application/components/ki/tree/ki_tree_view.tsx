@@ -199,11 +199,7 @@ export const KiTreeView = ({
           data-test-subj="contextListKiViewerColumn"
         >
           {selectedKi ? (
-            <KiViewer
-              key={`${selectedKi.index}:${selectedKi.kiId}`}
-              aiIndexId={aiIndexId}
-              selectedKi={selectedKi}
-            />
+            <KiViewer key={selectedKi.kiId} aiIndexId={aiIndexId} selectedKi={selectedKi} />
           ) : isAutoSelecting ? (
             <KiViewerLoading />
           ) : null}

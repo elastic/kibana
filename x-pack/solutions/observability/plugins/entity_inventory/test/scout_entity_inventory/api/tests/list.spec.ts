@@ -21,11 +21,11 @@ import {
 const K8S_DEPLOYMENT_LIST_PATH = listPath('k8s.deployment');
 const WINDOW = { from: '2026-11-01T09:00:00.000Z', to: '2026-11-01T11:00:00.000Z' };
 
-const CART_API_ID = 'k8s.deployment:checkout/cart-api';
+const CART_API_ID = 'k8s.deployment:scout-cluster/checkout/cart-api';
 const DEPLOYMENT_IDS = [
   CART_API_ID,
-  'k8s.deployment:checkout/payments',
-  'k8s.deployment:platform/ingress',
+  'k8s.deployment:scout-cluster/checkout/payments',
+  'k8s.deployment:scout-cluster/platform/ingress',
 ];
 
 // One Agent source reads the state_deployment data stream and the state_deployment time-series
@@ -122,9 +122,9 @@ apiTest.describe(
         expect(body.rows.map((row) => row['entity.id']).sort()).toStrictEqual(DEPLOYMENT_IDS);
         expect(body.rows.find((row) => row['entity.id'] === CART_API_ID)).toStrictEqual({
           'entity.id': CART_API_ID,
+          'orchestrator.cluster.name': 'scout-cluster',
           'kubernetes.namespace': 'checkout',
           'kubernetes.deployment.name': 'cart-api',
-          'k8s.cluster.name': 'scout-cluster',
           'k8s.deployment.available': 3,
           'k8s.deployment.desired': 3,
           'k8s.deployment.paused': false,
@@ -160,7 +160,6 @@ apiTest.describe(
         // Agent `FROM` plan, which comes before both OpenTelemetry plans; only the OpenTelemetry
         // source declares restarts.
         expect(body.provenance[CART_API_ID]).toStrictEqual({
-          'k8s.cluster.name': STATE_PATTERN,
           'k8s.deployment.paused': STATE_PATTERN,
           'k8s.deployment.label.app': STATE_PATTERN,
           'k8s.deployment.available': STATE_PATTERN,
@@ -232,9 +231,9 @@ apiTest.describe(
 
         expect(columns).toStrictEqual([
           { name: 'entity.id', kind: 'id' },
+          { name: 'orchestrator.cluster.name', kind: 'identity' },
           { name: 'kubernetes.namespace', kind: 'identity' },
           { name: 'kubernetes.deployment.name', kind: 'identity' },
-          { name: 'k8s.cluster.name', kind: 'attribute' },
           { name: 'k8s.deployment.paused', kind: 'attribute' },
           { name: 'k8s.deployment.label.app', kind: 'attribute' },
           { name: 'k8s.deployment.uid', kind: 'attribute' },
@@ -386,12 +385,12 @@ apiTest.describe(
         const { rows, queries } = body;
 
         expect(rows.map((row) => row['entity.id'])).toStrictEqual([
-          'k8s.deployment:timeseries/ts-window',
+          'k8s.deployment:scout-cluster/timeseries/ts-window',
         ]);
         expect(rows[0]).toMatchObject({
           'kubernetes.namespace': 'timeseries',
           'kubernetes.deployment.name': 'ts-window',
-          'k8s.cluster.name': 'scout-cluster',
+          'orchestrator.cluster.name': 'scout-cluster',
           'k8s.deployment.desired': 2,
           last_seen: '2026-11-05T14:01:00.000Z',
         });
@@ -421,9 +420,9 @@ apiTest.describe(
         const { rows, truncated, queries } = body;
 
         expect(rows.map((row) => row['entity.id'])).toStrictEqual([
-          'k8s.deployment:streaming/tsds-shared',
-          'k8s.deployment:streaming/standard-only',
-          'k8s.deployment:streaming/tsds-only',
+          'k8s.deployment:scout-cluster/streaming/tsds-shared',
+          'k8s.deployment:scout-cluster/streaming/standard-only',
+          'k8s.deployment:scout-cluster/streaming/tsds-only',
         ]);
         expect(rows.map((row) => row.last_seen)).toStrictEqual([
           '2026-11-05T10:01:00.000Z',
@@ -460,8 +459,8 @@ apiTest.describe(
         const { rows, queries } = body;
 
         expect(rows.map((row) => row['entity.id'])).toStrictEqual([
-          'k8s.deployment:aliased/kept-standard',
-          'k8s.deployment:aliased/kept-tsds',
+          'k8s.deployment:scout-cluster/aliased/kept-standard',
+          'k8s.deployment:scout-cluster/aliased/kept-tsds',
         ]);
         expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
@@ -510,14 +509,16 @@ apiTest.describe(
         expect(cartApi?.['k8s.container.restarts']).toBe(5);
 
         const payments = rows.find(
-          (row) => row['entity.id'] === 'k8s.deployment:checkout/payments'
+          (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/checkout/payments'
         );
         expect(payments?.['kubernetes.deployment.name']).toBe('payments');
         expect(payments?.['k8s.deployment.available']).toBe(2);
         expect(payments?.['k8s.deployment.desired']).toBe(3);
         expect(payments?.['k8s.container.restarts']).toBe(2);
 
-        const ingress = rows.find((row) => row['entity.id'] === 'k8s.deployment:platform/ingress');
+        const ingress = rows.find(
+          (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/platform/ingress'
+        );
         expect(ingress?.['kubernetes.deployment.name']).toBe('ingress');
         expect(ingress?.['k8s.deployment.available']).toBe(1);
         expect(ingress?.['k8s.deployment.desired']).toBe(1);
@@ -564,7 +565,7 @@ apiTest.describe(
       const { rows, unsupportedMetrics }: ListResponse = response.body;
 
       const tsWindow = rows.find(
-        (row) => row['entity.id'] === 'k8s.deployment:timeseries/ts-window'
+        (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/timeseries/ts-window'
       );
       expect(tsWindow?.['k8s.deployment.available']).toBe(2);
       expect(tsWindow?.['k8s.deployment.desired']).toBe(2);
@@ -587,21 +588,21 @@ apiTest.describe(
         // TSDS 10:01 (5), not standard-index 10:00 (4): a metric takes the first non-null value in
         // plan order, and the `TS` plan comes first. The same holds for restarts: 12, not 10.
         const shared = rows.find(
-          (row) => row['entity.id'] === 'k8s.deployment:streaming/tsds-shared'
+          (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/streaming/tsds-shared'
         );
         expect(shared?.['k8s.deployment.available']).toBe(5);
         expect(shared?.['k8s.deployment.desired']).toBe(5);
         expect(shared?.['k8s.container.restarts']).toBe(12);
 
         const standardOnly = rows.find(
-          (row) => row['entity.id'] === 'k8s.deployment:streaming/standard-only'
+          (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/streaming/standard-only'
         );
         expect(standardOnly?.['k8s.deployment.available']).toBe(1);
         expect(standardOnly?.['k8s.deployment.desired']).toBe(5);
         expect(standardOnly?.['k8s.container.restarts']).toBe(3);
 
         const tsdsOnly = rows.find(
-          (row) => row['entity.id'] === 'k8s.deployment:streaming/tsds-only'
+          (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/streaming/tsds-only'
         );
         expect(tsdsOnly?.['k8s.deployment.available']).toBe(2);
         expect(tsdsOnly?.['k8s.deployment.desired']).toBe(5);
@@ -620,13 +621,15 @@ apiTest.describe(
 
       // kept-standard is read under `FROM`, kept-tsds under `TS`.
       const keptStandard = rows.find(
-        (row) => row['entity.id'] === 'k8s.deployment:aliased/kept-standard'
+        (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/aliased/kept-standard'
       );
       expect(keptStandard?.['k8s.deployment.available']).toBe(1);
       expect(keptStandard?.['k8s.deployment.desired']).toBe(1);
       expect(keptStandard?.['k8s.container.restarts']).toBe(9);
 
-      const keptTsds = rows.find((row) => row['entity.id'] === 'k8s.deployment:aliased/kept-tsds');
+      const keptTsds = rows.find(
+        (row) => row['entity.id'] === 'k8s.deployment:scout-cluster/aliased/kept-tsds'
+      );
       expect(keptTsds?.['k8s.deployment.available']).toBe(2);
       expect(keptTsds?.['k8s.deployment.desired']).toBe(2);
       expect(keptTsds?.['k8s.container.restarts']).toBe(11);
@@ -662,7 +665,7 @@ apiTest.describe(
         ]);
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({
-          'entity.id': 'k8s.deployment:gauges/restarts-drop',
+          'entity.id': 'k8s.deployment:scout-cluster/gauges/restarts-drop',
           'k8s.deployment.available': 1,
           'k8s.deployment.desired': 1,
           'k8s.container.restarts': 9,
@@ -701,7 +704,7 @@ apiTest.describe(
         // The largest sample of any container: app 3, sidecar 9.
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({
-          'entity.id': 'k8s.deployment:gauges/two-containers',
+          'entity.id': 'k8s.deployment:scout-cluster/gauges/two-containers',
           'k8s.deployment.available': null,
           'k8s.deployment.desired': null,
           'k8s.container.restarts': 9,
