@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import {
   getLatestEntityIndexPattern,
   getLegacySecurityLatestEntityIndexPattern,
 } from '@kbn/entity-store/common';
-import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
+import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../common/entity_analytics/risk_engine';
 import { getAlertsIndex } from '../../../../common/entity_analytics/utils';
@@ -27,9 +27,9 @@ export const MISSING_INDEX_PRIVILEGES_MESSAGE =
  * - alerts index: `read` to search, `view_index_metadata` for the `indices.exists` check
  * - risk score index: `read`, `write`
  * - entity store: `read`, `write`, plus `view_index_metadata` on the latest index, which the
- *   `indices.exists` check in `bulkUpdateEntity` needs. That check targets one concrete index, either
- *   the neutral or the legacy Security-scoped name, so the metadata privilege must be held on the
- *   same name that read/write passed on.
+ *   `indices.exists` check in `bulkUpdateEntity` needs. That check targets one concrete index —
+ *   whichever of the neutral or the legacy Security-scoped name physically exists — so the metadata
+ *   privilege is required on that name, resolved the same way the entity store resolves where to write.
  *
  * The alerts index is resolved like the calculation does (engine config data view, else the
  * space's default alerts index).
@@ -39,14 +39,21 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
   security,
   namespace,
   soClient,
+  esClient,
   logger,
 }: {
   request: KibanaRequest;
   security: SecurityPluginStart;
   namespace: string;
   soClient: SavedObjectsClientContract;
+  /** The requesting user's client: the targeted index is resolved as that user, like the calculation. */
+  esClient: ElasticsearchClient;
   logger: Logger;
 }): Promise<boolean> => {
+  // The index the calculation will actually target. Resolved by existence (the entity store's own
+  // selector), NOT by which name the user was granted on: the two can differ, and view_index_metadata
+  // must be checked on the one that will be HEADed.
+  const targetedLatest = await resolveLatestEntitiesIndexName(esClient, namespace);
   const engineConfig = await getConfiguration({ savedObjectsClient: soClient, logger, namespace });
   const { index: alertsIndex } = engineConfig
     ? await getRiskInputsIndex({ dataViewId: engineConfig.dataViewId, logger, soClient })
@@ -96,14 +103,9 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
     }),
   ]);
 
-  // `checkEntityStoreIndexPrivileges` returns the result for the name that passed, so the latest
-  // index in it is the one read/write was granted on. The calculation targets that same index.
-  const storeIndexPrivileges = entityStorePrivileges.privileges?.elasticsearch?.index ?? {};
-  const grantedLatest = [neutralLatest, legacyLatest].find((name) => name in storeIndexPrivileges);
   const canViewEntityStoreMetadata =
-    grantedLatest !== undefined &&
-    latestMetadataPrivileges.privileges.elasticsearch.index?.[grantedLatest]
-      ?.view_index_metadata === true;
+    latestMetadataPrivileges.privileges.elasticsearch.index?.[targetedLatest]?.view_index_metadata ===
+    true;
 
   return Boolean(
     indexPrivileges.has_all_required &&
