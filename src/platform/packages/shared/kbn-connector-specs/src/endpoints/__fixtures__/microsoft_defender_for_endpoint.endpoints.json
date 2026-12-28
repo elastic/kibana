@@ -8,7 +8,7 @@
     { "id": "api", "url": "https://{apiHost}", "purpose": "api" },
     { "id": "token", "url": "https://{loginHost}/{tenant}/oauth2/v2.0/token", "purpose": "token" }
   ],
-  "choices": {
+  "combinations": {
     "field": "cloud",
     "label": "Cloud",
     "default": "commercial",

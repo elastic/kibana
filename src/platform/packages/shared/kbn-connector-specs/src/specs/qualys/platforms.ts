@@ -8,8 +8,8 @@
  */
 
 import {
-  choiceDefault,
-  choiceOptionKeys,
+  combinationDefault,
+  combinationOptionKeys,
   customHostPattern,
   defineEndpoints,
   describeOptions,
@@ -20,9 +20,9 @@ import endpointsJson from './endpoints.json';
 /** The Qualys platforms and the hosts of their API servers (see endpoints.json). */
 export const QUALYS_ENDPOINTS = defineEndpoints(endpointsJson);
 
-export const PLATFORM_IDS = choiceOptionKeys(QUALYS_ENDPOINTS);
-export const DEFAULT_PLATFORM = choiceDefault(QUALYS_ENDPOINTS);
-export const CUSTOM_PLATFORM = QUALYS_ENDPOINTS.choices?.custom?.option ?? 'CUSTOM';
+export const PLATFORM_IDS = combinationOptionKeys(QUALYS_ENDPOINTS);
+export const DEFAULT_PLATFORM = combinationDefault(QUALYS_ENDPOINTS);
+export const CUSTOM_PLATFORM = QUALYS_ENDPOINTS.combinations?.custom?.option ?? 'CUSTOM';
 
 /** Host of a private platform: a name under one of the Qualys domains. */
 export const QUALYS_HOST_PATTERN = customHostPattern(QUALYS_ENDPOINTS);

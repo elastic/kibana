@@ -12,8 +12,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
-  choiceDefault,
-  choiceOptionKeys,
+  combinationDefault,
+  combinationOptionKeys,
   defineEndpoints,
   resolveServerUrl,
   sandboxFromEndpoints,
@@ -54,7 +54,7 @@ import type {
 } from './types';
 
 const ENDPOINTS = defineEndpoints(endpointsJson);
-const REGIONS = choiceOptionKeys(ENDPOINTS);
+const REGIONS = combinationOptionKeys(ENDPOINTS);
 
 interface GraphQlError {
   message: string;
@@ -68,7 +68,7 @@ interface GraphQlResponse<T> {
 
 const buildEndpoint = (ctx: ActionContext): string => {
   const region = (
-    (ctx.config?.region as string | undefined) ?? choiceDefault(ENDPOINTS)
+    (ctx.config?.region as string | undefined) ?? combinationDefault(ENDPOINTS)
   ).toLowerCase();
   return resolveServerUrl(ENDPOINTS, { region: REGIONS.includes(region) ? region : undefined });
 };
@@ -214,7 +214,7 @@ export const NewRelic: ConnectorSpec = {
         }),
       region: z
         .enum(REGIONS)
-        .default(choiceDefault(ENDPOINTS))
+        .default(combinationDefault(ENDPOINTS))
         .describe('New Relic data center region for this account.')
         .meta({
           widget: 'select',

@@ -117,7 +117,7 @@ describe('endpoints drift of Qualys', () => {
       await refreshEndpoints({ vendorApiDirectory: vendorApi, fetchText: withPage(page) })
     ).toEqual(['UK2']);
     const written = JSON.parse(fs.readFileSync(path.join(directory, 'endpoints.json'), 'utf8'));
-    expect(written.choices.options.UK2).toEqual({
+    expect(written.combinations.options.UK2).toEqual({
       servers: ['shared'],
       values: { pod: 'qg2', domain: 'qualys.co.uk' },
     });

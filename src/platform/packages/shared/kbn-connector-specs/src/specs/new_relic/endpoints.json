@@ -12,7 +12,7 @@
       "sandbox": true
     }
   ],
-  "choices": {
+  "combinations": {
     "field": "region",
     "label": "Region",
     "default": "us",

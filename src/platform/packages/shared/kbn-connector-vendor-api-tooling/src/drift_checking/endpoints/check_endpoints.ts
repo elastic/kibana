@@ -101,7 +101,7 @@ export const refreshEndpoints = async ({
       {
         ...original,
         ...(original.variables ? { variables } : {}),
-        choices: updated.choices,
+        combinations: updated.combinations,
       },
       null,
       2

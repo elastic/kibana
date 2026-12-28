@@ -34,7 +34,7 @@
             "maxLength": 100
           },
           "values": {
-            "description": "Listed values; a dropdown of its own unless choices set the variable.",
+            "description": "Listed values; a dropdown of its own unless combinations set the variable.",
             "minItems": 1,
             "maxItems": 100,
             "type": "array",
@@ -78,7 +78,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by choices."
+        "description": "A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by combinations."
       }
     },
     "servers": {
@@ -140,7 +140,7 @@
       },
       "description": "Every host the connector calls with a fixed or templated URL."
     },
-    "choices": {
+    "combinations": {
       "description": "Named combinations of variable values, shown as one dropdown.",
       "type": "object",
       "properties": {

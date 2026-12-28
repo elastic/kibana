@@ -46,7 +46,7 @@ const variableSchema = lazySchema(() =>
         .min(1)
         .max(100)
         .optional()
-        .describe('Listed values; a dropdown of its own unless choices set the variable.'),
+        .describe('Listed values; a dropdown of its own unless combinations set the variable.'),
       labels: z
         .enum(['one', 'many'])
         .optional()
@@ -65,7 +65,7 @@ const variableSchema = lazySchema(() =>
     })
     .strict()
     .describe(
-      'A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by choices.'
+      'A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by combinations.'
     )
 );
 
@@ -101,7 +101,7 @@ const serverSchema = lazySchema(() =>
     .strict()
 );
 
-const choicesSchema = lazySchema(() =>
+const combinationsSchema = lazySchema(() =>
   z
     .object({
       field: id.describe('Config field the chosen option is stored in.'),
@@ -205,7 +205,7 @@ export const endpointsFileShape = lazySchema(() =>
         .array(serverSchema)
         .max(64)
         .describe('Every host the connector calls with a fixed or templated URL.'),
-      choices: choicesSchema
+      combinations: combinationsSchema
         .optional()
         .describe('Named combinations of variable values, shown as one dropdown.'),
       fromConfig: z
@@ -323,28 +323,28 @@ const checkValue = (
   }
 };
 
-const checkChoices = (
+const checkCombinations = (
   file: EndpointsFile,
   usages: ReadonlyMap<string, readonly Usage[]>,
   issue: Issue
 ): void => {
-  const { choices, servers, variables = {} } = file;
-  if (!choices) return;
+  const { combinations, servers, variables = {} } = file;
+  if (!combinations) return;
   const serverIds = new Set(servers.map(({ id: serverId }) => serverId));
-  if (!(choices.default in choices.options)) {
-    issue(`The default "${choices.default}" is not an option.`, ['choices', 'default']);
+  if (!(combinations.default in combinations.options)) {
+    issue(`The default "${combinations.default}" is not an option.`, ['combinations', 'default']);
   }
-  for (const [name, { servers: chosen, values }] of Object.entries(choices.options)) {
+  for (const [name, { servers: chosen, values }] of Object.entries(combinations.options)) {
     for (const serverId of chosen) {
       if (!serverIds.has(serverId)) {
-        issue(`No server has the id "${serverId}".`, ['choices', 'options', name, 'servers']);
+        issue(`No server has the id "${serverId}".`, ['combinations', 'options', name, 'servers']);
       }
     }
     for (const [variable, value] of Object.entries(values)) {
       const declared = variables[variable];
       if (!declared) {
         issue(`{${variable}} is not declared in variables.`, [
-          'choices',
+          'combinations',
           'options',
           name,
           'values',
@@ -353,8 +353,8 @@ const checkChoices = (
       }
       const kind = kindOf(declared);
       if (kind === 'free' || kind === 'pattern') {
-        issue(`{${variable}} is ${kind}, so a choice cannot set it.`, [
-          'choices',
+        issue(`{${variable}} is ${kind}, so a combination cannot set it.`, [
+          'combinations',
           'options',
           name,
           'values',
@@ -363,7 +363,7 @@ const checkChoices = (
       }
       if (declared.values && !declared.values.includes(value)) {
         issue(`"${value}" is not one of the values of {${variable}}.`, [
-          'choices',
+          'combinations',
           'options',
           name,
           'values',
@@ -374,11 +374,11 @@ const checkChoices = (
         value,
         variable,
         usages.get(variable) ?? [],
-        ['choices', 'options', name, 'values', variable],
+        ['combinations', 'options', name, 'values', variable],
         issue
       );
     }
-    // Each server the option uses must get every variable a choice has to set.
+    // Each server the option uses must get every variable a combination has to set.
     for (const serverId of chosen) {
       for (const [variable, uses] of usages) {
         const needed =
@@ -387,7 +387,7 @@ const checkChoices = (
           uses.some(({ server }) => server === serverId);
         if (needed && !(variable in values)) {
           issue(`Server "${serverId}" needs {${variable}}, which the option does not set.`, [
-            'choices',
+            'combinations',
             'options',
             name,
             'values',
@@ -396,18 +396,18 @@ const checkChoices = (
       }
     }
   }
-  if (choices.custom) {
-    const { variable, option } = choices.custom;
-    if (option in choices.options) {
+  if (combinations.custom) {
+    const { variable, option } = combinations.custom;
+    if (option in combinations.options) {
       issue(`The custom option "${option}" is also a listed option.`, [
-        'choices',
+        'combinations',
         'custom',
         'option',
       ]);
     }
     if (!variables[variable] || kindOf(variables[variable]) !== 'pattern') {
       issue(`{${variable}} must be a declared variable with patterns.`, [
-        'choices',
+        'combinations',
         'custom',
         'variable',
       ]);
@@ -463,7 +463,7 @@ const mergeIncludes = (
 const checkEndpointsFile = (file: EndpointsFile, context: z.RefinementCtx): void => {
   const issue: Issue = (message, path) =>
     context.addIssue({ code: 'custom', message, path: [...path] });
-  const { servers, variables = {}, choices, fromConfig = [], runtime = [] } = file;
+  const { servers, variables = {}, combinations, fromConfig = [], runtime = [] } = file;
 
   const ids = [...servers, ...runtime].map(({ id: entryId }) => entryId);
   for (const duplicate of new Set(ids.filter((entryId, index) => ids.indexOf(entryId) !== index))) {
@@ -487,18 +487,18 @@ const checkEndpointsFile = (file: EndpointsFile, context: z.RefinementCtx): void
       checkValue(value, name, usages.get(name) ?? [], ['variables', name, 'values', index], issue)
     );
   }
-  checkChoices(file, usages, issue);
+  checkCombinations(file, usages, issue);
 
-  // A server with a variable only choices set is only reachable through a choice.
+  // A server with a variable only combinations set is only reachable through a combination.
   const chosenServers = new Set(
-    Object.values(choices?.options ?? {}).flatMap((option) => option.servers)
+    Object.values(combinations?.options ?? {}).flatMap((option) => option.servers)
   );
   for (const [name, uses] of usages) {
     if (variables[name] && kindOf(variables[name]) === 'chosen') {
       for (const { server } of uses) {
         if (!chosenServers.has(server)) {
           issue(
-            `Server "${server}" uses {${name}}, which only choices set, but no choice uses it.`,
+            `Server "${server}" uses {${name}}, which only combinations set, but no combination uses it.`,
             ['variables', name]
           );
         }

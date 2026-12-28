@@ -23,7 +23,7 @@
     { "id": "gov", "url": "https://qualysapi.gov1.qualys.us", "purpose": "api" },
     { "id": "private", "url": "https://{host}", "purpose": "api" }
   ],
-  "choices": {
+  "combinations": {
     "field": "region",
     "label": "Qualys platform",
     "default": "US1",

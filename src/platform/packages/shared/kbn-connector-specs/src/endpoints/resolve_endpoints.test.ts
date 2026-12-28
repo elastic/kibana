@@ -11,7 +11,7 @@ import newRelicJson from '../specs/new_relic/endpoints.json';
 import qualysJson from '../specs/qualys/endpoints.json';
 import {
   addOption,
-  choiceOptionKeys,
+  combinationOptionKeys,
   customHostPattern,
   defineEndpoints,
   describeOptions,
@@ -49,7 +49,7 @@ describe('resolve_endpoints', () => {
     });
 
     it('lists the platforms and the custom option last', () => {
-      expect(choiceOptionKeys(qualys)).toEqual([...Object.keys(QUALYS_HOSTS), 'CUSTOM']);
+      expect(combinationOptionKeys(qualys)).toEqual([...Object.keys(QUALYS_HOSTS), 'CUSTOM']);
     });
 
     it('uses the default platform when none is stored', () => {

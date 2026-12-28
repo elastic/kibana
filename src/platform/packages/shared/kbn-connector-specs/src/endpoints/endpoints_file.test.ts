@@ -123,11 +123,11 @@ describe('endpoints.json', () => {
         'A variable is listed, pattern or free: give only one of values, patterns and label.',
       ],
       [
-        'a choice that leaves a server variable unset',
+        'a combination that leaves a server variable unset',
         {
           variables: { pod: {}, domain: {} },
           servers: [{ id: 'shared', url: 'https://api.{pod}.{domain}', purpose: 'api' }],
-          choices: {
+          combinations: {
             field: 'region',
             label: 'Region',
             default: 'US2',
@@ -137,19 +137,19 @@ describe('endpoints.json', () => {
         'Server "shared" needs {domain}, which the option does not set.',
       ],
       [
-        'a chosen variable on a server no choice uses',
+        'a chosen variable on a server no combination uses',
         {
           variables: { domain: {} },
           servers: [{ id: 'api', url: 'https://api.{domain}', purpose: 'api' }],
         },
-        'Server "api" uses {domain}, which only choices set, but no choice uses it.',
+        'Server "api" uses {domain}, which only combinations set, but no combination uses it.',
       ],
       [
         'a default that is not an option',
         {
           variables: { domain: {} },
           servers: [{ id: 'api', url: 'https://api.{domain}', purpose: 'api' }],
-          choices: {
+          combinations: {
             field: 'region',
             label: 'Region',
             default: 'US9',
@@ -163,7 +163,7 @@ describe('endpoints.json', () => {
         {
           variables: { domain: {} },
           servers: [{ id: 'api', url: 'https://api.{domain}', purpose: 'api' }],
-          choices: {
+          combinations: {
             field: 'region',
             label: 'Region',
             default: 'US1',
@@ -178,7 +178,7 @@ describe('endpoints.json', () => {
         {
           variables: { host: { patterns: ['*.vendor.com'] } },
           servers: [{ id: 'api', url: 'https://{host}', purpose: 'api' }],
-          choices: {
+          combinations: {
             field: 'region',
             label: 'Region',
             default: 'US1',

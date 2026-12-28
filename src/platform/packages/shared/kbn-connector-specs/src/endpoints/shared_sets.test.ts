@@ -49,12 +49,12 @@ describe('include', () => {
     ).toEqual([]);
   });
 
-  it('lets a choice use an included server', () => {
+  it('lets a combination use an included server', () => {
     expect(
       messagesOf({
         include: ['microsoft_graph', 'microsoft_sovereign'],
         servers: [],
-        choices: {
+        combinations: {
           field: 'cloud',
           label: 'Cloud',
           default: 'commercial',

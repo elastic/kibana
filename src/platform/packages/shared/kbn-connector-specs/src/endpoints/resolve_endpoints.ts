@@ -40,35 +40,35 @@ export const hostPatternSource = (patterns: readonly string[]): string =>
 const patternsOf = (file: EndpointsFile, variable: string): readonly string[] =>
   file.variables?.[variable]?.patterns ?? [];
 
-/** Option keys of the choices dropdown, with the custom option last. The first is not the default. */
-export const choiceOptionKeys = (file: EndpointsFile): [string, ...string[]] => {
-  const { choices } = file;
-  if (!choices) throw new Error('The endpoints file has no choices.');
+/** Option keys of the combinations dropdown, with the custom option last. The first is not the default. */
+export const combinationOptionKeys = (file: EndpointsFile): [string, ...string[]] => {
+  const { combinations } = file;
+  if (!combinations) throw new Error('The endpoints file has no combinations.');
   const keys = [
-    ...Object.keys(choices.options),
-    ...(choices.custom ? [choices.custom.option] : []),
+    ...Object.keys(combinations.options),
+    ...(combinations.custom ? [combinations.custom.option] : []),
   ];
   return keys as [string, ...string[]];
 };
 
 /** The option stored when the config has none. */
-export const choiceDefault = (file: EndpointsFile): string => {
-  if (!file.choices) throw new Error('The endpoints file has no choices.');
-  return file.choices.default;
+export const combinationDefault = (file: EndpointsFile): string => {
+  if (!file.combinations) throw new Error('The endpoints file has no combinations.');
+  return file.combinations.default;
 };
 
-/** Regular expression a custom URL's host must match, from the pattern variable of `choices.custom`. */
+/** Regular expression a custom URL's host must match, from the pattern variable of `combinations.custom`. */
 export const customHostPattern = (file: EndpointsFile): RegExp => {
-  const custom = file.choices?.custom;
+  const custom = file.combinations?.custom;
   if (!custom) throw new Error('The endpoints file has no custom option.');
   return new RegExp(hostPatternSource(patternsOf(file, custom.variable)), 'i');
 };
 
 /** `KEY host` for every listed option, for help text: the host of the option's first server. */
 export const describeOptions = (file: EndpointsFile): string => {
-  const { choices } = file;
-  if (!choices) return '';
-  return Object.entries(choices.options)
+  const { combinations } = file;
+  if (!combinations) return '';
+  return Object.entries(combinations.options)
     .map(([key, { servers, values }]) => {
       const server = file.servers.find(({ id }) => id === servers[0]);
       return server ? `${key} ${hostOf(fill(server.url, values))}` : key;
@@ -90,19 +90,19 @@ export const resolveServerUrl = (
   config: Config | undefined,
   serverId?: string
 ): string => {
-  const { choices } = file;
-  if (!choices) {
+  const { combinations } = file;
+  if (!combinations) {
     const server = file.servers.find(({ id }) => serverId === undefined || id === serverId);
     if (!server) throw new Error(`No server "${serverId ?? ''}" in the endpoints file.`);
     return server.url;
   }
-  const stored = config?.[choices.field];
-  const key = typeof stored === 'string' ? stored : choices.default;
-  const { custom } = choices;
+  const stored = config?.[combinations.field];
+  const key = typeof stored === 'string' ? stored : combinations.default;
+  const { custom } = combinations;
   if (custom && key === custom.option) {
     const value = config?.[custom.field];
     if (typeof value !== 'string' || value === '') {
-      throw new Error(`${choices.label} ${custom.option} needs ${custom.field}.`);
+      throw new Error(`${combinations.label} ${custom.option} needs ${custom.field}.`);
     }
     const { origin, hostname, protocol } = new URL(value);
     if (protocol !== 'https:' || !customHostPattern(file).test(hostname)) {
@@ -110,11 +110,11 @@ export const resolveServerUrl = (
     }
     return origin;
   }
-  const option = choices.options[key];
-  if (!option) throw new Error(`${choices.label} "${key}" is not a known option.`);
+  const option = combinations.options[key];
+  if (!option) throw new Error(`${combinations.label} "${key}" is not a known option.`);
   const id = serverId ?? option.servers[0];
   if (!option.servers.includes(id)) {
-    throw new Error(`${choices.label} "${key}" does not use the server "${id}".`);
+    throw new Error(`${combinations.label} "${key}" does not use the server "${id}".`);
   }
   const server = file.servers.find((candidate) => candidate.id === id);
   if (!server) throw new Error(`No server "${id}" in the endpoints file.`);
@@ -138,7 +138,7 @@ export const expandServers = (
   const variables = file.variables ?? {};
   return file.servers.flatMap((server) => {
     const used = usedVariables(server);
-    const options = Object.values(file.choices?.options ?? {}).filter(({ servers }) =>
+    const options = Object.values(file.combinations?.options ?? {}).filter(({ servers }) =>
       servers.includes(server.id)
     );
     // Hosts the user supplies (free and pattern variables) cannot be listed.
@@ -167,17 +167,17 @@ export const sandboxFromEndpoints = (file: EndpointsFile): ConnectorSandbox => {
   const hosts = expandServers(file)
     .filter(({ server }) => server.sandbox ?? SANDBOX_PURPOSES.has(server.purpose))
     .map(({ url }) => hostOf(url));
-  const custom = file.choices?.custom;
+  const custom = file.combinations?.custom;
   return {
     hosts: [...new Set(hosts)],
     ...(custom ? { hostsFromConfig: [custom.field] } : {}),
   };
 };
 
-/** Each listed option with the host of its first server, or each fixed API host when the file has no choices. */
+/** Each listed option with the host of its first server, or each fixed API host when the file has no combinations. */
 export const optionHosts = (file: EndpointsFile): Array<{ key: string; host: string }> => {
-  const { choices } = file;
-  if (!choices) {
+  const { combinations } = file;
+  if (!combinations) {
     return [
       ...new Set(
         expandServers(file)
@@ -186,7 +186,7 @@ export const optionHosts = (file: EndpointsFile): Array<{ key: string; host: str
       ),
     ].map((host) => ({ key: host, host }));
   }
-  return Object.entries(choices.options).flatMap(([key, { servers, values }]) => {
+  return Object.entries(combinations.options).flatMap(([key, { servers, values }]) => {
     const server = file.servers.find(({ id }) => id === servers[0]);
     return server ? [{ key, host: hostOf(fill(server.url, values)) }] : [];
   });
@@ -205,31 +205,34 @@ export type OptionPlan =
   | { readonly reason: 'new-domain' | 'no-template' | 'multi-server' };
 
 /**
- * The choice option that would give a vendor host: the server template it fits, with the variable
+ * The combination option that would give a vendor host: the server template it fits, with the variable
  * values it implies. A value that no option uses yet is only accepted as one new label under a
  * domain the file already knows (a fixed one, or one a host pattern covers); a new domain is
  * left for a person.
  */
 export const planOption = (file: EndpointsFile, host: string): OptionPlan => {
-  const { choices } = file;
+  const { combinations } = file;
   const variables = file.variables ?? {};
-  if (!choices || Object.values(choices.options).some(({ servers }) => servers.length !== 1)) {
+  if (
+    !combinations ||
+    Object.values(combinations.options).some(({ servers }) => servers.length !== 1)
+  ) {
     return { reason: 'multi-server' };
   }
   const known = new Map<string, Set<string>>();
-  for (const { values } of Object.values(choices.options)) {
+  for (const { values } of Object.values(combinations.options)) {
     for (const [name, value] of Object.entries(values)) {
       known.set(name, (known.get(name) ?? new Set()).add(value));
     }
   }
   let newDomain = false;
-  const used = new Set(Object.values(choices.options).map(({ servers }) => servers[0]));
+  const used = new Set(Object.values(combinations.options).map(({ servers }) => servers[0]));
   for (const server of file.servers.filter(({ id }) => used.has(id))) {
     const parsed = parseUrlTemplate(server.url);
     const authority = /^https:\/\/([^/:]+)/.exec(server.url)?.[1];
     if (!('parts' in parsed) || !authority) continue;
     const names = usedVariables(server);
-    // Only variables a choice sets (chosen or listed ones) can be inferred from a host.
+    // Only variables a combination sets (chosen or listed ones) can be inferred from a host.
     const settable = names.every((name) => {
       const { patterns, label, from } = variables[name] ?? {};
       return !patterns && label === undefined && from !== 'input';
@@ -261,14 +264,14 @@ export const planOption = (file: EndpointsFile, host: string): OptionPlan => {
   return { reason: newDomain ? 'new-domain' : 'no-template' };
 };
 
-/** The file with one more choice option. */
+/** The file with one more combination option. */
 export const addOption = (
   file: EndpointsFile,
   key: string,
   option: { readonly servers: readonly string[]; readonly values: Values }
 ): EndpointsFile => {
-  const { choices } = file;
-  if (!choices) throw new Error('The endpoints file has no choices.');
+  const { combinations } = file;
+  if (!combinations) throw new Error('The endpoints file has no combinations.');
   // A listed variable gains the new value.
   const variables = Object.fromEntries(
     Object.entries(file.variables ?? {}).map(([name, variable]) => [
@@ -281,17 +284,17 @@ export const addOption = (
   return defineEndpoints({
     ...file,
     ...(file.variables ? { variables } : {}),
-    choices: {
-      ...choices,
+    combinations: {
+      ...combinations,
       options: {
-        ...choices.options,
+        ...combinations.options,
         [key]: { servers: [...option.servers], values: { ...option.values } },
       },
     },
   });
 };
 
-/** The URL template of a server in the file, which has no choices; with values filled in. */
+/** The URL template of a server in the file, which has no combinations; with values filled in. */
 export const serverUrl = (file: EndpointsFile, serverId: string, values: Values = {}): string => {
   const server = file.servers.find(({ id: candidate }) => candidate === serverId);
   if (!server) throw new Error(`No server "${serverId}" in the endpoints file.`);
