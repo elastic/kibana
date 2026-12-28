@@ -1,0 +1,1177 @@
+{
+  "components": {
+    "schemas": {
+      "typeDate": {
+        "properties": {
+          "day": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "month": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "title": "Represents a whole or partial calendar date, such as a birthday. The time of\nday and time zone are either specified elsewhere or are insignificant. The\ndate is relative to the Gregorian Calendar. This can represent one of the\nfollowing:",
+        "type": "object"
+      },
+      "v1ActiveDeviceProduct": {
+        "properties": {
+          "activateDate": {
+            "$ref": "#/components/schemas/typeDate"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subscriptionUuid": {
+            "type": "string"
+          },
+          "unitPoolUuid": {
+            "type": "string"
+          },
+          "validityDate": {
+            "$ref": "#/components/schemas/typeDate"
+          }
+        },
+        "type": "object"
+      },
+      "v1Bios": {
+        "properties": {
+          "manufacturer": {
+            "title": "BIOS manufacturer",
+            "type": "string"
+          },
+          "serialNumber": {
+            "title": "BIOS serial number",
+            "type": "string"
+          },
+          "uuid": {
+            "title": "UUID of BIOS",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1CloningConfiguration": {
+        "properties": {
+          "cloneNamingPatterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "securityGroupDisplayName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "securityGroupUuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1CpuArchitecture": {
+        "default": "CPU_ARCHITECTURE_UNSPECIFIED",
+        "enum": [
+          "CPU_ARCHITECTURE_UNSPECIFIED",
+          "CPU_ARCHITECTURE_X86",
+          "CPU_ARCHITECTURE_X64",
+          "CPU_ARCHITECTURE_ARM32",
+          "CPU_ARCHITECTURE_ARM64"
+        ],
+        "title": "Processor architecture",
+        "type": "string"
+      },
+      "v1Device": {
+        "properties": {
+          "activeProducts": {
+            "items": {
+              "$ref": "#/components/schemas/v1ActiveDeviceProduct"
+            },
+            "type": "array"
+          },
+          "cloningConfiguration": {
+            "$ref": "#/components/schemas/v1CloningConfiguration"
+          },
+          "deployedComponents": {
+            "items": {
+              "$ref": "#/components/schemas/v1PlatformComponent"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "deviceToken": {
+            "readOnly": true,
+            "title": "Identity token for the device",
+            "type": "string"
+          },
+          "deviceType": {
+            "$ref": "#/components/schemas/v1DeviceType"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "enrollmentStatus": {
+            "$ref": "#/components/schemas/v1DeviceEnrollmentStatus"
+          },
+          "etag": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "functionalityProblemCount": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "functionalityStatus": {
+            "$ref": "#/components/schemas/v1DeviceFunctionalityStatus"
+          },
+          "hardwareProfiles": {
+            "items": {
+              "$ref": "#/components/schemas/v1Hardware"
+            },
+            "readOnly": true,
+            "title": "All known hardware configurations for this device",
+            "type": "array"
+          },
+          "isMaster": {
+            "type": "boolean"
+          },
+          "isMobile": {
+            "type": "boolean"
+          },
+          "isMuted": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "lastSyncTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "managementDomain": {
+            "type": "string"
+          },
+          "operatingSystem": {
+            "$ref": "#/components/schemas/v1OperatingSystem"
+          },
+          "originalDisplayName": {
+            "type": "string"
+          },
+          "ownerUuid": {
+            "type": "string"
+          },
+          "parentGroupUuid": {
+            "type": "string"
+          },
+          "primaryLocalIpAddress": {
+            "type": "string"
+          },
+          "publicIpAddress": {
+            "type": "string"
+          },
+          "systemHostname": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1DeviceEnrollmentStatus": {
+        "default": "DEVICE_ENROLLMENT_STATUS_UNSPECIFIED",
+        "enum": [
+          "DEVICE_ENROLLMENT_STATUS_UNSPECIFIED",
+          "DEVICE_ENROLLMENT_STATUS_PENDING",
+          "DEVICE_ENROLLMENT_STATUS_FINISHED",
+          "DEVICE_ENROLLMENT_STATUS_FAILED"
+        ],
+        "type": "string"
+      },
+      "v1DeviceFunctionalityStatus": {
+        "default": "DEVICE_FUNCTIONALITY_STATUS_UNSPECIFIED",
+        "enum": [
+          "DEVICE_FUNCTIONALITY_STATUS_UNSPECIFIED",
+          "DEVICE_FUNCTIONALITY_STATUS_OK",
+          "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED",
+          "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED"
+        ],
+        "type": "string"
+      },
+      "v1DeviceGroup": {
+        "properties": {
+          "displayName": {
+            "title": "Name given by the user to identify the group",
+            "type": "string"
+          },
+          "etag": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "isSecurityGroup": {
+            "type": "boolean"
+          },
+          "linkedEntityType": {
+            "$ref": "#/components/schemas/v1DeviceGroupEntityType"
+          },
+          "ownerUuid": {
+            "type": "string"
+          },
+          "parentGroupUuid": {
+            "title": "Reference to parent [group]",
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1DeviceGroupEntityType": {
+        "default": "DEVICE_GROUP_ENTITY_TYPE_UNSPECIFIED",
+        "enum": [
+          "DEVICE_GROUP_ENTITY_TYPE_UNSPECIFIED",
+          "DEVICE_GROUP_ENTITY_TYPE_COMPANY",
+          "DEVICE_GROUP_ENTITY_TYPE_MSP",
+          "DEVICE_GROUP_ENTITY_TYPE_SITE",
+          "DEVICE_GROUP_ENTITY_TYPE_HOUSEHOLD"
+        ],
+        "type": "string"
+      },
+      "v1DeviceType": {
+        "default": "DEVICE_TYPE_UNSPECIFIED",
+        "enum": [
+          "DEVICE_TYPE_UNSPECIFIED",
+          "DEVICE_TYPE_SMARTPHONE",
+          "DEVICE_TYPE_NOTEBOOK",
+          "DEVICE_TYPE_IOT",
+          "DEVICE_TYPE_TABLET",
+          "DEVICE_TYPE_DESKTOP",
+          "DEVICE_TYPE_SMART_TV",
+          "DEVICE_TYPE_WEARABLE",
+          "DEVICE_TYPE_GAMING_CONSOLE",
+          "DEVICE_TYPE_ROUTER",
+          "DEVICE_TYPE_PRINTER",
+          "DEVICE_TYPE_SECURITY_CAMERA",
+          "DEVICE_TYPE_VIRTUAL_MACHINE",
+          "DEVICE_TYPE_SERVER",
+          "DEVICE_TYPE_SMART_SPEAKER"
+        ],
+        "type": "string"
+      },
+      "v1DriveType": {
+        "default": "DRIVE_TYPE_UNSPECIFIED",
+        "enum": [
+          "DRIVE_TYPE_UNSPECIFIED",
+          "DRIVE_TYPE_HDD",
+          "DRIVE_TYPE_SSD",
+          "DRIVE_TYPE_OPTICAL"
+        ],
+        "type": "string"
+      },
+      "v1GetDeviceResponse": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/v1Device"
+          }
+        },
+        "type": "object"
+      },
+      "v1HardDrive": {
+        "properties": {
+          "capacityBytes": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "driveType": {
+            "$ref": "#/components/schemas/v1DriveType"
+          },
+          "hardwareEncryptionSupported": {
+            "type": "boolean"
+          },
+          "malformedData": {
+            "type": "string"
+          },
+          "manufacturerName": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "title": "Drive serial number",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1Hardware": {
+        "properties": {
+          "bios": {
+            "$ref": "#/components/schemas/v1Bios"
+          },
+          "hardDrives": {
+            "items": {
+              "$ref": "#/components/schemas/v1HardDrive"
+            },
+            "title": "Disk details for each HDD present",
+            "type": "array"
+          },
+          "malformedData": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "title": "Vendor of the hardware",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model identifier of the hardware",
+            "type": "string"
+          },
+          "networkAdapters": {
+            "items": {
+              "$ref": "#/components/schemas/v1NetworkAdapter"
+            },
+            "title": "Details for each Network adapter present",
+            "type": "array"
+          },
+          "processors": {
+            "items": {
+              "$ref": "#/components/schemas/v1Processor"
+            },
+            "title": "Details for each processor present",
+            "type": "array"
+          },
+          "resettableIdentifier": {
+            "type": "string"
+          },
+          "salt": {
+            "format": "byte",
+            "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+            "title": "Salt used for unreliable hardware to make it visible among other unreliable hardware",
+            "type": "string"
+          }
+        },
+        "title": "Hardware descriptor comprises all data known about some device hardware",
+        "type": "object"
+      },
+      "v1ListDevicesResponse": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/v1Device"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1ListGroupsResponse": {
+        "properties": {
+          "deviceGroups": {
+            "items": {
+              "$ref": "#/components/schemas/v1DeviceGroup"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1NetworkAdapter": {
+        "properties": {
+          "caption": {
+            "title": "Name of adapter",
+            "type": "string"
+          },
+          "macAddress": {
+            "title": "MAC address - can be changed manually",
+            "type": "string"
+          },
+          "malformedData": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1OperatingSystem": {
+        "properties": {
+          "bitness": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "editionId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "familyId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "$ref": "#/components/schemas/v1Version"
+          }
+        },
+        "type": "object"
+      },
+      "v1PlatformComponent": {
+        "properties": {
+          "displayName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/v1Version"
+          }
+        },
+        "type": "object"
+      },
+      "v1Processor": {
+        "properties": {
+          "architecture": {
+            "$ref": "#/components/schemas/v1CpuArchitecture"
+          },
+          "caption": {
+            "title": "CPU/GPU name",
+            "type": "string"
+          },
+          "id": {
+            "title": "wmic cpu get ProcessorId",
+            "type": "string"
+          },
+          "malformedData": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "title": "CPU/GPU vendor",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1Version": {
+        "properties": {
+          "id": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "major": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "minor": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "patch": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "ESET Connect - Device Management"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/v1/device_groups": {
+      "get": {
+        "operationId": "V1_DeviceGroups_ListGroups",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 99999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1ListGroupsResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/devices": {
+      "get": {
+        "operationId": "V1_Devices_ListDevices",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "displayNames",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "primaryLocalIpAddresses",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "systemHostnames",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "functionalityStatus",
+            "required": false,
+            "schema": {
+              "default": "DEVICE_FUNCTIONALITY_STATUS_UNSPECIFIED",
+              "enum": [
+                "DEVICE_FUNCTIONALITY_STATUS_UNSPECIFIED",
+                "DEVICE_FUNCTIONALITY_STATUS_OK",
+                "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_RECOMMENDED",
+                "DEVICE_FUNCTIONALITY_STATUS_ATTENTION_REQUIRED"
+              ],
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "isMuted",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 99999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1ListDevicesResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/devices/{deviceUuid}": {
+      "get": {
+        "operationId": "V1_Devices_GetDevice",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "deviceUuid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1GetDeviceResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://eu.device-management.eset.systems/"
+    }
+  ]
+}

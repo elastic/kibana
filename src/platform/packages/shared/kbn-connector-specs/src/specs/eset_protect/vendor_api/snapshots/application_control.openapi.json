@@ -1,0 +1,809 @@
+{
+  "components": {
+    "schemas": {
+      "v1BlockExecutableHashRequest": {
+        "properties": {
+          "blockingScope": {
+            "$ref": "#/components/schemas/v1BlockingScope"
+          },
+          "hashSha1": {
+            "type": "string"
+          },
+          "hashSha256": {
+            "type": "string"
+          },
+          "performCleanup": {
+            "title": "If `true`, the file is quarantined or deleted according to the settings, and artifacts associated with the blocked executable are removed. This includes:\n- Removal of the associated registry entry (for example, if the file was set to auto-start or was a file type handler)\n- Removal of associated files",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "v1BlockExecutableHashResponse": {
+        "properties": {
+          "executable": {
+            "$ref": "#/components/schemas/v1BlockedExecutable"
+          }
+        },
+        "type": "object"
+      },
+      "v1BlockedExecutable": {
+        "properties": {
+          "applicationDisplayName": {
+            "type": "string"
+          },
+          "blockingScopes": {
+            "items": {
+              "$ref": "#/components/schemas/v1BlockingScope"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "fileFormat": {
+            "$ref": "#/components/schemas/v1ExecutableFileFormat"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v1Hash"
+          },
+          "liveGridFindings": {
+            "$ref": "#/components/schemas/v1LiveGridFindings"
+          },
+          "pe": {
+            "$ref": "#/components/schemas/v1PeExecutable"
+          },
+          "signatures": {
+            "items": {
+              "$ref": "#/components/schemas/v1CodeSignature"
+            },
+            "type": "array"
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1BlockingScope": {
+        "properties": {
+          "deviceGroupUuid": {
+            "type": "string"
+          },
+          "deviceUuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1Certificate": {
+        "properties": {
+          "issuerCommonName": {
+            "title": "CN part of the distinguished Issuer Name (OID 2.5.4.3)",
+            "type": "string"
+          },
+          "subjectCommonName": {
+            "title": "CN part of the distinguished Subject Name (OID 2.5.4.3)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1CodeSignature": {
+        "properties": {
+          "certificateChain": {
+            "items": {
+              "$ref": "#/components/schemas/v1Certificate"
+            },
+            "type": "array"
+          },
+          "signatureTrustLevel": {
+            "$ref": "#/components/schemas/v1SignatureTrustLevel"
+          },
+          "signerName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1ExecutableFileFormat": {
+        "default": "EXECUTABLE_FILE_FORMAT_UNSPECIFIED",
+        "enum": [
+          "EXECUTABLE_FILE_FORMAT_UNSPECIFIED",
+          "EXECUTABLE_FILE_FORMAT_ELF",
+          "EXECUTABLE_FILE_FORMAT_PE",
+          "EXECUTABLE_FILE_FORMAT_MACHO"
+        ],
+        "type": "string"
+      },
+      "v1Hash": {
+        "properties": {
+          "md5": {
+            "type": "string"
+          },
+          "sha1": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1ListBlockedExecutablesResponse": {
+        "properties": {
+          "executables": {
+            "items": {
+              "$ref": "#/components/schemas/v1BlockedExecutable"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1LiveGridFindings": {
+        "properties": {
+          "ageDays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "firstOccurTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "popularity": {
+            "format": "double",
+            "type": "number"
+          },
+          "reputation": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "v1PeExecutable": {
+        "properties": {
+          "libraryId": {
+            "title": "`Internal name` for PE DLLs\n`Shared object name` in ELF dynamic libraries \n`Library ID` in MACHO dynamic libraries",
+            "type": "string"
+          },
+          "versionInfo": {
+            "$ref": "#/components/schemas/v1PeVersionInfo"
+          }
+        },
+        "title": "Details of PE executable",
+        "type": "object"
+      },
+      "v1PeVersionInfo": {
+        "properties": {
+          "companyName": {
+            "type": "string"
+          },
+          "fileDescription": {
+            "type": "string"
+          },
+          "fileVersion": {
+            "type": "string"
+          },
+          "internalName": {
+            "type": "string"
+          },
+          "originalFileName": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productVersion": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1SignatureTrustLevel": {
+        "default": "SIGNATURE_TRUST_LEVEL_UNSPECIFIED",
+        "enum": [
+          "SIGNATURE_TRUST_LEVEL_UNSPECIFIED",
+          "SIGNATURE_TRUST_LEVEL_AD_HOC",
+          "SIGNATURE_TRUST_LEVEL_INVALID",
+          "SIGNATURE_TRUST_LEVEL_NO_SIGNATURE",
+          "SIGNATURE_TRUST_LEVEL_SELF_SIGNED",
+          "SIGNATURE_TRUST_LEVEL_OS_TRUSTED",
+          "SIGNATURE_TRUST_LEVEL_ESET_TRUSTED"
+        ],
+        "type": "string"
+      },
+      "v1UnblockExecutableResponse": {
+        "title": "empty",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "ESET Connect - Application Control"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/v1/blocked-executables": {
+      "get": {
+        "operationId": "V1_BlockedExecutables_ListBlockedExecutables",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 99999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1ListBlockedExecutablesResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/blocked-executables/{executableUuid}:unblock": {
+      "delete": {
+        "operationId": "V1_BlockedExecutables_UnblockExecutable",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "executableUuid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1UnblockExecutableResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/blocked-executables:blockHash": {
+      "post": {
+        "operationId": "V1_BlockedExecutables_BlockExecutableHash",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/v1BlockExecutableHashRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1BlockExecutableHashResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://eu.application-control.eset.systems/"
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "devices",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/devices",
+        "source": "device_management"
+      }
+    ],
+    "blockHash": [
+      {
+        "method": "post",
+        "path": "/v1/blocked-executables:blockHash",
+        "source": "application_control"
+      }
+    ],
+    "endDeviceIsolation": [
+      {
+        "method": "post",
+        "path": "/v1/device_tasks",
+        "source": "automation"
+      }
+    ],
+    "getDevice": [
+      {
+        "method": "get",
+        "path": "/v1/devices/{deviceUuid}",
+        "source": "device_management"
+      }
+    ],
+    "getIncident": [
+      {
+        "method": "get",
+        "path": "/v3/incidents/{incidentUuid}",
+        "source": "incident_management"
+      }
+    ],
+    "isolateDevices": [
+      {
+        "method": "post",
+        "path": "/v1/device_tasks",
+        "source": "automation"
+      }
+    ],
+    "listBlockedHashes": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "executables",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/blocked-executables",
+        "source": "application_control"
+      }
+    ],
+    "listDeviceGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "deviceGroups",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/device_groups",
+        "source": "device_management"
+      }
+    ],
+    "listIncidentIndicators": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "indicators",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v3/incidents/{incidentUuid}/indicators",
+        "source": "incident_management"
+      }
+    ],
+    "listIncidents": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "incidents",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v3/incidents",
+        "source": "incident_management"
+      }
+    ],
+    "listTaskRuns": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "taskRuns",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/device_tasks/{taskUuid}/runs",
+        "source": "automation"
+      }
+    ],
+    "scanDevices": [
+      {
+        "method": "post",
+        "path": "/v1/device_tasks",
+        "source": "automation"
+      }
+    ],
+    "searchDevices": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "devices",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/devices",
+        "source": "device_management"
+      }
+    ],
+    "unblockHash": [
+      {
+        "method": "delete",
+        "path": "/v1/blocked-executables/{executableUuid}:unblock",
+        "source": "application_control"
+      }
+    ]
+  },
+  "sources": {
+    "application_control": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-27T20:41:12.000Z",
+      "format": "openapi",
+      "note": "ESET publishes this spec at this URL, readable without an account (no licence stated). The snapshot keeps the operations that the connector calls. The spec lists only the host of the eu region, the default of the connector. The region select also offers de, us, jpn and ca, which https://help.eset.com/eset_connect/en-US/prerequisites.html lists.",
+      "url": "https://eu.esetconnect.eset.systems/swagger/api/application-control.json"
+    },
+    "automation": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-27T20:41:14.000Z",
+      "format": "openapi",
+      "note": "ESET publishes this spec at this URL, readable without an account (no licence stated). The snapshot keeps the operations that the connector calls. The spec lists only the host of the eu region, the default of the connector. The region select also offers de, us, jpn and ca, which https://help.eset.com/eset_connect/en-US/prerequisites.html lists.",
+      "url": "https://eu.esetconnect.eset.systems/swagger/api/automation.json"
+    },
+    "device_management": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-27T20:41:15.000Z",
+      "format": "openapi",
+      "note": "ESET publishes this spec at this URL, readable without an account (no licence stated). The snapshot keeps the operations that the connector calls. The spec lists only the host of the eu region, the default of the connector. The region select also offers de, us, jpn and ca, which https://help.eset.com/eset_connect/en-US/prerequisites.html lists.",
+      "url": "https://eu.esetconnect.eset.systems/swagger/api/device-management.json"
+    },
+    "incident_management": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-27T20:41:17.000Z",
+      "format": "openapi",
+      "note": "ESET publishes this spec at this URL, readable without an account (no licence stated). The snapshot keeps the operations that the connector calls. The spec lists only the host of the eu region, the default of the connector. The region select also offers de, us, jpn and ca, which https://help.eset.com/eset_connect/en-US/prerequisites.html lists.",
+      "url": "https://eu.esetconnect.eset.systems/swagger/api/incident-management.json"
+    }
+  }
+}
