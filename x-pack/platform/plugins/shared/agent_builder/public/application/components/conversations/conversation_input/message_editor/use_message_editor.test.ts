@@ -285,6 +285,54 @@ describe('useMessageEditor setContent', () => {
   });
 });
 
+describe('useMessageEditor replaceText', () => {
+  let div: HTMLDivElement;
+
+  beforeEach(() => {
+    div = document.createElement('div');
+    div.contentEditable = 'true';
+    document.body.appendChild(div);
+  });
+
+  afterEach(() => {
+    document.body.removeChild(div);
+  });
+
+  it('replaces the text and keeps the attachment chips in front of it', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.setContent(
+        'old text [photo.png](image://photo.png) [invoice.pdf](binary://invoice.pdf)'
+      );
+    });
+    act(() => {
+      result.current.controller.replaceText('new text');
+    });
+
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['photo.png']);
+    expect(result.current.controller.getPlaceholderNames('binary')).toEqual(['invoice.pdf']);
+    expect(result.current.controller.getContent()).toBe(
+      '[photo.png](image://photo.png)[invoice.pdf](binary://invoice.pdf) new text'
+    );
+  });
+
+  it('only sets the text when there are no chips', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.setContent('old text');
+    });
+    act(() => {
+      result.current.controller.replaceText('new text');
+    });
+
+    expect(result.current.controller.getContent()).toBe('new text');
+  });
+});
+
 describe('useMessageEditor insertText', () => {
   let div: HTMLDivElement;
 

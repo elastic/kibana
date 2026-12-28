@@ -21,7 +21,7 @@ jest.mock('../../hooks/use_kibana', () => ({
   useKibana: jest.fn(),
 }));
 
-const mockEditorController = { setContent: jest.fn(), focus: jest.fn() };
+const mockEditorController = { replaceText: jest.fn(), focus: jest.fn() };
 
 jest.mock('./conversation_input/conversation_input', () => ({
   ConversationInput: ({ editorControllerRef }: { editorControllerRef?: { current: unknown } }) => {
@@ -138,7 +138,7 @@ describe('NewConversationPrompt', () => {
     const { onSelect } = mockStartersListProps.mock.lastCall[0];
     onSelect({ label: 'first' });
 
-    expect(mockEditorController.setContent).toHaveBeenCalledWith('first');
+    expect(mockEditorController.replaceText).toHaveBeenCalledWith('first');
     expect(mockEditorController.focus).toHaveBeenCalledTimes(1);
   });
 
@@ -149,7 +149,7 @@ describe('NewConversationPrompt', () => {
     const { onSelect } = mockStartersListProps.mock.lastCall[0];
     onSelect({ label: 'first', prompt: 'Tell me about the first' });
 
-    expect(mockEditorController.setContent).toHaveBeenCalledWith('Tell me about the first');
+    expect(mockEditorController.replaceText).toHaveBeenCalledWith('Tell me about the first');
   });
 
   it('renders no conversation starters when there are none', async () => {

@@ -337,6 +337,7 @@ const editorController = {
   focus: jest.fn(),
   getContent: jest.fn().mockReturnValue('hello agent'),
   setContent: jest.fn(),
+  replaceText: jest.fn(),
   clear: jest.fn(),
   isEmpty: false,
   getPlaceholderNames: jest.fn((_kind: PlaceholderKind): string[] => []),

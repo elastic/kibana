@@ -183,7 +183,7 @@ export const NewConversationPrompt: React.FC<{}> = () => {
   });
   const editorControllerRef = useRef<MessageEditorController | null>(null);
   const onSelect = useCallback(({ label, prompt }: ConversationStarter) => {
-    editorControllerRef.current?.setContent(prompt ?? label);
+    editorControllerRef.current?.replaceText(prompt ?? label);
     editorControllerRef.current?.focus();
   }, []);
   const hasStarters = starters.length > 0;
