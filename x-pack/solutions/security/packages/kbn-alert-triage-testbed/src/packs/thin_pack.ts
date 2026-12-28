@@ -88,7 +88,7 @@ export const thinScenariosOf = (spec: ThinSpec): PackScenario[] => {
   ];
 };
 
-const pin = (
+export const pin = (
   ruleId: string,
   version: number,
   kind: RulePin['kind'],
@@ -99,7 +99,7 @@ const pin = (
 const THRESHOLD_COUNT = 'kibana.alert.threshold_result.count';
 const AGENT = { 'agent.id': '7f2c1e0a-5b3d-4c8e-9a1f-0d2b4c6e8a10' };
 
-const gh = (name: string, ip: string, country: string, agent: string): Fields => ({
+export const gh = (name: string, ip: string, country: string, agent: string): Fields => ({
   'github.actor': name,
   'github.actor_is_bot': false,
   'github.actor_ip': ip,
@@ -117,7 +117,7 @@ const pullRequests = (repo: string, agent: string): Fields => ({
   'github.user_agent': agent,
 });
 
-const ipHistory = (ip: string): Fields => ({ 'github.actor_ip': ip, 'source.ip': ip });
+export const ipHistory = (ip: string): Fields => ({ 'github.actor_ip': ip, 'source.ip': ip });
 
 const agentHistory = (agent: string): Fields => ({
   'github.user_agent': agent,
@@ -491,7 +491,7 @@ const AWS_STS_ENUMERATION: ThinSpec = {
   },
 };
 
-const GH_NEW_IP: ThinSpec = {
+export const GH_NEW_IP: ThinSpec = {
   slug: 'github-new-actor-ip',
   rule: pin('3af4cb9b-973f-4c54-be2b-7623c0e21b2b', 208, 'github', 'new_terms'),
   builder: 'github',

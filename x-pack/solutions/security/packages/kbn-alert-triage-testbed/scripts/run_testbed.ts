@@ -11,6 +11,7 @@ import {
   CLOUD_PACK,
   THIN_PACK,
   NOVELTY_PACK,
+  VOLUME_PACK,
   noveltyRuleBodies,
   packNameOf,
   GENEVE_PACK,
@@ -51,7 +52,7 @@ const USAGE = `usage:
   testbed render-replay <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--allow-remote]
   testbed derive-injection <corpus dir> <out dir> [--per-attack <1 to 6>] [--seed <seed>]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
-  testbed render-pack <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--recurrence none|independent|routine_heavy] [--enrich] [--allow-remote] [--allow-remote-reset]`;
+  testbed render-pack <corpus dir> --es <url> --kibana <url> [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty|volume] [--recurrence none|independent|routine_heavy] [--enrich] [--allow-remote] [--allow-remote-reset]`;
 
 const DEFAULT_SEED = 'alert-triage-testbed-v1';
 
@@ -199,11 +200,17 @@ const legacyCommand = (
 const renderCloudPack = async (corpusDir: string, args: string[]): Promise<number> => {
   const seed = seedFrom(args);
   const stack = stackFrom(args);
-  const novelty = packNameOf(flagFrom(args, '--pack', 'main')) === 'novelty';
+  const pack = packNameOf(flagFrom(args, '--pack', 'main'));
+  const novelty = pack === 'novelty';
+  const packs = {
+    main: [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK],
+    novelty: NOVELTY_PACK,
+    volume: [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK, ...VOLUME_PACK],
+  };
   const recurrence = recurrenceProfileOf(flagFrom(args, '--recurrence', 'none'));
   const result = await renderPack(
     stack,
-    novelty ? NOVELTY_PACK : [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK],
+    packs[pack],
     seed,
     (message) => process.stdout.write(`${message}\n`),
     {

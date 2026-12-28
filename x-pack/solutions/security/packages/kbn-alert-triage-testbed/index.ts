@@ -46,6 +46,7 @@ export { CLOUD_PACK } from './src/packs/cloud_pack';
 export { THIN_PACK } from './src/packs/thin_pack';
 export { GENEVE_PACK } from './src/packs/geneve_pack';
 export { NOVELTY_PACK, noveltyRuleBodies } from './src/packs/novelty_rules';
+export { VOLUME_PACK } from './src/packs/volume_pack';
 export { packNameOf, renderPack } from './src/render_pack';
 export {
   ASSUMED_PROFILES,

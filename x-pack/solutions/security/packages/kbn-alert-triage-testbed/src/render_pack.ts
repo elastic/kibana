@@ -221,7 +221,7 @@ const entryOf = (
   );
 };
 
-export const PACK_NAMES = ['main', 'novelty'] as const;
+export const PACK_NAMES = ['main', 'novelty', 'volume'] as const;
 export type PackName = (typeof PACK_NAMES)[number];
 
 export const packNameOf = (value: string): PackName => {

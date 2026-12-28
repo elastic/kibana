@@ -23,6 +23,7 @@ Variants of the render:
 | Goal | Command |
 |---|---|
 | The six novelty rules (custom new-terms rules written for the test bed) | `render-pack ./novelty --pack novelty` |
+| The main packs plus rules chosen for their share of real alert volume, with routine harmless alerts for them | `render-pack ./volume --pack volume` |
 | Entity context on every cloud record (user risk, criticality, group names, a managed-address flag) | `render-pack ./enriched --enrich` |
 | Recurring entities: each scenario also fires on earlier days, so counts such as alerts per rule and entity exist in the data | `render-pack ./recurring --recurrence independent` |
 | Endpoint episodes replayed with edited hosts and users | `render-replay ./replay` (needs the endpoint episode data from `security_solution/scripts/data` in the same cluster) |
@@ -33,7 +34,7 @@ Combine corpora with `merge <out dir> <corpus dir> <corpus dir> ...`.
 
 | Command | What it does |
 |---|---|
-| `render-pack <corpus dir>` | Indexes the pack events and runs the rules in Rule Preview. `--seed <seed>`, `--pack novelty`, `--enrich`, `--recurrence none|independent|routine_heavy`, and `--reset-streams`, which first deletes the whole standard data streams the pack writes to (for example the CloudTrail, Okta, GitHub and Kubernetes streams), including data that is not the test bed's, and clears preview alerts for the pack rules. It prints the stream names first. Without `--reset-streams`, only events labelled as the test bed's are removed, and the command stops if other events remain in a stream. |
+| `render-pack <corpus dir>` | Indexes the pack events and runs the rules in Rule Preview. `--seed <seed>`, `--pack novelty|volume`, `--enrich`, `--recurrence none|independent|routine_heavy`, and `--reset-streams`, which first deletes the whole standard data streams the pack writes to (for example the CloudTrail, Okta, GitHub and Kubernetes streams), including data that is not the test bed's, and clears preview alerts for the pack rules. It prints the stream names first. Without `--reset-streams`, only events labelled as the test bed's are removed, and the command stops if other events remain in a stream. |
 | `render-replay <corpus dir>` | Replays recorded endpoint events against the stack. Changes the stack (clones hosts). |
 | `validate <corpus dir>` | Checks the manifest and every record: enum values, that each twin differs from its base in a declared indicator and has an attack as base, and that rule context is present. |
 | `report <corpus dir>` | Prints the acceptance criteria and the shortcut gates (see below), plus a crude no-model indicator rule for reference. `--family <variant kind>` scopes the gates to one twin family. `--reviews <file>` and `--leaks <file>` feed the label-review criterion. |
