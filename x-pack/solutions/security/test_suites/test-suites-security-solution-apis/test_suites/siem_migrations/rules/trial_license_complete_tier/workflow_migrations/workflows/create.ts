@@ -107,7 +107,7 @@ export default ({ getService }: FtrProviderContext) => {
       expect(JSON.parse(parentData ?? '{}')).not.toHaveProperty('send_to_stories');
     });
 
-    it('updates a re-uploaded story in place and keeps its translation', async () => {
+    it('rejects a re-upload of a stored story and leaves that story unchanged', async () => {
       await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
         body: [tinesStoryExport],
@@ -134,6 +134,7 @@ export default ({ getService }: FtrProviderContext) => {
       await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
         body: [{ ...tinesStoryExport, description: 'Updated from Tines' }],
+        expectStatusCode: 500,
       });
 
       const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
@@ -148,7 +149,7 @@ export default ({ getService }: FtrProviderContext) => {
         },
         original_workflow: {
           id: 'story-guid-1',
-          description: 'Updated from Tines',
+          description: 'Imported from Tines',
         },
       });
     });
@@ -168,11 +169,11 @@ export default ({ getService }: FtrProviderContext) => {
         content: 'https://example.test',
       });
 
-      const again = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
         body: [story],
+        expectStatusCode: 500,
       });
-      expect(again.body).toEqual([]);
 
       const resources = await getWorkflowResourcesPerMigrationFromES({ es, migrationId });
       expect(resources.hits.hits).toHaveLength(1);

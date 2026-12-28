@@ -29,11 +29,7 @@ import { SiemMigrationAuditLogger } from '../../../../common/api/util/audit';
 import { withLicense } from '../../../../common/api/util/with_license';
 import { withExistingMigration } from '../../../../common/api/util/with_existing_migration_id';
 import { transformTinesStoryToOriginalWorkflow } from '../../../vendors/tines/transforms';
-import type {
-  OriginalWorkflowReplacement,
-  SpaceWorkflowStoryRef,
-  WorkflowMigrationsDataWorkflowsClient,
-} from '../../../data/workflow_migrations_data_workflows_client';
+import type { WorkflowMigrationsDataWorkflowsClient } from '../../../data/workflow_migrations_data_workflows_client';
 import { authz } from '../../util/authz';
 
 type CreateMigrationWorkflowInput = CreateMigrationItemInput<WorkflowMigrationWorkflow>;
@@ -41,11 +37,6 @@ type CreateMigrationWorkflowInput = CreateMigrationItemInput<WorkflowMigrationWo
 interface UploadStory {
   readonly story: TinesStoryExport;
   readonly originalWorkflow: OriginalWorkflow;
-}
-
-interface KnownStory {
-  readonly documentId: string;
-  readonly migrationId: string;
 }
 
 const readMissingResources = async (
@@ -72,97 +63,42 @@ const storiesForUpload = (stories: readonly TinesStoryExport[]): UploadStory[] =
   return [...byId.values()];
 };
 
-const knownStories = (existing: readonly SpaceWorkflowStoryRef[]): Map<string, KnownStory> =>
-  new Map(
-    existing.map((story) => [
-      story.originalWorkflowId,
-      { documentId: story.documentId, migrationId: story.migrationId },
-    ])
-  );
-
 const recordResources = async (
   resources: SiemMigrationsDataResourcesClient,
-  storiesByMigration: ReadonlyMap<string, TinesStoryExport[]>
+  migrationId: string,
+  stories: readonly TinesStoryExport[]
 ): Promise<void> => {
-  for (const [ownerId, stories] of storiesByMigration) {
-    const { resources: referenced } = collectResourceNames(stories);
-    if (referenced.length > 0) {
-      await resources.create(
-        referenced.map((resource) => ({
-          migration_id: ownerId,
-          type: 'resource' as const,
-          name: resource.name,
-        }))
-      );
-    }
+  const { resources: referenced } = collectResourceNames(stories);
+  if (referenced.length === 0) {
+    return;
   }
+  await resources.create(
+    referenced.map((resource) => ({
+      migration_id: migrationId,
+      type: 'resource' as const,
+      name: resource.name,
+    }))
+  );
 };
 
+/** Creates each story on the migration in the request. An id that already exists is not replaced. */
 const storeStories = async (
   items: WorkflowMigrationsDataWorkflowsClient,
   upload: readonly UploadStory[],
-  known: ReadonlyMap<string, KnownStory>,
   migrationId: string
-): Promise<Map<string, TinesStoryExport[]>> => {
-  const storiesByMigration = new Map<string, TinesStoryExport[]>();
-  const addStory = (story: TinesStoryExport, ownerMigrationId: string) => {
-    const stories = storiesByMigration.get(ownerMigrationId) ?? [];
-    stories.push(story);
-    storiesByMigration.set(ownerMigrationId, stories);
-  };
-
-  const updates: OriginalWorkflowReplacement[] = [];
-  const pending: UploadStory[] = [];
-  for (const item of upload) {
-    const existing = known.get(item.originalWorkflow.id);
-    if (existing != null) {
-      updates.push({ id: existing.documentId, original_workflow: item.originalWorkflow });
-      addStory(item.story, existing.migrationId);
-    } else {
-      pending.push(item);
-    }
-  }
-  if (updates.length > 0) {
-    await items.replaceOriginalWorkflow(updates);
-  }
-  if (pending.length === 0) {
-    return storiesByMigration;
-  }
-
+): Promise<void> => {
   const { conflicts } = await items.createWithStableIds(
-    pending.map((item): CreateMigrationWorkflowInput => ({
+    upload.map((item): CreateMigrationWorkflowInput => ({
       migration_id: migrationId,
       original_workflow: item.originalWorkflow,
     }))
   );
+  if (conflicts.length === 0) {
+    return;
+  }
   const conflictIds = new Set(conflicts);
-  const conflicted: UploadStory[] = [];
-  for (const item of pending) {
-    if (conflictIds.has(item.originalWorkflow.id)) {
-      conflicted.push(item);
-    } else {
-      addStory(item.story, migrationId);
-    }
-  }
-  if (conflicted.length === 0) {
-    return storiesByMigration;
-  }
-
-  const winners = knownStories(
-    await items.getSpaceStories(conflicted.map((item) => item.originalWorkflow.id))
-  );
-  const conflictUpdates: OriginalWorkflowReplacement[] = [];
-  for (const item of conflicted) {
-    const winner = winners.get(item.originalWorkflow.id);
-    if (winner == null) {
-      throw new Error(`Cannot store story "${item.story.name}" because its id is already in use`);
-    }
-    conflictUpdates.push({ id: winner.documentId, original_workflow: item.originalWorkflow });
-    addStory(item.story, winner.migrationId);
-  }
-  await items.replaceOriginalWorkflow(conflictUpdates);
-
-  return storiesByMigration;
+  const name = upload.find((item) => conflictIds.has(item.originalWorkflow.id))?.story.name;
+  throw new Error(`Cannot store story "${name ?? conflicts[0]}" because its id is already in use`);
 };
 
 export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
@@ -209,17 +145,17 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
               return res.noContent();
             }
 
-            const known = knownStories(
-              await items.getSpaceStories(upload.map((item) => item.originalWorkflow.id))
-            );
-
             await siemMigrationAuditLogger.logAddWorkflows({
               migrationId,
               count: storyCount,
             });
 
-            const storiesByMigration = await storeStories(items, upload, known, migrationId);
-            await recordResources(workflowsMigrationsClient.data.resources, storiesByMigration);
+            await storeStories(items, upload, migrationId);
+            await recordResources(
+              workflowsMigrationsClient.data.resources,
+              migrationId,
+              upload.map((item) => item.story)
+            );
 
             const missingResources = await readMissingResources(
               workflowsMigrationsClient.data.resources,
