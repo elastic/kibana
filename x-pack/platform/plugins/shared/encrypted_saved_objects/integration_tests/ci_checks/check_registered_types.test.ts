@@ -14,7 +14,7 @@ import {
   createTestServers,
   type TestElasticsearchUtils,
 } from '@kbn/core-test-helpers-kbn-server';
-import { extractMigrationInfo } from '@kbn/core-test-helpers-so-type-serializer';
+import { extractMigrationInfo } from '@kbn/core-test-helpers-test-utils/so_type_serializer';
 
 import type { EncryptedSavedObjectsService } from '../../server/crypto';
 import * as EncryptedSavedObjectsModule from '../../server/saved_objects';

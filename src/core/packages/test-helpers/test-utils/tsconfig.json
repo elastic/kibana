@@ -8,7 +8,7 @@
     ]
   },
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "kbn_references": [
     "@kbn/core-deprecations-server-internal",
@@ -22,9 +22,12 @@
     "@kbn/core-saved-objects-server-internal",
     "@kbn/core-ui-settings-server",
     "@kbn/core-doc-links-server",
-    "@kbn/core-user-activity-server"
+    "@kbn/core-user-activity-server",
+    "@kbn/std",
+    "@kbn/core-saved-objects-common",
+    "@kbn/config-schema"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

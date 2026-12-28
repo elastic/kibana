@@ -103,7 +103,7 @@ dependsOn:
   - '@kbn/workflows-extensions'
   - '@kbn/workflows-management-plugin'
   - '@kbn/zod'
-  - '@kbn/core-test-helpers-deprecations-getters'
+  - '@kbn/core-config-server'
   - '@kbn/core-saved-objects-server'
   - '@kbn/logging-mocks'
   - '@kbn/shared-ux-router'

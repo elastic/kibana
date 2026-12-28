@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { SavedObjectTypeMigrationInfo } from '@kbn/core-test-helpers-so-type-serializer';
-export type { ModelVersionSummary } from '@kbn/core-test-helpers-so-type-serializer';
+import type { SavedObjectTypeMigrationInfo } from '@kbn/core-test-helpers-test-utils/so_type_serializer';
+export type { ModelVersionSummary } from '@kbn/core-test-helpers-test-utils/so_type_serializer';
 
 export type MigrationInfoRecord = Pick<
   SavedObjectTypeMigrationInfo,

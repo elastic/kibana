@@ -11,7 +11,7 @@ import fetchMock from 'fetch-mock';
 import * as Rx from 'rxjs';
 import { takeUntil, toArray } from 'rxjs';
 
-import { setup as httpSetup } from '@kbn/core-test-helpers-http-setup-browser';
+import { setup as httpSetup } from '@kbn/core-http-browser/test_helpers';
 import { UiSettingsApi } from './ui_settings_api';
 
 function setup() {

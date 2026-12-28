@@ -1541,18 +1541,6 @@ importers:
       '@kbn/core-status-server':
         specifier: workspace:*
         version: link:src/core/packages/status/server
-      '@kbn/core-test-helpers-deprecations-getters':
-        specifier: workspace:*
-        version: link:src/core/packages/test-helpers/deprecations-getters
-      '@kbn/core-test-helpers-http-setup-browser':
-        specifier: workspace:*
-        version: link:src/core/packages/test-helpers/http-setup-browser
-      '@kbn/core-test-helpers-so-type-serializer':
-        specifier: workspace:*
-        version: link:src/core/packages/test-helpers/so-type-serializer
-      '@kbn/core-test-helpers-test-utils':
-        specifier: workspace:*
-        version: link:src/core/packages/test-helpers/test-utils
       '@kbn/core-theme-browser':
         specifier: workspace:*
         version: link:src/core/packages/theme/browser
@@ -7302,14 +7290,6 @@ importers:
   src/core/packages/status/common: {}
 
   src/core/packages/status/server: {}
-
-
-
-  src/core/packages/test-helpers/deprecations-getters: {}
-
-  src/core/packages/test-helpers/http-setup-browser: {}
-
-  src/core/packages/test-helpers/so-type-serializer: {}
 
   src/core/packages/test-helpers/test-utils: {}
 

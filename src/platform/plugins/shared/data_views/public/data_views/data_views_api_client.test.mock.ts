@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { setup } from '@kbn/core-test-helpers-http-setup-browser';
+import { setup } from '@kbn/core-http-browser/test_helpers';
 
 export const { http } = setup((injectedMetadata) => {
   injectedMetadata.getBasePath.mockReturnValue('/hola/daro/');

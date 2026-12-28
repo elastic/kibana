@@ -9,7 +9,10 @@
 
 import * as cp from 'child_process';
 
-import { extractMigrationInfo, getMigrationHash } from '@kbn/core-test-helpers-so-type-serializer';
+import {
+  extractMigrationInfo,
+  getMigrationHash,
+} from '@kbn/core-test-helpers-test-utils/so_type_serializer';
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
 import type { MigrationInfoRecord, MigrationSnapshot, MigrationSnapshotMeta } from '../types';
 

@@ -21,7 +21,7 @@
     "@kbn/tooling-log",
     "@kbn/core-saved-objects-server",
     "@kbn/core-root-server",
-    "@kbn/core-test-helpers-so-type-serializer",
+    "@kbn/core-test-helpers-test-utils",
     "@kbn/core-saved-objects-api-server",
     "@kbn/migrator-test-kit",
     "@kbn/config-schema",

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getDeprecationsFor } from '@kbn/core-test-helpers-deprecations-getters';
+import { getDeprecationsFor } from '@kbn/core-config-server/test_helpers';
 import { config } from './config';
 
 describe('digital_experience config', () => {

@@ -22,7 +22,7 @@
     "@kbn/core-saved-objects-utils-server",
     "@kbn/core-root-server",
     "@kbn/core-test-helpers-kbn-server",
-    "@kbn/core-test-helpers-so-type-serializer",
+    "@kbn/core-test-helpers-test-utils",
     "@kbn/std",
     "@kbn/ols",
     "@kbn/test",

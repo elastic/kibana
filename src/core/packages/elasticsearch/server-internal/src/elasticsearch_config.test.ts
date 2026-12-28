@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getDeprecationsFor } from '@kbn/core-test-helpers-deprecations-getters';
+import { getDeprecationsFor } from '@kbn/core-config-server/test_helpers';
 
 import {
   mockReadFileSync,

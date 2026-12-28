@@ -285,7 +285,7 @@ export class RepoSourceClassifier {
       ) {
         return 'private';
       }
-      if (entry === 'mocks.ts') {
+      if (entry === 'mocks.ts' || entry === 'test_helpers.ts') {
         return 'shared';
       }
     }

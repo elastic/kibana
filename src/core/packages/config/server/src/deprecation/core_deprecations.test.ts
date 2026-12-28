@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getDeprecationsForGlobalSettings } from '@kbn/core-test-helpers-deprecations-getters';
+import { getDeprecationsForGlobalSettings } from '../../test_helpers';
 import { coreDeprecationProvider } from './core_deprecations';
 
 const initialEnv = { ...process.env };
