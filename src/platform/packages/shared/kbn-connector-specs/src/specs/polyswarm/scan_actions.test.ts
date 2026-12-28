@@ -126,6 +126,18 @@ describe('scanFile', () => {
     expect(mockClient.request).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['http://s3.example.com/key?X-Amz-Signature=secret-signature', 'ftp://x/y', undefined])(
+    'refuses an upload link that is not https (%s) before sending the content',
+    async (link) => {
+      mockClient.request.mockResolvedValueOnce(ok({ id: BIG_ID, upload_url: link }));
+      const error = await run('scanFile', FILE).catch((e) => e);
+      expect(error.message).toBe(
+        `scanFile: PolySwarm returned an upload link that is not https; submission ${BIG_ID} was created but not started`
+      );
+      expect(mockClient.request).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('throws a refused start request as the original error', async () => {
     const error = httpError(401);
     mockClient.request

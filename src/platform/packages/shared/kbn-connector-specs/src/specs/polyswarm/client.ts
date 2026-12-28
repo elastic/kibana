@@ -11,7 +11,7 @@ import type { AxiosError, AxiosRequestConfig } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import { isRecord } from '../../lib/is_record';
 import type { Community } from './constants';
-import { API_URL, DEFAULT_COMMUNITY } from './constants';
+import { API_URL } from './constants';
 
 /** The PolySwarm response envelope; has_more and offset are set on lists. */
 export interface Answer<T = unknown> {
@@ -22,9 +22,9 @@ export interface Answer<T = unknown> {
 
 export const apiUrl = (path: string) => `${API_URL}${path}`;
 
-/** The community of the action input, else the connector setting, else the public one. */
+/** The community of the action input, else the connector setting (which has no default). */
 export const communityOf = (ctx: ActionContext, input?: Community): Community =>
-  input ?? (ctx.config?.community as Community | undefined) ?? DEFAULT_COMMUNITY;
+  input ?? (ctx.config?.community as Community);
 
 /** PolySwarm names the hash type in the path; it follows from the length. */
 export const hashType = (hash: string) =>
@@ -110,6 +110,12 @@ export const submit = async (ctx: ActionContext, submission: Submission) => {
     url: apiUrl(path),
     data: body,
   });
+  // The link is a signed storage link: its host can change, so only the scheme is checked.
+  if (!/^https:\/\//i.test(created?.upload_url ?? '')) {
+    throw new Error(
+      `${action}: PolySwarm returned an upload link that is not https; submission ${created?.id} was created but not started`
+    );
+  }
   try {
     await ctx.client.request({
       method: 'PUT',

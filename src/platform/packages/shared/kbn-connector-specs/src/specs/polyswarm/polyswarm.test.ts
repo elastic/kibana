@@ -71,6 +71,7 @@ describe('PolySwarm connector', () => {
       displayName: 'PolySwarm',
       minimumLicense: 'enterprise',
       supportedFeatureIds: ['agentBuilder', 'workflows'],
+      isTechnicalPreview: true,
     });
     expect(PolySwarm.auth?.types).toEqual([
       expect.objectContaining({
@@ -98,8 +99,10 @@ describe('PolySwarm connector', () => {
     ).toEqual(['destroy', 'destroy', 'destroy', 'destroy', 'destroy']);
   });
 
-  it('defaults the community setting to the public community', () => {
-    expect(PolySwarm.schema?.parse({})).toEqual({ community: 'default' });
+  it('requires the community setting, without a default', () => {
+    expect(PolySwarm.schema?.safeParse({}).success).toBe(false);
+    expect(PolySwarm.schema?.parse({ community: 'default' })).toEqual({ community: 'default' });
+    expect(PolySwarm.schema?.parse({ community: 'private' })).toEqual({ community: 'private' });
     expect(PolySwarm.schema?.safeParse({ community: 'other' }).success).toBe(false);
   });
 

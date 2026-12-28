@@ -21,7 +21,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { apiUrl, send } from './client';
-import { COMMUNITIES, DEFAULT_COMMUNITY, POLYSWARM_CONNECTOR_TYPE_ID, VENDOR } from './constants';
+import { COMMUNITIES, POLYSWARM_CONNECTOR_TYPE_ID, VENDOR } from './constants';
 import { huntActions } from './hunt_actions';
 import { lookupActions } from './lookup_actions';
 import { sandboxActions } from './sandbox_actions';
@@ -39,6 +39,7 @@ export const PolySwarm: ConnectorSpec = {
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     supportedFeatureIds: ['agentBuilder', 'workflows'],
+    isTechnicalPreview: true,
   },
 
   auth: {
@@ -67,8 +68,9 @@ export const PolySwarm: ConnectorSpec = {
     z.object({
       community: z
         .enum(COMMUNITIES)
-        .default(DEFAULT_COMMUNITY)
-        .describe('PolySwarm community the actions use when their own community input is empty')
+        .describe(
+          'PolySwarm community the actions use when their own community input is empty: default (public) or private'
+        )
         .meta({
           widget: 'select',
           label: i18n.translate('connectorSpecs.polyswarm.config.community.label', {
@@ -76,7 +78,7 @@ export const PolySwarm: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.polyswarm.config.community.helpText', {
             defaultMessage:
-              'The PolySwarm community the actions use unless an action names another one: default (the public community) or private (your private community, when your plan has one).',
+              'The PolySwarm community the actions use unless an action names another one. Choose it on purpose: files and URLs that you submit to default (the public community) and their metadata are open to the wider PolySwarm community; only private (your private community, when your plan has one) keeps them within your community.',
           }),
         }),
     })

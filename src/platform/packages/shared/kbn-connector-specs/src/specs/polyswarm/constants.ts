@@ -15,7 +15,6 @@ export const API_URL = 'https://api.polyswarm.network/v3';
 
 export const COMMUNITIES = ['default', 'private'] as const;
 export type Community = (typeof COMMUNITIES)[number];
-export const DEFAULT_COMMUNITY: Community = 'default';
 
 export const SCAN_CONFIGS = ['default', 'more-time', 'most-time'] as const;
 export const SCAN_ARCHIVE_TYPES = ['zip', '7zip', 'pdf'] as const;

@@ -48,7 +48,7 @@ const community = () =>
     .enum(COMMUNITIES)
     .optional()
     .describe(
-      'PolySwarm community: default (public) or private. Empty uses the connector setting.'
+      'PolySwarm community: default (public) or private. Empty uses the connector setting. Only private keeps a submission from the wider PolySwarm community.'
     );
 
 const url = (description: string) => z.url().max(2048).describe(description);

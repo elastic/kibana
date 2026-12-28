@@ -29,7 +29,8 @@ describe('client helpers', () => {
       ({ config }) as unknown as ActionContext;
     expect(communityOf(withConfig({ community: 'private' }))).toBe('private');
     expect(communityOf(withConfig({ community: 'private' }), 'default')).toBe('default');
-    expect(communityOf(withConfig())).toBe('default');
+    // The connector setting is required and has no default, so nothing falls back to the public one.
+    expect(communityOf(withConfig())).toBeUndefined();
   });
 
   it('drops the upload link from a vendor object', () => {
