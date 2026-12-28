@@ -21,16 +21,21 @@ export const isMarkdownFormat = (
 /**
  * API references published as one static HTML page, by the vendor whose page it is: rendered by
  * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
- * (`duo-html`).
+ * (`duo-html`); Qualys's (`qualys-html`) is a page per operation, fetched from the `pages` the
+ * source lists.
  */
 export const htmlSourceFormatSchema = lazySchema(() =>
-  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html'])
+  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'qualys-html'])
 );
 
 export const isHtmlFormat = (
   format: string | undefined
 ): format is z.infer<typeof htmlSourceFormatSchema> =>
   htmlSourceFormatSchema.safeParse(format).success;
+
+/** HTML references with a page per operation, which the source's `pages` name. */
+export const isMultiPageHtmlFormat = (format: string | undefined): format is 'qualys-html' =>
+  format === 'qualys-html';
 
 /**
  * JSON-RPC API references published as HTML, a page per method, converted to OpenRPC: Zabbix's
@@ -64,9 +69,18 @@ export type ProtocolSnapshotFormat = 'graphql' | 'mcp' | 'openrpc';
 export const protocolSnapshotFormat = (format: ProtocolFormat): ProtocolSnapshotFormat =>
   isJsonRpcReferenceFormat(format) ? 'openrpc' : format;
 
-/** Formats whose source fetches the `pages` it lists: Markdown and JSON-RPC references. */
+/** Formats read from several pages, which `pages` selects: Markdown references and Qualys's. */
+export const isPagedReferenceFormat = (format: string | undefined): boolean =>
+  markdownSourceFormatSchema.safeParse(format).success || isMultiPageHtmlFormat(format);
+
+/**
+ * Formats whose source fetches the `pages` it lists: Markdown and JSON-RPC references, and HTML
+ * references of a page per operation.
+ */
 export const takesPages = (format: string | undefined): boolean =>
-  markdownSourceFormatSchema.safeParse(format).success || isJsonRpcReferenceFormat(format);
+  markdownSourceFormatSchema.safeParse(format).success ||
+  isJsonRpcReferenceFormat(format) ||
+  isMultiPageHtmlFormat(format);
 
 const patternOf = (pattern: string): RegExp | undefined => {
   try {
@@ -109,7 +123,8 @@ const sourceSchema = lazySchema(() =>
       /**
        * Markdown references: URL prefixes, absolute or relative to the index, of the pages to
        * fetch,
-       * such as the folders of the API groups the connector calls. JSON-RPC references: the pages
+       * such as the folders of the API groups the connector calls. Qualys: the reference pages of
+       * the operations the connector calls, relative to `url`, the folder of the reference. JSON-RPC references: the pages
        * of the methods the connector calls, relative to `url`, such as `host/get`.
        */
       pages: z.array(z.string().min(1)).min(1).optional(),
@@ -175,7 +190,8 @@ const sourceSchema = lazySchema(() =>
       ({ format, pages }) =>
         pages === undefined ? !isJsonRpcReferenceFormat(format) : takesPages(format),
       {
-        message: '"pages" applies to Markdown references, and JSON-RPC references need it',
+        message:
+          '"pages" applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC references need it',
         path: ['pages'],
       }
     )

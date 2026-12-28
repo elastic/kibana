@@ -116,6 +116,12 @@ Vendors that publish their reference as one static HTML page are recorded from t
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
 ```
 
+Qualys publishes a page per operation (`qualys-html`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the folder of the reference, and each `--pages` is the page of an operation the connector calls, relative to it. The pages of parameters they link to are fetched with them. A page the converter doesn't list operations for fails the run, so add its operations to `QUALYS_OPERATIONS` first:
+
+```sh
+node scripts/connector_vendor_api --connector qualys --source docs=https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/ --format docs=qualys-html --pages docs=qapi-scan/vm_scans/list_vm_scans.htm --pages docs=qapi-rep/reports/list_reports.htm
+```
+
 GraphQL APIs are recorded against their schema: `--format name=graphql` marks the source, whose URL is the schema as SDL or as the result of an introspection query, and `--endpoint name=url` names the URLs the API answers queries at, which the schema doesn't. Both are kept in `manifest.json`:
 
 ```sh
@@ -259,7 +265,7 @@ The failure suggests the narrowest opt-out that covers what it found: the operat
 }
 ```
 
-- `sources`: one entry per vendor spec. `format` is what the vendor publishes (`openapi`, `swagger`, `discovery`, `smithy` or `graphql`, whose `endpoints` are the URLs it answers queries at, or the template of a Markdown reference, whose `url` is its `llms.txt` index and `pages` the URL prefixes fetched, or the generator of an HTML reference, whose `url` is the page). `apiVersion` is the spec's `info.version`; Markdown references have none. `fetchedAt` only changes when the snapshot changes. An optional `note`, written by hand and kept on updates, explains an unusual source, such as a vendor test fixture.
+- `sources`: one entry per vendor spec. `format` is what the vendor publishes (`openapi`, `swagger`, `discovery`, `smithy` or `graphql`, whose `endpoints` are the URLs it answers queries at, or the template of a Markdown reference, whose `url` is its `llms.txt` index and `pages` the URL prefixes fetched, or the generator of an HTML reference, whose `url` is the page, or for Qualys the folder its `pages` are relative to). `apiVersion` is the spec's `info.version`; Markdown references have none. `fetchedAt` only changes when the snapshot changes. An optional `note`, written by hand and kept on updates, explains an unusual source, such as a vendor test fixture.
 - `operations`: per action, the operations its runs matched, by source, lowercase method and path template, sorted.
 - `pagination`: how an operation pages, as the contract emulator takes it (see the emulator's README), or `"none"` for one that returns everything at once. Operations look like they return a collection when they take a cursor, offset or page parameter, a page size next to an array in the response, or return a bare array. For those without one, the script proposes a descriptor from `x-speakeasy-pagination`, `x-ms-pageable` or parameter and field names, and warns so it gets reviewed; when it can't, it fails until one is declared. Declared descriptors are kept on every run.
 - `unmatched`: per action, requests that match no operation in any source, with the reason that's expected. A `{name}` path segment matches any value, as the generated inputs vary. A request that matches nothing and isn't listed fails the script. `--drift` doesn't check a listed request and opens no issue for it, as it works but no spec describes it, like a call to the vendor's MCP server. Add `"status": "removed"` when the vendor removed the endpoint instead, so the action is broken: a removal before recording is in no snapshot, so no spec change reports it, and with the status `--drift` fails the action and keeps the connector's issue open until the connector stops calling it. Its snapshots keep refreshing meanwhile. Link the issue tracking the fix in the `reason`.
@@ -380,6 +386,15 @@ The successful response is inferred from the examples, with the envelope the pag
 - `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
 
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
+
+Qualys's VM and PA API reference ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/), written in Adobe RoboHelp) is a page per operation, of its own layout, so `convertQualysReference({ pages })` (`shared/convert/html/qualys`) converts the fetched pages together (`qualys-html`). Which operations a page documents is listed in `QUALYS_OPERATIONS`: a page documents several actions at once or none by name, and every operation lists the path and API version it is documented for, so the converter reads that version's section, the part after the method line (`GET POST/api/3.0/fo/scan/?action=list`) up to the next one. A section gives:
+
+- Its parameters, in `Parameter | Required/Optional | Data Type | Description` tables in the section, or in the page of parameters it links to (`scan_list_params.htm`). Every parameter is a string, as the data types are wrong for some (a scan reference is an "Integer") and everything is text in a query or a form; `name={0|1}` lists the values of an enum. A parameter is required when every table of the section requires it, and none is when its table groups parameters by what selects them. A GET operation's parameters are sent in the query, a POST operation's in a form body.
+- Its answer, inferred from the XML examples that parse (the pages cut and elide them by hand, and those are left out), as each example gives the elements and attributes of the document. All values are text. An element under a `*_LIST` or `*_SET` is a list, and any other is one only where an example repeats it, so a schema can be narrower than the API, and an overlay corrects it. A page without an example that names `simple_return.dtd` is answered with the SIMPLE_RETURN document, which is also how every operation answers an error. Operations that fetch a file have `application/octet-stream` answers.
+
+The `action` query parameter picks an operation among those of a path, so it is required with the operation's value, and the path is written with it in `x-ms-paths` (`/api/3.0/fo/scan/?action=list`) for the emulator to tell the operations apart, as AutoRest specs do. The source serves from the API server of any platform (`https://{host}`) with Basic auth, and every operation requires the `X-Requested-With` header.
+
+- `qualys-html` ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/)): the pages under `mergedProjects/`, such as `qapi-scan/vm_scans/list_vm_scans.htm`.
 
 AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` (`shared/convert/smithy`) converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
 
