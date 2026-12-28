@@ -161,6 +161,49 @@ describe('csv export config', () => {
       );
     });
 
+    it('classic path with useCsvV2 false: stores an absolute locator time range only for immediate exports', () => {
+      const { sharingData } = makeClassicSharingData();
+      const absoluteTimeRange = {
+        from: '2021-01-01T00:00:00.000Z',
+        to: '2021-01-02T00:00:00.000Z',
+      };
+      const withRange = {
+        ...sharingData,
+        absoluteTimeRange,
+        locatorParams: [
+          {
+            id: 'DISCOVER_APP_LOCATOR',
+            version: 'test',
+            params: { timeRange: { from: 'now-15m', to: 'now' } },
+          },
+        ],
+      };
+
+      const immediate = getCsvReportParams({
+        sharingData: withRange,
+        useAbsoluteTime: true,
+        useCsvV2: false,
+      });
+      expect(immediate).toEqual(
+        expect.objectContaining({
+          locatorParams: [
+            expect.objectContaining({ params: expect.objectContaining({ timeRange: absoluteTimeRange }) }),
+          ],
+        })
+      );
+
+      const scheduled = getCsvReportParams({ sharingData: withRange, useCsvV2: false });
+      expect(scheduled).toEqual(
+        expect.objectContaining({
+          locatorParams: [
+            expect.objectContaining({
+              params: expect.objectContaining({ timeRange: { from: 'now-15m', to: 'now' } }),
+            }),
+          ],
+        })
+      );
+    });
+
     it('classic path with useCsvV2 false: omits locatorParams when there are none', () => {
       const { sharingData } = makeClassicSharingData();
       expect(getCsvReportParams({ sharingData, useCsvV2: false })).toEqual(

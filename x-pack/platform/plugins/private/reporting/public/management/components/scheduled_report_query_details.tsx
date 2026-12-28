@@ -7,25 +7,16 @@
 
 import React, { useEffect, useState } from 'react';
 import { EuiBadge, EuiButtonEmpty, EuiDescriptionList, EuiFlexGroup } from '@elastic/eui';
+import type { Filter } from '@kbn/es-query';
+import { isCombinedFilter, isFilterDisabled } from '@kbn/es-query';
 import type { LocatorParams } from '@kbn/reporting-common/types';
 import { useKibana } from '@kbn/reporting-public';
 import { i18n } from '@kbn/i18n';
 import { ResponsiveFormGroup } from './responsive_form_group';
 
-interface SearchFilter {
-  meta?: {
-    alias?: string | null;
-    key?: string;
-    type?: string;
-    params?: unknown;
-    negate?: boolean;
-  };
-  query?: Record<string, unknown>;
-}
-
 interface SearchParams {
   query?: { query?: unknown; language?: string; esql?: string };
-  filters?: SearchFilter[];
+  filters?: Filter[];
   timeRange?: { from?: string; to?: string };
   columns?: string[];
   dataViewId?: string;
@@ -45,12 +36,29 @@ const unwrapQuery = (value: unknown): unknown =>
     ? (value as { query: unknown }).query
     : value;
 
-export const getFilterLabel = (filter: SearchFilter): string => {
+const NOT_PREFIX = 'NOT ';
+
+/**
+ * A short, human readable label for a saved filter, or `undefined` for filters that should not be
+ * shown: disabled filters are ignored by the export, so listing them would be misleading.
+ */
+export const getFilterLabel = (filter: Filter): string | undefined => {
+  if (isFilterDisabled(filter)) return undefined;
   const { meta } = filter;
-  if (meta?.alias) return meta.alias;
+  const prefix = meta?.negate ? NOT_PREFIX : '';
+
+  if (isCombinedFilter(filter)) {
+    const labels = (filter.meta.params ?? [])
+      .map(getFilterLabel)
+      .filter((label): label is string => Boolean(label));
+    if (!labels.length) return undefined;
+    const group = labels.length > 1 ? `(${labels.join(` ${filter.meta.relation} `)})` : labels[0];
+    return `${prefix}${group}`;
+  }
+
+  if (meta?.alias) return `${prefix}${meta.alias}`;
   const key = meta?.key;
-  if (!key) return stringify(filter.query);
-  const prefix = meta?.negate ? 'NOT ' : '';
+  if (!key) return stringify(filter.query) || undefined;
   if (meta?.type === 'exists') return `${prefix}${key}: exists`;
   if (meta?.type === 'range') {
     const { gte, gt, lte, lt } = (meta.params ?? {}) as Record<string, unknown>;
@@ -121,6 +129,9 @@ export const ScheduledReportQueryDetails = ({
   }
 
   const { query, filters, timeRange, columns } = params;
+  const filterLabels = (filters ?? [])
+    .map(getFilterLabel)
+    .filter((label): label is string => Boolean(label));
   const queryText = query?.esql ?? stringify(query?.query);
   const queryLanguage =
     query?.esql !== undefined
@@ -138,15 +149,15 @@ export const ScheduledReportQueryDetails = ({
       }),
       description: <code data-test-subj="scheduledReportQuery">{queryText}</code>,
     },
-    Boolean(filters?.length) && {
+    Boolean(filterLabels.length) && {
       title: i18n.translate('xpack.reporting.scheduledReportQueryDetails.filters', {
         defaultMessage: 'Filters',
       }),
       description: (
         <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
-          {(filters ?? []).map((filter, i) => (
+          {filterLabels.map((label, i) => (
             <EuiBadge key={i} color="hollow">
-              {getFilterLabel(filter)}
+              {label}
             </EuiBadge>
           ))}
         </EuiFlexGroup>

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
+import type { Filter } from '@kbn/es-query';
 import type { SerializableRecord } from '@kbn/utility-types';
 import { useKibana } from '@kbn/reporting-public';
 import {
@@ -57,6 +58,19 @@ describe('ScheduledReportQueryDetails', () => {
     expect(getDataView).toHaveBeenCalledWith('abc-123');
   });
 
+  it('omits the filters row when every filter is disabled', () => {
+    render(
+      <ScheduledReportQueryDetails
+        locatorParams={locator({
+          query: { query: 'a:1', language: 'kuery' },
+          filters: [{ meta: { key: 'host', disabled: true, params: { query: 'a' } } }],
+        })}
+      />
+    );
+    expect(screen.queryByText('Filters')).not.toBeInTheDocument();
+    expect(screen.queryByText('host: a')).not.toBeInTheDocument();
+  });
+
   it('shows ES|QL queries', () => {
     render(
       <ScheduledReportQueryDetails
@@ -80,25 +94,66 @@ describe('ScheduledReportQueryDetails', () => {
   });
 
   describe('getFilterLabel', () => {
-    it('uses the alias when set', () => {
-      expect(getFilterLabel({ meta: { alias: 'My filter', key: 'a' } })).toBe('My filter');
+    const f = (filter: unknown) => filter as Filter;
+
+    it('uses the alias when set, keeping the negation', () => {
+      expect(getFilterLabel(f({ meta: { alias: 'My filter', key: 'a' } }))).toBe('My filter');
+      expect(getFilterLabel(f({ meta: { alias: 'My filter', key: 'a', negate: true } }))).toBe(
+        'NOT My filter'
+      );
     });
     it('reads the value from the query when meta.params is empty', () => {
       expect(
-        getFilterLabel({
-          meta: { key: 'DestCountry', type: 'phrase' },
-          query: { match_phrase: { DestCountry: 'IT' } },
-        })
+        getFilterLabel(
+          f({
+            meta: { key: 'DestCountry', type: 'phrase' },
+            query: { match_phrase: { DestCountry: 'IT' } },
+          })
+        )
       ).toBe('DestCountry: IT');
     });
     it('handles negated, exists and range filters', () => {
-      expect(getFilterLabel({ meta: { key: 'a', negate: true, params: { query: 'x' } } })).toBe(
+      expect(getFilterLabel(f({ meta: { key: 'a', negate: true, params: { query: 'x' } } }))).toBe(
         'NOT a: x'
       );
-      expect(getFilterLabel({ meta: { key: 'a', type: 'exists' } })).toBe('a: exists');
+      expect(getFilterLabel(f({ meta: { key: 'a', type: 'exists' } }))).toBe('a: exists');
       expect(
-        getFilterLabel({ meta: { key: 'n', type: 'range', params: { gte: 1, lt: 5 } } })
+        getFilterLabel(f({ meta: { key: 'n', type: 'range', params: { gte: 1, lt: 5 } } }))
       ).toBe('n: 1 – 5');
+    });
+    it('renders combined filters with their relation, skipping disabled children', () => {
+      const child = (key: string, value: string, extra = {}) => ({
+        meta: { key, type: 'phrase', params: { query: value }, ...extra },
+      });
+      expect(
+        getFilterLabel(
+          f({
+            meta: {
+              type: 'combined',
+              relation: 'OR',
+              params: [child('a', '1'), child('b', '2')],
+            },
+          })
+        )
+      ).toBe('(a: 1 OR b: 2)');
+      expect(
+        getFilterLabel(
+          f({
+            meta: {
+              type: 'combined',
+              relation: 'AND',
+              negate: true,
+              params: [child('a', '1'), child('b', '2', { disabled: true })],
+            },
+          })
+        )
+      ).toBe('NOT a: 1');
+    });
+    it('returns undefined for disabled filters and empty combined groups', () => {
+      expect(getFilterLabel(f({ meta: { key: 'a', disabled: true } }))).toBeUndefined();
+      expect(
+        getFilterLabel(f({ meta: { type: 'combined', relation: 'OR', params: [] } }))
+      ).toBeUndefined();
     });
   });
 
