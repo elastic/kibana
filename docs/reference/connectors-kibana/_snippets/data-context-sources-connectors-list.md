@@ -102,6 +102,7 @@
 - [CrowdStrike Falcon](/reference/connectors-kibana/crowdstrike2-action-type.md): Triage alerts, look up and contain hosts, run Real Time Response, manage IOCs, and check reputation and sandbox verdicts.
 - [HarfangLab EDR](/reference/connectors-kibana/harfanglab-action-type.md): Find and isolate endpoints, triage alerts and threats, search telemetry, run endpoint investigations, and create indicators in HarfangLab EDR.
 - [Microsoft Defender XDR](/reference/connectors-kibana/microsoft-defender-xdr-action-type.md): Manage incidents and alerts, run advanced hunting KQL queries, and triage threats in Microsoft Defender XDR.
+- [Qualys](/reference/connectors-kibana/qualys-action-type.md): Find vulnerable hosts, look up vulnerabilities by QID, run scans and reports, and manage remediation tickets in Qualys.
 - [SentinelOne (v2)](/reference/connectors-kibana/sentinelone-v2-action-type.md): Find and isolate endpoints, triage and mitigate threats, run remote scripts, retrieve files, and manage blocklists, exclusions, indicators, firewall and detection rules.
 - [Sophos Central](/reference/connectors-kibana/sophos-central-action-type.md): Manage alerts, isolate and scan endpoints, maintain the IOC block list, monitor tamper protection status, and query XDR detections in Sophos Central.
 - [Tenable Vulnerability Management](/reference/connectors-kibana/tenable-vm-action-type.md): Search assets and vulnerabilities, run and stop scans, export findings and scan reports, and tag assets.

@@ -693,6 +693,8 @@ export interface ConnectorInstance {
   name: string;
   isPreconfigured: boolean;
   isDeprecated: boolean;
+  /** Undefined when not known; empty when no actions are available. */
+  supportedSubActions?: string[];
   config?: ConnectorInstanceConfig;
   connectorType?: string;
   isInferenceEndpoint?: boolean;

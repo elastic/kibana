@@ -57,6 +57,12 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: list_asset_groups
+    type: qualys.listAssetGroups
+    connector-id: __QUALYS_CONNECTOR_ID__
+    with:
+      truncationLimit: 100
+
   - name: isolate_endpoint
     type: harfanglab.isolateEndpoint
     connector-id: __HARFANGLAB_CONNECTOR_ID__
