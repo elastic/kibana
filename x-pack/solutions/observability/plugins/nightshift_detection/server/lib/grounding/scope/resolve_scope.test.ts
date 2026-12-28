@@ -142,6 +142,26 @@ describe('resolveScope, evidence scope', () => {
     });
   });
 
+  it('keeps the planned series and history of E1 when its evidence is a count query', async () => {
+    const { resolve } = setup();
+    const plannedSeries =
+      'FROM logs-* | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
+    const counted = caseData();
+    counted.case.evidence[0] = {
+      ...counted.case.evidence[0],
+      query: SERIES_QUERY,
+      series: { query: plannedSeries, split_at: '2026-12-01T10:25:00.000Z' },
+      history: { query: SERIES_QUERY, data_start_query: 'FROM logs-* | LIMIT 1' },
+    };
+
+    expect(await resolve({ type: 'evidence', evidence_id: 'E1' }, [counted])).toMatchObject({
+      kind: 'series',
+      seriesQuery: plannedSeries,
+      seriesSplitAt: '2026-12-01T10:25:00.000Z',
+      history: { query: SERIES_QUERY, dataStartQuery: 'FROM logs-* | LIMIT 1' },
+    });
+  });
+
   it.each([
     ['an item the case does not have', { type: 'evidence', evidence_id: 'E9' }, 'unknown_evidence'],
     [

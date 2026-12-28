@@ -121,6 +121,7 @@ describe('fitSummaryToBudget', () => {
         total: 35,
         failing: 33,
         reach_ref: 'logs-123456#1',
+        reach_query: 'FROM logs-* | STATS failing = COUNT(*)',
         reach_population: reachPopulation,
         query: 'q'.repeat(2_900),
       })
@@ -134,6 +135,7 @@ describe('fitSummaryToBudget', () => {
       queries_omitted: true,
     });
     expect(result).not.toHaveProperty('query');
+    expect(result).not.toHaveProperty('reach_query');
   });
 
   it('keeps the query of a reach read that fits the response budget', () => {

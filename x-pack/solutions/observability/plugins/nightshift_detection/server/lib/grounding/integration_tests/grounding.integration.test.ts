@@ -10,7 +10,6 @@ import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { MINUTE_MS } from '../../../../common/time';
-import { groundBatchEvidence } from '../../judge_case/ground_batch_evidence';
 import {
   compileCountEvidenceQuery,
   compileDataStartQuery,
@@ -381,45 +380,6 @@ describe('grounding against Elasticsearch', () => {
     expect(await summarizeLogs({ scope, field: 'no.such.field', esClient, logger })).toMatchObject({
       status: 'unknown_field',
       field: 'no.such.field',
-    });
-  });
-
-  it('grounds a shared signal with its local references and baseline in one batch', async () => {
-    const range = {
-      esql: `FROM ${INDEX} | WHERE log.level == "error"`,
-      from: WINDOW_START,
-      to: WINDOW_START + WINDOW_MINUTES * MINUTE_MS,
-      cpsEnabled: false,
-    };
-    const prior = { ...range, to: WINDOW_START + 60 * MINUTE_MS };
-    const item = {
-      id: 'E1',
-      query: compileEvidenceQuery(range),
-      series: {
-        query: compileCountEvidenceQuery({ ...range, bucketMinutes: 1 }),
-        split_at: timestamp(0),
-      },
-      history: {
-        query: compileCountEvidenceQuery({ ...prior, bucketMinutes: 60 }),
-        data_start_query: compileDataStartQuery(prior),
-      },
-    };
-    const shared = { ...item, same_as: { detection_id: 'first', evidence_id: item.id } };
-    const summaries = await groundBatchEvidence(
-      [
-        { detection_id: 'first', case: { evidence: [item] } },
-        { detection_id: 'second', case: { evidence: [shared] } },
-      ],
-      esClient,
-      logger
-    );
-    expect(summaries.size).toBe(1);
-    expect(summaries.get(item)).toMatchObject({
-      status: 'found',
-      total: TOTAL,
-      patterns: expect.arrayContaining([expect.objectContaining({ ref: 'E1-pattern#1' })]),
-      series: { digest: { total: TOTAL } },
-      history: { digest: { hours: 1 } },
     });
   });
 

@@ -103,42 +103,41 @@ describe('detection_summarize_logs', () => {
     expect(summarizeLogsMock).not.toHaveBeenCalled();
   });
 
-  it('returns a failed read that still holds the series as data, not a bare message', async () => {
-    const failed: SummaryOutcome = {
-      status: 'error',
-      reason: 'shards failed',
-      series: {
-        digest: { buckets: 1, total: 3, peak: { period: FROM, matches: 3 } },
+  it.each<[string, SummaryOutcome]>([
+    [
+      'series',
+      {
+        status: 'error',
+        reason: 'shards failed',
+        series: { digest: { buckets: 1, total: 3, peak: { period: FROM, matches: 3 } } },
       },
-    };
-    summarizeLogsMock.mockResolvedValue(failed);
-    const { call } = setup();
-
-    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
-
-    expect(result).toMatchObject({ type: ToolResultType.other, data: failed });
-  });
-
-  it('returns a failed lines read with history even when there is no series', async () => {
-    const failed: SummaryOutcome = {
-      status: 'error',
-      reason: 'shards failed',
-      history: {
-        digest: {
-          hours: 2,
-          hours_with_matches: 1,
-          level: { lowest: 0, highest: 4, median: 2 },
-          data_start: FROM,
+    ],
+    [
+      'history, with no series',
+      {
+        status: 'error',
+        reason: 'shards failed',
+        history: {
+          digest: {
+            hours: 2,
+            hours_with_matches: 1,
+            level: { lowest: 0, highest: 4, median: 2 },
+            data_start: FROM,
+          },
         },
       },
-    };
-    summarizeLogsMock.mockResolvedValue(failed);
-    const { call } = setup();
+    ],
+  ])(
+    'returns a failed read that still holds the %s as data, not a bare message',
+    async (_, failed) => {
+      summarizeLogsMock.mockResolvedValue(failed);
+      const { call } = setup();
 
-    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
+      const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
 
-    expect(result).toMatchObject({ type: ToolResultType.other, data: failed });
-  });
+      expect(result).toMatchObject({ type: ToolResultType.other, data: failed });
+    }
+  );
 
   it('returns a failed read as an error result', async () => {
     summarizeLogsMock.mockResolvedValue({ status: 'error', reason: 'shards failed' });

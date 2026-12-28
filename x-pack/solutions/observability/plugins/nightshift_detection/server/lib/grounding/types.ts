@@ -217,6 +217,11 @@ export interface LogSummary extends SeriesRead {
   failing?: number;
   /** Reference to the read that measured both `failing` and `total`. */
   reach_ref?: string;
+  /**
+   * The query that read `failing` and `total`, for a read of a source whose `query` is the grouping
+   * read instead, so `reach_ref` can be traced.
+   */
+  reach_query?: string;
   /** Source, window and filters that define the denominator. */
   reach_population?: ReachPopulation;
   /** Lines with no value in `field`, so in no pattern. */
@@ -244,7 +249,7 @@ export interface LogSummary extends SeriesRead {
  */
 export type SummaryOutcome =
   | GroundingOutcome<LogSummary>
-  | (({ status: 'empty'; partial?: true } | GroundingError) & SeriesRead);
+  | (({ status: 'empty' } | GroundingError) & SeriesRead & { partial?: true });
 
 export type SampledCell = string | number | boolean;
 

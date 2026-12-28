@@ -125,7 +125,7 @@ export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
   };
 
   if (fitted.reach_population && fitted.query !== undefined && !withinBudget(fitted)) {
-    const { query: _omitted, ...withoutQuery } = fitted;
+    const { query: _omitted, reach_query: _reachOmitted, ...withoutQuery } = fitted;
     fitted = { ...withoutQuery, queries_omitted: true };
   }
 

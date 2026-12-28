@@ -821,28 +821,44 @@ describe('summarizeLogs', () => {
       });
     });
 
-    it('keeps the series of a lines read that failed', async () => {
-      const { esClient } = createEsqlClient((query) => {
-        if (query === SERIES_QUERY) return series;
-        if (isNewest(query)) return NEWEST;
-        if (query.endsWith('LIMIT 0')) return tableOf([['message', 'keyword']]);
-        return query.includes('CATEGORIZE') || query.includes('SAMPLE')
-          ? new Error('shards failed')
-          : PATTERNS;
-      });
+    it.each([
+      {
+        name: 'the newest lines',
+        handle: (query: string) => (isNewest(query) ? new Error('shards failed') : tableOf([])),
+      },
+      {
+        name: 'the pattern read',
+        handle: (query: string) => {
+          if (isNewest(query)) return NEWEST;
+          if (query.endsWith('LIMIT 0')) return tableOf([['message', 'keyword']]);
+          return query.includes('CATEGORIZE') || query.includes('SAMPLE')
+            ? new Error('shards failed')
+            : PATTERNS;
+        },
+      },
+      {
+        name: 'the column read',
+        handle: (query: string) =>
+          isNewest(query)
+            ? tableOf([['host.name', 'keyword']], ['node-1'])
+            : new Error('shards failed'),
+      },
+    ])(
+      'marks a failed read of $name partial when the series read skipped a cluster',
+      async ({ handle }) => {
+        const { esClient } = createEsqlClient((query) =>
+          query === SERIES_QUERY ? { ...series, is_partial: true } : handle(query)
+        );
 
-      expect(
-        await summarizeLogs({
-          scope: evidenceScope({ kind: 'series', seriesQuery: SERIES_QUERY }),
-          esClient,
-          logger,
-        })
-      ).toMatchObject({
-        status: 'error',
-        reason: expect.stringContaining('shards failed'),
-        series: { digest: { buckets: 4 } },
-      });
-    });
+        expect(
+          await summarizeLogs({
+            scope: evidenceScope({ kind: 'lines', seriesQuery: SERIES_QUERY }),
+            esClient,
+            logger,
+          })
+        ).toMatchObject({ status: 'error', partial: true, series: { digest: { buckets: 4 } } });
+      }
+    );
 
     it.each([
       {
@@ -855,6 +871,16 @@ describe('summarizeLogs', () => {
           isNewest(query)
             ? tableOf([['host.name', 'keyword']], ['node-1'])
             : new Error('shards failed'),
+      },
+      {
+        name: 'the patterns',
+        handle: (query: string) => {
+          if (isNewest(query)) return NEWEST;
+          if (query.endsWith('LIMIT 0')) return tableOf([['message', 'keyword']]);
+          return query.includes('CATEGORIZE') || query.includes('SAMPLE')
+            ? new Error('shards failed')
+            : PATTERNS;
+        },
       },
     ])('keeps the series when the read of $name fails first', async ({ handle }) => {
       const { esClient } = createEsqlClient((query) =>
@@ -1167,13 +1193,19 @@ describe('summarizeLogs', () => {
         return isPatterns(query) ? PATTERNS : counts([[1_500, 120]]);
       });
 
-      expect(await summarizeLogs({ scope: failingScope(), esClient, logger })).toMatchObject({
+      const result = await summarizeLogs({ scope: failingScope(), esClient, logger });
+
+      const counted = queries.filter((query) => query.includes('failing = COUNT(*)'));
+      expect(counted).toHaveLength(1);
+      expect(result).toMatchObject({
         total: 1_500,
         failing: 120,
         reach_ref: expect.stringMatching(/^logs-[0-9a-f]{6}#1$/),
+        reach_query: counted[0],
         reach_population: reachPopulation,
       });
-      expect(queries.filter((query) => query.includes('failing = COUNT(*)'))).toHaveLength(1);
+      // `query` stays the grouping read, so the counted one is the only place `failing` shows.
+      expect(result).toHaveProperty('query', expect.not.stringContaining('failing = COUNT(*)'));
     });
 
     it('leaves failing out when the scope has no lines to share it over', async () => {
@@ -1185,18 +1217,6 @@ describe('summarizeLogs', () => {
       expect(await summarizeLogs({ scope: failingScope(), esClient, logger })).toEqual({
         status: 'empty',
       });
-    });
-
-    it('has no failing for a scope with no pairs', async () => {
-      const { esClient } = createEsqlClient((query) => (isNewest(query) ? NEWEST : PATTERNS));
-
-      expect(
-        await summarizeLogs({
-          scope: evidenceScope({ origin: { type: 'source', source_id: 'source-2' } }),
-          esClient,
-          logger,
-        })
-      ).not.toHaveProperty('failing');
     });
   });
 

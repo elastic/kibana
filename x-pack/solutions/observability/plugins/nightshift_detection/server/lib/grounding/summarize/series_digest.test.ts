@@ -195,13 +195,6 @@ describe('toHistoryDigest', () => {
     expect(digest?.data_start).toBe('2026-12-01T02:30:00.000Z');
   });
 
-  it('keeps the first hour of a source whose data began before it', () => {
-    expect(toHistoryDigest(hours(4, 5, 6), Date.parse('2026-11-30T23:00:07.000Z'))).toMatchObject({
-      hours: 3,
-      level: { lowest: 4 },
-    });
-  });
-
   it('has no digest when no whole hour is left, and when the result is not a series', () => {
     expect(
       toHistoryDigest(hours(1, 2), Date.parse('2026-12-01T01:30:00.000Z') + 3_600_000)

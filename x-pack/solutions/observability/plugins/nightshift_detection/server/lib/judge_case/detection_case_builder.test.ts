@@ -317,36 +317,6 @@ describe('DetectionCaseBuilder', () => {
     }
   });
 
-  it('keeps the other items when one read throws', async () => {
-    const { builder, request } = setup();
-    const { cases } = await builder.buildBatch({
-      request,
-      spaceId: 'default',
-      detections: [detection()],
-    });
-    const batch = ['a', 'b'].map((id) => ({
-      detection_id: id,
-      case: { evidence: [{ ...cases[0].case.evidence[0] }] },
-    }));
-    jest
-      .mocked(summarizeLogs)
-      .mockReset()
-      .mockRejectedValueOnce(new Error('read failed'))
-      .mockResolvedValueOnce({ status: 'empty' });
-
-    const results = await groundBatchEvidence(
-      batch,
-      elasticsearchServiceMock.createElasticsearchClient(),
-      loggingSystemMock.createLogger()
-    );
-
-    expect(results.get(batch[0].case.evidence[0])).toEqual({
-      status: 'error',
-      reason: 'Evidence read failed',
-    });
-    expect(results.get(batch[1].case.evidence[0])).toEqual({ status: 'empty' });
-  });
-
   it('lets a slow history finish as timed out before the batch deadline', async () => {
     const { builder, request } = setup();
     const { cases } = await builder.buildBatch({

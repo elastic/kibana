@@ -80,9 +80,10 @@ const map = ({
 
 describe('detectionsToSignals', () => {
   it('maps a detection to a breached signal on its rule, service and change-point bucket', () => {
-    const { signals, unmapped } = map();
+    const { signals, unmapped, seriesOmitted } = map();
 
     expect(unmapped).toEqual([]);
+    expect(seriesOmitted).toEqual([]);
     expect(signals).toHaveLength(1);
     const [{ status, space_id: spaceId, data }] = signals;
     expect(status).toBe('breached');
@@ -251,10 +252,6 @@ describe('detectionsToSignals', () => {
     expect(signals[0].data).not.toHaveProperty('evidence_history_esql');
     expect(signals[0].data).not.toHaveProperty('evidence_history_start_esql');
     expect(seriesOmitted).toEqual(['detection-1']);
-  });
-
-  it('reports no omitted series when every detection maps with one', () => {
-    expect(map().seriesOmitted).toEqual([]);
   });
 
   it('keeps one series per query, whichever detection of it arrives', () => {

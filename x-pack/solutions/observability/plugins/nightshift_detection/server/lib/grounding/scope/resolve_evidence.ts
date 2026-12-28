@@ -30,11 +30,14 @@ export const resolveEvidence = (
       detection_id: detectionId,
       evidence_id: item.id,
     },
-    ...(kind === 'series' ? { seriesQuery: query } : {}),
-    ...(kind === 'lines' && series !== undefined
+    // A planned series and history stay when the evidence fell back to a count query, so the case
+    // still reads the level before the change and the hourly history.
+    ...(series !== undefined
       ? { seriesQuery: series.query, seriesSplitAt: series.split_at }
-      : {}),
-    ...(kind === 'lines' && history !== undefined
+      : kind === 'series'
+        ? { seriesQuery: query }
+        : {}),
+    ...(history !== undefined
       ? { history: { query: history.query, dataStartQuery: history.data_start_query } }
       : {}),
   };

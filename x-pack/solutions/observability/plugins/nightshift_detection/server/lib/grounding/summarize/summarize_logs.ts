@@ -50,7 +50,7 @@ const EXAMPLE_FIELDS = ['service.name', 'trace.id', 'transaction.id', 'http.requ
 interface Aggregates {
   total: number;
   /** Lines that meet the scope's `failing` pairs; only a totals read of such a scope has it. */
-  reach?: { failing: number; ref: string };
+  reach?: { failing: number; ref: string; query: string };
   withoutField?: number;
   firstSeen?: string;
   lastSeen?: string;
@@ -96,6 +96,7 @@ const toAggregates = (run: ReadRun, contextFields: string[] = []): Aggregates =>
           reach: {
             failing: failingCounts.reduce((sum, count) => sum + count, 0),
             ref: createEvidenceRowReference({ query: run.query, index: 1 }),
+            query: run.query,
           },
         }
       : {}),
@@ -203,7 +204,7 @@ export const summarizeLogs = async ({
     abortSignal,
   });
   if (newest.result === 'error') {
-    return { ...toError(newest), ...toSeriesRead(await seriesReading) };
+    return { ...toError(newest), ...toPartialSeriesRead(await seriesReading) };
   }
   const columnNames = (newest.table.columns ?? []).map(({ name }) => name);
   const hasTimestamp = columnNames.includes('@timestamp');
@@ -218,7 +219,7 @@ export const summarizeLogs = async ({
     // The newest lines may all lack a text column that older lines carry, so ask the mapping.
     const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
     if ('result' in mapped) {
-      return { ...toError(mapped), ...toSeriesRead(await seriesReading) };
+      return { ...toError(mapped), ...toPartialSeriesRead(await seriesReading) };
     }
     mappedFields = TEXT_FIELD_FALLBACKS.filter((name) => mapped.names.includes(name));
     discoveryPartial = mapped.partial;
@@ -279,7 +280,7 @@ export const summarizeLogs = async ({
   const seriesRead = toSeriesRead(sideReads);
   if ('status' in grouping) {
     return grouping.status === 'error' || grouping.status === 'empty'
-      ? { ...grouping, ...seriesRead }
+      ? { ...grouping, ...toPartialSeriesRead(sideReads) }
       : grouping;
   }
 
@@ -317,6 +318,9 @@ export const summarizeLogs = async ({
       : {
           failing: aggregates.reach.failing,
           reach_ref: aggregates.reach.ref,
+          ...(scope.origin.type === 'source' && aggregates.reach.query !== aggregates.query
+            ? { reach_query: aggregates.reach.query }
+            : {}),
           ...(scope.reachPopulation && { reach_population: scope.reachPopulation }),
         }),
     ...(aggregates.withoutField !== undefined
@@ -618,4 +622,13 @@ const toSeriesRead = ({
   ...(digest ? { series: digest } : {}),
   ...(error ? { series_error: error } : {}),
   ...(history ? { history } : {}),
+});
+
+/**
+ * The same read for a result that carries no summary: a series that skipped a cluster or project
+ * says so, so its digest is not read as a measured zero.
+ */
+const toPartialSeriesRead = (reads: Awaited<ReturnType<typeof readSeriesAndHistory>>) => ({
+  ...toSeriesRead(reads),
+  ...(reads.series.partial ? { partial: true as const } : {}),
 });
