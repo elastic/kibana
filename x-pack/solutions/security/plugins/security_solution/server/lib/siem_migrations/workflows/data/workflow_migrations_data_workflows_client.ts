@@ -35,15 +35,9 @@ const SPACE_STORY_PAGE_SIZE = 500;
 const REPLACE_ORIGINAL_WORKFLOW_SCRIPT =
   'ctx._source.original_workflow = params.original_workflow; ctx._source.updated_by = params.updated_by; ctx._source.updated_at = params.updated_at;';
 
-export interface SpaceStoryLookup {
-  readonly guids: readonly string[];
-  readonly ids: readonly string[];
-}
-
 export interface SpaceWorkflowStoryRef {
   readonly documentId: string;
   readonly originalWorkflowId: string;
-  readonly guid?: string;
   readonly migrationId: string;
 }
 
@@ -54,7 +48,7 @@ export interface OriginalWorkflowReplacement {
 
 interface SpaceStorySource {
   migration_id?: string;
-  original_workflow?: { id?: string; guid?: string };
+  original_workflow?: { id?: string };
 }
 
 export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataItemClient<WorkflowMigrationWorkflow> {
@@ -102,25 +96,20 @@ export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataIte
     };
   }
 
-  /** Returns stories in this space whose guid or stable id is in the lookup. */
-  public async getSpaceStories(lookup: SpaceStoryLookup): Promise<SpaceWorkflowStoryRef[]> {
-    const should: QueryDslQueryContainer[] = [];
-    if (lookup.guids.length > 0) {
-      should.push({ terms: { 'original_workflow.guid': [...lookup.guids] } });
-    }
-    if (lookup.ids.length > 0) {
-      should.push({ terms: { 'original_workflow.id': [...lookup.ids] } });
-    }
-    if (should.length === 0) {
+  /** Returns stories in this space whose `original_workflow.id` is one of `ids`. */
+  public async getSpaceStories(ids: readonly string[]): Promise<SpaceWorkflowStoryRef[]> {
+    if (ids.length === 0) {
       return [];
     }
 
     try {
       const batches = this.getSearchBatches<SpaceStorySource>({
-        query: { bool: { should, minimum_should_match: 1 } },
+        query: {
+          bool: { filter: [{ terms: { 'original_workflow.id': [...ids] } }] },
+        },
         sort: '_doc',
         size: SPACE_STORY_PAGE_SIZE,
-        _source: ['original_workflow.id', 'original_workflow.guid', 'migration_id'],
+        _source: ['original_workflow.id', 'migration_id'],
       });
       const hits = await batches.all();
       return hits.flatMap((item) => {
@@ -133,16 +122,11 @@ export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataIte
         ) {
           return [];
         }
-        const guid =
-          typeof originalWorkflow.guid === 'string' && originalWorkflow.guid.length > 0
-            ? originalWorkflow.guid
-            : undefined;
         return [
           {
             documentId: item.id,
             originalWorkflowId: originalWorkflow.id,
             migrationId: item.migration_id,
-            ...(guid != null ? { guid } : {}),
           },
         ];
       });
@@ -192,7 +176,7 @@ export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataIte
   }
 
   /**
-   * Creates workflow items whose document id is the stable workflow id.
+   * Creates workflow items whose document id is `original_workflow.id`.
    * A version conflict means another upload already stored that id.
    */
   public async createWithStableIds(

@@ -102,10 +102,10 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
       esClient.asInternalUser.openPointInTime = jest.fn().mockResolvedValue({ id: 'pit-1' });
     };
 
-    it('does not search when the upload has no guids or candidate ids', async () => {
+    it('does not search when the upload has no ids', async () => {
       esClient.asInternalUser.search = jest.fn();
 
-      await expect(client.getSpaceStories({ guids: [], ids: [] })).resolves.toEqual([]);
+      await expect(client.getSpaceStories([])).resolves.toEqual([]);
       expect(esClient.asInternalUser.search).not.toHaveBeenCalled();
     });
 
@@ -122,7 +122,7 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
                 sort: [1],
                 _source: {
                   migration_id: 'mig-1',
-                  original_workflow: { id: 'tines-default-triage', guid: 'guid-a' },
+                  original_workflow: { id: 'guid-a' },
                 },
               },
             ],
@@ -137,7 +137,15 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
                 sort: [2],
                 _source: {
                   migration_id: 'mig-2',
-                  original_workflow: { id: 'tines-default-other' },
+                  original_workflow: { id: 'guid-b' },
+                },
+              },
+              {
+                _id: 'doc-3',
+                sort: [3],
+                _source: {
+                  migration_id: 'mig-3',
+                  original_workflow: {},
                 },
               },
             ],
@@ -145,18 +153,15 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
         })
         .mockResolvedValueOnce({ pit_id: 'pit-1', hits: { hits: [] } });
 
-      await expect(
-        client.getSpaceStories({ guids: ['guid-a'], ids: ['tines-default-triage'] })
-      ).resolves.toEqual([
+      await expect(client.getSpaceStories(['guid-a', 'guid-b'])).resolves.toEqual([
         {
           documentId: 'doc-1',
-          originalWorkflowId: 'tines-default-triage',
-          guid: 'guid-a',
+          originalWorkflowId: 'guid-a',
           migrationId: 'mig-1',
         },
         {
           documentId: 'doc-2',
-          originalWorkflowId: 'tines-default-other',
+          originalWorkflowId: 'guid-b',
           migrationId: 'mig-2',
         },
       ]);
@@ -166,14 +171,10 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
         expect.objectContaining({
           query: {
             bool: {
-              should: [
-                { terms: { 'original_workflow.guid': ['guid-a'] } },
-                { terms: { 'original_workflow.id': ['tines-default-triage'] } },
-              ],
-              minimum_should_match: 1,
+              filter: [{ terms: { 'original_workflow.id': ['guid-a', 'guid-b'] } }],
             },
           },
-          _source: ['original_workflow.id', 'original_workflow.guid', 'migration_id'],
+          _source: ['original_workflow.id', 'migration_id'],
           pit: { id: 'pit-1', keep_alive: '30s' },
         })
       );
@@ -192,7 +193,7 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
         {
           id: 'doc-1',
           original_workflow: {
-            id: 'tines-default-triage',
+            id: 'guid-a',
             vendor: 'tines',
             title: 'Triage',
             data: '{}',
@@ -228,7 +229,7 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
   });
 
   describe('createWithStableIds', () => {
-    it('creates the document under the stable id and returns version conflicts', async () => {
+    it('creates the document under the original workflow id and returns version conflicts', async () => {
       esClient.asInternalUser.bulk = jest.fn().mockResolvedValue({
         errors: true,
         items: [
@@ -247,7 +248,7 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
           {
             migration_id: 'mig-1',
             original_workflow: {
-              id: 'tines-default-one',
+              id: 'story-guid-1',
               vendor: 'tines',
               title: 'One',
               data: '{}',
@@ -257,7 +258,7 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
           {
             migration_id: 'mig-1',
             original_workflow: {
-              id: 'tines-default-two',
+              id: 'story-guid-2',
               vendor: 'tines',
               title: 'Two',
               data: '{}',
@@ -265,7 +266,7 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
             },
           },
         ])
-      ).resolves.toEqual({ conflicts: ['tines-default-two'] });
+      ).resolves.toEqual({ conflicts: ['story-guid-2'] });
 
       expect(esClient.asInternalUser.bulk).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -273,13 +274,13 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
             {
               create: {
                 _index: '.kibana-siem-workflow-migrations-workflows',
-                _id: 'tines-default-one',
+                _id: 'story-guid-1',
               },
             },
             {
               create: {
                 _index: '.kibana-siem-workflow-migrations-workflows',
-                _id: 'tines-default-two',
+                _id: 'story-guid-2',
               },
             },
           ]),

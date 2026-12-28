@@ -24,53 +24,33 @@ export interface StableWorkflowIdParams {
   vendor: SiemMigrationVendor;
   spaceId: string;
   storyName: string;
-  guid?: string;
-  /** Set by ingest when another story of the space already has the same slug. */
-  withGuid?: boolean;
 }
 
 const slug = (value: string): string => toSlugIdentifier(value.slice(0, MAX_SLUG_INPUT));
 
 /**
- * `<vendor>-<space>-<story_slug>[-<guid>]`, the stable id of a migrated workflow.
+ * `<vendor>-<space>-<story_slug>`, the stable id of a migrated workflow.
  *
  * The story slug comes from `generateWorkflowId` (workflows_management common/lib/import).
  * It is called on an already-valid slug: for an input with no slug characters, `generateWorkflowId`
  * returns `workflow-<uuid>` (kbn-human-readable-id generate_human_readable_id.ts), which changes on
- * every call and breaks overwrite-on-retranslate. Building the slug first (same `toSlugIdentifier`,
- * guid fallback, cut to the id length limit) means that fallback is never reached, and
- * `generateWorkflowId` only adds its reserved-prefix rule. When the guid is appended, its slug is
- * reserved before the story slug is cut, so a long name cannot slice the suffix off. The space id
- * is slugified because Kibana space ids allow `_` and `workflowIdSchema`
- * (`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`) does not.
+ * every call. Building the slug first (same `toSlugIdentifier`, cut to the id length limit) means
+ * that fallback is never reached, and `generateWorkflowId` only adds its reserved-prefix rule.
+ * The space id is slugified because Kibana space ids allow `_` and `workflowIdSchema`
+ * (`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`) does not. Tines story names are unique, so the guid is not
+ * part of this id.
  */
 export const getStableWorkflowId = ({
   vendor,
   spaceId,
   storyName,
-  guid,
-  withGuid = false,
 }: StableWorkflowIdParams): string => {
-  const guidSlug = guid ? slug(guid) : '';
-  const storySlug = slug(storyName) || guidSlug;
+  const storySlug = slug(storyName);
   if (!storySlug) {
-    throw new StableWorkflowIdError(
-      `Cannot build a stable workflow id for story "${storyName}" without a guid`
-    );
+    throw new StableWorkflowIdError(`Cannot build a stable workflow id for story "${storyName}"`);
   }
   const prefix = `${slug(vendor)}-${slug(spaceId)}`;
-  const guidSuffix = withGuid && guidSlug ? `-${guidSlug}` : '';
-  if (!guidSuffix) {
-    return generateWorkflowId(
-      `${prefix}-${storySlug}`.slice(0, HUMAN_READABLE_ID_MAX_LENGTH).replace(/-+$/, '')
-    );
-  }
-  const room = HUMAN_READABLE_ID_MAX_LENGTH - prefix.length - guidSuffix.length - 1;
-  const trimmedStory = storySlug.slice(0, Math.max(room, 0)).replace(/-+$/, '');
-  if (room < 1 || !trimmedStory) {
-    throw new StableWorkflowIdError(
-      `Cannot build a stable workflow id for story "${storyName}" because the guid suffix does not fit`
-    );
-  }
-  return generateWorkflowId(`${prefix}-${trimmedStory}${guidSuffix}`.replace(/-+$/, ''));
+  return generateWorkflowId(
+    `${prefix}-${storySlug}`.slice(0, HUMAN_READABLE_ID_MAX_LENGTH).replace(/-+$/, '')
+  );
 };

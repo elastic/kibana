@@ -45,7 +45,7 @@ export default ({ getService }: FtrProviderContext) => {
       migrationId = response.body.migration_id;
     });
 
-    it('stores each Tines story under a stable id', async () => {
+    it('stores each Tines story under its guid', async () => {
       const { body } = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
         body: [tinesStoryExport],
@@ -54,14 +54,16 @@ export default ({ getService }: FtrProviderContext) => {
       expect(body).toEqual([]);
       const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
       expect(indexed.hits.hits).toHaveLength(1);
+      expect(indexed.hits.hits[0]._id).toBe('story-guid-1');
       expect(indexed.hits.hits[0]._source?.original_workflow).toMatchObject({
-        id: 'tines-default-receive-alert',
+        id: 'story-guid-1',
         vendor: 'tines',
         title: tinesStoryExport.name,
         description: tinesStoryExport.description,
         format: 'json',
         data: JSON.stringify(tinesStoryExport),
       });
+      expect(indexed.hits.hits[0]._source?.original_workflow).not.toHaveProperty('guid');
       expect(indexed.hits.hits[0]._source?.status).toBe('pending');
     });
 
@@ -91,10 +93,14 @@ export default ({ getService }: FtrProviderContext) => {
       const stored = indexed.hits.hits.map((hit) => hit._source?.original_workflow);
       expect(stored).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: 'tines-default-receive-alert', title: 'Receive alert' }),
-          expect.objectContaining({ id: 'tines-default-misp-query', title: 'MISP query' }),
+          expect.objectContaining({ id: 'story-guid-1', title: 'Receive alert' }),
+          expect.objectContaining({ id: 'child-guid', title: 'MISP query' }),
         ])
       );
+      expect(indexed.hits.hits.map((hit) => hit._id).sort()).toEqual([
+        'child-guid',
+        'story-guid-1',
+      ]);
       expect(stored).toHaveLength(2);
       const parentData = stored.find((item) => item?.title === 'Receive alert')?.data;
       expect(parentData).toBeDefined();
@@ -141,7 +147,7 @@ export default ({ getService }: FtrProviderContext) => {
           yaml: 'version: "1"\n',
         },
         original_workflow: {
-          id: 'tines-default-receive-alert',
+          id: 'story-guid-1',
           description: 'Updated from Tines',
         },
       });
@@ -182,6 +188,17 @@ export default ({ getService }: FtrProviderContext) => {
         migrationId,
         body: [],
         expectStatusCode: 204,
+      });
+
+      const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
+      expect(indexed.hits.hits).toHaveLength(0);
+    });
+
+    it('rejects a story with no guid and stores nothing', async () => {
+      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [{ ...tinesStoryExport, guid: undefined }],
+        expectStatusCode: 400,
       });
 
       const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });

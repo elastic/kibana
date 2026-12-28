@@ -266,21 +266,19 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(clients.siemWorkflowMigrationsClient.data.items.getSpaceStories).toHaveBeenCalledWith({
-        guids: ['story-guid-1'],
-        ids: ['tines-default-receive-alert', 'tines-default-receive-alert-story-guid-1'],
-      });
+      expect(clients.siemWorkflowMigrationsClient.data.items.getSpaceStories).toHaveBeenCalledWith([
+        'story-guid-1',
+      ]);
       expect(
         clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
-            id: 'tines-default-receive-alert',
+            id: 'story-guid-1',
             vendor: 'tines',
             title: 'Receive alert',
             description: 'Imported from Tines',
-            guid: 'story-guid-1',
             data: JSON.stringify(tinesStory),
             format: 'json',
           },
@@ -293,11 +291,10 @@ describe('workflow migration routes', () => {
       expect(response.ok).toHaveBeenCalledWith({ body: [] });
     });
 
-    it('uses the story name when the export has no guid and omits a null description', async () => {
+    it('omits a null description', async () => {
       const story = {
-        name: 'Untitled story',
+        ...tinesStory,
         description: null,
-        agents: [{ type: 'Agents::EventTransformationAgent', name: 'Map', guid: 'agent-2' }],
       };
       registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
       await invokeHandler(
@@ -318,10 +315,94 @@ describe('workflow migration routes', () => {
         {
           migration_id: 'mig-1',
           original_workflow: {
-            id: 'tines-default-untitled-story',
+            id: 'story-guid-1',
             vendor: 'tines',
-            title: 'Untitled story',
+            title: 'Receive alert',
             data: JSON.stringify(story),
+            format: 'json',
+          },
+        },
+      ]);
+    });
+
+    it('stores an embedded sub-story under its own guid', async () => {
+      const child = {
+        name: 'MISP query',
+        guid: 'child-guid',
+        agents: [{ type: 'Agents::HTTPRequestAgent', name: 'Search', guid: 'child-agent' }],
+      };
+      const parent = { ...tinesStory, send_to_stories: [child] };
+      registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
+      await invokeHandler(
+        'post',
+        SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+        requestMock.create({
+          method: 'post',
+          path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          params: { migration_id: 'mig-1' },
+          body: [parent],
+        })
+      );
+
+      expect(clients.siemWorkflowMigrationsClient.data.items.getSpaceStories).toHaveBeenCalledWith([
+        'story-guid-1',
+        'child-guid',
+      ]);
+      expect(
+        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+      ).toHaveBeenCalledWith([
+        {
+          migration_id: 'mig-1',
+          original_workflow: {
+            id: 'story-guid-1',
+            vendor: 'tines',
+            title: 'Receive alert',
+            description: 'Imported from Tines',
+            data: JSON.stringify(tinesStory),
+            format: 'json',
+          },
+        },
+        {
+          migration_id: 'mig-1',
+          original_workflow: {
+            id: 'child-guid',
+            vendor: 'tines',
+            title: 'MISP query',
+            data: JSON.stringify(child),
+            format: 'json',
+          },
+        },
+      ]);
+    });
+
+    it('stores the last copy when one upload contains the same guid twice', async () => {
+      const first = { ...tinesStory, description: 'first' };
+      const last = { ...tinesStory, description: 'last' };
+      registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
+      await invokeHandler(
+        'post',
+        SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+        requestMock.create({
+          method: 'post',
+          path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          params: { migration_id: 'mig-1' },
+          body: [first, last],
+        })
+      );
+
+      expect(
+        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+      ).toHaveBeenCalledWith([
+        {
+          migration_id: 'mig-1',
+          original_workflow: {
+            id: 'story-guid-1',
+            vendor: 'tines',
+            title: 'Receive alert',
+            description: 'last',
+            data: JSON.stringify(last),
             format: 'json',
           },
         },
@@ -332,8 +413,7 @@ describe('workflow migration routes', () => {
       clients.siemWorkflowMigrationsClient.data.items.getSpaceStories.mockResolvedValueOnce([
         {
           documentId: 'doc-1',
-          originalWorkflowId: 'tines-default-receive-alert',
-          guid: 'story-guid-1',
+          originalWorkflowId: 'story-guid-1',
           migrationId: 'mig-1',
         },
       ]);
@@ -359,11 +439,10 @@ describe('workflow migration routes', () => {
         {
           id: 'doc-1',
           original_workflow: {
-            id: 'tines-default-receive-alert',
+            id: 'story-guid-1',
             vendor: 'tines',
             title: 'Receive alert',
             description: 'Imported from Tines',
-            guid: 'story-guid-1',
             data: JSON.stringify(tinesStory),
             format: 'json',
           },
@@ -424,8 +503,7 @@ describe('workflow migration routes', () => {
       clients.siemWorkflowMigrationsClient.data.items.getSpaceStories.mockResolvedValueOnce([
         {
           documentId: 'doc-1',
-          originalWorkflowId: 'tines-default-receive-alert',
-          guid: 'story-guid-1',
+          originalWorkflowId: 'story-guid-1',
           migrationId: 'mig-9',
         },
       ]);
@@ -453,20 +531,28 @@ describe('workflow migration routes', () => {
       ).toHaveBeenCalledWith('mig-2', { filters: { hasContent: false } });
     });
 
-    it('retries a stable id conflict against the story that won the create', async () => {
+    it('replaces the original workflow when a concurrent create already stored the guid', async () => {
+      const story = {
+        ...tinesStory,
+        agents: [
+          {
+            ...tinesStory.agents[0],
+            options: { url: '{{.RESOURCE.the_hive_url}}/api/alert' },
+          },
+        ],
+      };
       clients.siemWorkflowMigrationsClient.data.items.getSpaceStories
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([
           {
-            documentId: 'tines-default-receive-alert',
-            originalWorkflowId: 'tines-default-receive-alert',
-            guid: 'other-guid',
+            documentId: 'story-guid-1',
+            originalWorkflowId: 'story-guid-1',
             migrationId: 'mig-9',
           },
         ]);
-      clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
-        .mockResolvedValueOnce({ conflicts: ['tines-default-receive-alert'] })
-        .mockResolvedValueOnce({ conflicts: [] });
+      clients.siemWorkflowMigrationsClient.data.items.createWithStableIds.mockResolvedValueOnce({
+        conflicts: ['story-guid-1'],
+      });
       registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
       const response = await invokeHandler(
         'post',
@@ -476,27 +562,35 @@ describe('workflow migration routes', () => {
           path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
           routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
           params: { migration_id: 'mig-1' },
-          body: [tinesStory],
+          body: [story],
         })
       );
 
       expect(
         clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
-      ).toHaveBeenNthCalledWith(2, [
-        expect.objectContaining({
-          migration_id: 'mig-1',
-          original_workflow: expect.objectContaining({
-            id: 'tines-default-receive-alert-story-guid-1',
-          }),
-        }),
-      ]);
+      ).toHaveBeenCalledTimes(1);
       expect(
         clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
-      ).not.toHaveBeenCalled();
+      ).toHaveBeenCalledWith([
+        {
+          id: 'story-guid-1',
+          original_workflow: {
+            id: 'story-guid-1',
+            vendor: 'tines',
+            title: 'Receive alert',
+            description: 'Imported from Tines',
+            data: JSON.stringify(story),
+            format: 'json',
+          },
+        },
+      ]);
+      expect(clients.siemWorkflowMigrationsClient.data.resources.create).toHaveBeenCalledWith([
+        { migration_id: 'mig-9', type: 'resource', name: 'the_hive_url' },
+      ]);
       expect(response.ok).toHaveBeenCalled();
     });
 
-    it('rejects a slug collision that has no guid and stores nothing', async () => {
+    it('rejects a story with no guid and stores nothing', async () => {
       const unnamed = {
         name: 'Triage',
         agents: [{ type: 'Agents::WebhookAgent', name: 'Start', guid: 'agent-guid' }],
@@ -510,11 +604,16 @@ describe('workflow migration routes', () => {
           path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
           routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
           params: { migration_id: 'mig-1' },
-          body: [unnamed, { ...unnamed }],
+          body: [unnamed],
         })
       );
 
-      expect(response.badRequest).toHaveBeenCalled();
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: 'Cannot store story "Triage" because the export has no guid',
+      });
+      expect(
+        clients.siemWorkflowMigrationsClient.data.items.getSpaceStories
+      ).not.toHaveBeenCalled();
       expect(
         clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
       ).not.toHaveBeenCalled();
@@ -522,6 +621,43 @@ describe('workflow migration routes', () => {
         clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
       ).not.toHaveBeenCalled();
       expect(clients.siemWorkflowMigrationsClient.data.resources.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an embedded sub-story with no guid and stores nothing', async () => {
+      const parent = {
+        ...tinesStory,
+        send_to_stories: [
+          {
+            name: 'MISP query',
+            agents: [{ type: 'Agents::HTTPRequestAgent', name: 'Search', guid: 'child-agent' }],
+          },
+        ],
+      };
+      registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
+      const response = await invokeHandler(
+        'post',
+        SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+        requestMock.create({
+          method: 'post',
+          path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          params: { migration_id: 'mig-1' },
+          body: [parent],
+        })
+      );
+
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: 'Cannot store story "MISP query" because the export has no guid',
+      });
+      expect(
+        clients.siemWorkflowMigrationsClient.data.items.getSpaceStories
+      ).not.toHaveBeenCalled();
+      expect(
+        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+      ).not.toHaveBeenCalled();
+      expect(
+        clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
+      ).not.toHaveBeenCalled();
     });
 
     it('does not store workflows when the Tines story list is empty', async () => {
