@@ -17,7 +17,7 @@ import {
   slackRequestWithRateLimitRetry,
 } from './request';
 
-export const getSendMessagePayload = ({
+const getSendMessagePayload = ({
   text,
   blocks,
   threadTs,
@@ -33,8 +33,14 @@ export const getSendMessagePayload = ({
 
 export const sendMessageViaWebhook = async (
   ctx: ActionContext,
-  payload: Record<string, unknown>
+  input: SlackSendMessageInput
 ): Promise<{ ok: true }> => {
+  if (input.channel) {
+    throw new Error(
+      'channel is not supported with an incoming webhook, which has a fixed channel. Remove channel, or use a different connector.'
+    );
+  }
+
   const webhookUrl = ctx.secrets?.webhookUrl;
   if (typeof webhookUrl !== 'string') {
     throw new Error('webhookUrl is required for incoming webhook authentication');
@@ -46,7 +52,7 @@ export const sendMessageViaWebhook = async (
     action: 'sendMessage',
     maxRetries: SLACK_MAX_RETRIES,
     request: () =>
-      ctx.client.post<string>(webhookUrl, payload, {
+      ctx.client.post<string>(webhookUrl, getSendMessagePayload(input), {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       }),
   }).catch((error: AxiosError<unknown>) => {
