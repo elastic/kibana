@@ -747,6 +747,15 @@ export class WorkflowTaskManager {
       return woken;
     }
 
+    // A newly scheduled wake task is available by ID before it appears in search.
+    try {
+      await this.runSoonWithConflictRetry(getWorkflowWakeTaskId(workflowExecutionId));
+      return true;
+    } catch (error) {
+      if (error instanceof TaskAlreadyRunningError) return false;
+      if (!SavedObjectsErrorHelpers.isNotFoundError(error)) throw error;
+    }
+
     if (await this.hasActiveExecutionTask(workflowExecutionId)) {
       return false;
     }
