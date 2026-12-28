@@ -10,7 +10,7 @@ import { ToolType } from '@kbn/agent-builder-common';
 import type { ToolAvailabilityContext, ToolAvailabilityResult } from '@kbn/agent-builder-server';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { createBuiltinProviderFn } from './builtin_provider';
 import { createBuiltinToolRegistry } from './builtin_registry';

@@ -18,7 +18,6 @@ project:
   sourceRoot: src/platform/packages/shared/kbn-management/settings/hooks
 dependsOn:
   - '@kbn/core-ui-settings-browser'
-  - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/core-ui-settings-common'
   - '@kbn/i18n'
   - '@kbn/management-settings-field-definition'

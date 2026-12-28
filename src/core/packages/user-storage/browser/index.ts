@@ -7,5 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { IUserStorageClient, UserStorageProviderProps, UserStorageSetter } from './src';
-export { UserStorageProvider, useUserStorage, useUserStorageClient } from './src';
+export type { IUserStorageClient } from './src/types';
+export { UserStorageProvider } from './src/user_storage_provider';
+export type { UserStorageProviderProps } from './src/user_storage_provider';
+export { useUserStorage, useUserStorageClient } from './src/use_user_storage';
+export type { UserStorageSetter } from './src/use_user_storage';

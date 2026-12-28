@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { runSearchTool } from '@kbn/agent-builder-genai-utils/tools';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools';

@@ -10,7 +10,7 @@ import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugi
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../common/types/alerts';
 import {

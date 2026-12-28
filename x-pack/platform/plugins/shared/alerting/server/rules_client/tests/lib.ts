@@ -10,7 +10,7 @@ import type { IEventLogClient } from '@kbn/event-log-plugin/server';
 import { actionsClientMock } from '@kbn/actions-plugin/server/mocks';
 import { eventLogClientMock } from '@kbn/event-log-plugin/server/mocks';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
 import type { ConstructorOptions } from '../rules_client';
 import type { RuleTypeRegistry } from '../../rule_type_registry';

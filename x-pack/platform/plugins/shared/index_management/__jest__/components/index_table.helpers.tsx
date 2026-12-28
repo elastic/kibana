@@ -19,7 +19,7 @@ import {
   coreMock,
 } from '@kbn/core/public/mocks';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import type { AppDependencies } from '../../public/application/app_context';
 import { AppContextProvider } from '../../public/application/app_context';
 import type { Index } from '../../common';

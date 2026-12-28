@@ -13,7 +13,7 @@ import type { InternalPrebootServicePreboot } from '@kbn/core-preboot-server/int
 import type { InternalContextPreboot } from '@kbn/core-http-context-server-internal';
 import type { InternalHttpServicePreboot } from '@kbn/core-http-server-internal';
 import type { InternalElasticsearchServicePreboot } from '@kbn/core-elasticsearch-server-internal';
-import type { InternalUiSettingsServicePreboot } from '@kbn/core-ui-settings-server-internal';
+import type { InternalUiSettingsServicePreboot } from '@kbn/core-ui-settings-server/internal';
 import type { InternalHttpResourcesPreboot } from '@kbn/core-http-resources-server-internal';
 
 /** @internal */

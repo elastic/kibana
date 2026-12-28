@@ -9,7 +9,7 @@
 
 import type { HttpResourcesServiceToolkit } from '@kbn/core-http-resources-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 
 // partial duplicate of coreMock
 export function createCoreRequestHandlerContextMock() {

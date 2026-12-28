@@ -12,7 +12,7 @@ import type {
 } from '@kbn/agent-builder-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { LRUCache } from 'lru-cache';
 import { AvailabilityCache } from './availability_cache';
 

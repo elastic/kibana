@@ -24,7 +24,7 @@ import { savedSearchPluginMock } from '@kbn/saved-search-plugin/public/mocks';
 
 import type { AppDependencies } from '../app_dependencies';
 import type { SavedObjectsManagementPluginStart } from '@kbn/saved-objects-management-plugin/public';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';

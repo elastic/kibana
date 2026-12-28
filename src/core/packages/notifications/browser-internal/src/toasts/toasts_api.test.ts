@@ -13,7 +13,7 @@ import type { MountPoint, UnmountCallback } from '@kbn/core-mount-utils-browser'
 import { ToastsApi } from './toasts_api';
 
 import { apm } from '@elastic/apm-rum';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 
 jest.mock('@elastic/apm-rum', () => ({

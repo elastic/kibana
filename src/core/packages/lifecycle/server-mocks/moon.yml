@@ -35,7 +35,7 @@ dependsOn:
   - '@kbn/core-rendering-server-mocks'
   - '@kbn/core-saved-objects-server-internal'
   - '@kbn/core-status-server'
-  - '@kbn/core-ui-settings-server-mocks'
+  - '@kbn/core-ui-settings-server'
   - '@kbn/core-usage-data-server-internal'
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/core-logging-server-mocks'
@@ -48,7 +48,7 @@ dependsOn:
   - '@kbn/core-di-mocks'
   - '@kbn/core-data-streams-server'
   - '@kbn/core-pubsub-server-mocks'
-  - '@kbn/core-user-storage-server-mocks'
+  - '@kbn/core-user-storage-server'
   - '@kbn/lazy-object'
   - '@kbn/core-user-activity-server'
 tags:

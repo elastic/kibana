@@ -30,7 +30,7 @@
     "@kbn/ml-trained-models-utils",
     "@kbn/i18n-react",
     "@kbn/test-jest-helpers",
-    "@kbn/core-ui-settings-browser-mocks",
+    "@kbn/core-ui-settings-browser",
     "@kbn/shared-ux-page-kibana-template",
     "@kbn/ui-theme",
     "@kbn/config-schema",

@@ -53,7 +53,7 @@
     "@kbn/core-feature-flags-browser",
     "@kbn/core-http-browser-mocks",
     "@kbn/core-security-browser",
-    "@kbn/core-ui-settings-browser-mocks",
+    "@kbn/core-ui-settings-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/core-notifications-browser-mocks"
   ]

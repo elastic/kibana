@@ -32,7 +32,7 @@ import { usageCollectionPluginMock } from '@kbn/usage-collection-plugin/public/m
 import { createKibanaReactContext } from '@kbn/kibana-react-plugin/public';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
 import { EuiThemeProvider } from '@elastic/eui';
 import { ReindexService } from '@kbn/reindex-service-plugin/public';

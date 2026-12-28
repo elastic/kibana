@@ -19,6 +19,23 @@ project:
 dependsOn:
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/core-ui-settings-common'
+  - '@kbn/ui-shared-deps-npm'
+  - '@kbn/logging'
+  - '@kbn/std'
+  - '@kbn/i18n'
+  - '@kbn/config-schema'
+  - '@kbn/core-base-server'
+  - '@kbn/core-http-server'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/core-saved-objects-server'
+  - '@kbn/core-saved-objects-server-internal'
+  - '@kbn/config'
+  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-saved-objects-api-server-internal'
+  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-saved-objects-common'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

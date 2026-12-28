@@ -14,7 +14,7 @@ import type {
   IUiSettingsMetadataClient,
   UiSettingsMetadataState,
 } from '@kbn/core-ui-settings-browser';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { useEditableSettings } from './use_editable_settings';
 
 type RawSettings = ReturnType<IUiSettingsClient['getAll']>;

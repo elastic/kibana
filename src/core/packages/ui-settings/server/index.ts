@@ -7,9 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type {
-  IUiSettingsClient,
-  UiSettingsServiceSetup,
-  UiSettingsServiceStart,
-  UiSettingsRequestHandlerContext,
-} from './src';
+export type { IUiSettingsClient } from './src/ui_settings_client';
+export type { UiSettingsServiceSetup, UiSettingsServiceStart } from './src/ui_settings_contracts';
+export type { UiSettingsRequestHandlerContext } from './src/request_handler_context';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import type { TimeRange } from '@kbn/data-plugin/common';
 import { renderHook } from '@testing-library/react';
 import type { UnifiedHistogramBucketInterval } from '../../../types';

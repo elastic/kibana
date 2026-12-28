@@ -30,7 +30,7 @@
     "@kbn/core-overlays-browser",
     "@kbn/core-chrome-browser-mocks",
     "@kbn/core-fatal-errors-browser",
-    "@kbn/core-ui-settings-browser-mocks",
+    "@kbn/core-ui-settings-browser",
     "@kbn/core-http-browser-mocks",
     "@kbn/core-deprecations-browser",
     "@kbn/utility-types",

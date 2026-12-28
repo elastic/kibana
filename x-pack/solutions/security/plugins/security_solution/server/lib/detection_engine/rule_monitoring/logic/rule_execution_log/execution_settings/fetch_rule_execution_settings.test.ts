@@ -6,7 +6,7 @@
  */
 
 import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 
 import { createMockConfig } from '../../../../../../config.mock';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../../../../plugin_contract';

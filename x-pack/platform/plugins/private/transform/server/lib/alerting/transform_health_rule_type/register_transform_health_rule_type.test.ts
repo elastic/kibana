@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { AlertsClientError } from '@kbn/alerting-plugin/server';
 import { isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/server';

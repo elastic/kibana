@@ -274,7 +274,6 @@
     "@kbn/shared-ux-file-types",
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-plugin",
-    "@kbn/core-ui-settings-server-mocks",
     "@kbn/agent-builder-browser",
     "@kbn/agentic-investigations-common",
     "@kbn/agentic-investigations-impact",

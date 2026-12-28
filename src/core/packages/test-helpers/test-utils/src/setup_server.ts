@@ -16,7 +16,7 @@ import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-inter
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';

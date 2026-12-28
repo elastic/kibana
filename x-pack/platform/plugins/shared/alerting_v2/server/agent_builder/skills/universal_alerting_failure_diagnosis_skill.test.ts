@@ -8,7 +8,7 @@
 import { platformCoreTools } from '@kbn/agent-builder-common/tools';
 import type { AvailabilityConfig } from '@kbn/agent-builder-server/availability';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import {
   ALERTING_TOOL_IDS,
   ALERTING_V2_EXPERIMENTAL_FEATURES_SETTING_ID,

@@ -12,7 +12,7 @@ import { BehaviorSubject } from 'rxjs';
 jest.mock('./disable_animations.css?raw', () => 'MOCK DISABLE ANIMATIONS CSS');
 
 import { StylesService } from './styles_service';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 
 describe('StylesService', () => {
   const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 100));

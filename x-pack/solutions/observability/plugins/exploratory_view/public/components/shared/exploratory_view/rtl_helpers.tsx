@@ -30,7 +30,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { casesPluginMock } from '@kbn/cases-plugin/public/mocks';
 import type { DataViewSpec } from '@kbn/data-views-plugin/public';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import * as useValuesListHook from '@kbn/observability-shared-plugin/public/hooks/use_values_list';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { rumFieldFormats } from './configurations/rum/field_formats';

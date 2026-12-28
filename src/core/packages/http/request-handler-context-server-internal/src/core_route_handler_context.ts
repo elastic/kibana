@@ -24,7 +24,7 @@ import {
 import {
   CoreUiSettingsRouteHandlerContext,
   type InternalUiSettingsServiceStart,
-} from '@kbn/core-ui-settings-server-internal';
+} from '@kbn/core-ui-settings-server/internal';
 import {
   CoreSecurityRouteHandlerContext,
   type InternalSecurityServiceStart,

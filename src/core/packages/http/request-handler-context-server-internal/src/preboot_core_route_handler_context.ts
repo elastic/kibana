@@ -13,7 +13,7 @@ import type {
   PrebootUiSettingsRequestHandlerContext,
   PrebootCoreRequestHandlerContext,
 } from '@kbn/core-http-request-handler-context-server';
-import type { InternalUiSettingsServicePreboot } from '@kbn/core-ui-settings-server-internal';
+import type { InternalUiSettingsServicePreboot } from '@kbn/core-ui-settings-server/internal';
 
 /**
  * @internal

@@ -24,7 +24,7 @@ import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { statusServiceMock } from '@kbn/core-status-server/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
@@ -35,7 +35,7 @@ import { pricingServiceMock } from '@kbn/core-pricing-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { dataStreamServiceMock } from '@kbn/core-data-streams-server/internal.mocks';
 import { pubSubServiceMock } from '@kbn/core-pubsub-server-mocks';
-import { userStorageServiceMock } from '@kbn/core-user-storage-server-mocks';
+import { userStorageServiceMock } from '@kbn/core-user-storage-server/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
 export function createInternalCoreSetupMock() {

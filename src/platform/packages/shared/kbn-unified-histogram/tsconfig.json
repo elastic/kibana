@@ -25,7 +25,6 @@
     "@kbn/search-types",
     "@kbn/discover-utils",
     "@kbn/ui-actions-plugin",
-    "@kbn/core-ui-settings-browser-mocks",
     "@kbn/core-ui-settings-browser",
     "@kbn/datemath",
     "@kbn/shared-ux-utility",
