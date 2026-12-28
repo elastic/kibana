@@ -651,17 +651,32 @@ export class QueryRuleOrchestrator {
   /**
    * Keeps the rules that exist in line with their queries while the space allows no new rule
    * (paused, or Discovery retired). Uses the update that creates nothing, so a rule deleted in the
-   * meantime, by a purge for instance, stays deleted.
+   * meantime, by a purge for instance, stays deleted. Fails only once every update has settled,
+   * so none still runs after the source write lease is released.
    */
   private async updateExistingRules(links: QueryLink[]): Promise<void> {
     const limiter = pLimit(RULE_INSTALL_CONCURRENCY);
-    await Promise.all(
+    const results = await Promise.allSettled(
       links.map((link) =>
         limiter(() =>
           this.rulesManagementClient.updateExistingRule(link.rule_id, toRuleDefinition(link))
         )
       )
     );
+    const failures = links.flatMap((link, index) => {
+      const result = results[index];
+      return result?.status === 'rejected' ? [{ id: link.rule_id, reason: result.reason }] : [];
+    });
+    const [firstFailure] = failures;
+    if (firstFailure) {
+      const { reason } = firstFailure;
+      throw new InstallQueriesError(
+        reason instanceof Error ? reason : new Error(String(reason)),
+        [],
+        [],
+        failures.map(({ id }) => id)
+      );
+    }
   }
 
   private async recreateMissingRules(sourceId: string, links: QueryLink[]): Promise<void> {

@@ -487,6 +487,38 @@ describe('QueryRuleOrchestrator', () => {
     ]);
   });
 
+  it('fails only after every update of existing rules has settled', async () => {
+    const first = makeLink({ id: 'first', severity_score: 80, ruleBacked: true });
+    const slow = makeLink({ id: 'slow', severity_score: 80, ruleBacked: true });
+    const { orchestrator, rulesManagementClient } = createOrchestrator({
+      currentLinks: [first, slow],
+      isDiscoveryActive: false,
+    });
+    let finishSlowUpdate: (updated: boolean) => void = () => {};
+    rulesManagementClient.updateExistingRule
+      .mockRejectedValueOnce(new Error('update failed'))
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          finishSlowUpdate = resolve;
+        })
+      );
+    let settled = false;
+
+    const sync = orchestrator
+      .syncQueries(SOURCE, [
+        { ...first.query, title: 'Renamed' },
+        { ...slow.query, title: 'Renamed too' },
+      ])
+      .finally(() => {
+        settled = true;
+      });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(settled).toBe(false);
+    finishSlowUpdate(true);
+    await expect(sync).rejects.toThrow('update failed');
+  });
+
   describe('upsertQuery', () => {
     it('preserves existing category when the incoming metadata update omits it', async () => {
       const existing = makeLink({ id: 'q1', category: 'error' });
