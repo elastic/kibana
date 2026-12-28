@@ -472,7 +472,6 @@ describe('workflow migration routes', () => {
       });
     });
 
-
     it('stores a story with no guid under its name', async () => {
       const unnamed = {
         name: 'Triage',
