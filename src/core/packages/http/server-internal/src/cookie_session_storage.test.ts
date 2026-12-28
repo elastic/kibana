@@ -71,7 +71,7 @@ describe('createCookieSessionStorageFactory', () => {
         expect.objectContaining({
           cookie: expect.objectContaining({
             name: 'test-cookie',
-            password: 'a'.repeat(32),
+            password: expect.objectContaining({ id: 'v2', default: 'a'.repeat(32) }),
             isSecure: false,
             path: '/',
             clearInvalid: false,
