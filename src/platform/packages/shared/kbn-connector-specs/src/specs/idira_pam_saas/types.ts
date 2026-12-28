@@ -9,16 +9,8 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
-/** Accounts page size: the API defaults to 50 and accepts at most 1000. */
-export const ACCOUNTS_DEFAULT_LIMIT = 50;
-/** Safe members page size: the API defaults to 25; 1000 is this connector's cap, matching accounts. */
-export const MEMBERS_DEFAULT_LIMIT = 25;
+/** The accounts API accepts at most 1000 per page; the other lists use the same cap. */
 export const MAX_PAGE_SIZE = 1000;
-/**
- * Activities getAccountActivity returns by default. The endpoint has no paging, so the connector
- * keeps the newest ones and keeps the result small enough for an agent.
- */
-export const ACTIVITIES_DEFAULT_LIMIT = 100;
 /** Upper bound on offset: far above any realistic vault, it only stops absurd values. */
 const MAX_OFFSET = 10_000_000;
 /** Vault safe names are at most 28 characters. */
@@ -91,9 +83,7 @@ const OffsetSchema = lazySchema(() =>
     .min(0)
     .max(MAX_OFFSET)
     .optional()
-    .describe(
-      'Index of the first result (default 0). To read the next page, pass the `nextOffset` value from the previous result.'
-    )
+    .describe('Index of the first result (default 0). Raise it to read the next page.')
 );
 
 const UserIdSchema = lazySchema(() =>
@@ -142,14 +132,14 @@ export const ListAccountsInputSchema = lazySchema(() =>
       .max(500)
       .optional()
       .describe(
-        'Space-separated keywords matched against account name, address and user name, for example "svc-backup 10.0.0.5". Take them from the alert (user name, host address).'
+        'Space-separated keywords matched against account name, address, user name and platform name, for example "svc-backup 10.0.0.5". Take them from the alert (user name, host address).'
       ),
     searchType: z
       .enum(['contains', 'startswith'])
       .optional()
       .describe('How keywords match: "contains" (vendor default) or "startswith".'),
     safeName: SafeNameSchema.optional().describe(
-      'Only accounts in this safe, for example "SOC-Servers". Sent as the filter condition safeName eq <value>.'
+      'Only accounts in this safe, for example "SOC-Servers".'
     ),
     filter: z
       .string()
@@ -163,7 +153,7 @@ export const ListAccountsInputSchema = lazySchema(() =>
       .enum(ACCOUNT_SAVED_FILTERS)
       .optional()
       .describe(
-        'A vault saved filter, sent as savedfilter, for example "Recently", "FailedChange", "ScheduledForChange" or "Locked" (Locked returns only accounts locked by the service user). Can be combined with search, filter, safeName and platformId.'
+        'A vault saved filter, for example "Recently", "FailedChange", "ScheduledForChange" or "Locked" (Locked returns only accounts locked by the service user). Can be combined with search, filter and safeName.'
       ),
     sort: z
       .string()
@@ -178,7 +168,7 @@ export const ListAccountsInputSchema = lazySchema(() =>
       .min(1)
       .max(MAX_PAGE_SIZE)
       .optional()
-      .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default ${ACCOUNTS_DEFAULT_LIMIT}).`),
+      .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default 50).`),
   })
 );
 export type ListAccountsInput = z.infer<typeof ListAccountsInputSchema>;
@@ -190,22 +180,6 @@ export const AccountIdInputSchema = lazySchema(() =>
 );
 export type AccountIdInput = z.infer<typeof AccountIdInputSchema>;
 
-export const AccountActivityInputSchema = lazySchema(() =>
-  z.object({
-    accountId: AccountIdSchema,
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .optional()
-      .describe(
-        `Most activities to return, newest first, 1 to ${MAX_PAGE_SIZE} (default ${ACTIVITIES_DEFAULT_LIMIT}). Older activities beyond it are left out.`
-      ),
-  })
-);
-export type AccountActivityInput = z.infer<typeof AccountActivityInputSchema>;
-
 export const ChangeAccountPasswordInputSchema = lazySchema(() =>
   z.object({
     accountId: AccountIdSchema,
@@ -213,7 +187,7 @@ export const ChangeAccountPasswordInputSchema = lazySchema(() =>
       .boolean()
       .optional()
       .describe(
-        'Only matters for an account in an account group. Defaults to false: only this account changes. The connector always sends the value, as both ChangeEntireGroup and ChangeCredsForGroup because the vendor docs use both names and the vendor default is true. Set true to change every account in the group.'
+        'Only matters for an account in an account group. Defaults to false: only this account changes. Set true to change every account in the group.'
       ),
   })
 );
@@ -227,7 +201,7 @@ export const SetAccountPasswordInputSchema = lazySchema(() =>
       .min(1)
       .max(128)
       .describe(
-        'The new password, at most 128 characters, meeting the platform password policy. A secret: take it from a secret store, never from alert data. It is passed straight to Privilege Cloud and never stored, logged or returned by the connector.'
+        'The new password, at most 128 characters, meeting the platform password policy. A secret: take it from a secret store, never from alert data. The connector does not log or return it, but in a workflow the step input, this value included, is saved with the execution.'
       ),
     changeImmediately: z
       .boolean()
@@ -369,7 +343,7 @@ export const ListSafeMembersInputSchema = lazySchema(() =>
       .min(1)
       .max(MAX_PAGE_SIZE)
       .optional()
-      .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (vendor default ${MEMBERS_DEFAULT_LIMIT}).`),
+      .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default 25).`),
   })
 );
 export type ListSafeMembersInput = z.infer<typeof ListSafeMembersInputSchema>;
@@ -483,8 +457,6 @@ export type RemoveSafeMemberInput = z.infer<typeof RemoveSafeMemberInputSchema>;
 // Privileged sessions
 // ---------------------------------------------------------------------------
 
-/** Live sessions and recordings page size: the API defaults to 25. */
-export const SESSIONS_DEFAULT_LIMIT = 25;
 /** Upper bound on a Unix time in seconds (year 3000): it only stops absurd values. */
 const MAX_EPOCH_SECONDS = 32_503_680_000;
 
@@ -552,7 +524,7 @@ export const ListSessionsInputSchema = lazySchema(() =>
         .min(1)
         .max(MAX_PAGE_SIZE)
         .optional()
-        .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default ${SESSIONS_DEFAULT_LIMIT}).`),
+        .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default 25).`),
     })
     .refine(
       (value) =>
@@ -571,6 +543,7 @@ export const SessionIdInputSchema = lazySchema(() =>
       .trim()
       .min(1)
       .max(200)
+      .refine(isNotDotSegment, 'Session ID cannot be "." or "..".')
       .describe('ID of a live session: the `SessionGuid` value listLiveSessions returns for it.'),
   })
 );
@@ -625,7 +598,7 @@ export const ListUsersInputSchema = lazySchema(() =>
       .boolean()
       .optional()
       .describe(
-        'true also returns enabled, suspended (true after too many failed logons), groupsMembership and, for LDAP users, userDN. Sent as ExtendedDetails; the API default is false.'
+        'true also returns enableUser (false while the user is disabled), suspended (true after too many failed logons), groupsMembership and, for LDAP users, userDN. Defaults to false.'
       ),
   })
 );

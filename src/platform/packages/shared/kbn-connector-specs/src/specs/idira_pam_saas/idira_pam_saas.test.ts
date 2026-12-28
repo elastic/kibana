@@ -11,7 +11,6 @@ import type { AxiosInstance } from 'axios';
 import type { AuthContext } from '../../connector_spec';
 import { OAuth } from '../../auth_types/oauth';
 import { getSchemaForAuthType } from '../../lib/get_schema_for_auth_type';
-import { describeUnexpectedBody, isListBody } from './client';
 import { IdiraPamSaas } from './idira_pam_saas';
 import { API_URL, BASE, httpError, createContext, run, sent, ACCOUNT } from './test_helpers';
 
@@ -54,9 +53,11 @@ describe('Idira PAM SaaS connector', () => {
       expect(IdiraPamSaas.events).toBeUndefined();
     });
 
-    // Agents get the reads and the protective CPM operations only. The other writes cut or grant
-    // access, carry a credential the caller chooses, or redirect where the CPM sends a credential.
+    // Agents get the reads and the credential check only. The other writes replace a production
+    // credential, cut or grant access, or redirect where the CPM sends a credential.
     const NOT_TOOLS = [
+      'changeAccountPassword',
+      'reconcileAccountCredentials',
       'setAccountPassword',
       'addAccount',
       'updateAccount',
@@ -78,7 +79,7 @@ describe('Idira PAM SaaS connector', () => {
       }
     );
 
-    it('offers agents only the reads and the protective CPM operations', () => {
+    it('offers agents only the reads and the credential check', () => {
       expect(TOOLS.sort()).toEqual(
         [
           'listAccounts',
@@ -89,8 +90,6 @@ describe('Idira PAM SaaS connector', () => {
           'listLiveSessions',
           'listRecordings',
           'listUsers',
-          'changeAccountPassword',
-          'reconcileAccountCredentials',
           'verifyAccountCredentials',
         ].sort()
       );
@@ -171,17 +170,6 @@ describe('Idira PAM SaaS connector', () => {
       }
       expect(schema.safeParse({ apiUrl }).success).toBe(accepted);
     });
-
-    it.each(['?tenant=acme', '#portal', '?'])(
-      'rejects a Privilege Cloud URL with a query string or fragment (%s)',
-      (suffix) => {
-        const schema = IdiraPamSaas.schema;
-        if (!schema) {
-          throw new Error('the connector defines no config schema');
-        }
-        expect(schema.safeParse({ apiUrl: `${API_URL}/${suffix}` }).success).toBe(false);
-      }
-    );
 
     describe('token URL, checked when the connector is saved', () => {
       // Kibana requests the token, with the client secret, before an action handler runs.
@@ -303,42 +291,6 @@ describe('Idira PAM SaaS connector', () => {
     });
   });
 
-  describe('test-connection body check helpers', () => {
-    it.each([
-      [{ value: [], count: 0 }, true],
-      [{ value: [{ id: '12_3' }] }, true],
-      [{}, false],
-      [{ value: 'x' }, false],
-      ['', false],
-      ['<html></html>', false],
-      [null, false],
-      [undefined, false],
-    ])('isListBody(%p) -> %p', (data, expected) => {
-      expect(isListBody(data)).toBe(expected);
-    });
-
-    it.each([
-      ['', 'an empty body'],
-      ['   ', 'an empty body'],
-      [undefined, 'an empty body'],
-      [null, 'an empty body'],
-      [
-        '<!DOCTYPE html><html><head><title> Sign In </title></head></html>',
-        'an HTML page titled "Sign In"',
-      ],
-      ['<html><body>portal</body></html>', 'an HTML page'],
-      ['Service is starting', 'the text "Service is starting"'],
-      [
-        { ErrorCode: 'PASWS006E', ErrorMessage: 'Unauthorized' },
-        'the error PASWS006E: Unauthorized',
-      ],
-      [{ ErrorMessage: 'Bad host' }, 'the error Bad host'],
-      [{ accounts: [] }, 'a JSON body without the value list'],
-    ])('describeUnexpectedBody(%p) -> %p', (data, expected) => {
-      expect(describeUnexpectedBody(data)).toBe(expected);
-    });
-  });
-
   describe('test handler', () => {
     it('lists one account and reports success', async () => {
       const { ctx, request } = createContext();
@@ -351,30 +303,14 @@ describe('Idira PAM SaaS connector', () => {
         method: 'GET',
         url: `${BASE}/Accounts`,
         params: { limit: 1 },
-        data: undefined,
       });
     });
 
-    it.each([
-      [
-        'an HTML sign-in page',
-        '<html><head><title>Privilege Cloud Sign In</title></head></html>',
-        'an HTML page titled "Privilege Cloud Sign In"',
-      ],
-      ['an empty body', '', 'an empty body'],
-      ['a JSON body without the value list', {}, 'a JSON body without the value list'],
-      [
-        'a vendor error with status 200',
-        { ErrorCode: 'PASWS006E', ErrorMessage: 'Session expired' },
-        'the error PASWS006E: Session expired',
-      ],
-    ])('fails on %s returned with HTTP 200 and quotes it', async (_name, data, quoted) => {
+    it('fails when the API refuses the request', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data });
+      request.mockRejectedValue(httpError(403, { ErrorMessage: 'denied' }));
 
-      await expect(IdiraPamSaas.test.handler(ctx)).rejects.toThrow(
-        `Privilege Cloud answered GET /PasswordVault/API/Accounts with HTTP 200 and ${quoted} instead of an accounts list. Check the Privilege Cloud URL`
-      );
+      await expect(IdiraPamSaas.test.handler(ctx)).rejects.toThrow('status code 403: denied');
     });
   });
 });

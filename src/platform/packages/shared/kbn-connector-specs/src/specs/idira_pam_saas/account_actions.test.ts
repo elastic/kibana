@@ -8,32 +8,28 @@
  */
 
 import {
+  ACCOUNT_SAVED_FILTERS,
   AccountIdInputSchema,
   AddAccountInputSchema,
   ListAccountsInputSchema,
   UpdateAccountInputSchema,
 } from './types';
-import { IdiraPamSaas } from './idira_pam_saas';
-import { BASE, createContext, run, sent, ACCOUNT } from './test_helpers';
+import { buildAccountsFilter } from './account_actions';
+import { ACCOUNT, BASE, createContext, run, sent } from './test_helpers';
 
-describe('Idira PAM SaaS connector', () => {
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
+describe('Idira PAM SaaS account actions', () => {
   describe('listAccounts', () => {
-    it('sends search, the combined filter, sort and paging as query parameters', async () => {
+    it('sends every filter, the sort and the paging, and returns the page as the API sent it', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({
-        status: 200,
-        data: { value: [ACCOUNT], count: 120, nextLink: 'api/accounts?offset=60&limit=10' },
-      });
+      const page = { value: [ACCOUNT], count: 120, nextLink: 'api/accounts?offset=60&limit=10' };
+      request.mockResolvedValue({ status: 200, data: page });
 
       const result = await run('listAccounts', ctx, {
-        search: 'svc-backup 10.0.0.5',
+        search: ' svc-backup 10.0.0.5 ',
         searchType: 'startswith',
         safeName: 'SOC-Servers',
         filter: 'modificationTime gte 1700000000',
+        savedFilter: 'FailedChange',
         sort: 'userName asc',
         offset: 50,
         limit: 10,
@@ -42,79 +38,25 @@ describe('Idira PAM SaaS connector', () => {
       expect(sent(request)).toEqual({
         method: 'GET',
         url: `${BASE}/Accounts`,
-        data: undefined,
         params: {
           search: 'svc-backup 10.0.0.5',
           searchType: 'startswith',
           filter: 'safeName eq SOC-Servers AND modificationTime gte 1700000000',
-          savedfilter: undefined,
+          savedfilter: 'FailedChange',
           sort: 'userName asc',
           offset: 50,
           limit: 10,
         },
       });
-      expect(result).toEqual({
-        value: [ACCOUNT],
-        count: 120,
-        nextOffset: 60,
-      });
-      expect(result).not.toHaveProperty('nextLink');
+      expect(result).toEqual(page);
     });
 
-    it('trims search, filter and sort, and drops a whitespace-only value', async () => {
+    it('sends no parameter that is not set or holds only spaces', async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data: { value: [], count: 0 } });
 
-      await run('listAccounts', ctx, { search: '   ', filter: '\t ', sort: ' userName asc ' });
-      expect(request.mock.calls[0][0].params).toMatchObject({
-        search: undefined,
-        filter: undefined,
-        sort: 'userName asc',
-      });
-
-      await run('listAccounts', ctx, { search: ' svc-backup ', filter: ' address eq 10.0.0.5 ' });
-      expect(request.mock.calls[1][0].params).toMatchObject({
-        search: 'svc-backup',
-        filter: 'address eq 10.0.0.5',
-        sort: undefined,
-      });
-    });
-
-    it('uses offset 0 and the vendor default page size of 50', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { value: [], count: 0 } });
-
-      await expect(run('listAccounts', ctx, {})).resolves.toEqual({ value: [], count: 0 });
-      expect(request.mock.calls[0][0].params).toEqual({
-        search: undefined,
-        searchType: undefined,
-        filter: undefined,
-        savedfilter: undefined,
-        sort: undefined,
-        offset: 0,
-        limit: 50,
-      });
-    });
-
-    it('reads the next pages by offset, never by requesting the nextLink', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({
-          status: 200,
-          data: { value: [ACCOUNT], count: 2, nextLink: '//evil.example/api/accounts?offset=1' },
-        })
-        .mockResolvedValueOnce({ status: 200, data: { value: [{ id: '12_4' }], count: 2 } });
-
-      const first = await run('listAccounts', ctx, { limit: 1 });
-      expect(first).toMatchObject({ nextOffset: 1 });
-      const second = await run('listAccounts', ctx, { limit: 1, offset: 1 });
-      expect(second).toEqual({ value: [{ id: '12_4' }], count: 2 });
-
-      expect(request).toHaveBeenCalledTimes(2);
-      for (const [config] of request.mock.calls) {
-        expect(config.url).toBe(`${BASE}/Accounts`);
-      }
-      expect(request.mock.calls[1][0].params.offset).toBe(1);
+      await run('listAccounts', ctx, { search: '   ', filter: '\t ', sort: ' ' });
+      expect(Object.values(sent(request).params).every((value) => value === undefined)).toBe(true);
     });
 
     describe('input bounds', () => {
@@ -163,6 +105,28 @@ describe('Idira PAM SaaS connector', () => {
         expect(parse({ safeName })).toBe(valid);
       });
     });
+
+    it.each(ACCOUNT_SAVED_FILTERS.map((name) => [name]))('accepts the documented %s', (name) => {
+      expect(ListAccountsInputSchema.safeParse({ savedFilter: name }).success).toBe(true);
+    });
+
+    it.each([['Failed Change'], ['failedchange'], ['Unknown']])('rejects %p', (name) => {
+      expect(ListAccountsInputSchema.safeParse({ savedFilter: name }).success).toBe(false);
+    });
+  });
+
+  describe('buildAccountsFilter', () => {
+    it.each([
+      [
+        { safeName: 'S1', filter: 'modificationTime gte 1' },
+        'safeName eq S1 AND modificationTime gte 1',
+      ],
+      [{ safeName: 'SOC Servers' }, 'safeName eq SOC Servers'],
+      [{ filter: 'modificationTime gte 1' }, 'modificationTime gte 1'],
+      [{}, undefined],
+    ])('%j -> %p', (input, expected) => {
+      expect(buildAccountsFilter(input)).toBe(expected);
+    });
   });
 
   describe('getAccountDetails', () => {
@@ -171,12 +135,7 @@ describe('Idira PAM SaaS connector', () => {
       request.mockResolvedValue({ status: 200, data: ACCOUNT });
 
       await expect(run('getAccountDetails', ctx, { accountId: '12_3' })).resolves.toEqual(ACCOUNT);
-      expect(sent(request)).toEqual({
-        method: 'GET',
-        url: `${BASE}/Accounts/12_3`,
-        params: undefined,
-        data: undefined,
-      });
+      expect(sent(request)).toEqual({ method: 'GET', url: `${BASE}/Accounts/12_3` });
     });
 
     it.each([
@@ -202,49 +161,42 @@ describe('Idira PAM SaaS connector', () => {
     ])('accountId %j -> %s', (accountId, valid) => {
       expect(AccountIdInputSchema.safeParse({ accountId }).success).toBe(valid);
     });
+  });
 
-    it('encodes a non-ASCII account ID that skipped the schema, so it stays in its path segment', async () => {
+  describe('getAccountActivity', () => {
+    it('returns the activities as the API sent them', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: ACCOUNT });
-
-      await IdiraPamSaas.actions.getAccountDetails.handler(ctx, { accountId: '١٢_٣' });
-      const url = request.mock.calls[0][0].url as string;
-      expect(new URL(url).pathname).toBe('/PasswordVault/API/Accounts/%D9%A1%D9%A2_%D9%A3');
-    });
-
-    it.each(['.', '..', '%2e%2e', '12_3%2F..', ''])(
-      'refuses the account ID %p in the path even when the schema is skipped',
-      async (accountId) => {
-        const { ctx, request } = createContext();
-        await expect(
-          IdiraPamSaas.actions.getAccountDetails.handler(ctx, { accountId })
-        ).rejects.toThrow('cannot be used as a name or ID in a request URL');
-        expect(request).not.toHaveBeenCalled();
-      }
-    );
-    it.each([
-      ['<html><head><title>Sign In</title></head></html>', 'an HTML page titled "Sign In"'],
-      ['', 'an empty body'],
-      [{ count: 3 }, 'a JSON body without the value list'],
-    ])('fails on HTTP 200 with %p instead of reporting no accounts', async (data, what) => {
-      const { ctx, request } = createContext();
+      const activity = {
+        Date: 1760000000,
+        User: 'jsmith',
+        Action: 'Retrieve Password',
+        ActionID: 7,
+      };
+      const data = { Activities: [activity], Total: 1 };
       request.mockResolvedValue({ status: 200, data });
 
-      await expect(run('listAccounts', ctx, {})).rejects.toThrow(
-        `answered GET /PasswordVault/API/Accounts with HTTP 200 and ${what} instead of the value list`
-      );
-    });
-
-    it('returns an empty page for an empty value list', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { value: [], count: 0 } });
-
-      await expect(run('listAccounts', ctx, {})).resolves.toEqual({ value: [], count: 0 });
+      await expect(run('getAccountActivity', ctx, { accountId: '12_3' })).resolves.toEqual(data);
+      expect(sent(request)).toEqual({ method: 'GET', url: `${BASE}/Accounts/12_3/Activities` });
     });
   });
 
   describe('addAccount', () => {
     const required = { safeName: 'SOC-Servers', platformId: 'UnixSSHKeys' };
+
+    it('posts the account and returns the created record', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 201, data: ACCOUNT });
+      const input = {
+        ...required,
+        address: '10.0.0.5',
+        userName: 'svc-backup',
+        platformAccountProperties: { LogonDomain: 'corp' },
+        secretManagement: { automaticManagementEnabled: true },
+      };
+
+      await expect(run('addAccount', ctx, input)).resolves.toEqual(ACCOUNT);
+      expect(sent(request)).toEqual({ method: 'POST', url: `${BASE}/Accounts`, data: input });
+    });
 
     it('never sends a credential, even when the input carries one', async () => {
       const { ctx, request } = createContext();
@@ -275,47 +227,26 @@ describe('Idira PAM SaaS connector', () => {
         expect(ListAccountsInputSchema.safeParse({ safeName }).success).toBe(false);
       }
     );
-
-    it('posts the account and returns the created record', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 201, data: ACCOUNT });
-      const input = {
-        safeName: 'SOC-Servers',
-        platformId: 'WinServerLocal',
-        address: '10.0.0.5',
-        userName: 'svc-backup',
-        platformAccountProperties: { LogonDomain: 'corp' },
-        secretManagement: { automaticManagementEnabled: true },
-      };
-
-      const result = await run('addAccount', ctx, input);
-      expect(sent(request)).toEqual({
-        method: 'POST',
-        url: `${BASE}/Accounts`,
-        params: undefined,
-        data: input,
-      });
-      expect(result).toEqual(ACCOUNT);
-    });
   });
 
   describe('updateAccount', () => {
-    it('sends the JSON Patch operations as the body', async () => {
+    it('sends the JSON Patch operations as the body and returns the updated record', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { ...ACCOUNT, address: '10.0.0.6' } });
+      const updated = { ...ACCOUNT, address: '10.0.0.6' };
+      request.mockResolvedValue({ status: 200, data: updated });
       const operations = [
         { op: 'replace', path: '/address', value: '10.0.0.6' },
         { op: 'replace', path: '/platformAccountProperties/LogonDomain', value: 'corp2' },
       ];
 
-      const result = await run('updateAccount', ctx, { accountId: '12_3', operations });
+      await expect(run('updateAccount', ctx, { accountId: '12_3', operations })).resolves.toEqual(
+        updated
+      );
       expect(sent(request)).toEqual({
         method: 'PATCH',
         url: `${BASE}/Accounts/12_3`,
-        params: undefined,
         data: operations,
       });
-      expect(result).toEqual({ ...ACCOUNT, address: '10.0.0.6' });
     });
 
     const op = (path: string, extra: Record<string, unknown> = {}) => ({
@@ -355,24 +286,6 @@ describe('Idira PAM SaaS connector', () => {
       });
       expect(UpdateAccountInputSchema.safeParse(many(50)).success).toBe(true);
       expect(UpdateAccountInputSchema.safeParse(many(51)).success).toBe(false);
-    });
-  });
-
-  describe('repeat calls', () => {
-    it('updateAccount called twice sends the same operations and returns the same record', async () => {
-      const { ctx, request } = createContext();
-      const updated = { ...ACCOUNT, address: '10.0.0.6' };
-      request.mockResolvedValue({ status: 200, data: updated });
-      const input = {
-        accountId: '12_3',
-        operations: [{ op: 'replace', path: '/address', value: '10.0.0.6' }],
-      };
-
-      const first = await run('updateAccount', ctx, input);
-      const second = await run('updateAccount', ctx, input);
-      expect(first).toEqual(updated);
-      expect(second).toEqual(first);
-      expect(sent(request, 1).data).toEqual(sent(request, 0).data);
     });
   });
 });

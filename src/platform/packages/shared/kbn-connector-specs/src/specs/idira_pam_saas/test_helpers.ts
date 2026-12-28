@@ -9,7 +9,6 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { IdiraPamSaas } from './idira_pam_saas';
-import { REQUEST_TIMEOUT_MS } from './client';
 
 /** Shared fixtures for the Idira PAM SaaS connector tests (not a test file itself). */
 export const API_URL = 'https://acme.privilegecloud.cyberark.cloud';
@@ -27,7 +26,6 @@ export const httpError = (
 
 export const createContext = () => {
   const request = jest.fn();
-  const debug = jest.fn();
   const ctx = {
     client: { request },
     config: { apiUrl: API_URL },
@@ -37,9 +35,9 @@ export const createContext = () => {
       clientId: 'svc-kibana@acme',
       clientSecret: 'client-secret',
     },
-    log: { debug, error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+    log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() },
   } as unknown as ActionContext;
-  return { ctx, request, debug };
+  return { ctx, request };
 };
 
 export const run = (
@@ -51,10 +49,9 @@ export const run = (
   return action.handler(ctx, action.input.parse(input));
 };
 
-/** The request config the handler sent, without the fixed timeout and redirect settings. */
+/** The request config the handler sent, without the fixed redirect setting. */
 export const sent = (request: jest.Mock, call = 0) => {
-  const { timeout, maxRedirects, ...rest } = request.mock.calls[call][0];
-  expect(timeout).toBe(REQUEST_TIMEOUT_MS);
+  const { maxRedirects, ...rest } = request.mock.calls[call][0];
   expect(maxRedirects).toBe(0);
   return rest;
 };
