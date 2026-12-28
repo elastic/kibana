@@ -390,7 +390,7 @@ describe('a hunt that stopped before it searched anything', () => {
   ];
 
   const hunt = (
-    reportClass: 'R-ioc' | 'R-decoy(a)' | 'R-beh-A',
+    reportClass: 'R-ioc' | 'R-decoy(a)' | 'R-beh-A' | 'R-beh-B',
     phase: Phase,
     run: Partial<CoordinatorRun>
   ) => {
@@ -647,6 +647,8 @@ describe('a hunt that stopped before it searched anything', () => {
             ['query_ungrounded', 'incomplete_retryable'],
             ['quote_ungrounded', 'incomplete_retryable'],
             ['catalog_unavailable', 'incomplete_retryable'],
+            ['unknown_technique_id', 'incomplete_final'],
+            ['collapsed', 'incomplete_final'],
           ] as const
         ).map(([reason, completeness]) => [cls, reason, completeness] as const)
       )
@@ -661,9 +663,7 @@ describe('a hunt that stopped before it searched anything', () => {
       ['unlinked_to_report', 'incomplete_final'],
       ['rows_unclassifiable', 'incomplete_final'],
       ['refs_unavailable', 'incomplete_final'],
-      ['collapsed', 'incomplete_final'],
       ['catalog_disabled', 'incomplete_final'],
-      ['unknown_technique_id', 'incomplete_final'],
     ] as const)('still scores 0 for %s', async (reason, completeness) => {
       expect(await cleanScore(hunt('R-ioc', 'E0', partial([reason], completeness)))).toBe(0);
     });
@@ -676,6 +676,33 @@ describe('a hunt that stopped before it searched anything', () => {
         expect(await cleanScore(example)).toBe(0);
       }
     );
+
+    it.each(
+      (['R-ioc', 'R-decoy(a)'] as const).flatMap((cls) =>
+        (['unknown_technique_id', 'collapsed'] as const).map((reason) => [cls, reason] as const)
+      )
+    )('still scores 0 for a %s real loss beside %s', async (cls, reason) => {
+      const unlinked = hunt(cls, 'E0', partial([reason, 'unlinked_to_report'], 'incomplete_final'));
+      const tier1Hit = hunt(cls, 'E0', {
+        ...partial([reason], 'incomplete_final'),
+        tier1_status: 'environment_hits_found',
+      });
+
+      expect(await cleanScore(unlinked)).toBe(0);
+      expect(await cleanScore(tier1Hit)).toBe(0);
+    });
+
+    it('names the lost reasons where clean validity is not scored', async () => {
+      const example = hunt('R-ioc', 'E0', partial(['generation_budget', 'collapsed']));
+
+      const result = await createCleanValidityEvaluator().evaluate({
+        ...example,
+        input: undefined,
+        expected: example.output,
+      });
+
+      expect(result.explanation).toContain('generation_budget, collapsed');
+    });
 
     it.each([
       ['a tier 1 hit', { tier1_status: 'environment_hits_found' }],
@@ -734,6 +761,79 @@ describe('a hunt that stopped before it searched anything', () => {
       expect(
         (await scores(example)).find(({ name }) => name === 'HuntWatchSeededHitRecallTier1')?.score
       ).toBe(0);
+    });
+
+    const withFalseHit = (
+      cls: 'R-ioc' | 'R-decoy(a)' | 'R-beh-B',
+      phase: Phase,
+      reason: 'search_partial' | 'index_unavailable'
+    ) => {
+      const example = hunt(cls, phase, {
+        ...gap(reason),
+        behaviours: [
+          { technique_id: 'T1059', executed: true, hit: true, hits: [{ _id: 'noise1' }] },
+        ],
+      } as unknown as Partial<CoordinatorRun>);
+      example.output.tier2HitIds = ['noise1'];
+      (example.metadata.noise as string[]).push('noise1');
+      return example;
+    };
+    const byName = async (example: ReturnType<typeof hunt>) =>
+      Object.fromEntries((await scores(example)).map(({ name, score }) => [name, score]));
+
+    it.each(
+      (['R-ioc', 'R-decoy(a)', 'R-beh-B'] as const).flatMap((cls) =>
+        (['search_partial', 'index_unavailable'] as const).map((reason) => [cls, reason] as const)
+      )
+    )('scores a tier 2 false hit on %s E0 with %s and still fails the run', async (cls, reason) => {
+      const example = withFalseHit(cls, 'E0', reason);
+
+      expect(await byName(example)).toEqual({
+        HuntWatchCleanValidity: 0,
+        HuntWatchFalseHitRate: 1,
+        HuntWatchSeededHitRecallTier1: null,
+        HuntWatchSeededHitRecallTier2: null,
+        HuntWatchUntiedBehaviourMatchRecall: null,
+        HuntWatchUntiedBehaviourMatchOnCleanData: null,
+      });
+      expect(() => assertEveryHuntMeasured([example])).toThrow(
+        new RegExp(`E0 .*\\[x\\]: .*${reason}.*hit \\(noise1\\)`)
+      );
+    });
+
+    it('scores what an R-beh-B hunt found and none of its misses', async () => {
+      const example = withFalseHit('R-beh-B', 'E+', 'search_partial');
+      const { plantedIocs, plantedBehaviours } = example.metadata.labels;
+      example.output.reportIocValues = [plantedIocs[0].value];
+      example.output.chain = plantedBehaviours.find((p) => p.techniques.length > 0)!.chain;
+
+      expect(await byName(example)).toEqual({
+        HuntWatchCleanValidity: null,
+        HuntWatchFalseHitRate: 1,
+        HuntWatchSeededHitRecallTier1: null,
+        HuntWatchSeededHitRecallTier2: null,
+        HuntWatchUntiedBehaviourMatchRecall: null,
+        HuntWatchUntiedBehaviourMatchOnCleanData: null,
+      });
+      expect(() => assertEveryHuntMeasured([example])).toThrow(/search_partial.*hit \(noise1\)/);
+    });
+
+    it('keeps a recall that rests on a tier 2 hit', async () => {
+      const example = hunt('R-beh-B', 'E+', gap('search_partial'));
+      const planted = example.metadata.labels.plantedBehaviours.find(
+        (p) => p.techniques.length > 0
+      )!;
+      const id = planted.positiveDocIds[0];
+      example.output.chain = planted.chain;
+      example.output.reportIocValues = [example.metadata.labels.plantedIocs[0].value];
+      example.output.run.behaviours = [
+        { technique_id: planted.techniques[0], executed: true, hit: true, hits: [{ _id: id }] },
+      ] as unknown as CoordinatorRun['behaviours'];
+
+      const results = await byName(example);
+
+      expect(results.HuntWatchSeededHitRecallTier2).toBeGreaterThan(0);
+      expect(results.HuntWatchSeededHitRecallTier1).toBeNull();
     });
 
     it('leaves a class that does not need tier 1 measured', () => {

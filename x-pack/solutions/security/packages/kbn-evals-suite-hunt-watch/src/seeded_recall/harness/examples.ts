@@ -10,6 +10,7 @@ import { tier2Abort } from '../evaluators/clean_validity';
 import { METRICS_EXAMPLE_COUNT } from '../evaluators/recall_false_hits';
 import {
   invalidCellVerdict,
+  tier1GapVerdict,
   type CellControls,
   type HuntMetadata,
   type HuntRunRecord,
@@ -250,7 +251,8 @@ export const assertEveryHuntMeasured = (
     throw new Error('[hunt-watch] nothing was measured: no hunt was planned');
   }
   const missing = examples.flatMap(({ output, metadata }) => {
-    const invalid = invalidCellVerdict(output, metadata) ?? tier2Abort(output);
+    const invalid =
+      invalidCellVerdict(output, metadata) ?? tier1GapVerdict(output) ?? tier2Abort(output);
     return invalid ? [`${output.phase} ${output.runKey}: ${invalid.explanation}`] : [];
   });
   if (missing.length > 0) {

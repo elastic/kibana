@@ -13,6 +13,7 @@ import {
   T1_APPLICABLE,
   T1_UNSEARCHED_GAPS,
   invalidCellVerdict,
+  unlessUnsearched,
   skipReasonsOf,
   type HuntExample,
   type HuntRunRecord,
@@ -108,6 +109,8 @@ const T2_LOST_WORK: ReadonlySet<string> = new Set([
   'query_ungrounded',
   'quote_ungrounded',
   'catalog_unavailable',
+  'unknown_technique_id',
+  'collapsed',
 ]);
 
 /**
@@ -234,13 +237,24 @@ export const createCleanValidityEvaluator = (): Evaluator<HuntExample, HuntRunRe
       result.reason === output.run.completeness &&
       onlyTier2Lost(output.run)
     ) {
-      return { score: null, label: 'n/a: tier 2 lost', explanation: null };
+      const lost = (output.run.tier2_incomplete ?? []).map(({ reason }) => reason);
+      return {
+        score: null,
+        label: 'n/a: tier 2 lost',
+        explanation: `tier 2 work did not run (${
+          [...new Set(lost)].join(', ') || output.run.tier2_skipped_reason
+        })`,
+      };
     }
-    return {
-      score: result.verdict === 'clean' ? 1 : 0,
-      label: result.verdict,
-      explanation: result.reason ?? null,
-    };
+    return unlessUnsearched(
+      output,
+      {
+        score: result.verdict === 'clean' ? 1 : 0,
+        label: result.verdict,
+        explanation: result.reason ?? null,
+      },
+      result.verdict === 'false-hit'
+    );
   },
 });
 

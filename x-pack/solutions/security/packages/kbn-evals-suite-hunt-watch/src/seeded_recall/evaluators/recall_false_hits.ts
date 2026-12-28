@@ -19,6 +19,7 @@ import {
 } from './clean_validity';
 import {
   invalidCellVerdict,
+  unlessUnsearched,
   type HuntExample,
   type HuntRunRecord,
   type HuntMetadata,
@@ -78,7 +79,7 @@ export const createSeededHitRecallTier1Evaluator = (): Evaluator<HuntExample, Hu
       matchedIocs,
       plantedIocs,
     });
-    return {
+    const result = {
       score: denominator === 0 ? null : (recall as number),
       label: `M1-T1 recall=${recall?.toFixed(2) ?? 'n/a'} (${matched.length}/${denominator})`,
       explanation:
@@ -86,6 +87,7 @@ export const createSeededHitRecallTier1Evaluator = (): Evaluator<HuntExample, Hu
           ? 'no planted IoCs requested by this report; tier 1 not applicable'
           : null,
     };
+    return unlessUnsearched(output, result, matched.length > 0);
   },
 });
 
@@ -132,13 +134,14 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
       plantedBehaviours: plantedForChain(metadata, output.chain),
     });
     const { recall, denominator } = seededHitRecallTier2({ behaviours, plantedBehaviours });
-    return {
+    const result = {
       score: denominator === 0 ? null : (recall as number),
       label: `M1-T2 recall=${recall?.toFixed(2) ?? 'n/a'} (${
         behaviours.filter((b) => b.hit).length
       } hit behaviours)`,
       explanation: denominator === 0 ? 'no planted behaviours for this record' : null,
     };
+    return unlessUnsearched(output, result, (recall ?? 0) > 0);
   },
 });
 
@@ -174,11 +177,12 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
         plantedBehaviours: plantedForChain(metadata, output.chain),
       }),
     });
-    return {
+    const result = {
       score: recall,
       label: `untied match recall=${recall?.toFixed(2) ?? 'n/a'} (not confirmed hits)`,
       explanation: denominator === 0 ? 'no planted behaviours for this record' : null,
     };
+    return unlessUnsearched(output, result, (recall ?? 0) > 0);
   },
 });
 
@@ -196,11 +200,12 @@ export const createUntiedMatchOnCleanDataEvaluator = (): Evaluator<HuntExample, 
     const executed = (output.run.behaviours ?? []).filter((b) => b.executed);
     if (executed.length === 0) return notApplicable('no behaviour query executed');
     const untied = executed.filter((b) => b.reason === 'unlinked_to_report').length;
-    return {
+    const result = {
       score: untied > 0 ? 1 : 0,
       label: `${untied}/${executed.length} executed behaviours matched clean data, untied`,
       explanation: null,
     };
+    return unlessUnsearched(output, result, untied > 0);
   },
 });
 

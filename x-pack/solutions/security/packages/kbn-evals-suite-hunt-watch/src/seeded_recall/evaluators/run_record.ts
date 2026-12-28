@@ -109,12 +109,11 @@ export const T1_UNSEARCHED_GAPS: ReadonlySet<string> = new Set([
 
 /**
  * The one INVALID-cell rule, applied by every evaluator before it reads anything
- * else: a flagged record, a non-empty `metadata.controls.failures`, an aborted
- * hunt or a partial Tier 1 search without a hit yields score null (excluded
- * from the mean, never defaulted to 0 or 1).
+ * else: a flagged record, a non-empty `metadata.controls.failures` or an aborted
+ * hunt yields score null (excluded from the mean, never defaulted to 0 or 1).
  */
 export const invalidCellVerdict = (
-  record: Pick<HuntRunRecord, 'invalid' | 'reportClass' | 'run'>,
+  record: Pick<HuntRunRecord, 'invalid' | 'run'>,
   metadata: { controls?: CellControls } | null | undefined
 ): InvalidVerdict | null => {
   if (record.invalid !== undefined) {
@@ -136,22 +135,49 @@ export const invalidCellVerdict = (
       explanation: `the hunt stopped before it searched anything (${skip}); infrastructure failure, not a result`,
     };
   }
-  const unsearched = (record.run.tier1_incomplete ?? []).filter((g) => T1_UNSEARCHED_GAPS.has(g));
-  if (
-    unsearched.length > 0 &&
-    record.run.tier1_status !== 'environment_hits_found' &&
-    T1_APPLICABLE[record.reportClass as ReportClass]
-  ) {
-    return {
-      score: null,
-      label: 'INVALID',
-      explanation: `tier 1 did not search everything (${[...new Set(unsearched)].join(
-        ', '
-      )}) and found no hit; a miss is not scored`,
-    };
-  }
   return null;
 };
+
+/**
+ * A class that needs Tier 1, whose Tier 1 did not search everything and found no
+ * hit. The hunt fails the run; a Tier 2 hit it did report is named.
+ */
+export const tier1GapVerdict = (
+  record: Pick<HuntRunRecord, 'reportClass' | 'run'>
+): InvalidVerdict | null => {
+  const unsearched = (record.run.tier1_incomplete ?? []).filter((g) => T1_UNSEARCHED_GAPS.has(g));
+  if (
+    unsearched.length === 0 ||
+    record.run.tier1_status === 'environment_hits_found' ||
+    !T1_APPLICABLE[record.reportClass as ReportClass]
+  ) {
+    return null;
+  }
+  const hits = (record.run.behaviours ?? []).filter((b) => b.executed && b.hit);
+  const ids = [...new Set(hits.flatMap((b) => (b.hits ?? []).map((h) => h._id)))];
+  return {
+    score: null,
+    label: 'INVALID',
+    explanation: `tier 1 did not search everything (${[...new Set(unsearched)].join(
+      ', '
+    )}) and found no hit; a miss is not scored${
+      hits.length > 0
+        ? `; tier 2 reported a hit${ids.length > 0 ? ` (${ids.join(', ')})` : ''}`
+        : ''
+    }`,
+  };
+};
+
+/**
+ * The Tier 1 gap rule for a computed result: one that rests on something found
+ * stands, a miss or a clean result does not.
+ */
+export const unlessUnsearched = <T extends { score: number | null }>(
+  record: Pick<HuntRunRecord, 'reportClass' | 'run'>,
+  result: T,
+  restsOnFind: boolean
+): T | InvalidVerdict =>
+  result.score === null || restsOnFind ? result : (tier1GapVerdict(record) ?? result);
 
 /** Per-example metadata every evaluator reads (one shape, so no evaluator needs a cast). */
 export interface HuntMetadata extends Record<string, unknown> {
