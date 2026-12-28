@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButton,
@@ -164,11 +164,53 @@ export const AlertsGroupBySelector = ({
   const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<GroupByPanelView>('options');
   const [uncontrolledCustomFields, setUncontrolledCustomFields] = useState<string[]>([]);
+  const optionButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const optionButtonRefCallbacks = useRef<Map<string, (element: HTMLButtonElement | null) => void>>(
+    new Map()
+  );
+  const pendingFocusFieldRef = useRef<string | null>(null);
 
   const isPopoverOpen = controlledIsOpen ?? uncontrolledIsOpen;
   const sessionCustomFields = controlledCustomFields ?? uncontrolledCustomFields;
 
   const effectiveGroupBy = useMemo(() => normalizeGroupByFields(groupBy), [groupBy]);
+
+  useEffect(() => {
+    if (!isPopoverOpen) {
+      setActivePanel('options');
+      pendingFocusFieldRef.current = null;
+    }
+  }, [isPopoverOpen]);
+
+  useLayoutEffect(() => {
+    const fieldToFocus = pendingFocusFieldRef.current;
+    if (!fieldToFocus || !isPopoverOpen || activePanel !== 'options') {
+      return;
+    }
+    const targetButton = optionButtonRefs.current.get(fieldToFocus);
+    if (targetButton && document.activeElement !== targetButton) {
+      targetButton.focus();
+    }
+    pendingFocusFieldRef.current = null;
+  }, [activePanel, effectiveGroupBy, isPopoverOpen]);
+
+  const getOptionButtonRef = useCallback((field: string) => {
+    let refCallback = optionButtonRefCallbacks.current.get(field);
+    if (!refCallback) {
+      refCallback = (element: HTMLButtonElement | null) => {
+        if (element) {
+          optionButtonRefs.current.set(field, element);
+        } else {
+          const existing = optionButtonRefs.current.get(field);
+          if (existing && !existing.isConnected) {
+            optionButtonRefs.current.delete(field);
+          }
+        }
+      };
+      optionButtonRefCallbacks.current.set(field, refCallback);
+    }
+    return refCallback;
+  }, []);
 
   const visibleCustomFields = useMemo(() => {
     const ordered = [...sessionCustomFields];
@@ -219,9 +261,6 @@ export const AlertsGroupBySelector = ({
         setUncontrolledIsOpen(nextOpen);
       }
       onOpenChange?.(nextOpen);
-      if (!nextOpen) {
-        setActivePanel('options');
-      }
     },
     [controlledIsOpen, onOpenChange]
   );
@@ -237,6 +276,7 @@ export const AlertsGroupBySelector = ({
   const toggleField = useCallback(
     (field: string) => {
       if (effectiveGroupBy.includes(field)) {
+        pendingFocusFieldRef.current = field;
         rememberCustomFields(visibleCustomFields);
         onGroupByChange(effectiveGroupBy.filter((item) => item !== field));
         return;
@@ -244,12 +284,14 @@ export const AlertsGroupBySelector = ({
       if (effectiveGroupBy.length >= MAX_GROUPING_LEVELS) {
         return;
       }
+      pendingFocusFieldRef.current = field;
       onGroupByChange([...effectiveGroupBy, field]);
     },
     [effectiveGroupBy, onGroupByChange, rememberCustomFields, visibleCustomFields]
   );
 
   const handleSelectNone = useCallback(() => {
+    pendingFocusFieldRef.current = null;
     rememberCustomFields(visibleCustomFields);
     if (effectiveGroupBy.length > 0) {
       onGroupByChange([]);
@@ -258,6 +300,7 @@ export const AlertsGroupBySelector = ({
 
   const handleAddCustomField = useCallback(
     (field: string) => {
+      pendingFocusFieldRef.current = field;
       rememberCustomFields([...visibleCustomFields, field]);
       if (effectiveGroupBy.length < MAX_GROUPING_LEVELS && !effectiveGroupBy.includes(field)) {
         onGroupByChange([...effectiveGroupBy, field]);
@@ -423,6 +466,7 @@ export const AlertsGroupBySelector = ({
                               <EuiContextMenuItem
                                 role="checkbox"
                                 aria-checked={true}
+                                buttonRef={getOptionButtonRef(field)}
                                 icon={<EuiCheckboxControl checked />}
                                 onClick={() => toggleField(field)}
                                 data-test-subj={`alertsGroupByOption-${field}`}
@@ -466,6 +510,7 @@ export const AlertsGroupBySelector = ({
                 role="checkbox"
                 aria-checked={false}
                 disabled={isAtMaxLevels}
+                buttonRef={getOptionButtonRef(field)}
                 icon={<EuiCheckboxControl checked={false} disabled={isAtMaxLevels} />}
                 onClick={() => toggleField(field)}
                 data-test-subj={`alertsGroupByOption-${field}`}

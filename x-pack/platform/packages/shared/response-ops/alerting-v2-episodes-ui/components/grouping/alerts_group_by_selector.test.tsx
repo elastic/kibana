@@ -308,4 +308,57 @@ describe('AlertsGroupBySelector', () => {
     expect(screen.getByTestId('alertsGroupByOption-data.cluster.name')).toBeInTheDocument();
     expect(screen.getByTestId('alertsGroupByOption-data.cluster.name')).not.toBeChecked();
   });
+
+  it('resets back to the options panel when closed externally in controlled mode', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onOpenChange = jest.fn();
+    const { rerenderSelector } = renderSelector({
+      groupBy: [],
+      isOpen: true,
+      onOpenChange,
+    });
+
+    await user.click(screen.getByTestId('alertsGroupByOption-custom'));
+    expect(await screen.findByTestId('alertsGroupByCustomFieldPanel')).toBeInTheDocument();
+
+    rerenderSelector({ groupBy: [], isOpen: false, onOpenChange });
+    rerenderSelector({ groupBy: [], isOpen: true, onOpenChange });
+
+    expect(screen.getByTestId('alertsGroupByContextMenu')).toBeInTheDocument();
+    expect(screen.queryByTestId('alertsGroupByCustomFieldPanel')).not.toBeInTheDocument();
+  });
+
+  it('preserves keyboard focus on the toggled option when it moves between selected and unselected lists', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+
+    const StatefulSelector = () => {
+      const [groupBy, setGroupBy] = React.useState<string[]>([]);
+      return (
+        <I18nProvider>
+          <QueryClientProvider client={new QueryClient()}>
+            <AlertsGroupBySelector groupBy={groupBy} onGroupByChange={setGroupBy} http={mockHttp} />
+          </QueryClientProvider>
+        </I18nProvider>
+      );
+    };
+
+    render(<StatefulSelector />);
+
+    await user.click(screen.getByTestId('alertsGroupBySelectorButton'));
+    const ruleOptionBeforeSelect = screen.getByTestId('alertsGroupByOption-rule');
+    act(() => {
+      ruleOptionBeforeSelect.focus();
+    });
+    expect(ruleOptionBeforeSelect).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    const ruleOptionAfterSelect = screen.getByTestId('alertsGroupByOption-rule');
+    expect(ruleOptionAfterSelect).toBeChecked();
+    expect(ruleOptionAfterSelect).toHaveFocus();
+
+    await user.keyboard(' ');
+    const ruleOptionAfterDeselect = screen.getByTestId('alertsGroupByOption-rule');
+    expect(ruleOptionAfterDeselect).not.toBeChecked();
+    expect(ruleOptionAfterDeselect).toHaveFocus();
+  });
 });
