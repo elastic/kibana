@@ -18,7 +18,7 @@ spaceTest.describe(
   { tag: ['@local-serverless-security_complete'] },
   () => {
     spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsSecurityRole('admin');
+      await browserAuth.loginAsAdmin();
     });
 
     spaceTest('opens the Fleet agent list', async ({ pageObjects }) => {

@@ -14,6 +14,9 @@ import { useAssistantContext, useFetchCurrentUserConversations } from '@kbn/elas
 import { useKibana } from '../../common/lib/kibana';
 import { useConversation } from '@kbn/elastic-assistant/impl/assistant/use_conversation';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { AppMenuItemType } from '@kbn/app-menu';
+import { AssistantSettingsManagement } from '@kbn/elastic-assistant/impl/assistant/settings/assistant_settings_management';
+import { useAddIntegrationsMenuItem } from '../../common/components/app_header/use_add_integrations_menu_item';
 
 // Mock the necessary hooks and components
 jest.mock('@kbn/elastic-assistant', () => ({
@@ -34,6 +37,12 @@ jest.mock('../../common/hooks/use_space_id', () => ({
   useSpaceId: jest.fn().mockReturnValue('default'),
 }));
 
+jest.mock('../../common/components/app_header/use_add_integrations_menu_item', () => ({
+  useAddIntegrationsMenuItem: jest.fn(),
+}));
+
+const useAddIntegrationsMenuItemMock = useAddIntegrationsMenuItem as jest.Mock;
+const AssistantSettingsManagementMock = AssistantSettingsManagement as unknown as jest.Mock;
 const useAssistantContextMock = useAssistantContext as jest.Mock;
 const useFetchCurrentUserConversationsMock = useFetchCurrentUserConversations as jest.Mock;
 const useKibanaMock = useKibana as jest.Mock;
@@ -114,6 +123,7 @@ describe('ManagementSettings', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    useAddIntegrationsMenuItemMock.mockReturnValue(undefined);
   });
 
   it('navigates to home if securityAIAssistant is disabled', () => {
@@ -128,5 +138,27 @@ describe('ManagementSettings', () => {
       conversations: mockConversations,
     });
     expect(screen.getByTestId('AssistantSettingsManagement')).toBeInTheDocument();
+  });
+
+  it('passes the Add integrations item to AssistantSettingsManagement through menu', () => {
+    const item: AppMenuItemType = {
+      id: 'addIntegrations',
+      label: 'Add integrations',
+      iconType: 'plus',
+      href: '/app/integrations/browse/security',
+      overflow: true,
+    };
+    useAddIntegrationsMenuItemMock.mockReturnValue(item);
+
+    renderComponent({ conversations: mockConversations });
+
+    expect(AssistantSettingsManagementMock.mock.calls[0][0].menu).toEqual({ items: [item] });
+  });
+
+  it('passes no Add integrations item when the hook returns undefined', () => {
+    renderComponent({ conversations: mockConversations });
+
+    const menu = AssistantSettingsManagementMock.mock.calls[0][0].menu;
+    expect(menu?.items ?? []).toEqual([]);
   });
 });

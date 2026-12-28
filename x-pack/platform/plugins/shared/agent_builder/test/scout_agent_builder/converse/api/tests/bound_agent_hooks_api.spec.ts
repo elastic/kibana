@@ -16,6 +16,7 @@ import {
   deleteConnectorById,
 } from '../../../../scout_agent_builder_shared/lib/connector_kbn';
 import { setupAgentDirectAnswer } from '../../../../scout_agent_builder_shared/lib/proxy_scenario';
+import { mockTitleGeneration } from '../../../../scout_agent_builder_shared/lib/proxy_scenario/calls';
 import { deleteConversationsByIds } from '../../../../scout_agent_builder_shared/lib/conversations_es';
 import { uniqueServiceAccountName } from '../../../../scout_agent_builder_shared/lib/service_accounts_es';
 import {
@@ -87,7 +88,7 @@ steps:
       path: /_security/_authenticate
 `;
 
-    // A hook returns once its workflow waits for input, so the round finishes before the approval.
+    // A hook returns once its workflow waits for input, so the round fails before the approval.
     const approvalYaml = (accountId: string) => `name: Bound approval hook ${runId}
 enabled: true
 settings:
@@ -291,7 +292,27 @@ steps:
       "keeps the account's identity when a user approves a bound hook workflow",
       async ({ apiClient }) => {
         apiTest.setTimeout(ROUND_WITH_PAUSED_HOOK_TIMEOUT);
-        await converse(apiClient, approvalAgentId, 'approval pending');
+        // A failed round returns no conversation ID, so pick one up front for the cleanup.
+        const conversationId = randomUUID();
+        conversationIds.push(conversationId);
+        // The title is generated while the hook runs. The agent itself never calls the LLM.
+        mockTitleGeneration(llmProxy, 'Approval pending');
+        const res = await postConverse(
+          apiClient,
+          admin.apiKeyHeader,
+          {
+            agent_id: approvalAgentId,
+            input: 'hello',
+            connector_id: connectorId,
+            conversation_id: conversationId,
+          },
+          'task_manager'
+        );
+        expect(res, JSON.stringify(res.body)).toHaveStatusCode(500);
+        expect((res.body as { message: string }).message).toBe(
+          `Workflow "Bound approval hook ${runId}" did not complete (status: waiting_for_input)`
+        );
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         const paused = await getOnlyExecution(apiClient, approvalWorkflowId);
         expect(paused.status).toBe('waiting_for_input');

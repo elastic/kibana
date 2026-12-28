@@ -26,7 +26,7 @@ export const useMobileCrashGroup = (
   kind: CrashGroupKind = 'crashes'
 ): MobileCrashGroupState => {
   const apiClient = useApiClient();
-  const { toQuery, key } = useMobileFiltersQuery();
+  const { toQuery, key } = useMobileFiltersQuery({ tab: 'crashes' });
   // The group and the URL's params, so another group never shows the last one's detail.
   const paramsKey = JSON.stringify([serviceName, fingerprint, kind, key]);
 

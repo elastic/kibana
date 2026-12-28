@@ -1,0 +1,46 @@
+# Merges custom fields into the ecommerce scenario and carves out two named cases, so that
+# routing and processing conditions have known data to match:
+#
+#   node x-pack/scripts/streams_dev publish --template field_routing
+#   node x-pack/scripts/streams_dev traffic --fields <this file>
+#
+# The `field_routing` template routes on these cases. Over OTLP a field is an attribute (`attributes["customer.tier"]` in a condition) or, with
+# `scope: resource`, a resource attribute. In a bulk document it is a field of the document
+# (`body["customer.tier"]`).
+base: ecommerce
+fields:
+  - name: customer.tier
+    values:
+      - { value: free, weight: 6 }
+      - { value: pro, weight: 3 }
+      - { value: enterprise, weight: 1 }
+  - name: customer.id
+    type: string
+    prefix: cus-
+    cardinality: 500
+  - name: client.ip
+    type: ip
+  - name: cart.items
+    type: int
+    min: 1
+    max: 12
+    presence: 0.8 # one record in five has no such field
+  - name: feature.flags
+    type: array
+    of: { values: [new-checkout, dark-mode, beta-search] }
+    presence: 0.5
+  - name: cloud.region
+    scope: resource # drawn once per pod, and reported with all of its signals
+    values: [eu-west-1, us-east-1]
+cases:
+  # 5% of what the payment service emits: a declined VIP payment, logged as an error.
+  - name: vip_declined
+    weight: 0.05
+    when: { service.name: payment }
+    set: { customer.tier: vip, payment.declined: true }
+    level: error
+    body: 'payment declined for {{customer.id}} from {{client.ip}}'
+  # 10% of everything: marked for an audit stream.
+  - name: audit
+    weight: 0.1
+    set: { event.kind: audit }

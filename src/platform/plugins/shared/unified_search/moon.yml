@@ -65,7 +65,6 @@ dependsOn:
   - '@kbn/licensing-plugin'
   - '@kbn/field-formats-common'
   - '@kbn/kibana-utils-browser'
-  - '@kbn/kibana-utils-plugin'
 tags:
   - plugin
   - prod

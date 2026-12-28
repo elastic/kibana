@@ -220,6 +220,13 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconAmazons3" */ './specs/amazon_s3/icon')),
   ],
   [
+    '.amazon_dynamodb',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconAmazonDynamoDB" */ './specs/amazon_dynamodb/icon')
+    ),
+  ],
+  [
     '.sharepoint-server',
     lazy(
       () =>
@@ -546,6 +553,11 @@ export const ConnectorIconsMap: Map<
   ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
 
   [
+    '.postgresql',
+    lazy(() => import(/* webpackChunkName: "connectorIconPostgresql" */ './specs/postgresql/icon')),
+  ],
+
+  [
     '.trend_vision_one',
     lazy(
       () =>
@@ -593,8 +605,32 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
   [
+    '.palo_alto_ngfw',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconPaloAltoNgfw" */ './specs/palo_alto_ngfw/icon')
+    ),
+  ],
+  [
+    '.abnormal_security',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAbnormalSecurity" */ './specs/abnormal_security/icon'
+        )
+    ),
+  ],
+  [
     '.cisco_fmc',
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
+  ],
+  [
+    '.f5_big_ip',
+    lazy(() => import(/* webpackChunkName: "connectorIconf5bigip" */ './specs/f5_big_ip/icon')),
+  ],
+  [
+    '.cisco_ftd',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFtd" */ './specs/cisco_ftd/icon')),
   ],
   [
     '.microsoft_entra_id',
@@ -605,5 +641,62 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  [
+    '.microsoft-graph',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconMicrosoftGraph" */ './specs/microsoft_graph/icon')
+    ),
+  ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.tenable_sc',
+    lazy(() => import(/* webpackChunkName: "connectorIcontenablesc" */ './specs/tenable_sc/icon')),
+  ],
+  [
+    '.tenable_vm',
+    lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
+  ],
+  [
+    '.cisa_kev',
+    lazy(() => import(/* webpackChunkName: "connectorIconCisaKev" */ './specs/cisa_kev/icon')),
+  ],
+  [
+    '.netskope',
+    lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
+  ],
+  [
+    '.mimecast',
+    lazy(() => import(/* webpackChunkName: "connectorIconMimecast" */ './specs/mimecast/icon')),
+  ],
+  [
+    '.supabase',
+    lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
+  ],
+  [
+    '.cortex_xdr',
+    lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
+  ],
+  [
+    '.cisco_secure_access',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
+        )
+    ),
+  ],
+  [
+    '.microsoft_exchange_online',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconmicrosoftexchangeonline" */ './specs/microsoft_exchange_online/icon'
+        )
+    ),
+  ],
+  [
+    '.cloudflare',
+    lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
+  ],
 ]);

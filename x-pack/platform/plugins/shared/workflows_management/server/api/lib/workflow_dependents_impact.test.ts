@@ -5,12 +5,19 @@
  * 2.0.
  */
 
+import { parse } from 'yaml';
+import {
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+  CREATE_PROPOSAL_WORKFLOW_ID,
+  getManagedWorkflowDefinition,
+} from '@kbn/workflows/managed';
 import type { WorkflowDependentsLookup } from './workflow_dependents_impact';
 import {
   analyzeWorkflowDependentsImpact,
   analyzeWorkflowRemovalImpact,
   collectCalledWorkflows,
   collectCallers,
+  isCallableFromUnmanaged,
   parseDraftDefinition,
 } from './workflow_dependents_impact';
 import { getCalledWorkflowIds } from '../../../common/lib/workflow_dependents/find_call_sites';
@@ -311,6 +318,98 @@ describe('analyzeWorkflowDependentsImpact', () => {
       }),
     ]);
     expect(calledWorkflows).toEqual([]);
+  });
+});
+
+describe('managed workflows that opt in to unmanaged callers', () => {
+  // As the lookups build them: the flag comes from the registry, keyed by the installed definition.
+  const installed = (definitionId: string): WorkflowLookupItem => {
+    const yaml = getManagedWorkflowDefinition(definitionId)?.yaml;
+    if (!yaml) throw new Error(`${definitionId} has no static YAML`);
+    return {
+      id: definitionId,
+      name: definitionId,
+      enabled: true,
+      definition: parse(yaml),
+      managed: true,
+      callableFromUnmanaged: isCallableFromUnmanaged({
+        managed: true,
+        originManagedWorkflowId: definitionId,
+      }),
+    };
+  };
+  const bridge = installed(ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID);
+  const gate = installed(CREATE_PROPOSAL_WORKFLOW_ID);
+
+  const callsFromUserWorkflow = (workflowId: string) => [
+    {
+      name: 'raise',
+      type: 'workflow.execute',
+      with: { 'workflow-id': workflowId, inputs: { conversationId: 'c', comment: 'Why' } },
+    },
+    {
+      name: 'raise_async',
+      type: 'workflow.executeAsync',
+      with: { 'workflow-id': workflowId, inputs: { conversationId: 'c', comment: 'Why' } },
+    },
+  ];
+  const userWorkflowCalling = (workflowId: string) =>
+    workflow(`user-calls-${workflowId}`, callsFromUserWorkflow(workflowId));
+
+  const kindsOf = (issues: ReadonlyArray<{ kind: string }>) => issues.map(({ kind }) => kind);
+
+  it('reads the opt-in from the registered definition', () => {
+    expect(bridge.callableFromUnmanaged).toBe(true);
+    expect(gate.callableFromUnmanaged).toBe(false);
+    expect(
+      isCallableFromUnmanaged({ originManagedWorkflowId: ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID })
+    ).toBe(false);
+    expect(isCallableFromUnmanaged({ managed: true })).toBe(false);
+    expect(isCallableFromUnmanaged({ managed: true, originManagedWorkflowId: 'unknown' })).toBe(
+      false
+    );
+  });
+
+  it('lets a user workflow run the bridge, but not a managed workflow that does not opt in', async () => {
+    const definition = {
+      name: 'user',
+      steps: [...callsFromUserWorkflow(bridge.id), ...callsFromUserWorkflow(gate.id)],
+    };
+
+    const { calledWorkflows } = await analyzeWorkflowDependentsImpact({
+      workflowId: 'user',
+      savedDefinition: definition,
+      draftDefinition: definition,
+      lookup: createLookup([], [], [bridge, gate]),
+    });
+
+    const byId = new Map(calledWorkflows.map((called) => [called.workflowId, called]));
+    expect(byId.get(bridge.id)).toMatchObject({ status: 'safe', issues: [] });
+    expect(byId.get(gate.id)).toMatchObject({ status: 'breaking' });
+    expect(kindsOf(byId.get(gate.id)?.issues ?? [])).toEqual(['childManaged', 'childManaged']);
+  });
+
+  it('grades the user workflows that run the bridge, but not those of one that does not opt in', async () => {
+    const analyze = (called: WorkflowLookupItem) =>
+      analyzeWorkflowDependentsImpact({
+        workflowId: called.id,
+        savedDefinition: called.definition,
+        draftDefinition: called.definition,
+        managed: true,
+        callableFromUnmanaged: called.callableFromUnmanaged,
+        lookup: createLookup([userWorkflowCalling(called.id)]),
+      });
+
+    const { analysis: bridgeAnalysis } = await analyze(bridge);
+    const { analysis: gateAnalysis } = await analyze(gate);
+
+    expect(bridgeAnalysis.dependents).toEqual([
+      expect.objectContaining({ workflowId: `user-calls-${bridge.id}`, status: 'safe' }),
+    ]);
+    expect(gateAnalysis.dependents).toEqual([
+      expect.objectContaining({ workflowId: `user-calls-${gate.id}`, status: 'alreadyBroken' }),
+    ]);
+    expect(kindsOf(gateAnalysis.dependents[0].issues)).toEqual(['childManaged', 'childManaged']);
   });
 });
 

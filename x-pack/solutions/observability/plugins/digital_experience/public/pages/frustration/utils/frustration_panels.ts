@@ -5,24 +5,30 @@
  * 2.0.
  */
 
-import type { DashboardPanel, DashboardSection } from '@kbn/as-code-dashboard-schema';
-import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import type { DashboardSection } from '@kbn/as-code-dashboard-schema';
 import { i18n } from '@kbn/i18n';
-import type { TextBasedLayer } from '@kbn/lens-common';
-import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
-import type {
-  DatatableConfigESQL,
-  LensAttributes,
-  MetricConfigESQL,
-  XYConfigESQL,
-} from '@kbn/lens-embeddable-utils';
+import type { MetricConfigESQL } from '@kbn/lens-embeddable-utils';
 import {
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
 } from '../../../../common/otel_data';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { SESSIONS_LABEL } from '../../../labels';
 import { FRUSTRATION_DEFINITIONS } from '../../../utils/frustration_definitions';
+import {
+  GRID_CHART_HEIGHT,
+  GRID_COLUMNS,
+  GRID_TABLE_HEIGHT,
+  LAYER_SETTINGS,
+  buildDashboardSections,
+  type LensPanelConfig,
+  type LensPanelDefinition,
+  type LensPanelGrid,
+  type LensPanelUrlDrilldown,
+  type LensSectionDefinition,
+} from '../../../utils/lens_dashboard';
 import {
   SIGNAL_TYPE_LABELS,
   errorClicksQuery,
@@ -40,42 +46,21 @@ import {
   type SignalType,
 } from './frustration_esql';
 
-export type FrustrationLensConfig = MetricConfigESQL | XYConfigESQL | DatatableConfigESQL;
+export type FrustrationLensConfig = LensPanelConfig;
 
-export interface FrustrationPanelGrid {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export type FrustrationPanelGrid = LensPanelGrid;
 
-export interface FrustrationPanelConfig {
-  id: string;
-  title: string;
-  /** What the panel measures: the dashboard shows it as an info icon tooltip by the title. */
-  description?: string;
-  /** The position in the section, below its text. */
-  grid: FrustrationPanelGrid;
-  config: FrustrationLensConfig;
-}
+export type FrustrationPanelConfig = LensPanelDefinition;
 
-export interface FrustrationSectionConfig {
-  id: string;
-  title: string;
-  collapsed: boolean;
-  /** Markdown across the top of the section. */
-  text?: string;
-  panels: FrustrationPanelConfig[];
-}
+/** Clicking a row opens the Sessions with the frustration on the row's element and page. */
+export type SessionsDrilldown = LensPanelUrlDrilldown;
+
+export type FrustrationSectionConfig = LensSectionDefinition;
 
 /** One color per signal type, as hex strings from the theme. */
 export type FrustrationColors = Record<SignalType, string>;
 
-const GRID_COLUMNS = 48;
-const GRID_TEXT_HEIGHT = 3;
 const GRID_ROW_HEIGHT = 7;
-const GRID_CHART_HEIGHT = 14;
-const GRID_TABLE_HEIGHT = 16;
 
 const SERIES_COLUMNS = ['rage', 'dead', 'error'] as const;
 
@@ -87,9 +72,9 @@ const SIGNALS_LABEL = i18n.translate('xpack.digitalExperience.frustrationDashboa
 // label and drops an empty one, so with `lens.apiFormat` on the column name shows.
 const NO_LABEL = '';
 
-const PER_PAGE_VIEW_LABEL = i18n.translate(
-  'xpack.digitalExperience.frustrationDashboard.perPageViewLabel',
-  { defaultMessage: 'Signals per page view' }
+const PER_CLICK_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.perClickLabel',
+  { defaultMessage: 'Signals per click' }
 );
 
 const EXCEPTIONS_TITLE = i18n.translate(
@@ -249,7 +234,7 @@ const TYPE_SECTIONS: ReadonlyArray<{
   },
 ];
 
-const layerSettings = { sampling: 1, ignore_global_filters: false } as const;
+const layerSettings = LAYER_SETTINGS;
 
 const ratioFormat = { type: 'number', decimals: 2, compact: false } as const;
 
@@ -365,6 +350,44 @@ const distributionPanel = (
 
 const textRow = (column: string, label: string) => ({ column, label });
 
+const OPEN_SESSIONS_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.topActions.openSessions',
+  { defaultMessage: 'Open sessions with frustration on the element' }
+);
+
+/** A query param of the value in a cell of the clicked row, left out when the cell has none. */
+const optionalParam = (name: string, cell: number): string =>
+  `{{#if event.values.[${cell}]}}&${name}={{encodeURIComponent event.values.[${cell}]}}{{/if}}`;
+
+/**
+ * The drilldown of a table row to the application's Sessions, narrowed to the sessions with
+ * frustration on the row's element and page, in the dashboard's time range. A row's cell values
+ * are in the order of the table's columns, so the indices are those of its element and page.
+ */
+const sessionsDrilldown = (
+  { serviceName, environment }: Pick<FrustrationQueryParams, 'serviceName' | 'environment'>,
+  { element, page }: { element: number; page: number }
+): SessionsDrilldown => ({
+  type: 'url_drilldown',
+  trigger: 'on_click_row',
+  label: OPEN_SESSIONS_LABEL,
+  url: [
+    `{{kibanaUrl}}/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(serviceName)}/sessions`,
+    `?source=otel&withFrustration=true`,
+    // No environment, or all of them, is every environment on the Sessions page too
+    environment && environment !== ENVIRONMENT_ALL_VALUE
+      ? `&environment=${encodeURIComponent(environment)}`
+      : '',
+    // A row without an element or a page has a null cell, which a template would write as "null"
+    optionalParam('frustrationTarget', element),
+    optionalParam('frustrationPage', page),
+    `&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}`,
+  ].join(''),
+  // The values are encoded by the template: encoding the URL would leave a `#` of a selector in it
+  encode_url: false,
+  open_in_new_tab: true,
+});
+
 /**
  * The elements with the most signals, with a bar for their signals and their signals per view of
  * the page. The Overview's table names the type of each row; a type's own table is of that type.
@@ -378,7 +401,13 @@ const topActionsPanel = (
     signalsLabel = SIGNALS_LABEL,
     showType,
     color,
-  }: { signalsLabel?: string; showType: boolean; color?: string }
+    queryParams,
+  }: {
+    signalsLabel?: string;
+    showType: boolean;
+    color?: string;
+    queryParams: Pick<FrustrationQueryParams, 'serviceName' | 'environment'>;
+  }
 ): FrustrationPanelConfig => {
   const page = textRow(
     'page',
@@ -402,16 +431,22 @@ const topActionsPanel = (
     width: 90,
   };
 
+  // The cells of a row are in the order of the rows, then the metrics
+  const rows = showType ? [type, element, page] : [page, element];
+
   return {
     id,
     title,
     grid: { ...grid, h: GRID_TABLE_HEIGHT },
+    drilldowns: [
+      sessionsDrilldown(queryParams, { element: rows.indexOf(element), page: rows.indexOf(page) }),
+    ],
     config: {
       type: 'data_table',
       title,
       ...layerSettings,
       data_source: { type: 'esql', query: esql },
-      rows: showType ? [type, element, page] : [page, element],
+      rows,
       metrics: [
         {
           column: 'signals',
@@ -424,7 +459,7 @@ const topActionsPanel = (
           width: 180,
         },
         { column: 'sessions', label: SESSIONS_LABEL, width: 90 },
-        { column: 'per_view', label: PER_PAGE_VIEW_LABEL, format: ratioFormat, width: 150 },
+        { column: 'per_click', label: PER_CLICK_LABEL, format: ratioFormat, width: 150 },
       ],
     },
   };
@@ -549,7 +584,7 @@ const overviewSection = (
       }),
       topActionsQuery(params),
       { x: 0, y: GRID_ROW_HEIGHT + GRID_CHART_HEIGHT, w: GRID_COLUMNS },
-      { showType: true }
+      { showType: true, queryParams: params }
     ),
   ],
 });
@@ -595,7 +630,12 @@ const typeSection = (
       topActionsTitle,
       topActionsQuery(params, [event]),
       { x: 12, y: 0, w: 36 },
-      { signalsLabel: title, showType: false, color: colors?.[type] }
+      {
+        signalsLabel: title,
+        showType: false,
+        color: colors?.[type],
+        queryParams: params,
+      }
     ),
     ...(type === 'error' ? [exceptionsPanel(errorClicksQuery(params), GRID_TABLE_HEIGHT)] : []),
   ],
@@ -651,53 +691,6 @@ export const frustrationSectionConfigs = (
   breakdownsSection(params, colors),
 ];
 
-const withTextBasedLayers = (
-  attributes: LensAttributes,
-  update: (layer: TextBasedLayer) => TextBasedLayer
-): LensAttributes => {
-  const { textBased } = attributes.state.datasourceStates;
-  if (!textBased) {
-    return attributes;
-  }
-  return {
-    ...attributes,
-    state: {
-      ...attributes.state,
-      datasourceStates: {
-        ...attributes.state.datasourceStates,
-        textBased: {
-          ...textBased,
-          layers: Object.fromEntries(
-            Object.entries(textBased.layers).map(([layerId, layer]) => [layerId, update(layer)])
-          ),
-        },
-      },
-    },
-  };
-};
-
-/**
- * Lens drops the time buckets that extend past the dashboard's time range, which hides the
- * latest signals whenever the ES|QL bucket is wider than Lens' own interval. The as-code API has
- * no option for it on ES|QL columns, so with `lens.apiFormat` on the dashboard loses it.
- */
-const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes =>
-  withTextBasedLayers(attributes, (layer) => ({
-    ...layer,
-    columns: layer.columns.map((column) =>
-      column.meta?.type === 'date'
-        ? { ...column, params: { ...column.params, dropPartials: false } }
-        : column
-    ),
-  }));
-
-const textPanel = (id: string, content: string): DashboardPanel => ({
-  type: MARKDOWN_EMBEDDABLE_TYPE,
-  id,
-  grid: { x: 0, y: 0, w: GRID_COLUMNS, h: GRID_TEXT_HEIGHT },
-  config: { content, settings: { open_links_in_new_tab: true }, hide_title: true },
-});
-
 /**
  * The dashboard sections of the frustration page: a by-value markdown panel with the section's
  * text, then its Lens panels, with the attributes built from the configs.
@@ -705,33 +698,4 @@ const textPanel = (id: string, content: string): DashboardPanel => ({
 export const buildFrustrationPanels = (
   params: FrustrationQueryParams,
   colors?: FrustrationColors
-): DashboardSection[] => {
-  const builder = new LensConfigBuilder();
-
-  return frustrationSectionConfigs(params, colors).map(
-    ({ id, title, collapsed, text, panels }, index): DashboardSection => {
-      const top = text ? GRID_TEXT_HEIGHT : 0;
-      return {
-        id,
-        title,
-        collapsed,
-        grid: { y: index },
-        panels: [
-          ...(text ? [textPanel(`${id}-text`, text)] : []),
-          ...panels.map(
-            ({ id: panelId, title: panelTitle, description, grid, config }): DashboardPanel => ({
-              type: 'lens',
-              grid: { ...grid, y: grid.y + top },
-              id: panelId,
-              config: {
-                title: panelTitle,
-                ...(description ? { description } : {}),
-                attributes: keepPartialTimeBuckets(builder.fromAPIFormat(config)),
-              },
-            })
-          ),
-        ],
-      };
-    }
-  );
-};
+): DashboardSection[] => buildDashboardSections(frustrationSectionConfigs(params, colors));

@@ -46,6 +46,12 @@ export const crossingEdgesCondition = (start: number, end: number): string =>
 export interface EdgeCount {
   total: number;
   crossing: number;
+  /**
+   * The recorded count behind a `total` extrapolated for sampling, which `MIN_BOUNDED_COUNT` is
+   * meant for: a country with 6 sampled sessions at a rate of 0.1 counts 60, but one session is
+   * still more than 2% of it.
+   */
+  recorded?: number;
 }
 
 /**
@@ -55,7 +61,8 @@ export interface EdgeCount {
  */
 export const withinEdgeShare = (counts: readonly EdgeCount[]): boolean =>
   counts.every(
-    ({ total, crossing }) => total < MIN_BOUNDED_COUNT || crossing <= MAX_EDGE_SHARE * total
+    ({ total, crossing, recorded = total }) =>
+      recorded < MIN_BOUNDED_COUNT || crossing <= MAX_EDGE_SHARE * total
   );
 
 /**
@@ -63,6 +70,10 @@ export const withinEdgeShare = (counts: readonly EdgeCount[]): boolean =>
  * minute or two before now, which a day hides but an hour doesn't.
  */
 export const MAX_UNSUMMARIZED_SHARE = 0.01;
+
+/** Older task state lacks the actual start of coverage, so keep the rebuild lookback for it. */
+export const retainedSummaries = (summaries: SummariesReach | null): SummariesReach | null =>
+  summaries && { ...summaries, from: summaries.summarizedFrom ?? summaries.from };
 
 /**
  * Whether the summaries can be tried for `start`-`end`: it is at least `MIN_SUMMARIES_RANGE_MS`

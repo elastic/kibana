@@ -10,6 +10,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -51,7 +52,14 @@ const setup = (
   const run = () =>
     getMobileFreezeRates({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
+      indices: LOCAL_INDICES,
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start,
       end,
       environment: 'production',
@@ -70,8 +78,8 @@ const day = (index: number) => new Date(START + index * DAY).toISOString();
 const sessionsScope = (start: number, end: number, overlap: boolean) => {
   const filters: object[] = [
     { term: { 'service.name': 'shop-mobile' } },
-    { term: { 'os.name': 'Android' } },
-    { term: { 'app.version': '2.0.0' } },
+    { terms: { 'os.name': ['Android'] } },
+    { terms: { 'app.version': ['2.0.0'] } },
     ...(overlap
       ? []
       : [{ range: { start_time: { gte: start, lt: end, format: 'epoch_millis' } } }]),
@@ -127,7 +135,7 @@ describe('getMobileFreezeRates', () => {
     ]);
     expect(hangThresholds).toEqual([250, 2000]);
     const [request] = requests('duration');
-    expect(request.query).toContain('FROM digital-experience-sessions-mobile-2-*');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain('hangs_under_1s = SUM(`hang_duration_bins.under_1s`)');
     expect(request.query).toContain('hangs_1s_to_2s = SUM(`hang_duration_bins.1s_to_2s`)');
     expect(request.query).toContain('thresholds = VALUES(hang_thresholds_ms)');
@@ -154,7 +162,7 @@ describe('getMobileFreezeRates', () => {
       sessionRate: 0.05,
     });
     const [request] = requests('hang');
-    expect(request.query).toContain('FROM digital-experience-sessions-mobile-2-*');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain('| WHERE platform == "ios" |');
     expect(request.query).toContain(
       'hang_users = COUNT_DISTINCT(app.installation_id) WHERE hang_count > 0'
@@ -200,7 +208,7 @@ describe('getMobileFreezeRates', () => {
     ]);
     expect(anr.rate).toBeCloseTo(0.005);
     const [request] = requests('anr');
-    expect(request.query).toContain('FROM digital-experience-sessions-mobile-2-*');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain('| WHERE platform == "android" |');
     expect(request.query).toContain('EVAL @timestamp = start_time');
     expect(request.query).toContain('BY bucket = TBUCKET(1 day)');
@@ -295,7 +303,7 @@ describe('getMobileFreezeRates', () => {
       { model: 'Pixel 4a', users: 7, anrUsers: 1, rate: null },
     ]);
     const [request] = requests('device');
-    expect(request.query).toContain('FROM digital-experience-sessions-mobile-2-*');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain(
       '| WHERE platform == "android" | WHERE device.model IS NOT NULL'
     );
@@ -425,7 +433,7 @@ describe('getMobileFreezeRates', () => {
     await run();
 
     const [request] = requests('reports');
-    expect(request.query).toContain('FROM digital-experience-sessions-mobile-2-*');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain(
       'STATS anrs = COUNT(*) WHERE anr_count > 0, hangs = COUNT(*) WHERE hang_count > 0'
     );
@@ -441,7 +449,7 @@ describe('getMobileFreezeRates', () => {
     await run();
 
     client.esql.query.mock.calls.forEach(([request]) => {
-      expect(request.query).toContain('FROM digital-experience-sessions-mobile-2-*');
+      expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
       expect(request.query).not.toContain('otel');
     });
   });

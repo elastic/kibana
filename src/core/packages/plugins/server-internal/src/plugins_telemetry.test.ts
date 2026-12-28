@@ -13,8 +13,9 @@ jest.mock('@kbn/tracing-utils', () => {
 });
 
 import { of } from 'rxjs';
-import { metrics, type Meter } from '@opentelemetry/api';
-import { withActiveSpan } from '@kbn/tracing-utils';
+import { context, metrics, type Meter } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { getPropagatedSpanAttributes, withActiveSpan } from '@kbn/tracing-utils';
 import type { PluginWrapper } from './plugin';
 import { PluginsTelemetry } from './plugins_telemetry';
 
@@ -113,6 +114,25 @@ describe('PluginsTelemetry', () => {
           { ...pluginAttributes, 'kibana.plugin.lifecycle': 'setup', outcome: 'failure' },
         ],
       ]);
+    });
+
+    it('propagates plugin and lifecycle attributes to detached async work', async () => {
+      const cm = new AsyncLocalStorageContextManager().enable();
+      context.setGlobalContextManager(cm);
+      try {
+        let detached!: Promise<unknown>;
+        telemetry.measure(plugin, 'start', () => {
+          detached = Promise.resolve().then(() => getPropagatedSpanAttributes(context.active()));
+          return { ok: true };
+        });
+
+        await expect(detached).resolves.toEqual({
+          ...pluginAttributes,
+          'kibana.plugin.lifecycle': 'start',
+        });
+      } finally {
+        cm.disable();
+      }
     });
   });
 

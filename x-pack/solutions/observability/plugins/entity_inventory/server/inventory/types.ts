@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { AttributeSelections, TimeWindow } from './generator';
 import type { EntityIdentity } from './generator';
 
@@ -31,6 +32,8 @@ export interface ListAttributeValuesRequest {
   selected: string[];
   window: TimeWindow;
   limit: number;
+  search?: string;
+  filter?: estypes.QueryDslQueryContainer;
   /** Aborts the probes and values queries, for example when the client disconnects. */
   signal?: AbortSignal;
 }

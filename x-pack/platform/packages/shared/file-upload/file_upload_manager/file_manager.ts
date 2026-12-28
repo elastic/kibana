@@ -34,6 +34,7 @@ import type {
   InputOverrides,
 } from '@kbn/file-upload-common';
 import { isEqual } from 'lodash';
+import { isDefined } from '@kbn/ml-is-defined';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { buildPath } from '@kbn/core-http-browser';
 import type { FileAnalysis } from './file_wrapper';
@@ -873,6 +874,8 @@ export class FileUploadManager {
       dataView: dataViewResp ? { id: dataViewResp.id!, title: dataViewResp.title! } : undefined,
       inferenceId: this.inferenceId ?? undefined,
       timeFieldName: this.timeFieldName ?? undefined,
+      mappings,
+      pipelines: pipelines.filter(isDefined),
       files: this.getFiles().map((file) => {
         const status = file.getStatus();
         return {

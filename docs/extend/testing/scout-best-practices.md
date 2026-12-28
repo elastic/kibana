@@ -172,6 +172,7 @@ Scout configs share servers. Anything your suite creates or changes can affect t
 - **Own your time window.** Fixed timestamps are shared state too. If two suites ingest into the same date range, each suite's time-bounded queries see the other's documents. Pick a suite-unique range.
 - **Delete the resource, not just the record of it.** Deleting a saved object that points at an API key, task, execution, or pipeline doesn't release the underlying resource. Tear down through the API that owns it.
 - **Revert behavior-changing state.** Undo settings, feature flags, and index/component templates in teardown. They change how the cluster behaves for whatever runs next.
+- **Don't leave server work running.** A page or an API call can start work that outlives the test, such as a Fleet package install, and it keeps the shared servers busy while the next suite runs. If the test doesn't need that work, stub the request that starts it. If it does, wait for it to finish and remove what it created in teardown.
 
 Clean up in the right place:
 

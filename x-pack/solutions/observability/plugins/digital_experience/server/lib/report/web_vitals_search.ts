@@ -13,7 +13,6 @@ import {
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
   EVENT_WEB_VITAL,
-  OTEL_LOGS_INDEX,
 } from '../../../common/otel_data';
 import type { OverviewFilterOptions } from '../../../common/overview_filters';
 import type { WebVitals } from '../../../common/types/applications';
@@ -48,11 +47,12 @@ export const webVitalsSearch = ({
   filters = {},
   kuery,
   includeFilterOptions = false,
+  indices,
 }: ApplicationSearchParams & { includeFilterOptions?: boolean }) => {
   const docFilters = documentFilters(filters);
   const needsFilterRuntimeMappings = docFilters.length > 0 || includeFilterOptions;
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...otelSearchDefaults(indices.logs),
     ...(needsFilterRuntimeMappings ? { runtime_mappings: filterRuntimeMappings() } : {}),
     query: {
       bool: {

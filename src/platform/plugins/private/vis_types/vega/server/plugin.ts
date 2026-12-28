@@ -17,7 +17,7 @@ import type {
 } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
-import { migrateLegacyVegaPanel } from '@kbn/vega-utils';
+import { getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
 import type {
   VisTypeVegaPluginSetupDependencies,
   VisTypeVegaPluginSetup,
@@ -28,15 +28,15 @@ import { getTransforms } from './embeddable/transforms';
 import { vegaLibraryItemSavedObjectType } from './vega_saved_object';
 import { registerRoutes } from './api/register_routes';
 import {
-  LEGACY_VEGA_PANEL_MIGRATION_DEFAULT,
-  LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG,
-} from './legacy_vega_panel_migration/constants';
+  LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
+  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+} from './legacy_vega_panel_replacement/constants';
 
 export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisTypeVegaPluginStart> {
   private readonly logger: Logger;
   private apiUsageCounter?: UsageCounter;
-  private legacyVegaPanelMigrationEnabled = LEGACY_VEGA_PANEL_MIGRATION_DEFAULT;
-  private legacyVegaPanelMigrationSubscription?: Subscription;
+  private legacyVegaPanelReplacementEnabled = LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT;
+  private legacyVegaPanelReplacementSubscription?: Subscription;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -59,15 +59,15 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
     }
     registerRoutes(core.http, this.apiUsageCounter, this.logger);
 
-    const logger = this.logger.get('legacyPanelMigration');
-    visualizations.registerLegacyPanelMigration(VEGA_VIS_NAME, {
+    const logger = this.logger.get('legacyPanelReplacement');
+    visualizations.registerLegacyPanelReplacement(VEGA_VIS_NAME, {
       to: VEGA_EMBEDDABLE_TYPE,
-      migrate: (args) => {
-        if (!this.legacyVegaPanelMigrationEnabled) return;
-        const result = migrateLegacyVegaPanel({ ...args, logger });
+      replace: (args) => {
+        if (!this.legacyVegaPanelReplacementEnabled) return;
+        const result = getLegacyVegaReplacementPanel({ ...args, logger });
         if ('unsupportedReason' in result) {
           logger.warn(
-            `Legacy Vega panel was not migrated to a vega panel, because ${result.unsupportedReason}`
+            `Legacy Vega panel was not replaced with a vega panel, because ${result.unsupportedReason}`
           );
           return;
         }
@@ -79,19 +79,19 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
   }
 
   public start(core: CoreStart) {
-    this.legacyVegaPanelMigrationSubscription = core.featureFlags
+    this.legacyVegaPanelReplacementSubscription = core.featureFlags
       .getBooleanValue$(
-        LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG,
-        LEGACY_VEGA_PANEL_MIGRATION_DEFAULT
+        LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+        LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT
       )
       .pipe(distinctUntilChanged())
       .subscribe((enabled) => {
-        this.legacyVegaPanelMigrationEnabled = enabled;
+        this.legacyVegaPanelReplacementEnabled = enabled;
       });
     return {};
   }
 
   public stop() {
-    this.legacyVegaPanelMigrationSubscription?.unsubscribe();
+    this.legacyVegaPanelReplacementSubscription?.unsubscribe();
   }
 }

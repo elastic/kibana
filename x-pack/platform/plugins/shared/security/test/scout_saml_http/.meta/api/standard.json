@@ -1,0 +1,86 @@
+{
+  "sha1": "55cf0e2de9c89932c82fba147e145009a7a74978",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "ee34fa953b01608-d385a361d916209",
+      "title": "SAML authentication (HTTP): audit log should log a single `user_login` and `user_logout` event per session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/tests/saml_audit_log.spec.ts",
+        "line": 29,
+        "column": 9
+      }
+    },
+    {
+      "id": "ee34fa953b01608-2d08c97aa573434",
+      "title": "SAML authentication (HTTP): audit log should log authentication failure correctly",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/tests/saml_audit_log.spec.ts",
+        "line": 46,
+        "column": 59
+      }
+    },
+    {
+      "id": "f6bf0b786ddf5c0-e3f6f2d01f3ffe0",
+      "title": "SAML authentication (HTTP): API access with missing access token document should redirect user to a page that would capture URL fragment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/tests/saml_missing_token_document.spec.ts",
+        "line": 32,
+        "column": 67
+      }
+    },
+    {
+      "id": "f6bf0b786ddf5c0-475d12e6d50a2c8",
+      "title": "SAML authentication (HTTP): API access with missing access token document should start new SAML handshake even if multiple concurrent requests try to refresh access token",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/tests/saml_missing_token_document.spec.ts",
+        "line": 41,
+        "column": 40
+      }
+    },
+    {
+      "id": "f6bf0b786ddf5c0-c5d57d239432249",
+      "title": "SAML authentication (HTTP): API access with missing access token document should renew session and redirect to the home page if login is for the same user when access token document is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/tests/saml_missing_token_document.spec.ts",
+        "line": 61,
+        "column": 9
+      }
+    },
+    {
+      "id": "f6bf0b786ddf5c0-0bc1b33b32f3602",
+      "title": "SAML authentication (HTTP): API access with missing access token document should create a new session and redirect to the `overwritten_session` if login is for another user when access token document is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/tests/saml_missing_token_document.spec.ts",
+        "line": 63,
+        "column": 50
+      }
+    }
+  ]
+}

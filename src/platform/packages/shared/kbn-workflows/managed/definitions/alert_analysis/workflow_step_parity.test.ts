@@ -115,6 +115,45 @@ steps:
     expect(report.removed).toEqual([]);
   });
 
+  // The Worker-only copies unwrap `calledByWorker` gates: the gate goes and its children stay,
+  // one level up. The reviewer approves the gate as removed; the children are not a move.
+  it('lists an unwrapped gate as removed, and its children as neither moved nor rewritten', () => {
+    const copy = `
+name: copy
+steps:
+  - name: first
+    type: console
+    with:
+      message: one
+  - name: inside
+    type: console
+    with:
+      message: inside
+  - name: last
+    type: console
+    with:
+      message: last
+`;
+    const report = compareWorkflowSteps(ORIGINAL, copy);
+    expect(report.removed).toEqual(['gate', 'otherwise']);
+    expect(report.moved).toEqual([]);
+    expect(report.rewritten).toEqual([]);
+    expect(report.added).toEqual([]);
+  });
+
+  it('lists a step moved under a parent the copy kept as moved', () => {
+    const copy = ORIGINAL.replace(
+      /\n  - name: last\n    type: console\n    with:\n      message: last\n/,
+      '\n'
+    ).replace(
+      '    else:',
+      '      - name: last\n        type: console\n        with:\n          message: last\n    else:'
+    );
+    const report = compareWorkflowSteps(ORIGINAL, copy);
+    expect(report.moved).toEqual(['last']);
+    expect(report.removed).toEqual([]);
+  });
+
   it('lists kept steps that swapped order as reordered', () => {
     const copy = `
 name: copy

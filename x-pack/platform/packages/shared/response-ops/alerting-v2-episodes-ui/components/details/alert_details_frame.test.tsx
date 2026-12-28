@@ -119,6 +119,25 @@ describe('AlertDetailsFrame', () => {
     });
   });
 
+  it('uses a custom history key for the frame and the stacked flyout', () => {
+    const historyKey = Symbol('custom');
+
+    render(
+      <AlertDetailsFrame
+        alertId="a"
+        onClose={jest.fn()}
+        historyKey={historyKey}
+        data-test-subj="frame"
+      >
+        <DetailsWithStackedFlyout alertId="a" />
+      </AlertDetailsFrame>
+    );
+    act(() => screen.getByTestId('openStacked').click());
+
+    expect(flyoutProps('frame').historyKey).toBe(historyKey);
+    expect(flyoutProps('stacked').historyKey).toBe(historyKey);
+  });
+
   it('passes the pagination to the flyout menu', () => {
     const pagination = { currentIndex: 1, total: 3, onPrevious: jest.fn(), onNext: jest.fn() };
 

@@ -27,6 +27,8 @@ import {
   reinforcementSessionRegistry,
 } from '../tools/decision_tree';
 import { scopeConversationId } from '../tools/sandbox_bash/tool_utils';
+import type { NightshiftSandboxStart } from '../sandbox_audit';
+import { getSandboxStepCaller } from './sandbox_caller';
 import { createInvestigationBackgroundTelemetry } from '../lib/create_optimize_model';
 import { trackBackgroundActivity, type NightshiftTelemetryClient } from '../telemetry';
 import { withNightshiftBackgroundSpan } from '../tracing';
@@ -69,12 +71,14 @@ export const submitArgumentsJson = (
 
 export const decisionTreeReinforceStepDefinition = ({
   getAgentBuilder,
+  getSandboxStart,
   getSavedObjects,
   getUiSettings,
   isEnabled,
   telemetry,
 }: {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
+  getSandboxStart?: () => NightshiftSandboxStart | undefined;
   getSavedObjects?: () => CoreStart['savedObjects'] | undefined;
   getUiSettings?: () => CoreStart['uiSettings'] | undefined;
   isEnabled?: () => boolean;
@@ -286,6 +290,25 @@ export const decisionTreeReinforceStepDefinition = ({
         };
       } finally {
         reinforcementSessionRegistry.drainSession(scopedReinforcementConvId);
+        // Each reinforcement run allocates a single-shot UUID sandbox; release it immediately
+        // (best-effort) so it does not sit idle until the sandbox TTL expires.
+        const sandboxStart = getSandboxStart?.();
+        if (sandboxStart) {
+          try {
+            const session = sandboxStart.getSessionForSpace(
+              spaceId,
+              conversation.id,
+              getSandboxStepCaller(context)
+            );
+            await session.finish('reinforcement');
+          } catch (error) {
+            context.logger.debug(
+              `Best-effort sandbox FinishSession failed for reinforcement conversation ${conversation.id}: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
+          }
+        }
       }
     },
   });

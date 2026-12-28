@@ -33,7 +33,7 @@ import type { HomePublicPluginSetup } from '@kbn/home-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { MetricsDataPluginStart } from '@kbn/metrics-data-access-plugin/public';
 import type { Start as InspectorPluginStart } from '@kbn/inspector-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { LicenseManagementUIPluginSetup } from '@kbn/license-management-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
@@ -93,7 +93,7 @@ import type { SLOPublicStart } from '@kbn/slo-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { ICPSManager } from '@kbn/cps-utils';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import type { APMClientV2 } from '@kbn/apm-api-shared';
 import type { ConfigSchema } from '.';
 import {

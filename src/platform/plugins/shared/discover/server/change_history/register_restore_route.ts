@@ -13,6 +13,7 @@ import { getMeta } from '@kbn/as-code-shared-schemas';
 import { logRequest, writeErrorHandler } from '@kbn/as-code-utils';
 import {
   DISCOVER_SESSION_HISTORY_API_PATH,
+  DISCOVER_SESSION_HISTORY_OBJECT_TYPE,
   DISCOVER_SESSION_INTERNAL_API_VERSION,
 } from '../../common/constants';
 import {
@@ -23,7 +24,6 @@ import { transformInternalDiscoverSessionIn } from '../api/transforms/transform_
 import { transformInternalDiscoverSessionOut } from '../api/transforms/transform_discover_session_out';
 import { trackDiscoverSessionAction } from '../api/user_activity';
 import { getStoredDiscoverSession, updateStoredDiscoverSession } from '../api/stored_session';
-import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
 import { CHANGE_HISTORY_ROUTE_CONFIG, getChangeHistoryContext } from './route_context';
 import { changeParamsSchema } from './schemas';
 

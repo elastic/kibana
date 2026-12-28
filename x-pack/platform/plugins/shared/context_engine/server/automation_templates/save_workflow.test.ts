@@ -96,6 +96,34 @@ describe('saveWorkflowToAiIndex', () => {
     });
   });
 
+  describe('while Run automations is off', () => {
+    beforeEach(() => {
+      Object.assign(aiIndexService, {
+        get: jest.fn().mockResolvedValue({ run_automations: { paused: true } }),
+        updateRunSettings: jest.fn().mockResolvedValue(undefined),
+      });
+    });
+
+    it('holds the workflow it created, as the caller may update it', async () => {
+      await save();
+
+      expect(workflows.updateWorkflow).toHaveBeenCalledWith(
+        'wf-new',
+        { enabled: false },
+        'default',
+        request
+      );
+    });
+
+    it('leaves the workflow enabled when the caller may not update workflows', async () => {
+      access.assertCanUpdate.mockRejectedValue(new Error('no update'));
+
+      await expect(save()).resolves.toMatchObject({ workflowId: 'wf-new' });
+
+      expect(workflows.updateWorkflow).not.toHaveBeenCalled();
+    });
+  });
+
   it('writes nothing when the caller lacks the privilege', async () => {
     access.assertCanCreate.mockRejectedValue(new Error('no create'));
     await expect(save()).rejects.toThrow('no create');

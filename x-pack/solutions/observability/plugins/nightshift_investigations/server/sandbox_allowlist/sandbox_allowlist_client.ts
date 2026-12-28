@@ -8,8 +8,6 @@
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import {
   validateSandboxAllowlist,
   type GetSandboxAllowlistResponse,
@@ -40,7 +38,6 @@ export interface SandboxAllowlistClient {
 
 export interface SandboxAllowlistClientDeps {
   savedObjects?: CoreStart['savedObjects'];
-  spaces?: SpacesPluginStart;
 }
 
 /**
@@ -53,8 +50,7 @@ export const createSandboxAllowlistClient = ({
 }: {
   getDeps: () => SandboxAllowlistClientDeps;
 }): SandboxAllowlistClient => {
-  const getSpaceId = (request: KibanaRequest): string =>
-    getDeps().spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+  const getSpaceId = (request: KibanaRequest): string => request.spaceId;
 
   const getSavedObjectsClient = (request: KibanaRequest) => {
     const { savedObjects } = getDeps();

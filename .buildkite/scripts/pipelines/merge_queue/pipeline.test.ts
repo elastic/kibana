@@ -8,29 +8,22 @@
  */
 
 import { parse } from 'yaml';
-import { DEFAULT_AGENT_IMAGE_CONFIG } from '../../../pipeline-utils/agent_images.ts';
-import {
-  loadFragmentDocument,
-  yamlFragment,
-} from '../../../pipeline-utils/step-library/fragments.ts';
-import {
-  mergeQueueEnv,
-  mergeQueueSteps,
-  renderSteps,
-  spoofStatusChecks,
-} from '#pipeline-utils/step-library';
+import { renderSteps, spoofStatusChecks } from '#pipeline-utils/step-library';
 
 const mockEmitPipeline = jest.fn();
 const mockGetAgentImageConfig = jest.fn();
 
 jest.mock('#pipeline-utils', () => ({
+  ...jest.requireActual('#pipeline-utils'),
+  getKibanaDir: jest.fn().mockReturnValue('/kibana'),
   emitPipeline: mockEmitPipeline,
   getAgentImageConfig: mockGetAgentImageConfig,
+  getMergeQueueChanges: jest.fn().mockResolvedValue(null),
 }));
 
 const AGENTS_YAML = 'agents:\n  provider: gcp\n  image: family/test-image\n';
 
-// The steps of `.buildkite/pipelines/merge_queue.yml`, in order, by key, label or wait.
+// The merge queue's steps, in order, by key, label or wait.
 const YAML_STEP_IDS = [
   'pre_build',
   'pick_test_group_run_order',
@@ -59,9 +52,11 @@ const stepId = ({ key, label, wait }: ParsedStep) =>
   key ?? label ?? (wait === null ? 'wait' : undefined);
 
 const emitMergeQueuePipeline = async () => {
+  const emitted = new Promise((resolve) => mockEmitPipeline.mockImplementationOnce(resolve));
   await jest.isolateModulesAsync(async () => {
     await import('./pipeline.ts');
   });
+  await emitted;
   expect(mockEmitPipeline).toHaveBeenCalledTimes(1);
   const [chunks] = mockEmitPipeline.mock.calls[0];
   return parse(chunks.join('\n'));
@@ -73,7 +68,7 @@ describe('merge_queue pipeline generation', () => {
     mockGetAgentImageConfig.mockReturnValue(AGENTS_YAML);
   });
 
-  it('emits the steps of the old YAML in the same order', async () => {
+  it('emits the merge queue steps in order', async () => {
     const { steps } = await emitMergeQueuePipeline();
 
     expect(steps.map(stepId)).toEqual(YAML_STEP_IDS);
@@ -88,20 +83,6 @@ describe('merge_queue pipeline generation', () => {
       GITHUB_COMMIT_STATUS_ENABLED: 'true',
       GITHUB_COMMIT_STATUS_CONTEXT: 'kibana-ci',
     });
-  });
-
-  // The pipeline definition still points at the YAML until the new definition is applied from main.
-  it('renders the same document as merge_queue.yml, after the semantic normalization', () => {
-    const fragment = yamlFragment('merge_queue');
-
-    expect(
-      loadFragmentDocument({
-        ...fragment,
-        steps: mergeQueueSteps,
-        env: mergeQueueEnv,
-        agents: DEFAULT_AGENT_IMAGE_CONFIG,
-      })
-    ).toEqual(loadFragmentDocument(fragment));
   });
 
   it('renders Spoof Status Checks alone, with no dependency on other steps', () => {

@@ -11,7 +11,12 @@ import { lastValueFrom, takeWhile } from 'rxjs';
 import { castArray } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { buildEsQuery, isOfQueryType, type EsQueryConfig } from '@kbn/es-query';
-import { fixESQLQueryWithVariables, getEsqlInspectorStats, getNamedParams } from '@kbn/esql-utils';
+import {
+  appendEsqlFiltersToESQLQuery,
+  fixESQLQueryWithVariables,
+  getEsqlInspectorStats,
+  getNamedParams,
+} from '@kbn/esql-utils';
 import type {
   ISearchMethods,
   IDslSearchParams,
@@ -155,6 +160,7 @@ export class SearchMethodsService implements ISearchMethods {
       requestResponder?.stats(getEsqlInspectorStats(rawResponse));
       requestResponder?.ok({
         json: { rawResponse: response.rawResponse },
+        isCached: response.isCached,
         requestParams: response.requestParams,
       });
 
@@ -189,7 +195,7 @@ export class SearchMethodsService implements ISearchMethods {
     const dslParams = params.kibanaQueryContext
       ? await this.applyDslKibanaQueryContext(params)
       : params;
-    const request = this.buildDslRequest(dslParams, options);
+    const request = this.buildDslRequest(dslParams);
     const searchOptions = this.mapDslOptions(options, params);
 
     const response = await this.executeDslSearch(
@@ -226,7 +232,7 @@ export class SearchMethodsService implements ISearchMethods {
       ? await this.applyDslKibanaQueryContext(params)
       : params;
     const paginatedParams = { ...contextParams, trackTotalHits: params.trackTotalHits ?? true };
-    const request = this.buildDslRequest(paginatedParams, options);
+    const request = this.buildDslRequest(paginatedParams);
     const response = await this.executeDslSearch(
       request,
       this.mapDslOptions(options, paginatedParams),
@@ -263,6 +269,7 @@ export class SearchMethodsService implements ISearchMethods {
 
       requestResponder?.ok({
         json: { rawResponse: response.rawResponse },
+        isCached: response.isCached,
         requestParams: response.requestParams,
       });
 
@@ -299,6 +306,7 @@ export class SearchMethodsService implements ISearchMethods {
       requestResponder?.stats(getSqlInspectorStats(response.rawResponse, response.took));
       requestResponder?.ok({
         json: { rawResponse: response.rawResponse },
+        isCached: response.isCached,
         requestParams: response.requestParams,
       });
 
@@ -363,6 +371,7 @@ export class SearchMethodsService implements ISearchMethods {
       requestResponder?.stats(getDslResponseInspectorStats(response.rawResponse));
       requestResponder?.ok({
         json: { rawResponse: response.rawResponse },
+        isCached: response.isCached,
         requestParams: response.requestParams,
       });
 
@@ -400,7 +409,7 @@ export class SearchMethodsService implements ISearchMethods {
     return { ...params, query: contextQuery };
   }
 
-  private buildDslRequest(params: IDslSearchParams, options?: IDslSearchOptions): IEsSearchRequest {
+  private buildDslRequest(params: IDslSearchParams): IEsSearchRequest {
     const {
       index: _,
       query,
@@ -511,7 +520,7 @@ export class SearchMethodsService implements ISearchMethods {
           ...originalParams,
         };
 
-        const request = self.buildDslRequest(nextParams, paginationOptions);
+        const request = self.buildDslRequest(nextParams);
         if (request.params && typeof request.params !== 'string') {
           (request.params as any).body.search_after = lastHit.sort;
         }
@@ -589,7 +598,8 @@ export class SearchMethodsService implements ISearchMethods {
 
     return {
       ...params,
-      query: esqlQuery,
+      // Named params come from the query as written, as a pill value could contain a `?param` text
+      query: await appendEsqlFiltersToESQLQuery(esqlQuery, kibanaFilters),
       params: namedParams.length ? namedParams : undefined,
       filter: this.mergeEsqlFilters(contextFilter, params.filter),
     };

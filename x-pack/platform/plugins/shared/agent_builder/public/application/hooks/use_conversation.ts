@@ -90,6 +90,7 @@ export const useConversationPermissions = (): ConversationPermissions => {
     rename: conversation?.permissions.rename ?? false,
     delete: conversation?.permissions.delete ?? false,
     update_access_control: conversation?.permissions.update_access_control ?? false,
+    feedback: conversation?.permissions.feedback ?? false,
   };
 };
 
