@@ -155,7 +155,7 @@ When the verdict is that no change to this repository is needed, close the issue
 
 - the classification is `ci-environment` and `confidence` is `medium` or `high`: the failure came from a transient, external, or one-off cause with nothing test- or product-related to fix;
 - the failure is not recurring (a suite issue always is, see "Automatic fix request"): a CI-environment failure that keeps hitting the same test or suite needs escalation, not closing — leave it open. **Exception:** pre-fix CI lag (the run's `Build hash` predates the fix — see the `flaky-test-investigator` skill's pipelines reference) is closable **even if it repeats**, because repeated lag is expected until the Cloud image catches up with `main`, not a problem to escalate;
-- you did not add `failure:ai-fixable` or `ai:fix-flaky`, and no fix PR referencing this issue is open.
+- you did not add `failure:ai-fixable` or `ai:fix-flaky`, you removed any the issue already had, and no fix PR referencing this issue is open.
 
 Do not write a separate closing comment. Make the close visible in the verdict comment with a note block right after (and outside) the `<details>` block:
 

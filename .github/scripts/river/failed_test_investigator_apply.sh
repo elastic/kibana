@@ -77,14 +77,18 @@ jq -n --slurpfile verdict "$RESULT_FILE" --slurpfile issue "$workdir/issue.json"
   # Puts each mention, or the one-line code span around it, in backtick runs longer than any other
   # in the comment: a code span ends only at a run as long as the one that opened it.
   def wrap_mentions($tick):
-    gsub("(?<![`\\\\])`(?<code>[^`>|]*@[^`>|]*)`(?!`)"; $tick + (.code | gsub("@"; "\u0001")) + $tick)
+    # The URL of a whole `[text](url)` link is not text, so it is kept as it is.
+    gsub("(?<![\\\\\\]])(?<text>\\[(?!\\^)(?:[^\\]\\[\\\\`<>|]|(?<!`)`[^\\]\\[\\\\`<>|]+`(?!`))*)(?<url>\\]\\(https?://[A-Za-z0-9@/._~%+=&?#:,;-]*\\))";
+        (.text | gsub("`(?<code>[^`]+)`"; $tick + (.code | gsub("@"; "\u0001")) + $tick))
+        + (.url | gsub("@"; "\u0003")))
+    | gsub("(?<![`\\\\])`(?<code>[^`>|]*@[^`>|]*)`(?!`)"; $tick + (.code | gsub("@"; "\u0001")) + $tick)
     | gsub("(?<before>\\\\?`*)(?<mention>@(?:[A-Za-z0-9@/._-]*[A-Za-z0-9@])?)";
         (.before // "") as $before
         | "\($before)\(if $before == "" then "" else " " end)\($tick)\(.mention)\($tick)\u0002")
-    | gsub("\u0002(?=`)"; " ") | gsub("\u0002"; "") | gsub("\u0001"; "@");
+    | gsub("\u0002(?=`)"; " ") | gsub("\u0002"; "") | gsub("[\u0001\u0003]"; "@");
   # Keeps the comment from notifying anyone.
   def without_mentions:
-    gsub("\r\n?"; "\n") | gsub("[\u0001\u0002]"; "")
+    gsub("\r\n?"; "\n") | gsub("[\u0001-\u0003]"; "")
     | lines_with_mode as $lines
     | ([$lines[] | select(.mode != "code") | .text | match("`+"; "g").length] | max // 0) as $longest
     | ("`" * ($longest + 1)) as $tick
@@ -92,8 +96,9 @@ jq -n --slurpfile verdict "$RESULT_FILE" --slurpfile issue "$workdir/issue.json"
     | map(. as {$mode} | .text
         | if $mode == "code" then . else
             gsub("&#0*64(?![0-9]);?|&#x0*40(?![0-9a-f]);?|&commat;"; "@"; "i")
-            # In HTML and math only a character after the `@` stops the link.
-            | if $mode == "break" then gsub("@"; "@&#8203;") else wrap_mentions($tick) end
+            # In HTML and math only a character after the `@` stops the link. A comment with a long
+            # run of backticks gets the same, so that wrapping cannot make it many times longer.
+            | if $mode == "break" or $longest > 10 then gsub("@"; "@&#8203;") else wrap_mentions($tick) end
           end)
     | join("\n");
 
@@ -115,24 +120,31 @@ jq -n --slurpfile verdict "$RESULT_FILE" --slurpfile issue "$workdir/issue.json"
   | check($remove | all(removable); "these labels cannot be removed: \($remove | map(select(removable | not)))")
   # The rules the instructions give for the label and the two actions that have an effect elsewhere.
   | ($v.confidence == "medium" or $v.confidence == "high") as $confident
-  | check(($add - ($add - classification_labels)) - ["failure:\($v.classification)"] == [];
+  # A verdict of low confidence can be labelled inconclusive whatever its classification.
+  | check(($add - ($add - classification_labels)) - ["failure:\($v.classification)"]
+        - (if $confident then [] else ["failure:inconclusive"] end) == [];
       "the classification label does not match `classification`")
+  # The labels the issue ends up with.
+  | ($issue.labels - $remove + $add) as $labels
   | check(($add | index("ai:fix-flaky")) == null
-        or ($confident and ($issue.labels - $remove + $add | index("failure:ai-fixable")) != null);
+        or ($confident and ($labels | index("failure:ai-fixable")) != null);
       "`ai:fix-flaky` needs `failure:ai-fixable` and medium or high confidence")
   | check($v.closeIssue != true
         or ($confident and $v.classification == "ci-environment"
-          and ($add - ["failure:ai-fixable", "ai:fix-flaky"]) == $add);
+          and ($labels - ["failure:ai-fixable", "ai:fix-flaky"]) == $labels);
       "only a `ci-environment` verdict of medium or high confidence with no fix request can close the issue")
   | check(($issue.isPullRequest | not) and ($issue.labels | index("failed-test") != null);
       "the target is not a failed-test issue")
+  | (
+      if $comment | test("\\S")
+      then ($comment | sub("\\s+\\z"; "") | without_mentions) + "\n\n" + $footer
+      else null
+      end
+    ) as $body
+  # GitHub takes at most 65536 characters.
+  | check(($body // "" | length) <= 65536; "the comment is too long once its mentions are wrapped")
   | {
-      comment: (
-        if $comment | test("\\S")
-        then ($comment | sub("\\s+\\z"; "") | without_mentions) + "\n\n" + $footer
-        else null
-        end
-      ),
+      comment: $body,
       add: ($add - $issue.labels),
       remove: ($remove - $add - ($remove - $issue.labels)),
       close: ($v.closeIssue == true and $issue.state == "open")
