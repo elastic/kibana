@@ -171,7 +171,7 @@ Keycloak confirms a change without returning the user. These actions return the 
 
     * The new list replaces the old one. Read `requiredActions` with `getUser` first, and send the names to keep too. An empty list removes them all.
     * Keycloak ignores a name that it doesn't know, without an error.
-    * This action doesn't protect an account whose password is stolen, because the person who knows the password can choose the new one.
+    * This action doesn't protect an account whose password is stolen, because the person who knows the password can set the new one.
 
 ## User events [keycloak-user-events]
 
