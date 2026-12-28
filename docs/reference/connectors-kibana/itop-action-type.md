@@ -204,7 +204,7 @@ If a response is too large for {{kib}}, use a lower `limit`.
 
 iTop can create a ticket or add a log entry even when the action ends with a timeout or an error. To avoid a second one:
 
-- Put the ID of the alert in the title of the ticket, and search for it with `searchTickets` before you create a ticket.
+- Put the ID of the alert in the title of the ticket, for example between parentheses, and search for it with `searchTickets` before you create a ticket. Include the parentheses in the search. Without them, a search for `alert-1` also finds the ticket of `alert-10`.
 - Don't add a retry to a `createTicket` or `addLogEntry` step. If `createTicket` fails, run the whole workflow again. The workflow then searches for the ticket before it creates one.
 - Before you send a log entry again, look for it with `getTicket`.
 
@@ -227,19 +227,21 @@ triggers:
       properties:
         alertId:
           type: string
+          minLength: 1
         organizationId:
           type: string
         title:
           type: string
         description:
           type: string
+      required: [alertId]
 steps:
   - name: find_ticket
     type: itop.searchTickets
     connector-id: <connector-id>
     with:
       class: Incident
-      text: "{{ inputs.alertId }}"
+      text: "({{ inputs.alertId }})"
       status: [ongoing, resolved]
 
   - name: is_new_alert
@@ -284,7 +286,7 @@ To find the `organizationId`, use `searchReferenceData` with the type `Organizat
 
 When `urgency`, `impact`, `limit`, or `page` comes from a template, write it with `${{ }}` to keep it a number. With `{{ }}`, it becomes text, and the action fails with `expected number, received string`.
 
-For an ID, or for a text input such as `text`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead. `searchTickets` then runs without that filter and can return tickets that have nothing to do with the alert.
+For an ID, or for a text input such as `text`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead. `searchTickets` then runs without that filter and can return tickets that have nothing to do with the alert. The same happens with an empty ID between parentheses, so this workflow doesn't start without an `alertId`.
 
 ## Usage notes [itop-usage-notes]
 
