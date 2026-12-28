@@ -6,19 +6,25 @@
  */
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { ConnectorSelector } from './connector_selector';
 
-const mockGetAddConnectorFlyout = jest.fn(() => <div data-test-subj="addConnectorFlyout" />);
+const mockGetAddConnectorFlyout = jest.fn(
+  (_props: { onConnectorCreated: (connector: Record<string, unknown>) => void }) => (
+    <div data-test-subj="addConnectorFlyout" />
+  )
+);
+const mockAddWarning = jest.fn();
 const mockInvalidateQueries = jest.fn();
 const mockSetQueryData = jest.fn();
 
 jest.mock('@kbn/core-di-browser', () => ({
   useService: (token: unknown) => {
     if (token === 'application') return {};
+    if (token === 'notifications') return { toasts: { addWarning: mockAddWarning } };
     if (token === 'plugin.start.triggersActionsUi') {
       return { getAddConnectorFlyout: mockGetAddConnectorFlyout };
     }
@@ -101,6 +107,39 @@ describe('ConnectorSelector', () => {
       expect.objectContaining({ initialConnector: { actionTypeId: '.email' } })
     );
     expect(screen.getByTestId('addConnectorFlyout')).toBeInTheDocument();
+  });
+
+  describe('when a Slack connector is created in the flyout', () => {
+    const createConnector = async (authType: string) => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderSelector({ connectorTypeId: '.slack2', onChange });
+
+      await user.click(screen.getByTestId('singleStepWorkflowCreateConnectorLink'));
+      const [{ onConnectorCreated }] = mockGetAddConnectorFlyout.mock.calls[0];
+      act(() => onConnectorCreated({ id: 'slack-1', name: 'My Slack', config: { authType } }));
+
+      expect(screen.queryByTestId('addConnectorFlyout')).not.toBeInTheDocument();
+      return onChange;
+    };
+
+    it('selects a connector that can list channels', async () => {
+      const onChange = await createConnector('bearer');
+
+      expect(onChange).toHaveBeenCalledWith('slack-1');
+      expect(mockSetQueryData).toHaveBeenCalledTimes(1);
+      expect(mockAddWarning).not.toHaveBeenCalled();
+    });
+
+    it('does not select an incoming webhook and explains why', async () => {
+      const onChange = await createConnector('webhook');
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(mockSetQueryData).not.toHaveBeenCalled();
+      expect(mockAddWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ text: expect.stringContaining('"My Slack" was created') })
+      );
+    });
   });
 
   it('renders the error and marks the selector invalid', () => {

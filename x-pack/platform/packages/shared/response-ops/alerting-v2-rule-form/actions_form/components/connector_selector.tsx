@@ -22,6 +22,7 @@ import {
   type SingleStepConnector,
   useFetchConnectorsByType,
 } from '../hooks/use_fetch_connectors_by_type';
+import { isSlackIncomingWebhook } from '../helpers/is_slack_incoming_webhook';
 import type { ConnectorCreationConfig } from '../types';
 
 interface ConnectorSelectorProps {
@@ -67,6 +68,26 @@ export const ConnectorSelector = ({
   };
 
   const handleConnectorCreated = (connector: ActionConnector) => {
+    setIsCreateFlyoutOpen(false);
+
+    if (isSlackIncomingWebhook(connectorTypeId, 'config' in connector ? connector.config : {})) {
+      notifications.toasts.addWarning({
+        title: i18n.translate(
+          'xpack.alertingV2.alertingV2RuleForm.actionForm.connector.slackWebhookNotSupported.title',
+          { defaultMessage: 'Slack incoming webhooks are not supported here' }
+        ),
+        text: i18n.translate(
+          'xpack.alertingV2.alertingV2RuleForm.actionForm.connector.slackWebhookNotSupported.text',
+          {
+            defaultMessage:
+              '"{connectorName}" was created, but this form needs a Slack connector that can list channels.',
+            values: { connectorName: connector.name },
+          }
+        ),
+      });
+      return;
+    }
+
     queryClient.setQueryData<SingleStepConnector[]>(ALL_CONNECTORS_KEY, (old = []) => [
       ...old,
       {
@@ -78,7 +99,6 @@ export const ConnectorSelector = ({
       },
     ]);
     onChange(connector.id);
-    setIsCreateFlyoutOpen(false);
   };
 
   const options: Array<EuiComboBoxOptionOption<string>> = connectors.map((connector) => ({
