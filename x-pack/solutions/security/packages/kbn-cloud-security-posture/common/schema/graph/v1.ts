@@ -6,6 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import { MAX_SUMMARY_TEXT_LENGTH } from '@kbn/entity-store/common/entity_summary';
 
 export const INDEX_PATTERN_REGEX = /^[^A-Z^\\/?"<>|\s#,]+$/;
 
@@ -63,6 +64,11 @@ export const ASSET_CRITICALITY_LEVELS_MAX_SIZE = 4;
 // data_stream.dataset an entity was seen in; 100 is well above the number of integrations
 // a single entity realistically merges from (observed cases carry under 10).
 export const ENTITY_SOURCES_MAX_SIZE = 100;
+
+// Bound for the persisted AI summary text surfaced on the origin entity (or the actors of the
+// origin events). Mirrors the entity
+// store's own summary limit so a summary it persists can never fail response validation.
+export const AI_SUMMARY_TEXT_MAX_LENGTH = MAX_SUMMARY_TEXT_LENGTH;
 
 // Documents aggregated onto a single graph node, bounded by the events query limit.
 const DOCUMENTS_DATA_MAX_SIZE = ESQL_DEFAULT_ROW_LIMIT;
@@ -127,6 +133,10 @@ export const entityIdSchema = schema.object({
 export const graphRequestSchema = schema.object({
   nodesLimit: schema.maybe(schema.number()),
   showUnknownTarget: schema.maybe(schema.boolean()),
+  // Which entity flyout variant's AI summary to show on the origin entity (the event graph always
+  // asks for `single`, for the actors of the origin events). Absent means no
+  // summary is read at all (no privilege check, no entity store read).
+  aiSummaryMode: schema.maybe(schema.oneOf([schema.literal('single'), schema.literal('resolved')])),
   query: schema.object({
     pinnedIds: schema.maybe(
       schema.arrayOf(schema.string({ maxLength: ENTITY_EUID_MAX_LENGTH }), {
@@ -240,6 +250,14 @@ export const entitySchema = schema.object({
   // this entity (e.g. `user.id`) and is used to query logs-*.
   sources: schema.maybe(schema.arrayOf(schema.string(), { maxSize: ENTITY_SOURCES_MAX_SIZE })),
   sourceFields: schema.maybe(schema.object({}, { unknowns: 'allow' })),
+  // Persisted AI summary of the origin entity, or of an actor of an origin event. Omitted when the
+  // entity has no summary (absent is not the same as empty) and never set on any other entity.
+  // Carries only the text of the first highlight, which is what the card shows.
+  aiSummary: schema.maybe(
+    schema.object({
+      text: schema.string({ maxLength: AI_SUMMARY_TEXT_MAX_LENGTH }),
+    })
+  ),
 });
 
 export const nodeDocumentDataSchema = schema.object({

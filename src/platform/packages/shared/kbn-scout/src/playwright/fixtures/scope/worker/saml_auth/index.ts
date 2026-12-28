@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { KbnClient } from '@kbn/kbn-client';
 import type { SamlSessionManager } from '@kbn/test-saml-auth';
 import { createSamlSessionManager } from '../../../../../common/services';
 import type { ElasticsearchRoleDescriptor, KibanaRole } from '../../../../../common/services';
@@ -50,6 +51,24 @@ function isGlobalUiSettingOverrideConflict(err: unknown): boolean {
     (text.includes('hideAnnouncements') && text.includes('overridden'))
   );
 }
+
+// The global `hideAnnouncements` setting exists since Kibana 9.4. An older Kibana, for example the
+// start version of an upgrade test, has no such setting and answers the write with a 500.
+const GLOBAL_HIDE_ANNOUNCEMENTS_SINCE = { major: 9, minor: 4 } as const;
+
+const hasGlobalHideAnnouncements = async (kbnClient: KbnClient): Promise<boolean> => {
+  const [major, minor] = (await kbnClient.version.get())
+    .split('.')
+    .map((part) => Number.parseInt(part, 10));
+
+  // A version that cannot be parsed counts as current, so the write is attempted as before.
+  if (!Number.isInteger(major) || !Number.isInteger(minor)) {
+    return true;
+  }
+
+  const { major: sinceMajor, minor: sinceMinor } = GLOBAL_HIDE_ANNOUNCEMENTS_SINCE;
+  return major > sinceMajor || (major === sinceMajor && minor >= sinceMinor);
+};
 
 export interface SamlAuth {
   session: SamlSessionManager;
@@ -150,6 +169,8 @@ export const samlAuthFixture = coreWorkerFixtures.extend<{}, { samlAuth: SamlAut
       // it from interfering with test flows. Default Scout server config_sets do not set
       // globalOverrides (ECH/MKI parity); a plugin-specific config_set may add
       // `--uiSettings.globalOverrides.hideAnnouncements`, in which case this POST returns 400.
+      // The Kibana version is read only after a failed write, so a current Kibana gets no extra
+      // request from this fixture. A Kibana older than 9.4 has no global setting to write.
       try {
         await kbnClient.uiSettings.updateGlobal({ hideAnnouncements: true });
       } catch (err: unknown) {
@@ -158,8 +179,12 @@ export const samlAuthFixture = coreWorkerFixtures.extend<{}, { samlAuth: SamlAut
           log.debug(
             `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
           );
-        } else {
+        } else if (await hasGlobalHideAnnouncements(kbnClient).catch(() => true)) {
           throw err;
+        } else {
+          log.debug(
+            'Skipping hideAnnouncements update — this Kibana version has no global setting for it'
+          );
         }
       }
 

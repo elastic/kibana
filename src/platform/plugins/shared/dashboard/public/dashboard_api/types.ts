@@ -18,6 +18,7 @@ import type { GridLayoutData } from '@kbn/grid-layout';
 import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type {
   CanExpandPanels,
+  CanForceRefresh,
   CanIndicateRelatedChildren,
   CanPinPanels,
   CanSelectPanels,
@@ -168,6 +169,7 @@ export interface DashboardCreationOptions {
  * This type combines multiple capability interfaces to provide full dashboard functionality.
  */
 export type DashboardApi = CanExpandPanels &
+  CanForceRefresh &
   CanIndicateRelatedChildren &
   CanPinPanels &
   CanSelectPanels &
@@ -212,7 +214,6 @@ export type DashboardApi = CanExpandPanels &
     fullScreenMode$: PublishingSubject<boolean>;
     focusedPanelId$: PublishingSubject<string | undefined>;
     setFocusedPanelId: (id: string | undefined) => void;
-    forceRefresh: () => void;
     getSettings: () => DashboardSettings;
     getSerializedState: () => {
       attributes: DashboardState;

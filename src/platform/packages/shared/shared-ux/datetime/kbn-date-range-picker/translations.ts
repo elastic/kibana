@@ -258,9 +258,9 @@ export const settingsPanelTexts = {
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionNone',
     { defaultMessage: 'Minutes' }
   ),
-  timeFormatHeading: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.timeFormatHeading',
-    { defaultMessage: 'Time format and zone' }
+  timeZoneHeading: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneHeading',
+    { defaultMessage: 'Time zone' }
   ),
   timeFormatDescription: (timeZoneLabel: string) =>
     i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.timeFormatDescription', {
@@ -296,6 +296,32 @@ export const settingsPanelTexts = {
   timePrecisionPrompt: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionPrompt',
     { defaultMessage: 'Show timestamps with precision of:' }
+  ),
+  defaultDateFormatDescription: (example: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.defaultDateFormatDescription', {
+      defaultMessage: 'Dates are shown as `{example}`, the default format.',
+      values: { example },
+    }),
+  customDateFormatDescription: (example: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.customDateFormatDescription', {
+      defaultMessage: 'Dates are shown as `{example}`, a custom format set by your administrator.',
+      values: { example },
+    }),
+  incompatibleDateFormatDescription: (example: string, customFormat: string) =>
+    i18n.translate(
+      'sharedUXPackages.dateRangePicker.settingsPanel.incompatibleDateFormatDescription',
+      {
+        defaultMessage:
+          "Dates are shown as `{example}`, the default format. The custom format set by your administrator (`{customFormat}`) is not compatible with this time picker because it's missing important parts.",
+        values: { example, customFormat },
+      }
+    ),
+  timePrecisionCustomDateFormat: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionCustomDateFormat',
+    {
+      defaultMessage:
+        "Time precision cannot be changed because it's determined by the custom format.",
+    }
   ),
   advancedSettingsLink: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.advancedSettingsLink',

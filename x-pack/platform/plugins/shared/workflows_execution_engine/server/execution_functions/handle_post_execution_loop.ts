@@ -9,7 +9,10 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { Logger } from '@kbn/core/server';
 import { isTerminalStatus } from '@kbn/workflows';
 import { resumeSyncParentIfNeeded } from './resume_sync_parent_if_needed';
-import { drainConcurrencyQueueSlots } from '../concurrency/concurrency_queue_drainer';
+import {
+  drainConcurrencyQueueSlots,
+  requestConcurrencyQueueDrain,
+} from '../concurrency/concurrency_queue_drainer';
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -58,22 +61,29 @@ export async function handlePostExecutionLoop({
     const concurrency = finalExecution.workflowDefinition?.settings?.concurrency;
     const groupKey = finalExecution.concurrencyGroupKey;
     if (concurrency?.strategy === 'queue' && groupKey && workflowTaskManager) {
-      try {
-        await drainConcurrencyQueueSlots({
-          workflowExecutionRepository,
-          workflowTaskManager,
-          logger,
-          spaceId,
-          concurrencyGroupKey: groupKey,
-          concurrencySettings: concurrency,
-        });
-      } catch (drainErr) {
-        queueCleanupFailed = true;
-        logger.debug(
-          `Concurrency queue drain after terminal failed for execution ${workflowRunId}: ${
-            drainErr instanceof Error ? drainErr.message : String(drainErr)
-          }`
-        );
+      const drainParams = {
+        workflowExecutionRepository,
+        workflowTaskManager,
+        logger,
+        spaceId,
+        concurrencyGroupKey: groupKey,
+        concurrencySettings: concurrency,
+      };
+      // Waiting for the group lock holds this run's Task Manager slot, so only identity-failure
+      // cleanup, which must know whether the drain failed, waits for it.
+      if (finalExecution.context?.serviceAccountFailureCleanupPending) {
+        try {
+          await drainConcurrencyQueueSlots(drainParams);
+        } catch (drainErr) {
+          queueCleanupFailed = true;
+          logger.debug(
+            `Concurrency queue drain after terminal failed for execution ${workflowRunId}: ${
+              drainErr instanceof Error ? drainErr.message : String(drainErr)
+            }`
+          );
+        }
+      } else {
+        void requestConcurrencyQueueDrain(drainParams);
       }
     }
   }
