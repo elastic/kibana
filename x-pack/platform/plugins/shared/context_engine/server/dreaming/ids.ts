@@ -54,12 +54,9 @@ export const runFactId = (
   audience?: string
 ): string => `fact-${shortHash(executionId, audience ?? '', type, identityOf(title))}`;
 
-/** A relationship's `memory.key`: `<from id>|<relationship type>|<to id>`. */
-export const relationshipKey = (from: string, relation: string, to: string): string =>
-  `${from}|${relation}|${to}`;
-
-/** The KI id of a relationship, derived from its key. */
-export const relationshipId = (key: string): string => `relationship-${shortHash(key)}`;
+/** The KI id of a relationship, derived from its two ends and its type. */
+export const relationshipId = (from: string, relation: string, to: string): string =>
+  `relationship-${shortHash(`${from}|${relation}|${to}`)}`;
 
 /** The key of a batch of memories. */
 export const batchKeyOf = (memoryIds: Iterable<string>): string =>
