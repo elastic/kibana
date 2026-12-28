@@ -18,6 +18,7 @@ export const GRAPH_PREVIEW_TEST_ID = `${PREFIX}GraphPreview` as const;
 
 export const ENTITY_PANEL_OVERVIEW_TAB_TEST_ID = `${PREFIX}EntityPanelOverviewTab` as const;
 export const ENTITY_PANEL_TABLE_TAB_TEST_ID = `${PREFIX}EntityPanelTableTab` as const;
+export const ENTITY_PANEL_JSON_TAB_TEST_ID = `${PREFIX}EntityPanelJsonTab` as const;
 export const ENTITY_PANEL_TABLE_CONTENT_TEST_ID = `${PREFIX}EntityPanelTableContent` as const;
 export const ENTITY_PANEL_TABLE_SEARCH_INPUT_TEST_ID =
   `${PREFIX}EntityPanelTableSearchInput` as const;

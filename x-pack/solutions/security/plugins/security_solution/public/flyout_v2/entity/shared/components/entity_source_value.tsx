@@ -80,6 +80,10 @@ interface TruncatedBadgeListProps {
    */
   textSize?: EuiTextProps['size'];
   /**
+   * Renders the visible value in bold. Used when the summary row swaps label and value emphasis.
+   */
+  emphasizeValue?: boolean;
+  /**
    * Wraps each inline value in a tooltip showing the full value, for cells where the text can be
    * truncated and must stay readable and focusable.
    */
@@ -108,6 +112,7 @@ export const TruncatedBadgeList = memo(
     formatValue,
     overflowTooltipTitle,
     textSize = 'xs',
+    emphasizeValue = false,
     showValueTooltip = false,
     trailing,
     'data-test-subj': dataTestSubj,
@@ -117,8 +122,10 @@ export const TruncatedBadgeList = memo(
       [values, formatValue]
     );
 
+    const valueNode = (value: ReactNode) => (emphasizeValue ? <strong>{value}</strong> : value);
+
     if (formattedValues.length === 0) {
-      return <EuiText size={textSize}>{getEmptyTagValue()}</EuiText>;
+      return <EuiText size={textSize}>{valueNode(getEmptyTagValue())}</EuiText>;
     }
 
     const safeMaxVisible = Math.max(1, maxVisible);
@@ -140,12 +147,12 @@ export const TruncatedBadgeList = memo(
             {showValueTooltip ? (
               <EuiToolTip content={value}>
                 <EuiText size={textSize} className="eui-textTruncate" tabIndex={0}>
-                  {value}
+                  {valueNode(value)}
                 </EuiText>
               </EuiToolTip>
             ) : (
               <EuiText size={textSize} className="eui-textTruncate">
-                {value}
+                {valueNode(value)}
               </EuiText>
             )}
           </EuiFlexItem>
@@ -179,6 +186,7 @@ TruncatedBadgeList.displayName = 'TruncatedBadgeList';
 interface EntitySourceValueProps {
   values: TruncatedBadgeListProps['values'];
   textSize?: TruncatedBadgeListProps['textSize'];
+  emphasizeValue?: TruncatedBadgeListProps['emphasizeValue'];
   'data-test-subj'?: TruncatedBadgeListProps['data-test-subj'];
 }
 
@@ -201,6 +209,7 @@ export const EntitySourceValue = memo(
     values,
     'data-test-subj': dataTestSubj = 'entitySourceValue',
     textSize,
+    emphasizeValue,
   }: EntitySourceValueProps) => (
     <TruncatedBadgeList
       values={values}
@@ -208,6 +217,7 @@ export const EntitySourceValue = memo(
       overflowTooltipTitle={DATA_SOURCE_OVERFLOW_TOOLTIP_TITLE}
       data-test-subj={dataTestSubj}
       textSize={textSize}
+      emphasizeValue={emphasizeValue}
     />
   )
 );

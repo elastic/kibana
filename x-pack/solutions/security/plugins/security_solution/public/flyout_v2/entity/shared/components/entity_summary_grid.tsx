@@ -17,6 +17,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -44,6 +45,47 @@ const ENTITY_IDS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   { defaultMessage: 'Additional entity IDs' }
 );
 
+/**
+ * Same collapse as `@kbn/flyout-info-blocks`: a cell never goes below 140px.
+ * Four blocks step 4 → 3 → 2 → 1 as the row narrows.
+ */
+const INFO_BLOCK_MIN_WIDTH = 140;
+const DIVIDED_COLUMNS = 4;
+const INFO_BLOCK_CONTAINER = 'entitySummaryRow';
+
+const dividedColumnState = (columns: number) => `
+  grid-template-columns: repeat(${columns}, minmax(0, 1fr));
+
+  & > :nth-child(n)::before {
+    display: block;
+  }
+  & > :nth-child(${columns}n)::before {
+    display: none;
+  }
+
+  & > :nth-child(n)::after {
+    display: none;
+  }
+  & > :nth-child(${columns}n + 1)::after {
+    display: block;
+  }
+  & > :nth-child(1)::after {
+    display: none;
+  }
+`;
+
+const dividedResponsiveGrid = () => {
+  let steps = '';
+  for (let columns = DIVIDED_COLUMNS - 1; columns >= 1; columns--) {
+    steps += `
+      @container ${INFO_BLOCK_CONTAINER} (width < ${(columns + 1) * INFO_BLOCK_MIN_WIDTH}px) {
+        ${dividedColumnState(columns)}
+      }
+    `;
+  }
+  return `${dividedColumnState(DIVIDED_COLUMNS)}${steps}`;
+};
+
 interface EntitySummaryGridProps {
   /** Primary record: its id is the one shown (and copied) in the Entity ID panel. */
   entityRecord: Entity;
@@ -56,11 +98,24 @@ interface EntitySummaryGridProps {
   aliasRecords?: readonly Entity[];
   criticalityLevel?: CriticalityLevelWithUnassigned | null;
   onCriticalitySave?: (value: CriticalityLevelWithUnassigned) => void;
+  /**
+   * `grid` renders four bordered cards. `divided` renders one bordered card whose cells wrap
+   * like `@kbn/flyout-info-blocks` (140px minimum), with subdued labels and emphasized values.
+   */
+  layout?: 'grid' | 'divided';
 }
 
 export const EntitySummaryGrid = memo(
-  ({ entityRecord, aliasRecords, criticalityLevel, onCriticalitySave }: EntitySummaryGridProps) => {
+  ({
+    entityRecord,
+    aliasRecords,
+    criticalityLevel,
+    onCriticalitySave,
+    layout = 'grid',
+  }: EntitySummaryGridProps) => {
+    const { euiTheme } = useEuiTheme();
     const [modalVisible, setModalVisible] = useState(false);
+    const isDivided = layout === 'divided';
 
     const entityId = entityRecord.entity?.id;
     const isGroupView = isEntityGroupView(aliasRecords);
@@ -73,55 +128,131 @@ export const EntitySummaryGrid = memo(
 
     const criticalitySaveHandler = isGroupView ? undefined : onCriticalitySave;
 
+    const fields = (
+      <>
+        <SummaryCell
+          layout={layout}
+          label={
+            isDivided
+              ? i18n.translate('xpack.securitySolution.flyout.entityDetails.grid.resourceLabel', {
+                  defaultMessage: 'Resource',
+                })
+              : i18n.translate('xpack.securitySolution.flyout.entityDetails.grid.entityIdLabel', {
+                  defaultMessage: 'Entity ID',
+                })
+          }
+        >
+          <TruncatedBadgeList
+            values={entityId ? [entityId, ...aliasEntityIds] : []}
+            overflowTooltipTitle={ENTITY_IDS_OVERFLOW_TOOLTIP_TITLE}
+            showValueTooltip
+            emphasizeValue={isDivided}
+            trailing={entityId ? <CopyEntityIdButton entityId={entityId} /> : undefined}
+            data-test-subj="entityIdCell"
+            textSize={isDivided ? 's' : 'xs'}
+          />
+        </SummaryCell>
+        <SummaryCell
+          layout={layout}
+          label={i18n.translate(
+            'xpack.securitySolution.flyout.entityDetails.grid.dataSourceLabel',
+            {
+              defaultMessage: 'Data source',
+            }
+          )}
+        >
+          <EntitySourceValue
+            values={dataSources}
+            textSize={isDivided ? 's' : 'xs'}
+            emphasizeValue={isDivided}
+          />
+        </SummaryCell>
+        <SummaryCell
+          layout={layout}
+          label={i18n.translate(
+            'xpack.securitySolution.flyout.entityDetails.grid.assetCriticalityLabel',
+            { defaultMessage: 'Asset criticality' }
+          )}
+        >
+          <AssetCriticalityCell
+            criticalityLevel={displayedCriticality}
+            canEdit={!!criticalitySaveHandler}
+            emphasizeValue={isDivided}
+            onOpenModal={() => setModalVisible(true)}
+          />
+        </SummaryCell>
+        <SummaryCell
+          layout={layout}
+          label={i18n.translate(
+            'xpack.securitySolution.flyout.entityDetails.grid.watchlistsLabel',
+            {
+              defaultMessage: 'Watchlists',
+            }
+          )}
+        >
+          <WatchlistsCell watchlistIds={watchlistIds} emphasizeValue={isDivided} />
+        </SummaryCell>
+      </>
+    );
+
     return (
       <>
-        <EuiSpacer size="s" />
-        <EuiFlexGrid columns={2} gutterSize="s">
-          <SummaryPanel
-            label={i18n.translate(
-              'xpack.securitySolution.flyout.entityDetails.grid.entityIdLabel',
-              { defaultMessage: 'Entity ID' }
-            )}
+        {isDivided ? (
+          <div
+            css={css`
+              container-type: inline-size;
+              container-name: ${INFO_BLOCK_CONTAINER};
+            `}
           >
-            <TruncatedBadgeList
-              values={entityId ? [entityId, ...aliasEntityIds] : []}
-              overflowTooltipTitle={ENTITY_IDS_OVERFLOW_TOOLTIP_TITLE}
-              showValueTooltip
-              trailing={entityId ? <CopyEntityIdButton entityId={entityId} /> : undefined}
-              data-test-subj="entityIdCell"
-              textSize="xs"
-            />
-          </SummaryPanel>
-          <SummaryPanel
-            label={i18n.translate(
-              'xpack.securitySolution.flyout.entityDetails.grid.dataSourceLabel',
-              { defaultMessage: 'Data source' }
-            )}
-          >
-            <EntitySourceValue values={dataSources} textSize="xs" />
-          </SummaryPanel>
-          <SummaryPanel
-            label={i18n.translate(
-              'xpack.securitySolution.flyout.entityDetails.grid.assetCriticalityLabel',
-              { defaultMessage: 'Asset criticality' }
-            )}
-          >
-            <AssetCriticalityCell
-              criticalityLevel={displayedCriticality}
-              canEdit={!!criticalitySaveHandler}
-              onOpenModal={() => setModalVisible(true)}
-            />
-          </SummaryPanel>
-          <SummaryPanel
-            label={i18n.translate(
-              'xpack.securitySolution.flyout.entityDetails.grid.watchlistsLabel',
-              { defaultMessage: 'Watchlists' }
-            )}
-          >
-            <WatchlistsCell watchlistIds={watchlistIds} />
-          </SummaryPanel>
-        </EuiFlexGrid>
-        <EuiSpacer size="s" />
+            <EuiPanel hasBorder paddingSize="none" data-test-subj="entitySummaryRow">
+              <div
+                css={css`
+                  display: grid;
+                  margin: 0;
+                  ${dividedResponsiveGrid()}
+
+                  & > * {
+                    position: relative;
+                    min-width: 0;
+                  }
+
+                  /* Column divider on each cell's inline-end edge. 16px inset keeps a 36px rule. */
+                  & > *::before {
+                    content: '';
+                    position: absolute;
+                    inset-inline-end: 0;
+                    inset-block: ${euiTheme.size.base};
+                    inline-size: ${euiTheme.border.width.thin};
+                    background-color: ${euiTheme.border.color};
+                    display: block;
+                  }
+
+                  /* Row separator, drawn by the first cell of each wrapped row. */
+                  & > *::after {
+                    content: '';
+                    position: absolute;
+                    inset-block-start: 0;
+                    inset-inline-start: ${euiTheme.size.base};
+                    inline-size: calc(100cqw - ${euiTheme.size.base} * 2 - 2px);
+                    block-size: ${euiTheme.border.width.thin};
+                    background-color: ${euiTheme.border.color};
+                    display: none;
+                  }
+                `}
+              >
+                {fields}
+              </div>
+            </EuiPanel>
+          </div>
+        ) : (
+          <>
+            <EuiSpacer size="s" />
+            <EuiFlexGrid columns={2} gutterSize="s">
+              {fields}
+            </EuiFlexGrid>
+            <EuiSpacer size="s" />
+          </>
+        )}
         {modalVisible && criticalitySaveHandler && (
           <AssetCriticalityModal
             initialCriticalityLevel={
@@ -188,96 +319,175 @@ const CopyEntityIdButton = memo(({ entityId }: { entityId: string }) => (
 ));
 CopyEntityIdButton.displayName = 'CopyEntityIdButton';
 
-const SummaryPanel = memo(({ label, children }: { label: string; children: React.ReactNode }) => (
-  <EuiPanel
-    hasBorder
-    paddingSize="s"
-    css={css`
-      min-width: 0;
-      padding: 8px 12px 10px;
-    `}
-  >
-    <EuiText size="xs">
-      <strong>{label}</strong>
-    </EuiText>
-    <EuiSpacer size="xs" />
-    {children}
-  </EuiPanel>
-));
-SummaryPanel.displayName = 'SummaryPanel';
+const SummaryCell = memo(
+  ({
+    layout,
+    label,
+    children,
+  }: {
+    layout: 'grid' | 'divided';
+    label: string;
+    children: React.ReactNode;
+  }) => {
+    const { euiTheme } = useEuiTheme();
+    const labelNode =
+      layout === 'divided' ? (
+        <EuiText size="xs" color="subdued">
+          {label}
+        </EuiText>
+      ) : (
+        <EuiText size="xs">
+          <strong>{label}</strong>
+        </EuiText>
+      );
+    // 44px label + value stack. Cell padding is 12px (size.m).
+    const blockHeight = `calc(${euiTheme.size.xxl} + ${euiTheme.size.xs})`;
+    const body =
+      layout === 'divided' ? (
+        <div
+          css={css`
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            height: ${blockHeight};
+            min-width: 0;
+            /* EuiFlexGroup grows. Two classes so this wins and every value stays on the label's next line. */
+            && > * {
+              flex-grow: 0;
+            }
+          `}
+        >
+          {labelNode}
+          {children}
+        </div>
+      ) : (
+        <>
+          {labelNode}
+          <EuiSpacer size="xs" />
+          {children}
+        </>
+      );
+
+    if (layout === 'divided') {
+      return (
+        <div
+          css={css`
+            min-width: 0;
+            padding: ${euiTheme.size.m};
+          `}
+        >
+          {body}
+        </div>
+      );
+    }
+
+    return (
+      <EuiPanel
+        hasBorder
+        paddingSize="s"
+        css={css`
+          min-width: 0;
+          padding: 8px 12px 10px;
+        `}
+      >
+        {body}
+      </EuiPanel>
+    );
+  }
+);
+SummaryCell.displayName = 'SummaryCell';
 
 const AssetCriticalityCell = memo(
   ({
     criticalityLevel,
     canEdit,
+    emphasizeValue = false,
     onOpenModal,
   }: {
     criticalityLevel?: CriticalityLevelWithUnassigned | null;
     canEdit: boolean;
+    emphasizeValue?: boolean;
     onOpenModal: () => void;
-  }) => (
-    <EuiFlexGroup
-      gutterSize="xs"
-      alignItems="center"
-      responsive={false}
-      css={
-        canEdit
-          ? css`
-              cursor: pointer;
-            `
-          : undefined
-      }
-      onClick={canEdit ? onOpenModal : undefined}
-    >
-      <EuiFlexItem grow={false}>
-        <AssetCriticalityBadge criticalityLevel={criticalityLevel ?? 'unassigned'} textSize="xs" />
-      </EuiFlexItem>
-      {canEdit && (
+  }) => {
+    const { euiTheme } = useEuiTheme();
+    return (
+      <EuiFlexGroup
+        gutterSize="xs"
+        alignItems="center"
+        responsive={false}
+        data-test-subj="asset-criticality-cell"
+        css={
+          canEdit
+            ? css`
+                cursor: pointer;
+              `
+            : undefined
+        }
+        onClick={canEdit ? onOpenModal : undefined}
+      >
         <EuiFlexItem grow={false}>
-          <EuiIcon
-            type="chevronSingleDown"
-            size="s"
-            aria-hidden={true}
-            data-test-subj="asset-criticality-edit-chevron"
+          <AssetCriticalityBadge
+            criticalityLevel={criticalityLevel ?? 'unassigned'}
+            textSize={emphasizeValue ? 's' : 'xs'}
+            style={emphasizeValue ? { fontWeight: euiTheme.font.weight.bold } : undefined}
           />
         </EuiFlexItem>
-      )}
-    </EuiFlexGroup>
-  )
+        {canEdit && (
+          <EuiFlexItem grow={false}>
+            <EuiIcon
+              type="chevronSingleDown"
+              size="s"
+              aria-hidden={true}
+              data-test-subj="asset-criticality-edit-chevron"
+            />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    );
+  }
 );
 AssetCriticalityCell.displayName = 'AssetCriticalityCell';
 
-const WatchlistsCell = memo(({ watchlistIds }: { watchlistIds: string[] }) => {
-  const { data: watchlistsData } = useGetWatchlists();
+const WatchlistsCell = memo(
+  ({
+    watchlistIds,
+    emphasizeValue = false,
+  }: {
+    watchlistIds: string[];
+    emphasizeValue?: boolean;
+  }) => {
+    const { data: watchlistsData } = useGetWatchlists();
 
-  const watchlistNamesById = useMemo(() => {
-    const map = new Map<string, string>();
-    (watchlistsData ?? []).forEach((watchlist: { id?: string; name: string }) => {
-      if (watchlist.id) {
-        map.set(watchlist.id, watchlist.name);
-      }
-    });
-    return map;
-  }, [watchlistsData]);
+    const watchlistNamesById = useMemo(() => {
+      const map = new Map<string, string>();
+      (watchlistsData ?? []).forEach((watchlist: { id?: string; name: string }) => {
+        if (watchlist.id) {
+          map.set(watchlist.id, watchlist.name);
+        }
+      });
+      return map;
+    }, [watchlistsData]);
 
-  const resolvedNames = useMemo<string[]>(() => {
-    if (watchlistIds.length === 0) return [];
-    return watchlistIds
-      .map((id) => {
-        const watchlistName = watchlistNamesById.get(id) ?? getWatchlistName(id);
-        // If all we have is the ID, the watchlist has likely been deleted
-        return watchlistName !== id ? watchlistName : undefined;
-      })
-      .filter((name): name is string => name !== undefined);
-  }, [watchlistIds, watchlistNamesById]);
+    const resolvedNames = useMemo<string[]>(() => {
+      if (watchlistIds.length === 0) return [];
+      return watchlistIds
+        .map((id) => {
+          const watchlistName = watchlistNamesById.get(id) ?? getWatchlistName(id);
+          // If all we have is the ID, the watchlist has likely been deleted
+          return watchlistName !== id ? watchlistName : undefined;
+        })
+        .filter((name): name is string => name !== undefined);
+    }, [watchlistIds, watchlistNamesById]);
 
-  return (
-    <TruncatedBadgeList
-      values={resolvedNames}
-      overflowTooltipTitle={WATCHLISTS_OVERFLOW_TOOLTIP_TITLE}
-      data-test-subj="entityWatchlistsCell"
-      textSize="xs"
-    />
-  );
-});
+    return (
+      <TruncatedBadgeList
+        values={resolvedNames}
+        overflowTooltipTitle={WATCHLISTS_OVERFLOW_TOOLTIP_TITLE}
+        data-test-subj="entityWatchlistsCell"
+        textSize={emphasizeValue ? 's' : 'xs'}
+        emphasizeValue={emphasizeValue}
+      />
+    );
+  }
+);
 WatchlistsCell.displayName = 'WatchlistsCell';

@@ -19,6 +19,7 @@ export const FLYOUT_V2_PAGINATION_QUERY_ERROR_TEST_ID = `${PREFIX}V2PaginationQu
 /* Header */
 
 export const TITLE_TEST_ID = `${PREFIX}AlertTitle` as const;
+export const DOCUMENT_ENTITY_BADGE_TEST_ID = `${PREFIX}DocumentEntityBadge` as const;
 export const TITLE_LINK_TEST_ID = `${PREFIX}AlertTitleLink` as const;
 export const EVENT_TITLE_TEST_ID = `${PREFIX}EventTitle` as const;
 export const SEVERITY_VALUE_TEST_ID = 'severity' as const;

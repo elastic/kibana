@@ -11,9 +11,8 @@ import { EuiLink } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { isNonLocalIndexName } from '@kbn/es-query';
-import { ALERT_RULE_UUID, EVENT_KIND } from '@kbn/rule-data-utils';
+import { ALERT_RULE_UUID } from '@kbn/rule-data-utils';
 import { SecurityPageName } from '@kbn/deeplinks-security';
-import { EventKind } from '../constants/event_kinds';
 import { FlyoutTitle } from '../../../shared/components/flyout_title';
 import { getDocumentTitle } from '../utils/get_header_title';
 import { getRuleDetailsUrl } from '../../../../common/components/link_to';
@@ -33,19 +32,14 @@ export interface TitleProps {
 }
 
 /**
- * Flyout header title component that displays the document title with an appropriate icon.
- * For alerts: shows the rule name with a warning icon, linked to the rule details page.
- * For events: shows the event title with an analyzeEvent icon.
+ * Flyout header title. The title is text only; entity type is shown as a badge under the timestamp.
+ * For alerts: shows the rule name, linked to the rule details page.
+ * For events: shows the event title.
  */
 export const Title: FC<TitleProps> = memo(({ hit, hideLink = false }) => {
   const { services } = useKibana();
 
-  const isAlert = useMemo(
-    () => (getFieldValue(hit, EVENT_KIND) as string) === EventKind.signal,
-    [hit]
-  );
   const title = useMemo(() => getDocumentTitle(hit), [hit]);
-  const iconType = isAlert ? 'warning' : 'analyzeEvent';
 
   const isRemoteDocument = useMemo(
     () => isNonLocalIndexName(hit.raw._index ?? (getFieldValue(hit, '_index') as string) ?? ''),
@@ -74,12 +68,12 @@ export const Title: FC<TitleProps> = memo(({ hit, hideLink = false }) => {
         external={false}
         data-test-subj={TITLE_LINK_TEST_ID}
       >
-        <FlyoutTitle title={title} iconType={iconType} isLink data-test-subj={TITLE_TEST_ID} />
+        <FlyoutTitle title={title} isLink data-test-subj={TITLE_TEST_ID} />
       </EuiLink>
     );
   }
 
-  return <FlyoutTitle title={title} iconType={iconType} data-test-subj={TITLE_TEST_ID} />;
+  return <FlyoutTitle title={title} data-test-subj={TITLE_TEST_ID} />;
 });
 
 Title.displayName = 'Title';

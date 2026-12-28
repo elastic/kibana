@@ -6,8 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, renderHook, waitFor } from '@testing-library/react';
-import { useEuiTheme } from '@elastic/eui';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { ToolsFlyoutHeader } from './tools_flyout_header';
 import { TOOLS_FLYOUT_HEADER_TEST_ID, TOOLS_FLYOUT_HEADER_TIMESTAMP_TEST_ID } from './test_ids';
@@ -44,15 +43,15 @@ describe('<ToolsFlyoutHeader />', () => {
 
   it('keeps both sides on the same row without breaking the tool title', () => {
     const { getByTestId, getByText } = renderHeader(sourceProps);
-    const { result } = renderHook(() => useEuiTheme());
 
     expect(getByTestId(TOOLS_FLYOUT_HEADER_TEST_ID)).toHaveStyle({ flexWrap: 'nowrap' });
     expect(getByText('Correlations').closest('.euiTitle')).toHaveStyle({
       whiteSpace: 'nowrap',
     });
-    expect(getByTestId('mockToolsFlyoutTitle').parentElement).toHaveStyle({
-      minWidth: `${result.current.euiTheme.base * 8}px`,
-    });
+    const sourceItem = getByTestId('mockToolsFlyoutTitle').parentElement;
+    const sourceStyle = sourceItem ? window.getComputedStyle(sourceItem) : null;
+    expect(sourceStyle?.minWidth).not.toBe(`${16 * 8}px`);
+    expect(sourceItem?.className).toEqual(expect.stringContaining('euiFlexItem'));
   });
 
   it('renders ToolsFlyoutTitle when onTitleClick, label and iconType are provided', () => {

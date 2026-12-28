@@ -7,23 +7,23 @@
 
 import type { ChangeEventHandler } from 'react';
 import React, { memo, useCallback } from 'react';
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui';
+import { EuiForm, EuiFormRow, EuiText, EuiTextArea } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { MissingEncryptionKeyCallout } from '../../../../management/components/missing_encryption_key_callout';
-import { CANCEL, COMMENT, COMMENT_PLACEHOLDER, CONFIRM, UNISOLATE, ISOLATED } from './translations';
-import type { EndpointIsolatedFormProps } from './isolate_form';
+import { COMMENT, COMMENT_PLACEHOLDER, UNISOLATE, ISOLATED } from './translations';
+import { IsolationFormActions, type EndpointIsolatedFormProps } from './isolate_form';
 
 export const EndpointUnisolateForm = memo<EndpointIsolatedFormProps>(
-  ({ hostName, onCancel, onConfirm, onChange, comment = '', messageAppend, isLoading = false }) => {
+  ({
+    hostName,
+    onCancel,
+    onConfirm,
+    onChange,
+    comment = '',
+    messageAppend,
+    isLoading = false,
+    actionsContainer,
+  }) => {
     const handleCommentChange: ChangeEventHandler<HTMLTextAreaElement> = useCallback(
       (event) => {
         onChange({ comment: event.target.value });
@@ -62,24 +62,22 @@ export const EndpointUnisolateForm = memo<EndpointIsolatedFormProps>(
             />
           </EuiFormRow>
 
-          <EuiFormRow fullWidth>
-            <EuiFlexGroup justifyContent="flexEnd">
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  onClick={onCancel}
-                  disabled={isLoading}
-                  data-test-subj="hostIsolateCancelButton"
-                >
-                  {CANCEL}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButton fill onClick={onConfirm} disabled={isLoading} isLoading={isLoading}>
-                  {CONFIRM}
-                </EuiButton>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFormRow>
+          {actionsContainer === undefined ? (
+            <EuiFormRow fullWidth>
+              <IsolationFormActions
+                isLoading={isLoading}
+                onCancel={onCancel}
+                onConfirm={onConfirm}
+              />
+            </EuiFormRow>
+          ) : (
+            <IsolationFormActions
+              actionsContainer={actionsContainer}
+              isLoading={isLoading}
+              onCancel={onCancel}
+              onConfirm={onConfirm}
+            />
+          )}
         </EuiForm>
       </>
     );

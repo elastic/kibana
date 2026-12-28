@@ -8,6 +8,7 @@
 import type { ReactElement, FC } from 'react';
 import React, { memo } from 'react';
 import { EuiTab, EuiTabs } from '@elastic/eui';
+import { css } from '@emotion/react';
 
 export interface EntityPanelTabType {
   id: string;
@@ -19,12 +20,25 @@ interface EntityPanelHeaderTabsProps {
   tabs: EntityPanelTabType[];
   selectedTabId: string;
   setSelectedTabId: (id: string) => void;
+  /**
+   * Horizontal padding inside the tab bar. Pair with a matching negative margin on the wrapper so
+   * the tab underline runs the full flyout width while the labels stay aligned with the header.
+   */
+  contentPadding?: string;
 }
 
 export const EntityPanelHeaderTabs: FC<EntityPanelHeaderTabsProps> = memo(
-  ({ tabs, selectedTabId, setSelectedTabId }) => {
+  ({ tabs, selectedTabId, setSelectedTabId, contentPadding }) => {
     return (
-      <EuiTabs>
+      <EuiTabs
+        css={
+          contentPadding
+            ? css`
+                padding-inline: ${contentPadding};
+              `
+            : undefined
+        }
+      >
         {tabs.map((tab) => (
           <EuiTab
             key={tab.id}

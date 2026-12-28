@@ -6,7 +6,6 @@
  */
 
 import React, { useMemo, useState, useCallback } from 'react';
-import { EuiSpacer } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { CASES_ASSOCIATED_WITH_ALERT, RETURN_TO_ALERT_DETAILS } from './translations';
@@ -23,6 +22,7 @@ export const UnisolateHost = React.memo(
     agentType,
     cancelCallback,
     successCallback,
+    actionsContainer,
   }: {
     endpointId: string;
     hostName: string;
@@ -30,6 +30,7 @@ export const UnisolateHost = React.memo(
     agentType: ResponseActionAgentType;
     cancelCallback: () => void;
     successCallback?: () => void;
+    actionsContainer?: HTMLElement | null;
   }) => {
     const [comment, setComment] = useState('');
     const [isUnIsolated, setIsUnIsolated] = useState(false);
@@ -75,7 +76,6 @@ export const UnisolateHost = React.memo(
     const hostNotUnisolated = useMemo(() => {
       return (
         <>
-          <EuiSpacer size="m" />
           <EndpointUnisolateForm
             hostName={hostName}
             onCancel={backToAlertDetails}
@@ -83,6 +83,7 @@ export const UnisolateHost = React.memo(
             onChange={handleIsolateFormChange}
             comment={comment}
             isLoading={loading}
+            actionsContainer={actionsContainer}
             messageAppend={
               <FormattedMessage
                 id="xpack.securitySolution.detections.hostIsolation.impactedCases"
@@ -103,6 +104,7 @@ export const UnisolateHost = React.memo(
       comment,
       loading,
       caseCount,
+      actionsContainer,
     ]);
 
     return isUnIsolated ? hostUnisolatedSuccessButton : hostNotUnisolated;

@@ -7,6 +7,7 @@
 
 import type { ChangeEventHandler, ReactNode } from 'react';
 import React, { memo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -31,10 +32,77 @@ export interface EndpointIsolatedFormProps {
   messageAppend?: ReactNode;
   /** If true, then `Confirm` and `Cancel` buttons will be disabled, and `Confirm` button will loading loading style */
   isLoading?: boolean;
+  /**
+   * When provided, Cancel and Confirm render into this node (the flyout footer)
+   * instead of inline under the comment field. `null` hides them until the node mounts.
+   */
+  actionsContainer?: HTMLElement | null;
 }
 
+export const IsolationFormActions = ({
+  actionsContainer,
+  isLoading,
+  onCancel,
+  onConfirm,
+}: {
+  actionsContainer?: HTMLElement | null;
+  isLoading: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) => {
+  const inFooter = actionsContainer !== undefined;
+  const actions = (
+    <EuiFlexGroup
+      alignItems="center"
+      justifyContent="flexEnd"
+      gutterSize={inFooter ? 's' : 'l'}
+      responsive={false}
+    >
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          onClick={onCancel}
+          disabled={isLoading}
+          data-test-subj="hostIsolateCancelButton"
+        >
+          {CANCEL}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButton
+          fill
+          onClick={onConfirm}
+          disabled={isLoading}
+          isLoading={isLoading}
+          data-test-subj="hostIsolateConfirmButton"
+        >
+          {CONFIRM}
+        </EuiButton>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+
+  if (actionsContainer) {
+    return createPortal(actions, actionsContainer);
+  }
+
+  if (inFooter) {
+    return null;
+  }
+
+  return actions;
+};
+
 export const EndpointIsolateForm = memo<EndpointIsolatedFormProps>(
-  ({ hostName, onCancel, onConfirm, onChange, comment = '', messageAppend, isLoading = false }) => {
+  ({
+    hostName,
+    onCancel,
+    onConfirm,
+    onChange,
+    comment = '',
+    messageAppend,
+    isLoading = false,
+    actionsContainer,
+  }) => {
     const handleCommentChange: ChangeEventHandler<HTMLTextAreaElement> = useCallback(
       (event) => {
         onChange({ comment: event.target.value });
@@ -76,30 +144,23 @@ export const EndpointIsolateForm = memo<EndpointIsolatedFormProps>(
             />
           </EuiFormRow>
 
-          <EuiFormRow fullWidth>
-            <EuiFlexGroup justifyContent="flexEnd">
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  onClick={onCancel}
-                  disabled={isLoading}
-                  data-test-subj="hostIsolateCancelButton"
-                >
-                  {CANCEL}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButton
-                  fill
-                  onClick={onConfirm}
-                  disabled={isLoading}
-                  isLoading={isLoading}
-                  data-test-subj="hostIsolateConfirmButton"
-                >
-                  {CONFIRM}
-                </EuiButton>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFormRow>
+          {actionsContainer === undefined && (
+            <EuiFormRow fullWidth>
+              <IsolationFormActions
+                isLoading={isLoading}
+                onCancel={onCancel}
+                onConfirm={onConfirm}
+              />
+            </EuiFormRow>
+          )}
+          {actionsContainer !== undefined && (
+            <IsolationFormActions
+              actionsContainer={actionsContainer}
+              isLoading={isLoading}
+              onCancel={onCancel}
+              onConfirm={onConfirm}
+            />
+          )}
         </EuiForm>
       </>
     );

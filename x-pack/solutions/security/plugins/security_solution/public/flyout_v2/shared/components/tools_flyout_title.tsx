@@ -66,7 +66,7 @@ export const ToolsFlyoutTitle: FC<ToolsFlyoutTitleProps> = memo(
             onClick={onTitleClick}
             iconType="maximize"
             size="xs"
-            flush="left"
+            flush="both"
             css={{ maxWidth: '100%', minWidth: 0 }}
             data-test-subj={TOOLS_FLYOUT_HEADER_TITLE_TEST_ID}
           >

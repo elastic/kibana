@@ -8,7 +8,7 @@
 import type { FC, ReactNode } from 'react';
 import React, { memo } from 'react';
 import type { IconType } from '@elastic/eui';
-import { EuiFlexGroup, EuiFlexItem, EuiTitle, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiTitle, EuiToolTip } from '@elastic/eui';
 import { ToolsFlyoutTitle } from './tools_flyout_title';
 import { TOOLS_FLYOUT_HEADER_TEST_ID, TOOLS_FLYOUT_HEADER_TIMESTAMP_TEST_ID } from './test_ids';
 
@@ -47,7 +47,6 @@ export interface ToolsFlyoutHeaderProps {
  */
 export const ToolsFlyoutHeader: FC<ToolsFlyoutHeaderProps> = memo(
   ({ title, onTitleClick, label, iconType, badge, timestamp }) => {
-    const { euiTheme } = useEuiTheme();
     const showSourceContext = !!label && !!iconType;
 
     return (
@@ -60,7 +59,7 @@ export const ToolsFlyoutHeader: FC<ToolsFlyoutHeaderProps> = memo(
         data-test-subj={TOOLS_FLYOUT_HEADER_TEST_ID}
       >
         <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
-          <EuiTitle size="xs" css={{ whiteSpace: 'nowrap' }}>
+          <EuiTitle size="s" css={{ whiteSpace: 'nowrap' }}>
             <h4>{title}</h4>
           </EuiTitle>
         </EuiFlexItem>
@@ -78,12 +77,13 @@ export const ToolsFlyoutHeader: FC<ToolsFlyoutHeaderProps> = memo(
               <EuiFlexItem css={{ maxWidth: '100%', minWidth: 0 }}>
                 <EuiFlexGroup
                   alignItems="center"
+                  justifyContent="flexEnd"
                   gutterSize="xs"
                   responsive={false}
                   wrap={false}
                   css={{ maxWidth: '100%', minWidth: 0 }}
                 >
-                  <EuiFlexItem css={{ minWidth: euiTheme.base * 8 }}>
+                  <EuiFlexItem grow={false} css={{ maxWidth: '100%', minWidth: 0 }}>
                     <ToolsFlyoutTitle
                       onTitleClick={onTitleClick}
                       label={label}

@@ -7,3 +7,4 @@
 
 export const HOST_PANEL_RISK_SCORE_QUERY_ID = 'HostPanelRiskScoreQuery';
 export const HOST_PANEL_OBSERVED_HOST_QUERY_ID = 'HostPanelObservedHostQuery';
+export const HOST_PANEL_JSON_TAB_ID = 'json';

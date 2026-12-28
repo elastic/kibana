@@ -48,6 +48,25 @@ const entityWithMultipleSources = {
 } as unknown as Entity;
 
 describe('EntitySummaryGrid', () => {
+  it('renders one divided row with swapped label and value emphasis', () => {
+    const { getByTestId, getByText } = render(
+      <TestProviders>
+        <EntitySummaryGrid
+          layout="divided"
+          entityRecord={entityWithSource}
+          criticalityLevel="high_impact"
+          onCriticalitySave={jest.fn()}
+        />
+      </TestProviders>
+    );
+
+    const row = getByTestId('entitySummaryRow');
+    expect(row.querySelectorAll('.euiPanel')).toHaveLength(0);
+    expect(getByText('Resource')).toBeInTheDocument();
+    expect(getByText('test-entity-id-host-abc123').tagName).toBe('STRONG');
+    expect(getByTestId('asset-criticality-edit-chevron')).toBeInTheDocument();
+  });
+
   it('renders four panels', () => {
     const { getByText } = render(
       <TestProviders>

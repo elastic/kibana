@@ -44,13 +44,24 @@ describe('<Header />', () => {
   });
 
   it('should verify the flyout title', () => {
-    const { getByTestId } = render(
+    const { getByTestId, queryByTestId } = render(
       <TestProviders>
         <Header {...mockProps} />
       </TestProviders>
     );
 
     expect(getByTestId('network-details-flyout-headerText')).toHaveTextContent('192.168.1.1/24');
+    expect(queryByTestId('network-details-flyout-headerIcon')).not.toBeInTheDocument();
+  });
+
+  it('renders a Network type badge under the title', () => {
+    const { getByTestId } = render(
+      <TestProviders>
+        <Header {...mockProps} />
+      </TestProviders>
+    );
+
+    expect(getByTestId('network-details-flyout-entity-type-badge')).toHaveTextContent('Network');
   });
 
   it('should render the flyout header actions', () => {

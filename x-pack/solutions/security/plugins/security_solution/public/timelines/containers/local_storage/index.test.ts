@@ -97,6 +97,47 @@ describe('SiemLocalStorage', () => {
       [TableId.usersPageEvents]: mockDataTableModel,
     });
 
+    it('moves host, user, and IP columns ahead of a saved default order', () => {
+      const legacyIds = [
+        '@timestamp',
+        'message',
+        'host.name',
+        'event.module',
+        'agent.type',
+        'event.dataset',
+        'event.action',
+        'user.name',
+        'source.ip',
+        'destination.ip',
+      ];
+      const legacyColumns = legacyIds.map((id) => ({
+        id,
+        columnHeaderType: 'not-filtered' as const,
+      }));
+      storage.set(LOCAL_STORAGE_TABLE_KEY, {
+        [TableId.usersPageEvents]: {
+          ...mockDataTableModel,
+          columns: legacyColumns,
+          defaultColumns: legacyColumns,
+        },
+      });
+
+      const timelines = getDataTablesInStorageByIds(storage, [TableId.usersPageEvents]);
+
+      expect(timelines[TableId.usersPageEvents].columns.map((column) => column.id)).toEqual([
+        'host.name',
+        'user.name',
+        'source.ip',
+        'destination.ip',
+        '@timestamp',
+        'message',
+        'event.module',
+        'agent.type',
+        'event.dataset',
+        'event.action',
+      ]);
+    });
+
     it('gets timelines correctly', () => {
       const tablesStorage = useDataTablesStorage();
       tablesStorage.addDataTable(TableId.hostsPageEvents, mockDataTableModel);
