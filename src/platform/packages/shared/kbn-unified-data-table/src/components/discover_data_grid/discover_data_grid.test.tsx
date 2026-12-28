@@ -790,6 +790,35 @@ describe('UnifiedDataTable', () => {
       }
     );
 
+    it.each([
+      ['Enter', '{Enter}'],
+      ['Space', ' '],
+    ])('toggles the focused selection cell with a single press of %s', async (_, key) => {
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          rowsPerPageState={1}
+          rowsPerPageOptions={[1, 3]}
+          sort={[['bytes', 'desc']]}
+        />
+      );
+      await userEvent.click(await screen.findByTestId('pagination-button-1'));
+      const cell = await screen.findByRole('gridcell', { name: "Select document '2'" });
+      const checkbox = within(cell).getByTestId('dscGridSelectDoc-bergen');
+      act(() => cell.focus());
+
+      await userEvent.keyboard(key);
+      expect(checkbox).toBeChecked();
+      expect(cell).toHaveFocus();
+      expect(await screen.findByText('Document 2 selected.')).toBeInTheDocument();
+
+      await userEvent.keyboard(key);
+      expect(checkbox).not.toBeChecked();
+      expect(cell).toHaveFocus();
+      expect(await screen.findByText('Document 2 deselected.')).toBeInTheDocument();
+    });
+
     it('respects restored selection and server order without paging ES|QL results', async () => {
       const props: UnifiedDataTableProps = {
         ...getRendererProps(),

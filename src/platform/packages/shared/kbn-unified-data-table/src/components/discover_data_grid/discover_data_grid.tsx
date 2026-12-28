@@ -8,6 +8,7 @@
  */
 
 import React, { useContext, useImperativeHandle, useMemo, useRef } from 'react';
+import useLatest from 'react-use/lib/useLatest';
 import { css } from '@emotion/react';
 import {
   EuiTablePagination,
@@ -166,6 +167,7 @@ export const DiscoverDataGrid = ({
     dataSource,
     dataView,
     documentsDisplayMode = 'table',
+    selectedDocsState,
     valueToStringConverter,
   } = useContext(UnifiedDataTableContext);
 
@@ -198,6 +200,8 @@ export const DiscoverDataGrid = ({
     toastNotifications,
   });
 
+  // Read the latest selection without rebuilding the grid columns on every toggle.
+  const selectionRef = useLatest(selectedDocsState);
   const controls = useMemo(() => {
     const result: Array<DataGridControlColumn<DataTableRecord>> = [];
     if (showSelection) {
@@ -210,6 +214,22 @@ export const DiscoverDataGrid = ({
         renderCell: ({ row, displayIndex }) => (
           <DocumentSelectionCheckbox record={row} rowIndex={offset + displayIndex} />
         ),
+        onActivate: ({ row, displayIndex }) => {
+          const { isDocSelected, toggleDocSelection } = selectionRef.current;
+          const wasSelected = isDocSelected(row.id);
+          toggleDocSelection(row.id);
+
+          const values = { rowNumber: offset + displayIndex + 1 };
+          return wasSelected
+            ? i18n.translate('unifiedDataTable.grid.documentDeselected', {
+                defaultMessage: 'Document {rowNumber} deselected.',
+                values,
+              })
+            : i18n.translate('unifiedDataTable.grid.documentSelected', {
+                defaultMessage: 'Document {rowNumber} selected.',
+                values,
+              });
+        },
       });
     }
     if (showExpand) {
@@ -225,7 +245,7 @@ export const DiscoverDataGrid = ({
       });
     }
     return result;
-  }, [showSelection, showExpand, offset]);
+  }, [showSelection, showExpand, offset, selectionRef]);
 
   const columns = useMemo(
     () =>
