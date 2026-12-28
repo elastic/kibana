@@ -49,8 +49,9 @@ jest.mock('../../common/lib/kibana', () => ({
 }));
 
 // The real osquery inner form comes from the osquery plugin. Like it, this one binds to the form at
-// the card's path, reads the form default value only if the card is not new, and keeps its own
-// state initialized once when it mounts, so a remount would be visible.
+// the card's path, reads the form default value only when the card form tells it to
+// (`readDefaultValueOnForm`), and keeps its own state initialized once when it mounts, so a remount
+// would be visible.
 jest.mock('./osquery/osquery_response_action', () => {
   const { useState, useEffect } = jest.requireActual('react');
   const { UseField } = jest.requireActual('@kbn/es-ui-shared-plugin/static/forms/hook_form_lib');
