@@ -43,9 +43,10 @@ const isRecoverable = (err: any) => {
   if (isRenderLimitError(err)) {
     return false;
   }
-  // tool validation error are from malformed json or generation not matching the schema
+  // Resending the identical request rarely fixes malformed tool calls; callers recover
+  // by sending the validation error back to the model instead.
   if (isToolValidationError(err)) {
-    return true;
+    return false;
   }
   if (isInferenceRequestAbortedError(err)) {
     return true;
