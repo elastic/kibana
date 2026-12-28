@@ -67,7 +67,7 @@ import { BasePath } from './base_path_service';
 import { getEcsResponseLog, getSlimInfoResponseLog } from './logging';
 import { type InternalStaticAssets, StaticAssets } from './static_assets';
 import { createSelfCallPreHandler, createSelfCallPreResponseHandler } from './self_client_observer';
-import { getRouteCspHeaders } from './csp/route_csp';
+import { getBlockedRouteFrameAncestors, getRouteCspHeaders } from './csp/route_csp';
 
 /**
  * Adds ELU timings for the executed function to the current's context transaction
@@ -1095,16 +1095,15 @@ export class HttpServer {
       throw new Error('HTTP server must be set up before configuring routes');
     }
     if (route.options.csp) {
-      const { csp } = this.config;
-      getRouteCspHeaders(csp.header, route.options.csp, csp.disableEmbedding);
-      if (
-        csp.disableEmbedding &&
-        route.options.csp['frame-ancestors']?.some(
-          (source) => source !== "'self'" && source !== "'none'"
-        )
-      ) {
+      const { header } = this.config.csp;
+      // Prepare the headers once, so responses reuse them.
+      getRouteCspHeaders(header, route.options.csp);
+      const blockedFrameAncestors = getBlockedRouteFrameAncestors(header, route.options.csp);
+      if (blockedFrameAncestors.length > 0) {
         this.log.warn(
-          `Route [${route.path}] sets external frame ancestors while server.securityResponseHeaders.disableEmbedding is enabled. Both policies apply, so their overlap may be empty and block all framing.`
+          `Route [${route.path}] allows frame ancestors [${blockedFrameAncestors.join(
+            ' '
+          )}] that the global frame-ancestors policy does not list. Browsers enforce both policies, so these sources may be unable to frame the route.`
         );
       }
     }

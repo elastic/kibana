@@ -415,6 +415,23 @@ describe('Router', () => {
       );
     });
 
+    it('throws when a route with an invalid options.csp is registered', () => {
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      expect(() =>
+        router.get(
+          {
+            path: '/page',
+            validate: false,
+            options: { csp: { 'default-src': [] } },
+            security: { authz: { enabled: false, reason: 'test' } },
+          },
+          (context, req, res) => res.ok({})
+        )
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"[options.csp] in route GET /page is not valid: Route CSP directive [default-src] must have at least one source"`
+      );
+    });
+
     it('throws if enabled security config is not valid', () => {
       const router = new Router('', logger, enhanceWithContext, routerOptions);
       expect(() =>

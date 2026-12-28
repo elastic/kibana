@@ -22,6 +22,7 @@ import type { IKibanaResponse, ResponseHeaders, SafeRouteMethod } from '@kbn/cor
 import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
 import type { Request } from '@hapi/hapi';
 import type { InternalRouteConfig } from './route';
+import { validateRouteCsp } from './route_csp';
 
 function isStatusCode(key: string) {
   return !isNaN(parseInt(key, 10));
@@ -171,6 +172,18 @@ export function validOptions(
   // @ts-expect-error to eliminate problems with `security` in the options for route factories abstractions
   if (options.security) {
     throw new Error('`options.security` is not allowed in route config. Use `security` instead.');
+  }
+
+  if (options.csp) {
+    try {
+      validateRouteCsp(options.csp);
+    } catch (error) {
+      throw new Error(
+        `[options.csp] in route ${method.toUpperCase()} ${routeConfig.path} is not valid: ${
+          (error as Error).message
+        }`
+      );
+    }
   }
 
   const body = shouldNotHavePayload

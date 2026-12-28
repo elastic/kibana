@@ -832,21 +832,6 @@ describe('customHeaders pre-response handler', () => {
     });
   });
 
-  it('rejects an invalid framing source before replacing the global directive', () => {
-    const config = createConfig({
-      csp: {
-        header: "frame-ancestors 'self'",
-        reportOnlyHeader: '',
-        disableEmbedding: false,
-      } as HttpConfig['csp'],
-    });
-    const handler = createCustomHeadersPreResponseHandler(config);
-
-    expect(() =>
-      handler(requestWithCsp({ 'frame-ancestors': ["'none"] }), {} as OnPreResponseInfo, toolkit)
-    ).toThrow("Route CSP directive [frame-ancestors] requires 'none', 'self', or an HTTP origin");
-  });
-
   it("sets X-Frame-Options DENY for a route with frame-ancestors 'none'", () => {
     const config = createConfig({
       csp: {
@@ -861,9 +846,37 @@ describe('customHeaders pre-response handler', () => {
 
     expect(toolkit.next).toHaveBeenCalledWith({
       headers: expect.objectContaining({
-        'Content-Security-Policy': "default-src 'self', frame-ancestors 'none'",
+        'Content-Security-Policy':
+          "default-src 'self'; frame-ancestors 'self', frame-ancestors 'none'",
         'X-Frame-Options': 'DENY',
       }),
+    });
+  });
+
+  it('keeps configured global frame ancestors when a route allows other origins', () => {
+    const config = createConfig({
+      csp: {
+        header: "frame-ancestors 'self' https://intranet.example.com",
+        reportOnlyHeader: '',
+        disableEmbedding: false,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    handler(
+      requestWithCsp({ 'frame-ancestors': ['https://*.example.org'] }),
+      {} as OnPreResponseInfo,
+      toolkit
+    );
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy':
+          "frame-ancestors 'self' https://intranet.example.com, frame-ancestors https://*.example.org",
+      }),
+    });
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.not.objectContaining({ 'X-Frame-Options': expect.anything() }),
     });
   });
 

@@ -585,11 +585,11 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   httpResponseLogRedact?: boolean;
 
   /**
-   * Enforces additional CSP source directives for this route. The global policy
-   * remains active, except that frame-ancestors replaces its global value when
-   * embedding is enabled globally. Frame ancestors accept 'none', 'self', or
-   * HTTP(S) origins, including wildcard subdomains. This is evaluated when the
-   * route is registered.
+   * Enforces additional CSP source directives for this route. The global policy,
+   * including any global frame-ancestors, remains active, so a route can only
+   * restrict what it allows. Frame ancestors accept 'none', 'self', or HTTP(S)
+   * origins, including wildcard subdomains. Invalid values throw when the route
+   * is registered.
    *
    * @example csp: { 'frame-ancestors': ["'none'"], 'form-action': ["'self'"] }
    */

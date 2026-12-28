@@ -191,34 +191,48 @@ describe('route CSP', () => {
     ] as const) {
       const result = await supertest(innerServer.listener).get(path).expect(status);
       expect(result.headers['content-security-policy']).toBe(
-        "default-src 'self', frame-ancestors 'none'"
+        "default-src 'self'; frame-ancestors 'self', frame-ancestors 'none'"
       );
       expect(result.headers['x-frame-options']).toBe('DENY');
     }
   });
 
-  it('rejects invalid route directives when starting the server', async () => {
+  it.each([
+    { name: 'disableEmbedding', header: "frame-ancestors 'self'", disableEmbedding: true },
+    {
+      name: 'configured frame ancestors',
+      header: "frame-ancestors 'self' https://intranet.example.com",
+      disableEmbedding: false,
+    },
+  ])(
+    'warns when the global $name policy does not list a route frame ancestor',
+    async ({ header, disableEmbedding }) => {
+      Object.assign(config.csp, { header, disableEmbedding });
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.get(
+        {
+          path: '/csp/external',
+          validate: false,
+          options: {
+            access: 'public',
+            csp: { 'frame-ancestors': ['https://embed.example.com'] },
+          },
+          security: { authz: { enabled: false, reason: 'test' } },
+        },
+        (_context, _request, response) => response.ok()
+      );
+      const { registerRouter } = await server.setup({ config$ });
+      registerRouter(router);
+      await server.start();
+
+      expect(loggingService.get().warn).toHaveBeenCalledWith(
+        'Route [/csp/external] allows frame ancestors [https://embed.example.com] that the global frame-ancestors policy does not list. Browsers enforce both policies, so these sources may be unable to frame the route.'
+      );
+    }
+  );
+
+  it('does not warn when the global policy has no frame ancestors', async () => {
     Object.assign(config.csp, { header: "default-src 'self'", disableEmbedding: false });
-    const router = new Router('', logger, enhanceWithContext, routerOptions);
-    router.get(
-      {
-        path: '/csp/invalid',
-        validate: false,
-        options: { access: 'public', csp: { 'default-src': [] } },
-        security: { authz: { enabled: false, reason: 'test' } },
-      },
-      (_context, _request, response) => response.ok()
-    );
-    const { registerRouter } = await server.setup({ config$ });
-    registerRouter(router);
-
-    await expect(server.start()).rejects.toThrow(
-      'Route CSP directive [default-src] must have at least one source'
-    );
-  });
-
-  it('warns when global disableEmbedding makes an external framing source ineffective', async () => {
-    Object.assign(config.csp, { header: "frame-ancestors 'self'", disableEmbedding: true });
     const router = new Router('', logger, enhanceWithContext, routerOptions);
     router.get(
       {
@@ -236,8 +250,8 @@ describe('route CSP', () => {
     registerRouter(router);
     await server.start();
 
-    expect(loggingService.get().warn).toHaveBeenCalledWith(
-      'Route [/csp/external] sets external frame ancestors while server.securityResponseHeaders.disableEmbedding is enabled. Both policies apply, so their overlap may be empty and block all framing.'
+    expect(loggingService.get().warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('frame ancestors')
     );
   });
 });

@@ -164,11 +164,7 @@ export const createCustomHeadersPreResponseHandler = (config: HttpConfig): OnPre
       return toolkit.next({ headers: additionalHeaders });
     }
 
-    const { csp, xFrameOptions } = getRouteCspHeaders(
-      cspHeader,
-      routeCsp,
-      config.csp.disableEmbedding
-    );
+    const { csp, xFrameOptions } = getRouteCspHeaders(cspHeader, routeCsp);
     return toolkit.next({
       headers: {
         ...additionalHeaders,

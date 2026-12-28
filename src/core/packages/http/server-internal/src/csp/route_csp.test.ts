@@ -8,7 +8,7 @@
  */
 
 import type { RouteCsp } from '@kbn/core-http-server';
-import { getRouteCspHeaders } from './route_csp';
+import { getBlockedRouteFrameAncestors, getRouteCspHeaders } from './route_csp';
 
 describe('getRouteCspHeaders', () => {
   it.each([
@@ -37,78 +37,93 @@ describe('getRouteCspHeaders', () => {
       expected: "child-src 'self', frame-src https://frames.example.com",
     },
   ])('enforces $name alongside the global policy', ({ global, route, expected }) => {
-    expect(getRouteCspHeaders(global, route as RouteCsp, false).csp).toBe(expected);
+    expect(getRouteCspHeaders(global, route as RouteCsp).csp).toBe(expected);
   });
 
   it('copies reporting endpoints into the route policy', () => {
     const global = "script-src 'self'; report-to csp; report-uri https://reports.example.com/csp";
 
-    expect(getRouteCspHeaders(global, { 'script-src': ["'none'"] }, false).csp).toBe(
+    expect(getRouteCspHeaders(global, { 'script-src': ["'none'"] }).csp).toBe(
       `${global}, script-src 'none'; report-to csp; report-uri https://reports.example.com/csp`
     );
   });
 
   it("sets SAMEORIGIN when the route allows only 'self' to frame it", () => {
     expect(
-      getRouteCspHeaders(
-        'frame-ancestors https://embed.example.com',
-        { 'frame-ancestors': ["'self'"] },
-        false
-      )
-    ).toEqual({ csp: "frame-ancestors 'self'", xFrameOptions: 'SAMEORIGIN' });
-  });
-
-  it('accepts wildcard HTTP frame ancestors', () => {
-    expect(getRouteCspHeaders('', { 'frame-ancestors': ['https://*.example.com'] }, false)).toEqual(
-      { csp: 'frame-ancestors https://*.example.com', xFrameOptions: undefined }
-    );
-  });
-
-  it('keeps the global embedding restriction and uses DENY for a route that forbids framing', () => {
-    expect(
-      getRouteCspHeaders("frame-ancestors 'self'", { 'frame-ancestors': ["'none'"] }, true)
+      getRouteCspHeaders('frame-ancestors https://embed.example.com', {
+        'frame-ancestors': ["'self'"],
+      })
     ).toEqual({
-      csp: "frame-ancestors 'self', frame-ancestors 'none'",
-      xFrameOptions: 'DENY',
+      csp: "frame-ancestors https://embed.example.com, frame-ancestors 'self'",
+      xFrameOptions: 'SAMEORIGIN',
     });
   });
 
-  it.each([
-    { name: 'an empty source list', route: { 'default-src': [] }, error: 'at least one source' },
-    {
-      name: "'none' combined with another source",
-      route: { 'default-src': ["'none'", "'self'"] },
-      error: "cannot combine 'none'",
-    },
-    {
-      name: 'a header separator',
-      route: { 'img-src': ['https://images.example.com;script-src'] },
-      error: 'invalid source',
-    },
-    {
-      name: 'a newline',
-      route: { 'img-src': ['https://images.example.com\nscript-src'] },
-      error: 'invalid source',
-    },
-    {
-      name: 'an unsupported directive',
-      route: { 'report-uri': ['https://reports.example.com'] },
-      error: 'Unsupported route CSP directive',
-    },
-    {
-      name: 'an invalid frame ancestor',
-      route: { 'frame-ancestors': ["'none"] },
-      error: "requires 'none', 'self', or an HTTP origin",
-    },
-  ])('rejects $name', ({ route, error }) => {
-    expect(() => getRouteCspHeaders('', route as RouteCsp, false)).toThrow(error);
+  it('accepts wildcard HTTP frame ancestors', () => {
+    expect(getRouteCspHeaders('', { 'frame-ancestors': ['https://*.example.com'] })).toEqual({
+      csp: 'frame-ancestors https://*.example.com',
+      xFrameOptions: undefined,
+    });
+  });
+
+  it('keeps the global embedding restriction and uses DENY for a route that forbids framing', () => {
+    expect(getRouteCspHeaders("frame-ancestors 'self'", { 'frame-ancestors': ["'none'"] })).toEqual(
+      {
+        csp: "frame-ancestors 'self', frame-ancestors 'none'",
+        xFrameOptions: 'DENY',
+      }
+    );
+  });
+
+  it('keeps a configured global frame-ancestors directive', () => {
+    expect(
+      getRouteCspHeaders("frame-ancestors 'self' https://intranet.example.com", {
+        'frame-ancestors': ['https://embed.example.com'],
+      })
+    ).toEqual({
+      csp: "frame-ancestors 'self' https://intranet.example.com, frame-ancestors https://embed.example.com",
+      xFrameOptions: undefined,
+    });
   });
 
   it('reuses headers prepared for a route and recomputes them for a different global policy', () => {
     const route: RouteCsp = { 'default-src': ["'none'"] };
-    const first = getRouteCspHeaders("default-src 'self'", route, false);
+    const first = getRouteCspHeaders("default-src 'self'", route);
 
-    expect(getRouteCspHeaders("default-src 'self'", route, false)).toBe(first);
-    expect(getRouteCspHeaders('default-src https:', route, false)).not.toBe(first);
+    expect(getRouteCspHeaders("default-src 'self'", route)).toBe(first);
+    expect(getRouteCspHeaders('default-src https:', route)).not.toBe(first);
+  });
+});
+
+describe('getBlockedRouteFrameAncestors', () => {
+  it.each([
+    {
+      name: 'no global frame-ancestors',
+      global: "default-src 'self'",
+      route: ['https://a.example.com'],
+      expected: [],
+    },
+    {
+      name: 'no route frame-ancestors',
+      global: "frame-ancestors 'self'",
+      route: undefined,
+      expected: [],
+    },
+    { name: "a route 'none'", global: "frame-ancestors 'self'", route: ["'none'"], expected: [] },
+    {
+      name: 'sources the global policy lists',
+      global: "frame-ancestors 'self' https://a.example.com",
+      route: ["'self'", 'https://a.example.com'],
+      expected: [],
+    },
+    {
+      name: 'sources the global policy does not list',
+      global: "default-src 'self'; frame-ancestors 'self'",
+      route: ["'self'", 'https://a.example.com'],
+      expected: ['https://a.example.com'],
+    },
+  ])('returns $expected for $name', ({ global, route, expected }) => {
+    const routeCsp: RouteCsp = route ? { 'frame-ancestors': route } : {};
+    expect(getBlockedRouteFrameAncestors(global, routeCsp)).toEqual(expected);
   });
 });

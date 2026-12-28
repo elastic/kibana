@@ -8,7 +8,6 @@
  */
 
 import type { RouteCsp } from '@kbn/core-http-server';
-import { defaultSrcChildDirectives } from './csp_directives';
 
 interface RouteCspHeaders {
   csp: string;
@@ -17,92 +16,72 @@ interface RouteCspHeaders {
 
 interface CachedRouteCspHeaders {
   globalHeader: string;
-  disableEmbedding: boolean;
   headers: RouteCspHeaders;
 }
 
 const routeCspHeadersCache = new WeakMap<RouteCsp, CachedRouteCspHeaders>();
-const supportedDirectives = new Set<string>([
-  ...defaultSrcChildDirectives,
-  'default-src',
-  'form-action',
-  'frame-ancestors',
-]);
 
-const isFrameAncestorSource = (source: string): boolean => {
-  if (source === "'none'" || source === "'self'") {
-    return true;
-  }
-  try {
-    const url = new URL(source);
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === source;
-  } catch {
-    return false;
-  }
-};
-
-/** Builds an enforced route policy while retaining the global policy's restrictions. */
-export const getRouteCspHeaders = (
-  globalHeader: string,
-  routeCsp: RouteCsp,
-  disableEmbedding: boolean
-): RouteCspHeaders => {
-  const cached = routeCspHeadersCache.get(routeCsp);
-  if (cached?.globalHeader === globalHeader && cached.disableEmbedding === disableEmbedding) {
-    return cached.headers;
-  }
-
+const parseDirectives = (header: string): Map<string, string[]> => {
   const directives = new Map<string, string[]>();
-  for (const directive of globalHeader.split(';')) {
+  for (const directive of header.split(';')) {
     const [name, ...values] = directive.trim().split(/\s+/);
     if (name) {
       directives.set(name, values);
     }
   }
+  return directives;
+};
 
-  const routePolicy = Object.entries(routeCsp).map(([name, values]) => {
-    if (!supportedDirectives.has(name)) {
-      throw new Error(`Unsupported route CSP directive [${name}]`);
-    }
-    if (!Array.isArray(values) || values.length === 0) {
-      throw new Error(`Route CSP directive [${name}] must have at least one source`);
-    }
-    if (values.some((value) => !/^[^\s;,]+$/.test(value))) {
-      throw new Error(`Route CSP directive [${name}] contains an invalid source`);
-    }
-    if (values.includes("'none'") && values.length > 1) {
-      throw new Error(`Route CSP directive [${name}] cannot combine 'none' with other sources`);
-    }
-    if (name === 'frame-ancestors' && values.some((value) => !isFrameAncestorSource(value))) {
-      throw new Error(`Route CSP directive [${name}] requires 'none', 'self', or an HTTP origin`);
-    }
-    return `${name} ${values.join(' ')}`;
-  });
-
-  if (routeCsp['frame-ancestors'] && !disableEmbedding) {
-    directives.delete('frame-ancestors');
+/**
+ * Builds the CSP headers for a route whose policy was validated at registration.
+ * The global policy is sent unchanged and the route policy is added as a second
+ * enforced policy, so a route can only restrict what the global policy allows.
+ */
+export const getRouteCspHeaders = (globalHeader: string, routeCsp: RouteCsp): RouteCspHeaders => {
+  const cached = routeCspHeadersCache.get(routeCsp);
+  if (cached?.globalHeader === globalHeader) {
+    return cached.headers;
   }
 
-  const globalPolicy = [...directives]
-    .map(([name, values]) => [name, ...values].join(' '))
-    .join('; ');
-  // Browsers enforce every comma-separated policy. Keeping the global policy
-  // separate preserves its source restrictions (frame-ancestors is the exception).
+  const routePolicy = Object.entries(routeCsp).map(
+    ([name, values]) => `${name} ${(values ?? []).join(' ')}`
+  );
+  // Copy the global reporting endpoints so violations of the route policy are reported too.
+  const directives = parseDirectives(globalHeader);
   const reportingDirectives = ['report-to', 'report-uri']
     .filter((name) => directives.has(name))
     .map((name) => [name, ...(directives.get(name) ?? [])].join(' '));
   const csp = routePolicy.length
-    ? [globalPolicy, [...routePolicy, ...reportingDirectives].join('; ')].filter(Boolean).join(', ')
-    : globalPolicy;
+    ? [globalHeader, [...routePolicy, ...reportingDirectives].join('; ')].filter(Boolean).join(', ')
+    : globalHeader;
+
   const frameAncestors = routeCsp['frame-ancestors'];
   let xFrameOptions: RouteCspHeaders['xFrameOptions'];
   if (frameAncestors?.includes("'none'")) {
     xFrameOptions = 'DENY';
-  } else if (disableEmbedding || (frameAncestors?.length === 1 && frameAncestors[0] === "'self'")) {
+  } else if (frameAncestors?.length === 1 && frameAncestors[0] === "'self'") {
     xFrameOptions = 'SAMEORIGIN';
   }
 
   const headers = { csp, xFrameOptions };
-  routeCspHeadersCache.set(routeCsp, { globalHeader, disableEmbedding, headers });
+  routeCspHeadersCache.set(routeCsp, { globalHeader, headers });
   return headers;
+};
+
+/**
+ * Returns the route's frame-ancestors sources that the global frame-ancestors
+ * directive does not list. Both policies apply, so those sources cannot frame the route.
+ */
+export const getBlockedRouteFrameAncestors = (
+  globalHeader: string,
+  routeCsp: RouteCsp
+): string[] => {
+  const globalFrameAncestors = parseDirectives(globalHeader).get('frame-ancestors');
+  const routeFrameAncestors = routeCsp['frame-ancestors'];
+  if (!globalFrameAncestors || !routeFrameAncestors) {
+    return [];
+  }
+  return routeFrameAncestors.filter(
+    (source) => source !== "'none'" && !globalFrameAncestors.includes(source)
+  );
 };
