@@ -37,6 +37,7 @@ import {
   esqlChartWithBreakdownColorMapping,
   esqlChartWithManualAnnotationLayer,
   esqlChartWithReferenceLineLayer,
+  esqlChartWithOverlayProviders,
   esqlXYWithCollapseByBreakdown,
 } from './esqlXY.mock';
 import {
@@ -561,6 +562,10 @@ describe('XY', () => {
         validator.xy.fromState(esqlChartWithReferenceLineLayer);
       });
 
+      it('should convert an ES|QL chart with an overlay provider switched off', () => {
+        validator.xy.fromState(esqlChartWithOverlayProviders);
+      });
+
       describe('ES|QL configs with annotation and reference line layers (API-first)', () => {
         const esqlDataLayer = {
           data_source: {
@@ -574,6 +579,15 @@ describe('XY', () => {
           x: { column: 'buckets' },
           y: [{ column: 'count' }],
         };
+
+        it('should round-trip overlay provider switches', () => {
+          validator.xy.fromApi({
+            type: 'xy',
+            title: 'ES|QL chart with exemplars hidden',
+            layers: [esqlDataLayer],
+            styling: { overlays: { providers: { 'metricsExemplars.exemplars': false } } },
+          });
+        });
 
         it('should accept a manual annotation layer alongside an ES|QL data layer', () => {
           validator.xy.fromApi({

@@ -95,8 +95,23 @@ export interface LensXYOverlayPointClickEvent {
 }
 
 /**
+ * Offers a switch for the provider in the configuration flyout of the charts it can be configured on.
+ */
+export interface LensXYOverlayProviderConfiguration {
+  /** Label of the switch. */
+  readonly label: string;
+  /** Short text under the label. */
+  readonly description?: string;
+  /**
+   * Whether the chart gets the switch. The configuration flyout doesn't know the surface the chart
+   * will be rendered on, so this rule only sees the layer.
+   */
+  readonly isConfigurable: (layer: LensXYOverlayLayer) => boolean;
+}
+
+/**
  * Draws an overlay on top of existing Lens XY charts, the only charts that render overlays.
- * Nothing is persisted: Lens evaluates `isApplicable` at render time for every layer of every XY chart.
+ * Lens evaluates `isApplicable` at render time for every layer of every XY chart.
  *
  * @experimental
  */
@@ -109,10 +124,12 @@ export interface LensXYOverlayProvider {
     context: LensXYOverlayFetchContext
   ) => Promise<LensXYOverlayData | undefined>;
   readonly onPointClick?: (event: LensXYOverlayPointClickEvent) => void;
+  /** Set it to let users turn the overlay off from the chart's configuration flyout. */
+  readonly configuration?: LensXYOverlayProviderConfiguration;
 }
 
 /**
- * Runtime-only switches set by the host rendering the chart, keyed by overlay provider id.
+ * Switches keyed by overlay provider id, either saved in the chart or set by the host rendering it.
  * `false` turns a provider off; `true` or a missing entry lets its rules decide.
  */
 export type LensXYOverlayProvidersConfig = Readonly<Record<string, boolean>>;

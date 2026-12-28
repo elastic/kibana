@@ -38,6 +38,7 @@ export type XYLensAppearanceState = Pick<
   | 'fittingFunction'
   | 'emphasizeFitting'
   | 'endValue'
+  | 'overlayProviders'
 >;
 
 const curveTypeCompat = getReversibleMappings<$Values<XYApiLineInterpolation>, XYCurveType>([
@@ -107,6 +108,8 @@ export function convertStylingToAPIFormat(
       current_time_marker: {
         visible: config.showCurrentTimeMarker ?? DEFAULT_CURRENT_TIME_MARKER_VISIBLE,
       },
+      // Only set by other plugins, so there is nothing to write when the chart has no switch saved.
+      ...(config.overlayProviders ? { providers: config.overlayProviders } : {}),
     },
     // Lines + areas shared (alphabetical)
     fitting: hasLinesOrAreas ? convertFittingToAPIFormat(config) : undefined,
@@ -171,6 +174,7 @@ export function convertStylingToStateFormat(
         ? !config.overlays.partial_buckets.visible
         : undefined,
     showCurrentTimeMarker: config.overlays?.current_time_marker?.visible,
+    overlayProviders: config.overlays?.providers,
     valueLabels:
       layerPresence.hasBars && config.bars?.data_labels != null
         ? config.bars.data_labels.visible

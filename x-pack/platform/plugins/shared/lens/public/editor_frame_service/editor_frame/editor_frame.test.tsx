@@ -326,6 +326,7 @@ describe('editor_frame', () => {
         getTableSpec: jest.fn(),
         getVisualDefaults: jest.fn(),
         getSourceId: jest.fn(),
+        getSourceQuery: jest.fn(),
         getFilters: jest.fn(),
         getMaxPossibleNumValues: jest.fn(),
         isTextBasedLanguage: jest.fn(() => false),

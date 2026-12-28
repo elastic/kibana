@@ -1,9 +1,9 @@
 # Lens XY overlay providers
 
 An XY overlay provider lets a plugin draw extra content, such as points, on top of existing Lens XY
-charts without changing the chart. Nothing is stored in the chart: Lens decides at render time
-whether a provider applies, fetches its overlay after the chart has loaded, and routes clicks on the
-overlay back to the provider.
+charts without changing the chart. Lens decides at render time whether a provider applies, fetches
+its overlay after the chart has loaded, and routes clicks on the overlay back to the provider. The
+only thing a chart stores is the switch a user flipped to hide an overlay.
 
 Use it to show data that relates to a chart but doesn't belong in its query, such as exemplars,
 deployments or alerts, on every chart where it makes sense: dashboards, Discover and any app that
@@ -130,6 +130,30 @@ goes to the chart and applies its filter as usual.
 Open UI through core services, for example `core.overlays.openFlyout`, so it works on every surface
 and not only inside your own app.
 
+### `configuration`
+
+Optional. Set it to give users a switch for the overlay in the chart's configuration flyout, under
+an Overlays button next to Legend and Style. The button only shows up when at least one provider
+offers a switch for that chart. Without `configuration`, the overlay can only be turned off by the
+host that renders the chart.
+
+```ts
+configuration: {
+  label: 'Exemplars',
+  description: 'Sample measurements drawn on the chart.',
+  isConfigurable: ({ esql }) => esql.includes('STATS'),
+}
+```
+
+`isConfigurable(layer)` decides whether the chart gets the switch. It is a separate rule from
+`isApplicable` because the configuration flyout doesn't know the surface the chart will be rendered
+on, so it only gets the layer. Keep it to the part of your rule that doesn't read the execution
+context. Like `isApplicable`, it must be synchronous and cheap, and a rule that throws drops the
+switch.
+
+Only ES|QL charts get a switch, the same layers a provider ever sees. Lens saves the switch in the
+chart, so it follows the chart into a dashboard panel or a saved Discover session.
+
 ## Lifecycle and failures
 
 - Overlays never delay the chart: they're fetched after the base data has rendered.
@@ -144,7 +168,8 @@ and not only inside your own app.
 An app that renders the Lens component can switch providers off for that chart with the runtime-only
 `xyOverlayProviders` prop, keyed by provider id. `false` turns a provider off; `true` or a missing
 entry lets the provider's rules decide. Toggling it refreshes only the overlays, not the chart, and it
-is never persisted.
+is never persisted. It is merged with the switch saved in the chart: `false` in either one turns the
+provider off, and neither one can force it on.
 
 ```tsx
 <lens.EmbeddableComponent

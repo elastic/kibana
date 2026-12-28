@@ -32,6 +32,7 @@ import type { YAxisModes } from './constants';
 import { SeriesTypes } from './constants';
 import type { ValueLabelConfig } from '../../types';
 import type { AxesSettingsConfig, CollapseFunction } from '../types';
+import type { LensXYOverlayProvidersConfig } from '../../xy_overlay_providers/types';
 
 export const defaultSeriesType = SeriesTypes.BAR_STACKED;
 
@@ -153,4 +154,5 @@ export interface XYVisualizationState {
   hideEndzones?: boolean;
   showCurrentTimeMarker?: boolean;
   pointVisibility?: PointVisibility;
+  overlayProviders?: LensXYOverlayProvidersConfig;
 }

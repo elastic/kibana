@@ -764,6 +764,8 @@ export function getFormBasedDatasource({
         getSourceId: () => {
           return layer.indexPatternId;
         },
+        // Form-based layers are built from a data view, not from a query.
+        getSourceQuery: () => undefined,
         getFilters: (activeData: FramePublicAPI['activeData'], timeRange?: TimeRange) => {
           return getFiltersInLayer(
             layer,

@@ -7,7 +7,7 @@
 
 import type { KibanaExecutionContext } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import type { LensXYOverlayProvider } from '@kbn/lens-common';
+import type { LensXYOverlayLayer, LensXYOverlayProvider } from '@kbn/lens-common';
 import { EXEMPLARS_OVERLAY_PROVIDER_ID, TIMESTAMP_COLUMN, VALUE_COLUMN } from './constants';
 import { getTimestamp, getValue, isDrawable } from './exemplar_accessors';
 import { getExemplarsQuery, isExemplarsQuery } from './exemplars_query';
@@ -20,6 +20,13 @@ const OVERLAY_TITLE = i18n.translate('xpack.metricsExemplars.overlayTitle', {
 const REQUEST_DESCRIPTION = i18n.translate('xpack.metricsExemplars.requestDescription', {
   defaultMessage: 'This request queries Elasticsearch to fetch the exemplars drawn on the chart.',
 });
+const CONFIGURATION_DESCRIPTION = i18n.translate(
+  'xpack.metricsExemplars.configurationDescription',
+  {
+    defaultMessage:
+      'Sample measurements drawn on the chart, linking to their trace when one was recorded.',
+  }
+);
 
 /** Exemplars are drawn in Discover and on dashboards. */
 const isSupportedSurface = (executionContext?: KibanaExecutionContext): boolean =>
@@ -34,32 +41,44 @@ interface CreateExemplarsOverlayProviderParams {
 export const createExemplarsOverlayProvider = ({
   isEnabled,
   onExemplarClick,
-}: CreateExemplarsOverlayProviderParams): LensXYOverlayProvider => ({
-  id: EXEMPLARS_OVERLAY_PROVIDER_ID,
+}: CreateExemplarsOverlayProviderParams): LensXYOverlayProvider => {
+  /** Everything but the surface, which the configuration flyout doesn't know. */
+  const hasExemplarsToDraw = ({ esql }: LensXYOverlayLayer): boolean =>
+    isEnabled() && isExemplarsQuery(esql);
 
-  isApplicable: ({ executionContext }, { esql }) =>
-    isEnabled() && isSupportedSurface(executionContext) && isExemplarsQuery(esql),
+  return {
+    id: EXEMPLARS_OVERLAY_PROVIDER_ID,
 
-  fetchOverlay: async ({ layer, executeEsql, timeRange }) => {
-    const { rows } = await executeEsql(getExemplarsQuery(layer.esql), {
-      title: OVERLAY_TITLE,
-      description: REQUEST_DESCRIPTION,
-    });
+    isApplicable: ({ executionContext }, layer) =>
+      isSupportedSurface(executionContext) && hasExemplarsToDraw(layer),
 
-    return {
-      type: 'points',
-      title: OVERLAY_TITLE,
-      data: limitExemplarDensity(rows.filter(isDrawable), timeRange),
-      xAccessor: getTimestamp,
-      yAccessor: VALUE_COLUMN,
-    };
-  },
+    fetchOverlay: async ({ layer, executeEsql, timeRange }) => {
+      const { rows } = await executeEsql(getExemplarsQuery(layer.esql), {
+        title: OVERLAY_TITLE,
+        description: REQUEST_DESCRIPTION,
+      });
 
-  onPointClick: ({ datum }) => {
-    onExemplarClick({
-      timestamp: String(datum[TIMESTAMP_COLUMN]),
-      value: getValue(datum),
-      fields: datum,
-    });
-  },
-});
+      return {
+        type: 'points',
+        title: OVERLAY_TITLE,
+        data: limitExemplarDensity(rows.filter(isDrawable), timeRange),
+        xAccessor: getTimestamp,
+        yAccessor: VALUE_COLUMN,
+      };
+    },
+
+    onPointClick: ({ datum }) => {
+      onExemplarClick({
+        timestamp: String(datum[TIMESTAMP_COLUMN]),
+        value: getValue(datum),
+        fields: datum,
+      });
+    },
+
+    configuration: {
+      label: OVERLAY_TITLE,
+      description: CONFIGURATION_DESCRIPTION,
+      isConfigurable: hasExemplarsToDraw,
+    },
+  };
+};

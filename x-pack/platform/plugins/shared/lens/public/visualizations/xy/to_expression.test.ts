@@ -28,6 +28,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
+import { createXYOverlayProviderRegistry } from '../../xy_overlay_providers';
 
 describe('#toExpression', () => {
   const xyVisualization = getXyVisualization({
@@ -40,6 +41,7 @@ describe('#toExpression', () => {
     data: dataPluginMock.createStartContract(),
     unifiedSearch: unifiedSearchPluginMock.createStartContract(),
     dataViewsService: {} as DataViewsServicePublic,
+    xyOverlayProviderRegistry: createXYOverlayProviderRegistry(),
   });
   let mockDatasource: ReturnType<typeof createMockDatasource>;
   let frame: ReturnType<typeof createMockFramePublicAPI>;

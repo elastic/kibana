@@ -21,6 +21,11 @@ surface. It shows the exemplar in Discover's doc viewer tabs: Table and JSON. An
 `trace_id` and a `span_id` also gets a Trace overview tab with the same traces overview as Discover,
 including the trace waterfall.
 
+On a chart a user can configure, the provider offers an Exemplars switch in the Lens configuration
+flyout, under the Overlays button. It is saved with the chart, so it works in a Discover tab and on a
+dashboard panel. The Metrics grid has its own grid-level setting instead, because its charts have no
+Lens configuration flyout.
+
 The provider is behind the `observability.metricsExemplarsEnabled` feature flag, off by default.
 Enable it locally with:
 

@@ -94,6 +94,34 @@ describe('createExemplarsOverlayProvider', () => {
     });
   });
 
+  describe('configuration', () => {
+    it('offers the switch on a TS STATS layer, whatever the surface', () => {
+      expect(provider.configuration?.isConfigurable({ layerId: 'layer1', esql: TS_QUERY })).toBe(
+        true
+      );
+    });
+
+    it('offers no switch on a layer without exemplars', () => {
+      expect(
+        provider.configuration?.isConfigurable({
+          layerId: 'layer1',
+          esql: 'FROM logs-* | LIMIT 10',
+        })
+      ).toBe(false);
+    });
+
+    it('offers no switch when the feature flag is off', () => {
+      const disabledProvider = createExemplarsOverlayProvider({
+        isEnabled: () => false,
+        onExemplarClick: jest.fn(),
+      });
+
+      expect(
+        disabledProvider.configuration?.isConfigurable({ layerId: 'layer1', esql: TS_QUERY })
+      ).toBe(false);
+    });
+  });
+
   it('fetches exemplars, draws valid rows and opens the clicked exemplar', async () => {
     const onExemplarClick = jest.fn();
     const clickableProvider = createExemplarsOverlayProvider({
