@@ -66,6 +66,14 @@ describe('Commander extensions', () => {
       expect(unknownOptions).toEqual({ specialConfig: '----foobar' });
     });
 
+    it('will parse a single negative digit after a space as a number', () => {
+      const args = makeArgs('test7', '--code', 'xoxo', '--specialConfig= -1', '--otherConfig="-x"');
+
+      const { unknownOptions } = parseArgs('test7', ['code'], args);
+
+      expect(unknownOptions).toEqual({ specialConfig: -1, otherConfig: '-x' });
+    });
+
     it('will crash if they contain bool flags', () => {
       const args = makeArgs('test5', '--code', 'xoxo', '--secretOpt', '1234', '--useSpecial');
 
