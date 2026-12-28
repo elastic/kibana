@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AclChange } from '@kbn/ols';
 import type { Logger } from '@kbn/logging';
 import type { RequestTiming } from '@kbn/core-http-server';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
@@ -61,6 +62,8 @@ import type {
   SavedObjectsChangeAccessControlResponse,
   SavedObjectsChangeAccessControlObject,
   SavedObjectsChangeAccessModeOptions,
+  SavedObjectsChangeAclOptions,
+  SavedObjectsChangeAclResponse,
   SavedObjectsChangeOwnershipOptions,
 } from '@kbn/core-saved-objects-api-server';
 import type {
@@ -109,6 +112,7 @@ import {
 import { createRepositoryHelpers } from './utils';
 import { performChangeOwnership } from './apis/change_ownership';
 import { performChangeAccessMode } from './apis/change_access_mode';
+import { performChangeAcl } from './apis/change_acl';
 
 /**
  * Constructor options for {@link SavedObjectsRepository}
@@ -798,6 +802,25 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
     const timer = this.serverTiming?.start('so-change-access');
     try {
       return await performChangeAccessMode({ objects, options }, this.apiExecutionContext);
+    } finally {
+      timer?.end();
+    }
+  }
+
+  /**
+   * {@inheritDoc ISavedObjectsRepository.changeAcl}
+   */
+  async changeAcl(
+    type: string,
+    id: string,
+    change: AclChange,
+    options: SavedObjectsChangeAclOptions
+  ): Promise<SavedObjectsChangeAclResponse> {
+    const timer = this.serverTiming?.start('so-change-acl', type);
+    try {
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performChangeAcl({ type, id, change, options, auditScope }, this.apiExecutionContext)
+      );
     } finally {
       timer?.end();
     }

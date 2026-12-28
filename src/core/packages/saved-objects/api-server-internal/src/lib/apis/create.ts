@@ -77,6 +77,7 @@ export const performCreate = async <T>(
     refresh = DEFAULT_REFRESH_SETTING,
     initialNamespaces,
     version,
+    initialAcl,
   } = options;
   const { migrationVersionCompatibility } = options;
   if (!allowedTypes.includes(type)) {
@@ -182,6 +183,13 @@ export const performCreate = async <T>(
     throw SavedObjectsErrorHelpers.createConflictError(type, id);
   }
 
+  // An overwrite always keeps the stored access, and only access changes can replace it.
+  if (existingDocument && initialAcl) {
+    throw SavedObjectsErrorHelpers.createBadRequestError(
+      'Cannot set the initial access of an object that already exists'
+    );
+  }
+
   // With OLS, or on a type with an access policy, the overwrite is bound to the document it read,
   // so that it never writes back or erases access that was changed in between. This runs before the
   // initial ACL is created, because a refused write must not log the creation of its ACL.
@@ -198,13 +206,18 @@ export const performCreate = async <T>(
   // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
   // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
   const originId = Object.keys(options).includes('originId') ? options.originId : existingOriginId;
-  // An overwrite keeps the stored ACL. Callers cannot set an ACL through create. The preflight
-  // reads only multi-namespace objects, so an overwrite of any other object carries no ACL: a type
-  // that stores ACLs has to be multi-namespace until those overwrites read the existing document.
-  // A new object gets the ACL that the OLS extension creates for it.
+  // An overwrite keeps the stored ACL. The preflight reads only multi-namespace objects, so an
+  // overwrite of any other object carries no ACL: a type that stores ACLs has to be multi-namespace
+  // until those overwrites read the existing document. A new object gets the ACL that the OLS
+  // extension creates for it, from the initial access the caller requested, if any.
   const aclToWrite = existingDocument
     ? readAclFromRawSource(existingDocument._source)
-    : await olsHelper.getInitialAcl(type, id, getCreateNamespace(namespace, initialNamespaces));
+    : await olsHelper.getInitialAcl(
+        type,
+        id,
+        getCreateNamespace(namespace, initialNamespaces),
+        initialAcl
+      );
   const migrated = migrationHelper.migrateInputDocument({
     id,
     type,

@@ -378,6 +378,27 @@ describe('collectSavedObjects()', () => {
       expect(result.collectedObjects[0]).not.toHaveProperty('acl');
     });
 
+    test('drops requested initial access from imported objects', async () => {
+      const initialAcl = { general: { access: 'none' } };
+      const readStream = createReadStream({ ...obj1, initialAcl }, obj2);
+      const supportedTypes = [obj1.type, obj2.type];
+      const filter = jest.fn().mockReturnValue(true);
+      const result = await collectSavedObjects({
+        readStream,
+        supportedTypes,
+        objectLimit,
+        typeRegistry,
+        filter,
+      });
+
+      expect(filter).toHaveBeenCalledWith(expect.not.objectContaining({ initialAcl }));
+      expect(result.collectedObjects).toEqual([
+        { ...obj1, typeMigrationVersion: '', managed: false },
+        { ...obj2, typeMigrationVersion: '', managed: false },
+      ]);
+      expect(result.collectedObjects[0]).not.toHaveProperty('initialAcl');
+    });
+
     describe('with optional filter', () => {
       test('filters out objects when result === false', async () => {
         const readStream = createReadStream(obj1, obj2);

@@ -275,23 +275,35 @@ export const performBulkCreate = async <T>(
   // A new object gets the ACL that the OLS extension creates for it. The ACLs are decided before the
   // writes are prepared, so that the writes keep the order of the objects. A new object with a
   // caller's version gets none when OLS enforces its type: `getWriteVersion` refuses that write
-  // below, and a refused write must not log the creation of its ACL.
+  // below, and a refused write must not log the creation of its ACL. An overwrite always keeps the
+  // stored access, so it cannot request initial access.
   const initialAcls: Array<{ acl?: StoredAcl } | { error: Payload }> = [];
   for (const result of authorizedResults) {
+    if (isLeft(result)) {
+      initialAcls.push({});
+      continue;
+    }
+    if (!isNewObject(result.value.esRequestIndex) && result.value.object.initialAcl) {
+      const error = SavedObjectsErrorHelpers.createBadRequestError(
+        'Cannot set the initial access of an object that already exists'
+      );
+      initialAcls.push({ error: errorContent(error) });
+      continue;
+    }
     if (
-      isLeft(result) ||
       !isNewObject(result.value.esRequestIndex) ||
       (overwrite && result.value.object.version && olsHelper.isEnforced(result.value.object.type))
     ) {
       initialAcls.push({});
       continue;
     }
-    const { type, id, initialNamespaces } = result.value.object;
+    const { type, id, initialNamespaces, initialAcl } = result.value.object;
     try {
       const acl = await olsHelper.getInitialAcl(
         type,
         id,
-        getCreateNamespace(namespace, initialNamespaces)
+        getCreateNamespace(namespace, initialNamespaces),
+        initialAcl
       );
       initialAcls.push({ acl });
     } catch (error) {
