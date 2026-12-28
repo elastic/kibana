@@ -15,6 +15,7 @@ import {
   HuntBehaviorRequestBody,
   HuntBehaviorResponse,
   HuntCoordinatorResult,
+  HuntScope,
   ListWatchesResponse,
   UpdateWorkerRequestBody,
   Worker,
@@ -136,6 +137,68 @@ describe('HuntBehaviorRequestBody excluded_iocs', () => {
         excluded_iocs: [{ type: 'ip', value: '169.254.169.254' }],
       }).excluded_iocs
     ).toEqual([{ type: 'ip', value: '169.254.169.254' }]);
+  });
+});
+
+describe('actionable_indices_note durability', () => {
+  // Both objects are validated whole. A maxLength on the note would turn a longer note from a
+  // newer node into a failed parse of the entire scope or result.
+  const longNote = 'n'.repeat(2049);
+
+  it('accepts a HuntScope note longer than 2048 characters', () => {
+    expect(longNote.length).toBeGreaterThan(2048);
+    expect(
+      HuntScope.safeParse({
+        status: 'ok',
+        resolution: 'universe',
+        index_patterns: ['logs-*'],
+        missing: [],
+        report_matches: [],
+        actionable_indices_note: longNote,
+        actionable_indices: [],
+        window: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-31T00:00:00.000Z' },
+        row_limit: 25,
+      }).success
+    ).toBe(true);
+  });
+
+  it('accepts a HuntCoordinatorResult note longer than 2048 characters', () => {
+    expect(
+      HuntCoordinatorResult.safeParse({
+        status: 'tier1_only',
+        run_id: 'run-1',
+        index_patterns: ['logs-*'],
+        tier2_targets: [],
+        tier2_target_sources: [],
+        report_intent_targets: [],
+        actionable_indices_note: longNote,
+        actionable_indices: [],
+        tier1: {
+          tier: 1,
+          status: 'no_environment_hits',
+          has_confirmed_hit: false,
+          searched_iocs: 0,
+          searched_techniques: 0,
+          resolved_iocs: [],
+          resolved_techniques: [],
+          time_range: { from: 'now-24h', to: 'now' },
+          counts: {
+            total_hits: 0,
+            returned_hits: 0,
+            affected_hosts: 0,
+            affected_users: 0,
+          },
+          hits: [],
+          affected_assets: { hosts: [], users: [], services: [] },
+          per_index: [],
+        },
+        message: 'ok',
+        next_step: 'stop',
+        has_confirmed_hit: false,
+        completeness: 'complete',
+        completed_successfully: true,
+      }).success
+    ).toBe(true);
   });
 });
 

@@ -77,6 +77,11 @@ describe('collapseToDataSourcePattern', () => {
       '.ds-logs-elastic_agent.filebeat-default-2026.10.08-000001',
       undefined,
     ],
+    [
+      'an agent_builder.otel backing index',
+      '.ds-logs-agent_builder.otel-default-2026.10.08-000001',
+      'logs-agent_builder.otel-*',
+    ],
     ['an unknown family', 'custom-index-2026.10.08', undefined],
     [
       'a remote data stream backing index',
