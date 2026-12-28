@@ -75,12 +75,12 @@ export const investigationFiltersSchema = lazySchema(() =>
     in_progress: z
       .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
       .optional(),
-    /** User profile uids; matches investigations assigned to any of them. */
+    /** User profile uids; matches investigations assigned to any of them. `none` matches unassigned ones. */
     assignee: multiValued(assigneeIdSchema),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
-    /** Impacted entity id or name, matched exactly. */
-    entity: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
+    /** Impacted entity ids or names, matched exactly; matches investigations impacting any of them. */
+    entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     created_after: isoDateTime({ offset: true }).optional(),
@@ -248,4 +248,5 @@ export interface InvestigationSeverityBucket {
 /** One bucket per step of the range, in ascending time order. Empty buckets are present. */
 export interface InvestigationSeverityBucketsResponse {
   buckets: InvestigationSeverityBucket[];
+  truncated: boolean;
 }

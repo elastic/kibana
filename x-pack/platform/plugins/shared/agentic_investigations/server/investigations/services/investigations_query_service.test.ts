@@ -16,6 +16,7 @@ import { toKqlExpression, type KueryNode } from '@kbn/es-query';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { Impact } from '../../../common/impact/impact';
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
+import { MAX_INVESTIGATION_CANDIDATES } from '../../../common/investigations/constants';
 import {
   listInvestigationsQuerySchema,
   severityBucketsQuerySchema,
@@ -415,6 +416,24 @@ describe('InvestigationsQueryService', () => {
       expect(searchFilter(client)).toContain('(metadata.assignees: u1 OR metadata.assignees: u3)');
     });
 
+    it('matches unassigned investigations for assignee=none, including cleared assignees', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('mine', { metadata: { assignees: ['u1'] } }),
+          conversation('theirs', { metadata: { assignees: ['u2'] } }),
+          conversation('cleared', { metadata: { assignees: [] } }),
+          conversation('nobody', {}),
+        ],
+      });
+
+      const response = await service.list(request, parseQuery({ assignee: ['none', 'u1'] }));
+
+      expect(response.results.map(({ id }) => id).sort()).toEqual(['cleared', 'mine', 'nobody']);
+      expect(searchFilter(client)).toContain(
+        '(NOT metadata.assignees: * OR metadata.assignees: u1)'
+      );
+    });
+
     it('pushes the last-modified window into the search filter', async () => {
       const { service, client } = setup({ searchResults: [] });
 
@@ -540,7 +559,10 @@ describe('InvestigationsQueryService', () => {
       subjectSearch.mockResolvedValue(['conv-1', 'conv-2']);
       impactSearch.mockResolvedValue(['conv-2', 'conv-3']);
 
-      await service.list(request, parseQuery({ subject_id: 'alert-1', entity: 'checkout' }));
+      await service.list(
+        request,
+        parseQuery({ subject_id: 'alert-1', entity: ['checkout', 'cart'] })
+      );
 
       expect(impactSearch).toHaveBeenCalledWith({
         spaceId: SPACE_ID,
@@ -552,8 +574,8 @@ describe('InvestigationsQueryService', () => {
               query: {
                 bool: {
                   should: [
-                    { term: { 'entities.id': 'checkout' } },
-                    { term: { 'entities.name': 'checkout' } },
+                    { terms: { 'entities.id': ['checkout', 'cart'] } },
+                    { terms: { 'entities.name': ['checkout', 'cart'] } },
                   ],
                   minimum_should_match: 1,
                 },
@@ -970,7 +992,21 @@ describe('InvestigationsQueryService', () => {
           { start: at(1), counts: { ...zero, low: 1 } },
           { start: at(2), counts: { ...zero, critical: 1, medium: 1 } },
         ],
+        truncated: false,
       });
+    });
+
+    it('reports truncated when the counts reach the candidate cap', async () => {
+      const { service } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`, { created_at: at(0), metadata: { severity: 'low' } })
+        ),
+      });
+
+      const { buckets, truncated } = await service.severityBuckets(request, bucketsQuery());
+
+      expect(truncated).toBe(true);
+      expect(buckets[0].counts.low).toBe(MAX_INVESTIGATION_CANDIDATES);
     });
 
     it('returns zero-filled buckets up to a partial last bucket', async () => {
