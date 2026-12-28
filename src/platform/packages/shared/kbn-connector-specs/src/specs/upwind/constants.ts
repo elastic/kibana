@@ -12,11 +12,12 @@ export const VENDOR = 'Upwind';
 
 /** One Upwind token endpoint serves every region; the audience names the regional API. */
 export const TOKEN_URL = 'https://auth.upwind.io/oauth/token';
-/** The regional API URLs (US, EU, ME), each also the audience of the tokens it accepts. */
+/** The regional API URLs (US, EU, ME, AU), each also the audience of the tokens it accepts. */
 export const API_URLS = [
   'https://api.upwind.io',
   'https://api.eu.upwind.io',
   'https://api.me.upwind.io',
+  'https://api.au.upwind.io',
 ] as const;
 
 /** Connector input-safety bounds (not vendor limits). */

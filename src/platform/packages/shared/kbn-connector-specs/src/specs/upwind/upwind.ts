@@ -23,7 +23,7 @@ import type { ConnectorSpec } from '../../connector_spec';
 import { orgIdProblem, orgPath, vendorRequest } from './client';
 import { API_URLS, ORG_ID_MAX, TOKEN_URL, UPWIND_CONNECTOR_TYPE_ID, VENDOR } from './constants';
 import { inventoryActions } from './inventory_actions';
-import { protectionActions } from './protection_actions';
+import { POLICY_SEARCH, protectionActions } from './protection_actions';
 import { threatActions } from './threat_actions';
 
 // One fixed value, so the client secret only goes to auth.upwind.io.
@@ -67,7 +67,7 @@ export const Upwind: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.upwind.auth.audience.helpText', {
                 defaultMessage:
-                  'The API URL of your Upwind region: US https://api.upwind.io, EU https://api.eu.upwind.io or ME https://api.me.upwind.io. It is also the audience of the access token.',
+                  'The API URL of your Upwind region: US https://api.upwind.io, EU https://api.eu.upwind.io, ME https://api.me.upwind.io or AU https://api.au.upwind.io. It is also the audience of the access token.',
               }),
             },
             clientId: {
@@ -130,13 +130,14 @@ export const Upwind: ConnectorSpec = {
     enabled: true,
     description: i18n.translate('connectorSpecs.upwind.test.description', {
       defaultMessage:
-        'Requests a token and lists one threat story to check the credentials, API URL and organization ID.',
+        'Requests a token and lists one threat policy to check the credentials, API URL and organization ID.',
     }),
     handler: async (ctx) => {
       await vendorRequest(ctx, {
-        method: 'GET',
-        path: orgPath(ctx, 'v2', '/threats/stories'),
+        method: 'POST',
+        path: orgPath(ctx, 'v2', POLICY_SEARCH),
         params: { limit: 1 },
+        data: { conditions: [] },
       });
       return { message: `Connected to ${VENDOR}` };
     },

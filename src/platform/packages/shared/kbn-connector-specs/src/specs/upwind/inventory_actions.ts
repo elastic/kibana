@@ -67,7 +67,7 @@ const getById = async (
     return data;
   } catch (error) {
     if ((error as AxiosError)?.response?.status === 404) {
-      throw new Error(`${VENDOR} found no ${resource} with ID ${id}`);
+      (error as AxiosError).message = `${VENDOR} found no ${resource} with ID ${id}`;
     }
     throw error;
   }

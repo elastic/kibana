@@ -25,7 +25,7 @@ import {
 } from './types';
 
 const INDICATOR_SEARCH = '/threats/management/indicators/malware/search';
-const POLICY_SEARCH = '/threats/policies/search';
+export const POLICY_SEARCH = '/threats/policies/search';
 
 export const protectionActions: ConnectorSpec['actions'] = {
   createMalwareIndicators: {

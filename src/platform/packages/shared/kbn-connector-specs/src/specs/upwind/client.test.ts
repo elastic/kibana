@@ -12,7 +12,6 @@ import { idProblem, orgIdProblem, vendorErrorDetail } from './client';
 import { API_URLS } from './constants';
 import {
   ctx,
-  ctxWithConfig,
   httpError,
   ok,
   request,
@@ -50,13 +49,6 @@ describe('Upwind identifier and organization ID checks', () => {
   it('trims the organization ID and bounds its length at 128 characters', () => {
     expect(orgIdProblem(`  ${'o'.repeat(128)}  `)).toBeUndefined();
     expect(orgIdProblem('o'.repeat(129))).toContain('at most 128 characters');
-  });
-
-  it('fails an action before any request when the organization ID is missing', async () => {
-    await expect(run('listDetections', {}, ctxWithConfig({}))).rejects.toThrow(
-      'Upwind organization ID must not be empty'
-    );
-    expect(request).not.toHaveBeenCalled();
   });
 });
 

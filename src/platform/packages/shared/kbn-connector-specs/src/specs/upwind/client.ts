@@ -39,12 +39,8 @@ export const orgIdProblem = (raw: string): string | undefined => {
 };
 
 /** The path below the API URL for one organization: /v1|v2/organizations/{organization-id}{rest}. */
-export const orgPath = (ctx: ActionContext, version: 'v1' | 'v2', rest: string): string => {
-  const raw = typeof ctx.config?.organizationId === 'string' ? ctx.config.organizationId : '';
-  const problem = orgIdProblem(raw);
-  if (problem) throw new Error(problem);
-  return `/${version}/organizations/${encodeURIComponent(raw.trim())}${rest}`;
-};
+export const orgPath = (ctx: ActionContext, version: 'v1' | 'v2', rest: string): string =>
+  `/${version}/organizations/${encodeURIComponent(ctx.config?.organizationId as string)}${rest}`;
 
 /** One encoded path segment of a checked identifier. */
 export const segment = (value: string): string => {

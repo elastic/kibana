@@ -25,9 +25,6 @@ export const ctx = {
   log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
 } as unknown as ActionContext;
 
-export const ctxWithConfig = (config: Record<string, unknown>): ActionContext =>
-  ({ ...ctx, config }) as unknown as ActionContext;
-
 export const run = (name: string, input: Record<string, unknown>, context = ctx) => {
   const action = Upwind.actions[name];
   return action.handler(context, action.input.parse(input));

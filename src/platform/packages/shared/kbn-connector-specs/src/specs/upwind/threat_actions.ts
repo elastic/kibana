@@ -78,7 +78,8 @@ export const threatActions: ConnectorSpec['actions'] = {
         return data;
       } catch (error) {
         if (statusOf(error) === 404) {
-          throw new Error(`${VENDOR} found no detection with ID ${input.detectionId}`);
+          (error as AxiosError).message =
+            `${VENDOR} found no detection with ID ${input.detectionId}`;
         }
         throw error;
       }
@@ -153,7 +154,7 @@ export const threatActions: ConnectorSpec['actions'] = {
         return data;
       } catch (error) {
         if (statusOf(error) === 404) {
-          throw new Error(`${VENDOR} found no story with ID ${input.storyId}`);
+          (error as AxiosError).message = `${VENDOR} found no story with ID ${input.storyId}`;
         }
         throw error;
       }

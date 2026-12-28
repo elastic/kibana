@@ -18,7 +18,7 @@ export const ACTION_DESCRIPTIONS = {
   listThreatEvents:
     'List Upwind threat events (PENDING detections) by cloud account, category, severity, asset and first or last seen time. One page per call: page and perPage (50 by default, at most 100); a page shorter than perPage is the last, and a full last page is followed by an empty one. Use it to page through pending events; for open detections use listDetections.',
   searchStories:
-    'Search Upwind threat stories (correlated detections) by severity, status, create_time or update_time. Returns one page of stories (20 by default, about 2 KB each with 30 detection_ids) and metadata.next_cursor; stop when a page has no items. Status and severity come back in lower case. Use it to see detections grouped into incidents; the detection IDs inside go to getDetection.',
+    'Search Upwind threat stories (correlated detections) by severity, status, create_time or update_time. Returns one page of stories (20 by default) and metadata.next_cursor; stop when a page has no items. Status and severity come back in lower case. Use it to see detections grouped into incidents; the detection IDs inside go to getDetection.',
   getStory:
     'Get one Upwind threat story by ID with its description, severity, status (open or archived), status_reason and detection_ids.',
   updateStories:
@@ -30,11 +30,11 @@ export const ACTION_DESCRIPTIONS = {
   updateAsset:
     'Replace all custom tags of one Upwind inventory asset with the list given ([] removes them). Read the current tags first with searchAssets (condition id eq the asset ID; custom_tags lists them as key=value strings) and send the full list. Returns the Upwind answer with the changed asset in items.',
   searchConfigurationFindings:
-    'Search Upwind configuration (posture) findings by status, severity, asset, rule, compliance framework or cloud provider. Returns one page of findings (10 by default, about 5 KB each) and metadata.next_cursor.',
+    'Search Upwind configuration (posture) findings by status, severity, asset, rule, compliance framework or cloud provider. Returns one page of findings (10 by default) and metadata.next_cursor.',
   getConfigurationFinding:
     'Get one Upwind configuration finding by ID (the id of a search item works) with its rule, framework, resource, status and severity. Returns a longer composite id and more framework fields than the search item.',
   listVulnerabilityFindings:
-    'Search Upwind vulnerability findings by CVE, severity (low, medium, high, critical, unclassified), asset, exploitability, fix availability, package or image (values in lower case). Returns one page of findings (10 by default, at most 30, about 2 KB each) and metadata.next_cursor; sort by severity, epss_severity or first_seen_time (default first_seen_time:asc).',
+    'Search Upwind vulnerability findings by CVE, severity (low, medium, high, critical, unclassified), asset, exploitability, fix availability, package or image (values in lower case). Returns one page of findings (10 by default, at most 30) and metadata.next_cursor; sort by severity, epss_severity or first_seen_time (default first_seen_time:asc).',
   getVulnerabilityFinding:
     'Get one Upwind vulnerability finding by ID (it starts with uvf-): CVE details, package, image, affected resource and remediation. The answer uses upper-case values (CLOUD_SCANNER, AWS_LAMBDA_FUNCTION) and scores as strings; severity, scan_at_stage, tracking_id and status can be missing, so read severity from listVulnerabilityFindings.',
   searchApiEndpoints:

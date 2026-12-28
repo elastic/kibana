@@ -481,7 +481,8 @@ export const ListPoliciesInputSchema = lazySchema(() =>
     z.enum(POLICY_OPERATORS),
     SEARCH_LIMIT_MAX,
     'Fields: name, policy_id, source_type (cloud_logs, sensor, k8s_audit_logs), severity (low, medium, high, critical), is_enabled, creator_id, last_modifier_id, create_time, update_time; operators eq, in, gte, lte, like',
-    false
+    false,
+    'name, severity, create_time, update_time (default create_time:asc)'
   )
 );
 export type ListPoliciesInput = z.infer<typeof ListPoliciesInputSchema>;

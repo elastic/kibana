@@ -11,7 +11,7 @@ applies_to:
 
 The Upwind Security connector connects to the Upwind Management REST API of your organization's region. Use it to triage threat stories and detections and to list pending threat events. You can also look up inventory assets and search findings, API endpoints, malware indicators, and threat policies.
 
-The connector works with Upwind Security (SaaS) in the US, EU, and ME regions.
+The connector works with Upwind Security (SaaS) in the US, EU, ME, and AU regions.
 
 You can use this connector in **Agent Builder** and **Workflows**. The actions that change data in Upwind aren't available to agents: `updateDetection`, `updateStories`, `updateAsset`, `createMalwareIndicators`, and `updatePolicy`. You can still run them in workflows, including a workflow that an agent starts, or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 
@@ -64,6 +64,7 @@ API URL
     | `https://api.upwind.io` | US (data residency USA) |
     | `https://api.eu.upwind.io` | EU |
     | `https://api.me.upwind.io` | ME |
+    | `https://api.au.upwind.io` | AU |
 
     The connector gets its access token from `https://auth.upwind.io/oauth/token` and uses the API URL as the audience of the token.
 
@@ -79,7 +80,7 @@ In self-managed {{kib}}, use the [Action configuration settings](/reference/conf
 
 ### Test connectors [upwind-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test requests a token and lists one threat story. This checks the client ID and secret, the API URL, and the organization ID.
+You can test connectors when you create or edit the connector in {{kib}}. The test requests a token and lists one threat policy. This checks the client ID and secret, the API URL, and the organization ID.
 
 ## Connector actions [upwind-connector-actions]
 

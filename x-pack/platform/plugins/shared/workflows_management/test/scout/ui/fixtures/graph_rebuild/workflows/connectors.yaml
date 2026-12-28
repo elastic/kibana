@@ -41,3 +41,8 @@ steps:
     with:
       name: blk-192.0.2.10
       shared: true
+  - name: list_threat_events
+    type: upwind.listThreatEvents
+    connector-id: __UPWIND_CONNECTOR_ID__
+    with:
+      perPage: 50

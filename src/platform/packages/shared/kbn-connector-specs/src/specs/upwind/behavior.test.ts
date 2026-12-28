@@ -71,8 +71,11 @@ describe('Upwind read actions', () => {
       'Upwind found no vulnerability finding with ID v-9',
     ],
   ])('%s names the resource and the ID when Upwind answers 404', async (action, input, message) => {
-    request.mockRejectedValueOnce(httpError(404));
-    await expect(run(action, input)).rejects.toThrow(message);
+    const failure = httpError(404);
+    request.mockRejectedValueOnce(failure);
+    await expect(run(action, input)).rejects.toBe(failure);
+    expect(failure.message).toBe(message);
+    expect(failure.response.status).toBe(404);
   });
 
   it.each([

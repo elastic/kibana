@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/policies/search"
+      }
+    ]
+  },
   "listDetections": {
     "config": {
       "organizationId": "org_fixture01"

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { z } from '@kbn/zod/v4';
 import { getSchemaForAuthType } from '../../lib/get_schema_for_auth_type';
 import { Upwind } from './upwind';
 import { ctx, httpError, ok, request, resetMocksAroundEachTest, sent, V2 } from './test_helpers';
@@ -44,7 +45,7 @@ describe('Upwind connector definition', () => {
     }
   });
 
-  it('asks for one of the three regional API URLs as the audience, without a default', () => {
+  it('asks for one of the four regional API URLs as the audience, without a default', () => {
     const [auth] = Upwind.auth?.types ?? [];
     const { id, schema } = getSchemaForAuthType(auth);
     const secrets = { authType: id, clientId: 'id-1', clientSecret: 'secret-1' };
@@ -53,6 +54,7 @@ describe('Upwind connector definition', () => {
       'https://api.upwind.io',
       'https://api.eu.upwind.io',
       'https://api.me.upwind.io',
+      'https://api.au.upwind.io',
     ]) {
       expect(schema.parse({ ...secrets, audience })).toMatchObject({
         audience,
@@ -105,16 +107,27 @@ describe('Upwind connector configuration', () => {
   });
 });
 
+describe('Upwind model-facing text', () => {
+  it('names the sort fields of the policy search', () => {
+    const { sort } = z.toJSONSchema(Upwind.actions.listPolicies.input, { io: 'input' })
+      .properties as Record<string, { description?: string }>;
+    expect(sort.description).toBe(
+      'Sort expression: field, field:asc or field:desc, several separated by commas. Fields: name, severity, create_time, update_time (default create_time:asc)'
+    );
+  });
+});
+
 describe('Upwind connection test', () => {
   const test = (context = ctx) => Upwind.test?.handler(context);
 
-  it('lists one story and reports connected', async () => {
+  it('lists one policy and reports connected', async () => {
     request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
     await expect(test()).resolves.toEqual({ message: 'Connected to Upwind' });
     expect(sent()).toMatchObject({
-      method: 'GET',
-      url: `${V2}/threats/stories`,
+      method: 'POST',
+      url: `${V2}/threats/policies/search`,
       params: { limit: 1 },
+      data: { conditions: [] },
     });
   });
 
