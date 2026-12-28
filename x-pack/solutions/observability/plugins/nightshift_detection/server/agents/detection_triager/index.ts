@@ -11,7 +11,7 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../../common/constants';
-import { TRIAGER_FIELD_CONTRACTS } from '../../../common/detection_triager_answer';
+import { TRIAGER_SENSITIVE_VALUES_RULE } from '../../../common/detection_triager_answer';
 import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../../tools/detection_sample_logs/tool';
 import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../../tools/detection_summarize_logs/tool';
 import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../../tools/lookup_service_topology/tool';
@@ -37,7 +37,7 @@ export const detectionTriagerAgentType = {
   description: DETECTION_TRIAGER_AGENT_DESCRIPTION,
   avatar_icon: 'logoElastic',
   baseConfiguration: {
-    instructions: `${instructions}\n\n${TRIAGER_FIELD_CONTRACTS}\n`,
+    instructions: `${instructions}\n\n${TRIAGER_SENSITIVE_VALUES_RULE}\n`,
     skill_ids: [],
     // The tool set is explicit and read-only: the generic platform tools only add noise.
     enable_elastic_capabilities: false,

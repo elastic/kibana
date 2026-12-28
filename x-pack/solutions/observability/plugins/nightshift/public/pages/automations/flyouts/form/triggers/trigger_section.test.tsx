@@ -145,6 +145,14 @@ describe('AutomationTriggerSection', () => {
     expect(screen.getByRole('textbox', { name: 'Instructions' })).toBeValid();
   });
 
+  it('keeps the existing rule selection when reselecting Alert triggered', async () => {
+    render(<TriggerSection initialTrigger={legacyPatternTrigger} />);
+    await selectTrigger('automationChangeTrigger', 'Alert triggered');
+
+    expect(screen.getByTestId('automationRulePicker')).toHaveTextContent('cpu');
+    expect(screen.getByTestId('automationAlertSources')).toHaveTextContent('any source');
+  });
+
   it('removes the trigger', async () => {
     render(<TriggerSection />);
     await selectTrigger('automationAddTrigger', 'Alert triggered');

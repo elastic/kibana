@@ -59,6 +59,27 @@ test.describe(
       });
     });
 
+    test('keeps Settings and Add data available on the no data screen', async ({
+      page,
+      pageObjects: { navigationPage },
+    }) => {
+      await navigationPage.gotoApm('/services');
+      await expect(page.getByTestId('noDataDefaultActionButton')).toBeVisible({
+        timeout: EXTENDED_TIMEOUT,
+      });
+
+      await expect(page.getByTestId('appHeaderTitle')).toHaveText('Service inventory');
+      await expect(page.getByTestId('apmAddDataHeaderLink')).toBeVisible();
+      await expect(page.getByTestId('apmAlertAndRulesHeaderLink')).toBeHidden();
+
+      await page.getByTestId('apmSettingsHeaderLink').click();
+      await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({
+        timeout: EXTENDED_TIMEOUT,
+      });
+      await expect(page.getByTestId('apmAddDataHeaderLink')).toBeVisible();
+      await expect(page.getByTestId('apmAlertAndRulesHeaderLink')).toBeHidden();
+    });
+
     test('bypasses the no data screen on settings pages', async ({
       page,
       pageObjects: { navigationPage },

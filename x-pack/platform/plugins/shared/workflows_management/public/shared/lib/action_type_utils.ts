@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { ConnectorTypeInfo } from '@kbn/workflows';
+
 export function getActionTypeIdFromStepType(stepType: string): string {
   const cleanStepType = stepType.startsWith('.') ? stepType.slice(1) : stepType;
   const [actionType] = cleanStepType.split('.');
@@ -14,4 +16,24 @@ export function getActionTypeIdFromStepType(stepType: string): string {
 export function getActionTypeDisplayNameFromStepType(stepType: string): string {
   const actionType = getActionTypeIdFromStepType(stepType).slice(1); // Remove the leading dot
   return actionType.charAt(0).toUpperCase() + actionType.slice(1);
+}
+
+/** Returns the step's action when the auth type of the selected connector does not support it. */
+export function getUnavailableConnectorAction(
+  connectorTypes: Record<string, ConnectorTypeInfo>,
+  connectorId: string,
+  stepType: string
+): { connectorName: string; subAction: string } | undefined {
+  const connectorType = connectorTypes[getActionTypeIdFromStepType(stepType)];
+  const connector = connectorType?.instances.find(({ id }) => id === connectorId);
+  const subAction = stepType.replace(/^\./, '').split('.').slice(1).join('.');
+
+  if (
+    !connector?.supportedSubActions ||
+    connector.supportedSubActions.includes(subAction) ||
+    !connectorType.subActions.some(({ name }) => name === subAction)
+  ) {
+    return undefined;
+  }
+  return { connectorName: connector.name, subAction };
 }
