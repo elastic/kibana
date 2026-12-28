@@ -1,0 +1,1021 @@
+{
+  "components": {
+    "schemas": {
+      "CTIObject": {
+        "properties": {
+          "as_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "as_num": {
+            "nullable": true,
+            "type": "number"
+          },
+          "attack_details": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "background_noise": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "none"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "background_noise_score": {
+            "nullable": true,
+            "type": "number"
+          },
+          "behaviors": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "classifications": {
+            "properties": {
+              "classifications": {
+                "items": {
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "false_positives": {
+                "items": {
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "none"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "cves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "history": {
+            "properties": {
+              "days_age": {
+                "type": "number"
+              },
+              "first_seen": {
+                "type": "string"
+              },
+              "full_age": {
+                "type": "number"
+              },
+              "last_seen": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "ip_range": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ip_range_24": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ip_range_24_reputation": {
+            "enum": [
+              "malicious",
+              "suspicious",
+              "unknown",
+              "known",
+              "safe"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "ip_range_24_score": {
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "nullable": true,
+            "type": "number"
+          },
+          "ip_range_score": {
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "number"
+          },
+          "location": {
+            "properties": {
+              "city": {
+                "nullable": true,
+                "type": "string"
+              },
+              "country": {
+                "nullable": true,
+                "type": "string"
+              },
+              "latitude": {
+                "nullable": true,
+                "type": "number"
+              },
+              "longitude": {
+                "nullable": true,
+                "type": "number"
+              }
+            },
+            "required": [
+              "country",
+              "city",
+              "latitude",
+              "longitude"
+            ],
+            "type": "object"
+          },
+          "mitre_techniques": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "references": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "reputation": {
+            "enum": [
+              "malicious",
+              "suspicious",
+              "unknown",
+              "known",
+              "safe",
+              "benign"
+            ],
+            "type": "string"
+          },
+          "reverse_dns": {
+            "nullable": true,
+            "type": "string"
+          },
+          "scores": {
+            "properties": {
+              "last_day": {
+                "properties": {
+                  "aggressiveness": {
+                    "type": "number"
+                  },
+                  "anomaly": {
+                    "type": "number"
+                  },
+                  "threat": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "trust": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              "last_month": {
+                "properties": {
+                  "aggressiveness": {
+                    "type": "number"
+                  },
+                  "anomaly": {
+                    "type": "number"
+                  },
+                  "threat": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "trust": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              "last_week": {
+                "properties": {
+                  "aggressiveness": {
+                    "type": "number"
+                  },
+                  "anomaly": {
+                    "type": "number"
+                  },
+                  "threat": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "trust": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              "overall": {
+                "properties": {
+                  "aggressiveness": {
+                    "type": "number"
+                  },
+                  "anomaly": {
+                    "type": "number"
+                  },
+                  "threat": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "trust": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "target_countries": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "as_name",
+          "as_num",
+          "behaviors",
+          "location",
+          "history",
+          "ip",
+          "references",
+          "ip_range",
+          "ip_range_score",
+          "classifications",
+          "reverse_dns",
+          "scores",
+          "target_countries",
+          "mitre_techniques",
+          "cves",
+          "background_noise_score",
+          "background_noise",
+          "attack_details",
+          "reputation",
+          "ip_range_24",
+          "ip_range_24_reputation",
+          "ip_range_24_score"
+        ],
+        "title": "IP CTI Object",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "errors": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "Error response",
+        "type": "object"
+      },
+      "FireCTIResponse": {
+        "properties": {
+          "_links": {
+            "properties": {
+              "first": {
+                "properties": {
+                  "href": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              },
+              "next": {
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              },
+              "prev": {
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              },
+              "self": {
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "self",
+              "next",
+              "first"
+            ],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FireIPCTIResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "_links",
+          "items"
+        ],
+        "title": "Fire CTI response",
+        "type": "object"
+      },
+      "FireIPCTIResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CTIObject"
+          },
+          {
+            "properties": {
+              "expiration": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "validated",
+                  "refused"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "title": "Fire IP CTI Response"
+      },
+      "InfoResponse": {
+        "properties": {
+          "plan": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "title": "Info response",
+        "type": "object"
+      },
+      "QueryCTIResponse": {
+        "$ref": "#/components/schemas/CTIObject",
+        "title": "Query IP CTI Response"
+      },
+      "SearchCTIResponse": {
+        "properties": {
+          "_links": {
+            "properties": {
+              "first": {
+                "properties": {
+                  "href": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              },
+              "next": {
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              },
+              "prev": {
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              },
+              "self": {
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "href"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "self",
+              "next",
+              "first"
+            ],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CTIObject"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "_links",
+          "items"
+        ],
+        "title": "Search CTI Response",
+        "type": "object"
+      },
+      "SmokeMultiIPsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CTIObject"
+            },
+            "type": "array"
+          },
+          "not_found": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "not_found"
+        ],
+        "title": "Search CTI Response",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "api_key": {
+        "in": "header",
+        "name": "x-api-key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "CTI v2"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/fire": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireCTIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/info": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/smoke": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ips",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmokeMultiIPsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/smoke/search": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchCTIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/smoke/{ip}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryCTIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://cti.api.crowdsec.net/v2"
+    }
+  ]
+}

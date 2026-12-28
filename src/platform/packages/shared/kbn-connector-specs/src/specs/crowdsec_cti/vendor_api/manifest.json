@@ -1,0 +1,72 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/info",
+        "source": "v2"
+      }
+    ],
+    "batchLookupIps": [
+      {
+        "method": "get",
+        "path": "/smoke",
+        "source": "v2"
+      }
+    ],
+    "getFireList": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "_links.next.href"
+          },
+          "style": "next_url"
+        },
+        "path": "/fire",
+        "source": "v2"
+      }
+    ],
+    "getIpReputation": [
+      {
+        "method": "get",
+        "path": "/smoke/{ip}",
+        "source": "v2"
+      }
+    ],
+    "searchCti": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "_links.next.href"
+          },
+          "style": "next_url"
+        },
+        "path": "/smoke/search",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "v2": {
+      "apiVersion": "2022-02-16T14:00:00",
+      "fetchedAt": "2026-12-28T01:04:44.732Z",
+      "format": "openapi",
+      "note": "CrowdSec publishes this specification at this public URL (no licence stated, neither in the file nor on https://crowdsecurity.github.io/cti-api/, which shows it). The snapshot is an extract with the five operations that the connector calls, without descriptions or examples.",
+      "url": "https://crowdsecurity.github.io/cti-api/v2/swagger.yaml"
+    }
+  }
+}
