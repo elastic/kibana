@@ -6,42 +6,42 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { EuiLink, EuiModal, EuiModalBody, EuiSpacer, EuiText } from '@elastic/eui';
+import {
+  EuiLink,
+  EuiLoadingSpinner,
+  EuiModal,
+  EuiModalBody,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { EventActor } from '@kbn/agent-builder-common';
-import type { ProposalDecidedEventData } from '@kbn/proposals-common';
+import {
+  matchesProposalDecision,
+  type ProposalDecidedEventData,
+  type ProposalWithMetadata,
+} from '@kbn/proposals-common';
 import { formatDismissReason } from '@kbn/proposals-ui';
 import { ProposalApprovalCard } from '../components/proposal_approval_card';
+import { useProposal } from '../hooks/use_proposals_api';
 import { getProposalDecisionLabel } from './decision_label';
 
 export interface ProposalDecidedEventProps {
   data: ProposalDecidedEventData;
-  actor: EventActor;
 }
 
-/**
- * The person who decided, when it is not the event's author the timeline already names: a
- * decision a gate workflow writes is authored by the workflow's user, not the person who answered.
- */
-const getOtherDecider = (
-  { decidedBy }: ProposalDecidedEventData,
-  actor: EventActor
-): string | undefined => {
-  if (!decidedBy) {
-    return undefined;
-  }
-  const isActor = decidedBy.profileUid
-    ? decidedBy.profileUid === actor.id
-    : decidedBy.username === actor.username;
-  return isActor ? undefined : decidedBy.fullName || decidedBy.username || undefined;
-};
+const UNREADABLE_LABEL = i18n.translate('xpack.proposals.decidedEvent.unreadableLabel', {
+  defaultMessage: 'Decision on a proposed action',
+});
+
+const UNVERIFIED_TEXT = i18n.translate('xpack.proposals.decidedEvent.unverifiedText', {
+  defaultMessage: "This entry doesn't match the proposed action's record.",
+});
 
 const getDeclineReason = ({
-  outcome,
   dismissReason,
   rationale,
-}: ProposalDecidedEventData): string | undefined => {
-  if (outcome !== 'declined' || !dismissReason) {
+}: Pick<ProposalWithMetadata, 'dismissReason' | 'rationale'>): string | undefined => {
+  if (!dismissReason) {
     return undefined;
   }
   // "Decline without a reason" says nothing once the decline is shown.
@@ -51,19 +51,42 @@ const getDeclineReason = ({
   return formatDismissReason(dismissReason, rationale);
 };
 
-/** The proposed action a decision was made on, opening the proposal as it stands now. */
-export const ProposalDecidedEvent = ({ data, actor }: ProposalDecidedEventProps) => {
+/**
+ * The proposed action a decision was made on, read from the proposal itself: the entry carries
+ * only what the conversation already shows, and anyone who can write to the conversation can add
+ * one. What it claims is shown only when the proposal's record backs it, and the reason only to
+ * someone who may read the proposal.
+ */
+export const ProposalDecidedEvent = ({ data }: ProposalDecidedEventProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
+  const { data: proposal, isLoading, isError } = useProposal(data.proposalId);
 
-  const otherDecider = getOtherDecider(data, actor);
-  const declineReason = getDeclineReason(data);
+  if (isLoading) {
+    return <EuiLoadingSpinner size="s" />;
+  }
+
+  // Missing, or not readable by this user: the title is on the proposal's card already, but what
+  // the entry claims cannot be checked.
+  const readable = !isError && proposal !== undefined;
+  if (readable && !matchesProposalDecision(data.outcome, proposal)) {
+    return (
+      <EuiText size="xs" color="subdued" data-test-subj="proposalDecidedEventUnverified">
+        {UNVERIFIED_TEXT}
+      </EuiText>
+    );
+  }
+
+  const declineReason =
+    readable && data.outcome === 'declined' ? getDeclineReason(proposal) : undefined;
 
   return (
     <>
       <EuiText size="xs" color="subdued" data-test-subj="proposalDecidedEventOutcome">
-        {getProposalDecisionLabel(data)}
+        {readable
+          ? getProposalDecisionLabel({ outcome: data.outcome, decisionMode: proposal.decisionMode })
+          : UNREADABLE_LABEL}
       </EuiText>
       <EuiSpacer size="xs" />
       <EuiText size="s" data-test-subj="proposalDecidedEvent">
@@ -72,14 +95,6 @@ export const ProposalDecidedEvent = ({ data, actor }: ProposalDecidedEventProps)
             {data.title}
           </EuiLink>
         </p>
-        {otherDecider && (
-          <p data-test-subj="proposalDecidedEventDecider">
-            {i18n.translate('xpack.proposals.decidedEvent.decidedBy', {
-              defaultMessage: 'Decided by {name}',
-              values: { name: otherDecider },
-            })}
-          </p>
-        )}
         {declineReason && (
           <p data-test-subj="proposalDecidedEventReason">
             {i18n.translate('xpack.proposals.decidedEvent.declineReason', {

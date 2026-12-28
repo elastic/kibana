@@ -234,6 +234,19 @@ export const decideProposal = async (
   );
 };
 
+/** Reads one proposal as the user, through the route that checks their proposal privilege. */
+export const getProposalRecord = async (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  id: string
+): Promise<Record<string, unknown>> => {
+  const response = await apiClient.get(`${PROPOSALS_PATH}/${id}`, {
+    headers: { ...PROPOSALS_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
+  return response.body;
+};
+
 /** Marks a to-do that was marked as applied as not applied. */
 export const reopenProposal = (
   apiClient: ApiClientFixture,

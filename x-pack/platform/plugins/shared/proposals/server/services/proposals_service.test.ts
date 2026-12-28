@@ -1886,9 +1886,6 @@ describe('ProposalsService', () => {
                 proposalId: 'proposal-1',
                 title: 'Tune the noisy rule',
                 outcome: 'approved',
-                runsAction: true,
-                decisionMode: 'manual',
-                decidedBy: { username: 'analyst', fullName: null, profileUid: 'analyst-uid' },
               },
             },
           ],
@@ -5345,9 +5342,6 @@ describe('ProposalsService.reopen', () => {
             proposalId: 'proposal-1',
             title: 'Tune the noisy rule',
             outcome: 'reopened',
-            runsAction: false,
-            decisionMode: 'manual',
-            decidedBy: { username: 'decider', fullName: null, profileUid: 'decider-uid' },
           },
         },
       ],
@@ -6250,16 +6244,13 @@ describe('ProposalsService — gateless proposals', () => {
               proposalId: 'proposal-1',
               title: 'Tune the noisy rule',
               outcome: 'applied',
-              runsAction: false,
-              decisionMode: 'manual',
-              decidedBy: { username: 'decider', fullName: null, profileUid: 'decider-uid' },
             },
           },
         ],
       });
     });
 
-    it('notes a decline with its reason and rationale', async () => {
+    it('notes a decline without its reason or rationale, which stay behind the proposal read check', async () => {
       const storage = createStorage(gateless());
       const { service, conversationClient } = createService(storage);
 
@@ -6268,10 +6259,10 @@ describe('ProposalsService — gateless proposals', () => {
         releaseParams({ approved: false, dismissReason: 'duplicate', rationale: 'Already done' })
       );
 
-      expect(conversationClient.addEvents.mock.calls[0][0].events[0].data).toMatchObject({
+      expect(conversationClient.addEvents.mock.calls[0][0].events[0].data).toEqual({
+        proposalId: 'proposal-1',
+        title: 'Tune the noisy rule',
         outcome: 'declined',
-        dismissReason: 'duplicate',
-        rationale: 'Already done',
       });
     });
 

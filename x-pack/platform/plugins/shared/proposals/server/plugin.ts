@@ -101,7 +101,12 @@ export class ProposalsPlugin implements Plugin<
     });
 
     // A decision on a proposal is noted in its conversation, for the people reading it and the agent.
-    registerProposalConversationEvents(agentBuilder);
+    // `format()` only runs after start, so the service is resolved per call.
+    registerProposalConversationEvents(agentBuilder, {
+      getProposalsService: () => this.requireProposalsService(),
+      privileges: this.getProposalPrivilegesChecker(coreSetup),
+      logger: this.logger,
+    });
 
     agentBuilder.conversations.onConversationDeleted(
       async (request, { conversationId, spaceId }) => {

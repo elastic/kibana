@@ -17,6 +17,7 @@ import {
   deleteConversation,
   deleteProposalsOfConversations,
   getConversationOwner,
+  getProposalRecord,
   PROPOSAL_DECIDER_ROLE,
   proposeTodo,
   reopenProposal,
@@ -88,14 +89,12 @@ apiTest.describe(
         });
 
         const [entry] = await waitForDecidedEvents(apiClient, cookieHeader, conversationId, 1);
-        expect(entry.data).toMatchObject({
+        // Only what the conversation already shows: who decided and why stay on the proposal.
+        expect(entry.data).toStrictEqual({
           proposalId,
           title: 'Check flagd config history',
           outcome: 'applied',
-          runsAction: false,
-          decisionMode: 'manual',
         });
-        expect((entry.data.decidedBy as { username?: string }).username).toBe(entry.actor.username);
       }
     );
 
@@ -120,11 +119,10 @@ apiTest.describe(
         expect(entry.data).toMatchObject({ proposalId, outcome: 'applied' });
         expect(entry.actor.username).toBeDefined();
         expect(entry.actor.username).not.toBe(owner);
-        expect((entry.data.decidedBy as { username?: string }).username).toBe(entry.actor.username);
       }
     );
 
-    apiTest('declining notes it with the reason and rationale', async ({ apiClient }) => {
+    apiTest('declining notes it, leaving the reason on the proposal', async ({ apiClient }) => {
       const conversationId = await newInvestigation(apiClient);
       const proposalId = await proposeTodo(apiClient, cookieHeader, conversationId, {
         title: 'Raise the memory limit',
@@ -138,9 +136,14 @@ apiTest.describe(
       });
 
       const [entry] = await waitForDecidedEvents(apiClient, cookieHeader, conversationId, 1);
-      expect(entry.data).toMatchObject({
+      expect(entry.data).toStrictEqual({
         proposalId,
+        title: 'Raise the memory limit',
         outcome: 'declined',
+      });
+      // The chat and the agent read the reason from here, behind the proposal read check.
+      expect(await getProposalRecord(apiClient, cookieHeader, proposalId)).toMatchObject({
+        decision: 'dismissed',
         dismissReason: 'handled_elsewhere',
         rationale: 'The platform team is resizing it',
       });

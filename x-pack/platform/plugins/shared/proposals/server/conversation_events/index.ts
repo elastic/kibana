@@ -6,9 +6,15 @@
  */
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import { proposalDecidedConversationEventType } from './proposal_decided_conversation_event';
+import {
+  createProposalDecidedConversationEventType,
+  type ProposalDecidedEventTypeDeps,
+} from './proposal_decided_conversation_event';
 
 /** Registers the conversation events this plugin writes to a proposal's conversation. */
-export const registerProposalConversationEvents = (agentBuilder: AgentBuilderPluginSetup): void => {
-  agentBuilder.conversationEvents.register(proposalDecidedConversationEventType);
+export const registerProposalConversationEvents = (
+  agentBuilder: AgentBuilderPluginSetup,
+  deps: ProposalDecidedEventTypeDeps
+): void => {
+  agentBuilder.conversationEvents.register(createProposalDecidedConversationEventType(deps));
 };

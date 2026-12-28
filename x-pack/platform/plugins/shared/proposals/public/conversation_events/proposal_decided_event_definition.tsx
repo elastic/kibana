@@ -18,7 +18,6 @@ import {
   type EventActor,
 } from '@kbn/agent-builder-common';
 import { PROPOSAL_DECIDED_EVENT_TYPE, type ProposalDecidedEventData } from '@kbn/proposals-common';
-import { getProposalDecisionLabel } from './decision_label';
 
 // The event renders the live proposal card when opened, which is too much to load with the plugin.
 const LazyProposalDecidedEvent = lazy(() =>
@@ -61,15 +60,9 @@ const getAvatarIcon = (actor: EventActor, name: string): ComponentType => {
 
 /**
  * The header the timeline shows: the author's avatar and name, with what happened left to the
- * body, as on a chat message. An automatic approval was nobody's call, so it keeps an icon.
+ * body, as on a chat message. Built from the event alone, so it claims nothing about the decision.
  */
-export const getProposalDecidedEventHeader = (
-  data: ProposalDecidedEventData,
-  actor: EventActor
-): ConversationEventHeaderData => {
-  if (data.decisionMode === 'auto') {
-    return { icon: 'checkCircle', iconTitle: getProposalDecisionLabel(data) };
-  }
+export const getProposalDecidedEventHeader = (actor: EventActor): ConversationEventHeaderData => {
   const name = getEventActorDisplayName(actor) ?? UNKNOWN_ACTOR;
   return { icon: getAvatarIcon(actor, name), iconTitle: name };
 };
@@ -79,10 +72,10 @@ export const proposalDecidedEventUiDefinition: ConversationEventUIDefinition<
   ProposalDecidedEventData
 > = {
   type: PROPOSAL_DECIDED_EVENT_TYPE,
-  getHeader: ({ data, actor }) => getProposalDecidedEventHeader(data, actor),
-  render: ({ data, actor }) => (
+  getHeader: ({ actor }) => getProposalDecidedEventHeader(actor),
+  render: ({ data }) => (
     <Suspense fallback={<EuiLoadingSpinner size="m" />}>
-      <LazyProposalDecidedEvent data={data} actor={actor} />
+      <LazyProposalDecidedEvent data={data} />
     </Suspense>
   ),
 };

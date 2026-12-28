@@ -109,6 +109,7 @@ export type {
 export {
   PROPOSAL_DECIDED_EVENT_TYPE,
   getProposalDecisionOutcome,
+  matchesProposalDecision,
   proposalDecidedEventSchema,
   toProposalDecidedEventData,
 } from './src/decision_event';

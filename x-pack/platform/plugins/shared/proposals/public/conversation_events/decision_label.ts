@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { ProposalDecidedEventData } from '@kbn/proposals-common';
+import type { ProposalDecisionMode, ProposalDecisionOutcome } from '@kbn/proposals-common';
 
 const LABELS = {
   applied: i18n.translate('xpack.proposals.decidedEvent.appliedLabel', {
@@ -30,5 +30,9 @@ const LABELS = {
 export const getProposalDecisionLabel = ({
   outcome,
   decisionMode,
-}: Pick<ProposalDecidedEventData, 'outcome' | 'decisionMode'>): string =>
+}: {
+  outcome: ProposalDecisionOutcome;
+  /** From the proposal's record: the entry itself does not carry it. */
+  decisionMode?: ProposalDecisionMode;
+}): string =>
   outcome === 'approved' && decisionMode === 'auto' ? LABELS.autoApproved : LABELS[outcome];

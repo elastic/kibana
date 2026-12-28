@@ -5,14 +5,19 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import type { ConversationEventTypeDefinition } from '@kbn/agent-builder-server';
 import { getEventActorDisplayName, type EventActor } from '@kbn/agent-builder-common';
 import {
+  matchesProposalDecision,
   PROPOSAL_DECIDED_EVENT_TYPE,
   proposalDecidedEventSchema,
   type DismissReason,
-  type ProposalDecidedEventData,
+  type Proposal,
+  type ProposalDecisionOutcome,
 } from '@kbn/proposals-common';
+import type { ProposalPrivilegesChecker } from '../services/check_proposal_privileges';
+import type { ProposalsService } from '../services/proposals_service';
 
 const DISMISS_REASON_TEXT: Record<DismissReason, string | undefined> = {
   no_reason: undefined,
@@ -23,6 +28,12 @@ const DISMISS_REASON_TEXT: Record<DismissReason, string | undefined> = {
   other: 'other',
 };
 
+/** The decision as the proposal records it, which is what the agent is told. */
+export type RecordedDecision = Pick<
+  Proposal,
+  'id' | 'title' | 'actionWorkflowId' | 'decisionMode' | 'decidedBy' | 'dismissReason' | 'rationale'
+>;
+
 /**
  * Quotes free text (a title the agent wrote, a rationale a user typed, a name from a user's
  * profile) as a JSON string, so a quote inside it cannot end the quoting and read as part of the
@@ -30,10 +41,10 @@ const DISMISS_REASON_TEXT: Record<DismissReason, string | undefined> = {
  */
 const quote = (text: string): string => JSON.stringify(text);
 
-const deciderName = ({ decidedBy }: ProposalDecidedEventData, actor: EventActor): string =>
+const deciderName = ({ decidedBy }: RecordedDecision, actor: EventActor): string =>
   decidedBy?.fullName || decidedBy?.username || getEventActorDisplayName(actor) || 'A user';
 
-const declineDetails = ({ dismissReason, rationale }: ProposalDecidedEventData): string => {
+const declineDetails = ({ dismissReason, rationale }: RecordedDecision): string => {
   const reason = dismissReason ? DISMISS_REASON_TEXT[dismissReason] : undefined;
   const parts = [
     reason && `reason: ${reason}`,
@@ -42,15 +53,25 @@ const declineDetails = ({ dismissReason, rationale }: ProposalDecidedEventData):
   return parts.length > 0 ? ` (${parts.join('; ')})` : '';
 };
 
-/** The text the agent reads for a decision, telling it how to treat the action from then on. */
+/**
+ * The text the agent reads for a decision, telling it how to treat the action from then on. Built
+ * from the proposal's own record, never from the event, which anyone in the conversation can add.
+ * A reopen is attributed to the event's author: the record names who applied it, not who took the
+ * mark back.
+ */
 export const formatProposalDecidedEvent = (
-  data: ProposalDecidedEventData,
+  outcome: ProposalDecisionOutcome,
+  proposal: RecordedDecision,
   actor: EventActor
 ): string => {
-  const action = `proposed action ${quote(data.title)} (proposal ${data.proposalId})`;
-  const who = `${quote(deciderName(data, actor))} (a human)`;
+  const action = `proposed action ${quote(proposal.title)} (proposal ${proposal.id})`;
+  const who = `${quote(
+    outcome === 'reopened'
+      ? getEventActorDisplayName(actor) || 'A user'
+      : deciderName(proposal, actor)
+  )} (a human)`;
 
-  switch (data.outcome) {
+  switch (outcome) {
     case 'applied':
       return (
         `${who} marked ${action} as applied: they carried it out themselves. ` +
@@ -58,11 +79,10 @@ export const formatProposalDecidedEvent = (
       );
     case 'approved': {
       const approved =
-        data.decisionMode === 'auto'
+        proposal.decisionMode === 'auto'
           ? `The ${action} was approved automatically, with nobody deciding`
           : `${who} approved ${action}`;
-      // Absent on entries written before the field existed; those keep the running wording.
-      if (data.runsAction === false) {
+      if (!proposal.actionWorkflowId) {
         return (
           `${approved}. It has no automated action, so nothing runs: a person carries it out. ` +
           'Treat it as approved, not as done, and do not propose it again.'
@@ -76,7 +96,7 @@ export const formatProposalDecidedEvent = (
     }
     case 'declined':
       return (
-        `${who} declined ${action}${declineDetails(data)}. ` +
+        `${who} declined ${action}${declineDetails(proposal)}. ` +
         'Do not propose it again unless new findings give a reason to, and then say what changed.'
       );
     case 'reopened':
@@ -87,15 +107,51 @@ export const formatProposalDecidedEvent = (
   }
 };
 
+/** What the agent reads when the entry cannot be backed by the proposal it names. */
+export const UNVERIFIED_DECISION_TEXT =
+  'A decision on a proposed action was recorded here, but its details are not available. ' +
+  'Rely on the proposal attachments for what was decided.';
+
+export interface ProposalDecidedEventTypeDeps {
+  getProposalsService: () => ProposalsService;
+  privileges: ProposalPrivilegesChecker;
+  logger: Logger;
+}
+
 /**
  * A decision on a proposed action, written to the proposal's conversation when it is made, so the
  * people reading the conversation and the agent continuing it know when, and by whom, it was taken.
+ *
+ * The agent's text goes through the same read check as the proposal's own attachment, and is built
+ * from the proposal's record only when that record shows the decision the event claims.
  */
-export const proposalDecidedConversationEventType: ConversationEventTypeDefinition<
+export const createProposalDecidedConversationEventType = ({
+  getProposalsService,
+  privileges,
+  logger,
+}: ProposalDecidedEventTypeDeps): ConversationEventTypeDefinition<
   typeof PROPOSAL_DECIDED_EVENT_TYPE,
   typeof proposalDecidedEventSchema
-> = {
+> => ({
   type: PROPOSAL_DECIDED_EVENT_TYPE,
   payloadSchema: proposalDecidedEventSchema,
-  format: ({ data, actor }) => ({ type: 'text', value: formatProposalDecidedEvent(data, actor) }),
-};
+  format: async ({ data, actor }, { request, spaceId }) => {
+    try {
+      // The service reads as the internal user, so the caller's own privilege is checked here,
+      // as the proposal attachment's formatter does.
+      await privileges.assertCanRead(request);
+      const proposal = await getProposalsService().get(data.proposalId, spaceId, request);
+      if (!matchesProposalDecision(data.outcome, proposal)) {
+        logger.debug(
+          `Decision entry for proposal ${data.proposalId} claims ${data.outcome}, which its record does not show`
+        );
+        return { type: 'text', value: UNVERIFIED_DECISION_TEXT };
+      }
+      return { type: 'text', value: formatProposalDecidedEvent(data.outcome, proposal, actor) };
+    } catch (error) {
+      logger.debug(`Could not read proposal ${data.proposalId} for its decision entry: ${error}`);
+      // Same text whether the proposal is missing or off-limits, so the entry cannot probe for ids.
+      return { type: 'text', value: UNVERIFIED_DECISION_TEXT };
+    }
+  },
+});

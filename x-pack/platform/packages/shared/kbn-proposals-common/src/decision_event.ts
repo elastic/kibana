@@ -6,14 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import {
-  dismissReasonSchema,
-  isTodoProposal,
-  MAX_RATIONALE_LENGTH,
-  MAX_TITLE_LENGTH,
-  proposalUserSchema,
-  type Proposal,
-} from './proposal';
+import { isTodoProposal, MAX_TITLE_LENGTH, type Proposal } from './proposal';
 
 /**
  * Conversation event written when a proposal in that conversation is decided, so the people
@@ -35,27 +28,17 @@ export type ProposalDecisionOutcome = z.infer<typeof proposalDecisionOutcomeSche
 
 const MAX_ID_LENGTH = 256;
 
+/**
+ * Only what the conversation already shows: the proposal's card carries its id and title. Who
+ * decided and why stay on the proposal, behind its read privilege, and are read from it, checked
+ * against `outcome`, wherever the entry is shown. Anyone who can write to the conversation can
+ * add an event of this type, so nothing here is trusted on its own.
+ */
 export const proposalDecidedEventSchema = lazySchema(() =>
   z.object({
     proposalId: z.string().max(MAX_ID_LENGTH),
     title: z.string().max(MAX_TITLE_LENGTH),
     outcome: proposalDecisionOutcomeSchema,
-    /**
-     * Whether approving it runs an action. A proposal can carry none and still ask for approval,
-     * and then nothing runs. Absent on entries written before the field existed.
-     */
-    runsAction: z.boolean().optional(),
-    /** `auto` when the gate approved on its own, with nobody deciding. */
-    decisionMode: z.enum(['manual', 'auto']).optional(),
-    /**
-     * Who decided. Stored rather than taken from the event's actor, because a decision a gate
-     * workflow writes is attributed to the workflow's user, not the person who answered it.
-     */
-    decidedBy: proposalUserSchema
-      .pick({ username: true, fullName: true, profileUid: true })
-      .optional(),
-    dismissReason: dismissReasonSchema.optional(),
-    rationale: z.string().max(MAX_RATIONALE_LENGTH).optional(),
   })
 );
 export type ProposalDecidedEventData = z.infer<typeof proposalDecidedEventSchema>;
@@ -73,37 +56,26 @@ export const getProposalDecisionOutcome = (
   return undefined;
 };
 
+/**
+ * Whether the proposal's record shows the decision an entry claims. A reopened to-do keeps its
+ * approval and points at the proposal that re-offers it.
+ */
+export const matchesProposalDecision = (
+  outcome: ProposalDecisionOutcome,
+  proposal: Pick<Proposal, 'category' | 'decision' | 'supersededBy'>
+): boolean => {
+  if (outcome === 'reopened') {
+    return (
+      isTodoProposal(proposal) &&
+      proposal.decision === 'approved' &&
+      proposal.supersededBy !== undefined
+    );
+  }
+  return getProposalDecisionOutcome(proposal) === outcome;
+};
+
 /** Builds the payload of a {@link PROPOSAL_DECIDED_EVENT_TYPE} event from a proposal. */
 export const toProposalDecidedEventData = (
-  proposal: Pick<
-    Proposal,
-    | 'id'
-    | 'title'
-    | 'actionWorkflowId'
-    | 'decisionMode'
-    | 'decidedBy'
-    | 'dismissReason'
-    | 'rationale'
-  >,
+  { id, title }: Pick<Proposal, 'id' | 'title'>,
   outcome: ProposalDecisionOutcome
-): ProposalDecidedEventData => {
-  const { id, title, actionWorkflowId, decisionMode, decidedBy, dismissReason, rationale } =
-    proposal;
-  const isDecline = outcome === 'declined';
-  return {
-    proposalId: id,
-    title,
-    outcome,
-    runsAction: Boolean(actionWorkflowId),
-    ...(decisionMode && { decisionMode }),
-    ...(decidedBy && {
-      decidedBy: {
-        username: decidedBy.username,
-        fullName: decidedBy.fullName,
-        ...(decidedBy.profileUid && { profileUid: decidedBy.profileUid }),
-      },
-    }),
-    ...(isDecline && dismissReason && { dismissReason }),
-    ...(isDecline && rationale && { rationale }),
-  };
-};
+): ProposalDecidedEventData => ({ proposalId: id, title, outcome });

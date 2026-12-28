@@ -513,17 +513,7 @@ export class ProposalsService {
    * a warning, not a failed decision.
    */
   private async recordDecisionInConversation(
-    proposal: Pick<
-      Proposal,
-      | 'id'
-      | 'title'
-      | 'actionWorkflowId'
-      | 'conversationId'
-      | 'decisionMode'
-      | 'decidedBy'
-      | 'dismissReason'
-      | 'rationale'
-    >,
+    proposal: Pick<Proposal, 'id' | 'title' | 'conversationId'>,
     outcome: ProposalDecisionOutcome,
     request: KibanaRequest
   ): Promise<void> {
@@ -1625,12 +1615,8 @@ export class ProposalsService {
       successorId,
     });
 
-    // Attributed to whoever took the mark back, who is also the successor's creator.
-    await this.recordDecisionInConversation(
-      { ...proposal, decidedBy: document.createdBy, decisionMode: 'manual' },
-      'reopened',
-      request
-    );
+    // Written as whoever took the mark back, so the entry is theirs.
+    await this.recordDecisionInConversation(proposal, 'reopened', request);
 
     return { proposalId: successorId };
   }

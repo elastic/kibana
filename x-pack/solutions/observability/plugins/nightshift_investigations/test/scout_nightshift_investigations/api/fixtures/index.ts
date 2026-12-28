@@ -64,6 +64,7 @@ export {
   deleteProposalsOfConversations,
   getConversationOwner,
   getDecidedEvents,
+  getProposalRecord,
   PROPOSAL_DECIDER_ROLE,
   proposeTodo,
   reopenProposal,

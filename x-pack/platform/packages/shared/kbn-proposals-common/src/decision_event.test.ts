@@ -8,16 +8,10 @@
 import { PROPOSAL_CATEGORY_TODO } from './constants';
 import {
   getProposalDecisionOutcome,
+  matchesProposalDecision,
   proposalDecidedEventSchema,
   toProposalDecidedEventData,
 } from './decision_event';
-
-const decidedBy = {
-  username: 'nick',
-  fullName: 'Nick C',
-  email: 'nick@example.com',
-  profileUid: 'u_nick',
-};
 
 describe('getProposalDecisionOutcome', () => {
   it('reads an approved to-do as applied', () => {
@@ -45,58 +39,53 @@ describe('getProposalDecisionOutcome', () => {
 });
 
 describe('toProposalDecidedEventData', () => {
-  it('keeps the decider without the email', () => {
+  it('keeps only what the conversation already shows', () => {
     const data = toProposalDecidedEventData(
-      { id: 'p1', title: 'Merge fix PR #1489', decisionMode: 'manual', decidedBy },
+      {
+        id: 'p1',
+        title: 'Merge fix PR #1489',
+        decidedBy: { username: 'nick', fullName: 'Nick C', email: 'nick@example.com' },
+        rationale: 'private',
+      } as Parameters<typeof toProposalDecidedEventData>[0],
       'applied'
     );
 
-    expect(data).toEqual({
-      proposalId: 'p1',
-      title: 'Merge fix PR #1489',
-      outcome: 'applied',
-      runsAction: false,
-      decisionMode: 'manual',
-      decidedBy: { username: 'nick', fullName: 'Nick C', profileUid: 'u_nick' },
-    });
-    expect(proposalDecidedEventSchema.parse(data)).toEqual(data);
+    expect(data).toEqual({ proposalId: 'p1', title: 'Merge fix PR #1489', outcome: 'applied' });
   });
 
-  it('carries the reason and rationale of a decline only', () => {
-    const proposal = {
-      id: 'p1',
-      title: 'Roll back',
-      decidedBy,
-      dismissReason: 'risk_accepted' as const,
-      rationale: 'Fix is already rolling out',
-    };
-
-    expect(toProposalDecidedEventData(proposal, 'declined')).toMatchObject({
-      dismissReason: 'risk_accepted',
-      rationale: 'Fix is already rolling out',
-    });
-    expect(toProposalDecidedEventData(proposal, 'approved')).not.toHaveProperty('dismissReason');
-    expect(toProposalDecidedEventData(proposal, 'approved')).not.toHaveProperty('rationale');
-  });
-
-  it('omits a decider nobody recorded', () => {
+  it('drops any other field a caller supplies', () => {
     expect(
-      toProposalDecidedEventData({ id: 'p1', title: 'Roll back', decisionMode: 'auto' }, 'approved')
-    ).toEqual({
-      proposalId: 'p1',
-      title: 'Roll back',
-      outcome: 'approved',
-      runsAction: false,
-      decisionMode: 'auto',
-    });
+      proposalDecidedEventSchema.parse({
+        proposalId: 'p1',
+        title: 'Roll back',
+        outcome: 'declined',
+        decidedBy: { username: 'someone-else' },
+        rationale: 'made up',
+      })
+    ).toEqual({ proposalId: 'p1', title: 'Roll back', outcome: 'declined' });
+  });
+});
+
+describe('matchesProposalDecision', () => {
+  const todo = { category: PROPOSAL_CATEGORY_TODO };
+
+  it.each([
+    ['applied', { ...todo, decision: 'approved' }],
+    ['approved', { category: 'tune', decision: 'approved' }],
+    ['declined', { ...todo, decision: 'dismissed' }],
+    ['reopened', { ...todo, decision: 'approved', supersededBy: 'p2' }],
+  ] as const)('accepts %s when the record shows it', (outcome, proposal) => {
+    expect(matchesProposalDecision(outcome, proposal)).toBe(true);
   });
 
-  it('says whether approving it runs an action', () => {
-    expect(
-      toProposalDecidedEventData(
-        { id: 'p1', title: 'Create rule', actionWorkflowId: 'create-rule' },
-        'approved'
-      ).runsAction
-    ).toBe(true);
+  it.each([
+    ['applied', { ...todo }],
+    ['applied', { ...todo, decision: 'dismissed' }],
+    ['approved', { ...todo, decision: 'approved' }],
+    ['declined', { ...todo, decision: 'approved' }],
+    ['reopened', { ...todo, decision: 'approved' }],
+    ['reopened', { category: 'tune', decision: 'approved', supersededBy: 'p2' }],
+  ] as const)('refuses %s when the record does not show it', (outcome, proposal) => {
+    expect(matchesProposalDecision(outcome, proposal)).toBe(false);
   });
 });
