@@ -22,6 +22,8 @@ export const defineEndpoints = (json: unknown): EndpointsFile => endpointsFileSc
 const fill = (template: string, values: Values): string =>
   template.replace(/\{([a-z][a-zA-Z0-9]*)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
 
+const HOST_VALUE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
+
 const hostOf = (url: string): string => new URL(url).hostname;
 
 const usedVariables = (server: Server): string[] => {
@@ -168,9 +170,14 @@ export const sandboxFromEndpoints = (file: EndpointsFile): ConnectorSandbox => {
     .filter(({ server }) => server.sandbox ?? SANDBOX_PURPOSES.has(server.purpose))
     .map(({ url }) => hostOf(url));
   const custom = file.combinations?.custom;
+  // Config fields that hold a whole URL are read at run time.
+  const fromConfig = (file.fromConfig ?? [])
+    .filter(({ in: where, kind }) => where === 'config' && kind === 'url')
+    .map(({ field }) => field);
+  const fields = [...new Set([...(custom ? [custom.field] : []), ...fromConfig])];
   return {
     hosts: [...new Set(hosts)],
-    ...(custom ? { hostsFromConfig: [custom.field] } : {}),
+    ...(fields.length > 0 ? { hostsFromConfig: fields } : {}),
   };
 };
 
@@ -294,9 +301,58 @@ export const addOption = (
   });
 };
 
-/** The URL template of a server in the file, which has no combinations; with values filled in. */
+// A DNS label, or the part of one a variable fills (`api-{id}`).
+const LABEL_VALUE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i;
+
+const checkVariableValue = (
+  file: EndpointsFile,
+  name: string,
+  value: string,
+  position: 'host' | 'label' | 'path'
+): void => {
+  const declared = file.variables?.[name];
+  const fail = (why: string): never => {
+    throw new Error(`"${value}" is not valid for {${name}}: ${why}.`);
+  };
+  if (!declared) return fail('it is not declared');
+  if (declared.values) {
+    if (!declared.values.includes(value)) fail('it is not one of the listed values');
+    return;
+  }
+  if (declared.patterns) {
+    if (!new RegExp(hostPatternSource(declared.patterns), 'i').test(value)) {
+      fail('the host is not allowed');
+    }
+    return;
+  }
+  const isFree = declared.label !== undefined || declared.from === 'input';
+  if (!isFree) return;
+  if (position === 'path') {
+    if (!/^[A-Za-z0-9._~-]+$/.test(value)) fail('it is not one path segment');
+  } else if (declared.labels === 'many') {
+    if (!HOST_VALUE.test(value)) fail('it is not a host name');
+  } else if (!LABEL_VALUE.test(value)) {
+    fail('it is not one DNS label');
+  }
+  if (declared.match && !new RegExp(declared.match).test(value)) fail('it does not match');
+};
+
+/**
+ * The URL of a server of the file with the values of its variables filled in. Free values are
+ * checked first: one DNS label (or one path segment, or several labels where the variable says
+ * so), so a value such as `evil.example#` cannot move the host. Variables a combination sets
+ * come from `resolveServerUrl`, not from here.
+ */
 export const serverUrl = (file: EndpointsFile, serverId: string, values: Values = {}): string => {
   const server = file.servers.find(({ id: candidate }) => candidate === serverId);
   if (!server) throw new Error(`No server "${serverId}" in the endpoints file.`);
+  const parsed = parseUrlTemplate(server.url);
+  if ('parts' in parsed) {
+    for (const { variable, position } of parsed.parts) {
+      const value = values[variable];
+      if (value === undefined) throw new Error(`{${variable}} needs a value for "${serverId}".`);
+      checkVariableValue(file, variable, value, position);
+    }
+  }
   return fill(server.url, values);
 };

@@ -20,6 +20,7 @@ import {
   expandServers,
   resolveServerUrl,
   sandboxFromEndpoints,
+  serverUrl,
 } from './resolve_endpoints';
 
 const qualys = defineEndpoints(qualysJson);
@@ -165,5 +166,44 @@ describe('planOption', () => {
     expect(optionHosts(next).find(({ key }) => key === 'UK2')?.host).toBe(
       'qualysapi.qg5.apps.qualys.co.uk'
     );
+  });
+});
+
+describe('serverUrl', () => {
+  const zendesk = defineEndpoints({
+    variables: { subdomain: { label: 'Subdomain' }, org: { label: 'Org' } },
+    servers: [
+      { id: 'api', url: 'https://{subdomain}.zendesk.com/api/v2', purpose: 'api' },
+      { id: 'org', url: 'https://api.vendor.com/orgs/{org}', purpose: 'api' },
+    ],
+  });
+
+  it('fills a single label', () => {
+    expect(serverUrl(zendesk, 'api', { subdomain: 'acme-1' })).toBe(
+      'https://acme-1.zendesk.com/api/v2'
+    );
+  });
+
+  it.each(['evil.example#', 'a.b', 'a/b', '', '-a', 'a b', 'a@b'])(
+    'refuses %j as a host label',
+    (value) => {
+      expect(() => serverUrl(zendesk, 'api', { subdomain: value })).toThrow('not one DNS label');
+    }
+  );
+
+  it('refuses a path value with a slash and a missing value', () => {
+    expect(() => serverUrl(zendesk, 'org', { org: 'a/b' })).toThrow('not one path segment');
+    expect(() => serverUrl(zendesk, 'api')).toThrow('needs a value');
+  });
+
+  it('adds config fields that hold a URL to the sandbox hosts', () => {
+    const file = defineEndpoints({
+      servers: [],
+      fromConfig: [
+        { field: 'apiUrl', in: 'config', kind: 'url', purpose: 'api' },
+        { field: 'host', in: 'config', kind: 'host', purpose: 'api' },
+      ],
+    });
+    expect(sandboxFromEndpoints(file)).toEqual({ hosts: [], hostsFromConfig: ['apiUrl'] });
   });
 });
