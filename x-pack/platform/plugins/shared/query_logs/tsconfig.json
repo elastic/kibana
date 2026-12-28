@@ -20,7 +20,8 @@
     "@kbn/management-plugin",
     "@kbn/share-plugin",
     "@kbn/test-jest-helpers",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/core-logging-server-mocks"
   ],
   "exclude": ["target/**/*"]
 }
