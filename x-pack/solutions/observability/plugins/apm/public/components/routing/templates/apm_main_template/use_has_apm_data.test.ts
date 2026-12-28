@@ -57,10 +57,34 @@ describe('useHasApmData', () => {
       isCheckingApmData: false,
     });
 
+    // A failed check keeps the "has data" answer, so the no data page isn't shown by mistake
+    mockHasDataResponse(FETCH_STATUS.FAILURE);
+    secondMount.rerender();
+    expect(secondMount.result.current).toEqual({
+      hasApmData: true,
+      isCheckingApmData: false,
+    });
+
     mockHasDataResponse(FETCH_STATUS.SUCCESS, { hasData: false });
     secondMount.rerender();
     expect(secondMount.result.current).toEqual({
       hasApmData: false,
+      isCheckingApmData: false,
+    });
+    secondMount.unmount();
+
+    mockHasDataResponse(FETCH_STATUS.LOADING);
+    const thirdMount = renderHook(() => useHasApmData());
+    expect(thirdMount.result.current).toEqual({
+      hasApmData: false,
+      isCheckingApmData: false,
+    });
+
+    // A failed check forgets the "no data" answer, because data may have arrived since
+    mockHasDataResponse(FETCH_STATUS.FAILURE);
+    thirdMount.rerender();
+    expect(thirdMount.result.current).toEqual({
+      hasApmData: undefined,
       isCheckingApmData: false,
     });
   });
