@@ -1,7 +1,7 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct failures, a skipped note and related issues 1`] = `
-"**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed daily while the suite stays flaky
+"**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed every 12 hours while the suite stays flaky
 
 3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts):
 
@@ -68,7 +68,7 @@ Possibly related: #7, #8.
 `;
 
 exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
-"**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed daily while the suite stays flaky
+"**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed every 12 hours while the suite stays flaky
 
 1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts):
 

@@ -237,6 +237,19 @@ export const hasReportOfTheDay = (
 ): boolean =>
   recordedAt !== undefined && utcDay(new Date(recordedAt)) === utcDay(report.generatedAt);
 
+/** Hours between two rewrites of a flaky issue's text: by the runs after 00:00 and 12:00 UTC. */
+const REFRESH_HOURS = 12;
+
+const refreshSlot = (time: Date): number =>
+  Math.floor(time.getTime() / (REFRESH_HOURS * 60 * 60 * 1000));
+
+/** Whether the issue already records a report of this report's half of the UTC day. */
+export const hasReportOfTheHalfDay = (
+  { 'report.generatedAt': recordedAt }: RecordedFlakySuiteIssueMetadata,
+  report: FlakyTestReport
+): boolean =>
+  recordedAt !== undefined && refreshSlot(new Date(recordedAt)) === refreshSlot(report.generatedAt);
+
 const snapshot = (suite: FlakySuite, report: FlakyTestReport): FlakySuiteReportSnapshot => ({
   generatedAt: report.generatedAt.toISOString(),
   builds: suite.tests[0].builds,
@@ -1243,13 +1256,13 @@ const NEXT_STEPS_TIP =
 const reportWindow = ({ window }: FlakyTestReport): string =>
   `last ${window.lookbackDays} days (${formatDayRange(window.from, window.to)})`;
 
-/** `**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed daily …` */
+/** `**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed every 12 hours …` */
 const lastUpdatedLine = (report: FlakyTestReport): string =>
   [
     `**Last updated: ${formatDay(report.generatedAt, true)}, ` +
       `${report.generatedAt.toISOString().slice(11, 16)} UTC**`,
     reportWindow(report),
-    'refreshed daily while the suite stays flaky',
+    `refreshed every ${REFRESH_HOURS} hours while the suite stays flaky`,
   ].join(' · ');
 
 /** What a comment ends with when its refresh rewrote the body's text. */

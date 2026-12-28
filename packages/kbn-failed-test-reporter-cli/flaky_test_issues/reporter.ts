@@ -21,6 +21,7 @@ import {
   flakySuiteIssueTitle,
   hasFlakySuiteIssueTitle,
   hasReportOfTheDay,
+  hasReportOfTheHalfDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
   refreshFlakySuiteIssueBody,
@@ -92,7 +93,7 @@ export interface ReportFlakySuiteIssuesOptions {
   omitSkippedTests: boolean;
   /**
    * Refresh the suite issues of `githubRepo` that the report finds flaky again: the body is
-   * rewritten with the report's numbers once a day, a comment with them posted when the suite
+   * rewritten with the report's numbers every 12 hours, a comment with them posted when the suite
    * failed since the issue was filed or last commented on, and an issue closed before such a
    * failure reopened. A consistently failing issue keeps its text. Off, they are skipped as
    * tracked.
@@ -688,8 +689,9 @@ export const reportFlakySuiteIssues = async (
    * due that ends with the numbers that got it the label, as a label alone notifies nobody. The label goes first: if the edit that
    * records it then fails, the next run adds it again, which changes nothing.
    *
-   * An issue with nothing to post that already has a report of the day is left as it is: the
-   * report runs several times a day, and its metadata records one a day.
+   * An issue with nothing to post is left as it is once its text was rewritten in this half of the
+   * UTC day, or its metadata updated today when it keeps its text: the report runs several times a
+   * day, and the metadata counts one a day.
    */
   const update = async (
     suite: FlakySuite,
@@ -703,8 +705,15 @@ export const reportFlakySuiteIssues = async (
     const replaced = distinctIssues(replacing.flat()).map(({ number }) => number);
     const label = isHighImpact(suite) && !previous['report.highImpactAt'];
     const comment = due || replaced.length > 0 || label;
-    if (!comment && !reopen && hasReportOfTheDay(previous, report)) {
-      log.info(`skip, #${issue.number} already has a report of today: ${describeSuite(suite)}`);
+    const rewrite = hasFlakySuiteIssueTitle(issue.title);
+    const upToDate = rewrite
+      ? hasReportOfTheHalfDay(previous, report)
+      : hasReportOfTheDay(previous, report);
+    if (!comment && !reopen && upToDate) {
+      log.info(
+        `skip, #${issue.number} already has a report of ${rewrite ? 'this half of the day' : 'today'}: ` +
+          describeSuite(suite)
+      );
       recordEach((ref) => ({
         action: 'skipped',
         ...ref,
@@ -715,7 +724,6 @@ export const reportFlakySuiteIssues = async (
       return;
     }
     const listed = listReplacedIssues(issue.body, replaced);
-    const rewrite = hasFlakySuiteIssueTitle(issue.title);
     const previousIssues = previouslyTrackedIssues(listed);
     const body = rewrite
       ? refreshFlakySuiteIssueBody(listed, suite, {

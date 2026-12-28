@@ -18,7 +18,7 @@ set -euo pipefail
 # FLAKY_TESTS_RECENT_FAILURE_HOURS hours of the report window. FLAKY_TESTS_OMIT_SKIPPED_TESTS leaves
 # out flaky tests that were skipped since. Unless FLAKY_TESTS_UPDATE_ISSUES is 'false', a suite
 # that has an issue of its own gets it refreshed: its body is rewritten with the report's numbers
-# once a day, a comment with them is posted when it failed since the issue was filed or last
+# every 12 hours, a comment with them is posted when it failed since the issue was filed or last
 # commented on, and that was FLAKY_TESTS_COMMENT_COOLDOWN_DAYS days ago at least, and it is
 # reopened when it failed more than FLAKY_TESTS_REOPEN_GRACE_HOURS hours after the close. A
 # consistently failing issue keeps its text. With

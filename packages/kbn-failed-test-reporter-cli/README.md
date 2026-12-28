@@ -172,7 +172,7 @@ recorded, on the branch each test failed on, are only used for a file without an
 The body leads with numbers and tables to scan, in words that need no knowledge of the pipelines.
 
 It opens with when its numbers are from (`**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days
-(2–9 Sep) · refreshed daily while the suite stays flaky`), then, under no heading, a link to the
+(2–9 Sep) · refreshed every 12 hours while the suite stays flaky`), then, under no heading, a link to the
 suite's file and a table of its tests, a row each with the test's own numbers:
 
 |          | Test              | Rank on `main` | Days failed     | Failed builds on `main`                    |
@@ -307,12 +307,13 @@ issue are refreshed together, their tests named after their block, and the issue
 whole file. A closed one isn't reopened for a block: the block gets an issue of its own.
 `--no-update-issues` turns this off.
 
-- The body is rewritten with the report's numbers, as a new issue would show them, and its
-  hidden metadata updated (report count, history, last report), once a day (UTC) and whenever a
-  comment is posted: other runs leave the issue as it is. Its first line says when, and the
-  comment ends with a note that the description was updated. An issue titled `Failing …`, a
-  consistently failing one, keeps its text. The test ids and branches recorded before are kept,
-  so `/skip` still covers a branch the suite stopped failing on this week.
+- The body is rewritten with the report's numbers, as a new issue would show them, every 12
+  hours (by the first run after 00:00 and after 12:00 UTC) and whenever a comment is posted:
+  other runs leave the issue as it is. Its first line says when, and the comment ends with a
+  note that the description was updated. The hidden metadata counts one report a day (report
+  count, history). An issue titled `Failing …`, a consistently failing one, keeps its text and
+  has its metadata updated once a day. The test ids and branches recorded before are kept, so
+  `/skip` still covers a branch the suite stopped failing on this week.
 - A short comment on where the suite is still flaky is posted when the suite failed since the
   last one, or since the issue was filed, and at least `--comment-cooldown-days` later (default
   3), or right away when it replaces per-test issues or labels the issue `impact:high` (above).

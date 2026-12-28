@@ -15,6 +15,7 @@ import {
   flakySuiteIssueTitle,
   hasFlakySuiteIssueTitle,
   hasReportOfTheDay,
+  hasReportOfTheHalfDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
   refreshFlakySuiteIssueBody,
@@ -290,7 +291,7 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(
       renderFlakySuiteIssueBody(suite, { report }).startsWith(
         '**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · ' +
-          'refreshed daily while the suite stays flaky\n\n' +
+          'refreshed every 12 hours while the suite stays flaky\n\n' +
           `1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n` +
           '|  | Test | Rank on `main` | Days failed | Failed builds on `main` |\n' +
           '|---|---|---|---|---|\n' +
@@ -1250,6 +1251,24 @@ describe('refreshing a suite issue', () => {
       readFlakySuiteIssueMetadata(
         refreshFlakySuiteIssueMetadata(filed, suite, { report, previous, comment: false })
       )
+    );
+  });
+
+  it('takes the UTC day in two halves for the rewrite, from 00:00 and from 12:00', () => {
+    // the report is generated at 09:04
+    const { report } = singleTestReport();
+    const recordedAt = (time: string) => ({ ...previous, 'report.generatedAt': time });
+
+    expect(hasReportOfTheHalfDay(recordedAt('2026-09-09T00:06:00.000Z'), report)).toBe(true);
+    expect(hasReportOfTheHalfDay(recordedAt('2026-09-08T23:58:00.000Z'), report)).toBe(false);
+    expect(
+      hasReportOfTheHalfDay(recordedAt('2026-09-09T09:04:41.000Z'), {
+        ...report,
+        generatedAt: new Date('2026-09-09T12:06:00.000Z'),
+      })
+    ).toBe(false);
+    expect(hasReportOfTheHalfDay({ ...previous, 'report.generatedAt': undefined }, report)).toBe(
+      false
     );
   });
 

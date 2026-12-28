@@ -1188,6 +1188,52 @@ describe('reportFlakySuiteIssues', () => {
       ]);
     });
 
+    it('rewrites the text again in the other half of the day, without counting another report', async () => {
+      const issue = suiteIssue(42);
+      const morning = createGithubApi([issue]);
+      await run(morning, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T01:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+      const [[, { body: recorded }]] = morning.editIssue.mock.calls;
+      const github = createGithubApi([{ ...issue, body: recorded }]);
+
+      await run(github, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T13:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+
+      expect(github.addIssueComment).not.toHaveBeenCalled();
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body.startsWith('**Last updated: 9 Sep 2026, 13:04 UTC** · ')).toBe(true);
+      expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+        'report.generatedAt': '2026-09-09T13:04:41.000Z',
+        'report.count': 2,
+        'report.history': [
+          { generatedAt: '2026-09-01T09:00:00.000Z' },
+          { generatedAt: '2026-09-09T01:04:41.000Z' },
+        ],
+      });
+    });
+
+    it('leaves a consistently failing issue with a report of the day alone in its other half', async () => {
+      const issue = suiteIssue(42, { title: FAILING_TITLE });
+      const morning = createGithubApi([issue]);
+      await run(morning, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T01:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+      const [[, { body: recorded }]] = morning.editIssue.mock.calls;
+      const github = createGithubApi([{ ...issue, body: recorded }]);
+
+      await run(github, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T13:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+
+      expectNoWrites(github);
+    });
+
     it('comments on an issue with a report of the day once a comment is due, without another snapshot', async () => {
       const issue = suiteIssue(42);
       const earlier = createGithubApi([issue]);
