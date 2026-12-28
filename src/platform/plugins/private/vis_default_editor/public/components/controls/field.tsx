@@ -107,6 +107,25 @@ function FieldParamEditor({
   const showErrorMessage =
     (showValidation || !indexedFields.length || showErrorMessageImmediately) && !isValid;
 
+  // Display-only messages for the empty / partially typed states (no other error applies).
+  const errorMessages = [...errors];
+
+  if (!errors.length) {
+    if (isDirty) {
+      errorMessages.push(
+        i18n.translate('visDefaultEditor.controls.field.selectValidFieldError', {
+          defaultMessage: 'Please select a valid field.',
+        })
+      );
+    } else if (!value) {
+      errorMessages.push(
+        i18n.translate('visDefaultEditor.controls.field.selectFieldError', {
+          defaultMessage: 'Field is required.',
+        })
+      );
+    }
+  }
+
   useValidation(setValidity, isValid);
   useMount(() => {
     // set field if only one available
@@ -130,7 +149,7 @@ function FieldParamEditor({
       label={customLabel || label}
       isInvalid={showErrorMessage}
       fullWidth={true}
-      error={errors}
+      error={errorMessages}
       display="rowCompressed"
     >
       <EuiComboBox

@@ -12,7 +12,7 @@ import { act } from 'react-dom/test-utils';
 import type { ReactWrapper } from 'enzyme';
 import { mount, shallow } from 'enzyme';
 import type { EuiComboBoxProps } from '@elastic/eui';
-import { EuiComboBox } from '@elastic/eui';
+import { EuiComboBox, EuiFormRow } from '@elastic/eui';
 
 import type { IAggConfig, AggParam } from '@kbn/data-plugin/public';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
@@ -182,5 +182,50 @@ describe('FieldParamEditor component', () => {
 
     expect(setValue).toHaveBeenCalledTimes(2);
     expect(setValue).toHaveBeenLastCalledWith(field);
+  });
+
+  describe('error messages', () => {
+    const getErrors = (comp: ReactWrapper) => comp.update().find(EuiFormRow).prop('error');
+
+    const typeSearchText = (comp: ReactWrapper, searchValue: string) => {
+      const { onSearchChange } = comp.find(EuiComboBox).props() as EuiComboBoxProps<any>;
+      act(() => {
+        onSearchChange?.(searchValue);
+      });
+    };
+
+    it('should describe the error when no field is selected', () => {
+      defaultProps.showValidation = true;
+      const comp = mount(<FieldParamEditor {...defaultProps} />);
+
+      expect(getErrors(comp)).toEqual(['Field is required.']);
+    });
+
+    it('should describe the error when the search text does not match a field', () => {
+      defaultProps.showValidation = true;
+      const comp = mount(<FieldParamEditor {...defaultProps} />);
+
+      typeSearchText(comp, 'by');
+
+      expect(getErrors(comp)).toEqual(['Please select a valid field.']);
+    });
+
+    it('should not add a required message when there are no compatible fields', () => {
+      defaultProps.indexedFields = [];
+      const comp = mount(<FieldParamEditor {...defaultProps} />);
+
+      expect(getErrors(comp)).toHaveLength(1);
+      expect(getErrors(comp)).not.toContain('Field is required.');
+    });
+
+    it('should not stack descriptive messages on top of a custom error', () => {
+      defaultProps.showValidation = true;
+      defaultProps.customError = 'customError';
+      const comp = mount(<FieldParamEditor {...defaultProps} />);
+
+      typeSearchText(comp, 'by');
+
+      expect(getErrors(comp)).toEqual(['customError']);
+    });
   });
 });
