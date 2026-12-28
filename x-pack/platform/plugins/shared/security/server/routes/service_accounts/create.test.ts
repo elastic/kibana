@@ -372,16 +372,27 @@ describe('Create service account route', () => {
       ).toEqual({ ...requestBody, description: 'Relays the nightshift alerts.' });
     });
 
-    it('accepts initials and a color, and trims the initials', () => {
+    it('accepts initials and a color, and trims both', () => {
       expect(
-        createServiceAccountBodySchema.parse({ ...requestBody, initials: ' NR ', color: '#1a2b3c' })
-      ).toEqual({ ...requestBody, initials: 'NR', color: '#1a2b3c' });
+        createServiceAccountBodySchema.parse({
+          ...requestBody,
+          initials: ' NR ',
+          color: ' #abc ',
+        })
+      ).toEqual({ ...requestBody, initials: 'NR', color: '#abc' });
     });
 
-    it('treats blank initials as none', () => {
+    it('treats blank initials and a blank color as none', () => {
       expect(createServiceAccountBodySchema.parse({ ...requestBody, initials: '  ' })).toEqual({
         ...requestBody,
         initials: undefined,
+      });
+      expect(
+        createServiceAccountBodySchema.parse({ ...requestBody, initials: '', color: '' })
+      ).toEqual({ ...requestBody, initials: undefined, color: undefined });
+      expect(createServiceAccountBodySchema.parse({ ...requestBody, color: '   ' })).toEqual({
+        ...requestBody,
+        color: undefined,
       });
     });
 

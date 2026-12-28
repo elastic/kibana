@@ -13,6 +13,7 @@ import {
 import { lazySchema, z } from '@kbn/zod';
 
 import {
+  SERVICE_ACCOUNT_COLOR_MAX_LENGTH,
   SERVICE_ACCOUNT_COLOR_REGEX,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
@@ -69,9 +70,21 @@ export const serviceAccountInitialsSchema = lazySchema(() =>
     .transform((initials) => (initials === '' ? undefined : initials))
 );
 
-/** The color of an account's avatar, as a hex color such as `#1a2b3c` or `#abc`. */
+/**
+ * The color of an account's avatar, as a hex color such as `#1a2b3c` or `#abc`. The cap on the raw
+ * input comes before the trim, as it does for the initials. A blank color becomes `undefined`, so
+ * a cleared form field is not sent to either backend, and UIAM, which refuses an empty string, is
+ * never asked to store one.
+ */
 export const serviceAccountColorSchema = lazySchema(() =>
-  z.string().regex(SERVICE_ACCOUNT_COLOR_REGEX, 'must be a hex color such as #1a2b3c or #abc')
+  z
+    .string()
+    .max(SERVICE_ACCOUNT_COLOR_MAX_LENGTH, { abort: true })
+    .trim()
+    .refine((color) => color === '' || SERVICE_ACCOUNT_COLOR_REGEX.test(color), {
+      message: 'must be a hex color such as #1a2b3c or #abc',
+    })
+    .transform((color) => (color === '' ? undefined : color))
 );
 
 /**

@@ -6,6 +6,7 @@
  */
 
 import {
+  SERVICE_ACCOUNT_COLOR_MAX_LENGTH,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
   SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
@@ -170,7 +171,19 @@ describe('service account schemas', () => {
     });
 
     it.each([
-      '',
+      [' #abc', '#abc'],
+      ['#abc ', '#abc'],
+      ['#abc\n', '#abc'],
+      ['  #ABC', '#ABC'],
+    ])('trims %j to %j', (color, expected) => {
+      expect(serviceAccountColorSchema.parse(color)).toBe(expected);
+    });
+
+    it.each(['', ' ', '   ', '\n', ' \t '])('treats the blank color %j as no color', (color) => {
+      expect(serviceAccountColorSchema.parse(color)).toBeUndefined();
+    });
+
+    it.each([
       'abc',
       '#',
       '#ab',
@@ -181,11 +194,21 @@ describe('service account schemas', () => {
       '#ggg',
       'red',
       'rgb(1, 2, 3)',
-      ' #abc',
-      '#abc ',
-      '#abc\n',
+      '# abc',
+      '#a bc',
     ])('rejects %j', (color) => {
       expect(serviceAccountColorSchema.safeParse(color).success).toBe(false);
+    });
+
+    it('caps the raw input before it trims, even when the input is only blanks', () => {
+      expect(serviceAccountColorSchema.safeParse(' '.repeat(8)).success).toBe(false);
+      expect(serviceAccountColorSchema.safeParse(' #abcdef').success).toBe(false);
+      expect(
+        serviceAccountColorSchema.safeParse(' '.repeat(SERVICE_ACCOUNT_COLOR_MAX_LENGTH))
+      ).toEqual({
+        success: true,
+        data: undefined,
+      });
     });
 
     it.each([null, 123, ['#abc']])('rejects %j', (color) => {
@@ -201,12 +224,19 @@ describe('service account schemas', () => {
       expect(schema.parse(params)).toEqual(params);
     });
 
-    it('returns cleaned initials and the color as sent', () => {
-      expect(schema.parse({ ...params, initials: ' 🙂 ', color: '#ABC' })).toEqual({
+    it('returns cleaned initials and a cleaned color', () => {
+      expect(schema.parse({ ...params, initials: ' 🙂 ', color: ' #ABC ' })).toEqual({
         ...params,
         initials: '🙂',
         color: '#ABC',
       });
+    });
+
+    it('drops blank initials and a blank color', () => {
+      const parsed = schema.parse({ ...params, initials: '', color: '' });
+      expect(parsed.initials).toBeUndefined();
+      expect(parsed.color).toBeUndefined();
+      expect(schema.parse({ ...params, initials: '  ', color: '   ' })).toEqual(params);
     });
   });
 });

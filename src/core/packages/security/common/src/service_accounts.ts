@@ -36,7 +36,8 @@ export interface CreateServiceAccountParams {
   initials?: string;
   /**
    * Background color of the account's avatar, as a hex color: `#rgb` or `#rrggbb`, in either case.
-   * An account without a color gets one from its name when its avatar is drawn.
+   * Kibana trims leading and trailing whitespace, and treats a blank color as no color. An account
+   * without a color gets one from its name when its avatar is drawn.
    */
   color?: string;
   /**
@@ -243,8 +244,9 @@ export interface ServiceAccount {
    */
   initials?: string;
   /**
-   * The avatar color the account was created with. It is absent when the account has none. See
-   * {@link CreateServiceAccountParams.color}.
+   * The avatar color the account was created with, trimmed. It is absent when the account has none,
+   * because Kibana treats a blank color as no color. An account without a color gets one from its
+   * name when its avatar is drawn. See {@link CreateServiceAccountParams.color}.
    */
   color?: string;
   /** The role names the account was created with. See {@link CreateServiceAccountParams.roles}. */
