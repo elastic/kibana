@@ -77,7 +77,8 @@ export interface SavedObjectsBulkCreateObject<T = unknown> {
   /**
    * Requested platform object-level access for a new object of a type with an access policy. The
    * caller becomes the owner. Creation fails rather than storing the object with broader access.
-   * Not allowed when overwriting an existing object, whose access is always preserved.
+   * Not allowed when overwriting an existing object, whose access is always preserved. It wins
+   * over the `initialAcl` in {@link SavedObjectsCreateOptions}.
    */
   initialAcl?: InitialAccess;
 }

@@ -87,6 +87,10 @@ export interface SavedObjectsCreateOptions extends SavedObjectsBaseOptions {
    * Requested platform object-level access for a new object of a type with an access policy. The
    * caller becomes the owner. Creation fails rather than storing the object with broader access.
    * Not allowed when overwriting an existing object, whose access is always preserved.
+   *
+   * In `bulkCreate`, it applies to every incoming object that does not set its own `initialAcl`.
+   * An object that cannot take it, because it exists or its type has no access policy, fails on
+   * its own.
    */
   initialAcl?: InitialAccess;
 }

@@ -1223,6 +1223,40 @@ describe('object-level security in the repository', () => {
         ]);
         expect([...getBulkWrites().keys()]).toEqual([`${ACL_TYPE}:new`, `${ACL_TYPE}:default`]);
       });
+
+      it('applies the initial access of the call to every object, unless an object requests its own', async () => {
+        const ownRequest: InitialAccess = { general: { access: 'edit' } };
+        mockCreatePreflight(
+          createRawDoc(ACL_TYPE, 'existing', { acl: PUBLIC_ACL }),
+          notFoundDoc(ACL_TYPE, 'default'),
+          notFoundDoc(ACL_TYPE, 'own'),
+          notFoundDoc(OTHER_TYPE, 'other')
+        );
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate(
+          [
+            { type: ACL_TYPE, id: 'existing', attributes: { title: 'new' } },
+            { type: ACL_TYPE, id: 'default', attributes: { title: 'new' } },
+            { type: ACL_TYPE, id: 'own', attributes: { title: 'new' }, initialAcl: ownRequest },
+            { type: OTHER_TYPE, id: 'other', attributes: { title: 'new' } },
+          ],
+          { overwrite: true, initialAcl: REQUESTED_ACCESS }
+        );
+
+        // The request of the call is never dropped: an object that cannot take it fails.
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['existing', 400],
+          ['default', undefined],
+          ['own', undefined],
+          ['other', 400],
+        ]);
+        expect(olsExtension.getInitialAcl.mock.calls.map(([params]) => params)).toEqual([
+          { type: ACL_TYPE, id: 'default', namespace: undefined, requested: REQUESTED_ACCESS },
+          { type: ACL_TYPE, id: 'own', namespace: undefined, requested: ownRequest },
+        ]);
+        expect([...getBulkWrites().keys()]).toEqual([`${ACL_TYPE}:default`, `${ACL_TYPE}:own`]);
+      });
     });
 
     describe('#update', () => {

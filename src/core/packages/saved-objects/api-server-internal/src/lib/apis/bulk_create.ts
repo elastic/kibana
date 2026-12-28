@@ -276,14 +276,16 @@ export const performBulkCreate = async <T>(
   // writes are prepared, so that the writes keep the order of the objects. A new object with a
   // caller's version gets none when OLS enforces its type: `getWriteVersion` refuses that write
   // below, and a refused write must not log the creation of its ACL. An overwrite always keeps the
-  // stored access, so it cannot request initial access.
+  // stored access, so it cannot request initial access. The access that an object requests wins
+  // over the access that the call requests for every object, as for `accessControl`.
   const initialAcls: Array<{ acl?: StoredAcl } | { error: Payload }> = [];
   for (const result of authorizedResults) {
     if (isLeft(result)) {
       initialAcls.push({});
       continue;
     }
-    if (!isNewObject(result.value.esRequestIndex) && result.value.object.initialAcl) {
+    const initialAcl = result.value.object.initialAcl ?? options.initialAcl;
+    if (!isNewObject(result.value.esRequestIndex) && initialAcl) {
       const error = SavedObjectsErrorHelpers.createBadRequestError(
         'Cannot set the initial access of an object that already exists'
       );
@@ -297,7 +299,7 @@ export const performBulkCreate = async <T>(
       initialAcls.push({});
       continue;
     }
-    const { type, id, initialNamespaces, initialAcl } = result.value.object;
+    const { type, id, initialNamespaces } = result.value.object;
     try {
       const acl = await olsHelper.getInitialAcl(
         type,
