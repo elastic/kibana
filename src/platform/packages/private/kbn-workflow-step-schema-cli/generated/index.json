@@ -97,6 +97,7 @@
     ".netskope",
     ".new_relic",
     ".notion",
+    ".nvd",
     ".okta",
     ".one_drive",
     ".onelogin",
@@ -1469,6 +1470,10 @@
     "notion.getPage",
     "notion.queryDataSource",
     "notion.searchPageOrDSByTitle",
+    "nvd.getCve",
+    "nvd.getCveHistory",
+    "nvd.searchCves",
+    "nvd.searchProducts",
     "okta.activateUser",
     "okta.addUserToGroup",
     "okta.clearUserSessions",
@@ -2240,11 +2245,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7d0cff5510a7f57d52e91010a8d40ac406d339492d8d46bf25d3da01ea314669"
+      "sha256": "97d4f15545f8e809e17aeaea9a782658932297b154a931b44510e57e187a52fc"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "c9fe9d13a6cec8bd8ccc25b7f25775c5c82b488c7c522f92b9f9a70e8f45bc0e"
+      "sha256": "8aa0ed624dc23df54d812bde8a36054b948693d97ef179dd415c7fe8660697da"
     }
   }
 }
