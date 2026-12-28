@@ -686,24 +686,8 @@ export class QueryRuleOrchestrator {
     );
   }
 
-  /**
-   * Deletes with the caller's rules client. When the delete fails, for instance because the caller
-   * may not delete rules, the rules are disabled so they stop running, and the delete error is
-   * thrown so the sync run records the failure.
-   */
   private async deleteHandedOverRules(sourceId: string, ruleIds: string[]): Promise<void> {
-    try {
-      await this.rulesManagementClient.bulkDeleteRules(ruleIds);
-    } catch (deleteError) {
-      await this.rulesManagementClient.setRulesEnabled(ruleIds, false).catch((disableError) => {
-        this.logger.error(
-          `Failed to disable the rules of source "${sourceId}" left after Discovery was purged in space "${
-            this.space
-          }": ${disableError instanceof Error ? disableError.message : String(disableError)}`
-        );
-      });
-      throw deleteError;
-    }
+    await this.rulesManagementClient.bulkDeleteRules(ruleIds);
     this.logger.info(
       `Deleted ${ruleIds.length} rule(s) of source "${sourceId}" left after Discovery was purged in space "${
         this.space

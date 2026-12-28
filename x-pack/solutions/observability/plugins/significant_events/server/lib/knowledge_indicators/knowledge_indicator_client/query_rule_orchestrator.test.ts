@@ -1063,18 +1063,6 @@ describe('QueryRuleOrchestrator', () => {
         expect(rulesClient.setRulesEnabled).not.toHaveBeenCalled();
       });
 
-      it('disables the rules of a purged space it cannot delete, and fails the reconcile', async () => {
-        const { orchestrator, rulesClient } = setUp(async () => 'purged');
-        rulesClient.bulkDeleteRules.mockRejectedValue(new Error('forbidden'));
-
-        await expect(orchestrator.reconcileSource(SOURCE)).rejects.toThrow('forbidden');
-
-        expect(rulesClient.setRulesEnabled).toHaveBeenCalledWith(
-          ['rule-1', 'rule-2', 'rule-orphan'],
-          false
-        );
-      });
-
       it.each<[string, () => Promise<DiscoveryHandoverState>]>([
         ['active', async () => 'active'],
         ['still retiring', async () => 'retiring'],
