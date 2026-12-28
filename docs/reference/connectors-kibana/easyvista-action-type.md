@@ -121,7 +121,7 @@ These actions return the EasyVista response unchanged.
 These actions return `ticketNumber` and `href`. The `href` value is the address of the ticket in the EasyVista REST API, not a link to the ticket page.
 
 `createTicket`
-:   Create one ticket from a catalog entry. The EasyVista documentation says that EasyVista also starts its own workflow for the new ticket. Before you use this action in a {{kib}} workflow, refer to [Avoid duplicate tickets](#easyvista-duplicates). Required input: `catalogGuid` or `catalogCode`, which are `CATALOG_GUID` and `CODE` in the result of `listCatalogEntries`. Use the code when the GUID is missing. Optional inputs:
+:   Create one ticket from a catalog entry. EasyVista also [starts its own workflow for the new ticket](https://docs.easyvista.com/docs/rest-api-create-an-incident-request). Before you use this action in a {{kib}} workflow, refer to [Avoid duplicate tickets](#easyvista-duplicates). Required input: `catalogGuid` or `catalogCode`, which are `CATALOG_GUID` and `CODE` in the result of `listCatalogEntries`. Use the code when the GUID is missing. Optional inputs:
 
     - `title`: Up to 500 characters.
     - `description`: Up to 10,000 characters.
