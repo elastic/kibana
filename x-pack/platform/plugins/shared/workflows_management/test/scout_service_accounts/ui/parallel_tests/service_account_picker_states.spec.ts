@@ -154,7 +154,9 @@ test.describe('Service account picker states', { tag: tags.stateful.classic }, (
     await expect(
       editor.serviceAccountPopup.getByRole('button', { name: 'Create account' })
     ).toBeInViewport();
-    await expect.poll(() => editor.getServiceAccountBadgeText()).toContain(name);
+    await expect
+      .poll(() => editor.getServiceAccountBadgeText())
+      .toContain(editor.serviceAccountBadgeLabel(name));
     await expect(
       editor.yamlEditor.getByText('Select service account', { exact: true })
     ).toBeHidden();

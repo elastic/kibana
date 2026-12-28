@@ -495,6 +495,15 @@ export class WorkflowEditorPage {
     await this.page.keyboard.press('Enter');
   }
 
+  /**
+   * What the inline badge shows of a label. It keeps 32 characters, the last one an ellipsis when
+   * the label is longer, and the hover panel shows the whole label.
+   */
+  serviceAccountBadgeLabel(label: string): string {
+    const characters = Array.from(label);
+    return characters.length > 32 ? `${characters.slice(0, 31).join('')}…` : label;
+  }
+
   async getServiceAccountBadgeText(): Promise<string> {
     return (await this.serviceAccountBadges.allTextContents()).join('').replaceAll('\u00a0', ' ');
   }

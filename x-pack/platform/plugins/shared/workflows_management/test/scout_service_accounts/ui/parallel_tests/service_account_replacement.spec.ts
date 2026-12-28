@@ -33,7 +33,7 @@ test.describe('Changing a saved workflow service account', { tag: tags.stateful.
     await editor.gotoWorkflow(boundWorkflowId);
     await expect
       .poll(() => editor.getServiceAccountBadgeText())
-      .toBe(`✓ ${replacementServiceAccount.name}`);
+      .toBe(`✓ ${editor.serviceAccountBadgeLabel(replacementServiceAccount.name)}`);
     await editor.openServiceAccountPicker(workflowYaml);
     await editor.typeServiceAccountSearch(serviceAccount.name);
     await expect(

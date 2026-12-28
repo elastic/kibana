@@ -48,7 +48,7 @@ test.describe(
         await editor.gotoWorkflow(workflowId);
         await expect
           .poll(() => editor.getServiceAccountBadgeText())
-          .toBe(`✓ ${serviceAccount.name}`);
+          .toBe(`✓ ${editor.serviceAccountBadgeLabel(serviceAccount.name)}`);
         await editor.hoverServiceAccountBadge();
         await expect(editor.serviceAccountPopup).toContainText(serviceAccount.name);
         await expect(editor.serviceAccountPopup).toContainText(`ID: ${serviceAccount.id}`);
