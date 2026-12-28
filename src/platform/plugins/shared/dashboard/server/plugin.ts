@@ -19,6 +19,10 @@ import type {
 import type { ContentManagementServerSetup } from '@kbn/content-management-plugin/server';
 import type { SharePluginStart } from '@kbn/share-plugin/server';
 import type {
+  SavedObjectsManagementPluginSetup,
+  SavedObjectsManagementPluginStart,
+} from '@kbn/saved-objects-management-plugin/server';
+import type {
   PluginInitializerContext,
   CoreSetup,
   CoreStart,
@@ -58,6 +62,8 @@ import { registerDashboardDrilldown } from './dashboard_drilldown/register_dashb
 import { getDashboardStateSchema } from './api/dashboard_state_schemas';
 import { startChangeHistoryClient } from './change_history/change_history_service';
 import { createDashboardWriteClient } from './dashboard_write_client';
+import { createDashboardApiBodyEntry } from './api/api_body_entry';
+import { DASHBOARD_SAVED_OBJECT_TYPE } from '../common/constants';
 
 export const DEFER_BELOW_FOLD = `labs:dashboard:deferBelowFold` as const;
 
@@ -66,6 +72,7 @@ interface SetupDeps {
   usageCollection?: UsageCollectionSetup;
   taskManager: TaskManagerSetupContract;
   contentManagement: ContentManagementServerSetup;
+  savedObjectsManagement: SavedObjectsManagementPluginSetup;
 }
 
 export interface StartDeps {
@@ -76,6 +83,7 @@ export interface StartDeps {
   share?: SharePluginStart;
   security?: SecurityPluginStart;
   spaces?: SpacesPluginStartApi;
+  savedObjectsManagement: SavedObjectsManagementPluginStart;
 }
 
 export class DashboardPlugin implements Plugin<
@@ -88,8 +96,10 @@ export class DashboardPlugin implements Plugin<
   private apiUsageCounter?: UsageCounter;
   private readonly currentKibanaVersion: string;
   private changeHistoryClient: ChangeHistoryClient | undefined;
+  private readonly initializerContext: PluginInitializerContext;
 
   constructor(initializerContext: PluginInitializerContext) {
+    this.initializerContext = initializerContext;
     this.logger = initializerContext.logger.get();
     this.currentKibanaVersion = initializerContext.env.packageInfo.version;
   }
@@ -106,6 +116,11 @@ export class DashboardPlugin implements Plugin<
     );
 
     plugins.contentManagement.favorites.registerFavoriteType('dashboard');
+
+    plugins.savedObjectsManagement.registerApiBodyEntry(
+      DASHBOARD_SAVED_OBJECT_TYPE,
+      createDashboardApiBodyEntry()
+    );
 
     if (plugins.taskManager) {
       initializeDashboardTelemetryTask(this.logger, core, plugins.taskManager, plugins.embeddable);
@@ -160,7 +175,12 @@ export class DashboardPlugin implements Plugin<
       },
     };
     core.uiSettings.register(dashboardUiSettings);
-    registerRoutes(core, this.apiUsageCounter, this.logger);
+    const { maxImportExportSize, maxImportPayloadBytes } =
+      this.initializerContext.config.legacy.get().savedObjects;
+    registerRoutes(core, this.apiUsageCounter, this.logger, {
+      maxImportExportSize,
+      maxImportPayloadBytes: maxImportPayloadBytes.getValueInBytes(),
+    });
 
     void registerAccessControl({
       http: core.http,

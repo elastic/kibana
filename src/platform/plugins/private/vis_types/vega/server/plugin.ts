@@ -23,10 +23,12 @@ import type {
   VisTypeVegaPluginSetup,
   VisTypeVegaPluginStart,
 } from './types';
+import { VEGA_SAVED_OBJECT_TYPE } from '../common/constants';
 import { getVegaEmbeddableSchema, type VegaByValueState } from './embeddable/schema';
 import { getTransforms } from './embeddable/transforms';
 import { vegaLibraryItemSavedObjectType } from './vega_saved_object';
 import { registerRoutes } from './api/register_routes';
+import { vegaApiBodyEntry } from './api/api_body_entry';
 import {
   LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
   LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
@@ -44,13 +46,19 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
 
   public setup(
     core: CoreSetup,
-    { embeddable, usageCollection, visualizations }: VisTypeVegaPluginSetupDependencies
+    {
+      embeddable,
+      savedObjectsManagement,
+      usageCollection,
+      visualizations,
+    }: VisTypeVegaPluginSetupDependencies
   ) {
     embeddable.registerEmbeddableServerDefinition(VEGA_EMBEDDABLE_TYPE, {
       title: 'Vega',
       getTransforms: (drilldownTransforms) => getTransforms(drilldownTransforms, this.logger),
       getSchema: (getDrilldownsSchema) => getVegaEmbeddableSchema(getDrilldownsSchema),
     });
+    savedObjectsManagement.registerApiBodyEntry(VEGA_SAVED_OBJECT_TYPE, vegaApiBodyEntry);
 
     core.savedObjects.registerType(vegaLibraryItemSavedObjectType);
 

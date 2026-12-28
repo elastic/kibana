@@ -13,6 +13,7 @@
       "contentManagement",
       "dashboard",
       "embeddable",
+      "savedObjectsManagement",
       "uiActions",
       "visualizations"
     ],

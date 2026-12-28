@@ -48,7 +48,8 @@
     "@kbn/scout",
     "@kbn/dashboard-constants",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/saved-objects-management-plugin"
   ],
   "exclude": ["target/**/*"]
 }

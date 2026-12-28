@@ -29,6 +29,11 @@ import { getDashboardListingTabs, toContentListPageTabs } from './get_dashboard_
 import type { DashboardListingProps } from './types';
 import { openImportDashboardJsonFlyout } from './import_json/open_import_dashboard_json_flyout';
 import { importDashboardJsonStrings } from './import_json/_import_dashboard_json_strings';
+import { openImportReferencedObjectsFlyout } from './import_referenced_objects/open_import_referenced_objects_flyout';
+import { importReferencedObjectsStrings } from './import_referenced_objects/_import_referenced_objects_strings';
+import { openExportReferencedObjectsFlyout } from './export_referenced_objects/open_export_referenced_objects_flyout';
+import { exportReferencedObjectsStrings } from '../dashboard_app/top_nav/share/export_referenced_objects/_export_referenced_objects_strings';
+import { EXPORT_REFERENCED_OBJECTS_ENABLED_FLAG } from '../../common/constants';
 import { getDashboardCapabilities } from '../utils/get_dashboard_capabilities';
 import { confirmCreateWithUnsaved } from './confirm_overlays';
 import { getDashboardBackupService } from '../services/dashboard_api_services';
@@ -55,6 +60,7 @@ export const DashboardListing = ({
 
   const [refreshListBouncer, setRefreshListBouncer] = useState(false);
   const [pageDataTestSubject, setPageDataTestSubject] = useState<string>();
+  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>([]);
 
   const tabs = useMemo(
     () =>
@@ -145,6 +151,7 @@ export const DashboardListing = ({
         useSessionStorageIntegration,
         initialFilter,
         refreshListBouncer,
+        onSelectionChange: setSelectedDashboardIds,
         parentProps: tabParentProps,
       }),
     [
@@ -171,6 +178,18 @@ export const DashboardListing = ({
     [activeTabId]
   );
 
+  const isExportReferencedObjectsEnabled = coreServices.featureFlags.useBooleanValue(
+    EXPORT_REFERENCED_OBJECTS_ENABLED_FLAG,
+    false
+  );
+
+  const onImportReferencedObjectsComplete = useCallback(() => {
+    // Only refresh the Dashboards table: importing should not affect other registered tabs.
+    if (activeTabId === DASHBOARD_APP_ID) {
+      setRefreshListBouncer((b) => !b);
+    }
+  }, [activeTabId]);
+
   const createDashboardAction = useCallback(() => {
     if (useSessionStorageIntegration && getDashboardBackupService().dashboardHasUnsavedEdits()) {
       confirmCreateWithUnsaved(() => {
@@ -183,7 +202,7 @@ export const DashboardListing = ({
   }, [goToDashboard, useSessionStorageIntegration]);
 
   const appMenu = useMemo<AppMenuConfig | undefined>(() => {
-    const { createNew } = getDashboardCapabilities();
+    const { createNew, showWriteControls } = getDashboardCapabilities();
     const secondaryCreateActions = getTabs
       ? getTabs()
           .filter((tab) => Boolean(tab.createAction))
@@ -222,27 +241,74 @@ export const DashboardListing = ({
                 : undefined,
           }
         : undefined,
-      items: createNew
-        ? [
-            {
-              id: 'importDashboardJson',
-              order: 0,
-              label: i18n.translate('dashboard.listing.importDashboardButtonLabel', {
-                defaultMessage: 'Import dashboard',
-              }),
-              iconType: 'upload',
-              testId: 'dashboardListingImportButton',
-              run: (params) => {
-                openImportDashboardJsonFlyout({
-                  onImportSuccess,
-                  returnFocus: params?.returnFocus,
-                });
+      items: [
+        ...(createNew
+          ? [
+              // With the flag on, one entry imports an Export file or a dashboard body.
+              isExportReferencedObjectsEnabled
+                ? {
+                    id: 'importReferencedObjects',
+                    order: 0,
+                    label: importReferencedObjectsStrings.getMenuItemLabel(),
+                    iconType: 'upload',
+                    testId: 'dashboardListingImportButton',
+                    run: (params?: { returnFocus?: () => void }) => {
+                      openImportReferencedObjectsFlyout({
+                        onImportComplete: onImportReferencedObjectsComplete,
+                        returnFocus: params?.returnFocus,
+                      });
+                    },
+                  }
+                : {
+                    id: 'importDashboardJson',
+                    order: 0,
+                    label: i18n.translate('dashboard.listing.importDashboardButtonLabel', {
+                      defaultMessage: 'Import dashboard',
+                    }),
+                    iconType: 'upload',
+                    testId: 'dashboardListingImportButton',
+                    run: (params?: { returnFocus?: () => void }) => {
+                      openImportDashboardJsonFlyout({
+                        onImportSuccess,
+                        returnFocus: params?.returnFocus,
+                      });
+                    },
+                  },
+            ]
+          : []),
+        // Only users who can select dashboards in the table can export a selection.
+        ...(isExportReferencedObjectsEnabled &&
+        showWriteControls &&
+        activeTabId === DASHBOARD_APP_ID
+          ? [
+              {
+                id: 'exportReferencedObjects',
+                order: 2,
+                label: exportReferencedObjectsStrings.getExportSelectedButtonLabel(
+                  selectedDashboardIds.length
+                ),
+                iconType: 'upload',
+                testId: 'dashboardListingExportReferencedObjectsButton',
+                disableButton: selectedDashboardIds.length === 0,
+                run: (params?: { returnFocus?: () => void }) =>
+                  openExportReferencedObjectsFlyout({
+                    dashboardIds: selectedDashboardIds,
+                    returnFocus: params?.returnFocus,
+                  }),
               },
-            },
-          ]
-        : [],
+            ]
+          : []),
+      ],
     };
-  }, [onImportSuccess, createDashboardAction, getTabs]);
+  }, [
+    onImportSuccess,
+    createDashboardAction,
+    getTabs,
+    isExportReferencedObjectsEnabled,
+    onImportReferencedObjectsComplete,
+    activeTabId,
+    selectedDashboardIds,
+  ]);
 
   const sectionLabel = activeTabTitle ?? dashboardListingTitle;
 

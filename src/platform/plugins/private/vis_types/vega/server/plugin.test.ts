@@ -13,9 +13,12 @@ import {
   createEmbeddableSetupMock,
   mockGetDrilldownsSchema,
 } from '@kbn/embeddable-plugin/server/mocks';
+import { savedObjectsManagementPluginMock } from '@kbn/saved-objects-management-plugin/server/mocks';
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { VisTypeVegaPlugin } from './plugin';
+import { VEGA_SAVED_OBJECT_TYPE } from '../common/constants';
+import { vegaApiBodyEntry } from './api/api_body_entry';
 import { LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG } from './legacy_vega_panel_replacement/constants';
 
 describe('VisTypeVegaPlugin (server)', () => {
@@ -31,6 +34,7 @@ describe('VisTypeVegaPlugin (server)', () => {
       key === LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG ? replacementFlag$ : of(fallback)
     );
     const embeddable = createEmbeddableSetupMock();
+    const savedObjectsManagement = savedObjectsManagementPluginMock.createSetupContract();
     const visualizations = {
       registerReadOnlyVisType: jest.fn(),
       registerLegacyPanelReplacement: jest.fn(),
@@ -39,11 +43,12 @@ describe('VisTypeVegaPlugin (server)', () => {
     const initializerContext = coreMock.createPluginInitializerContext();
     const plugin = new VisTypeVegaPlugin(initializerContext);
     plugins.push(plugin);
-    plugin.setup(coreSetup, { embeddable, visualizations });
+    plugin.setup(coreSetup, { embeddable, savedObjectsManagement, visualizations });
     plugin.start(coreStart);
 
     return {
       embeddable,
+      savedObjectsManagement,
       visualizations,
       replacementFlag$,
       logger: initializerContext.logger.get(),
@@ -89,6 +94,15 @@ describe('VisTypeVegaPlugin (server)', () => {
     // The library item owns the query and filters.
     const query = { language: 'kql', expression: 'bytes > 1000' };
     expect(schema!.parse({ ref_id: 'library-item', query })).toEqual({ ref_id: 'library-item' });
+  });
+
+  test('registers the Vega library item API body entry', () => {
+    const { savedObjectsManagement } = setupPlugin();
+
+    expect(savedObjectsManagement.registerApiBodyEntry).toHaveBeenCalledWith(
+      VEGA_SAVED_OBJECT_TYPE,
+      vegaApiBodyEntry
+    );
   });
 
   describe('legacy Vega panel replacement', () => {

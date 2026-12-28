@@ -15,6 +15,7 @@
       "expressions",
       "uiActions",
       "visualizations",
+      "savedObjectsManagement"
     ],
     "requiredBundles": ["kibanaReact"],
     "optionalPlugins": ["usageCollection"]

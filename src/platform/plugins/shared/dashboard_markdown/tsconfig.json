@@ -30,7 +30,8 @@
     "@kbn/as-code-shared-telemetry",
     "@kbn/dashboard-markdown-schemas",
     "@kbn/visualizations-components",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/saved-objects-management-plugin"
   ],
   "exclude": ["target/**/*"]
 }
