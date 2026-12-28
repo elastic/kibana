@@ -57,3 +57,9 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: list_very_attacked_people
+    type: proofpoint_tap.listVeryAttackedPeople
+    connector-id: __PROOFPOINT_TAP_CONNECTOR_ID__
+    with:
+      window: 30
+      size: 100

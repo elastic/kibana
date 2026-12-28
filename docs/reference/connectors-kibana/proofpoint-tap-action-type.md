@@ -107,7 +107,7 @@ The six event actions read the events TAP recorded in one window. Give exactly o
 * `sinceTime`: an ISO 8601 date and time with a time zone within the last hour, such as `2026-12-01T10:00:00Z`. The window ends at the current time.
 * `interval`: an ISO 8601 interval, such as `2026-12-01T10:00:00Z/2026-12-01T11:00:00Z` or `PT30M/2026-12-01T11:00:00Z`.
 
-TAP accepts a window of 30 seconds to 1 hour and answers with a 400 error otherwise. An `interval` can start at most 7 days back. To read a window older than the last hour, use `interval`.
+A window can be at most 1 hour. An `interval` must also be at least 30 seconds and can start at most 7 days back. TAP answers with a 400 error otherwise. To read a window older than the last hour, use `interval`.
 
 An empty window returns empty lists and `queryEndTime`. To poll without gaps, start the next window at the returned `queryEndTime`. Windows that overlap can return the same event twice.
 

@@ -30,7 +30,7 @@ export const ProofpointTap: ConnectorSpec = {
     displayName: 'Proofpoint TAP',
     description: i18n.translate('connectorSpecs.proofpointTap.metadata.description', {
       defaultMessage:
-        'Read threat events, threat and campaign intelligence and people risk from Proofpoint TAP, and decode rewritten URLs.',
+        'Read threat events, campaigns, forensic reports, and the most attacked people in Proofpoint TAP, and decode rewritten URLs.',
     }),
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
@@ -84,14 +84,15 @@ export const ProofpointTap: ConnectorSpec = {
   skill: [
     '## Proofpoint TAP',
     '',
-    '- Events: `fetchAllEvents` (or one feed: `fetchDeliveredMessageEvents`, `fetchBlockedMessageEvents`, `fetchPermittedClickEvents`, `fetchBlockedClickEvents`, `fetchIssues`) with exactly one window: sinceSeconds (up to 3600), sinceTime or interval. Poll the next window from the returned queryEndTime.',
+    '- Events: `fetchAllEvents` (or one feed: `fetchDeliveredMessageEvents`, `fetchBlockedMessageEvents`, `fetchPermittedClickEvents`, `fetchBlockedClickEvents`, `fetchIssues`) with exactly one window of at most 1 hour: sinceSeconds (1 to 3600), sinceTime (within the last hour) or interval (30 seconds to 1 hour, up to 7 days back). Poll the next window from the returned queryEndTime.',
+    '- Response size: TAP has no paging and Kibana refuses a response over 1 MB (xpack.actions.maxResponseContentLength). On a busy tenant use a shorter window, such as sinceSeconds 300 to 900, or ask the Kibana administrator to raise that setting.',
     '- An empty window is a normal result: empty arrays and queryEndTime.',
     '- Threats: take a threat id from an event (threatsInfoMap[].threatID or threatID) and call `getThreatSummary`, then `getForensics` for indicators.',
     '- Campaigns: `listCampaignIds` with an interval up to 1 day, then `getCampaign` for each id.',
     '- People: `listVeryAttackedPeople` and `listTopClickers` with window 14, 30 or 90.',
     '- Links: `decodeUrl` turns urldefense links into the original URL; a link it cannot decode comes back with success false.',
     '',
-    'Quotas are counted per 24 hours. listCampaignIds, listVeryAttackedPeople and listTopClickers allow only 50 calls, and getForensics 50 calls per threat id; a 429 error means the quota is used up, so do not call again right away.',
+    'Quotas are counted per 24 hours. The SIEM actions share 1800 calls, and fetchPermittedClickEvents has its own 1800. listCampaignIds, listVeryAttackedPeople and listTopClickers allow only 50 calls, and getForensics 50 calls per threat id; a 429 error means the quota is used up, so do not call again right away.',
   ].join('\n'),
 
   test: {

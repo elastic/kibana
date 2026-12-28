@@ -7,19 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const WINDOW =
-  'Give exactly one window of at most 1 hour: interval (up to 7 days back), sinceSeconds or sinceTime (within the last hour).';
-const SIEM_SIZE =
-  'Kibana refuses a response over 1 MB (xpack.actions.maxResponseContentLength) and TAP has no paging: on a busy tenant use a shorter window, e.g. sinceSeconds 300 to 900, or ask the Kibana administrator to raise that setting.';
-const SIEM_QUOTA = 'Quota: 1800 calls per 24 hours, shared by the SIEM actions.';
-
 export const ACTION_DESCRIPTIONS = {
-  fetchAllEvents: `Fetch every Proofpoint TAP event tied to a known threat in one time window: messagesDelivered, messagesBlocked, clicksPermitted and clicksBlocked, plus queryEndTime. Use it as the main polling source; each event carries threat ids for getThreatSummary or getForensics. ${WINDOW} ${SIEM_SIZE} ${SIEM_QUOTA}`,
-  fetchDeliveredMessageEvents: `Fetch Proofpoint TAP messages that reached a mailbox while carrying a known threat, in one time window (messagesDelivered plus queryEndTime). ${WINDOW} ${SIEM_SIZE} ${SIEM_QUOTA}`,
-  fetchBlockedMessageEvents: `Fetch Proofpoint TAP messages blocked because they carried a known threat, in one time window (messagesBlocked plus queryEndTime). ${WINDOW} ${SIEM_SIZE} ${SIEM_QUOTA}`,
-  fetchPermittedClickEvents: `Fetch Proofpoint TAP clicks on malicious URLs that were allowed through, in one time window (clicksPermitted plus queryEndTime). Use it to find users who clicked a threat. ${WINDOW} ${SIEM_SIZE} Quota: 1800 calls per 24 hours, its own pool.`,
-  fetchBlockedClickEvents: `Fetch Proofpoint TAP clicks on malicious URLs that were blocked, in one time window (clicksBlocked plus queryEndTime). ${WINDOW} ${SIEM_SIZE} ${SIEM_QUOTA}`,
-  fetchIssues: `Fetch the Proofpoint TAP issues for one time window: delivered threat messages (messagesDelivered) and permitted malicious clicks (clicksPermitted), plus queryEndTime. ${WINDOW} ${SIEM_SIZE} ${SIEM_QUOTA}`,
+  fetchAllEvents:
+    'Fetch every Proofpoint TAP event tied to a known threat in one time window: messagesDelivered, messagesBlocked, clicksPermitted and clicksBlocked, plus queryEndTime. Use it as the main polling source; each event carries threat ids for getThreatSummary or getForensics.',
+  fetchDeliveredMessageEvents:
+    'Fetch Proofpoint TAP messages that reached a mailbox while carrying a known threat, in one time window (messagesDelivered plus queryEndTime).',
+  fetchBlockedMessageEvents:
+    'Fetch Proofpoint TAP messages blocked because they carried a known threat, in one time window (messagesBlocked plus queryEndTime).',
+  fetchPermittedClickEvents:
+    'Fetch Proofpoint TAP clicks on malicious URLs that were allowed through, in one time window (clicksPermitted plus queryEndTime). Use it to find users who clicked a threat.',
+  fetchBlockedClickEvents:
+    'Fetch Proofpoint TAP clicks on malicious URLs that were blocked, in one time window (clicksBlocked plus queryEndTime).',
+  fetchIssues:
+    'Fetch the Proofpoint TAP issues for one time window: delivered threat messages (messagesDelivered) and permitted malicious clicks (clicksPermitted), plus queryEndTime.',
   getThreatSummary:
     'Get Proofpoint TAP intelligence for one threat id from an event: type, category (impostor, malware, phish, spam), status, severity, actors, families, malware, techniques and brands. A 404 error means TAP has no threat with this id.',
   getForensics:
