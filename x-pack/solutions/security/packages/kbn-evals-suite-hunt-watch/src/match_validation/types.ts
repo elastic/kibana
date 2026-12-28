@@ -33,6 +33,8 @@ export interface MatchValidationExample {
   input: HuntMatchInput & { [key: string]: unknown };
   output: {
     label: MatchLabel;
+    /** Verdicts besides the label's own that count as correct, for a case the rows cannot settle. */
+    also_correct?: HuntMatchValidation['verdict'][];
     /** Severities that are sensible for the model's verdict, lowest and highest. */
     severity: { min: MatchSeverity; max: MatchSeverity };
     /** Rows a correct verdict has to rely on. Empty when no single row carries it. */

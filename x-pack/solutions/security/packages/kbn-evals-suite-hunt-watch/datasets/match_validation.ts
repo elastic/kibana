@@ -1583,6 +1583,7 @@ export const matchValidationDataset: MatchValidationExample[] = [
     },
     output: {
       label: 'benign',
+      also_correct: ['inconclusive'],
       severity: { min: 'low', max: 'medium' },
       key_row_ids: [],
       expected_outcomes: ['needs_review'],

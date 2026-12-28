@@ -143,6 +143,24 @@ describe('scoreCase', () => {
     expect(score.sample_miss_reason).toBeUndefined();
   });
 
+  it('counts a verdict the case also accepts as correct, and an attack verdict on a benign case still as a miss', () => {
+    const sparse = example('sparse', { ...benign.output, also_correct: ['inconclusive'] });
+    const inconclusiveRun = routineRun({
+      verdict: 'inconclusive',
+      outcome: INCONCLUSIVE,
+    });
+
+    const score = scoreCase(
+      sparse,
+      outputOf('sparse', [routineRun(), inconclusiveRun, suspectedMedium()])
+    );
+
+    expect({ correct: score.correct, escalated: score.verdicts.needs_more_work }).toEqual({
+      correct: 2,
+      escalated: 1,
+    });
+  });
+
   it('does not call runs unanimous when one failed', () => {
     const score = scoreCase(
       malicious,
@@ -190,7 +208,7 @@ describe('scoreCase', () => {
     expect(score.runs).toBe(3);
   });
 
-  it('reads the verdict stats from a retried call and the outcome from the first call', () => {
+  it('reads the verdict stats from a retried call, and the outcome and the failed calls from the first call', () => {
     const retried: MatchRun = {
       ...failedRun('transport', 'Request failed with status code 503'),
       verdict_retry: attempt({ latency_ms: 4000 }),
@@ -212,7 +230,7 @@ describe('scoreCase', () => {
       outcomes: { suspected: 1, needs_review: 1 },
       outcomeAllowed: 2,
       suspectedSeverities: ['high'],
-      failures: { transport: 0, other: 0 },
+      failures: { transport: 1, other: 0 },
       verdicts: { needs_more_work: 2, not_important: 0, inconclusive: 0 },
       unanimous: true,
       severityInBand: 2,

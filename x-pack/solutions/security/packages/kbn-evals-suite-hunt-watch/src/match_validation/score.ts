@@ -59,7 +59,7 @@ export interface CaseScore {
   label: MatchLabel;
   tags: MatchTag[];
   runs: number;
-  /** Failed verdict calls; a first call's transport error counts only when its retry failed too. */
+  /** Runs whose first call failed, as the hunt records them: it never retries. */
   failures: Record<MatchFailure, number>;
   verdicts: Record<HuntMatchVerdict, number>;
   /** Runs that returned the verdict the label calls for. */
@@ -90,6 +90,7 @@ export const scoreCase = (
 ): CaseScore => {
   const {
     label,
+    also_correct: alsoCorrect = [],
     severity,
     key_row_ids: keyRowIds,
     expected_outcomes: expectedOutcomes,
@@ -98,6 +99,8 @@ export const scoreCase = (
   const verdictAttempts = runs.map(verdictAttemptOf);
   const completed = verdictAttempts.filter(isCompleted);
   const failed = verdictAttempts.filter(isFailed);
+  const firstAttempts: MatchAttempt[] = runs;
+  const firstFailed = firstAttempts.filter(isFailed);
   const expected = expectedVerdict(label);
   const verdicts: Record<HuntMatchVerdict, number> = {
     needs_more_work: 0,
@@ -115,11 +118,11 @@ export const scoreCase = (
     tags: example.metadata.tags,
     runs: runs.length,
     failures: {
-      transport: failed.filter(({ failure }) => failure === 'transport').length,
-      other: failed.filter(({ failure }) => failure === 'other').length,
+      transport: firstFailed.filter(({ failure }) => failure === 'transport').length,
+      other: firstFailed.filter(({ failure }) => failure === 'other').length,
     },
     verdicts,
-    correct: verdicts[expected],
+    correct: [expected, ...alsoCorrect].reduce((total, verdict) => total + verdicts[verdict], 0),
     unanimous:
       runs.length > 0 &&
       completed.length === runs.length &&
