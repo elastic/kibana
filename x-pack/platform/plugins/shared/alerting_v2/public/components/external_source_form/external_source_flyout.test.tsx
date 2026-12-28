@@ -13,13 +13,40 @@ import {
   MAX_TAG_LENGTH,
   MAX_TAGS,
 } from '@kbn/alerting-v2-constants';
-import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH } from '@kbn/alerting-v2-schemas';
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  type ListExternalSourceTypesResponse,
+} from '@kbn/alerting-v2-schemas';
 import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
 import { ExternalSourceFlyout } from './external_source_flyout';
+
+const mockTypeAvailability: { data: ListExternalSourceTypesResponse } = {
+  data: {
+    inbound_events_enabled: true,
+    types: [
+      {
+        type: 'datadog',
+        connector_type_id: '.datadog',
+        available: true,
+        minimum_license_required: 'enterprise',
+        checks: {
+          connector_type_registered: true,
+          enabled_in_config: true,
+          enabled_in_license: true,
+        },
+      },
+    ],
+  },
+};
+
+jest.mock('../../hooks/use_fetch_external_source_types', () => ({
+  useFetchExternalSourceTypes: () => mockTypeAvailability,
+}));
 
 const ROTATE_TOKEN_PATH = '/internal/actions/connector/connector-1/_rotate_event_token';
 const CREATED_SOURCE = { id: 'source-1', type: 'datadog', connector_id: 'connector-1' };
