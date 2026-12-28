@@ -554,8 +554,19 @@ describe('AlertEventsClient.createSignalEvent', () => {
     );
     expect(docs[0]).not.toHaveProperty('alert');
     expect(docs[0]).not.toHaveProperty('rule');
+    expect(docs[0]).not.toHaveProperty('config');
     expect(queryService.executeQuery).not.toHaveBeenCalled();
     expect(publisher.publishAlertStatusChanges).not.toHaveBeenCalled();
+  });
+
+  it('writes config onto the signal when one is sent', async () => {
+    const { client, storageService } = createClient([]);
+    const config = { type: 'external_source' as const, id: 'source-1', version: 3 };
+
+    await client.createSignalEvent({ source: 'datadog', config });
+
+    const [{ docs }] = storageService.bulkIndexDocs.mock.calls[0];
+    expect(docs[0]).toEqual(expect.objectContaining({ type: 'signal', config }));
   });
 
   it('fails at once with a retryable 503 when the data stream is not ready', async () => {

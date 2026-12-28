@@ -132,21 +132,27 @@ export const createAlertEventDataSchema = lazySchema(() =>
 );
 
 /**
- * Used by `AlertEventsClient.createAlertEvent`. Adds `config`, the Kibana config that produced
- * the alert (e.g. an external source), which only server code may set: the workflow step
- * rejects it, so a workflow cannot attribute its alerts to a config it does not own.
+ * The Kibana config that produced an alert or signal event, e.g. an external source. Only the
+ * internal (client) schemas accept it: the workflow steps reject it, so a workflow cannot
+ * attribute its events to a config it does not own.
+ */
+export const eventConfigSchema = lazySchema(() =>
+  z
+    .object({
+      type: alertEventConfigTypeSchema,
+      id: z.string().min(1).max(ID_MAX_LENGTH),
+      version: z.number().int().min(1).optional(),
+    })
+    .strict()
+);
+
+/**
+ * Used by `AlertEventsClient.createAlertEvent`. Adds `config` ({@link eventConfigSchema}).
  */
 export const createAlertEventInternalDataSchema = lazySchema(() =>
   createAlertEventObjectSchema
     .extend({
-      config: z
-        .object({
-          type: alertEventConfigTypeSchema,
-          id: z.string().min(1).max(ID_MAX_LENGTH),
-          version: z.number().int().min(1).optional(),
-        })
-        .strict()
-        .optional(),
+      config: eventConfigSchema.optional(),
     })
     .strict()
     .superRefine(refineIdentityFields)

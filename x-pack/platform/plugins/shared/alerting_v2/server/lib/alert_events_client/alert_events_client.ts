@@ -244,6 +244,7 @@ export class AlertEventsClient {
       type: alertEventType.signal,
       space_id: this.spaceId,
       ...(event.severity != null ? { severity: event.severity } : {}),
+      ...(event.config != null ? { config: event.config } : {}),
     };
 
     // No `refresh: 'wait_for'` as in Create Alert: that is there so the next episode lookup
