@@ -40,7 +40,7 @@ export const syncScheduledDiscovery = async ({
   workflowService?: SignificantEventsScheduledWorkflowsService;
   maintenanceService?: Pick<
     SignificantEventsMaintenanceService,
-    'getState' | 'clearScheduledDiscoveryRestore'
+    'getState' | 'clearScheduledDiscoveryRestore' | 'isDiscoveryRetired'
   >;
   getStartServices: () => Promise<StartServices>;
   logger: Logger;
@@ -73,6 +73,10 @@ export const syncScheduledDiscovery = async ({
     total,
   });
   if (enabled === undefined || (enabled && !isDiscoveryEnabled)) {
+    return;
+  }
+  // Once Discovery is handed over to the engine in the space, a new first source doesn't bring it back.
+  if (enabled && (await maintenanceService?.isDiscoveryRetired({ request: event.request }))) {
     return;
   }
 
