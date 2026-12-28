@@ -68,8 +68,8 @@ Emitted by Hunt packaging for one threat report, once packaging has run.
 | `coverage_kis_written` | long | yes | Coverage knowledge items written for Detection Watch |
 | `coverage_kis_skipped` | long | yes | Coverage knowledge items not written |
 | `unlinked_matches` | long | yes | Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps |
-| `unlinked_matches_check_failed` | long | yes | Those of `unlinked_matches` whose model check returned no answer: its call failed or timed out, or the hunt ran out of time first. Zero when the check is turned off |
-| `unlinked_matches_suspected` | long | yes | Those of `unlinked_matches` that a model read as a Suspected hit |
+| `unlinked_matches_check_failed` | long | yes | Those of `unlinked_matches` whose model check returned no answer: its call failed or timed out, or the hunt ran out of time first. Zero when the core flag `alertzero.hunt.matchValidation.enabled` switches the check off, so read it with that flag |
+| `unlinked_matches_suspected` | long | yes | Those of `unlinked_matches` that a model read as a Suspected hit. Zero when the core flag `alertzero.hunt.matchValidation.enabled` switches the check off, so read it with that flag |
 | `investigation_id` | keyword | no | The report's Investigation. It joins to the close and the reopen. Absent only when `package_status` is `run_incomplete`, because the Worker could not find or create the Investigation |
 
 The epic's sweep counts (reports swept, Tier 2 invoked, findings reviewable or clean, coverage written) are sums of these events by `run_id`.
