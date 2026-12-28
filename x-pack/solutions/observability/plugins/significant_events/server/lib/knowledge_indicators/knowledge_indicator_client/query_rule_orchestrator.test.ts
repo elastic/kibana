@@ -40,12 +40,15 @@ function createOrchestrator({
   currentLinks = [] as QueryLink[],
   isRuleCreationEnabled = true,
   isDiscoveryActive = true,
+  existingRuleIds = [] as string[],
 }: {
   currentLinks?: QueryLink[];
   /** False when Discovery is off and the query link alone marks a query as watched. */
   isRuleCreationEnabled?: boolean;
-  /** False once Discovery is retired in the space. */
+  /** False once Discovery is retired in the space, or while the space is paused. */
   isDiscoveryActive?: boolean;
+  /** The rule ids that resolve to live rules. */
+  existingRuleIds?: string[];
 } = {}) {
   const rulesManagementClient = {
     createRule: jest.fn().mockResolvedValue(undefined),
@@ -56,6 +59,9 @@ function createOrchestrator({
       ),
     updateRule: jest.fn().mockResolvedValue(undefined),
     bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
+    findExistingRuleIds: jest.fn(async (ids: string[]) =>
+      ids.filter((id) => existingRuleIds.includes(id))
+    ),
   } as unknown as jest.Mocked<IRulesManagementClient>;
 
   const writer = {
@@ -458,6 +464,24 @@ describe('QueryRuleOrchestrator', () => {
         expect.objectContaining({ id: 'low-sev', rule_backed: true })
       );
     });
+  });
+
+  it('updates only the existing rules of changed queries, creating none, once the space allows no new rule', async () => {
+    const kept = makeLink({ id: 'kept', severity_score: 80, ruleBacked: true });
+    const gone = makeLink({ id: 'gone', severity_score: 80, ruleBacked: true });
+    const { orchestrator, rulesManagementClient } = createOrchestrator({
+      currentLinks: [kept, gone],
+      isDiscoveryActive: false,
+      existingRuleIds: ['rule-kept'],
+    });
+
+    await orchestrator.syncQueries(SOURCE, [
+      { ...kept.query, title: 'Renamed' },
+      { ...gone.query, title: 'Renamed too' },
+    ]);
+
+    expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
+    expect(rulesManagementClient.updateRule.mock.calls.map(([id]) => id)).toEqual(['rule-kept']);
   });
 
   describe('upsertQuery', () => {

@@ -170,6 +170,8 @@ export class QueryRuleOrchestrator {
           toCreate,
           toUpdate
         ));
+      } else if (this.isRuleCreationEnabled && toUpdate.length > 0) {
+        await this.updateExistingRules(toUpdate);
       }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
@@ -642,6 +644,21 @@ export class QueryRuleOrchestrator {
       );
       return false;
     }
+  }
+
+  /**
+   * Keeps the rules that exist in line with their queries while the space allows no new rule
+   * (paused, or Discovery retired). Updating a missing rule would create it, so those are left out.
+   */
+  private async updateExistingRules(links: QueryLink[]): Promise<void> {
+    const existing = new Set(
+      await this.rulesManagementClient.findExistingRuleIds(links.map(({ rule_id: id }) => id))
+    );
+    await installQueries(
+      this.rulesManagementClient,
+      [],
+      links.filter(({ rule_id: id }) => existing.has(id))
+    );
   }
 
   private async recreateMissingRules(sourceId: string, links: QueryLink[]): Promise<void> {
