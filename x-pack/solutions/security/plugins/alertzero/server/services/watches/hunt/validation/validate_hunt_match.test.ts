@@ -162,14 +162,36 @@ describe('validateHuntMatch prompt', () => {
     expect(prompt).toContain(`"process.args":${JSON.stringify(args)}`);
   });
 
-  it('cuts the report at 200,000 characters and the query at 4,000', async () => {
+  it('cuts the report at 30,000 characters and says how much is missing', async () => {
     const prompt = await promptSentFor({
       ...input,
-      attack_story: 's'.repeat(200_005),
-      esql: 'q'.repeat(4005),
+      attack_story: `${'s'.repeat(30_000)}${'z'.repeat(170_000)}`,
     });
 
-    expect(prompt).toContain(`\n${'s'.repeat(200_000)}\n</report_story>`);
+    expect(prompt).toContain(
+      `<report_story>\n${'s'.repeat(30_000)} [cut: 170000 more characters]\n</report_story>`
+    );
+    expect(prompt).not.toContain('zz');
+  });
+
+  it('sends a report at 30,000 characters whole, with no mark', async () => {
+    const prompt = await promptSentFor({ ...input, attack_story: 's'.repeat(30_000) });
+
+    expect(prompt).toContain(`<report_story>\n${'s'.repeat(30_000)}\n</report_story>`);
+  });
+
+  it('tells the model a cut report was not seen in full', async () => {
+    expect(await promptSentFor(input)).toContain(
+      '- A report or a value that ends in "[cut: N more characters]", or a list that ends in "[cut: N more items]", was too long to show in full.'
+    );
+    expect(await promptSentFor(input)).toContain(
+      'When the report is cut you have not seen its later parts, so do not treat something as absent from the report because it is not in the part shown.'
+    );
+  });
+
+  it('cuts the query at 4,000 characters', async () => {
+    const prompt = await promptSentFor({ ...input, esql: 'q'.repeat(4005) });
+
     expect(prompt).toContain(`\n${'q'.repeat(4000)}\n</hunt_query>`);
   });
 

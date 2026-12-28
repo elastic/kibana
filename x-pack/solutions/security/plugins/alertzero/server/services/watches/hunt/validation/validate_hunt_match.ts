@@ -10,7 +10,6 @@ import { InferenceChatModel } from '@kbn/inference-langchain';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { invokeHuntStructured } from '../common/invoke_hunt_structured';
 import { clampHuntTemplateString } from '../common/hunt_prompt_templates';
-import { MAX_HUNT_REPORT_TEXT_CHARS } from '../common/load_report_context';
 
 const HUNT_MATCH_VERDICTS = ['needs_more_work', 'not_important', 'inconclusive'] as const;
 export type HuntMatchVerdict = (typeof HUNT_MATCH_VERDICTS)[number];
@@ -20,7 +19,7 @@ export const HUNT_MATCH_MAX_ROWS = 25;
 export const HUNT_MATCH_CALL_BUDGET_MS = 20_000;
 const MAX_FIELD_CHARS = 1024;
 const MAX_LIST_ITEMS = 10;
-const MAX_STORY_CHARS = MAX_HUNT_REPORT_TEXT_CHARS;
+const MAX_STORY_CHARS = 30_000;
 const MAX_ESQL_CHARS = 4000;
 const MAX_REASON_CHARS = 600;
 const FIELDS_LEFT_OUT_OF_PROMPT: ReadonlySet<string> = new Set(['id', '_id', '_index']);
@@ -72,7 +71,7 @@ How to decide:
 - Activity that does not match the report's actor can still need more work when it is suspicious on its own. Say so in the reason.
 - Check every row. One suspicious row among many routine rows still needs more work. Volume does not make a row benign.
 - When the row limit was reached you are reading a sample, and rows you cannot see may differ.
-- A value that ends in "[cut: N more characters]", or a list that ends in "[cut: N more items]", was too long to show in full. What was cut may differ from what you see, so do not call a row routine when that depends on the missing part.
+- A report or a value that ends in "[cut: N more characters]", or a list that ends in "[cut: N more items]", was too long to show in full. What was cut may differ from what you see, so do not call a row routine when that depends on the missing part. When the report is cut you have not seen its later parts, so do not treat something as absent from the report because it is not in the part shown.
 - When the rows do not carry enough detail to tell, answer inconclusive. Do not guess.
 
 Verdicts:
@@ -96,12 +95,16 @@ In row_ids return the ids of the rows your verdict relies on, at most 10.`;
 const escapeTagBrackets = (text: string): string =>
   text.replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 
-/** Cuts a long value and says how much is missing, so the model does not read a part as the whole. */
+/** Cuts a long text and says how much is missing, so the model does not read a part as the whole. */
+const clampText = (text: string, maxChars: number): string => {
+  const cut = text.length - maxChars;
+  const shown = clampHuntTemplateString(text, maxChars);
+  return cut > 0 ? `${shown} [cut: ${cut} more characters]` : shown;
+};
+
 const clampValue = (value: unknown): unknown => {
   if (typeof value === 'string') {
-    const cut = value.length - MAX_FIELD_CHARS;
-    const shown = clampHuntTemplateString(value, MAX_FIELD_CHARS);
-    return cut > 0 ? `${shown} [cut: ${cut} more characters]` : shown;
+    return clampText(value, MAX_FIELD_CHARS);
   }
   if (Array.isArray(value)) {
     const cut = value.length - MAX_LIST_ITEMS;
@@ -130,9 +133,7 @@ const renderHuntMatchPrompt = (input: HuntMatchInput): { prompt: string; rows: H
   const technique = escapeTagBrackets(
     clampHuntTemplateString(`${input.technique.id} ${input.technique.name}`, 256)
   );
-  const reportStory = escapeTagBrackets(
-    clampHuntTemplateString(input.attack_story, MAX_STORY_CHARS)
-  );
+  const reportStory = escapeTagBrackets(clampText(input.attack_story, MAX_STORY_CHARS));
   const huntQuery = escapeTagBrackets(clampHuntTemplateString(input.esql, MAX_ESQL_CHARS));
   const rowSummary =
     `${rows.length} rows shown. ` +
