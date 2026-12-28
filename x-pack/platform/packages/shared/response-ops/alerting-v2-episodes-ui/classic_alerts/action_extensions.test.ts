@@ -795,6 +795,95 @@ describe('classicActionExtensions', () => {
 
       expect(result).toEqual({ succeeded: 0, failed: 1, errors: ['unsnooze failed'] });
     });
+
+    it('execute calls unsnoozeAlertInstance sequentially within a rule', async () => {
+      const started: string[] = [];
+      const firstStarted = createDeferred();
+      const firstFinished = createDeferred();
+      mockedUnsnooze.mockImplementation(async ({ instanceId }) => {
+        started.push(instanceId);
+        if (instanceId === 'inst-1') {
+          firstStarted.resolve();
+          await firstFinished.promise;
+        }
+      });
+
+      const episodes = [
+        makeSnoozedEpisode('c1', { ruleId: 'r1', instanceId: 'inst-1' }),
+        makeSnoozedEpisode('c2', { ruleId: 'r1', instanceId: 'inst-2' }),
+      ];
+      const executed = unsnoozeExtension.execute(episodes, http);
+
+      await firstStarted.promise;
+      expect(started).toEqual(['inst-1']);
+
+      firstFinished.resolve();
+      const result = await executed;
+
+      expect(mockedUnsnooze).toHaveBeenCalledTimes(2);
+      expect(started).toEqual(['inst-1', 'inst-2']);
+      expect(result).toEqual({ succeeded: 2, failed: 0, errors: [] });
+    });
+
+    it('execute runs unsnoozeAlertInstance concurrently across different rules', async () => {
+      const started: string[] = [];
+      const r1Started = createDeferred();
+      const r2Started = createDeferred();
+      const releaseAll = createDeferred();
+      mockedUnsnooze.mockImplementation(async ({ id, instanceId }) => {
+        started.push(`${id}:${instanceId}`);
+        if (id === 'r1') r1Started.resolve();
+        if (id === 'r2') r2Started.resolve();
+        await releaseAll.promise;
+      });
+
+      const episodes = [
+        makeSnoozedEpisode('c1', { ruleId: 'r1', instanceId: 'inst-1' }),
+        makeSnoozedEpisode('c2', { ruleId: 'r2', instanceId: 'inst-2' }),
+      ];
+      const executed = unsnoozeExtension.execute(episodes, http);
+
+      await Promise.all([r1Started.promise, r2Started.promise]);
+      expect(started).toEqual(['r1:inst-1', 'r2:inst-2']);
+
+      releaseAll.resolve();
+      const result = await executed;
+      expect(result).toEqual({ succeeded: 2, failed: 0, errors: [] });
+    });
+
+    it('execute continues unsnoozing remaining alerts on the same rule after a failure', async () => {
+      mockedUnsnooze
+        .mockRejectedValueOnce(new Error('first failed'))
+        .mockResolvedValueOnce(undefined);
+
+      const episodes = [
+        makeSnoozedEpisode('c1', { ruleId: 'r1', instanceId: 'inst-1' }),
+        makeSnoozedEpisode('c2', { ruleId: 'r1', instanceId: 'inst-2' }),
+      ];
+      const result = await unsnoozeExtension.execute(episodes, http);
+
+      expect(mockedUnsnooze).toHaveBeenCalledTimes(2);
+      expect(result).toEqual({ succeeded: 1, failed: 1, errors: ['first failed'] });
+    });
+
+    it('execute does not double-count muted+snoozed episodes when unmute fails', async () => {
+      mockedBulkUnmute.mockRejectedValueOnce(new Error('unmute failed'));
+      mockedUnsnooze
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('unsnooze failed'));
+
+      const episodes = [
+        makeSnoozedEpisode('c1', { ruleId: 'r1', instanceId: 'inst-1', is_muted: true }),
+        makeSnoozedEpisode('c2', { ruleId: 'r1', instanceId: 'inst-2', is_muted: true }),
+      ];
+      const result = await unsnoozeExtension.execute(episodes, http);
+
+      expect(result).toEqual({
+        succeeded: 0,
+        failed: 2,
+        errors: ['unmute failed', 'unsnooze failed'],
+      });
+    });
   });
 
   describe('edit tags extension', () => {
