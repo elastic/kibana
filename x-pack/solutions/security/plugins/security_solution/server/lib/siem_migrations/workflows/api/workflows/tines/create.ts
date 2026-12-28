@@ -81,24 +81,18 @@ const recordResources = async (
   );
 };
 
-/** Creates each story on the migration in the request. An id that already exists is not replaced. */
+/** Creates each story on the migration in the request. */
 const storeStories = async (
   items: WorkflowMigrationsDataWorkflowsClient,
   upload: readonly UploadStory[],
   migrationId: string
 ): Promise<void> => {
-  const { conflicts } = await items.createWithStableIds(
+  await items.create(
     upload.map((item): CreateMigrationWorkflowInput => ({
       migration_id: migrationId,
       original_workflow: item.originalWorkflow,
     }))
   );
-  if (conflicts.length === 0) {
-    return;
-  }
-  const conflictIds = new Set(conflicts);
-  const name = upload.find((item) => conflictIds.has(item.originalWorkflow.id))?.story.name;
-  throw new Error(`Cannot store story "${name ?? conflicts[0]}" because its id is already in use`);
 };
 
 export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (

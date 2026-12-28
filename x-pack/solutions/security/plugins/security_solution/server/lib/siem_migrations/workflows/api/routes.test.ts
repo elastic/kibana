@@ -267,7 +267,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
@@ -281,9 +281,6 @@ describe('workflow migration routes', () => {
           },
         },
       ]);
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
-      ).not.toHaveBeenCalled();
       expect(clients.siemWorkflowMigrationsClient.data.resources.create).not.toHaveBeenCalled();
       expect(response.ok).toHaveBeenCalledWith({ body: [] });
     });
@@ -307,7 +304,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
@@ -343,7 +340,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
@@ -386,7 +383,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
@@ -400,36 +397,6 @@ describe('workflow migration routes', () => {
           },
         },
       ]);
-    });
-
-    it('rejects a story whose id is already stored and does not replace it', async () => {
-      clients.siemWorkflowMigrationsClient.data.items.createWithStableIds.mockResolvedValueOnce({
-        conflicts: ['story-guid-1'],
-      });
-      registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
-      const response = await invokeHandler(
-        'post',
-        SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
-        requestMock.create({
-          method: 'post',
-          path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
-          routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
-          params: { migration_id: 'mig-2' },
-          body: [tinesStory],
-        })
-      );
-
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.getSpaceStories
-      ).not.toHaveBeenCalled();
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
-      ).not.toHaveBeenCalled();
-      expect(clients.siemWorkflowMigrationsClient.data.resources.create).not.toHaveBeenCalled();
-      expect(response.customError).toHaveBeenCalledWith({
-        statusCode: 500,
-        body: 'Cannot store story "Receive alert" because its id is already in use',
-      });
     });
 
     it('stores referenced resources without content and returns those still missing', async () => {
@@ -491,7 +458,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
@@ -530,7 +497,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
@@ -571,7 +538,7 @@ describe('workflow migration routes', () => {
       );
 
       expect(
-        clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
+        clients.siemWorkflowMigrationsClient.data.items.create
       ).not.toHaveBeenCalled();
       expect(response.noContent).toHaveBeenCalled();
     });

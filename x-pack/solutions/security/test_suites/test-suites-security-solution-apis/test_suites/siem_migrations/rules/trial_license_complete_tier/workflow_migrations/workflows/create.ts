@@ -13,7 +13,6 @@ import {
   getWorkflowResourcesPerMigrationFromES,
   getWorkflowsPerMigrationFromES,
   setWorkflowResourceContent,
-  updateStoredWorkflow,
 } from '../../../../utils/es_queries_workflows';
 import { tinesStoryExport } from '../../../../utils/workflow_mocks';
 import { workflowMigrationRouteFactory } from '../../../../utils/workflows';
@@ -54,7 +53,6 @@ export default ({ getService }: FtrProviderContext) => {
       expect(body).toEqual([]);
       const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
       expect(indexed.hits.hits).toHaveLength(1);
-      expect(indexed.hits.hits[0]._id).toBe('story-guid-1');
       expect(indexed.hits.hits[0]._source?.original_workflow).toMatchObject({
         id: 'story-guid-1',
         vendor: 'tines',
@@ -97,61 +95,10 @@ export default ({ getService }: FtrProviderContext) => {
           expect.objectContaining({ id: 'child-guid', title: 'MISP query' }),
         ])
       );
-      expect(indexed.hits.hits.map((hit) => hit._id).sort()).toEqual([
-        'child-guid',
-        'story-guid-1',
-      ]);
       expect(stored).toHaveLength(2);
       const parentData = stored.find((item) => item?.title === 'Receive alert')?.data;
       expect(parentData).toBeDefined();
       expect(JSON.parse(parentData ?? '{}')).not.toHaveProperty('send_to_stories');
-    });
-
-    it('rejects a re-upload of a stored story and leaves that story unchanged', async () => {
-      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
-        migrationId,
-        body: [tinesStoryExport],
-      });
-      const first = await getWorkflowsPerMigrationFromES({ es, migrationId });
-      const workflowId = first.hits.hits[0]._id;
-      if (workflowId == null) {
-        throw new Error('stored workflow is missing an id');
-      }
-      await updateStoredWorkflow({
-        es,
-        migrationId,
-        workflowId,
-        doc: {
-          status: 'completed',
-          elastic_workflow: {
-            id: 'installed-workflow',
-            title: 'Receive alert',
-            yaml: 'version: "1"\n',
-          },
-        },
-      });
-
-      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
-        migrationId,
-        body: [{ ...tinesStoryExport, description: 'Updated from Tines' }],
-        expectStatusCode: 500,
-      });
-
-      const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
-      expect(indexed.hits.hits).toHaveLength(1);
-      expect(indexed.hits.hits[0]._id).toBe(workflowId);
-      expect(indexed.hits.hits[0]._source).toMatchObject({
-        migration_id: migrationId,
-        status: 'completed',
-        elastic_workflow: {
-          id: 'installed-workflow',
-          yaml: 'version: "1"\n',
-        },
-        original_workflow: {
-          id: 'story-guid-1',
-          description: 'Imported from Tines',
-        },
-      });
     });
 
     it('returns resources that still have no content and leaves stored content in place', async () => {
@@ -169,11 +116,11 @@ export default ({ getService }: FtrProviderContext) => {
         content: 'https://example.test',
       });
 
-      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+      const again = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
         body: [story],
-        expectStatusCode: 500,
       });
+      expect(again.body).toEqual([]);
 
       const resources = await getWorkflowResourcesPerMigrationFromES({ es, migrationId });
       expect(resources.hits.hits).toHaveLength(1);
