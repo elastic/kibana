@@ -8,7 +8,7 @@
  */
 
 // Mocking the module to avoid waiting for a valid ES connection during these unit tests
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 
 jest.mock('./is_valid_connection', () => ({
   isValidConnection: jest.fn(),
@@ -39,7 +39,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { configSchema, ElasticsearchConfig } from './elasticsearch_config';
 import type { SetupDeps } from './elasticsearch_service';
 import { ElasticsearchService } from './elasticsearch_service';

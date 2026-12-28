@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import { Parser } from '@elastic/esql';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   MAX_AI_INDEX_DESCRIBE_TAG_COUNTS,
   MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS,

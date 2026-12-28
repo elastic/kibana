@@ -7,7 +7,7 @@
 
 import { ToolResultType } from '@kbn/agent-builder-common';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 import { PolicyOperatingSystem, ProtectionModes } from '../../../../../common/endpoint/types';

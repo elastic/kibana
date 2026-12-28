@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { getSessionsTrend } from './sessions_trend';

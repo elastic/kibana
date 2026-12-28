@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   BATCH_TARGET_SHARE,
   HydrateAlertDataStep,

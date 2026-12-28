@@ -9,8 +9,8 @@
 
 import buffer from 'buffer';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import {
   type MigrationResult,
   SavedObjectsSerializer,

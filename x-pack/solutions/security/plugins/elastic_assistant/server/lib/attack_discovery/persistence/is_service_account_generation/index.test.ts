@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 import { isServiceAccountGeneration } from '.';
 import { getServiceAccountGenerationQuery } from '../get_service_account_generation_query';

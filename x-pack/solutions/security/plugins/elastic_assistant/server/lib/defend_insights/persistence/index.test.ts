@@ -14,7 +14,7 @@ import type {
   DefendInsightsGetRequestQuery,
   DefendInsightsResponse,
 } from '@kbn/elastic-assistant-common';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { DefendInsightStatus, DefendInsightType } from '@kbn/elastic-assistant-common';
 

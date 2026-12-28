@@ -10,7 +10,7 @@
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server/internal';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 import { loggerMock } from '@kbn/logging-mocks';
 import type {

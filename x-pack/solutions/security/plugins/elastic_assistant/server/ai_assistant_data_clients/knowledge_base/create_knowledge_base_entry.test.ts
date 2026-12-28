@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
 import {
   createKnowledgeBaseEntry,

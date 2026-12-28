@@ -20,7 +20,7 @@
     "@kbn/charts-plugin",
     "@kbn/charts-theme",
     "@kbn/core-analytics-browser",
-    "@kbn/core-elasticsearch-server-mocks",
+    "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-lifecycle-browser",
     "@kbn/core-notifications-browser",

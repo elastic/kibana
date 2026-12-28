@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { MINUTE_MS } from '../../../common/time';
 import { ACTIVITY_DATA_STREAM } from '../../lib/activity/activity_data_stream';
 import { readCoveredMinutes } from './read_covered_minutes';

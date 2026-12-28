@@ -6,7 +6,7 @@
  */
 
 import { badRequest } from '@hapi/boom';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { datasetQualityPrivileges } from '../../../services';
 import { createDatasetQualityESClient } from '../../../utils';
 import { getFailedDocsPaginated } from '../failed_docs/get_failed_docs';

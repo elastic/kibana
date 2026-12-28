@@ -9,7 +9,7 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { AgentManager } from '@kbn/core-elasticsearch-client-server-internal';
+import { AgentManager } from '@kbn/core-elasticsearch-client-server/internal';
 import type { ElasticsearchClientsMetrics } from '@kbn/core-metrics-server';
 import {
   mockEsClientCollector,

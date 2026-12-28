@@ -15,7 +15,7 @@ import {
   savedObjectsRepositoryMock,
 } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';

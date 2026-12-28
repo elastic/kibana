@@ -9,7 +9,7 @@ import type { MsearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { DataTier } from '@kbn/observability-shared-plugin/common';
 import { SyntheticsEsClient, applyExcludedDataTiersToQuery } from './lib';
 import { savedObjectsClientMock, uiSettingsServiceMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 describe('SyntheticsEsClient', () => {
   let syntheticsEsClient: SyntheticsEsClient;

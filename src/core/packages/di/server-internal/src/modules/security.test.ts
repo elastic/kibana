@@ -19,7 +19,7 @@ import {
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
-import { auditLoggerMock, securityServiceMock } from '@kbn/core-security-server-mocks';
+import { auditLoggerMock, securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { loadSecurity } from './security';
 
 describe('loadSecurity', () => {

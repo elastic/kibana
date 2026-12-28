@@ -7,7 +7,7 @@
 
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
 

@@ -99,7 +99,7 @@
     "@kbn/core-user-profile-browser-hooks",
     "@kbn/security-api-key-management",
     "@kbn/security-form-components",
-    "@kbn/core-security-server-mocks",
+    "@kbn/core-security-server-internal",
     "@kbn/security-authorization-core",
     "@kbn/security-role-management-model",
     "@kbn/security-ui-components",

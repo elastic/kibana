@@ -19,7 +19,7 @@
 import * as Either from 'fp-ts/Either';
 import type { TransportResult } from '@elastic/elasticsearch';
 import { errors as EsErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { waitForUpdateIndexMappingsTask } from './wait_for_update_index_mappings_task';
 
 describe('waitForUpdateIndexMappingsTask', () => {

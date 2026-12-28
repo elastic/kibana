@@ -8,7 +8,7 @@
  */
 
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
 import type { createEventStore, EventStore, EventToStore } from './durable/event_store';

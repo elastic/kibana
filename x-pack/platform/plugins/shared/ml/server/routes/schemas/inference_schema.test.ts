@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { PIPELINE_SIMULATE_MAX_DOCS } from '../../../common/constants/trained_models';
 import { wrapPipelineSimulateError } from '../trained_models';
 import { pipelineSimulateBody } from './inference_schema';

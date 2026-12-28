@@ -47,11 +47,10 @@
     "@kbn/std",
     "@kbn/crypto",
     "@kbn/core-elasticsearch-server-utils",
-    "@kbn/core-elasticsearch-client-server-mocks",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/es-errors",
     "@kbn/i18n",
     "@kbn/config",
-    "@kbn/core-elasticsearch-client-server-mocks",
     "@kbn/liquid-engine",
   ],
   "exclude": ["target/**/*"]

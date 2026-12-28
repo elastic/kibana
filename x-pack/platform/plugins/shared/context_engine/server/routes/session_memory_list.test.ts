@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { AI_INDEX_API_VERSION, SESSION_MEMORY_LIST_PATH } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import type { SessionMemoryClient } from '../session_memory_client/client';

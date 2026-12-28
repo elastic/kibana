@@ -7,7 +7,7 @@
 
 import { fromKueryExpression } from '@kbn/es-query';
 import { aggregateResults, parseAgentSelection } from './parse_agent_groups';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
 import type { Agent } from '@kbn/fleet-plugin/common/types/models/agent';

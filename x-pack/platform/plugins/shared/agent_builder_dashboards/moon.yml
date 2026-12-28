@@ -43,7 +43,7 @@ dependsOn:
   - '@kbn/css-utils'
   - '@kbn/logging'
   - '@kbn/core-elasticsearch-server'
-  - '@kbn/core-elasticsearch-server-mocks'
+  - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/lens-common'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/es-query'

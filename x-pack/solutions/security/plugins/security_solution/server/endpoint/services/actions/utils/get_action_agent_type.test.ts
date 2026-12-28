@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { getActionAgentType } from './get_action_agent_type';
 import { applyEsClientSearchMock } from '../../../mocks/utils.mock';
 import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';

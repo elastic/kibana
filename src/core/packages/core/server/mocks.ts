@@ -13,14 +13,14 @@ import { ByteSizeValue } from '@kbn/config-schema';
 import { isPromise } from '@kbn/std';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { coreLifecycleMock, coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import type {
   SharedGlobalConfig,
@@ -32,7 +32,7 @@ import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mo
 export { configServiceMock, configDeprecationsMock } from '@kbn/config-mocks';
 export { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 export { httpServerMock, sessionStorageMock, httpServiceMock } from '@kbn/core-http-server-mocks';
-export { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+export { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 export { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 export { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
 export { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
@@ -54,14 +54,14 @@ export { executionContextServiceMock } from '@kbn/core-execution-context-server/
 export { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';
 export { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 export { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
-export { securityServiceMock } from '@kbn/core-security-server-mocks';
+export { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 export { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 
 export type {
   ElasticsearchClientMock,
   ClusterClientMock,
   ScopedClusterClientMock,
-} from '@kbn/core-elasticsearch-client-server-mocks';
+} from '@kbn/core-elasticsearch-client-server/mocks';
 
 type MockedPluginInitializerConfig<T> = jest.Mocked<PluginInitializerContext<T>['config']>;
 

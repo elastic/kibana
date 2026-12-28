@@ -6,7 +6,7 @@
  */
 
 import type { AuthenticatedUser } from '@kbn/core-security-common';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
 import { getDefendInsightsSearchEsMock } from '../../../__mocks__/defend_insights_schema.mock';

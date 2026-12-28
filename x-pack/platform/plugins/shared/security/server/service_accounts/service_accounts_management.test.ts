@@ -14,7 +14,7 @@ import type {
   CoreSecurityDelegateServiceAccounts,
   ServiceAccountWorkloadBinding,
 } from '@kbn/core-security-server';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import type {
   AuditLogger,
   CheckPrivileges,

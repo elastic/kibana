@@ -21,7 +21,7 @@ dependsOn:
   - '@kbn/core-application-browser-internal'
   - '@kbn/core-injected-metadata-browser'
   - '@kbn/core-http-browser-internal'
-  - '@kbn/core-security-browser-internal'
+  - '@kbn/core-security-browser'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-feature-flags-browser'
   - '@kbn/core-di-internal'

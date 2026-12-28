@@ -10,7 +10,7 @@ import { fetchSpaceIdsWithMaybePendingActions, getUnExpiredActionsEsQuery } from
 import { applyEsClientSearchMock } from '../../../mocks/utils.mock';
 import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
 import { BaseDataGenerator } from '../../../../../common/endpoint/data_generators/base_data_generator';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../../common/endpoint/service/response_actions/constants';
 
 describe('fetchSpaceIdsWithMaybePendingActions()', () => {

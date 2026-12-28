@@ -6,9 +6,9 @@
  */
 
 import { applyActionListEsSearchMock } from '../mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { fetchActionResponses } from './fetch_action_responses';
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { BaseDataGenerator } from '../../../../../common/endpoint/data_generators/base_data_generator';

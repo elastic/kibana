@@ -11,7 +11,7 @@ import { merge } from 'lodash';
 import type { ElasticsearchClient } from '@kbn/core/server';
 
 import { DataStreamSpacesAdapter } from '@kbn/data-stream-adapter';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import {
   WorkflowInsightType,

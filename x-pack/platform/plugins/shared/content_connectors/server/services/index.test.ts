@@ -6,8 +6,8 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { ConnectorMetadata, PackagePolicyMetadata } from '.';
 import { AgentlessConnectorsInfraService, getConnectorsToDeploy, getPoliciesToDelete } from '.';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';

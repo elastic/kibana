@@ -7,8 +7,8 @@ Cross-Project Search (CPS) is an Elasticsearch feature available on serverless d
 CPS is controlled by the `cps.cpsEnabled` flag in the Kibana configuration. When disabled, `project_routing` is stripped from all requests unconditionally.
 
 For the core CPS implementation details, see:
-- [`src/platform/plugins/shared/cps/README.md`](../../../../../src/platform/plugins/shared/cps/README.md)
-- [`src/core/packages/elasticsearch/client-server-internal/src/cps_request_handler/README.md`](../../../../../src/core/packages/elasticsearch/client-server-internal/src/cps_request_handler/README.md)
+- [`src/platform/plugins/shared/cps/README.md`](/src/platform/plugins/shared/cps/README.md)
+- [`src/core/packages/elasticsearch/client-server/src/cps_request_handler/README.md`](/src/core/packages/elasticsearch/client-server/src/cps_request_handler/README.md)
 
 ## How Alerting Uses CPS
 

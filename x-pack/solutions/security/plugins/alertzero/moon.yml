@@ -93,7 +93,7 @@ dependsOn:
   - '@kbn/unsaved-changes-prompt'
   - '@kbn/telemetry-plugin'
   - '@kbn/core-elasticsearch-server'
-  - '@kbn/core-elasticsearch-server-mocks'
+  - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/discover-plugin'
   - '@kbn/workflows-execution-engine'

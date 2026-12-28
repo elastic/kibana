@@ -6,7 +6,7 @@
  */
 
 import type { AuthenticatedUser, IScopedClusterClient } from '@kbn/core/server';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { SiemMigrationsClientDependencies } from '../../common/types';
 import { getPrebuiltRuleMock } from '../../../detection_engine/prebuilt_rules/model/rule_assets/prebuilt_rule_asset.mock';

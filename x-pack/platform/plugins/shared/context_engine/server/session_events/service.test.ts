@@ -12,7 +12,7 @@ import type {
   SearchResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { MAX_RECALL_SESSION_IDS } from '@kbn/context-engine-common';
 import {
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,

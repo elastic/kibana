@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import { createMockEsClient } from '../../../test_utils';
 import { jsonFormat, JSON_STREAM_BATCH_SIZE, NON_STREAMING_MAX_ROWS } from './json_format';
 import { collectBatches } from './test_utils';

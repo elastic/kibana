@@ -8,10 +8,10 @@
  */
 
 import type { ElasticsearchClientsMetrics } from '@kbn/core-metrics-server';
-import { createAgentStatsProviderMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { createAgentStatsProviderMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { ElasticsearchClientsMetricsCollector } from './elasticsearch_client';
 
-jest.mock('@kbn/core-elasticsearch-client-server-internal');
+jest.mock('@kbn/core-elasticsearch-client-server/internal');
 
 export const sampleEsClientMetrics: ElasticsearchClientsMetrics = {
   totalActiveSockets: 25,

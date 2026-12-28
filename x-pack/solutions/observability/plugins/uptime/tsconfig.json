@@ -61,7 +61,7 @@
     "@kbn/licensing-plugin",
     "@kbn/es-types",
     "@kbn/safer-lodash-set",
-    "@kbn/core-elasticsearch-client-server-mocks",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/core-http-server",
     "@kbn/actions-plugin",
     "@kbn/core-saved-objects-server",

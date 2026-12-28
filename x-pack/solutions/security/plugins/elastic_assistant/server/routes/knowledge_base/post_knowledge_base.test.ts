@@ -9,7 +9,7 @@ import { postKnowledgeBaseRoute } from './post_knowledge_base';
 import { serverMock } from '../../__mocks__/server';
 import { requestContextMock } from '../../__mocks__/request_context';
 import { getPostKnowledgeBaseRequest } from '../../__mocks__/request';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 
 describe('Post Knowledge Base Route', () => {

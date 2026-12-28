@@ -13,10 +13,10 @@ import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/appl
 import type { DeepPartial } from 'utility-types';
 import { type ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import { createMockConnectorFindResult } from '@kbn/actions-plugin/server/application/connector/mocks';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { CasesClientMock } from '@kbn/cases-plugin/server/client/mocks';
 import { createCasesClientMock } from '@kbn/cases-plugin/server/client/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { merge } from 'lodash';
 import type { TransportResult, estypes } from '@elastic/elasticsearch';
 import type { AttachmentsSubClient } from '@kbn/cases-plugin/server/client/attachments/client';

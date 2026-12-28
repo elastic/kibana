@@ -41,7 +41,7 @@ dependsOn:
   - '@kbn/utility-types'
   - '@kbn/core-chrome-browser-internal-types'
   - '@kbn/core-plugins-contracts-browser'
-  - '@kbn/core-security-browser-mocks'
+  - '@kbn/core-security-browser'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-di'
   - '@kbn/core-di-browser'

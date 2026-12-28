@@ -12,7 +12,7 @@ import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 import { defineTopic, PUBSUB_MAX_ID_LENGTH } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, PubSubEventInit, Topic } from '@kbn/core-pubsub-server';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { scopeConsumerName } from './consumer_name';
 import type { InternalPubSubStart } from './internal_contracts';

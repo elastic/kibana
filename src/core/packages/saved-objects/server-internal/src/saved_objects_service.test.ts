@@ -45,7 +45,7 @@ import {
   SavedObjectsClientProvider,
   SavedObjectsRepository,
 } from '@kbn/core-saved-objects-api-server-internal';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { savedObjectsExtensionsMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 
 import { SavedObjectsService } from './saved_objects_service';

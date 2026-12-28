@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { areFannedInAgentsVisibleInSpace } from './fanned_in_space_check';
 import { METADATA_UNITED_INDEX } from '../../../common/endpoint/constants';
 

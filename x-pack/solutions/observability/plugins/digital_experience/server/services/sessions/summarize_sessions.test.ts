@@ -7,7 +7,7 @@
 
 import { Readable } from 'stream';
 import { errors, type estypes } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
   MOBILE_CRASH_GROUPS_INDEX_BASE,

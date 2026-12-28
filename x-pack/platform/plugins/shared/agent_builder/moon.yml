@@ -121,7 +121,7 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/core-feature-flags-server'
   - '@kbn/core-chrome-sidebar'
-  - '@kbn/core-elasticsearch-server-mocks'
+  - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/core-data-streams-server'
   - '@kbn/data-streams'
   - '@kbn/es-mappings'

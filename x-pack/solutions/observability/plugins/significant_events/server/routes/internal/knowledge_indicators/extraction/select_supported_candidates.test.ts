@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import type { TransportResult } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { getEsqlColumnSchema } from '@kbn/ai-tools';
 import type { SourceCandidate } from './classify_sources';

@@ -9,7 +9,7 @@ import { ResultsDataStream } from './results_data_stream';
 import { Subject } from 'rxjs';
 import type { InstallParams } from '@kbn/data-stream-adapter';
 import { DataStreamSpacesAdapter } from '@kbn/data-stream-adapter';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
 jest.mock('@kbn/data-stream-adapter');

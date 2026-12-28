@@ -9,7 +9,7 @@ import { instantiateClient, hasMonitoringCluster } from './instantiate_client';
 import {
   elasticsearchServiceMock,
   type MockedElasticSearchServiceStart,
-} from '@kbn/core-elasticsearch-server-mocks';
+} from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { MonitoringElasticsearchConfig } from '../config';
 import { loggerMock } from '@kbn/logging-mocks';
 

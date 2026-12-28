@@ -12,7 +12,7 @@ import { parse } from 'yaml';
 import type { Type } from '@kbn/config-schema';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   MAX_MEMORY_ID_LENGTH,
   MAX_RECALL_QUERY_LENGTH,

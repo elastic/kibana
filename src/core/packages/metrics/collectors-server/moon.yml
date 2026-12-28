@@ -19,9 +19,8 @@ project:
 dependsOn:
   - '@kbn/logging'
   - '@kbn/core-metrics-server'
-  - '@kbn/core-elasticsearch-client-server-internal'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-elasticsearch-client-server-mocks'
   - '@kbn/lazy-object'
 tags:
   - shared-server

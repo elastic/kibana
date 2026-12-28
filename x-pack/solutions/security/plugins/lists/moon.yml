@@ -44,7 +44,7 @@ dependsOn:
   - '@kbn/apm-utils'
   - '@kbn/logging-mocks'
   - '@kbn/utility-types'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-saved-objects-server'
   - '@kbn/zod-helpers'
   - '@kbn/core-security-server'

@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import type {
   BulkCreateEpisodeAlertActionItemBody,
   BulkCreateSeriesAlertActionItemBody,

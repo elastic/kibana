@@ -21,7 +21,7 @@
     "@kbn/search-connectors",
     "@kbn/task-manager-plugin",
     "@kbn/fleet-plugin",
-    "@kbn/core-elasticsearch-client-server-mocks",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/logging-mocks",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-saved-objects-server",

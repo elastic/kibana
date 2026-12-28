@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { ListSchema } from '@kbn/securitysolution-io-ts-list-types';
 
 import { getListResponseMock } from '../../../common/schemas/response/list_schema.mock';

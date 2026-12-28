@@ -7,7 +7,7 @@
 
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import { coreMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
 import { PlainIndexEntityLifecycle } from './plain_index_entity_lifecycle';

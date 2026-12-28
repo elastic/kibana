@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { fetchCCRReadExceptions } from './fetch_ccr_read_exceptions';
 
 jest.mock('../../static_globals', () => ({

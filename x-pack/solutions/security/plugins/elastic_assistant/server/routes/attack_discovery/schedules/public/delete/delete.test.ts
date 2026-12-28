@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 import { deleteAttackDiscoverySchedulesRoute } from './delete';
 import { serverMock } from '../../../../../__mocks__/server';

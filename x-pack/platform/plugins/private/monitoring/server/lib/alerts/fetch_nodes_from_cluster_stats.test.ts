@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { fetchNodesFromClusterStats } from './fetch_nodes_from_cluster_stats';
 
 jest.mock('../../static_globals', () => ({

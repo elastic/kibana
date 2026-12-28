@@ -8,7 +8,7 @@
  */
 
 import { errors as esErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { EVENTS_CONCRETE_INDEX } from './events_index';
 import { createEventStore } from './event_store';

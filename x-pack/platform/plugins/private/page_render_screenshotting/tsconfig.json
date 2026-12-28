@@ -15,7 +15,7 @@
     "@kbn/screenshot-mode-plugin",
     "@kbn/logging",
     "@kbn/core-http-server-mocks",
-    "@kbn/core-security-server-mocks",
+    "@kbn/core-security-server-internal",
     "@kbn/logging-mocks",
     "@kbn/reporting-common"
   ],

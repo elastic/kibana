@@ -14,7 +14,7 @@ import {
 
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   SavedObjectsSerializer,
   LEGACY_URL_ALIAS_TYPE,

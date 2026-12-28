@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import { resolveElserInferenceId } from './resolve_elser_inference_id';
 

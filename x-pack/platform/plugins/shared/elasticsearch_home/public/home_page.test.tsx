@@ -13,7 +13,7 @@ import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
-import { securityServiceMock } from '@kbn/core-security-browser-mocks';
+import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { CAN_MONITOR_ALL_INDICES_CAPABILITY, PLUGIN_ID } from '../common/constants';
 import { renderWithHomeContext } from './test_utils';
 import { useAuthenticatedUser } from './hooks/use_authenticated_user';

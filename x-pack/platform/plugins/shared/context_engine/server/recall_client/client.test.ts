@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type {
   RecallFormat,
   RecallJsonResponse,

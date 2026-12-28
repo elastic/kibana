@@ -81,7 +81,7 @@ import { applicationServiceMock } from '@kbn/core-application-browser-internal/m
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
-import { securityServiceMock } from '@kbn/core-security-browser-mocks';
+import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';

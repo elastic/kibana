@@ -8,7 +8,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { cleanupOutdatedIndices, getOutdatedIndices } from './cleanup_outdated_indices';
 
 const PREFIXES = ['.kibana', '.kibana_task_manager', '.kibana_analytics', '.kibana_ingest'];

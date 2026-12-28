@@ -10,7 +10,7 @@ import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-inter
 import { coreMock } from '@kbn/core/server/mocks';
 import { getDoesMonitorMeetLocationThreshold, StatusRuleExecutor } from './status_rule_executor';
 import { mockEncryptedSO } from '../../synthetics_service/utils/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { SyntheticsMonitorClient } from '../../synthetics_service/synthetics_monitor/synthetics_monitor_client';
 import { ServiceManagedLocations } from '../../synthetics_service/service_managed_locations';
 import * as locationsUtils from '../../synthetics_service/get_all_locations';

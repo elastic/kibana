@@ -8,7 +8,7 @@
 import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { omit } from 'lodash';
 import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../common/apdex';
 import { emptyFrustration } from '../../../common/frustration';

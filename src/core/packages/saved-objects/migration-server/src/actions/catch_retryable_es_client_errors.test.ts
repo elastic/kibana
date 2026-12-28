@@ -8,7 +8,7 @@
  */
 
 import { errors as esErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   catchRetryableEsClientErrors,
   catchRetryableSearchPhaseExecutionException,

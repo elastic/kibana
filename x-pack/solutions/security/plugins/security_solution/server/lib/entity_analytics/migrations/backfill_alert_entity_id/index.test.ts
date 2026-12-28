@@ -6,7 +6,7 @@
  */
 
 import type { CoreStart } from '@kbn/core/server';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
 import { runBackfillTask, scheduleAlertEntityIdBackfill } from '.';

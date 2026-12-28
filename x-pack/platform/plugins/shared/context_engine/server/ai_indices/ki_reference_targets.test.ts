@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import type { KiDocumentReference } from '../../common/http_api/knowledge_indicators';

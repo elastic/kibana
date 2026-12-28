@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { LeadEntity } from './types';
 import type { LeadCandidate } from './engine/lead_generation_engine';

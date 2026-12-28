@@ -7,7 +7,7 @@
 
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import moment from 'moment';
 
 import { ReindexStatus } from '@kbn/upgrade-assistant-pkg-common';

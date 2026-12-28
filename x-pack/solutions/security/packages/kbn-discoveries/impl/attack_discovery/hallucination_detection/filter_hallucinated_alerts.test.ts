@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { estypes } from '@elastic/elasticsearch';
 import { loggerMock } from '@kbn/logging-mocks';
 import { filterHallucinatedAlerts } from './filter_hallucinated_alerts';

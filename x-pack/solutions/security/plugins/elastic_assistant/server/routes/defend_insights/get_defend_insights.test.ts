@@ -8,7 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { AuthenticatedUser } from '@kbn/core-security-common';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 import type { DefendInsightsDataClient } from '../../lib/defend_insights/persistence';
 import { transformESSearchToDefendInsights } from '../../lib/defend_insights/persistence/helpers';

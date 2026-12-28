@@ -9,7 +9,7 @@
 
 import { chain } from 'lodash';
 import * as Either from 'fp-ts/Either';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   updateSourceMappingsProperties,
   type UpdateSourceMappingsPropertiesParams,

@@ -7,7 +7,7 @@
 
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import { getHistogramInterval } from '../../../../common/histogram';
 import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';

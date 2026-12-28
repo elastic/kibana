@@ -21,7 +21,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-http-server'
   - '@kbn/security-plugin-types-server'
-  - '@kbn/core-security-server-mocks'
+  - '@kbn/core-security-server-internal'
   - '@kbn/core-http-server-mocks'
 tags:
   - shared-common

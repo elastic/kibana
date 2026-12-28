@@ -6,7 +6,7 @@
  */
 
 import { createMockEndpointAppContextService } from '../../mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { CompleteExternalActionsTaskRunner } from './complete_external_actions_task_runner';
 import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../common/endpoint/service/response_actions/constants';
 import { responseActionsClientMock } from '../../services/actions/clients/mocks';

@@ -20,7 +20,7 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/usage-collection-plugin'
   - '@kbn/config-schema'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/utility-types'
   - '@kbn/i18n'
   - '@kbn/metrics'

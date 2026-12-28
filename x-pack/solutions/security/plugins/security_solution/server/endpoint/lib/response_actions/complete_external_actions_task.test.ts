@@ -13,7 +13,7 @@ import {
   CompleteExternalResponseActionsTask,
 } from './complete_external_actions_task';
 import { createMockEndpointAppContext } from '../../mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 describe('CompleteExternalActionsTask class', () => {
   let endpointAppContextMock: ReturnType<typeof createMockEndpointAppContext>;

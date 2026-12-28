@@ -8,7 +8,7 @@
 import { left, right } from 'fp-ts/Either';
 import { errors } from '@elastic/elasticsearch';
 import type { estypes } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { RuleDataClientConstructorOptions, WaitResult } from './rule_data_client';
 import { RuleDataClient } from './rule_data_client';
 import { IndexInfo } from '../rule_data_plugin_service/index_info';

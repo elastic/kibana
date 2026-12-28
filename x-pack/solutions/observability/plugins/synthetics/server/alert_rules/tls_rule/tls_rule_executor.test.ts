@@ -9,7 +9,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { TLSRuleExecutor } from './tls_rule_executor';
 import { mockEncryptedSO } from '../../synthetics_service/utils/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { SyntheticsMonitorClient } from '../../synthetics_service/synthetics_monitor/synthetics_monitor_client';
 import { ServiceManagedLocations } from '../../synthetics_service/service_managed_locations';
 import * as locationsUtils from '../../synthetics_service/get_all_locations';

@@ -7,7 +7,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import type { MockAuthenticatedUserProps } from '@kbn/core-security-common/mocks';
-import { securityServiceMock } from '@kbn/core-security-browser-mocks';
+import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { homeContextWrapper } from '../test_utils';
 import { useAuthenticatedUser } from './use_authenticated_user';
 

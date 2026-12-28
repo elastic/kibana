@@ -6,7 +6,7 @@
  */
 
 import type { AggregationsAggregate } from '@elastic/elasticsearch/lib/api/types';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import { UptimeEsClient } from '../lib';

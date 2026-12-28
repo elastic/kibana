@@ -10,7 +10,7 @@
 import { chain } from 'lodash';
 import * as Either from 'fp-ts/Either';
 import * as Option from 'fp-ts/Option';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { SavedObjectsRawDoc } from '@kbn/core-saved-objects-server';
 import { type IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import type {

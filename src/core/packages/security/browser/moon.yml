@@ -18,6 +18,10 @@ project:
   sourceRoot: src/core/packages/security/browser
 dependsOn:
   - '@kbn/core-security-common'
+  - '@kbn/logging'
+  - '@kbn/core-base-browser'
+  - '@kbn/logging-mocks'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package

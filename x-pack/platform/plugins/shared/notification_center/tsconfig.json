@@ -11,7 +11,7 @@
     "@kbn/core-di",
     "@kbn/core-di-server",
     "@kbn/core-di-mocks",
-    "@kbn/core-elasticsearch-server-mocks",
+    "@kbn/core-elasticsearch-server-internal",
     "@kbn/dev-cli-errors",
     "@kbn/dev-cli-runner",
     "@kbn/config-schema",

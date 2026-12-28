@@ -57,7 +57,7 @@
     "@kbn/data-views-plugin",
     "@kbn/rule-registry-plugin",
     "@kbn/securitysolution-es-utils",
-    "@kbn/core-elasticsearch-client-server-mocks",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/std",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-saved-objects-api-server",

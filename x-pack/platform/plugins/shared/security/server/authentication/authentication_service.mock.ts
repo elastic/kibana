@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { apiKeysMock } from '@kbn/core-security-server-mocks';
+import { apiKeysMock } from '@kbn/core-security-server-internal/mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 
 import type { InternalAuthenticationServiceStart } from './authentication_service';

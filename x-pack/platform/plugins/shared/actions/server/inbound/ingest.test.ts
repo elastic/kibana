@@ -10,7 +10,7 @@ import { Socket } from 'node:net';
 import { errors } from '@elastic/elasticsearch';
 import { computeTokenHmac } from '@kbn/crypto';
 import type { DiagnosticResult, TransportResult } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';

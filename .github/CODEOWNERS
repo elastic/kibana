@@ -172,11 +172,9 @@ src/core/packages/di/server @elastic/kibana-core
 src/core/packages/di/server-internal @elastic/kibana-core
 src/core/packages/doc-links/browser @elastic/kibana-core
 src/core/packages/doc-links/server @elastic/kibana-core
-src/core/packages/elasticsearch/client-server-internal @elastic/kibana-core
-src/core/packages/elasticsearch/client-server-mocks @elastic/kibana-core
+src/core/packages/elasticsearch/client-server @elastic/kibana-core
 src/core/packages/elasticsearch/server @elastic/kibana-core
 src/core/packages/elasticsearch/server-internal @elastic/kibana-core
-src/core/packages/elasticsearch/server-mocks @elastic/kibana-core
 src/core/packages/elasticsearch/server-utils @elastic/kibana-core
 src/core/packages/environment/server @elastic/kibana-core
 src/core/packages/execution-context/browser @elastic/kibana-core
@@ -264,12 +262,9 @@ src/core/packages/saved-objects/server @elastic/kibana-core
 src/core/packages/saved-objects/server-internal @elastic/kibana-core
 src/core/packages/saved-objects/utils-server @elastic/kibana-core
 src/core/packages/security/browser @elastic/kibana-core
-src/core/packages/security/browser-internal @elastic/kibana-core
-src/core/packages/security/browser-mocks @elastic/kibana-core
 src/core/packages/security/common @elastic/kibana-core @elastic/kibana-security
 src/core/packages/security/server @elastic/kibana-core
 src/core/packages/security/server-internal @elastic/kibana-core
-src/core/packages/security/server-mocks @elastic/kibana-core
 src/core/packages/spaces/common @elastic/kibana-core
 src/core/packages/status/common @elastic/kibana-core
 src/core/packages/status/server @elastic/kibana-core

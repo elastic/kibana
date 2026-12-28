@@ -9,7 +9,7 @@
 
 import * as Either from 'fp-ts/Either';
 import { errors as EsErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { readWithPit } from './read_with_pit';
 import * as errorHandlers from './catch_retryable_es_client_errors';
 

@@ -18,7 +18,7 @@ import type {
   AuthorizationTypeMap,
 } from '@kbn/core-saved-objects-server';
 import { loggerMock } from '@kbn/logging-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 import { SavedObjectsRepository } from '../repository';
 import { kibanaMigratorMock, savedObjectsExtensionsMock } from '../../mocks';

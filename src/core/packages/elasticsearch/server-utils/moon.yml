@@ -17,7 +17,7 @@ project:
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/elasticsearch/server-utils
 dependsOn:
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/logging'
   - '@kbn/core-logging-server-mocks'
 tags:

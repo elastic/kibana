@@ -14,7 +14,7 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { RecallResult } from '@kbn/context-engine-common';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { createRecallReranker, type RecallReranker } from './reranker';
 
 const QUERY = 'deployment checklist';

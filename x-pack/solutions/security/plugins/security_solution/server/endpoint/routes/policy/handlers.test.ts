@@ -23,7 +23,7 @@ import type { GetHostPolicyResponse, HostPolicyResponse } from '../../../../comm
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
 import { requestContextMock } from '../../../lib/detection_engine/routes/__mocks__';
 import { get } from 'lodash';
-import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { TypeOf } from '@kbn/config-schema';
 import type { GetPolicyResponseSchema } from '../../../../common/api/endpoint';
 

@@ -13,8 +13,8 @@ import { buildEaExecutionContext, EA_EXECUTION_CONTEXT_NAMES } from '../../execu
 
 import { loggerMock } from '@kbn/logging-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { auditLoggerMock } from '@kbn/core-security-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
+import { auditLoggerMock } from '@kbn/core-security-server-internal/mocks';
 
 const mockIsEcsDataMigrationRequired = jest.fn().mockResolvedValue(false);
 const mockMigrateEcsData = jest.fn().mockResolvedValue({

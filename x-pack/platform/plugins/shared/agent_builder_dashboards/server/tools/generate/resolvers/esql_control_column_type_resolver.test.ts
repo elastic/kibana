@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { ESQLVariableType } from '@kbn/esql-types';
 import { createEsqlControlColumnTypeResolver } from './esql_control_column_type_resolver';
 

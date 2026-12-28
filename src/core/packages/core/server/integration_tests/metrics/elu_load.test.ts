@@ -18,7 +18,7 @@ import { MetricsService } from '@kbn/core-metrics-server-internal';
 import { Env } from '@kbn/config';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { configServiceMock, getEnvOptions } from '@kbn/config-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import moment from 'moment';
 import { createInternalHttpService } from '../utilities';
 

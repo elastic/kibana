@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { EsqlCell } from '../lib/grounding/queries/run_esql_query';
 
 type EsqlAnswer = Record<string, unknown> | Error;

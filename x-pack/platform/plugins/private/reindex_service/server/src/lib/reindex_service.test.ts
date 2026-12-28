@@ -18,7 +18,7 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 import type { Version } from '@kbn/upgrade-assistant-pkg-common';
 import { ReindexStatus } from '@kbn/upgrade-assistant-pkg-common';

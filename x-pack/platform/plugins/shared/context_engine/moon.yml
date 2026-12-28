@@ -35,7 +35,7 @@ dependsOn:
   - '@kbn/features-plugin'
   - '@kbn/storage-adapter'
   - '@kbn/es-errors'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-spaces-common'
   - '@kbn/management-settings-ids'

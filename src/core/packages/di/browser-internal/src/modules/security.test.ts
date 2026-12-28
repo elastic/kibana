@@ -10,7 +10,7 @@
 import { type Container, ContainerModule } from 'inversify';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { CoreStart, CurrentUser } from '@kbn/core-di-browser';
-import { securityServiceMock } from '@kbn/core-security-browser-mocks';
+import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { loadSecurity } from './security';
 
 describe('loadSecurity', () => {

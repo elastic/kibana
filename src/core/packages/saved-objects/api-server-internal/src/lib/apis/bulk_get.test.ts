@@ -27,7 +27,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server/internal';
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server/internal';
 import { kibanaMigratorMock } from '../../mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { savedObjectsExtensionsMock } from '../../mocks/saved_objects_extensions.mock';
 
 import {

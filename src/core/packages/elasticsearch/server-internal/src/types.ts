@@ -13,7 +13,7 @@ import type {
   ElasticsearchServiceStart,
   ElasticsearchServiceSetup,
 } from '@kbn/core-elasticsearch-server';
-import type { AgentStatsProvider } from '@kbn/core-elasticsearch-client-server-internal';
+import type { AgentStatsProvider } from '@kbn/core-elasticsearch-client-server/internal';
 import type { ServiceStatus } from '@kbn/core-status-common';
 import type {
   NodesVersionCompatibility,

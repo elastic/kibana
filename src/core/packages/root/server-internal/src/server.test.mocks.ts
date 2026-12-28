@@ -9,7 +9,7 @@
 
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { pluginServiceMock } from '@kbn/core-plugins-server-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
@@ -23,7 +23,7 @@ import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 

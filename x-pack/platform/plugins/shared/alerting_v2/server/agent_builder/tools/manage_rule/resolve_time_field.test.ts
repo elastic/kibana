@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { resolveTimeFieldForQuery } from './resolve_time_field';
 
 const createEsClient = () => elasticsearchServiceMock.createScopedClusterClient();

@@ -8,7 +8,7 @@
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { ensureActionRequestsIndexIsConfigured } from '../..';
 import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 describe('ensureActionRequestsIndexIsConfigured()', () => {
   let endpointServiceMock: ReturnType<typeof createMockEndpointAppContextService>;

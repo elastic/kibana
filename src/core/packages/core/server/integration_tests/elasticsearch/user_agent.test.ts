@@ -17,7 +17,7 @@ import {
   configureClient,
   AgentManager,
   getRequestHandlerFactory,
-} from '@kbn/core-elasticsearch-client-server-internal';
+} from '@kbn/core-elasticsearch-client-server/internal';
 import { configSchema, ElasticsearchConfig } from '@kbn/core-elasticsearch-server-internal';
 
 function createFakeElasticsearchServer(

@@ -22,7 +22,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server/internal';
 import type { ApiExecutionContextMock } from '../../mocks';
 import { apiContextMock, kibanaMigratorMock } from '../../mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 import {
   mockTimestamp,
