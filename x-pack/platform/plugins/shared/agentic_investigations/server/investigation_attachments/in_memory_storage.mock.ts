@@ -52,46 +52,53 @@ const matches = (
   throw new Error(`Unsupported clause in the in-memory storage: ${JSON.stringify(clause)}`);
 };
 
+/** The only primary term the in-memory index has. */
+const PRIMARY_TERM = 1;
+
+/** Optimistic concurrency as Elasticsearch checks it: both fields, or neither. */
+const assertVersion = <TStored>(
+  existing: StoredEntry<TStored> | undefined,
+  {
+    if_seq_no: ifSeqNo,
+    if_primary_term: ifPrimaryTerm,
+  }: { if_seq_no?: number; if_primary_term?: number }
+) => {
+  if ((ifSeqNo === undefined) !== (ifPrimaryTerm === undefined)) {
+    throw Object.assign(new Error('if_seq_no and if_primary_term must be set together'), {
+      statusCode: 400,
+    });
+  }
+  if (ifSeqNo !== undefined && (existing?.seqNo !== ifSeqNo || ifPrimaryTerm !== PRIMARY_TERM)) {
+    throw conflict();
+  }
+};
+
 /**
  * Just enough of the storage adapter for service tests: term / terms filters and bool
- * filter / should, versioned reads (search, or a real-time get by id),
- * `op_type: 'create'` and `if_seq_no` conflicts, bulk deletes.
+ * filter / should, versioned reads, `op_type: 'create'` and `if_seq_no` / `if_primary_term`
+ * conflicts, bulk deletes.
+ *
+ * Models the refresh lag: a search, and a get with `realtime: false`, only see refreshed writes,
+ * while a real-time get sees the latest one. Writes through the storage client wait for a refresh,
+ * as the storage adapter's do by default; `put` refreshes unless told not to.
  */
 export const createInMemoryStorage = <TStored extends StoredInvestigationAttachment>() => {
   const entries = new Map<string, StoredEntry<TStored>>();
+  let refreshed = new Map<string, StoredEntry<TStored>>();
   let seqNo = 0;
+  const refresh = () => {
+    refreshed = new Map(entries);
+  };
 
-  const storage: InvestigationAttachmentStorage<TStored> & {
-    entries: Map<string, StoredEntry<TStored>>;
-    /** Writes as another writer would, bumping the version. */
-    put: (id: string, source: TStored) => void;
-    /** Elasticsearch's real-time get by id, for storage clients that expose it. */
-    getRealtime: jest.Mock<Promise<GetResponse<TStored>>, [string]>;
-  } = {
-    entries,
-    put: (id, source) => {
-      entries.set(id, { source, seqNo: ++seqNo });
-    },
-    search: jest.fn(async (request) => {
-      if (request._source === false) {
-        // Like the storage adapter, which migrates every hit's source.
-        throw new Error('Source must be an object, got undefined');
-      }
-      const filter = request.query?.bool?.filter;
-      const clauses = Array.isArray(filter) ? filter : filter ? [filter] : [];
-      const hits = [...entries.entries()]
-        .filter(([id, { source }]) => clauses.every((clause) => matches(id, source, clause)))
-        .slice(0, request.size)
-        .map(([id, entry]) => ({
-          _index: '.kibana-test',
-          _id: id,
-          _source: entry.source,
-          ...(request.seq_no_primary_term && { _seq_no: entry.seqNo, _primary_term: 1 }),
-        }));
-      return { hits: { hits } };
-    }),
-    getRealtime: jest.fn(async (id: string) => {
-      const entry = entries.get(id);
+  const get = jest.fn(
+    async ({
+      id,
+      realtime = true,
+    }: {
+      id: string;
+      realtime?: boolean;
+    }): Promise<GetResponse<TStored>> => {
+      const entry = (realtime ? entries : refreshed).get(id);
       if (!entry) {
         throw notFound();
       }
@@ -101,19 +108,62 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
         found: true,
         _source: entry.source,
         _seq_no: entry.seqNo,
-        _primary_term: 1,
+        _primary_term: PRIMARY_TERM,
       };
+    }
+  );
+
+  const storage: InvestigationAttachmentStorage<TStored> & {
+    entries: Map<string, StoredEntry<TStored>>;
+    /**
+     * Writes as another writer would, bumping the version. With `refresh: false` the write is not
+     * searchable until the next refresh, as another writer's write whose refresh is still pending.
+     */
+    put: (id: string, source: TStored, options?: { refresh?: boolean }) => void;
+    /** Makes every write so far searchable, as an index refresh. */
+    refresh: () => void;
+    /** Elasticsearch's get by id; real time unless `realtime: false`. */
+    get: typeof get;
+    /** Elasticsearch's real-time get by id, for storage clients that expose it. */
+    getRealtime: jest.Mock<Promise<GetResponse<TStored>>, [string]>;
+  } = {
+    entries,
+    put: (id, source, { refresh: refreshAfter = true } = {}) => {
+      entries.set(id, { source, seqNo: ++seqNo });
+      if (refreshAfter) {
+        refresh();
+      }
+    },
+    refresh,
+    get,
+    search: jest.fn(async (request) => {
+      if (request._source === false) {
+        // Like the storage adapter, which migrates every hit's source.
+        throw new Error('Source must be an object, got undefined');
+      }
+      const filter = request.query?.bool?.filter;
+      const clauses = Array.isArray(filter) ? filter : filter ? [filter] : [];
+      const hits = [...refreshed.entries()]
+        .filter(([id, { source }]) => clauses.every((clause) => matches(id, source, clause)))
+        .slice(0, request.size)
+        .map(([id, entry]) => ({
+          _index: '.kibana-test',
+          _id: id,
+          _source: entry.source,
+          ...(request.seq_no_primary_term && { _seq_no: entry.seqNo, _primary_term: PRIMARY_TERM }),
+        }));
+      return { hits: { hits } };
     }),
+    getRealtime: jest.fn(async (id: string) => get({ id, realtime: true })),
     index: jest.fn(async (request) => {
       const existing = entries.get(request.id ?? '');
       if (request.op_type === 'create' && existing) {
         throw conflict();
       }
-      if (request.if_seq_no !== undefined && existing?.seqNo !== request.if_seq_no) {
-        throw conflict();
-      }
+      assertVersion(existing, request);
       const id = request.id ?? `generated-${seqNo + 1}`;
       entries.set(id, { source: request.document as TStored, seqNo: ++seqNo });
+      refresh();
       return {
         _id: id,
         _index: '.kibana-test',
@@ -123,11 +173,9 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
       };
     }),
     delete: jest.fn(async (request) => {
-      const existing = entries.get(request.id);
-      if (request.if_seq_no !== undefined && existing?.seqNo !== request.if_seq_no) {
-        throw conflict();
-      }
+      assertVersion(entries.get(request.id), request);
       const deleted = entries.delete(request.id);
+      refresh();
       return {
         acknowledged: true,
         result: deleted ? ('deleted' as const) : ('not_found' as const),
@@ -139,6 +187,7 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
           entries.delete(operation.delete._id);
         }
       }
+      refresh();
       return { errors: false, items: [], took: 0 };
     }),
   };

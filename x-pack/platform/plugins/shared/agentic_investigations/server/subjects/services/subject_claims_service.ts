@@ -42,6 +42,8 @@ const MAX_CLAIM_ATTEMPTS = 5;
 const CLAIM_RETRY_BASE_DELAY_MS = 100;
 const MAX_DELETE_PAGES = 100;
 const DELETE_PAGE_SIZE = 1000;
+/** Versioned deletes run at once; each is its own request, as a bulk delete cannot carry versions. */
+const DELETE_CONCURRENCY = 50;
 
 /** Outcome of {@link SubjectClaimsService.claim}: all subjects claimed, or the holding investigation. */
 export type ClaimSubjectsResult = { claimed: true } | { claimed: false; heldBy: string };
@@ -67,6 +69,15 @@ export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDoc
   getRealtime: (id: string) => Promise<GetResponse<SubjectClaimDocument>>;
 };
 
+/**
+ * Elasticsearch's real-time get of a claim by id. The storage adapter writes through an alias over
+ * a single index (it never rolls over), so a get by id through the alias is unambiguous.
+ */
+export const createSubjectClaimRealtimeGet =
+  (esClient: ElasticsearchClient): SubjectClaimStorage['getRealtime'] =>
+  (id: string): Promise<GetResponse<SubjectClaimDocument>> =>
+    esClient.get<SubjectClaimDocument>({ index: SUBJECT_CLAIM_INDEX_NAME, id, realtime: true });
+
 export const createSubjectClaimStorageClient = ({
   esClient,
   logger,
@@ -79,10 +90,7 @@ export const createSubjectClaimStorageClient = ({
     logger,
     subjectClaimStorageSettings
   ).getClient(),
-  // The storage adapter writes through an alias over a single index (it never rolls over), so a
-  // get by id through the alias is unambiguous.
-  getRealtime: (id) =>
-    esClient.get<SubjectClaimDocument>({ index: SUBJECT_CLAIM_INDEX_NAME, id, realtime: true }),
+  getRealtime: createSubjectClaimRealtimeGet(esClient),
 });
 
 /** One claim document per space and subject. */
@@ -183,22 +191,7 @@ export class SubjectClaimsService {
       seq_no_primary_term: true,
       query: { bool: { filter: [{ term: { spaceId } }, { term: { conversationId } }] } },
     });
-    // Concurrent, so the deletes share one index refresh wait; the storage adapter's bulk delete
-    // cannot carry the versions.
-    await Promise.all(
-      response.hits.hits.map(async ({ _id: id, _seq_no: seqNo, _primary_term: primaryTerm }) => {
-        if (id === undefined || seqNo === undefined || primaryTerm === undefined) {
-          return;
-        }
-        try {
-          await this.deps.storage.delete({ id, if_seq_no: seqNo, if_primary_term: primaryTerm });
-        } catch (error) {
-          if (!isVersionConflict(error)) {
-            throw error;
-          }
-        }
-      })
-    );
+    await this.deleteAtVersions(response.hits.hits);
   }
 
   /** The investigation (conversation id) holding the subject's claim in the space, open or closed. */
@@ -228,27 +221,75 @@ export class SubjectClaimsService {
     return this.deleteMatching([]);
   }
 
+  /**
+   * Deletes the claims that match the filter, each only at the version the search returned. A
+   * search can lag behind, and a concurrent start can take over a claim between the search and the
+   * delete; either way the delete conflicts and the claim, now someone else's, is kept.
+   */
   private async deleteMatching(filter: QueryDslQueryContainer[]): Promise<number> {
     let deleted = 0;
     for (let page = 0; page < MAX_DELETE_PAGES; page++) {
       const response = await this.search({
         track_total_hits: false,
         size: DELETE_PAGE_SIZE,
+        seq_no_primary_term: true,
         // The storage adapter rejects hits without a source.
         _source: ['spaceId'],
         query: { bool: { filter } },
       });
-      const ids = response.hits.hits.flatMap((hit) => (hit._id !== undefined ? [hit._id] : []));
-      if (ids.length === 0) {
+      const { hits } = response.hits;
+      if (hits.length === 0) {
         return deleted;
       }
-      await this.deps.storage.bulk({
-        operations: ids.map((id) => ({ delete: { _id: id } })),
-        throwOnFail: true,
-      });
-      deleted += ids.length;
+      const deletedOnPage = await this.deleteAtVersions(hits);
+      deleted += deletedOnPage;
+      // Every hit was taken over or already gone; the next search may return the same stale hits.
+      if (deletedOnPage === 0) {
+        return deleted;
+      }
     }
     return deleted;
+  }
+
+  /**
+   * Deletes each claim only at the given version; a claim changed since (a version conflict) is
+   * left alone. Deletes run concurrently, in batches, so they share index refresh waits; the
+   * storage adapter's bulk delete cannot carry the versions. Resolves to the number deleted.
+   */
+  private async deleteAtVersions(
+    hits: Array<{ _id?: string; _seq_no?: number; _primary_term?: number }>
+  ): Promise<number> {
+    let deleted = 0;
+    for (let start = 0; start < hits.length; start += DELETE_CONCURRENCY) {
+      deleted += await this.deleteBatchAtVersions(hits.slice(start, start + DELETE_CONCURRENCY));
+    }
+    return deleted;
+  }
+
+  private async deleteBatchAtVersions(
+    hits: Array<{ _id?: string; _seq_no?: number; _primary_term?: number }>
+  ): Promise<number> {
+    const results = await Promise.all(
+      hits.map(async ({ _id: id, _seq_no: seqNo, _primary_term: primaryTerm }) => {
+        if (id === undefined || seqNo === undefined || primaryTerm === undefined) {
+          return false;
+        }
+        try {
+          const { result } = await this.deps.storage.delete({
+            id,
+            if_seq_no: seqNo,
+            if_primary_term: primaryTerm,
+          });
+          return result === 'deleted';
+        } catch (error) {
+          if (!isVersionConflict(error)) {
+            throw error;
+          }
+          return false;
+        }
+      })
+    );
+    return results.filter(Boolean).length;
   }
 
   private async claimOne({

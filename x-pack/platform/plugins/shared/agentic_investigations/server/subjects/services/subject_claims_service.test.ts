@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import type { ElasticsearchClient } from '@kbn/core/server';
 import { createInMemoryStorage } from '../../investigation_attachments/in_memory_storage.mock';
 import type { SubjectClaimDocument } from '../storage/subject_storage';
 import { InvestigationAttachmentConflictError } from '../../investigation_attachments';
 import {
   SUBJECT_CLAIM_PENDING_MS,
   SubjectClaimsService,
+  createSubjectClaimRealtimeGet,
   subjectClaimId,
 } from './subject_claims_service';
 
@@ -22,7 +24,15 @@ const setup = (startMs = Date.parse('2026-09-01T00:00:00.000Z')) => {
   const storage = createInMemoryStorage<SubjectClaimDocument>();
   let nowMs = startMs;
   const wait = jest.fn().mockResolvedValue(undefined);
-  const service = new SubjectClaimsService({ storage, now: () => nowMs, wait });
+  // Claims are read through the production get, over the in-memory index's refresh lag.
+  const getRealtime = createSubjectClaimRealtimeGet({
+    get: storage.get,
+  } as unknown as ElasticsearchClient);
+  const service = new SubjectClaimsService({
+    storage: { ...storage, getRealtime },
+    now: () => nowMs,
+    wait,
+  });
   const advance = (ms: number) => {
     nowMs += ms;
   };
@@ -252,19 +262,21 @@ describe('SubjectClaimsService', () => {
     const index = storage.index as jest.Mock;
     const realIndex = index.getMockImplementation();
     index.mockImplementationOnce(async (request) => {
-      // Another start creates the claim between this call's read and its write.
-      storage.put(id, {
-        spaceId: SPACE_ID,
-        conversationId: 'conv-1',
-        subjectType: 'alert',
-        subjectId: 'alert-1',
-        claimedAt: new Date().toISOString(),
-      });
+      // Another start creates the claim between this call's read and its write. Its refresh is
+      // still pending for the whole call: a search never sees the claim, only a real-time get.
+      storage.put(
+        id,
+        {
+          spaceId: SPACE_ID,
+          conversationId: 'conv-1',
+          subjectType: 'alert',
+          subjectId: 'alert-1',
+          claimedAt: new Date().toISOString(),
+        },
+        { refresh: false }
+      );
       return realIndex?.(request);
     });
-    // The index is not refreshed for the whole call: a search never sees the concurrent claim,
-    // only a real-time get does.
-    jest.mocked(storage.search).mockResolvedValue({ hits: { hits: [] } });
 
     await expect(
       service.claim({
@@ -274,7 +286,6 @@ describe('SubjectClaimsService', () => {
         isHolderOpen: isOpen(true),
       })
     ).resolves.toEqual({ claimed: false, heldBy: 'conv-1' });
-    expect(storage.getRealtime).toHaveBeenCalledWith(id);
     expect(storage.search).not.toHaveBeenCalled();
     expect(wait.mock.calls).toEqual([[100]]);
     expect(storage.entries.get(id)?.source.conversationId).toBe('conv-1');
@@ -293,16 +304,21 @@ describe('SubjectClaimsService', () => {
     const index = storage.index as jest.Mock;
     const realIndex = index.getMockImplementation();
     index.mockImplementationOnce(async (request) => {
-      // Another start takes over the same stale claim between this call's read and its write.
-      storage.put(id, {
-        spaceId: SPACE_ID,
-        conversationId: 'conv-3',
-        subjectType: 'alert',
-        subjectId: 'alert-1',
-        claimedAt: new Date(
-          Date.parse('2026-09-01T00:00:00.000Z') + SUBJECT_CLAIM_PENDING_MS + 1
-        ).toISOString(),
-      });
+      // Another start takes over the same stale claim between this call's read and its write,
+      // and its refresh is still pending.
+      storage.put(
+        id,
+        {
+          spaceId: SPACE_ID,
+          conversationId: 'conv-3',
+          subjectType: 'alert',
+          subjectId: 'alert-1',
+          claimedAt: new Date(
+            Date.parse('2026-09-01T00:00:00.000Z') + SUBJECT_CLAIM_PENDING_MS + 1
+          ).toISOString(),
+        },
+        { refresh: false }
+      );
       return realIndex?.(request);
     });
 
@@ -337,7 +353,7 @@ describe('SubjectClaimsService', () => {
 
   it('claims on a fresh cluster whose claim index does not exist yet', async () => {
     const { service, storage, holderOf } = setup();
-    jest.mocked(storage.getRealtime).mockRejectedValue(
+    storage.get.mockRejectedValue(
       Object.assign(new Error('no such index'), {
         statusCode: 404,
         body: { error: { type: 'index_not_found_exception' } },
@@ -366,7 +382,7 @@ describe('SubjectClaimsService', () => {
         subjects: [ALERT],
         isHolderOpen: isOpen(true),
       });
-      storage.getRealtime.mockRejectedValueOnce(
+      storage.get.mockRejectedValueOnce(
         Object.assign(new Error('no shard available'), {
           statusCode: 503,
           body: { error: { type: 'no_shard_available_action_exception' } },
@@ -389,9 +405,7 @@ describe('SubjectClaimsService', () => {
 
   it('rethrows other claim read errors', async () => {
     const { service, storage } = setup();
-    storage.getRealtime.mockRejectedValueOnce(
-      Object.assign(new Error('forbidden'), { statusCode: 403 })
-    );
+    storage.get.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { statusCode: 403 }));
 
     await expect(
       service.claim({
@@ -466,6 +480,37 @@ describe('SubjectClaimsService', () => {
 
     expect(storage.delete).toHaveBeenCalledWith(expect.objectContaining({ id }));
     expect(holderOf(ALERT)).toBe('conv-2');
+  });
+
+  it('keeps a claim another start took over between the maintenance search and the delete', async () => {
+    const { storage, service, advance, holderOf } = setup();
+    await service.claim({
+      spaceId: SPACE_ID,
+      conversationId: 'conv-1',
+      subjects: [ALERT, EVENT],
+      isHolderOpen: isOpen(true),
+    });
+    advance(SUBJECT_CLAIM_PENDING_MS + 1);
+    const alertClaimId = subjectClaimId(SPACE_ID, ALERT);
+    const search = storage.search as jest.Mock;
+    const realSearch = search.getMockImplementation();
+    search.mockImplementationOnce(async (request) => {
+      const response = await realSearch?.(request);
+      // A start takes over the expired alert claim after the maintenance search read it.
+      storage.put(alertClaimId, {
+        spaceId: SPACE_ID,
+        conversationId: 'conv-2',
+        subjectType: 'alert',
+        subjectId: 'alert-1',
+        claimedAt: new Date().toISOString(),
+      });
+      return response;
+    });
+
+    await expect(service.deleteByConversationIds(['conv-1'], SPACE_ID)).resolves.toBe(1);
+
+    expect(holderOf(ALERT)).toBe('conv-2');
+    expect(holderOf(EVENT)).toBeUndefined();
   });
 
   it('does not delete a claim it cannot read', async () => {
