@@ -76,6 +76,13 @@ describe('crowdSecRequest', () => {
     expect(mockClient.request).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['<html>Sign in</html>', '', null])('refuses the answer %j', async (data) => {
+    mockClient.request.mockResolvedValueOnce({ status: 200, data });
+    await expect(crowdSecRequest(mockCtx(), READ)).rejects.toThrow(
+      'CrowdSec did not return an API response'
+    );
+  });
+
   it('stops when the sign-in is refused', async () => {
     mockClient.post.mockRejectedValueOnce(
       httpError(401, { code: 401, message: 'incorrect Username or Password' })

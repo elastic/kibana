@@ -183,6 +183,13 @@ describe('CrowdSecSecurityEngine', () => {
         allowlisted: false,
       });
     });
+
+    it('fails when a proxy answers with a page, rather than say not allowlisted', async () => {
+      answer('<html>Sign in</html>');
+      await expect(run('checkAllowlist', { ip: '10.6.0.5' })).rejects.toThrow(
+        'CrowdSec did not return an API response'
+      );
+    });
   });
 
   describe('blockIp', () => {
@@ -234,13 +241,13 @@ describe('CrowdSecSecurityEngine', () => {
     });
 
     it.each([
-      ['an empty list, sent when nothing is blocked', 201, []],
-      ['a page of a proxy', 200, '<html>Sign in</html>'],
-    ])('fails on %s', async (_label, status, data) => {
+      ['an empty list, sent when nothing is blocked', 201, [], 'returned no alert ID'],
+      ['a page of a proxy', 200, '<html>Sign in</html>', 'did not return an API response'],
+    ])('fails on %s', async (_label, status, data, message) => {
       answer(data, status);
       await expect(
         run('blockIp', { ip: '192.0.2.201', durationSeconds: 60, reason: 'manual test' })
-      ).rejects.toThrow('CrowdSec returned no alert ID');
+      ).rejects.toThrow(`CrowdSec ${message}`);
       expect(mockClient.request).toHaveBeenCalledTimes(1);
     });
   });

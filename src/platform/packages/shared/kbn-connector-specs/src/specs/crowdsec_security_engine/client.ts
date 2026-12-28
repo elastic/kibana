@@ -8,6 +8,7 @@
  */
 
 import { isAxiosError } from 'axios';
+import { isObject } from 'lodash';
 import type { ActionContext } from '../../connector_spec';
 
 /** 55 minutes: CrowdSec ends a token after one hour. */
@@ -64,10 +65,17 @@ export const crowdSecRequest = async <T>(
       ...request,
       url: `${apiUrl}${path}`,
       headers: { Authorization: `Bearer ${token}` },
-      // The answers have no common envelope, so a sign-in page reached through a redirect would
-      // read as an answer of CrowdSec, and a redirect can turn a POST into a GET.
+      // The answers have no common envelope, so the JSON of another address could read as an
+      // answer of CrowdSec, and a redirect can turn a POST into a GET.
       maxRedirects: 0,
     });
+    // Every answer is a JSON object or list. A portal or a proxy can answer 200 with a page, which
+    // checkAllowlist would read as an address that is not allowlisted.
+    if (!isObject(data)) {
+      throw new Error(
+        'CrowdSec did not return an API response. Check that the configured URL points at the Local API and not at a portal or a proxy.'
+      );
+    }
     return data;
   } catch (error) {
     if (isAxiosError<{ message?: string }>(error)) {

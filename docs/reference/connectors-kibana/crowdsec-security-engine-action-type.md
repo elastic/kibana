@@ -210,6 +210,9 @@ For an address, use `{{ }}`. If the template finds nothing, the text is empty an
 
 ## Troubleshooting [crowdsec-security-engine-troubleshooting]
 
+`CrowdSec did not return an API response`
+:   Something other than CrowdSec answered, such as the sign-in page of a portal or the error page of a proxy. Check that the CrowdSec Local API URL is the address of the Local API, and that the proxy in front of it forwards the requests.
+
 `incorrect Username or Password`, but the credentials are correct
 :   CrowdSec also gives this response when the `User-Agent` header doesn't have the format that it expects. If a proxy between {{kib}} and CrowdSec changes this header, configure the proxy to leave it as is.
 
