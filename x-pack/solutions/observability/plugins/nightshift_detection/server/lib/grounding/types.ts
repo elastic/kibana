@@ -26,15 +26,16 @@ export interface ReachPopulation {
 export interface ResolvedScope extends EvidenceLines {
   origin: ResolvedOrigin;
   /**
-   * For a series item, or a lines item planned with its series: the query whose buckets the digest
-   * is computed from.
+   * The query whose buckets the digest is computed from: the item's own query for a series item,
+   * or the planned series query when one is set, including a lines item that fell back to a count
+   * query.
    */
   seriesQuery?: string;
   /** Where the level before the change ends: the digest's `before` reads the buckets earlier than it. */
   seriesSplitAt?: string;
   /**
-   * For a lines item with a history: the matches per hour before the change, and the query for
-   * the source's first line.
+   * For an item planned with a history, whether its evidence is lines or a count query: the matches
+   * per hour before the change, and the query for the source's first line.
    */
   history?: { query: string; dataStartQuery: string };
   /** For a source scope: the pairs that mark a failing row, counted with the total. */

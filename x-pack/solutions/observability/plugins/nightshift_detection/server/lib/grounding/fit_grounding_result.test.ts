@@ -109,34 +109,48 @@ describe('fitSampleToBudget', () => {
 });
 
 describe('fitSummaryToBudget', () => {
-  it('keeps the measured population when the query would exceed the response budget', () => {
-    const reachPopulation = {
-      source_id: 'source-1',
-      from: '2026-12-01T10:00:00.000Z',
-      to: '2026-12-01T10:30:00.000Z',
-      where: [{ field: 'product.id', value: 'sample-product', match: 'value' as const }],
-    };
-    const result = fitSummaryToBudget(
-      summary({
+  it.each([
+    {
+      name: 'only the query exceeds the response budget',
+      reachQuery: 'FROM logs-* | STATS failing = COUNT(*)',
+      keptReachQuery: 'FROM logs-* | STATS failing = COUNT(*)',
+    },
+    {
+      name: 'the reach query does not fit either',
+      reachQuery: 'r'.repeat(2_900),
+      keptReachQuery: undefined,
+    },
+  ])(
+    'keeps the measured population and drops the query first when $name',
+    ({ reachQuery, keptReachQuery }) => {
+      const reachPopulation = {
+        source_id: 'source-1',
+        from: '2026-12-01T10:00:00.000Z',
+        to: '2026-12-01T10:30:00.000Z',
+        where: [{ field: 'product.id', value: 'sample-product', match: 'value' as const }],
+      };
+      const result = fitSummaryToBudget(
+        summary({
+          total: 35,
+          failing: 33,
+          reach_ref: 'logs-123456#1',
+          reach_query: reachQuery,
+          reach_population: reachPopulation,
+          query: 'q'.repeat(2_900),
+        })
+      );
+
+      expect(result).toMatchObject({
         total: 35,
         failing: 33,
         reach_ref: 'logs-123456#1',
-        reach_query: 'FROM logs-* | STATS failing = COUNT(*)',
         reach_population: reachPopulation,
-        query: 'q'.repeat(2_900),
-      })
-    );
-
-    expect(result).toMatchObject({
-      total: 35,
-      failing: 33,
-      reach_ref: 'logs-123456#1',
-      reach_population: reachPopulation,
-      queries_omitted: true,
-    });
-    expect(result).not.toHaveProperty('query');
-    expect(result).not.toHaveProperty('reach_query');
-  });
+        queries_omitted: true,
+      });
+      expect(result).not.toHaveProperty('query');
+      expect(result.reach_query).toBe(keptReachQuery);
+    }
+  );
 
   it('keeps the query of a reach read that fits the response budget', () => {
     const result = fitSummaryToBudget(

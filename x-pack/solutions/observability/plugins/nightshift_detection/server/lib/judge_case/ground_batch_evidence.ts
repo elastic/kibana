@@ -22,6 +22,9 @@ export interface GroundingCase {
 const SUMMARY_CONCURRENCY = 2;
 const BATCH_TIMEOUT_MS = 20_000;
 const HISTORY_TIMEOUT_MS = 15_000;
+// A history must stop this long before the batch deadline, so its item still returns the lines and
+// series it read instead of being dropped at the abort.
+const HISTORY_MARGIN_MS = 5_000;
 
 /** Read the first occurrence of each required item once per attachment read. */
 export const groundBatchEvidence = async ({
@@ -60,6 +63,7 @@ export const groundBatchEvidence = async ({
   const summaries = new Map<Item, SummaryOutcome>();
   const controller = new AbortController();
   const { signal: abortSignal } = controller;
+  const startedAt = Date.now();
   const deadline = setTimeout(() => controller.abort(), BATCH_TIMEOUT_MS);
   const expired = new Promise<void>((resolve) => {
     abortSignal.addEventListener('abort', () => resolve(), { once: true });
@@ -67,11 +71,15 @@ export const groundBatchEvidence = async ({
   const read = async ([item, detectionId]: [Item, string]) => {
     if (abortSignal.aborted) return;
     // The history deadline runs from when this item starts, so a queued item does not inherit the
-    // time the items ahead of it spent.
+    // time the items ahead of it spent, and it never outlasts the batch deadline less the margin.
     const historyController = new AbortController();
     const stopHistory = () => historyController.abort();
     abortSignal.addEventListener('abort', stopHistory, { once: true });
-    const historyDeadline = setTimeout(stopHistory, HISTORY_TIMEOUT_MS);
+    const historyBudget = Math.min(
+      HISTORY_TIMEOUT_MS,
+      BATCH_TIMEOUT_MS - HISTORY_MARGIN_MS - (Date.now() - startedAt)
+    );
+    const historyDeadline = setTimeout(stopHistory, Math.max(0, historyBudget));
     try {
       const scope = resolveEvidence(detectionId, item);
       const result =

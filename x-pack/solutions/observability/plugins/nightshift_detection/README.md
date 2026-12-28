@@ -171,7 +171,7 @@ The instructions are `server/agents/detection_triager/instructions/detection_tri
 
 For a reach measurement, `reach_population` records the source, inclusive start, exclusive end
 and filters that define `total`. Report narrower populations at their measured scope.
-`queries_omitted` indicates that the response budget left out the query text.
+`queries_omitted` indicates that the response budget left out the query text. The `reach_query` stays unless the summary still exceeds the budget without the query, so an absent `reach_query` next to `queries_omitted` means it was not returned, not that none existed.
 
 ## Managed workflows
 

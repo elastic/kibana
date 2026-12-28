@@ -102,6 +102,30 @@ describe('groundBatchEvidence', () => {
     expect((await pending).get(entry.case.evidence[0])).toMatchObject(timedOutHistory);
   });
 
+  it('stops the history of an item that starts late before the batch deadline', async () => {
+    const batch = ['a', 'b', 'c'].map(caseOf);
+    let calls = 0;
+    jest.mocked(summarizeLogs).mockImplementation(({ historyAbortSignal }) => {
+      calls++;
+      // The first two items finish at 16s, so the third starts with under the margin left.
+      if (calls <= 2) {
+        return new Promise((resolve) => setTimeout(() => resolve({ status: 'empty' }), 16_000));
+      }
+      return new Promise((resolve) => {
+        historyAbortSignal?.addEventListener('abort', () => resolve(timedOutHistory));
+      });
+    });
+
+    const pending = ground(batch);
+    await jest.advanceTimersByTimeAsync(16_000);
+    // The third item starts past the margin (15s), so its zero-length history timer fires on the
+    // next tick, well before the batch deadline at 20s.
+    await jest.advanceTimersByTimeAsync(1);
+    const results = await pending;
+
+    expect(results.get(batch[2].case.evidence[0])).toMatchObject(timedOutHistory);
+  });
+
   it('starts the history deadline when an item starts, not when the batch does', async () => {
     const batch = ['a', 'b', 'c', 'd', 'e'].map(caseOf);
     const startedAborted: boolean[] = [];

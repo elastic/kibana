@@ -98,9 +98,10 @@ const withinBudget = (summary: LogSummary): boolean =>
 
 /**
  * Cuts a summary to `max_result_chars`: patterns beyond the top ten, then pattern and example text
- * cut short, then the query of a reach read (`queries_omitted` marks it), then patterns beyond the
- * top three, then example context, then column names (last groups first), then all patterns but
- * one. The counts, the span and the series digest stay.
+ * cut short, then the query of a reach read (`queries_omitted` marks it) and, only if that is not
+ * enough, its reach query, then patterns beyond the top three, then example context, then column
+ * names (last groups first), then all patterns but one. The counts, the span and the series digest
+ * stay.
  */
 export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
   const topPatterns = summary.patterns.slice(0, GROUNDING_BOUNDS.max_patterns);
@@ -125,8 +126,13 @@ export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
   };
 
   if (fitted.reach_population && fitted.query !== undefined && !withinBudget(fitted)) {
-    const { query: _omitted, reach_query: _reachOmitted, ...withoutQuery } = fitted;
+    const { query: _omitted, ...withoutQuery } = fitted;
     fitted = { ...withoutQuery, queries_omitted: true };
+    // The reach query backs the reported fraction, so it goes only if the summary still won't fit.
+    if (!withinBudget(fitted)) {
+      const { reach_query: _reachOmitted, ...withoutReachQuery } = fitted;
+      fitted = withoutReachQuery;
+    }
   }
 
   // Column names are what a follow-up sample picks its fields from, so patterns past the top few
