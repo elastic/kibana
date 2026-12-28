@@ -365,7 +365,7 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
         expect.anything()
       );
       expect(logger.warn).toHaveBeenCalledWith(
-        `Task ${TASK_TYPE} will run again: 1 UIAM API keys tested, 0 replaced, 0 could not be replaced, 1 could not be tested`,
+        `Task ${TASK_TYPE} will run again: 1 UIAM API keys tested, 0 replaced, 0 could not be replaced, 1 have to be tried again`,
         expect.anything()
       );
     });
@@ -513,13 +513,40 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
         ],
       });
 
-      await run();
+      const result = await run();
 
       expect(bulkMarkApiKeysForInvalidationMock).toHaveBeenCalledWith(
         { apiKeys: [newUiamApiKey('rule-1'), oldUiamApiKey('rule-2')] },
         expect.anything(),
         savedObjectsClient
       );
+      // The rule changed while its key was converted, so the next run tries it again.
+      expect(result).toEqual({ state: { done: false } });
+    });
+
+    it('is done when a rule cannot be updated for another reason than a conflict', async () => {
+      const { mockRulePages, run, savedObjectsClient } = setup();
+      mockRulePages([createRule('rule-1')]);
+      savedObjectsClient.bulkUpdate.mockResolvedValue({
+        saved_objects: [
+          {
+            type: 'alert',
+            id: 'rule-1',
+            attributes: {},
+            references: [],
+            error: { error: 'Not Found', message: 'not found', statusCode: 404 },
+          },
+        ],
+      });
+
+      const result = await run();
+
+      expect(bulkMarkApiKeysForInvalidationMock).toHaveBeenCalledWith(
+        { apiKeys: [newUiamApiKey('rule-1')] },
+        expect.anything(),
+        savedObjectsClient
+      );
+      expect(result).toEqual({ state: { done: true } });
     });
 
     it('invalidates the refused converted keys even when the update of the rules throws', async () => {

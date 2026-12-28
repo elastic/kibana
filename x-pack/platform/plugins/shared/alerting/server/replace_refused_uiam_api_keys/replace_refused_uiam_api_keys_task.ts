@@ -64,7 +64,10 @@ interface Counts {
   tested: number;
   replaced: number;
   failed: number;
-  /** Rules whose key, old or new, could not be tested. They are tried again in the next run. */
+  /**
+   * Rules whose key, old or new, could not be tested, or that changed before their new key was
+   * written. They are tried again in the next run.
+   */
   untested: number;
 }
 
@@ -327,7 +330,13 @@ export class ReplaceRefusedUiamApiKeysTask {
           updatedRules.forEach((updatedRule, index) => {
             const { rule, newUiamApiKey } = rulesToUpdate[index];
             if (isSavedObjectErrorResult(updatedRule)) {
-              counts.failed++;
+              // A rule writes to its saved object in every run, so a conflict is expected now
+              // and then. The rule is tried again in the next run.
+              if (updatedRule.error.statusCode === 409) {
+                counts.untested++;
+              } else {
+                counts.failed++;
+              }
               apiKeysToInvalidate.push(newUiamApiKey);
               this.logger.warn(
                 `Error updating rule ${rule.id} with its new UIAM API key: ${updatedRule.error.message}`,
@@ -356,7 +365,7 @@ export class ReplaceRefusedUiamApiKeysTask {
     const summary = `${counts.tested} UIAM API keys tested, ${counts.replaced} replaced, ${counts.failed} could not be replaced`;
     if (counts.untested > 0) {
       this.logger.warn(
-        `Task ${TASK_TYPE} will run again: ${summary}, ${counts.untested} could not be tested`,
+        `Task ${TASK_TYPE} will run again: ${summary}, ${counts.untested} have to be tried again`,
         { tags: TAGS }
       );
       return { state: { done: false } };
