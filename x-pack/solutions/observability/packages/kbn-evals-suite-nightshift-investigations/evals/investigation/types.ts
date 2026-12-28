@@ -45,7 +45,14 @@ export interface InvestigationTaskOutput extends InvestigationJudgeOutput {
   workflow_status?: InvestigationRunState;
   report_truncated?: boolean;
   conversation_round_count?: number;
+  /** The last round's trace, the one trace evidence and single-trace evaluators read. */
   traceId?: string;
+  /** Every round's trace, so metrics such as cost cover the whole investigation. */
+  traceIds?: string[];
+  /** Rounds that reported no trace id, so metrics summed over `traceIds` know they miss some. */
+  missingTraceRounds?: number;
+  /** True when the run was still in progress (a timeout), so rounds may be missing from `traceIds`. */
+  tracesIncomplete?: boolean;
   /** Sandbox commands the egress firewall refused, counted over the whole conversation. */
   sandbox_egress_denied_count?: number;
   usage?: InvestigationUsage;

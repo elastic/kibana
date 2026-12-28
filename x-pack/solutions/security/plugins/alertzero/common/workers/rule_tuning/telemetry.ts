@@ -21,6 +21,7 @@ import {
   oneOfOrDefaultInput,
   optionalInvestigationIdInput,
   optionalOneOfInput,
+  optionalProposalIdInput,
 } from '../../telemetry/report_step_input_fields';
 
 /**
@@ -56,6 +57,9 @@ const ruleTuningReviewCompletedInputSchema = lazySchema(() =>
     entry_gate: oneOfInput(RULE_REVIEW_ENTRY_GATES, 'How the manual-autonomy entry gate went'),
     investigation_id: optionalInvestigationIdInput(
       'Investigation the review opened; absent only when rule_unavailable'
+    ),
+    proposal_id: optionalProposalIdInput(
+      'Proposal to update the rule that the gate returned; absent when none was made'
     ),
     rule_source: optionalOneOfInput(
       DETECTION_RULE_SOURCES,

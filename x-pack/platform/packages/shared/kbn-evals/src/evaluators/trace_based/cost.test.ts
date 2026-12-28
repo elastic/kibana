@@ -8,20 +8,41 @@
 import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { createEstimatedCostEvaluator } from './cost';
-import { estimateCostUsd, getModelPrice, getTokenRates, type ModelPrice } from './model_prices';
+import {
+  EIS_MODEL_PRICES,
+  estimateCostUsd,
+  getModelPrice,
+  getPriceTableVersion,
+  getTokenRates,
+  PRICE_SNAPSHOT_DATE,
+  type EisModelPrices,
+  type ModelPrice,
+  type ModelPriceTable,
+} from '@kbn/eis-model-pricing';
 
 const VALID_TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
+
+// Tests price with the bundled snapshot so they never reach the live catalog.
+const SNAPSHOT_PRICES: EisModelPrices = {
+  source: 'snapshot',
+  prices: EIS_MODEL_PRICES,
+  version: getPriceTableVersion(EIS_MODEL_PRICES),
+  snapshotDate: PRICE_SNAPSHOT_DATE,
+  error: 'offline in tests',
+};
+const withSnapshotPrices = async () => SNAPSHOT_PRICES;
 
 const COLUMNS = [
   { name: 'input_tokens', type: 'long' },
   { name: 'cached_tokens', type: 'long' },
   { name: 'cache_write_tokens', type: 'long' },
   { name: 'output_tokens', type: 'long' },
+  { name: 'trace_ids', type: 'keyword' },
   { name: 'model', type: 'keyword' },
   { name: 'prompt_tier', type: 'integer' },
 ];
 
-type Row = Array<number | string | null>;
+type Row = Array<number | string | string[] | null>;
 
 interface ChatTokens {
   input: number;
@@ -29,6 +50,7 @@ interface ChatTokens {
   writes?: number;
   output?: number;
   tier?: number;
+  traces?: string | string[];
 }
 
 // openai-gpt-5.6-sol: $7.5 input, $0.75 cached input, $9.375 cache write, $42 output per 1M
@@ -39,8 +61,8 @@ const FLASH_LITE = 'google-gemini-3.5-flash-lite';
 
 const chat = (
   model: string | null,
-  { input, cached = 0, writes = 0, output = 0, tier = 0 }: ChatTokens
-): Row => [input, cached, writes, output, model, tier];
+  { input, cached = 0, writes = 0, output = 0, tier = 0, traces = VALID_TRACE_ID }: ChatTokens
+): Row => [input, cached, writes, output, traces, model, tier];
 
 const CACHE_READ_FIELD = 'attributes.gen_ai.usage.cache_read.input_tokens';
 const CACHE_WRITE_FIELD = 'attributes.gen_ai.usage.cache_write.input_tokens';
@@ -66,7 +88,11 @@ describe('createEstimatedCostEvaluator', () => {
   let mockLog: jest.Mocked<ToolingLog>;
 
   const evaluate = () =>
-    createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
+    createEstimatedCostEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      loadPrices: withSnapshotPrices,
+    }).evaluate({
       input: {},
       output: { traceId: VALID_TRACE_ID },
       expected: {},
@@ -115,6 +141,233 @@ describe('createEstimatedCostEvaluator', () => {
     expect(result.explanation).toContain(FLASH_LITE);
     expect(result.metadata?.models).toHaveLength(2);
     expect(queryMock()).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on a multi-round task', () => {
+    const firstRound = 'abcdef1234567890abcdef1234567890';
+    const evaluateRounds = (traceIds: string[]) =>
+      createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: withSnapshotPrices,
+      }).evaluate({
+        input: {},
+        output: { traceId: VALID_TRACE_ID, traceIds },
+        expected: {},
+        metadata: {},
+      });
+
+    it('prices every round', async () => {
+      mockResponse([
+        chat(SOL, { input: 1_000_000, output: 100_000, traces: [firstRound, VALID_TRACE_ID] }),
+      ]);
+
+      const result = await evaluateRounds([firstRound, VALID_TRACE_ID]);
+
+      expect(result.score).toBeCloseTo(11.7);
+      expect(result.label).toBeUndefined();
+      expect(queryMock().mock.calls[0][0].query).toContain(
+        `trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`
+      );
+    });
+
+    it('retries until the last round is searchable instead of accepting a partial sum', async () => {
+      queryMock()
+        .mockResolvedValueOnce({
+          columns: COLUMNS,
+          values: [chat(SOL, { input: 1_000_000, traces: firstRound })],
+        })
+        .mockResolvedValueOnce({
+          columns: COLUMNS,
+          values: [
+            chat(SOL, { input: 2_000_000, traces: [firstRound, VALID_TRACE_ID] }),
+            chat(FLASH_LITE, { input: 1_000_000, traces: VALID_TRACE_ID }),
+          ],
+        });
+
+      const promise = evaluateRounds([firstRound, VALID_TRACE_ID]);
+      await jest.advanceTimersByTimeAsync(60_000);
+      const result = await promise;
+
+      expect(result.score).toBeCloseTo(15 + 0.45);
+      expect(result.label).toBeUndefined();
+      expect(queryMock()).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the cost unscored when a round never shows up, keeping the partial sum', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000, traces: firstRound })]);
+
+      const promise = evaluateRounds([firstRound, VALID_TRACE_ID]);
+      await jest.advanceTimersByTimeAsync(300_000);
+      const result = await promise;
+
+      expect(result.score).toBeNull();
+      expect(result.label).toBe('potentially_incomplete');
+      expect(result.metadata).toMatchObject({ incomplete: true, partialScore: 7.5 });
+    });
+
+    it('leaves the cost unscored when a trace id is invalid, keeping the valid rounds', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await evaluateRounds(['not-a-trace-id', VALID_TRACE_ID]);
+
+      expect(result.score).toBeNull();
+      expect(result.label).toBe('potentially_incomplete');
+      expect(result.metadata).toMatchObject({
+        incomplete: true,
+        partialScore: 7.5,
+        invalidTraceIds: ['not-a-trace-id'],
+      });
+      expect(queryMock().mock.calls[0][0].query).toContain(`trace.id == "${VALID_TRACE_ID}"`);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('not-a-trace-id'));
+    });
+
+    it('leaves the cost unscored when some rounds reported no trace', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: withSnapshotPrices,
+      }).evaluate({
+        input: {},
+        output: { traceId: VALID_TRACE_ID, traceIds: [VALID_TRACE_ID], missingTraceRounds: 2 },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result.score).toBeNull();
+      expect(result.explanation).toContain('leaves out 2 rounds that reported no trace');
+      expect(result.metadata).toMatchObject({ partialScore: 7.5, missingTraceRounds: 2 });
+    });
+
+    it('leaves the cost unscored when the task stopped before saving every round', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: withSnapshotPrices,
+      }).evaluate({
+        input: {},
+        output: { traceId: VALID_TRACE_ID, traceIds: [VALID_TRACE_ID], tracesIncomplete: true },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result.score).toBeNull();
+      expect(result.explanation).toContain('rounds the task had not saved when it stopped');
+      expect(result.metadata).toMatchObject({ partialScore: 7.5, tracesIncomplete: true });
+    });
+
+    it('retries a partial response instead of pricing it', async () => {
+      queryMock()
+        .mockResolvedValueOnce({
+          columns: COLUMNS,
+          values: [chat(SOL, { input: 1_000_000 })],
+          is_partial: true,
+        })
+        .mockResolvedValueOnce({ columns: COLUMNS, values: [chat(SOL, { input: 2_000_000 })] });
+
+      const promise = evaluate();
+      await jest.advanceTimersByTimeAsync(60_000);
+      const result = await promise;
+
+      expect(result.score).toBeCloseTo(15);
+      expect(queryMock()).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('price table', () => {
+    const catalogPrices: ModelPriceTable = {
+      'openai-gpt-5-6-sol': {
+        input: 10,
+        cachedInput: null,
+        cacheWrite: null,
+        output: 50,
+        effectiveFrom: '2026-12-14',
+      },
+    };
+    const fromCatalog = async (): Promise<EisModelPrices> => ({
+      source: 'catalog',
+      prices: catalogPrices,
+      version: getPriceTableVersion(catalogPrices),
+      fetchedAt: '2026-12-15T10:00:00.000Z',
+    });
+
+    it('prices with the table it is given and records the rates and table it used', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000, output: 100_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: fromCatalog,
+      }).evaluate({ input: {}, output: { traceId: VALID_TRACE_ID }, expected: {}, metadata: {} });
+
+      // 1M input at $10 + 100k output at $50, per 1M tokens.
+      expect(result.score).toBeCloseTo(15);
+      expect(result.explanation).toContain(
+        '(at $10 input, $50 output per 1M tokens, prices since 2026-12-14)'
+      );
+      expect(result.metadata).toMatchObject({
+        priceSource: 'catalog',
+        priceTableVersion: getPriceTableVersion(catalogPrices),
+        priceTableDate: '2026-12-15T10:00:00.000Z',
+        models: [
+          expect.objectContaining({
+            rates: { input: 10, cachedInput: null, cacheWrite: null, output: 50 },
+            priceEffectiveFrom: '2026-12-14',
+          }),
+        ],
+      });
+    });
+
+    it('records the snapshot when the catalog could not be read', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await evaluate();
+
+      expect(result.metadata).toMatchObject({
+        priceSource: 'snapshot',
+        priceTableVersion: SNAPSHOT_PRICES.version,
+        priceTableDate: PRICE_SNAPSHOT_DATE,
+      });
+    });
+
+    it('loads the table once per evaluator and prices every evaluation with it', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+      const loadPrices = jest.fn(fromCatalog);
+      const evaluator = createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices,
+      });
+      const run = () =>
+        evaluator.evaluate({
+          input: {},
+          output: { traceId: VALID_TRACE_ID },
+          expected: {},
+          metadata: {},
+        });
+
+      const results = await Promise.all([run(), run()]);
+
+      expect(loadPrices).toHaveBeenCalledTimes(1);
+      expect(results.map(({ score }) => score)).toEqual([10, 10]);
+    });
+
+    it('leaves a model the table does not list unpriced', async () => {
+      mockResponse([chat(FLASH_LITE, { input: 1_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: fromCatalog,
+      }).evaluate({ input: {}, output: { traceId: VALID_TRACE_ID }, expected: {}, metadata: {} });
+
+      expect(result.score).toBeNull();
+      expect(result.explanation).toContain(`Could not price ${FLASH_LITE} (no EIS list price)`);
+    });
   });
 
   it('prices cache reads at the cached input rate', async () => {
@@ -206,7 +459,8 @@ describe('createEstimatedCostEvaluator', () => {
     await jest.advanceTimersByTimeAsync(300_000);
     const result = await promise;
 
-    expect(result.score).toBe(0);
+    expect(result.score).toBeNull();
+    expect(result.metadata?.partialScore).toBe(0);
     expect(result.label).toBe('potentially_incomplete');
     expect(result.explanation).toContain('may be based on incomplete trace data');
     expect(result.explanation).toContain(SOL);

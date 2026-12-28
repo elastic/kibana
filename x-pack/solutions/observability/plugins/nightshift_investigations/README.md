@@ -267,6 +267,20 @@ Setups of one space run one after another. `_enable` is idempotent: running it a
 
 A space counts as set up when its entry point is installed, enabled and bound to an account; that account is the space's agent account, and every other bound workflow has to run as it too. Each space keeps its own ids, so spaces are set up independently. `_disable` unbinds the investigation and assistant agents and uninstalls the space's bound workflows, and keeps the accounts, which other spaces share. The agents go first, so a space never reads as removed while its agents still run as the account. Because Agent Builder refuses every binding change while service accounts are off, `_disable` refuses with 400 in that state whenever the agent is installed, and uninstalls nothing; a space whose agent was never installed is torn down normally.
 
+### Spaces other than the default (`nightshift.multiSpace.enabled`)
+
+Nightshift is set up and runs in the default space only, unless the `nightshift.multiSpace.enabled` feature flag is on. With it off, writes in another space answer 400, except the ones that take a space down.
+
+Turning the flag off is not a kill switch: it tears nothing down. A space set up while it was on keeps its bound workflows, scheduled automations and Significant Events workflows enabled, and each of their runs fails with 400 until the space is taken down. Take every non-default space down before turning the flag off:
+
+```
+POST /s/<space>/internal/significant_events/maintenance/_pause           # stops scheduled discovery and continuous onboarding
+DELETE /s/<space>/internal/nightshift/sources/{sourceId}                 # per source, retires its rules and knowledge indicators
+POST /s/<space>/internal/nightshift/investigations/service_account/_disable
+```
+
+These stay allowed in every space, as does removing a source while the flag is off.
+
 ### What setup changes
 
 - Starting an investigation, automatic significant-event investigations, and the investigation agent's Agent Builder availability require `xpack.security.serviceAccounts.enabled` and the space's bound entry point.

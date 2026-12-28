@@ -38,6 +38,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: DOWNLOAD_SOURCE_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -82,6 +83,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: DOWNLOAD_SOURCE_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -126,6 +128,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .put({
       path: DOWNLOAD_SOURCE_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
@@ -163,6 +166,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: DOWNLOAD_SOURCE_API_ROUTES.CREATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
@@ -200,6 +204,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .delete({
       path: DOWNLOAD_SOURCE_API_ROUTES.DELETE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],

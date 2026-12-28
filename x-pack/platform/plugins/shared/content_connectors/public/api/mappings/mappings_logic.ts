@@ -12,7 +12,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface GetMappingsArgs {
   indexName: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export type GetMappingsResponse = IndicesGetMappingIndexMappingRecord;
@@ -22,7 +22,7 @@ export type GetMappingsActions = Actions<GetMappingsArgs, GetMappingsResponse>;
 export const getMappings = async ({ indexName, http }: GetMappingsArgs) => {
   const route = `/internal/content_connectors/mappings/${encodeURIComponent(indexName)}`;
 
-  return await http?.get<IndicesGetMappingIndexMappingRecord>(route);
+  return await http.get<IndicesGetMappingIndexMappingRecord>(route);
 };
 
 export const mappingsWithPropsApiLogic = (indexName: string) =>

@@ -15,6 +15,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { EsError, UnknownIndexError } from '@kbn/search-errors';
 import type { IEsError } from '@kbn/search-errors';
 import { PanelMessage } from '../panel_message';
+import type { PanelMessageContext } from './types';
 import { mapUnknownIndex } from './unknown_index_mapper';
 
 const esError: IEsError = {
@@ -28,8 +29,8 @@ const esError: IEsError = {
 const createUnknownIndexError = (names: readonly string[], openInInspector = jest.fn()) =>
   new UnknownIndexError(esError, 'Unknown index [logs-a]', openInInspector, names);
 
-const renderMessage = (error: Error) => {
-  const panelMessage = mapUnknownIndex(error);
+const renderMessage = (error: Error, context?: PanelMessageContext) => {
+  const panelMessage = mapUnknownIndex(error, context);
   if (!panelMessage) throw new Error('Expected a panel message');
 
   render(
@@ -82,5 +83,24 @@ describe('mapUnknownIndex', () => {
     await userEvent.click(screen.getByRole('button', { name: 'View details' }));
 
     expect(openInInspector).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the edit action as a button, next to "View details"', async () => {
+    const onClick = jest.fn();
+    renderMessage(createUnknownIndexError(['logs-a']), {
+      editAction: { label: 'Edit visualization', onClick },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit visualization' }));
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'View details' })).toBeInTheDocument();
+  });
+
+  it('offers only "View details" when the panel cannot be edited', () => {
+    renderMessage(createUnknownIndexError(['logs-a']));
+
+    expect(screen.queryByRole('button', { name: 'Edit visualization' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View details' })).toBeInTheDocument();
   });
 });

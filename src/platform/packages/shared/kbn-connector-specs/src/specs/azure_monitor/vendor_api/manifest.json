@@ -175,7 +175,13 @@
         "source": "metrics"
       }
     ],
-    "runLogQuery": [],
+    "runLogQuery": [
+      {
+        "method": "post",
+        "path": "/workspaces/{workspaceId}/query",
+        "source": "log_analytics_query"
+      }
+    ],
     "setAlertProcessingRuleEnabled": [
       {
         "method": "patch",
@@ -256,7 +262,7 @@
     },
     "log_analytics_query": {
       "apiVersion": "v1",
-      "fetchedAt": "2026-10-07T20:19:42.493Z",
+      "fetchedAt": "2026-12-15T00:39:41.212Z",
       "format": "swagger",
       "latest": {
         "pattern": "stable/(v\\d+)/OperationalInsights\\.json",
@@ -299,14 +305,5 @@
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2021-08-01/scheduledQueryRule_API.json"
     }
-  },
-  "unmatched": {
-    "runLogQuery": [
-      {
-        "method": "post",
-        "path": "/",
-        "reason": "The handler exchanges the client credentials for a Log Analytics token at secrets.tokenUrl, which the contract mock does not serve, and the Log Analytics spec uses x-ms-parameterized-host, so it has no matchable paths (https://github.com/elastic/kibana/issues/296286)"
-      }
-    ]
   }
 }

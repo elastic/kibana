@@ -77,7 +77,7 @@ export type SearchEmbeddableByReferenceState = SearchEmbeddableBaseState & {
 
 export type SearchEmbeddableState = SearchEmbeddableByValueState | SearchEmbeddableByReferenceState;
 
-type DiscoverSessionEmbeddablePanelState = SerializedTitles &
+export type DiscoverSessionEmbeddablePanelState = SerializedTitles &
   SerializedTimeRange &
   SerializedDrilldowns;
 
@@ -104,8 +104,8 @@ export type StoredClassicTab = Assign<
   }
 >;
 
-type StoredDeclarativeByValuePanel = DiscoverSessionEmbeddablePanelState & {
-  tabs: [StoredClassicTab | EsqlTab];
+export type StoredDeclarativeByValuePanel = DiscoverSessionEmbeddablePanelState & {
+  tabs: Array<StoredClassicTab | EsqlTab>;
 };
 
 export type StoredDeclarativeByReferencePanel =

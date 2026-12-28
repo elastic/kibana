@@ -17,7 +17,6 @@
   "exclude": ["target/**/*", ".storybook/**/*.js"],
   "kbn_references": [
     "@kbn/isomer-components",
-    "@kbn/core-ui-settings-browser",
     "@kbn/core",
     "@kbn/datemath",
     "@kbn/alerting-plugin",

@@ -204,6 +204,8 @@
           "authorizationCode": {
             "authorizationUrl": "https://app.hubspot.com/oauth/authorize",
             "scopes": {
+              "commerce.quotes.rules.read": "",
+              "commerce.quotes.rules.write": "",
               "cpq.price_books.read": "",
               "cpq.price_books.write": "",
               "cpq.quotes.write": "",
@@ -731,6 +733,11 @@
           },
           {
             "oauth2": [
+              "commerce.quotes.rules.write"
+            ]
+          },
+          {
+            "oauth2": [
               "crm.objects.quotes.read"
             ]
           },
@@ -932,6 +939,11 @@
           {
             "oauth2": [
               "crm.objects.calls.write"
+            ]
+          },
+          {
+            "oauth2": [
+              "commerce.quotes.rules.read"
             ]
           },
           {

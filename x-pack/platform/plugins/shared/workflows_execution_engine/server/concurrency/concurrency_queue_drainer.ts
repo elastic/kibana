@@ -234,7 +234,7 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
   failureLogLabel,
 }: {
   workflowExecution: Partial<
-    Pick<EsWorkflowExecution, 'spaceId' | 'concurrencyGroupKey' | 'workflowDefinition'>
+    Pick<EsWorkflowExecution, 'spaceId' | 'status' | 'concurrencyGroupKey' | 'workflowDefinition'>
   >;
   workflowExecutionRepository: WorkflowExecutionRepository;
   workflowTaskManager: WorkflowTaskManager;
@@ -243,6 +243,8 @@ export async function maybeDrainConcurrencyQueueBeforeEnqueue({
 }): Promise<void> {
   const concurrencySettings = workflowExecution.workflowDefinition?.settings?.concurrency;
   if (
+    // A run that a quota already skipped does not join the group.
+    workflowExecution.status === ExecutionStatus.SKIPPED ||
     concurrencySettings?.strategy !== 'queue' ||
     !workflowExecution.concurrencyGroupKey ||
     !workflowExecution.spaceId

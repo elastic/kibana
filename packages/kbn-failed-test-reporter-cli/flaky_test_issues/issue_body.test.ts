@@ -12,6 +12,7 @@ import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard'
 import {
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   flakySuiteIssueTitle,
+  hasReportOfTheDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
   refreshFlakySuiteIssueMetadata,
@@ -1331,6 +1332,35 @@ describe('refreshing a suite issue', () => {
     expect(metadata?.['report.history']).toHaveLength(30);
     expect(metadata?.['report.history'][0]).toEqual(history[1]);
     expect(metadata?.['report.history'][29].generatedAt).toBe('2026-09-09T09:04:41.000Z');
+  });
+
+  it('records one snapshot and one count a day, however often the report runs', () => {
+    const { suite, report } = singleTestReport();
+    const earlierToday = '2026-09-09T01:04:41.000Z';
+    const recorded = {
+      ...previous,
+      'report.generatedAt': earlierToday,
+      'report.count': 4,
+      'report.history': [
+        ...previous['report.history'],
+        { generatedAt: earlierToday, builds: 500, failedBuilds: 48 },
+      ],
+    };
+
+    const metadata = readFlakySuiteIssueMetadata(
+      refreshFlakySuiteIssueMetadata(filedBody(recorded), suite, {
+        report,
+        previous: recorded,
+        comment: true,
+      })
+    );
+
+    expect(hasReportOfTheDay(recorded, report)).toBe(true);
+    expect(hasReportOfTheDay(previous, report)).toBe(false);
+    expect(hasReportOfTheDay({ ...previous, 'report.generatedAt': undefined }, report)).toBe(false);
+    expect(metadata?.['report.generatedAt']).toBe('2026-09-09T09:04:41.000Z');
+    expect(metadata?.['report.count']).toBe(4);
+    expect(metadata?.['report.history']).toEqual(recorded['report.history']);
   });
 
   it('names the branch in the first line when it is a single one, and the test even when it is alone', () => {

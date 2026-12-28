@@ -96,7 +96,12 @@ export const dispatchResponseAction = async (
     stepId,
     privilege,
     input,
-  }: { path: string; stepId: string; privilege: string; input: ValidatedResponseActionInput }
+  }: {
+    path: string;
+    stepId: string;
+    privilege: string;
+    input: ValidatedResponseActionInput;
+  }
 ): Promise<DispatchOutcome> => {
   const historyError = await probeHistoryReadAccess({ contextManager }, stepId);
   if (historyError) return { kind: 'rejected', error: historyError };

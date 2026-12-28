@@ -136,7 +136,10 @@ export const BulkScheduleFlyout = ({
     return eligibleMonitors
       .filter((monitor) => {
         const current = monitor[ConfigKey.SCHEDULE];
-        return current?.number !== next.number || current?.unit !== next.unit;
+        // A cron schedule is replaced by the frequency, whatever cadence it was derived to.
+        return (
+          isCronSchedule(current) || current?.number !== next.number || current?.unit !== next.unit
+        );
       })
       .map((monitor) => monitor[ConfigKey.CONFIG_ID]);
   }, [eligibleMonitors, selectedValue]);
@@ -177,6 +180,11 @@ export const BulkScheduleFlyout = ({
       onClose();
     }
   }, [monitorIdsToUpdate, selectedValue, spaceId, reloadPage, onClose]);
+
+  const cronMonitorsCount = useMemo(
+    () => eligibleMonitors.filter((monitor) => isCronSchedule(monitor[ConfigKey.SCHEDULE])).length,
+    [eligibleMonitors]
+  );
 
   const saveDisabled = monitorIdsToUpdate.length === 0 || !selectedValue;
 
@@ -224,6 +232,14 @@ export const BulkScheduleFlyout = ({
             <EuiSpacer size="s" />
             <EuiText size="xs" color="subdued" data-test-subj="syntheticsBulkScheduleEffectSummary">
               {effectSummary}
+            </EuiText>
+          </>
+        )}
+        {cronMonitorsCount > 0 && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiText size="xs" color="subdued" data-test-subj="syntheticsBulkScheduleCronNotice">
+              <p>{getCronNotice(cronMonitorsCount)}</p>
             </EuiText>
           </>
         )}
@@ -284,6 +300,16 @@ export const BulkScheduleFlyout = ({
     </EuiFlyout>
   );
 };
+
+const isCronSchedule = (schedule?: SyntheticsMonitorSchedule): boolean =>
+  typeof schedule?.cron === 'string';
+
+const getCronNotice = (count: number) =>
+  i18n.translate('xpack.synthetics.bulkScheduleFlyout.cronNotice', {
+    defaultMessage:
+      '{count, plural, one {# selected monitor runs} other {# selected monitors run}} on a cron schedule. Saving replaces the cron schedule with this frequency.',
+    values: { count },
+  });
 
 const getWillChangeSummary = (count: number) =>
   i18n.translate('xpack.synthetics.bulkScheduleFlyout.summary.willChange', {

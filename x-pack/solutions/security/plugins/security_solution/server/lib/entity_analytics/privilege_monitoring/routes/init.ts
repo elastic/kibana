@@ -22,6 +22,7 @@ export const initPrivilegeMonitoringEngineRoute = (
     .post({
       access: 'public',
       path: MONITORING_ENGINE_INIT_URL,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: ['securitySolution', `${APP_ID}-entity-analytics`],

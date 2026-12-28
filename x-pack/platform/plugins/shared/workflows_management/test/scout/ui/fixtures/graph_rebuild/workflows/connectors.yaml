@@ -29,3 +29,15 @@ steps:
     connector-id: not_existing
     with:
       message: "an id no connector has"
+  - name: list_held_messages
+    type: mimecast.listHeldMessages
+    connector-id: __MIMECAST_CONNECTOR_ID__
+    with:
+      admin: true
+      pageSize: 25
+  - name: get_address_object
+    type: palo_alto_ngfw.getAddress
+    connector-id: __PALO_ALTO_NGFW_CONNECTOR_ID__
+    with:
+      name: blk-192.0.2.10
+      shared: true

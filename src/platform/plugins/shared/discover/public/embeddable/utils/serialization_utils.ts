@@ -7,17 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { pick } from 'lodash';
 import { type SerializedTimeRange, type SerializedTitles } from '@kbn/presentation-publishing';
 import type { SerializedDrilldowns } from '@kbn/embeddable-plugin/server';
 import type { DiscoverSessionEmbeddableState } from '../../../common/embeddable/types';
 import {
   fromStoredSearchEmbeddable,
+  getCommonPanelState,
   isDiscoverSessionEmbeddableByReferenceState,
   isSearchEmbeddableLegacyPanelState,
 } from '../../../common/embeddable';
 import type { DiscoverServices } from '../../build_services';
-import { EDITABLE_PANEL_KEYS } from '../constants';
 import type {
   SearchEmbeddableInputState,
   SearchEmbeddablePanelTab,
@@ -40,15 +39,7 @@ export const deserializeState = async ({
   const apiState = isSearchEmbeddableLegacyPanelState(serializedState)
     ? fromStoredSearchEmbeddable(serializedState)
     : serializedState;
-  // A legacy panel can keep its title and description only in its attributes, also when Dashboard
-  // merges a tab returned from Discover over it
-  const legacyAttributes = 'attributes' in serializedState ? serializedState.attributes : undefined;
-  const {
-    title = legacyAttributes?.title,
-    description = legacyAttributes?.description,
-    ...otherPanelState
-  } = pick(serializedState, EDITABLE_PANEL_KEYS);
-  const panelState = { ...otherPanelState, title, description };
+  const panelState = getCommonPanelState(serializedState);
 
   if (isDiscoverSessionEmbeddableByReferenceState(apiState)) {
     const { ref_id: savedObjectId, selected_tab_id: selectedTabId, overrides = {} } = apiState;

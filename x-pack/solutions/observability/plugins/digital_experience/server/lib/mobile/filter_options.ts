@@ -37,6 +37,7 @@ const OPERATION_SUFFIXES: Readonly<Record<MobileFilterName, string>> = {
   device: 'device_models',
   network: 'network_types',
   country: 'countries',
+  screen: 'screens',
 };
 
 /**

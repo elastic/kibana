@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { useEuiTheme } from '@elastic/eui';
+import { createEvent, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { FieldEditorSubFlyout } from './field_editor_sub_flyout';
@@ -119,6 +120,17 @@ describe('FieldEditorSubFlyout', () => {
     fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutClose'));
     expect(onCloseStack).toHaveBeenCalledTimes(1);
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves room beside the editor text for the Insert data control in the corner', () => {
+    const { result } = renderHook(() => useEuiTheme());
+    renderFlyout();
+
+    const box = screen.getByTestId('workflowFieldEditorSubFlyoutTextarea').parentElement;
+    expect(box).not.toBeNull();
+    expect(getComputedStyle(box as HTMLElement).paddingRight).toBe(
+      result.current.euiTheme.size.xxl
+    );
   });
 
   it('teaches { and {{ for plain text, where a single { is not syntax', () => {

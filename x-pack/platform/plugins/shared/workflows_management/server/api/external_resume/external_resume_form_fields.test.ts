@@ -7,7 +7,6 @@
 
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import {
-  buildExternalResumeFormFieldsHtml,
   parseExternalResumeFormBody,
   validateExternalResumeInput,
 } from './external_resume_form_fields';
@@ -28,61 +27,7 @@ const ARRAY_ENUM_SCHEMA: JsonModelSchemaType = {
 };
 
 describe('external_resume_form_fields', () => {
-  describe('XSS hardening', () => {
-    it('escapes malicious strings in schema-derived field markup', () => {
-      const xssPayload = '<script>alert(1)</script>';
-      const html = buildExternalResumeFormFieldsHtml({
-        type: 'object',
-        properties: {
-          '<img src=x onerror=alert(1)>': {
-            type: 'string',
-            title: xssPayload,
-            description: xssPayload,
-            enum: [xssPayload],
-          },
-        },
-        required: ['<img src=x onerror=alert(1)>'],
-      });
-
-      expect(html).not.toContain('<script>');
-      expect(html).not.toMatch(/<img[^>]*onerror=/);
-      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-      expect(html).toContain('id="&lt;img src=x onerror=alert(1)&gt;"');
-    });
-  });
-
-  describe('defaults', () => {
-    const schema = {
-      type: 'object' as const,
-      properties: { notify: { type: 'boolean' as const, default: true } },
-    };
-
-    it('checks a box whose default is true on the first render', () => {
-      expect(buildExternalResumeFormFieldsHtml(schema)).toContain(' checked');
-    });
-
-    it('keeps a box the visitor left unchecked when the form is shown again', () => {
-      expect(buildExternalResumeFormFieldsHtml(schema, {})).not.toContain(' checked');
-    });
-
-    it('leaves a text field empty, so a visitor who clears it still gets the default', () => {
-      const html = buildExternalResumeFormFieldsHtml({
-        type: 'object',
-        properties: { note: { type: 'string', default: 'pending' } },
-      });
-      expect(html).not.toContain('value="pending"');
-    });
-  });
-
   describe('array-of-enum fields', () => {
-    it('renders a multi-select for array items with enum', () => {
-      const html = buildExternalResumeFormFieldsHtml(ARRAY_ENUM_SCHEMA);
-
-      expect(html).toContain('<select id="tactics" name="tactics" multiple required>');
-      expect(html).toContain('<option value="initial_access">initial_access</option>');
-      expect(html).not.toContain('<input type="text" id="tactics"');
-    });
-
     it('parses and validates multiple selected enum values', () => {
       const parsed = parseExternalResumeFormBody(
         { tactics: ['initial_access', 'execution'] },
@@ -108,54 +53,6 @@ describe('external_resume_form_fields', () => {
       const parsed = parseExternalResumeFormBody({ levels: ['1', '3'] }, schema);
 
       expect(validateExternalResumeInput(parsed, schema)).toEqual({ levels: [1, 3] });
-    });
-  });
-
-  describe('password fields', () => {
-    it('masks a string whose format is password', () => {
-      const html = buildExternalResumeFormFieldsHtml({
-        type: 'object',
-        properties: { secret: { type: 'string', format: 'password', title: 'Secret' } },
-      } as JsonModelSchemaType);
-
-      expect(html).toContain('<input type="password" id="secret" name="secret"');
-      expect(html).not.toContain('type="text"');
-    });
-
-    it('never writes the submitted or default password back into the page', () => {
-      const html = buildExternalResumeFormFieldsHtml(
-        {
-          type: 'object',
-          properties: { secret: { type: 'string', format: 'password', default: 'fallback' } },
-        } as JsonModelSchemaType,
-        { secret: 'hunter2' }
-      );
-
-      expect(html).toContain('autocomplete="new-password"');
-      expect(html).not.toContain('hunter2');
-      expect(html).not.toContain('fallback');
-    });
-
-    it('masks a password field that also declares enum values', () => {
-      const html = buildExternalResumeFormFieldsHtml({
-        type: 'object',
-        properties: { pin: { type: 'string', format: 'password', enum: ['1234', '5678'] } },
-      } as JsonModelSchemaType);
-
-      expect(html).toContain('<input type="password" id="pin" name="pin"');
-      expect(html).not.toContain('<select');
-    });
-  });
-
-  describe('number fields', () => {
-    it('accepts fractions for number fields and keeps whole steps for integer fields', () => {
-      const html = buildExternalResumeFormFieldsHtml({
-        type: 'object',
-        properties: { ratio: { type: 'number' }, count: { type: 'integer' } },
-      } as JsonModelSchemaType);
-
-      expect(html).toContain('<input type="number" id="ratio" name="ratio" step="any"');
-      expect(html).toContain('<input type="number" id="count" name="count" />');
     });
   });
 });

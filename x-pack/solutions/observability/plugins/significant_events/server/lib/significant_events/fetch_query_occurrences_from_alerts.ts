@@ -314,7 +314,6 @@ function createRuleScopedQueryLink(ruleUuid: string): QueryLink {
       id: `rule:${ruleUuid}`,
       title: ruleUuid,
       description: '',
-      type: 'match',
       esql: { query: '' },
     },
     source_id: '',

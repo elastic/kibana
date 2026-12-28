@@ -135,6 +135,7 @@ const DESIGN_STATES: readonly DesignState[] = [
       severity: 'warning',
       title: 'Memory limit reached',
       body: 'Elasticsearch stopped this query to avoid running out of memory. Try a shorter time range or more specific filters, or try again later.',
+      onViewDetails: action('View details'),
       primaryAction: { label: 'Refresh dashboard', onClick: logAction('Refresh dashboard') },
     },
   },

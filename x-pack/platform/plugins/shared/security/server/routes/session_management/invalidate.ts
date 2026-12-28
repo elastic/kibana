@@ -49,6 +49,7 @@ export function defineInvalidateSessionsRoutes({
         },
       },
       options: {
+        spaceIsolated: false,
         // The invalidate session API was introduced to address situations where the session index
         // could grow rapidly - when session timeouts are disabled, or with anonymous access.
         // In the serverless environment, sessions timeouts are always be enabled, and there is no

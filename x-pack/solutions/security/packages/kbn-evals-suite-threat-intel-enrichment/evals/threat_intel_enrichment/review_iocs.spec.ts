@@ -9,18 +9,18 @@ import { tags } from '@kbn/evals';
 import { evaluate } from '../../src/evaluate';
 import { reviewIocsDataset } from '../../src/datasets/review_iocs_dataset';
 import {
-  createEmailHuntedEvaluator,
-  createEmailNotHuntedEvaluator,
-  createEmailReviewedEvaluator,
-  createEmailUnlabelledEvaluator,
+  createHuntedEvaluator,
+  createNotHuntedEvaluator,
+  createReviewedEvaluator,
+  createUnlabelledEvaluator,
 } from '../../src/evaluators/review_iocs_evaluators';
 
 evaluate.describe(
-  'Threat Intel Enrichment: review_iocs (emails)',
+  'Threat Intel Enrichment: review_iocs (emails and IPs)',
   { tag: tags.stateful.classic },
   () => {
     evaluate(
-      'hunts attacker emails and not contact, researcher or victim addresses',
+      'hunts attacker emails and IPs and not contact, researcher, victim or version-number values',
       async ({ executorClient, threatIntelClient }) => {
         await executorClient.runExperiment(
           {
@@ -28,7 +28,7 @@ evaluate.describe(
               {
                 name: 'threat_intel: review_iocs (emails)',
                 description:
-                  'Plain-prose emails through the real extract and enrich routes. Real publisher contact lines must not be hunted, authored attacker addresses must be, and the full set must hold on every repetition.',
+                  'Plain-prose emails and version-like IPs through the real extract and enrich routes. Real publisher contact lines and product version numbers must not be hunted, authored attacker addresses must be, and the full set must hold on every repetition.',
                 examples: reviewIocsDataset,
               },
             ],
@@ -38,10 +38,13 @@ evaluate.describe(
             },
           },
           [
-            createEmailNotHuntedEvaluator(),
-            createEmailHuntedEvaluator(),
-            createEmailUnlabelledEvaluator(),
-            createEmailReviewedEvaluator(),
+            ...(['email', 'ip'] as const).flatMap((kind) => [
+              createNotHuntedEvaluator({ kind }),
+              createHuntedEvaluator({ kind }),
+              createUnlabelledEvaluator({ kind }),
+              createReviewedEvaluator({ kind }),
+            ]),
+            createHuntedEvaluator({ kind: 'ip', weak: true }),
           ]
         );
       }

@@ -82,6 +82,7 @@ describe('runConnectorProbe', () => {
       response: 'Checkout logged 42 errors.',
       conversation_id: 'conversation-1',
       traceId: 'trace-2',
+      traceIds: ['trace-1', 'trace-2'],
       tool_call_trajectory: [
         {
           tool_id: 'platform.core.execute_esql',

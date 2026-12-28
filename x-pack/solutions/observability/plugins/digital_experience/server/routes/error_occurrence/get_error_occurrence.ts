@@ -97,6 +97,7 @@ export const getErrorOccurrence = async (
     return { occurrence: null, breadcrumbs: [] };
   }
 
+  const cluster = clusterOfIndex(row._index);
   const occurrence: JsErrorOccurrence = {
     cursor: Buffer.from(`${row.timestamp}|${row.tie}`).toString('base64url'),
     timestamp: row.timestamp,
@@ -108,6 +109,7 @@ export const getErrorOccurrence = async (
     sessionId: row.session_id ?? null,
     tabId: row.tab_id ?? null,
     traceId: row.trace_id ?? null,
+    ...(cluster && { cluster }),
     hasPrevious: ascending ? direction === 'next' : !!more,
     hasNext: ascending ? !!more : direction === 'previous',
   };
@@ -115,7 +117,7 @@ export const getErrorOccurrence = async (
     return { occurrence, breadcrumbs: [] };
   }
 
-  const sources = indicesOfSession(indices, clusterOfIndex(row._index));
+  const sources = indicesOfSession(indices, cluster);
   const [breadcrumbs, replay] = await Promise.all([
     getBreadcrumbs({
       esClient,

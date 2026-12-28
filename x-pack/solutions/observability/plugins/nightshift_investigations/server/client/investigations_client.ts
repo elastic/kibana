@@ -581,7 +581,7 @@ export class NightshiftInvestigationsClient {
     // First, before anything is installed: the failure sweep workflow is ensured below, and the
     // agent installers further down would otherwise be what refuses, leaving a sweep workflow
     // behind in a space that cannot run an investigation anyway.
-    assertNightshiftSpace(this.getSpaceId());
+    await assertNightshiftSpace(this.getSpaceId());
     if (instructions !== undefined && instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
       throw badRequest(
         i18n.translate('xpack.nightshiftInvestigations.automations.instructionsTooLong', {
