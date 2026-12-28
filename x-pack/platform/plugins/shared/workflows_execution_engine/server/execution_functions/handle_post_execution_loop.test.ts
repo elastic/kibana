@@ -86,25 +86,30 @@ describe('handlePostExecutionLoop', () => {
     }
   );
 
-  it.each([ExecutionStatus.WAITING, ExecutionStatus.WAITING_FOR_INPUT, ExecutionStatus.RUNNING])(
-    'keeps the tasks of a %s execution',
-    async (status) => {
-      mockExecution({ status });
-
-      await run();
-
-      expect(workflowTaskManager.removeTasksForExecution).not.toHaveBeenCalled();
-      expect(workflowTaskManager.runExistingResumeTask).not.toHaveBeenCalled();
-    }
-  );
-
-  it('wakes a run if cancellation arrived as it started waiting for input', async () => {
-    mockExecution({ status: ExecutionStatus.WAITING_FOR_INPUT, cancelRequested: true });
+  it.each([
+    ExecutionStatus.WAITING,
+    ExecutionStatus.WAITING_FOR_INPUT,
+    ExecutionStatus.WAITING_FOR_CHILD,
+    ExecutionStatus.RUNNING,
+  ])('keeps the tasks of a %s execution', async (status) => {
+    mockExecution({ status });
 
     await run();
 
-    expect(workflowTaskManager.runExistingResumeTask).toHaveBeenCalledWith(workflowRunId);
+    expect(workflowTaskManager.removeTasksForExecution).not.toHaveBeenCalled();
+    expect(workflowTaskManager.runExistingResumeTask).not.toHaveBeenCalled();
   });
+
+  it.each([ExecutionStatus.WAITING_FOR_INPUT, ExecutionStatus.WAITING_FOR_CHILD])(
+    'wakes a run if cancellation arrived as it entered %s',
+    async (status) => {
+      mockExecution({ status, cancelRequested: true });
+
+      await run();
+
+      expect(workflowTaskManager.runExistingResumeTask).toHaveBeenCalledWith(workflowRunId);
+    }
+  );
 
   it('logs a warning if waking the cancelled run fails', async () => {
     mockExecution({ status: ExecutionStatus.WAITING_FOR_INPUT, cancelRequested: true });

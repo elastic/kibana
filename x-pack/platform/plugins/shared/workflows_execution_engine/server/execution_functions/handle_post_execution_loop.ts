@@ -122,10 +122,11 @@ export async function handlePostExecutionLoop({
     });
   }
 
-  // Cancellation can arrive before the input step schedules its wake task.
+  // Cancellation can arrive before the step schedules its wake task.
   if (
-    finalExecution.status === ExecutionStatus.WAITING_FOR_INPUT &&
-    finalExecution.cancelRequested
+    finalExecution.cancelRequested &&
+    (finalExecution.status === ExecutionStatus.WAITING_FOR_INPUT ||
+      finalExecution.status === ExecutionStatus.WAITING_FOR_CHILD)
   ) {
     await workflowTaskManager?.runExistingResumeTask(workflowRunId).catch((err) => {
       logger.warn(
