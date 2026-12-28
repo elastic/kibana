@@ -7,7 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { API, OPERATIONS, httpError, mockClient, ok, refusal, run, sent } from './test_helpers';
+import {
+  API,
+  OPERATIONS,
+  httpError,
+  mockClient,
+  ok,
+  parse,
+  refusal,
+  run,
+  sent,
+} from './test_helpers';
 
 describe('configuration push and jobs', () => {
   it('pushes the named folders with the folders body key', async () => {
@@ -22,8 +32,12 @@ describe('configuration push and jobs', () => {
     });
   });
 
-  it('refuses a push without folders', () => {
-    expect(refusal('pushCandidateConfig', { folders: [] })).toMatch(/Too small/);
+  it('refuses a push without folders or without an administrator', () => {
+    const admin = ['svc@123.iam'];
+    const folders = ['Mobile Users'];
+    expect(refusal('pushCandidateConfig', { folders: [], admin })).toMatch(/Too small/);
+    expect(refusal('pushCandidateConfig', { folders, admin: [] })).toMatch(/Too small/);
+    expect(parse('pushCandidateConfig', { folders }).error?.issues[0]?.path).toEqual(['admin']);
   });
 
   it('reads a job by numeric id', async () => {
@@ -50,6 +64,7 @@ describe('configuration push and jobs', () => {
       url: `${OPERATIONS}/config-versions`,
       params: { limit: 10, offset: 20 },
     });
+    expect(refusal('listConfigVersions', { limit: 1001 })).toMatch(/Too big/);
   });
 
   it('rolls back by pushing an earlier version', async () => {
@@ -69,9 +84,9 @@ describe('configuration push and jobs', () => {
     mockClient.request.mockRejectedValue(
       httpError(400, { _errors: [{ code: 'E003', message: 'Invalid Request Payload' }] })
     );
-    await expect(run('pushCandidateConfig', { folders: ['All'] })).rejects.toThrow(
-      'pushCandidateConfig: 400 Invalid Request Payload'
-    );
+    await expect(
+      run('pushCandidateConfig', { folders: ['All'], admin: ['svc@123.iam'] })
+    ).rejects.toThrow('pushCandidateConfig: 400 Invalid Request Payload');
   });
 });
 

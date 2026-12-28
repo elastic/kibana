@@ -44,7 +44,7 @@ const URL_CATEGORIES_PATH = `${SECURITY_PATH}/url-categories`;
 const QUARANTINE_PATH = `${OBJECTS_PATH}/quarantined-devices`;
 
 /** A security rule object. */
-const ruleBody = (input: Omit<UpdateSecurityRuleInput, 'id'>) => ({
+const ruleBody = (input: Omit<CreateSecurityRuleInput, 'position'>) => ({
   policy_type: 'Security',
   folder: input.folder,
   name: input.name,

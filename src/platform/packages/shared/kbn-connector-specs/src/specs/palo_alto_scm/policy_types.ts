@@ -121,7 +121,13 @@ export const CreateSecurityRuleInputSchema = lazySchema(() =>
 export type CreateSecurityRuleInput = z.infer<typeof CreateSecurityRuleInputSchema>;
 
 export const UpdateSecurityRuleInputSchema = lazySchema(() =>
-  z.strictObject({ id: idField('Security rule'), ...ruleFields() })
+  z.strictObject({
+    id: idField('Security rule'),
+    ...ruleFields(),
+    disabled: z
+      .boolean()
+      .describe('true keeps or makes the rule disabled; false enables it. Send the current value.'),
+  })
 );
 export type UpdateSecurityRuleInput = z.infer<typeof UpdateSecurityRuleInputSchema>;
 
@@ -146,7 +152,20 @@ export const CreateUrlCategoryInputSchema = lazySchema(() => z.strictObject(urlC
 export type CreateUrlCategoryInput = z.infer<typeof CreateUrlCategoryInputSchema>;
 
 export const UpdateUrlCategoryInputSchema = lazySchema(() =>
-  z.strictObject({ id: idField('Custom URL category'), ...urlCategoryFields() })
+  z.strictObject({
+    id: idField('Custom URL category'),
+    ...urlCategoryFields(),
+    type: z
+      .enum(URL_CATEGORY_TYPES)
+      .describe(
+        'URL List (URLs and domains) or Category Match. Send the current value to keep it.'
+      ),
+    list: z
+      .array(z.string().trim().min(1).max(URL_ENTRY_MAX))
+      .min(1)
+      .max(LARGE_LIST_MAX)
+      .describe('Every entry the category keeps, plus new ones. The vendor refuses an empty list.'),
+  })
 );
 export type UpdateUrlCategoryInput = z.infer<typeof UpdateUrlCategoryInputSchema>;
 
@@ -204,7 +223,13 @@ export const PushCandidateConfigInputSchema = lazySchema(() =>
     folders: folderNames()
       .min(1)
       .describe('Folders to push, for example Mobile Users; All cannot be pushed.'),
-    admin: textList('Push only the changes of these administrators or service accounts.'),
+    admin: z
+      .array(z.string().trim().min(1).max(TEXT_MAX))
+      .min(1)
+      .max(LIST_MAX)
+      .describe(
+        'Push only the changes of these administrators or service accounts, for example the service account of this connector.'
+      ),
     description: z.string().max(LONG_TEXT_MAX).optional().describe('Description of the push.'),
   })
 );

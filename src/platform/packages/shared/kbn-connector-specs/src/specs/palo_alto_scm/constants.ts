@@ -57,7 +57,7 @@ export const ADDRESS_VALUE_MAX = 128;
 export const URL_ENTRY_MAX = 2048;
 export const LIST_MAX = 1000;
 export const LARGE_LIST_MAX = 10000;
-export const PAGE_LIMIT_MAX = 5000;
+export const PAGE_LIMIT_MAX = 1000;
 export const JOB_ID_MAX = 64;
 
 export const TAG_COLORS = [

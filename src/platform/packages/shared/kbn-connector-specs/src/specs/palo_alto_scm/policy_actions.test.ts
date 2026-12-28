@@ -92,6 +92,7 @@ describe('security rules', () => {
       negateDestination: false,
       profileGroup: 'best-practice',
       schedule: 'office-hours',
+      disabled: false,
     });
     expect(sent().data).toMatchObject({
       negate_source: true,
@@ -146,9 +147,11 @@ describe('security rules', () => {
       name: 'r',
       action: 'allow',
       ...LISTS,
+      disabled: true,
     });
     expect(sent()).toMatchObject({ method: 'PUT', url: `${SECURITY}/security-rules/${OBJECT_ID}` });
     expect(sent().params).toBeUndefined();
+    expect(sent().data.disabled).toBe(true);
     expect(
       refusal('updateSecurityRule', {
         id: OBJECT_ID,
@@ -156,6 +159,7 @@ describe('security rules', () => {
         name: 'r',
         action: 'allow',
         ...LISTS,
+        disabled: true,
         position: 'pre',
       })
     ).toMatch(/Unrecognized key/);
@@ -167,10 +171,18 @@ describe('security rules', () => {
     const path = (name: string, input: Record<string, unknown>) =>
       parse(name, input).error?.issues[0]?.path;
     const rule = { folder: 'Shared', name: 'r', action: 'allow' };
-    expect(path('updateSecurityRule', { id: OBJECT_ID, ...rule, ...withoutSource })).toEqual([
-      'source',
-    ]);
+    expect(
+      path('updateSecurityRule', { id: OBJECT_ID, ...rule, ...withoutSource, disabled: true })
+    ).toEqual(['source']);
     expect(path('createSecurityRule', { ...rule, ...LISTS, service: [] })).toEqual(['service']);
+  });
+
+  it('requires disabled on an update only', () => {
+    const rule = { folder: 'Shared', name: 'r', action: 'allow', ...LISTS };
+    expect(
+      parse('updateSecurityRule', { id: OBJECT_ID, ...rule }).error?.issues.map(({ path }) => path)
+    ).toEqual([['disabled']]);
+    expect(parse('createSecurityRule', rule).success).toBe(true);
   });
 
   it('refuses an action outside the vendor list and deletes by id', async () => {
@@ -211,6 +223,17 @@ describe('URL categories', () => {
       url: `${SECURITY}/url-categories/${OBJECT_ID}`,
       data: { type: 'Category Match', list: ['malware'] },
     });
+  });
+
+  it('requires type and a list with an entry on an update', async () => {
+    const category = { id: OBJECT_ID, folder: 'Shared', name: 'soar-urls' };
+    expect(parse('updateUrlCategory', category).error?.issues.map(({ path }) => path)).toEqual([
+      ['type'],
+      ['list'],
+    ]);
+    expect(refusal('updateUrlCategory', { ...category, type: 'URL List', list: [] })).toMatch(
+      /Too small/
+    );
   });
 
   it('lists custom and predefined categories', async () => {

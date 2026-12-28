@@ -84,7 +84,7 @@ export const PaloAltoScm: ConnectorSpec = {
             clientId: {
               helpText: i18n.translate('connectorSpecs.paloAltoScm.auth.clientId.helpText', {
                 defaultMessage:
-                  'Client ID of a Strata Cloud Manager service account (Identity and Access, Service Accounts). Give the account a role that can view and edit the configuration, for example Superuser; push and rollback need a role that can push.',
+                  'Client ID of a Strata Cloud Manager service account (Settings, Identity & Access). Give the account a role that can view and edit the configuration, for example Superuser; push and rollback need a role that can push.',
               }),
             },
             scope: {
@@ -116,7 +116,7 @@ export const PaloAltoScm: ConnectorSpec = {
     '### Reading',
     '- `listFolders` gives the folder names (Mobile Users, Remote Networks...) that the other list actions take; `Shared`, for objects every folder uses, can be missing from it.',
     '- `listAddresses`, `listAddressGroups`, `listTags`, `listExternalDynamicLists`, `listSecurityRules` and `listCustomUrlCategories` read one folder; a name returns that one object instead of a page, and 404 when nothing matches.',
-    '- Lists return one page per call: read total and call again with offset plus limit to read more.',
+    '- Lists return one page per call: read total and call again with offset plus limit to read more. For `listConfigVersions`, total counts only that page: read until a page is empty.',
     '- `listUrlCategories` gives the predefined URL categories; `listQuarantinedDevices` the quarantined hosts.',
     '- `listConfigVersions` and `getConfigJob` show what was pushed and how a push job ended; `getUser` looks up a directory user.',
     '',

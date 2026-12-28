@@ -36,13 +36,13 @@ export const ACTION_DESCRIPTIONS = {
   deleteExternalDynamicList: `Delete an external dynamic list by id. ${IN_USE} ${CANDIDATE}`,
   listSecurityRules: `List security rules of a folder in the pre or post rulebase; name returns that one object instead of a page (404 when none matches). ${PAGE}`,
   createSecurityRule: `Create a security rule at the top of the pre or post rulebase. The zone, address, user, application, service and category lists are required; pass ["any"] to match all. ${CANDIDATE}`,
-  updateSecurityRule: `Replace a security rule by id. ${PUT} The zone, address, user, application, service and category lists are required; pass ["any"] to match all. Send negateSource, negateDestination, profileGroup, schedule, sourceHip, destinationHip, tenantRestrictions, enabledDevices, logSetting, logStart and logEnd again, or the update removes them or resets them to the tenant defaults. ${CANDIDATE}`,
+  updateSecurityRule: `Replace a security rule by id. ${PUT} The zone, address, user, application, service and category lists are required; pass ["any"] to match all. disabled is required: send the current value, false enables the rule. Send negateSource, negateDestination, profileGroup, schedule, sourceHip, destinationHip, tenantRestrictions, enabledDevices, logSetting, logStart and logEnd again, or the update removes them or resets them to the tenant defaults. ${CANDIDATE}`,
   deleteSecurityRule: `Delete a security rule by id. ${CANDIDATE}`,
   listCustomUrlCategories: `List custom URL categories of a folder with their entries; name returns that one object instead of a page (404 when none matches). ${PAGE}`,
   listUrlCategories:
     'List the predefined URL filtering categories (for example malware, phishing). Returns the whole list as an array of {value, type}.',
   createUrlCategory: `Create a custom URL category; a rule that denies it blocks its URLs. ${CANDIDATE}`,
-  updateUrlCategory: `Replace a custom URL category by id; to add a URL, send the current list plus the new one. ${PUT} ${CANDIDATE}`,
+  updateUrlCategory: `Replace a custom URL category by id; to add a URL, send the current list plus the new one. type and list are required, and list cannot be empty. ${PUT} ${CANDIDATE}`,
   deleteUrlCategory: `Delete a custom URL category by id. ${IN_USE} ${CANDIDATE}`,
   listQuarantinedDevices:
     'List the quarantined devices; filter by host id or serial number. Returns an array of {host_id, serial_number}.',
@@ -50,10 +50,10 @@ export const ACTION_DESCRIPTIONS = {
     'Add a device to the quarantined devices list by GlobalProtect host id. Reverse with releaseQuarantinedHost.',
   releaseQuarantinedHost: 'Remove a device from the quarantined devices list by host id.',
   pushCandidateConfig:
-    'Push the candidate configuration of the named folders so staged changes take effect; includes the pending changes of other administrators unless admin limits it. Starts a job: follow it with getConfigJob.',
+    'Push the candidate configuration of the named folders so staged changes take effect; only the changes of the administrators or service accounts in admin are pushed. Starts a job: follow it with getConfigJob.',
   getConfigJob:
     'Read a configuration job by id: status_str (ACT, PEND, FIN), result_str (OK, FAIL...), percent and summary. Poll until status_str is FIN. An unknown id fails with 500.',
-  listConfigVersions: `List configuration versions (pushed configurations) with version, date and administrator; use one for rollbackRunningConfig. ${PAGE}`,
+  listConfigVersions: `List configuration versions (pushed configurations) with version, date and administrator. A person or a workflow can roll back to one. One page per call: total counts only the items of that page, so increase offset by limit until a page is empty.`,
   rollbackRunningConfig:
     'Push an earlier configuration version to the named folders or devices; starts a job, follow it with getConfigJob.',
   getUser:

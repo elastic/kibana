@@ -71,7 +71,7 @@ export const pageFields = () => ({
     .min(1)
     .max(PAGE_LIMIT_MAX)
     .optional()
-    .describe('Items per page (vendor default 200).'),
+    .describe('Items per page, up to 1000 (vendor default 200).'),
   offset: z
     .number()
     .int()
