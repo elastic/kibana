@@ -50,6 +50,16 @@ const flag = (description: string) => z.boolean().optional().describe(descriptio
 const text = (max: number, description: string) =>
   z.string().trim().min(1).max(max).optional().describe(description);
 
+/** A password is sent as typed: not trimmed, so leading and trailing spaces stay part of it. */
+const secretText = (max: number, description: string) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((value) => value.trim().length > 0, 'A password cannot be only whitespace')
+    .optional()
+    .describe(description);
+
 const analysisOptions = {
   systems: stringList(
     'Analysis systems (target OS profiles), for example w10x64. Omit for automatic selection.'
@@ -80,7 +90,7 @@ const analysisOptions = {
     "Country to route the analysis machine's internet traffic through."
   ),
   languageAndLocale: text(64, 'Language, locale and keyboard layout of the analysis machine.'),
-  encryptWithPassword: text(
+  encryptWithPassword: secretText(
     256,
     'Encrypt the analysis results with this password. Encrypted reports are returned as Joe Sandbox sends them.'
   ),
@@ -123,8 +133,8 @@ export const SubmitSampleInputSchema = lazySchema(() =>
       .describe(
         "File name shown in the analysis, for example invoice.pdf; default 'sample'. The extension helps pick the file type."
       ),
-    documentPassword: text(256, 'Password to open an encrypted Office or PDF document.'),
-    archivePassword: text(
+    documentPassword: secretText(256, 'Password to open an encrypted Office or PDF document.'),
+    archivePassword: secretText(
       256,
       "Password of an archive (zip, 7z, rar) that Joe Sandbox unpacks; the server default is 'infected'."
     ),

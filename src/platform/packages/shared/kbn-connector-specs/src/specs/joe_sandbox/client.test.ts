@@ -144,6 +144,37 @@ describe('JoeSandbox submissions', () => {
         expect(ok({ comments })).toBe(false);
       }
     });
+
+    it('sends the passwords as typed, with leading and trailing spaces', async () => {
+      const input = schemaOf('submitSample').parse({
+        file: 'QUJD',
+        documentPassword: '  doc pw ',
+        archivePassword: ' infected',
+        encryptWithPassword: 'result pw  ',
+      });
+      await run('submitSample', input);
+      const form = post.mock.calls[0][1] as FormData;
+      expect(form.get('office-files-password')).toBe('  doc pw ');
+      expect(form.get('archive-password')).toBe(' infected');
+      expect(form.get('encrypt-with-password')).toBe('result pw  ');
+    });
+
+    it('bounds the passwords at 256 characters with the spaces counted and refuses only whitespace', () => {
+      const schema = schemaOf('submitSample');
+      for (const field of ['documentPassword', 'archivePassword', 'encryptWithPassword']) {
+        const parse = (value: string) => schema.safeParse({ file: 'QUJD', [field]: value });
+        expect(parse(` ${'p'.repeat(254)} `).success).toBe(true);
+        expect(parse(` ${'p'.repeat(255)} `).success).toBe(false);
+        expect(parse('').success).toBe(false);
+        for (const blank of ['   ', '\t \n']) {
+          const result = parse(blank);
+          expect(result.success).toBe(false);
+          expect(result.error?.issues.map(({ message }) => message)).toEqual([
+            'A password cannot be only whitespace',
+          ]);
+        }
+      }
+    });
   });
 
   describe('submitUrl', () => {
@@ -175,6 +206,17 @@ describe('JoeSandbox submissions', () => {
       }
       expect(schema.safeParse({ url: 'https://example.com', documentPassword: 'x' }).success).toBe(
         false
+      );
+    });
+
+    it('sends the result password as typed in the urlencoded body', async () => {
+      const input = schemaOf('submitUrl').parse({
+        url: 'https://example.com',
+        encryptWithPassword: ' result pw ',
+      });
+      await run('submitUrl', input);
+      expect((post.mock.calls[0][1] as URLSearchParams).toString()).toBe(
+        'apikey=test-api-key&url=https%3A%2F%2Fexample.com&accept-tac=1&encrypt-with-password=+result+pw+'
       );
     });
   });
