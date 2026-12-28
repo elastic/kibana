@@ -24,12 +24,17 @@ const BATCH_TIMEOUT_MS = 20_000;
 const HISTORY_TIMEOUT_MS = 15_000;
 
 /** Read the first occurrence of each required item once per attachment read. */
-export const groundBatchEvidence = async (
-  cases: GroundingCase[],
-  esClient: ElasticsearchClient,
-  logger: Logger,
-  verify?: () => Promise<void>
-): Promise<Map<Item, SummaryOutcome>> => {
+export const groundBatchEvidence = async ({
+  cases,
+  esClient,
+  logger,
+  verify,
+}: {
+  cases: GroundingCase[];
+  esClient: ElasticsearchClient;
+  logger: Logger;
+  verify?: () => Promise<void>;
+}): Promise<Map<Item, SummaryOutcome>> => {
   const required = new Map<Item, string>();
   const byId = new Map(cases.map((entry) => [entry.detection_id, entry.case.evidence]));
   for (const {
@@ -54,17 +59,19 @@ export const groundBatchEvidence = async (
 
   const summaries = new Map<Item, SummaryOutcome>();
   const controller = new AbortController();
-  const historyController = new AbortController();
   const { signal: abortSignal } = controller;
-  const stopHistory = () => historyController.abort();
-  abortSignal.addEventListener('abort', stopHistory, { once: true });
-  const historyDeadline = setTimeout(stopHistory, HISTORY_TIMEOUT_MS);
   const deadline = setTimeout(() => controller.abort(), BATCH_TIMEOUT_MS);
   const expired = new Promise<void>((resolve) => {
     abortSignal.addEventListener('abort', () => resolve(), { once: true });
   });
   const read = async ([item, detectionId]: [Item, string]) => {
     if (abortSignal.aborted) return;
+    // The history deadline runs from when this item starts, so a queued item does not inherit the
+    // time the items ahead of it spent.
+    const historyController = new AbortController();
+    const stopHistory = () => historyController.abort();
+    abortSignal.addEventListener('abort', stopHistory, { once: true });
+    const historyDeadline = setTimeout(stopHistory, HISTORY_TIMEOUT_MS);
     try {
       const scope = resolveEvidence(detectionId, item);
       const result =
@@ -82,6 +89,9 @@ export const groundBatchEvidence = async (
       if (abortSignal.aborted) return;
       logger.warn(`Could not summarize evidence ${item.id} for detection ${detectionId}`, error);
       summaries.set(item, { status: 'error', reason: 'Evidence read failed' });
+    } finally {
+      abortSignal.removeEventListener('abort', stopHistory);
+      clearTimeout(historyDeadline);
     }
   };
   try {
@@ -97,8 +107,6 @@ export const groundBatchEvidence = async (
     }
     return summaries;
   } finally {
-    abortSignal.removeEventListener('abort', stopHistory);
-    clearTimeout(historyDeadline);
     clearTimeout(deadline);
   }
 };

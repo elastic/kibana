@@ -210,7 +210,7 @@ export const createDetectionCaseAttachmentType = ({
       const parsed = detectionBatchDataSchema.safeParse(data);
       if (!parsed.success) return { type: 'text', value: 'Invalid detection batch.' };
       const summaries = await getBuilder()
-        .groundBatch(request, spaceId, parsed.data)
+        .groundBatch({ request, spaceId, ...parsed.data })
         .catch(() => undefined);
       if (!summaries) {
         return { type: 'text', value: 'Detection case access or plan verification failed.' };

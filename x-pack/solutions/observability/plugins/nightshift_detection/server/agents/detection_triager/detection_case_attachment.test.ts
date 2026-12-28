@@ -93,7 +93,7 @@ describe('detection case attachment', () => {
       { request, spaceId: 'space-1' }
     );
     const representation = await formatted.getRepresentation?.();
-    expect(groundBatch).toHaveBeenCalledWith(request, 'space-1', data);
+    expect(groundBatch).toHaveBeenCalledWith({ request, spaceId: 'space-1', ...data });
     if (representation?.type !== 'text') throw new Error('Expected text');
     expect(JSON.parse(representation.value).version).toBe(1);
     expect(JSON.parse(representation.value).cases[0].case.evidence[0]).toEqual({

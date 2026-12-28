@@ -98,8 +98,10 @@ when unmapped, and leave an ambiguous target unnamed.
 The attached summary of E1, and a `detection_summarize_logs` read of E1 without `field`, also
 return the level over time, even when the window is empty. A `source` scope read returns none.
 The change is the start of E1's window:
-- `series`: matches per minute around the change. `since_change` runs from it to `window_end`;
-  its `per_hour` and `before_per_hour` (the highest minute before the change) are hourly rates.
+- `series`: matches per minute around the change. `since_change` runs from it to `window_end`,
+  with its `matches` over `minutes`; its `per_hour` and `before_per_hour` (the highest minute
+  before the change) are hourly rates, and `before_same_minutes` is that highest minute over the
+  same `minutes`, a count to compare with `matches`.
 - `history.digest` measures matches per whole hour before the change. Report the measured span
   and level (`level.highest` is the highest whole hour), including zero matches. `hours` counts
   the whole hours read, and `hours_with_matches` those with matches. Hours before `data_start` are
@@ -175,11 +177,18 @@ nor lowers it.
   absorbed), and a measure shows it is more than isolated errors, either:
   - a reach: a significant share of the operation's attempts fail, or all of them for one item, route
     or party it serves; or
-  - a rise: `since_change.per_hour` well above `history.digest.level.highest`, or, when no whole
-    hour before the change was measured, above `since_change.before_per_hour` (its highest minute,
-    as an hourly rate), from enough `matches` that it is not a few stray lines, and still running at
-    `window_end` (`series.digest.last_non_zero` falls in the final bucket). A short history is
-    enough for this comparison.
+  - a rise, from enough `matches` that it is not a few stray lines, and still running at
+    `window_end`. It is still running when `series.digest.last_non_zero` falls within 5 minutes of
+    `window_end`, which allows for empty minutes at a low steady rate and for ingest lag; without a
+    `window_end` it does not hold. Compare by `since_change.minutes`:
+    - from 60 minutes: `since_change.per_hour` well above `history.digest.level.highest`, or, when
+      no whole hour before the change was measured, well above `since_change.before_per_hour`;
+    - under 60 minutes, where a rate scaled up from a few minutes overstates an ordinary hour: the
+      raw `since_change.matches` well above `history.digest.level.highest`, or, when no whole hour
+      was measured, well above `since_change.before_same_minutes`.
+
+    A rise with no baseline for its branch is unmeasured and neither raises nor lowers the tier.
+    A short history is enough for this comparison.
 - `low`: cited evidence of no impact: noise, a false alarm, or a dependency error the system
   demonstrably tolerates.
 

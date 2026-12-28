@@ -73,7 +73,10 @@ export type ReadDependenciesToolResult =
       names: Array<{ name: string; in_topology: boolean | null }>;
       /** `from` depends on `to`. */
       edges: Array<{ from: string; to: string; kind: DependencyEdgeKind }>;
-      /** Edges left out around any name; above zero, the list is incomplete. */
+      /**
+       * Upper bound on the edges left out around any name: it sums the cuts per name, so an edge
+       * also returned for another name is counted too. Above zero, the list may be incomplete.
+       */
       omitted_edges: number;
     }
   | { status: 'unknown_source'; source_id: string };
@@ -114,7 +117,7 @@ export const createLookupServiceTopologyTool = ({
   type: ToolType.builtin,
   description: `Look up service or feature names in a source's dependency map.
 
-Returns whether the map holds each name (in_topology), coverage and the edges around the names, where from depends on to. omitted_edges above zero means edges were left out.`,
+Returns whether the map holds each name (in_topology), coverage and the edges around the names, where from depends on to. omitted_edges above zero means edges may have been left out. It is an upper bound: it adds up the cuts per name, so an edge also returned for another name is counted too.`,
   tags: ['nightshift', 'detection'],
   schema: readDependenciesInputSchema,
   annotations: {

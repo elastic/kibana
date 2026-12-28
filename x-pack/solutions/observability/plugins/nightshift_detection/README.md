@@ -71,9 +71,13 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   of the change; hours before the source had data are dropped. The first summary of E1 reads both and
   returns their digests, never the hourly buckets; a summary of a named `field` reads neither again.
   A rise is `since_change.per_hour` (the matches since the change, scaled to an hour) well above the
-  history's highest hour. Both come back even when the bucket has no lines (a drop to zero) or the
+  history's highest hour, and still running within 5 minutes of `window_end`. Under 60 minutes since
+  the change the raw `since_change.matches` is compared instead, against the history's highest hour
+  or, with no whole hour measured, `since_change.before_same_minutes` (the highest earlier minute
+  over the same minutes), since a rate scaled up from a few minutes overstates an ordinary hour.
+  Both come back even when the bucket has no lines (a drop to zero) or the
   lines read failed, and a history that could not be read is `not_measured`, with a `reason`. When
-  the history `timed_out`, the agent retries it over 1 to 3 days with `history_days`, which returns
+  the history `timed_out`, the agent retries it once over one day with `history_days`, which returns
   the history alone. Every query the tools send must have a start and an end on `@timestamp`, or it
   is not sent. A query that cannot be counted, or whose series is too long to store, plans no series, the signal still maps,
   and the server log names it at debug level.

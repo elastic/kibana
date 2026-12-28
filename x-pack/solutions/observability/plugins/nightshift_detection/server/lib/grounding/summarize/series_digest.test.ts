@@ -49,7 +49,14 @@ describe('toSeriesDigest', () => {
     expect(toSeriesDigest(table, '2026-12-01T10:02:00.000Z')).toMatchObject({
       window_end: '2026-12-01T10:05:00.000Z',
       // Per hour, so a window of minutes compares with the hourly history.
-      since_change: { matches: 70, minutes: 3, per_hour: 1400, before_per_hour: 60 },
+      since_change: {
+        matches: 70,
+        minutes: 3,
+        per_hour: 1400,
+        before_per_hour: 60,
+        // The highest earlier minute (1) over the same three minutes.
+        before_same_minutes: 3,
+      },
     });
     // Without a split there is no change to measure from.
     expect(toSeriesDigest(table)).not.toHaveProperty('since_change');

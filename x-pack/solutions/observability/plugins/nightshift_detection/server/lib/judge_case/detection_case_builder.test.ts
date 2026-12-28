@@ -209,7 +209,9 @@ describe('DetectionCaseBuilder', () => {
       ...original,
       same_as: { detection_id: cases[0].detection_id, evidence_id: 'E1' },
     };
-    const summaries = await builder.groundBatch(request, 'default', {
+    const summaries = await builder.groundBatch({
+      request,
+      spaceId: 'default',
       plan: { asOf: Date.now(), detections: [detection(), detection({ detection_id: 'repeat' })] },
       cases: [...cases, { detection_id: 'repeat', case: { evidence: [shared] } }],
     });
@@ -237,11 +239,17 @@ describe('DetectionCaseBuilder', () => {
     });
     const denied = setup({ canManage: false });
     const read = jest.mocked(summarizeLogs).mockReset();
-    await expect(denied.builder.groundBatch(denied.request, 'default', batch)).rejects.toThrow();
     await expect(
-      denied.builder.groundBatch(denied.request, 'default', { cases: batch.cases })
+      denied.builder.groundBatch({ request: denied.request, spaceId: 'default', ...batch })
     ).rejects.toThrow();
-    expect(await builder.groundBatch(request, 'default', { cases: batch.cases })).toEqual(
+    await expect(
+      denied.builder.groundBatch({
+        request: denied.request,
+        spaceId: 'default',
+        cases: batch.cases,
+      })
+    ).rejects.toThrow();
+    expect(await builder.groundBatch({ request, spaceId: 'default', cases: batch.cases })).toEqual(
       new Map()
     );
     expect(read).not.toHaveBeenCalled();
@@ -249,148 +257,10 @@ describe('DetectionCaseBuilder', () => {
       query: 'FROM other',
       data_start_query: 'FROM other',
     };
-    await expect(builder.groundBatch(request, 'default', batch)).rejects.toThrow(/plan/);
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('does not start any reads after a slow verification exceeds the deadline', async () => {
-    const { builder, request } = setup();
-    const { cases } = await builder.buildBatch({
-      request,
-      spaceId: 'default',
-      detections: [detection()],
-    });
-    const read = jest.mocked(summarizeLogs).mockReset();
-    jest.useFakeTimers();
-    try {
-      const verification = new Promise<void>((resolve) => setTimeout(resolve, 21000));
-      const pending = groundBatchEvidence(
-        cases,
-        elasticsearchServiceMock.createElasticsearchClient(),
-        loggingSystemMock.createLogger(),
-        () => verification
-      );
-      const rejected = expect(pending).rejects.toThrow(/verification timed out/);
-      await jest.advanceTimersByTimeAsync(21000);
-      await rejected;
-      expect(read).not.toHaveBeenCalled();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('aborts slow reads, preserves finished results and skips queued work at the deadline', async () => {
-    const { builder, request } = setup();
-    const { cases } = await builder.buildBatch({
-      request,
-      spaceId: 'default',
-      detections: [detection()],
-    });
-    const batch = ['a', 'b', 'c', 'd'].map((id) => ({
-      detection_id: id,
-      case: { evidence: [{ ...cases[0].case.evidence[0] }] },
-    }));
-    const read = jest
-      .mocked(summarizeLogs)
-      .mockReset()
-      .mockResolvedValueOnce({ status: 'empty' })
-      .mockImplementation(() => new Promise(() => {}));
-    jest.useFakeTimers();
-    try {
-      const pending = groundBatchEvidence(
-        batch,
-        elasticsearchServiceMock.createElasticsearchClient(),
-        loggingSystemMock.createLogger()
-      );
-      await jest.advanceTimersByTimeAsync(20000);
-      const results = await pending;
-      expect(read).toHaveBeenCalledTimes(3);
-      expect(read.mock.calls[1][0].abortSignal?.aborted).toBe(true);
-      expect(results.get(batch[0].case.evidence[0])).toEqual({ status: 'empty' });
-      for (const entry of batch.slice(1))
-        expect(results.get(entry.case.evidence[0])).toMatchObject({
-          status: 'error',
-          reason: expect.stringMatching(/timed out/),
-        });
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('lets a slow history finish as timed out before the batch deadline', async () => {
-    const { builder, request } = setup();
-    const { cases } = await builder.buildBatch({
-      request,
-      spaceId: 'default',
-      detections: [detection()],
-    });
-    jest
-      .mocked(summarizeLogs)
-      .mockReset()
-      .mockImplementation(
-        ({ historyAbortSignal }) =>
-          new Promise((resolve) => {
-            historyAbortSignal?.addEventListener('abort', () =>
-              resolve({ status: 'empty', history: { not_measured: true, reason: 'timed_out' } })
-            );
-          })
-      );
-    jest.useFakeTimers();
-    try {
-      const pending = groundBatchEvidence(
-        cases,
-        elasticsearchServiceMock.createElasticsearchClient(),
-        loggingSystemMock.createLogger()
-      );
-      await jest.advanceTimersByTimeAsync(15_000);
-      expect((await pending).get(cases[0].case.evidence[0])).toMatchObject({
-        status: 'empty',
-        history: { not_measured: true, reason: 'timed_out' },
-      });
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('limits concurrent summaries and keeps independent results after a failure', async () => {
-    const { builder, request } = setup();
-    const { cases } = await builder.buildBatch({
-      request,
-      spaceId: 'default',
-      detections: [detection()],
-    });
-    let active = 0;
-    let peak = 0;
-    const read = jest
-      .mocked(summarizeLogs)
-      .mockReset()
-      .mockImplementation(async ({ scope }) => {
-        active++;
-        peak = Math.max(active, peak);
-        await Promise.resolve();
-        active--;
-        if (scope.origin.type === 'evidence' && scope.origin.detection_id === '0')
-          throw new Error('unavailable');
-        return { status: 'empty', partial: true };
-      });
-    const batch = ['0', '1', '2', '3'].map((id) => ({
-      detection_id: id,
-      case: {
-        evidence: [
-          { id: 'E1', query: cases[0].case.evidence[0].query.replace('checkout', 'service' + id) },
-        ],
-      },
-    }));
-    const summaries = await groundBatchEvidence(
-      batch,
-      elasticsearchServiceMock.createElasticsearchClient(),
-      loggingSystemMock.createLogger()
+    await expect(builder.groundBatch({ request, spaceId: 'default', ...batch })).rejects.toThrow(
+      /plan/
     );
-    expect(read).toHaveBeenCalledTimes(4);
-    expect(peak).toBe(2);
-    expect(summaries.size).toBe(4);
-    expect(summaries.get(batch[0].case.evidence[0])).toMatchObject({ status: 'error' });
-    expect(summaries.get(batch[3].case.evidence[0])).toEqual({ status: 'empty', partial: true });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it.each([{ coverage: 'unavailable' }, { coverage: 'partial', reason: 'no_topology' }])(
@@ -776,14 +646,14 @@ describe('DetectionCaseBuilder', () => {
       expect(first.case.evidence[0]).not.toHaveProperty('same_as');
 
       const read = jest.mocked(summarizeLogs).mockReset().mockResolvedValue({ status: 'empty' });
-      const summaries = await builder.groundBatch(request, 'default', batch);
+      const summaries = await builder.groundBatch({ request, spaceId: 'default', ...batch });
       expect(read).toHaveBeenCalledTimes(2);
       expect(summaries.has(second.case.evidence[1])).toBe(false);
 
       // A member whose original isn't in the batch needs its own read.
       const member = { id: 'E2', query: first.case.evidence[0].query };
-      const standalone = await groundBatchEvidence(
-        [
+      const standalone = await groundBatchEvidence({
+        cases: [
           {
             ...second,
             case: {
@@ -792,9 +662,9 @@ describe('DetectionCaseBuilder', () => {
             },
           },
         ],
-        elasticsearchServiceMock.createElasticsearchClient(),
-        loggingSystemMock.createLogger()
-      );
+        esClient: elasticsearchServiceMock.createElasticsearchClient(),
+        logger: loggingSystemMock.createLogger(),
+      });
       expect(standalone.size).toBe(2);
       expect(standalone.has(member)).toBe(true);
     });

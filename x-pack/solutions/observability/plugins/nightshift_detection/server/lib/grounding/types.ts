@@ -175,6 +175,11 @@ export interface SinceChange {
   per_hour: number;
   /** The highest minute before the change, per hour. Absent without a level before. */
   before_per_hour?: number;
+  /**
+   * The highest minute before the change, over the same `minutes` as `matches`, so a window under
+   * an hour compares as a count. Absent without a level before.
+   */
+  before_same_minutes?: number;
 }
 
 /** The lowest, highest and median matches of a run of buckets. */

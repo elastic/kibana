@@ -23,6 +23,7 @@ import { AccountScope } from '../engine/account_scope';
 import type { AccountScopeContainer } from '../engine/account_scope';
 import { KnowledgeIndicators, Sources } from '../engine/tokens';
 import { EngineHttpError } from '../errors/engine_http_error';
+import { getErrorMessage } from '../errors/get_error_message';
 import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import {
   getDetectionCaseForbiddenMessage,
@@ -275,38 +276,46 @@ export class DetectionCaseBuilder {
   ) {}
 
   /** Read only for the current viewer, outside the service account and the stored attachment. */
-  public async groundBatch(
-    request: KibanaRequest,
-    spaceId: string,
-    batch: { cases: GroundingCase[]; plan?: DetectionBatchData['plan'] }
-  ): ReturnType<typeof groundBatchEvidence> {
-    const { plan, cases } = batch;
+  public async groundBatch({
+    request,
+    spaceId,
+    cases,
+    plan,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    cases: GroundingCase[];
+    plan?: DetectionBatchData['plan'];
+  }): ReturnType<typeof groundBatchEvidence> {
     if (!plan) {
       await this.assertAccess(request, spaceId);
       return new Map();
     }
     try {
-      return await groundBatchEvidence(
+      return await groundBatchEvidence({
         cases,
-        this.elasticsearch.client.asScoped(request).asCurrentUser,
-        this.logger,
-        () => this.verifyPlan(request, spaceId, cases, plan)
-      );
+        esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
+        logger: this.logger,
+        verify: () => this.verifyPlan({ request, spaceId, cases, plan }),
+      });
     } catch (error) {
       // The viewer sees one generic message; log the reason.
-      this.logger.warn(
-        `Detection batch grounding failed: ${error instanceof Error ? error.message : 'unknown'}`
-      );
+      this.logger.warn(`Detection batch grounding failed: ${getErrorMessage(error)}`);
       throw error;
     }
   }
 
-  private async verifyPlan(
-    request: KibanaRequest,
-    spaceId: string,
-    cases: GroundingCase[],
-    plan: NonNullable<DetectionBatchData['plan']>
-  ): Promise<void> {
+  private async verifyPlan({
+    request,
+    spaceId,
+    cases,
+    plan,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    cases: GroundingCase[];
+    plan: NonNullable<DetectionBatchData['plan']>;
+  }): Promise<void> {
     // Recompile from the current rules and the original clock, without topology lookups.
     const { mapped } = await this.asAccount({
       request,

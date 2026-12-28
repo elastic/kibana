@@ -132,7 +132,10 @@ export const toSeriesDigest = (
             per_hour: Math.round((sinceMatches * (HOUR_MS / MINUTE_MS)) / sinceMinutes),
             ...(before === undefined
               ? {}
-              : { before_per_hour: before.highest * (HOUR_MS / MINUTE_MS) }),
+              : {
+                  before_per_hour: before.highest * (HOUR_MS / MINUTE_MS),
+                  before_same_minutes: before.highest * sinceMinutes,
+                }),
           },
         }
       : {}),
