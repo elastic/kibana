@@ -92,7 +92,7 @@ describe('getServiceAccountPicker UI API', () => {
     await render({ directory: { accounts: [account], status: 'ready', onRetry: jest.fn() } });
 
     const option = await screen.findByRole('option', { name: /Investigation reader/ });
-    expect(within(option).getByText('Ir')).toBeInTheDocument();
+    expect(within(option).getByText('IR')).toBeInTheDocument();
   });
 
   it('does not render or fetch with the feature flag disabled', async () => {

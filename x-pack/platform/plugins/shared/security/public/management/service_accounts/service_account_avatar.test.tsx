@@ -9,7 +9,7 @@ import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 
-import { ServiceAccountAvatar } from './service_account_avatar';
+import { getServiceAccountAvatarInitials, ServiceAccountAvatar } from './service_account_avatar';
 
 const renderAvatar = (account: React.ComponentProps<typeof ServiceAccountAvatar>['account']) =>
   render(
@@ -20,6 +20,26 @@ const renderAvatar = (account: React.ComponentProps<typeof ServiceAccountAvatar>
 
 const getBackground = (container: HTMLElement) =>
   window.getComputedStyle(container.querySelector('[role="img"]')!).backgroundColor;
+
+describe('getServiceAccountAvatarInitials', () => {
+  it.each([
+    ['night-operator', 'NO'],
+    ['night_operator', 'NO'],
+    ['Night Operator', 'NO'],
+    ['night - operator', 'NO'],
+    ['a-b-c', 'AB'],
+    ['--a-', 'A'],
+    ['ops', 'O'],
+    ['', ''],
+  ])('gives %j the initials %j', (name, expected) => {
+    expect(getServiceAccountAvatarInitials(name)).toBe(expected);
+  });
+
+  it('keeps the initials as they are when capitalizing them would make them invalid', () => {
+    // `ß` capitalizes to `SS`, which would make four characters of two.
+    expect(getServiceAccountAvatarInitials('ß-ß')).toBe('ßß');
+  });
+});
 
 describe('ServiceAccountAvatar', () => {
   it('shows the initials and color of the account', () => {
@@ -36,8 +56,30 @@ describe('ServiceAccountAvatar', () => {
     expect(screen.getByText('🙂')).toBeInTheDocument();
   });
 
+  it('draws stored initials as stored, without capitalizing them', () => {
+    renderAvatar({ name: 'night-operator', initials: 'no' });
+
+    expect(screen.getByText('no')).toBeInTheDocument();
+    expect(screen.queryByText('NO')).not.toBeInTheDocument();
+  });
+
   it('derives the initials from the name when the account has none', () => {
     renderAvatar({ name: 'Night Operator' });
+
+    expect(screen.getByText('NO')).toBeInTheDocument();
+  });
+
+  it.each(['night-operator', 'night_operator'])(
+    'derives NO from the name %s, as it does from a name with a space',
+    (name) => {
+      renderAvatar({ name });
+
+      expect(screen.getByText('NO')).toBeInTheDocument();
+    }
+  );
+
+  it('derives the initials when the stored initials are blank', () => {
+    renderAvatar({ name: 'night-operator', initials: '' });
 
     expect(screen.getByText('NO')).toBeInTheDocument();
   });

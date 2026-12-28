@@ -11,9 +11,10 @@ import React from 'react';
 
 import { coreMock } from '@kbn/core/public/mocks';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { getUserAvatarColor, getUserAvatarInitials } from '@kbn/user-profile-components';
+import { getUserAvatarColor } from '@kbn/user-profile-components';
 
 import { getUiApi } from '.';
+import { getServiceAccountAvatarInitials } from '../management/service_accounts/service_account_avatar';
 import * as roleSelector from '../management/service_accounts/service_account_role_selector';
 
 const renderComponent = async ({
@@ -53,7 +54,7 @@ const renderComponent = async ({
 
 // The initials and color the create form fills in from the name, until the person edits them.
 const derivedAvatar = (name: string) => ({
-  initials: getUserAvatarInitials({ username: name }),
+  initials: getServiceAccountAvatarInitials(name),
   color: getUserAvatarColor({ username: name }),
 });
 

@@ -36,13 +36,12 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import {
   getUserAvatarColor,
-  getUserAvatarInitials,
   isValidUserProfileAvatarInitials,
   USER_AVATAR_MAX_INITIALS_CODE_UNITS,
 } from '@kbn/user-profile-components';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
-import { ServiceAccountAvatar } from './service_account_avatar';
+import { getServiceAccountAvatarInitials, ServiceAccountAvatar } from './service_account_avatar';
 import { ServiceAccountRoleSelector } from './service_account_role_selector';
 import {
   ES_SERVICE_ACCOUNT_MAX_ROLES,
@@ -139,7 +138,7 @@ export const CreateServiceAccountFlyout = ({
   const isNameInvalid =
     !SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
     normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH;
-  const derivedInitials = normalizedName ? getUserAvatarInitials({ username: normalizedName }) : '';
+  const derivedInitials = normalizedName ? getServiceAccountAvatarInitials(normalizedName) : '';
   const derivedColor = normalizedName ? getUserAvatarColor({ username: normalizedName }) : '';
   const initials = initialsOverride ?? derivedInitials;
   const color = colorOverride ?? derivedColor;

@@ -10,14 +10,15 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import React from 'react';
 
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { getUserAvatarColor, getUserAvatarInitials } from '@kbn/user-profile-components';
+import { getUserAvatarColor } from '@kbn/user-profile-components';
 
 import { CreateServiceAccountFlyout } from './create_service_account_flyout';
+import { getServiceAccountAvatarInitials } from './service_account_avatar';
 
 const account = { id: 'account-id', name: 'workflow-runner', roles: ['workflow_reader'] };
 // What the form shows for a name until the person edits a field, computed as the form computes it.
 const derivedFor = (name: string) => ({
-  initials: getUserAvatarInitials({ username: name }),
+  initials: getServiceAccountAvatarInitials(name),
   color: getUserAvatarColor({ username: name }),
 });
 const httpError = (status?: number) =>
@@ -226,6 +227,17 @@ describe('CreateServiceAccountFlyout avatar', () => {
     it('has defaults that differ between the names these tests use', () => {
       expect(alpha.initials).not.toBe(bravo.initials);
       expect(alpha.color).not.toBe(bravo.color);
+    });
+
+    it('fills Initials with capitals, one for each of the first two words of the name', async () => {
+      await renderForm();
+
+      // `renderForm` typed `night-operator`.
+      expect(screen.getByTestId('serviceAccountInitialsInput')).toHaveValue('NO');
+      type('serviceAccountNameInput', 'night_operator');
+      expect(screen.getByTestId('serviceAccountInitialsInput')).toHaveValue('NO');
+      type('serviceAccountNameInput', 'ops');
+      expect(screen.getByTestId('serviceAccountInitialsInput')).toHaveValue('O');
     });
 
     it('fills Initials and Color with the defaults for the name, as it is typed', async () => {
@@ -503,7 +515,7 @@ describe('CreateServiceAccountFlyout avatar', () => {
   it('previews the typed initials and, until they are typed, the ones derived from the name', async () => {
     await renderForm();
 
-    expect(preview()).toHaveTextContent('n');
+    expect(preview()).toHaveTextContent('NO');
     type('serviceAccountInitialsInput', 'AZ');
     expect(preview()).toHaveTextContent('AZ');
   });
@@ -514,7 +526,7 @@ describe('CreateServiceAccountFlyout avatar', () => {
     type('serviceAccountInitialsInput', 'ABC');
 
     expect(preview()).not.toHaveTextContent('ABC');
-    expect(preview()).toHaveTextContent('n');
+    expect(preview()).toHaveTextContent('NO');
   });
 
   it('previews the typed color', async () => {

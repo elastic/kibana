@@ -22,8 +22,9 @@ import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import type { ServiceAccount } from '@kbn/core-security-browser';
 import { Router } from '@kbn/shared-ux-router';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { getUserAvatarColor, getUserAvatarInitials } from '@kbn/user-profile-components';
+import { getUserAvatarColor } from '@kbn/user-profile-components';
 
+import { getServiceAccountAvatarInitials } from './service_account_avatar';
 import * as roleSelector from './service_account_role_selector';
 import { ServiceAccountsApp } from './service_accounts_app';
 import type { Role } from '../../../common';
@@ -46,7 +47,7 @@ const availableRoles: Role[] = [
 const account = { id: 'account-id', name: 'workflow-runner', roles: ['workflow_reader'] };
 // The initials and color the create form fills in from the name, until the person edits them.
 const derivedAvatar = (name: string) => ({
-  initials: getUserAvatarInitials({ username: name }),
+  initials: getServiceAccountAvatarInitials(name),
   color: getUserAvatarColor({ username: name }),
 });
 const getRoleComboBox = () => screen.getByRole('combobox', { name: 'Set privileges' });

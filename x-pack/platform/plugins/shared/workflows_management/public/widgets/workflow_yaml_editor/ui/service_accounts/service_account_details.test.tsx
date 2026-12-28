@@ -52,7 +52,7 @@ describe('ServiceAccountDetails', () => {
   it('derives the avatar of an account without initials from its name', () => {
     render(<ServiceAccountDetails account={account} environment={{ isServerless: false }} />);
 
-    expect(screen.getByText('Ir')).toBeInTheDocument();
+    expect(screen.getByText('IR')).toBeInTheDocument();
   });
 
   it.each([
