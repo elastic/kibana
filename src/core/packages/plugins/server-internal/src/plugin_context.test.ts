@@ -14,7 +14,7 @@ import { rawConfigServiceMock, getEnvOptions, configServiceMock } from '@kbn/con
 import type { CoreContext } from '@kbn/core-base-server-internal';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { NodeInfo } from '@kbn/core-node-server';
-import { nodeServiceMock } from '@kbn/core-node-server-mocks';
+import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import type { InstanceInfo } from './plugin_context';
 import {

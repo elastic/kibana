@@ -12,7 +12,7 @@ import { duration } from 'moment';
 import { ByteSizeValue } from '@kbn/config-schema';
 import { isPromise } from '@kbn/std';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { nodeServiceMock } from '@kbn/core-node-server-mocks';
+import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';

@@ -18,7 +18,7 @@ import type { ThemeServiceStart } from '@kbn/core-theme-browser';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
-import { mountReactNode } from '@kbn/core-mount-utils-browser-internal';
+import { mountReactNode } from '@kbn/core-mount-utils-browser/internal';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 
 /** Only exported for tests */

@@ -21,7 +21,7 @@
     "@kbn/core-doc-links-browser",
     "@kbn/core-http-browser",
     "@kbn/core-notifications-browser",
-    "@kbn/core-mount-utils-browser-internal",
+    "@kbn/core-mount-utils-browser",
     "@kbn/core-application-browser",
     "@kbn/core-application-browser-internal",
     "@kbn/core-chrome-browser",

@@ -10,7 +10,7 @@
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { prebootServiceMock } from '@kbn/core-preboot-server-mocks';
+import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import type { MockedKeys } from '@kbn/utility-types-jest';
 import type { CorePreboot } from '@kbn/core-lifecycle-server';
 import { lazyObject } from '@kbn/lazy-object';

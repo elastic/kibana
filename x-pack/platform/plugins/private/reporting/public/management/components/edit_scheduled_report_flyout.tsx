@@ -10,7 +10,7 @@ import { EuiFlyout } from '@elastic/eui';
 import { convertToRRule } from '@kbn/response-ops-recurring-schedule-form/utils/convert_to_rrule';
 import { useKibana } from '@kbn/reporting-public';
 import type { Rrule } from '@kbn/task-manager-plugin/server/task';
-import { mountReactNode } from '@kbn/core-mount-utils-browser-internal';
+import { mountReactNode } from '@kbn/core-mount-utils-browser/internal';
 import { transformEmailNotification } from '../utils';
 import type { ReportTypeData, ScheduledReport } from '../../types';
 import type { FormData } from './scheduled_report_form';

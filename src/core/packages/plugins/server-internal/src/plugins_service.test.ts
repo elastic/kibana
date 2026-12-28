@@ -19,8 +19,8 @@ import { ConfigService, Env } from '@kbn/config';
 
 import { rawConfigServiceMock, getEnvOptions } from '@kbn/config-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { environmentServiceMock } from '@kbn/core-environment-server-mocks';
-import { nodeServiceMock } from '@kbn/core-node-server-mocks';
+import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
+import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
 import { PluginDiscoveryError } from './discovery';
 import { PluginWrapper } from './plugin';

@@ -92,7 +92,7 @@ my_plugin/
 ```ts
 // my_plugin/public/index.ts
 
-import { PluginInitializer } from '../../src/core/public';
+import type { PluginInitializer } from '@kbn/core/public';
 import { MyPlugin, MyPluginSetup, MyPluginStart } from './plugin';
 
 export const plugin: PluginInitializer<MyPluginSetup, MyPluginStart> = () => new MyPlugin();
@@ -107,7 +107,7 @@ export {
 ```ts
 // my_plugin/public/plugin.ts
 
-import { CoreSetup, CoreStart, Plugin } from '../../src/core/public';
+import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import { OtherPluginSetup, OtherPluginStart } from '../other_plugin';
 import { ThirdPluginSetup, ThirdPluginStart } from '../third_plugin';
 
@@ -168,7 +168,7 @@ leverage this pattern.
 
 import React from 'react';
 import ReactDOM from 'react-dom';
-import { CoreStart, AppMountParameters } from 'src/core/public';
+import type { CoreStart, AppMountParameters } from '@kbn/core/public';
 
 import { MyAppRoot } from './components/app.ts';
 
@@ -188,7 +188,7 @@ export const renderApp = (
 ```ts
 // my_plugin/public/plugin.ts
 
-import { Plugin } from '../../src/core/public';
+import type { Plugin } from '@kbn/core/public';
 
 export class MyPlugin implements Plugin {
   public setup(core) {
@@ -332,7 +332,7 @@ The folder should contain a file per type, named after the snake_case name of th
 
 ```typescript
 // src/plugins/my-plugin/server/saved_objects/my_type.ts
-import { SavedObjectsType } from 'src/core/server';
+import type { SavedObjectsType } from '@kbn/core/server';
 
 export const myType: SavedObjectsType = {
   name: 'my-type',
@@ -374,6 +374,28 @@ The following conventions apply to development inside `src/core`. Although many
 may be more widely applicable, adoption within the rest of Kibana is not the
 primary objective.
 
+### Organising service code
+
+Define a type in the file that implements the behaviour it describes. For example,
+[UiSettingsService](packages/ui-settings/server/src/ui_settings_service.ts) defines
+the public and internal lifecycle contracts alongside the service. The
+[client factory](packages/ui-settings/server/src/clients/ui_settings_client_factory.ts)
+owns its construction options. Consumers still import public types through the
+package entry point: use `export type` there so the service isn't loaded at runtime.
+
+When a service gets hard to follow, extract a responsibility rather than moving
+just its types. For example, [Overlays](packages/overlays/browser/src/overlay_service.ts)
+shows which operations it offers and how they are wired. The
+[modal capability](packages/overlays/browser/src/modal) owns its options, API,
+implementation, mock and tests.
+
+The number of consumers and the length of an interface aren't reasons on their
+own to split a file. A separate module makes sense for a concept with no single
+implementation, a type shared across environments, or a project boundary that
+keeps dependencies acyclic. For example, [Notifications](packages/notifications/README.md)
+and [Saved Objects](packages/saved-objects/README.md) keep their plugin contracts
+independent of the services that consume them.
+
 ### 1. Exposing API Types
 
 The following applies to types that describe the entire surface area of Core
@@ -384,10 +406,10 @@ APIs and does not apply to internal types.
 
    ```ts
    // -- good --
-   import { IRouter } from 'src/core/server';
+   import type { IRouter } from '@kbn/core/server';
 
    // -- bad --
-   import { IRouter } from 'src/core/server/http/router.ts';
+   import type { IRouter } from '@kbn/core-http-server/src/router/router';
    ```
 
    > Why? This is required for generating documentation from our inline

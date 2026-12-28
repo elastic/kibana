@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { mountReactNode } from '@kbn/core-mount-utils-browser-internal';
+import { mountReactNode } from '@kbn/core-mount-utils-browser/internal';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 
 export interface CspWarningDeps {

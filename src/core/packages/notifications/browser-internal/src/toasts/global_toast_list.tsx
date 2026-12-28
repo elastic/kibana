@@ -15,7 +15,7 @@ import type { Observable } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 
 import type { Toast } from '@kbn/core-notifications-browser';
-import { MountWrapper } from '@kbn/core-mount-utils-browser-internal';
+import { MountWrapper } from '@kbn/core-mount-utils-browser/internal';
 import type { ToastWithRichTitle } from './deduplicate_toasts';
 import { deduplicateToasts } from './deduplicate_toasts';
 import type { ToastsTelemetry } from './telemetry';
