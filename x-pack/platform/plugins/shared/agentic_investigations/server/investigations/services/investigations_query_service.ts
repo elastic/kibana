@@ -210,7 +210,7 @@ export class InvestigationsQueryService {
    * Counts per `bucket_size_seconds` bucket from `created_after`, by `created_at`. The last bucket
    * ends at `created_before`. Counts read at most {@link MAX_INVESTIGATION_CANDIDATES} rated
    * investigations, the newest by `created_at` (by `updated_at` when `in_progress` is true), so a
-   * wider range undercounts its oldest buckets.
+   * wider range undercounts its oldest buckets and `truncated` is true.
    */
   async severityBuckets(
     request: KibanaRequest,
@@ -229,13 +229,13 @@ export class InvestigationsQueryService {
       isInvestigationSeverity
     );
     if (ratedSeverities.length === 0) {
-      return { buckets };
+      return { buckets, truncated: false };
     }
 
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
     const sortField = query.in_progress === true ? 'updated_at' : 'created_at';
-    const { candidates } = await this.findCandidates({
+    const { candidates, truncated } = await this.findCandidates({
       request,
       client,
       spaceId,
@@ -251,7 +251,7 @@ export class InvestigationsQueryService {
         buckets[Math.min(index, count - 1)].counts[severity] += 1;
       }
     }
-    return { buckets };
+    return { buckets, truncated };
   }
 
   /**
@@ -317,10 +317,16 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
+  }): Promise<{
+    candidates: ConversationSummary[];
+    inProgressIds?: Set<string>;
+    truncated: boolean;
+  }> {
     const candidates = await this.readCandidates({ spaceId, filters, ...rest });
+    // ponytail: exactly MAX_INVESTIGATION_CANDIDATES matches also reads as truncated; read one extra candidate if that matters
+    const truncated = candidates.length === MAX_INVESTIGATION_CANDIDATES;
     if (filters.in_progress === undefined) {
-      return { candidates };
+      return { candidates, truncated };
     }
     const inProgressIds = await this.deps.inProgress.findInProgressIds(
       request,
@@ -330,6 +336,7 @@ export class InvestigationsQueryService {
     return {
       candidates: candidates.filter(({ id }) => inProgressIds.has(id) === filters.in_progress),
       inProgressIds,
+      truncated,
     };
   }
 

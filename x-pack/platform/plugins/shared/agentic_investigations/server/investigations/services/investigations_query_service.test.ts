@@ -16,6 +16,7 @@ import { toKqlExpression, type KueryNode } from '@kbn/es-query';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { Impact } from '../../../common/impact/impact';
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
+import { MAX_INVESTIGATION_CANDIDATES } from '../../../common/investigations/constants';
 import {
   listInvestigationsQuerySchema,
   severityBucketsQuerySchema,
@@ -970,7 +971,21 @@ describe('InvestigationsQueryService', () => {
           { start: at(1), counts: { ...zero, low: 1 } },
           { start: at(2), counts: { ...zero, critical: 1, medium: 1 } },
         ],
+        truncated: false,
       });
+    });
+
+    it('reports truncated when the counts reach the candidate cap', async () => {
+      const { service } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`, { created_at: at(0), metadata: { severity: 'low' } })
+        ),
+      });
+
+      const { buckets, truncated } = await service.severityBuckets(request, bucketsQuery());
+
+      expect(truncated).toBe(true);
+      expect(buckets[0].counts.low).toBe(MAX_INVESTIGATION_CANDIDATES);
     });
 
     it('returns zero-filled buckets up to a partial last bucket', async () => {
