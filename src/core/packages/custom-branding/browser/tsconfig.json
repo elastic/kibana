@@ -4,18 +4,19 @@
     "outDir": "target/types",
     "types": [
       "jest",
-      "node",
+      "node"
     ]
   },
   "kbn_references": [
-    "@kbn/core-injected-metadata-browser-internal",
-    "@kbn/core-custom-branding-common"
+    "@kbn/core-injected-metadata-browser",
+    "@kbn/core-custom-branding-common",
+    "@kbn/lazy-object"
   ],
   "include": [
     "**/*.ts",
-    "**/*.tsx",
+    "**/*.tsx"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

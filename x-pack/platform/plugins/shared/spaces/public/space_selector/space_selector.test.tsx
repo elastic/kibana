@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { of } from 'rxjs';
 
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { renderWithI18n } from '@kbn/test-jest-helpers';

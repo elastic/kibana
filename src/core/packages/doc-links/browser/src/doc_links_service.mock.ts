@@ -9,7 +9,7 @@
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import type { DocLinksStart } from '..';
 import { DocLinksService } from '../internal';
 import { lazyObject } from '@kbn/lazy-object';

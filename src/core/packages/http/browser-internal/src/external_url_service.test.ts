@@ -9,7 +9,7 @@
 
 import { Sha256 } from '@kbn/crypto-browser';
 import type { IExternalUrlPolicy } from '@kbn/core-http-common';
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 
 import { ExternalUrlService } from './external_url_service';
 

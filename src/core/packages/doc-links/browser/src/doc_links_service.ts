@@ -9,7 +9,7 @@
 
 import { getDocLinks, getDocLinksMeta } from '@kbn/doc-links';
 import type { CoreContext } from '@kbn/core-base-browser/internal';
-import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser-internal';
+import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser/internal';
 import type { DocLinksStart } from '..';
 
 /** @internal */

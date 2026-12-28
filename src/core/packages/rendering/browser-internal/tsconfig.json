@@ -35,7 +35,6 @@
     "@kbn/global-redirect-app-links",
     "@kbn/core-base-browser",
     "@kbn/core-http-browser-mocks",
-    "@kbn/core-custom-branding-browser-mocks",
     "@kbn/core-notifications-browser",
     "@kbn/core-notifications-browser-mocks"
   ],

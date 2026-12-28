@@ -10,7 +10,7 @@
 import { getDocLinksMock, getDocLinksMetaMock } from './doc_links_service.test.mocks';
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { DocLinksService } from './doc_links_service';
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 
 describe('DocLinksService', () => {
   let injectedMetadata: ReturnType<typeof injectedMetadataServiceMock.createStartContract>;

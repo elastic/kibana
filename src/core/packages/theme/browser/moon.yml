@@ -17,8 +17,7 @@ project:
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/theme/browser
 dependsOn:
-  - '@kbn/core-injected-metadata-browser-internal'
-  - '@kbn/core-injected-metadata-browser-mocks'
+  - '@kbn/core-injected-metadata-browser'
   - '@kbn/core-injected-metadata-common-internal'
   - '@kbn/ui-theme'
   - '@kbn/utility-types'

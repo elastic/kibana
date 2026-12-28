@@ -13,7 +13,7 @@ import type { AnalyticsClient } from '@elastic/ebt/client';
 import { createAnalytics } from '@elastic/ebt/client';
 import { registerPerformanceMetricEventType } from '@kbn/ebt-tools';
 import type { CoreContext } from '@kbn/core-base-browser/internal';
-import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser-internal';
+import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser/internal';
 import type { AnalyticsServiceSetup, AnalyticsServiceStart } from './analytics_contracts';
 import { trackPerformanceMeasureEntries } from './track_performance_measure_entries';
 import { trackClicks } from './track_clicks';

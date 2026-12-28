@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
-import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser-mocks';
+import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
@@ -25,7 +25,7 @@ import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { integrationsServiceMock } from '@kbn/core-integrations-browser/mocks';
 import { coreAppsMock } from '@kbn/core-apps-browser/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { pricingServiceMock } from '@kbn/core-pricing-browser/mocks';
@@ -48,7 +48,7 @@ export const MockInjectedMetadataService = injectedMetadataServiceMock.create();
 export const InjectedMetadataServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockInjectedMetadataService);
-jest.doMock('@kbn/core-injected-metadata-browser-internal', () => ({
+jest.doMock('@kbn/core-injected-metadata-browser/internal', () => ({
   InjectedMetadataService: InjectedMetadataServiceConstructor,
 }));
 
@@ -56,7 +56,7 @@ export const MockFatalErrorsService = fatalErrorsServiceMock.create();
 export const FatalErrorsServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockFatalErrorsService);
-jest.doMock('@kbn/core-fatal-errors-browser-internal', () => ({
+jest.doMock('@kbn/core-fatal-errors-browser/internal', () => ({
   FatalErrorsService: FatalErrorsServiceConstructor,
 }));
 
@@ -97,7 +97,7 @@ export const MockCustomBrandingService = customBrandingServiceMock.create();
 export const CustomBrandingServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockCustomBrandingService);
-jest.doMock('@kbn/core-custom-branding-browser-internal', () => ({
+jest.doMock('@kbn/core-custom-branding-browser/internal', () => ({
   CustomBrandingService: CustomBrandingServiceConstructor,
 }));
 export const MockChromeService = chromeServiceMock.create();

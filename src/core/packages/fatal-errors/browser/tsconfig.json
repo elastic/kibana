@@ -9,9 +9,21 @@
     ]
   },
   "include": [
-    "**/*.ts"
+    "**/*.ts",
+    "**/*.tsx"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
+  ],
+  "kbn_references": [
+    "@kbn/core-injected-metadata-browser",
+    "@kbn/core-theme-browser",
+    "@kbn/core-i18n-browser",
+    "@kbn/i18n-react",
+    "@kbn/test-jest-helpers",
+    "@kbn/react-kibana-context-root",
+    "@kbn/core-analytics-browser",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ]
 }

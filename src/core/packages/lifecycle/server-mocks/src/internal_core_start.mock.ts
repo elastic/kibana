@@ -18,7 +18,7 @@ import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-server-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';

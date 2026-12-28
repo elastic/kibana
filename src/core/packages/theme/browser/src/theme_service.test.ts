@@ -16,7 +16,7 @@ import {
 } from './theme_service.test.mocks';
 
 import { firstValueFrom } from 'rxjs';
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import type { CoreTheme } from './types';
 import { ThemeService } from './theme_service';
 

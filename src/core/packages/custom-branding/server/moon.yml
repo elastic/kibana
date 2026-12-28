@@ -20,12 +20,16 @@ dependsOn:
   - '@kbn/core-custom-branding-common'
   - '@kbn/core-http-server'
   - '@kbn/utility-types'
+  - '@kbn/core-base-server'
+  - '@kbn/logging'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package
   - prod
   - group-platform
   - shared
+  - jest-unit-tests
 fileGroups:
   src:
     - '**/*.ts'

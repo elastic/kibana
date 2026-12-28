@@ -13,7 +13,7 @@ import type { CoreContext } from '@kbn/core-base-browser/internal';
 import {
   InjectedMetadataService,
   type InjectedMetadataParams,
-} from '@kbn/core-injected-metadata-browser-internal';
+} from '@kbn/core-injected-metadata-browser/internal';
 import { BrowserLoggingSystem } from '@kbn/core-logging-browser-internal';
 import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
 import { ThemeService } from '@kbn/core-theme-browser/internal';
@@ -22,7 +22,7 @@ import { AnalyticsService } from '@kbn/core-analytics-browser/internal';
 import { I18nService } from '@kbn/core-i18n-browser/internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-browser/internal';
 import type { FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
-import { FatalErrorsService } from '@kbn/core-fatal-errors-browser-internal';
+import { FatalErrorsService } from '@kbn/core-fatal-errors-browser/internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-browser/internal';
 import { HttpService } from '@kbn/core-http-browser-internal';
 import { HttpRateLimiterService } from '@kbn/core-http-rate-limiter-browser-internal';
@@ -40,7 +40,7 @@ import { CoreAppsService } from '@kbn/core-apps-browser/internal';
 import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-browser-internal';
 import { PluginsService } from '@kbn/core-plugins-browser-internal';
 import { PricingService } from '@kbn/core-pricing-browser/internal';
-import { CustomBrandingService } from '@kbn/core-custom-branding-browser-internal';
+import { CustomBrandingService } from '@kbn/core-custom-branding-browser/internal';
 import { SecurityService } from '@kbn/core-security-browser-internal';
 import { UserProfileService } from '@kbn/core-user-profile-browser/internal';
 import { UserStorageService } from '@kbn/core-user-storage-browser-internal';

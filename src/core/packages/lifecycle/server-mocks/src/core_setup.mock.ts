@@ -26,7 +26,7 @@ import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-server-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';

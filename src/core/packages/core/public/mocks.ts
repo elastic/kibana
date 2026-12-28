@@ -15,14 +15,14 @@ import type { AppMountParameters } from '@kbn/core-application-browser';
 import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
 import { coreLifecycleMock } from '@kbn/core-lifecycle-browser-mocks';
 
-export { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+export { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 export { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 export { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 export { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 export { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 export { executionContextServiceMock } from '@kbn/core-execution-context-browser/mocks';
 export { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';
-export { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser-mocks';
+export { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
 export { httpServiceMock } from '@kbn/core-http-browser-mocks';
 export { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 export { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
