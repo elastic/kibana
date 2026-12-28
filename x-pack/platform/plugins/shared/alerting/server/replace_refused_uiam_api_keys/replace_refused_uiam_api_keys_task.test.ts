@@ -72,6 +72,8 @@ const mockProbes = ({
   );
 };
 
+const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
+
 const setup = ({ isServerless = true }: { isServerless?: boolean } = {}) => {
   const logger = loggingSystemMock.createLogger();
   const coreSetup = coreMock.createSetup();
@@ -125,7 +127,13 @@ const setup = ({ isServerless = true }: { isServerless?: boolean } = {}) => {
     taskManager: taskManagerSetup,
   });
 
-  const run = async (state: Record<string, unknown> = emptyState) => {
+  const run = async (
+    state: Record<string, unknown> = emptyState,
+    { isFlagOn = true }: { isFlagOn?: boolean } = {}
+  ) => {
+    await task.start({ core: coreStart, taskManager: taskManagerStart });
+    flag$.next(isFlagOn);
+    await flushPromises();
     const [definitions] = taskManagerSetup.registerTaskDefinitions.mock.calls[0];
     const runner = definitions[TASK_TYPE].createTaskRunner({
       taskInstance: { state } as ConcreteTaskInstance,
@@ -149,8 +157,6 @@ const setup = ({ isServerless = true }: { isServerless?: boolean } = {}) => {
     run,
   };
 };
-
-const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('ReplaceRefusedUiamApiKeysTask', () => {
   beforeEach(() => {
@@ -203,7 +209,7 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
       });
     });
 
-    it('does nothing when the feature flag is off from the start', async () => {
+    it('removes a task left behind when the feature flag is off from the start', async () => {
       const { task, coreStart, taskManagerStart, flag$ } = setup();
 
       await task.start({ core: coreStart, taskManager: taskManagerStart });
@@ -211,7 +217,7 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
       await flushPromises();
 
       expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
-      expect(taskManagerStart.removeIfExists).not.toHaveBeenCalled();
+      expect(taskManagerStart.removeIfExists).toHaveBeenCalledWith(TASK_ID);
     });
 
     it('removes the task when the feature flag is turned off', async () => {
@@ -263,6 +269,18 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
       ).not.toHaveBeenCalled();
     });
 
+    it('does nothing and is not done when the feature flag is off', async () => {
+      const { run, encryptedSavedObjectsClient } = setup();
+
+      await expect(run(emptyState, { isFlagOn: false })).resolves.toEqual({
+        state: { done: false },
+      });
+
+      expect(
+        encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser
+      ).not.toHaveBeenCalled();
+    });
+
     it('leaves a rule alone when its UIAM API key is authorized', async () => {
       const { mockRulePages, run, uiamConvert, savedObjectsClient, closeFinder } = setup();
       mockRulePages([createRule('rule-1')]);
@@ -276,17 +294,47 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
       expect(closeFinder).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      ['does not authenticate', { outcome: 'unauthenticated', message: 'revoked' } as const],
-      ['could not be tested', { outcome: 'error', message: 'connection refused' } as const],
-    ])('leaves a rule alone when its UIAM API key %s', async (_, oldKeys) => {
+    it('leaves a rule alone when its UIAM API key does not authenticate', async () => {
       const { mockRulePages, run, uiamConvert } = setup();
       mockRulePages([createRule('rule-1')]);
-      mockProbes({ oldKeys });
+      mockProbes({ oldKeys: { outcome: 'unauthenticated', message: 'revoked' } });
 
-      await run();
+      await expect(run()).resolves.toEqual({ state: { done: true } });
 
       expect(uiamConvert).not.toHaveBeenCalled();
+    });
+
+    it('is not done when a UIAM API key could not be tested', async () => {
+      const { mockRulePages, run, uiamConvert, logger } = setup();
+      mockRulePages([createRule('rule-1')]);
+      mockProbes({ oldKeys: { outcome: 'error', message: 'connection refused' } });
+
+      await expect(run()).resolves.toEqual({ state: { done: false } });
+
+      expect(uiamConvert).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'The UIAM API key of rule rule-1 could not be tested: connection refused',
+        expect.anything()
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        `Task ${TASK_TYPE} will run again: 1 UIAM API keys tested, 0 replaced, 0 could not be replaced, 1 could not be tested`,
+        expect.anything()
+      );
+    });
+
+    it('invalidates a converted key that could not be tested, and is not done', async () => {
+      const { mockRulePages, run, savedObjectsClient } = setup();
+      mockRulePages([createRule('rule-1')]);
+      mockProbes({ newKeys: { outcome: 'error', message: 'connection refused' } });
+
+      await expect(run()).resolves.toEqual({ state: { done: false } });
+
+      expect(savedObjectsClient.bulkUpdate).not.toHaveBeenCalled();
+      expect(bulkMarkApiKeysForInvalidationMock).toHaveBeenCalledWith(
+        { apiKeys: [newUiamApiKey('rule-1')] },
+        expect.anything(),
+        savedObjectsClient
+      );
     });
 
     it('replaces a UIAM API key that is refused and invalidates it', async () => {
@@ -421,6 +469,24 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
 
       expect(bulkMarkApiKeysForInvalidationMock).toHaveBeenCalledWith(
         { apiKeys: [newUiamApiKey('rule-1'), oldUiamApiKey('rule-2')] },
+        expect.anything(),
+        savedObjectsClient
+      );
+    });
+
+    it('invalidates the refused converted keys even when the update of the rules throws', async () => {
+      const { mockRulePages, run, savedObjectsClient } = setup();
+      mockRulePages([createRule('rule-1'), createRule('rule-2')]);
+      probeUiamApiKeyMock.mockImplementation(async ({ uiamApiKey }) =>
+        uiamApiKey === newUiamApiKey('rule-2') ? AUTHORIZED : UNAUTHORIZED
+      );
+      savedObjectsClient.bulkUpdate.mockRejectedValue(new Error('timeout'));
+
+      await expect(run()).rejects.toThrow('timeout');
+
+      expect(bulkMarkApiKeysForInvalidationMock).toHaveBeenCalledTimes(1);
+      expect(bulkMarkApiKeysForInvalidationMock).toHaveBeenCalledWith(
+        { apiKeys: [newUiamApiKey('rule-1')] },
         expect.anything(),
         savedObjectsClient
       );

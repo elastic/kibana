@@ -64,6 +64,8 @@ interface Counts {
   tested: number;
   replaced: number;
   failed: number;
+  /** Rules whose key, old or new, could not be tested. They are tried again in the next run. */
+  untested: number;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -76,8 +78,8 @@ const encodeUiamApiKey = (id: string, key: string): string =>
 /**
  * One-off task for the few serverless projects whose rules hold a UIAM API key that Elasticsearch
  * refuses to authorize. It replaces each such key with one converted from the rule's
- * Elasticsearch API key, once, on the projects that have the feature flag on. To run it again,
- * turn the flag off and on.
+ * Elasticsearch API key, on the projects that have the feature flag on. It runs until every key
+ * could be tested, then stops. To run it again, turn the flag off and on.
  */
 export class ReplaceRefusedUiamApiKeysTask {
   private readonly logger: Logger;
@@ -140,8 +142,8 @@ export class ReplaceRefusedUiamApiKeysTask {
     enabled: boolean,
     taskManager: TaskManagerStartContract
   ): Promise<void> => {
-    // Only a real change of the flag is acted on. The first value, when it is `false`, is not:
-    // there is nothing to remove.
+    // The task is also removed when the first value is `false`: the flag may have been turned
+    // off while Kibana was down, and the task would then still be there.
     const previousValue = this.appliedFlagValue;
     this.appliedFlagValue = enabled;
     try {
@@ -154,9 +156,11 @@ export class ReplaceRefusedUiamApiKeysTask {
           params: {},
         });
         this.logger.info(`Task ${TASK_TYPE} scheduled`, { tags: TAGS });
-      } else if (!enabled && previousValue === true) {
+      } else if (!enabled) {
         await taskManager.removeIfExists(TASK_ID);
-        this.logger.info(`Task ${TASK_TYPE} removed`, { tags: TAGS });
+        if (previousValue === true) {
+          this.logger.info(`Task ${TASK_TYPE} removed`, { tags: TAGS });
+        }
       }
     } catch (error) {
       this.logger.error(
@@ -173,6 +177,12 @@ export class ReplaceRefusedUiamApiKeysTask {
   ): Promise<{ state: TaskState }> => {
     if (taskInstance.state?.done === true) {
       return { state: { done: true } };
+    }
+    // The task can still be there with the flag off, until this node removes it. The flag value
+    // is the last one this node saw.
+    if (this.appliedFlagValue !== true) {
+      this.logger.info(`Task ${TASK_TYPE} did not run: its feature flag is off`, { tags: TAGS });
+      return { state: { done: false } };
     }
 
     const [coreStart, plugins] = await core.getStartServices();
@@ -198,7 +208,7 @@ export class ReplaceRefusedUiamApiKeysTask {
         retryDelayMs: NEW_KEY_PROBE_RETRY_DELAY_MS,
       });
 
-    const counts: Counts = { tested: 0, replaced: 0, failed: 0 };
+    const counts: Counts = { tested: 0, replaced: 0, failed: 0, untested: 0 };
     const rulesFinder =
       await encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser<RawRule>({
         type: RULE_SAVED_OBJECT_TYPE,
@@ -230,6 +240,16 @@ export class ReplaceRefusedUiamApiKeysTask {
         const rulesWithRefusedKey = rulesToTest.filter(
           (_, index) => currentKeyResults[index].outcome === 'unauthorized'
         );
+        rulesToTest.forEach((rule, index) => {
+          const result = currentKeyResults[index];
+          if (result.outcome === 'error') {
+            counts.untested++;
+            this.logger.warn(
+              `The UIAM API key of rule ${rule.id} could not be tested: ${result.message}`,
+              { tags: TAGS }
+            );
+          }
+        });
         if (rulesWithRefusedKey.length === 0) {
           continue;
         }
@@ -248,20 +268,34 @@ export class ReplaceRefusedUiamApiKeysTask {
           { concurrency: PROBE_CONCURRENCY }
         );
         const rulesToUpdate: RuleWithNewKey[] = [];
-        const apiKeysToInvalidate: string[] = [];
+        const unusedApiKeys: string[] = [];
         convertedRules.forEach((convertedRule, index) => {
           const result = newKeyResults[index];
           if (result.outcome === 'authorized') {
             rulesToUpdate.push(convertedRule);
             return;
           }
-          counts.failed++;
-          apiKeysToInvalidate.push(convertedRule.newUiamApiKey);
+          if (result.outcome === 'error') {
+            counts.untested++;
+          } else {
+            counts.failed++;
+          }
+          unusedApiKeys.push(convertedRule.newUiamApiKey);
           this.logger.warn(
             `The UIAM API key converted for rule ${convertedRule.rule.id} was not accepted (${result.outcome}): ${result.message}`,
             { tags: TAGS }
           );
         });
+        // These keys are on no rule, so they are queued before the rules are written: an error
+        // of that write must not leave them behind.
+        if (unusedApiKeys.length > 0) {
+          await bulkMarkApiKeysForInvalidation(
+            { apiKeys: unusedApiKeys },
+            this.logger,
+            savedObjectsClient
+          );
+        }
+        const apiKeysToInvalidate: string[] = [];
 
         if (rulesToUpdate.length > 0) {
           // No key is invalidated when this throws: Elasticsearch may have written the rules
@@ -310,10 +344,15 @@ export class ReplaceRefusedUiamApiKeysTask {
       await rulesFinder.close();
     }
 
-    this.logger.info(
-      `Task ${TASK_TYPE} is done: ${counts.tested} UIAM API keys tested, ${counts.replaced} replaced, ${counts.failed} could not be replaced`,
-      { tags: TAGS }
-    );
+    const summary = `${counts.tested} UIAM API keys tested, ${counts.replaced} replaced, ${counts.failed} could not be replaced`;
+    if (counts.untested > 0) {
+      this.logger.warn(
+        `Task ${TASK_TYPE} will run again: ${summary}, ${counts.untested} could not be tested`,
+        { tags: TAGS }
+      );
+      return { state: { done: false } };
+    }
+    this.logger.info(`Task ${TASK_TYPE} is done: ${summary}`, { tags: TAGS });
     return { state: { done: true } };
   };
 
