@@ -9,12 +9,19 @@
 
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../connector_spec';
-import { generateSecretsSchemaFromSpec } from './generate_secrets_schema_from_spec';
+import {
+  generateSecretsSchemaFromSpec,
+  type AwsIdentityFederationOptions,
+} from './generate_secrets_schema_from_spec';
+
+export type { AwsIdentityFederationOptions };
 
 export interface SerializeConnectorSpecOptions {
   isPfxEnabled: boolean;
   isEarsEnabled: boolean;
   isEarsExperimentalEnabled: boolean;
+  /** Omitted: the `aws_identity_federation` auth type is offered without a setup link. */
+  awsIdentityFederation?: AwsIdentityFederationOptions;
 }
 
 export function serializeConnectorSpec(

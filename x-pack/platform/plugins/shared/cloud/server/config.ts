@@ -30,6 +30,22 @@ const managedOtlpConfigSchema = schema.object({
 });
 
 /**
+ * Client settings for the Elastic Workload Identity Issuer, injected by the platform where
+ * Kibana may request short-lived identity tokens for its project or deployment.
+ */
+const workloadIdentityConfigSchema = schema.object({
+  issuer_url: schema.uri({ scheme: ['https'] }),
+  ssl: schema.object({
+    certificate: schema.string(),
+    key: schema.string(),
+    certificate_authorities: schema.maybe(
+      schema.oneOf([schema.string(), schema.arrayOf(schema.string())])
+    ),
+  }),
+});
+export type WorkloadIdentityConfig = TypeOf<typeof workloadIdentityConfigSchema>;
+
+/**
  * Builds a nested conditional schema for product tiers based on the project type.
  * Something like
  * ```
@@ -98,6 +114,7 @@ const configSchema = schema.object({
   trial_end_date: schema.maybe(schema.string()),
   is_elastic_staff_owned: schema.maybe(schema.boolean()),
   managed_otlp: schema.maybe(managedOtlpConfigSchema),
+  workload_identity: schema.maybe(workloadIdentityConfigSchema),
   onboarding: schema.maybe(
     schema.object({
       default_solution: schema.maybe(schema.string()),

@@ -6,6 +6,7 @@
  */
 
 import type { IRouter } from '@kbn/core/server';
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import {
   type GetConnectorSpecParamsV1,
   type GetConnectorSpecQueryV1,
@@ -23,6 +24,7 @@ import type { ActionsConfigurationUtilities } from '../../../actions_config';
 import { verifyAccessAndContext } from '../../verify_access_and_context';
 import { DEFAULT_ACTION_ROUTE_SECURITY } from '../../constants';
 import { transformGetConnectorSpecResponseV1 } from './transforms';
+import { getAwsIdentityFederationSetup } from '../../../lib/aws_identity_federation/get_aws_identity_federation_setup';
 
 /**
  * GET /internal/actions/connector_types/{id}/spec
@@ -35,7 +37,8 @@ import { transformGetConnectorSpecResponseV1 } from './transforms';
 export const getConnectorSpecRoute = (
   router: IRouter<ActionsRequestHandlerContext>,
   licenseState: ILicenseState,
-  configurationUtilities: ActionsConfigurationUtilities
+  configurationUtilities: ActionsConfigurationUtilities,
+  cloud?: CloudSetup
 ) => {
   router.get(
     {
@@ -85,6 +88,11 @@ export const getConnectorSpecRoute = (
           id,
           configurationUtilities,
           ...(configurationUtilities.isCatalogEnabled() && { specVersion }),
+          awsIdentityFederation: getAwsIdentityFederationSetup({
+            cloud,
+            cloudFormationTemplateUrl:
+              configurationUtilities.getAwsIdentityFederationCloudFormationTemplateUrl(),
+          }),
         });
         const responseBody: GetConnectorSpecResponseV1 =
           transformGetConnectorSpecResponseV1(specResult);

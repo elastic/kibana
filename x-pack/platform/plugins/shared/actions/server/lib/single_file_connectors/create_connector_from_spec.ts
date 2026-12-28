@@ -10,6 +10,7 @@ import {
   OUTBOUND_ENABLED_CONFIG_KEY,
   TEST_CONNECTOR_SUB_ACTION,
   connectorSpecHasEvents,
+  getAuthFieldsPersistedInConfigFromSpec,
   getDeclaredTokenUrls,
   getSandboxHosts,
   getSandboxSupportedAuthTypeIds,
@@ -127,7 +128,11 @@ export const createConnectorTypeFromSpec = (
     name: spec.metadata.displayName,
     supportedFeatureIds: spec.metadata.supportedFeatureIds,
     validate: {
-      config: lazyImmutableGCableObject(() => generateConfigSchema(schemaForConfig, actionNames)),
+      config: lazyImmutableGCableObject(() =>
+        generateConfigSchema(schemaForConfig, actionNames, {
+          authFieldsPersistedInConfig: getAuthFieldsPersistedInConfigFromSpec(spec.auth),
+        })
+      ),
       secrets: lazyImmutableGCableObject(() => generateSecretsSchema(spec.auth, configUtils)),
       ...(paramsValidator ? { params: paramsValidator } : {}),
     },

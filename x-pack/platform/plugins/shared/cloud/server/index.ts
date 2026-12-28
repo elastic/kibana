@@ -8,6 +8,10 @@
 import type { PluginInitializerContext } from '@kbn/core/server';
 
 export type { CloudSetup, CloudStart } from './plugin';
+export type {
+  WorkloadIdentityService,
+  WorkloadIdentityToken,
+} from './workload_identity/workload_identity_client';
 export { config } from './config';
 export const plugin = async (initializerContext: PluginInitializerContext) => {
   const { CloudPlugin } = await import('./plugin');

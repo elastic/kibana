@@ -32,6 +32,9 @@ import type { CloudRequestHandlerContext } from './routes/types';
 import { cloudOnboardingQuerySchema } from './routes/onboarding_query_schema';
 import { CLOUD_DATA_SAVED_OBJECT_TYPE, setupSavedObjects } from './saved_objects';
 import { persistTokenCloudData } from './cloud_data';
+import { WorkloadIdentityClient } from './workload_identity/workload_identity_client';
+import { getPocServerlessWorkloadIdentityDefaults } from './workload_identity/poc_serverless_defaults';
+import type { WorkloadIdentityService } from './workload_identity/workload_identity_client';
 
 interface PluginsSetup {
   usageCollection?: UsageCollectionSetup;
@@ -216,6 +219,11 @@ export interface CloudSetup {
    * Returns undefined if trial_end_date is not set, or the number of days remaining (0 if expired).
    */
   trialDaysLeft: () => number | undefined;
+  /**
+   * Client for the Elastic Workload Identity Issuer. Only present where the platform configured
+   * `xpack.cloud.workload_identity`; consumers exchange its tokens for cloud-provider credentials.
+   */
+  workloadIdentity?: WorkloadIdentityService;
 }
 
 /**
@@ -417,7 +425,36 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
       },
       isInTrial: this.isInTrial.bind(this),
       trialDaysLeft: this.trialDaysLeft.bind(this),
+      workloadIdentity: this.createWorkloadIdentityService(decodedId?.host),
     };
+  }
+
+  private createWorkloadIdentityService(
+    cloudHost: string | undefined
+  ): WorkloadIdentityService | undefined {
+    const workloadIdentityConfig =
+      this.config.workload_identity ??
+      // TODO(poc): drop once the platform injects `xpack.cloud.workload_identity`.
+      getPocServerlessWorkloadIdentityDefaults({
+        isServerlessEnabled: !!this.config.serverless?.project_id,
+        csp: this.config.csp,
+        region: this.config.region,
+        hosts: [cloudHost, this.config.base_url],
+      });
+    if (!workloadIdentityConfig) {
+      return undefined;
+    }
+    if (!this.config.workload_identity) {
+      this.logger.info(
+        `Workload identity client using proof-of-concept serverless defaults (${workloadIdentityConfig.issuer_url})`
+      );
+    }
+    try {
+      return new WorkloadIdentityClient(workloadIdentityConfig, this.logger);
+    } catch (error) {
+      this.logger.error(`Workload identity client disabled: ${(error as Error).message}`);
+      return undefined;
+    }
   }
 
   public start(): CloudStart {

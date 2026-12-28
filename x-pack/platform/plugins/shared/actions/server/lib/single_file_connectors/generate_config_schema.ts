@@ -16,6 +16,8 @@ export interface GenerateConfigSchemaOptions {
   allFieldsOptional?: boolean;
   /** Outbound is off: an empty `selectedActions` is valid, because it means no actions. */
   allowEmptySelectedActions?: boolean;
+  /** Auth fields marked `persistInConfig`: the form stores a copy here so edits can show them. */
+  authFieldsPersistedInConfig?: readonly string[];
 }
 
 export const generateConfigSchema = (
@@ -33,6 +35,12 @@ export const generateConfigSchema = (
     authType,
     selectedActions,
     [OUTBOUND_ENABLED_CONFIG_KEY]: outboundEnabled,
+    ...Object.fromEntries(
+      (options.authFieldsPersistedInConfig ?? []).map((name) => [
+        name,
+        z.string().max(2048).optional(),
+      ])
+    ),
   };
   const strictConfigSchema = schema ? schema.extend(frameworkKeys) : z.object(frameworkKeys);
   // The allowed hosts keys come from the strict shape, because `partial()` wraps each field.

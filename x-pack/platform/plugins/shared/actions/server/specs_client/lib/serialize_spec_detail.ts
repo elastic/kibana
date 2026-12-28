@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
+import {
+  serializeConnectorSpec,
+  type SerializeConnectorSpecOptions,
+} from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpecDetail } from '../../../common/connector_spec';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
@@ -14,7 +17,8 @@ import { serializeSpecActionSummary, serializeSpecSummary } from './serialize_sp
 
 export const serializeSpecDetail = (
   registered: RegisteredSpec,
-  configurationUtilities: ActionsConfigurationUtilities
+  configurationUtilities: ActionsConfigurationUtilities,
+  { awsIdentityFederation }: Pick<SerializeConnectorSpecOptions, 'awsIdentityFederation'> = {}
 ): ConnectorSpecDetail => {
   try {
     const { spec } = registered;
@@ -23,6 +27,7 @@ export const serializeSpecDetail = (
       isPfxEnabled: webhookSettings.ssl.pfx.enabled,
       isEarsEnabled: configurationUtilities.isEarsEnabled(),
       isEarsExperimentalEnabled: configurationUtilities.isEarsExperimentalEnabled(),
+      awsIdentityFederation,
     });
     const summary = serializeSpecSummary(registered);
 

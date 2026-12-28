@@ -217,6 +217,66 @@ describe('generateSecretsSchemaFromSpec', () => {
     });
   });
 
+  describe('aws_identity_federation', () => {
+    const getAuthTypeIds = (schema: ReturnType<typeof generateSecretsSchemaFromSpec>) => {
+      const jsonSchema = z.toJSONSchema(schema) as {
+        oneOf?: Array<{ properties: { authType: { const: string } } }>;
+      };
+      return (jsonSchema.oneOf ?? []).map((option) => option.properties.authType.const);
+    };
+    const getRoleArnMeta = (schema: ReturnType<typeof generateSecretsSchemaFromSpec>) => {
+      const jsonSchema = z.toJSONSchema(schema) as unknown as {
+        oneOf: Array<{
+          properties: { authType: { const: string }; roleArn?: Record<string, unknown> };
+        }>;
+      };
+      return jsonSchema.oneOf.find(
+        (option) => option.properties.authType.const === 'aws_identity_federation'
+      )?.properties.roleArn;
+    };
+
+    test('is offered by default, without a launch link', () => {
+      const schema = generateSecretsSchemaFromSpec({
+        types: ['aws_credentials', 'aws_identity_federation'],
+      });
+      expect(getAuthTypeIds(schema)).toEqual(['aws_credentials', 'aws_identity_federation']);
+      const roleArn = getRoleArnMeta(schema);
+      expect(roleArn).toMatchObject({ widget: 'launchLinkText' });
+      expect(roleArn).not.toHaveProperty('launchUrl');
+    });
+
+    test('is dropped when identity federation is disabled', () => {
+      const schema = generateSecretsSchemaFromSpec(
+        { types: ['aws_credentials', 'aws_identity_federation'] },
+        { awsIdentityFederation: { enabled: false } }
+      );
+      expect(getAuthTypeIds(schema)).toEqual(['aws_credentials']);
+    });
+
+    test('carries the launch URL on the role ARN field when one is given', () => {
+      const launchUrl =
+        'https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateURL=x';
+      const schema = generateSecretsSchemaFromSpec(
+        { types: ['aws_identity_federation'] },
+        { awsIdentityFederation: { enabled: true, launchUrl } }
+      );
+      expect(getRoleArnMeta(schema)).toMatchObject({
+        widget: 'launchLinkText',
+        launchUrl,
+        launchLabel: 'Launch CloudFormation',
+      });
+    });
+
+    test('does not leak the launch URL into later schemas built without one', () => {
+      generateSecretsSchemaFromSpec(
+        { types: ['aws_identity_federation'] },
+        { awsIdentityFederation: { enabled: true, launchUrl: 'https://example.com/launch' } }
+      );
+      const schema = generateSecretsSchemaFromSpec({ types: ['aws_identity_federation'] });
+      expect(getRoleArnMeta(schema)).not.toHaveProperty('launchUrl');
+    });
+  });
+
   describe('runtime parse behavior', () => {
     test('parses valid secrets for none auth type', () => {
       const schema = generateSecretsSchemaFromSpec({ types: ['none'] });

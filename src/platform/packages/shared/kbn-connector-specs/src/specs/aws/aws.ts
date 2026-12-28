@@ -48,7 +48,7 @@ export const AwsConnector: ConnectorSpec = {
   },
 
   auth: {
-    types: ['aws_credentials'],
+    types: ['aws_credentials', 'aws_identity_federation'],
   },
 
   actions: {

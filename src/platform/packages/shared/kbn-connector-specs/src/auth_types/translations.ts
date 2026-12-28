@@ -375,6 +375,49 @@ export const AWS_SECRET_ACCESS_KEY_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const AWS_IDENTITY_FEDERATION_LABEL = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.label',
+  {
+    defaultMessage: 'AWS Identity Federation (no stored keys)',
+  }
+);
+
+export const AWS_IDENTITY_FEDERATION_ROLE_ARN_LABEL = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.roleArn.label',
+  {
+    defaultMessage: 'IAM role ARN',
+  }
+);
+
+export const AWS_IDENTITY_FEDERATION_ROLE_ARN_HELP_TEXT = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.roleArn.helpText',
+  {
+    defaultMessage:
+      'Role that trusts the Elastic workload identity issuer for this project or deployment. Kibana assumes it with a short-lived token on every execution.',
+  }
+);
+
+export const AWS_IDENTITY_FEDERATION_ROLE_ARN_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.roleArn.requiredMessage',
+  {
+    defaultMessage: 'IAM role ARN is required',
+  }
+);
+
+export const AWS_IDENTITY_FEDERATION_ROLE_ARN_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.roleArn.invalidMessage',
+  {
+    defaultMessage: 'Enter an IAM role ARN, for example arn:aws:iam::123456789012:role/my-role',
+  }
+);
+
+export const AWS_IDENTITY_FEDERATION_LAUNCH_CLOUDFORMATION_LABEL = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.roleArn.launchCloudFormationLabel',
+  {
+    defaultMessage: 'Launch CloudFormation',
+  }
+);
+
 export const AWS_IAM_ROLE_LABEL = i18n.translate('connectorSpecs.awsIamRole.label', {
   defaultMessage: 'AWS IAM Role',
 });

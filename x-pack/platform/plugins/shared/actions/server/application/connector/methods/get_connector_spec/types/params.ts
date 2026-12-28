@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { AwsIdentityFederationOptions } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import type { ActionsClientContext } from '../../../../../actions_client';
 import type { ActionsConfigurationUtilities } from '../../../../../actions_config';
 
@@ -14,4 +15,6 @@ export interface GetConnectorSpecParams {
   specVersion?: string;
   /** Defaults to the utilities held by the action type registry. */
   configurationUtilities?: ActionsConfigurationUtilities;
+  /** Omitted: the aws_identity_federation auth type is offered without a setup link. */
+  awsIdentityFederation?: AwsIdentityFederationOptions;
 }
