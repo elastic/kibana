@@ -28,6 +28,7 @@ export {
   useCommonChartStyles,
   Endzones,
   getAdjustedInterval,
+  getTimeChartXDomain,
   renderEndzoneTooltip,
   Warnings,
   ColorPickerLazy,

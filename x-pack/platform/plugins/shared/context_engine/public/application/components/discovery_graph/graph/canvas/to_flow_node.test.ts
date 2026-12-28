@@ -6,11 +6,11 @@
  */
 
 import { getBoundingBoxOrigin } from '../../helpers';
-import type { DiscoveryNode, RenderedNode } from '../../types';
-import { LEVELS } from '../levels';
+import type { GroupNode, KiNode, RenderedNode, TypeNode } from '../../types';
+import { LEVELS, RELATED_KI_Z_INDEX } from '../levels';
 import { toFlowNode } from './to_flow_node';
 
-const groupNode: DiscoveryNode = {
+const groupNode: GroupNode = {
   id: 'group:fact',
   level: 'group',
   groupId: 'fact',
@@ -22,7 +22,7 @@ const groupNode: DiscoveryNode = {
   r: 120,
 };
 
-const typeNode: DiscoveryNode = {
+const typeNode: TypeNode = {
   id: 'type:fact.query',
   level: 'type',
   groupId: 'fact',
@@ -35,17 +35,18 @@ const typeNode: DiscoveryNode = {
   r: 40,
 };
 
-const kiNode: DiscoveryNode = {
-  id: 'ki:idx:ki-1',
+const kiNode: KiNode = {
+  id: 'ki:ki-1',
   level: 'ki',
   groupId: 'fact',
-  key: 'idx:ki-1',
+  key: 'ki-1',
   label: 'KI title',
   parentId: 'type:fact.query',
   cx: 80,
   cy: 90,
   r: 15,
   dotR: 3,
+  ki: { id: 'ki-1' },
 };
 
 describe('toFlowNode', () => {
@@ -152,5 +153,29 @@ describe('toFlowNode', () => {
     expect(flow.position).toEqual(getBoundingBoxOrigin(kiNode));
     expect(flow.width).toBe(2 * kiNode.r);
     expect(flow.height).toBe(2 * kiNode.r);
+  });
+
+  it('assigns RELATED_KI_Z_INDEX to a non-dimmed KI node', () => {
+    const flow = toFlowNode({
+      node: kiNode,
+      isContainer: false,
+      isSelected: false,
+      isDimmed: false,
+      isLabelVisible: true,
+    });
+
+    expect(flow.zIndex).toBe(RELATED_KI_Z_INDEX);
+  });
+
+  it('keeps LEVELS.ki.depth zIndex when a KI node is dimmed', () => {
+    const flow = toFlowNode({
+      node: kiNode,
+      isContainer: false,
+      isSelected: false,
+      isDimmed: true,
+      isLabelVisible: true,
+    });
+
+    expect(flow.zIndex).toBe(LEVELS.ki.depth);
   });
 });

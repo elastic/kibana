@@ -7,6 +7,7 @@
 
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
+import { LABELED_PROFILE_NAME } from '../../../../common/profiles';
 import { createMockMatches } from '../../test_utils/mock_boost_data';
 import { getMockProfile, getMockRule } from '../../test_utils/mock_details_data';
 import { RuleDetailsPage } from './rule_details_page';
@@ -52,7 +53,7 @@ export const DataStreamsRetention: Story = {
 export const DefaultRule: Story = {
   args: {
     rule: getMockRule('default_indices'),
-    profile: getMockProfile('default_indices'),
+    profile: getMockProfile(LABELED_PROFILE_NAME.defaultIndices),
     isOutrankingComputed: true,
   },
 };

@@ -221,7 +221,8 @@ export class WorkflowsService {
     private readonly logger: Logger,
     public readonly kibanaVersion: string,
     /** Set up by the plugin. Without it, workflows have no forms. */
-    private readonly formsService?: WorkflowFormsService
+    private readonly formsService?: WorkflowFormsService,
+    private readonly runAsModesEnabled = false
   ) {
     this.changeHistoryService = new WorkflowChangeHistoryService(logger, kibanaVersion);
     this.initPromise = this.initialize(core);
@@ -307,6 +308,7 @@ export class WorkflowsService {
         });
       },
       formsEnabled: this.formsService !== undefined,
+      secretsEnabled: this.plugins.secrets !== undefined,
     });
 
     const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
@@ -347,6 +349,7 @@ export class WorkflowsService {
     });
 
     this.crudService = new WorkflowCrudService({
+      runAsModesEnabled: this.runAsModesEnabled,
       authz: this.pluginsStart.security?.authz,
       getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,
@@ -362,6 +365,7 @@ export class WorkflowsService {
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
       formsSystemClient: this.forms?.getSystemClient(),
+      secretsEnabled: this.plugins.secrets !== undefined,
     });
 
     this.managedWorkflowsService = new ManagedWorkflowsService({
@@ -454,7 +458,8 @@ export class WorkflowsService {
     return (this.accessControlService ??= new WorkflowAccessControlService(
       this.coreStart,
       this.crudService,
-      this.pluginsStart.security?.authz
+      this.pluginsStart.security?.authz,
+      this.crudService.identities
     ));
   }
 
@@ -566,7 +571,10 @@ export class WorkflowsService {
     options?: CreateWorkflowOptions
   ): Promise<WorkflowDetailDto> {
     await this.ensureInitialized();
-    return this.crudService.createWorkflow(workflow, spaceId, request, options);
+    const created = await this.crudService.createWorkflow(workflow, spaceId, request, options);
+    if (!this.runAsModesEnabled) return created;
+    const access = await this.getAccessControl();
+    return access.toDto(created, request);
   }
 
   public async bulkCreateWorkflows(
