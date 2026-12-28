@@ -1,5 +1,5 @@
 {
-  "sha1": "8b97b21c318808216682a2bd7118e96ae4271205",
+  "sha1": "745df97d81d74e24cae146c29218762aff7901cc",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/proposals/test/scout_alertzero/api/tests/decision_in_conversation.spec.ts",
-        "line": 37,
-        "column": 7
+        "line": 33,
+        "column": 27
       }
     },
     {
