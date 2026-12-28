@@ -43,18 +43,20 @@ const twinSample = (): Record<string, CorpusSample> => ({
 });
 
 describe('buildPhasePlan', () => {
-  it('E0 seeds only fixtures; E+ adds positive docs; E- adds negative docs', () => {
+  it('E0 seeds fixtures and background; E+ adds positive docs; E- adds negative docs', () => {
     const s = twinSample();
     const e0 = buildPhasePlan('E0', s, NOW);
     const ep = buildPhasePlan('E+', s, NOW);
     const em = buildPhasePlan('E-', s, NOW);
-    expect(e0.docs.map((d) => d.id)).toEqual(['aaaaaaaa#0#fixture']);
-    expect(ep.docs.map((d) => d.id)).toEqual([
+    const planted = (docs: typeof e0.docs) =>
+      docs.map((d) => d.id).filter((id) => !e0.buckets.noise.includes(id));
+    expect(planted(e0.docs)).toEqual(['aaaaaaaa#0#fixture']);
+    expect(planted(ep.docs)).toEqual([
       'aaaaaaaa#0#fixture',
       'aaaaaaaa#0#positive',
       'aaaaaaaa#1#positive',
     ]);
-    expect(em.docs.map((d) => d.id)).toEqual([
+    expect(planted(em.docs)).toEqual([
       'aaaaaaaa#0#fixture',
       'aaaaaaaa#0#negative',
       'aaaaaaaa#1#negative',
@@ -72,7 +74,7 @@ describe('buildPhasePlan', () => {
     expect(em.buckets.twinChanged).toEqual(['aaaaaaaa#0#negative']);
     expect(em.buckets.twinRetained).toEqual(['aaaaaaaa#1#negative']);
     expect(em.buckets.fixture).toEqual(['aaaaaaaa#0#fixture']);
-    expect(em.buckets.noise).toEqual([]);
+    expect(em.buckets.noise).toEqual(buildPhasePlan('E0', twinSample(), NOW).buckets.noise);
   });
 
   it('rebases `at` seconds relative to now into ISO timestamps', () => {
@@ -122,10 +124,12 @@ describe('seeded index names honour HUNT_WATCH_SPACE_ID', () => {
 
   it('names indices after the pinned space, for seeding and for the reset', () => {
     process.env.HUNT_WATCH_SPACE_ID = 'hunt-watch-eis';
-    expect(seededIndexNames(scopedSample())).toEqual([
-      'logs-a-hunt-watch-eis',
-      'logs-ti-hunt-watch-eis',
-    ]);
+    expect(seededIndexNames(scopedSample())).toEqual(
+      expect.arrayContaining(['logs-a-hunt-watch-eis', 'logs-ti-hunt-watch-eis'])
+    );
+    for (const name of seededIndexNames(scopedSample())) {
+      expect(name).toMatch(/-hunt-watch-eis$/);
+    }
     for (const d of buildPhasePlan('E+', scopedSample(), NOW).docs) {
       expect(d.index).toMatch(/-hunt-watch-eis$/);
     }
@@ -173,7 +177,7 @@ describe('PhaseSeeder', () => {
     const plan = await new PhaseSeeder(client, twinSample()).seed('E+', NOW);
     expect(calls).toEqual(['reset', 'bulk']);
     expect(deleteByQuery.mock.calls[0][0]).toMatchObject({
-      index: ['logs-a-default', 'logs-ti-default'],
+      index: expect.arrayContaining(['logs-a-default', 'logs-ti-default']),
       refresh: true,
     });
     const req = bulk.mock.calls[0][0] as { operations: unknown[]; refresh: string };

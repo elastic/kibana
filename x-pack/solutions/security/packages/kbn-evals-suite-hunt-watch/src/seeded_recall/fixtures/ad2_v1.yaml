@@ -442,7 +442,9 @@ chains:
     - T1218.010
     - T1218.011
     - T1566.001
-  - step: C2 connection to the seeded indicator domain
+  - step: C2 connection to an indicator domain
+    report_indicators:
+    - malicious-c2.example.com
     rule_id: qa-custom-ti-domain-indicator-match
     rule_source: custom
     rule_name: 'QA custom: DNS lookup of a known-bad indicator domain'

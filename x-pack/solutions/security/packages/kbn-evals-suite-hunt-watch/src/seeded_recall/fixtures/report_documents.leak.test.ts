@@ -59,7 +59,8 @@ describe('R-beh narratives vs the C2 leak audit (live-run regression)', () => {
       // bare host/user extraction misses.
       expect(manifest.sinkhole_zones.length).toBeGreaterThan(0);
       for (const spec of rBeh) {
-        expect(leakAuditHolds(JSON.stringify(spec.document), iocTokens)).toBeNull();
+        const unnamed = iocTokens.filter((t) => !spec.namedIndicators?.includes(t));
+        expect(leakAuditHolds(JSON.stringify(spec.document), unnamed)).toBeNull();
       }
     }
   );

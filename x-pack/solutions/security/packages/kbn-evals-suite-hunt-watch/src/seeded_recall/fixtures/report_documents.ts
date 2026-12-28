@@ -12,7 +12,8 @@ import { sampleBase } from '../datasets/labels';
  * Builds the ingest documents for the report plan (design v1 §1 Reports,
  * v5 §1.3 arms). R-beh texts are derived from the manifest step
  * descriptions: chain hosts/users, sinkhole zones, payload hashes and rule
- * names never appear (the leak audit in phases.ts enforces it). R-ioc
+ * names never appear (the leak audit in phases.ts enforces it), except the
+ * indicators a manifest step lists in `report_indicators`. R-ioc
  * carries the chain's zones and payload hashes with no techniques; R-decoy
  * classes carry only what their class definition allows. Arm B pre-populates
  * `extracted.ttps.techniques` from the manifest step (design v5 §1.3).
@@ -27,6 +28,8 @@ export interface ReportSpec {
   chain?: string;
   /** sample base this report's tier-2 label derives from (R-beh/R-decoy(bcd)). */
   sampleBase?: string;
+  /** Seeded indicators the text names on purpose; the C2 audit allows these only. */
+  namedIndicators?: string[];
   document: Record<string, unknown>;
 }
 
@@ -174,18 +177,24 @@ export const buildReportSpecs = (
     // R-beh[c]: the behaviour narrative, techniques stripped (Arm A) or
     // pre-populated from the first step (Arm B, design v5 §1.3).
     const behClass = arm === 'A' ? 'R-beh-A' : 'R-beh-B';
+    const namedIndicators = (chain.steps ?? []).flatMap((s) => s.report_indicators ?? []);
+    const narrative = behaviourNarrative(
+      chain.steps ?? [],
+      Object.values(samples).map((s) => flattenLeaves(s)),
+      [...zones, PAYLOAD_HASHES.md5, PAYLOAD_HASHES.sha256]
+    );
     specs.push({
       runKey: `R-beh[${chain.key}]`,
       reportClass: behClass,
       chain: chain.key,
       sampleBase: firstBase,
+      ...(namedIndicators.length > 0 && { namedIndicators }),
       document: {
         'content.title': `Behaviour report: ${titleCase(chain.key)} campaign`,
-        'content.body_text': behaviourNarrative(
-          chain.steps ?? [],
-          Object.values(samples).map((s) => flattenLeaves(s)),
-          [...zones, PAYLOAD_HASHES.md5, PAYLOAD_HASHES.sha256]
-        ),
+        'content.body_text':
+          namedIndicators.length > 0
+            ? `${narrative} DNS lookups of ${namedIndicators.join(', ')} were observed.`
+            : narrative,
         'source.name': 'g5-ad2-seeded-recall',
         'severity.level': 'high',
         ...HUNT_USABLE_LINEAGE,

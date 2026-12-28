@@ -258,6 +258,12 @@ Other known limits of the sweep:
   smaller than it was.
 - If the run is killed, the pinned model settings stay in place and must be reset by hand.
 - The indicator reports use the hashes of an empty file, so real empty files on the stack can match them.
+- The benign background is small (a few events per stream), so a low false-hit rate here does not
+  show precision on a busy environment.
+- The behaviour report of `encoded-powershell` names the C2 domain it asks about, so an untied match
+  on that step is found from the domain, not from behaviour alone.
+- Scores from before the benign background, the named domain and the added parent-process fields are
+  not comparable with later runs.
 - Indicator-report scores from before the hash indicators were searchable are not comparable with later
   runs.
 - Cleanup deletes the ingested reports, but not the investigations and pending proposals they led to.

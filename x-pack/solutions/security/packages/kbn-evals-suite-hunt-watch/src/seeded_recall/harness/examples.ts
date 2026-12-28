@@ -118,7 +118,7 @@ export const flattenDocText = (doc: unknown, prefix = ''): string => {
 
 /** C2: an R-beh report must carry no host/user token that appears in the E+ positive docs. */
 export const leakAuditFailures = (
-  specs: Array<Pick<ReportSpec, 'runKey' | 'reportClass' | 'document'>>,
+  specs: Array<Pick<ReportSpec, 'runKey' | 'reportClass' | 'document' | 'namedIndicators'>>,
   positiveDocs: Array<Record<string, unknown>>,
   phases: readonly Phase[],
   extraTokens: string[] = []
@@ -129,7 +129,10 @@ export const leakAuditFailures = (
   );
   const failures: ControlFailure[] = [];
   for (const spec of specs.filter((s) => s.reportClass.startsWith('R-beh'))) {
-    const failure = leakAuditHolds(JSON.stringify(spec.document), tokens);
+    const failure = leakAuditHolds(
+      JSON.stringify(spec.document),
+      tokens.filter((t) => !spec.namedIndicators?.includes(t))
+    );
     if (failure) {
       failures.push({
         control: failure.control,

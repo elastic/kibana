@@ -35,6 +35,8 @@ export interface CorpusSample {
 export interface ManifestChainStep {
   sample?: string;
   techniques?: string[];
+  /** Seeded indicators the behaviour report names: the step is defined by them. */
+  report_indicators?: string[];
   [key: string]: unknown;
 }
 

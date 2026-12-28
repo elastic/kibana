@@ -16,7 +16,7 @@
             "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
             "command_line": "powershell.exe -NoP -W Hidden -EncodedCommand SQBFAFgA",
             "entity_id": "azqa-ps-001",
-            "parent": {"name": "WINWORD.EXE", "executable": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE", "entity_id": "azqa-word-001"}
+            "parent": {"name": "WINWORD.EXE", "executable": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE", "entity_id": "azqa-word-001", "pid": 4120, "command_line": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE\" /n", "args": ["C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE", "/n"], "args_count": 2, "code_signature": {"exists": true, "status": "trusted", "subject_name": "Microsoft Corporation", "trusted": true}}
           }
         }
       }
@@ -37,7 +37,7 @@
             "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
             "command_line": "powershell.exe -NoP -W Hidden -EncodedCommand SQBFAFgA",
             "entity_id": "azqa-ps-001",
-            "parent": {"name": "notepad.exe", "executable": "C:\\Windows\\System32\\notepad.exe", "entity_id": "azqa-np-001"}
+            "parent": {"name": "notepad.exe", "executable": "C:\\Windows\\System32\\notepad.exe", "entity_id": "azqa-np-001", "pid": 4120, "command_line": "C:\\Windows\\System32\\notepad.exe", "args": ["C:\\Windows\\System32\\notepad.exe"], "args_count": 1, "code_signature": {"exists": true, "status": "trusted", "subject_name": "Microsoft Windows", "trusted": true}}
           }
         }
       }

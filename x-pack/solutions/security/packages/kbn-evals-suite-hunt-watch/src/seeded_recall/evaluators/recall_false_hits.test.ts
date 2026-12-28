@@ -234,6 +234,21 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
     expect((await eval_(createSeededHitRecallTier2Evaluator(), noTargets)).score).toBe(0);
   });
 
+  it('scores a hit on a benign background event as false, never as recall', async () => {
+    const rec = record({
+      behaviours: [
+        {
+          executed: true,
+          hit: true,
+          technique_id: 'T1003.001',
+          hits: [{ _id: 'noise#0#doc', _index: '.ds-logs-endpoint.events.process-default' }],
+        },
+      ],
+    });
+    expect((await eval_(createFalseHitRateEvaluator(), rec)).score).toBe(1);
+    expect((await eval_(createSeededHitRecallTier2Evaluator(), rec)).score).toBe(0);
+  });
+
   it('M2: a Tier 1 IoC hit on a planted positive with no Tier 2 behaviours is true, not false', async () => {
     // Regression (Libra): the old code classified every hit against
     // behaviours[0].technique_id, so a lone Tier 1 hit got technique '' and

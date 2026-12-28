@@ -6,6 +6,7 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
+import { BACKGROUND_DOCS } from '../fixtures/background_events';
 import type { CorpusSample, SampleDoc } from '../fixtures/load_corpus';
 import { sampleBase, seededDocId } from '../datasets/labels';
 import { huntWatchSpaceId } from './space';
@@ -13,7 +14,7 @@ import type { Phase } from '../types';
 
 /**
  * Per-phase environment seeding (design v2): E0 = the base environment
- * (fixtures; the vendored corpus carries no separate noise docs), E+ = E0 +
+ * (fixtures and the benign `BACKGROUND_DOCS`), E+ = E0 +
  * `positive.docs` of every sample, E- = E0 + `negative.docs`. Every doc is
  * indexed with the explicit `_id` from `seededDocId`, the same function the
  * labels use, so a live hit's `id` is a label key with no translation.
@@ -26,7 +27,7 @@ export interface SeedDoc {
 }
 
 export interface PhaseBuckets {
-  /** Benign noise ids. Empty: the vendored corpus has no noise docs (see PR body). */
+  /** Benign background ids, present in every phase. */
   noise: string[];
   /** Negative-twin docs whose content differs from their positive counterpart. */
   twinChanged: string[];
@@ -70,6 +71,8 @@ const seedDoc = (d: SampleDoc, id: string, nowMs: number): SeedDoc => ({
 
 const fixtureId = (base: string, i: number): string => `${base}#${i}#fixture`;
 
+const backgroundId = (i: number): string => `background#${i}`;
+
 const sameContent = (a: SampleDoc | undefined, b: SampleDoc): boolean =>
   a !== undefined &&
   a.stream === b.stream &&
@@ -108,12 +111,16 @@ export const buildPhasePlan = (
       });
     }
   }
+  BACKGROUND_DOCS.forEach((d, i) => {
+    docs.push(seedDoc(d, backgroundId(i), nowMs));
+    buckets.noise.push(backgroundId(i));
+  });
   return { docs, buckets };
 };
 
 /** Every stream any phase can write to; the reset covers all of them every time. */
 export const seededIndexNames = (samples: Record<string, CorpusSample>): string[] => {
-  const names = new Set<string>();
+  const names = new Set<string>(BACKGROUND_DOCS.map((d) => `${d.stream}-${huntWatchSpaceId()}`));
   for (const s of Object.values(samples)) {
     for (const part of [s.positive?.docs, s.negative?.docs] as Array<SampleDoc[] | undefined>) {
       for (const d of part ?? []) names.add(`${d.stream}-${huntWatchSpaceId()}`);
@@ -125,12 +132,12 @@ export const seededIndexNames = (samples: Record<string, CorpusSample>): string[
 
 /**
  * Every document id this evaluation can own across all phases (fixtures,
- * positives, negatives) in the label-space id scheme. The reset deletes only
+ * positives, negatives, background) in the label-space id scheme. The reset deletes only
  * these ids, never a match_all wipe: the seeded indices live on a shared stack
  * where other suites' documents must survive a hunt-watch run.
  */
 export const ownedSeededIds = (samples: Record<string, CorpusSample>): string[] => {
-  const ids = new Set<string>();
+  const ids = new Set<string>(BACKGROUND_DOCS.map((_, i) => backgroundId(i)));
   for (const [fileName, s] of Object.entries(samples)) {
     const base = sampleBase(fileName);
     (s.fixtures ?? []).forEach((_, i) => ids.add(fixtureId(base, i)));
