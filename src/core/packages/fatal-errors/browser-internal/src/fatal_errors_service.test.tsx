@@ -13,7 +13,7 @@ import { render } from '@testing-library/react';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
-import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
+import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import type { FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
 
 import { FatalErrorsService } from './fatal_errors_service';

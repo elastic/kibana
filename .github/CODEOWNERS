@@ -124,8 +124,7 @@ src/core/packages/application/browser @elastic/kibana-core
 src/core/packages/application/browser-internal @elastic/kibana-core
 src/core/packages/application/browser-mocks @elastic/kibana-core
 src/core/packages/application/common @elastic/kibana-core
-src/core/packages/apps/browser-internal @elastic/kibana-core
-src/core/packages/apps/browser-mocks @elastic/kibana-core
+src/core/packages/apps/browser @elastic/kibana-core
 src/core/packages/apps/server-internal @elastic/kibana-core
 src/core/packages/base/browser @elastic/kibana-core
 src/core/packages/base/common @elastic/kibana-core
@@ -221,11 +220,7 @@ src/core/packages/http/server-internal @elastic/kibana-core
 src/core/packages/http/server-mocks @elastic/kibana-core
 src/core/packages/http/server-utils @elastic/kibana-core
 src/core/packages/i18n/browser @elastic/kibana-core
-src/core/packages/i18n/browser-internal @elastic/kibana-core
-src/core/packages/i18n/browser-mocks @elastic/kibana-core
 src/core/packages/i18n/server @elastic/kibana-core
-src/core/packages/i18n/server-internal @elastic/kibana-core
-src/core/packages/i18n/server-mocks @elastic/kibana-core
 src/core/packages/injected-metadata/browser-internal @elastic/kibana-core
 src/core/packages/injected-metadata/browser-mocks @elastic/kibana-core
 src/core/packages/injected-metadata/common-internal @elastic/kibana-core
@@ -253,8 +248,6 @@ src/core/packages/notifications/browser @elastic/appex-sharedux
 src/core/packages/notifications/browser-internal @elastic/appex-sharedux
 src/core/packages/notifications/browser-mocks @elastic/appex-sharedux
 src/core/packages/overlays/browser @elastic/appex-sharedux
-src/core/packages/overlays/browser-internal @elastic/appex-sharedux
-src/core/packages/overlays/browser-mocks @elastic/appex-sharedux
 src/core/packages/plugins/base-server-internal @elastic/kibana-core
 src/core/packages/plugins/browser @elastic/kibana-core
 src/core/packages/plugins/browser-internal @elastic/kibana-core

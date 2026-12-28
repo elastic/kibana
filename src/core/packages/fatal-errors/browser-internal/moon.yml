@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/core-injected-metadata-browser-internal'
   - '@kbn/core-theme-browser'
   - '@kbn/core-i18n-browser'
-  - '@kbn/core-i18n-browser-mocks'
   - '@kbn/core-fatal-errors-browser'
   - '@kbn/i18n-react'
   - '@kbn/core-injected-metadata-browser-mocks'

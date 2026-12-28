@@ -157,3 +157,9 @@ The two methods hand the handler different arguments, and the difference is mean
 `openFlyout` passes the `OverlayRef` and leaves the flyout open until something calls `close()` on it. A handler that never calls `close()` keeps the flyout open, which is how callers such as the Data View Field Editor block dismissal while there are unsaved changes.
 
 `openFlyoutTemplate` passes nothing and closes the flyout once the handler returns. Use it to react to a dismissal, not to gate one. Blocking dismissal needs a `beforeClose` affordance in the EUI Flyout Manager, tracked in [#290414](https://github.com/elastic/kibana/issues/290414). The deprecated `openSystemFlyout` behaves the same way.
+
+## Entry points
+
+- `@kbn/core-overlays-browser`: public API.
+- `@kbn/core-overlays-browser/internal`: Core implementation.
+- `@kbn/core-overlays-browser/mocks`: test doubles.

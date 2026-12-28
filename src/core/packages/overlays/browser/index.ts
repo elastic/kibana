@@ -8,8 +8,8 @@
  */
 
 export type { OverlayStart } from './src/overlays';
-export type { OverlayBannersStart } from './src/banners';
-export type { OverlayFlyoutStart, OverlayFlyoutOpenOptions } from './src/flyout';
+export type { OverlayBannersStart } from './src/banners/types';
+export type { OverlayFlyoutStart, OverlayFlyoutOpenOptions } from './src/flyout/types';
 export type {
   OverlaySystemFlyoutStart,
   OverlaySystemFlyoutOpenOptions,
@@ -29,4 +29,4 @@ export type {
   OverlayModalStart,
   OverlayModalOpenOptions,
   OverlayModalConfirmOptions,
-} from './src/modal';
+} from './src/modal/types';

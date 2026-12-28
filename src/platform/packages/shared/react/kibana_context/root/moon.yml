@@ -18,7 +18,6 @@ project:
   sourceRoot: src/platform/packages/shared/react/kibana_context/root
 dependsOn:
   - '@kbn/react-kibana-context-common'
-  - '@kbn/core-i18n-browser-mocks'
   - '@kbn/core-i18n-browser'
   - '@kbn/core-base-common'
   - '@kbn/core-analytics-browser'

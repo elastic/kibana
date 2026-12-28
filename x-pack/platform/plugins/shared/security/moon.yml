@@ -88,7 +88,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/react-kibana-mount'
   - '@kbn/core-security-common'
-  - '@kbn/core-i18n-browser-mocks'
+  - '@kbn/core-i18n-browser'
   - '@kbn/core-theme-browser'
   - '@kbn/core-analytics-browser'
   - '@kbn/core-user-profile-server'

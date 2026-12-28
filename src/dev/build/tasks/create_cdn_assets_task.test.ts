@@ -20,7 +20,7 @@ jest.mock('../lib');
 jest.mock('globby', () => ({ globbySync: jest.fn() }));
 jest.mock('del', () => jest.fn().mockResolvedValue(undefined));
 
-jest.mock('@kbn/core-i18n-server-internal', () => ({
+jest.mock('@kbn/core-i18n-server/internal', () => ({
   getKibanaTranslationFiles: jest.fn().mockResolvedValue([]),
   discoverAllTranslationPaths: jest.fn().mockResolvedValue([]),
 }));

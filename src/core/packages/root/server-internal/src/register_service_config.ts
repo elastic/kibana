@@ -28,7 +28,7 @@ import {
   savedObjectsConfig,
   savedObjectsMigrationConfig,
 } from '@kbn/core-saved-objects-base-server-internal';
-import { config as i18nConfig } from '@kbn/core-i18n-server-internal';
+import { config as i18nConfig } from '@kbn/core-i18n-server/internal';
 import { config as deprecationConfig } from '@kbn/core-deprecations-server-internal';
 import { config as userActivityConfig } from '@kbn/core-user-activity-server/internal';
 import { statusConfig } from '@kbn/core-status-server-internal';

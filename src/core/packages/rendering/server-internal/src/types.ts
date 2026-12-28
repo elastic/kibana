@@ -25,7 +25,7 @@ import type { InternalUserSettingsServiceSetup } from '@kbn/core-user-settings-s
 import type {
   InternalI18nServicePreboot,
   InternalI18nServiceSetup,
-} from '@kbn/core-i18n-server-internal';
+} from '@kbn/core-i18n-server/internal';
 import type { InternalFeatureFlagsSetup } from '@kbn/core-feature-flags-server-internal';
 import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import type { UserStorageServiceStart } from '@kbn/core-user-storage-server';

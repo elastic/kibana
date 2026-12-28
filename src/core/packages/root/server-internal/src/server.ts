@@ -31,7 +31,7 @@ import { EventLoopWatchdogService, MetricsService } from '@kbn/core-metrics-serv
 import { CapabilitiesService } from '@kbn/core-capabilities-server/internal';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import { SavedObjectsService } from '@kbn/core-saved-objects-server-internal';
-import { I18nService } from '@kbn/core-i18n-server-internal';
+import { I18nService } from '@kbn/core-i18n-server/internal';
 import { DeprecationsService } from '@kbn/core-deprecations-server-internal';
 import { UserActivityService } from '@kbn/core-user-activity-server/internal';
 import { CoreUsageDataService } from '@kbn/core-usage-data-server-internal';

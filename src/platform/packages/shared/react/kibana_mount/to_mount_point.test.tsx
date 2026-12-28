@@ -20,7 +20,7 @@ import type { CoreTheme } from '@kbn/core-theme-browser';
 import { toMountPoint } from './to_mount_point';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
-import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
+import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 
 jest.mock('react-dom/client', () => {
   const actual = jest.requireActual<typeof import('react-dom/client')>('react-dom/client');
