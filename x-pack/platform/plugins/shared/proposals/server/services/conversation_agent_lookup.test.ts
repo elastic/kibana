@@ -26,7 +26,7 @@ describe('createConversationAgentLookup', () => {
   it("reads only the conversation's agent", async () => {
     const { esClient, lookup } = setup();
 
-    await expect(lookup('conv-1')).resolves.toBe('agent-of-conv-1');
+    await expect(lookup.get('conv-1')).resolves.toBe('agent-of-conv-1');
     expect(esClient.get).toHaveBeenCalledWith({
       index: '.chat-conversations',
       id: 'conv-1',
@@ -37,9 +37,9 @@ describe('createConversationAgentLookup', () => {
   it('reads a conversation once, however many decisions it sees', async () => {
     const { esClient, lookup } = setup();
 
-    await lookup('conv-1');
-    await lookup('conv-1');
-    await lookup('conv-1');
+    await lookup.get('conv-1');
+    await lookup.get('conv-1');
+    await lookup.get('conv-1');
 
     expect(esClient.get).toHaveBeenCalledTimes(1);
   });
@@ -48,8 +48,8 @@ describe('createConversationAgentLookup', () => {
     const { esClient, logger, lookup } = setup();
     esClient.get.mockRejectedValueOnce(notFound());
 
-    await expect(lookup('conv-1')).resolves.toBeUndefined();
-    await expect(lookup('conv-1')).resolves.toBe('agent-of-conv-1');
+    await expect(lookup.get('conv-1')).resolves.toBeUndefined();
+    await expect(lookup.get('conv-1')).resolves.toBe('agent-of-conv-1');
     expect(esClient.get).toHaveBeenCalledTimes(2);
     expect(logger.warn).not.toHaveBeenCalled();
   });
@@ -58,23 +58,40 @@ describe('createConversationAgentLookup', () => {
     const { esClient, logger, lookup } = setup();
     esClient.get.mockRejectedValueOnce(new Error('cluster unavailable'));
 
-    await expect(lookup('conv-1')).resolves.toBeUndefined();
+    await expect(lookup.get('conv-1')).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('cluster unavailable'));
-    await expect(lookup('conv-1')).resolves.toBe('agent-of-conv-1');
+    await expect(lookup.get('conv-1')).resolves.toBe('agent-of-conv-1');
+  });
+
+  it('reads a forgotten conversation again, as when its id is reused after a delete', async () => {
+    const { esClient, lookup } = setup();
+    esClient.get.mockResolvedValueOnce({ _source: { agent_id: 'elastic-ai-agent' } } as never);
+
+    await expect(lookup.get('conv-1')).resolves.toBe('elastic-ai-agent');
+    lookup.forget('conv-1');
+
+    await expect(lookup.get('conv-1')).resolves.toBe('agent-of-conv-1');
+    expect(esClient.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets a conversation it never read, without failing', () => {
+    const { lookup } = setup();
+
+    expect(() => lookup.forget('conv-unknown')).not.toThrow();
   });
 
   it('makes room by forgetting the oldest conversation', async () => {
     const { esClient, lookup } = setup(2);
 
-    await lookup('conv-1');
-    await lookup('conv-2');
-    await lookup('conv-3');
+    await lookup.get('conv-1');
+    await lookup.get('conv-2');
+    await lookup.get('conv-3');
     esClient.get.mockClear();
 
-    await lookup('conv-3');
-    await lookup('conv-2');
+    await lookup.get('conv-3');
+    await lookup.get('conv-2');
     expect(esClient.get).not.toHaveBeenCalled();
-    await lookup('conv-1');
+    await lookup.get('conv-1');
     expect(esClient.get).toHaveBeenCalledTimes(1);
   });
 });

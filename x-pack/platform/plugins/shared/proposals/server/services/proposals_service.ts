@@ -170,7 +170,7 @@ export interface ProposalsServiceDeps {
   /** The agents whose conversations get a note for each decision (opt-in, empty by default). */
   decisionNoteAgentIds: ReadonlySet<string>;
   /** The agent a conversation runs on, remembered once read. */
-  getConversationAgentId: ConversationAgentLookup;
+  getConversationAgentId: ConversationAgentLookup['get'];
   conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written

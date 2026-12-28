@@ -11,16 +11,23 @@ import { chatSystemIndex } from '@kbn/agent-builder-server';
 /** Enough for the conversations decided in on one node, at one entry each. */
 const DEFAULT_MAX_CACHED_CONVERSATIONS = 5_000;
 
-/** Returns the agent a conversation runs on, or `undefined` when it cannot be read. */
-export type ConversationAgentLookup = (conversationId: string) => Promise<string | undefined>;
+export interface ConversationAgentLookup {
+  /** The agent a conversation runs on, or `undefined` when it cannot be read. */
+  get: (conversationId: string) => Promise<string | undefined>;
+  /** Drops what is kept for a conversation, as when it is deleted. */
+  forget: (conversationId: string) => void;
+}
 
 const isNotFound = (error: unknown): boolean =>
   (error as { meta?: { statusCode?: number } })?.meta?.statusCode === 404;
 
 /**
  * Builds the lookup of a conversation's agent, kept in memory once read. A conversation's agent
- * does not change, so an answer never goes stale, and a conversation that sees many decisions
- * (an AlertZero Worker approving a batch, say) is read once per node rather than per decision.
+ * does not change while it exists, and a conversation that sees many decisions (an AlertZero
+ * Worker approving a batch, say) is read once per node rather than per decision. A conversation
+ * id can be reused once the conversation is deleted, possibly on another agent, so the caller
+ * forgets a deleted conversation. That reaches only the node that handled the delete; another
+ * node keeps its answer until the entry makes room for others.
  *
  * Reads only `agent_id`, as the internal user, so the answer does not depend on who decides.
  * Nothing is kept for a conversation that is missing or could not be read, so a later decision
@@ -37,7 +44,7 @@ export const createConversationAgentLookup = ({
 }): ConversationAgentLookup => {
   const agentIds = new Map<string, string>();
 
-  return async (conversationId) => {
+  const get = async (conversationId: string): Promise<string | undefined> => {
     const cached = agentIds.get(conversationId);
     if (cached !== undefined) {
       return cached;
@@ -69,5 +76,12 @@ export const createConversationAgentLookup = ({
     }
     agentIds.set(conversationId, agentId);
     return agentId;
+  };
+
+  return {
+    get,
+    forget: (conversationId) => {
+      agentIds.delete(conversationId);
+    },
   };
 };

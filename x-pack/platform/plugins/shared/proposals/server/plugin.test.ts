@@ -37,6 +37,14 @@ jest.mock('./managed_workflows/initialize_managed_workflows', () => ({
   initializeManagedWorkflows: jest.fn().mockResolvedValue(undefined),
 }));
 
+const mockForgetConversationAgent = jest.fn();
+jest.mock('./services/conversation_agent_lookup', () => ({
+  createConversationAgentLookup: () => ({
+    get: jest.fn().mockResolvedValue(undefined),
+    forget: (conversationId: string) => mockForgetConversationAgent(conversationId),
+  }),
+}));
+
 jest.mock('./routes/register_routes', () => ({
   registerRoutes: jest.fn(),
 }));
@@ -251,6 +259,19 @@ describe('ProposalsPlugin', () => {
 
       expect(deleteByConversation).toHaveBeenCalledTimes(1);
       expect(deleteByConversation).toHaveBeenCalledWith('conversation-1', 'space-a', request);
+    });
+
+    it("forgets a deleted conversation's agent, since its id may be reused on another agent", async () => {
+      const { plugin, agentBuilder } = setupPlugin();
+      const { contract } = startPlugin(plugin);
+      jest
+        .spyOn(contract.getProposalsService(), 'deleteByConversation')
+        .mockResolvedValue(undefined);
+      const [[listener]] = agentBuilder.conversations.onConversationDeleted.mock.calls;
+
+      await listener({}, { conversationId: 'conversation-3', spaceId: 'default' });
+
+      expect(mockForgetConversationAgent).toHaveBeenCalledWith('conversation-3');
     });
 
     it('swallows a proposal cleanup failure so the conversation delete is unaffected', async () => {
