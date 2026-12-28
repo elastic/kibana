@@ -1,7 +1,7 @@
 ---
 navigation_title: "EasyVista Service Manager"
 type: reference
-description: "Use the EasyVista Service Manager connector to create, search, read, update, and close tickets in EasyVista Service Manager."
+description: "Use the EasyVista Service Manager connector to create, search, read, update, and close tickets, and to assign actions to support groups in EasyVista Service Manager."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -9,7 +9,7 @@ applies_to:
 
 # EasyVista Service Manager connector [easyvista-service-manager-action-type]
 
-The EasyVista Service Manager connector creates, searches, reads, updates, and closes tickets, such as incidents and service requests. Each connector works with one EasyVista account.
+The EasyVista Service Manager connector creates, searches, reads, updates, and closes tickets, such as incidents and service requests. It can also ask a support group to act on a ticket. Each connector works with one EasyVista account.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -32,7 +32,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Required permissions [easyvista-service-manager-required-permissions]
 
-Every action runs with the rights of the EasyVista user that the access token belongs to. The user of the token needs a profile with **REST API** selected and these methods allowed: `GET`, `POST`, and `PUT/PATCH` on `requests`, and `GET` on `catalog-requests`. The user also needs access to the domains of the tickets.
+Every action runs with the rights of the EasyVista user that the access token belongs to. The user of the token needs a profile with **REST API** selected and these methods allowed: `GET`, `POST`, and `PUT/PATCH` on `requests`, `POST` on the `actions` of `requests`, and `GET` on `catalog-requests`. The user also needs access to the domains of the tickets.
 
 ### Get API credentials [easyvista-service-manager-api-credentials]
 
@@ -73,7 +73,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [easyvista-service-manager-connector-test]
 
-You can test a connector when you create or edit it in {{kib}}. The test reads one ticket number to check the URL, the certificate, the account, the token, and the right to read tickets. It doesn't check the right to create or update tickets, or to list catalog entries.
+You can test a connector when you create or edit it in {{kib}}. The test reads one ticket number to check the URL, the certificate, the account, the token, and the right to read tickets. It doesn't check the right to create or update tickets, to list catalog entries, or to create EasyVista actions.
 
 ## Connector actions [easyvista-service-manager-connector-actions]
 
@@ -83,7 +83,7 @@ Agents in Agent Builder can use every action except `closeTicket`, because EasyV
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including `closeTicket`. A workflow can also run it, including a workflow that an agent starts. A workflow published as an Agent Builder tool doesn't ask for confirmation by default. Before you give such a workflow to an agent, set its **Require user confirmation** option to **Always**. The option applies only in Agent Builder conversations. Clients of the Agent Builder MCP server can still run the workflow without confirmation.
 ::::
 
-When an agent calls `createTicket` or `updateTicket` directly, Agent Builder doesn't ask for a confirmation first. To keep agents from using these actions, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows. If your workflows need more actions, create a second connector.
+When an agent calls `createTicket`, `updateTicket`, or `createTicketAction` directly, Agent Builder doesn't ask for a confirmation first. To keep agents from using these actions, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows. If your workflows need more actions, create a second connector.
 
 ### Common inputs and results [easyvista-service-manager-common-inputs]
 
@@ -92,7 +92,8 @@ When an agent calls `createTicket` or `updateTicket` directly, Agent Builder doe
 - `END_DATE_UT` tells you whether a ticket is closed. It's empty while the ticket is open. When you use `fields`, include `end_date_ut` to get it. Don't rely on the status label, which is in the language of the user of the token.
 - `urgencyId` and `impactId` are whole numbers that differ on each site. Ask your EasyVista administrator for them.
 - `catalogGuid` and `statusGuid` accept a GUID with or without braces.
-- In a workflow, write a number or a `true` or `false` value that comes from a template with `${{ }}`. With `{{ }}`, it becomes text, and the action fails. For `urgencyId` and `impactId`, the value itself must be a number. The action refuses an ID that EasyVista returns as text.
+- `customFields` sets the fields that your site added to its tickets. Refer to [Custom fields](#easyvista-service-manager-custom-fields).
+- In a workflow, write a number or a `true` or `false` value that comes from a template with `${{ }}`. With `{{ }}`, it becomes text, and the action fails. For `urgencyId`, `impactId`, `actionTypeId`, and `groupId`, the value itself must be a number. The action refuses an ID that EasyVista returns as text. `customFields` is the exception. It takes text only, so use `{{ }}` there.
 - When a template finds nothing, `${{ }}` leaves the input out, and a search then runs without that filter. `{{ }}` puts an empty text in its place, for example `external_reference:""`. Make sure that the value exists before you use it.
 
 ### Read actions [easyvista-service-manager-read-actions]
@@ -118,7 +119,7 @@ These actions return the EasyVista response unchanged.
 
 ### Change actions [easyvista-service-manager-change-actions]
 
-These actions return `ticketNumber` and `href`. The `href` value is the address of the ticket in the EasyVista REST API, not a link to the ticket page.
+These actions return `ticketNumber` and `href`. The `href` value is the address of the ticket in the EasyVista REST API, not a link to the ticket page. For `createTicketAction`, it's the address of the EasyVista action, and it's missing when EasyVista doesn't return it.
 
 `createTicket`
 :   Create one ticket from a catalog entry. EasyVista also [starts its own workflow for the new ticket](https://docs.easyvista.com/docs/rest-api-create-an-incident-request). Before you use this action in a {{kib}} workflow, refer to [Avoid duplicate tickets](#easyvista-service-manager-duplicates). Required input: `catalogGuid` or `catalogCode`, which are `CATALOG_GUID` and `CODE` in the result of `listCatalogEntries`. Use the code when the GUID is missing. Optional inputs:
@@ -128,21 +129,54 @@ These actions return `ticketNumber` and `href`. The `href` value is the address 
     - `urgencyId` and `impactId`.
     - `requestorEmail` and `recipientEmail`: The email addresses of the requester and the recipient. EasyVista refuses the ticket when it doesn't know the person or when the person is outside the domains of the user of the token.
     - `externalReference`: The reference of the ticket in another system, for example the ID of an alert. Up to 255 characters.
+    - `customFields`: Refer to [Custom fields](#easyvista-service-manager-custom-fields).
 
 `updateTicket`
-:   Change one ticket. Each value you give replaces the current one. Make sure first that `END_DATE_UT` is empty, because you can't change a closed ticket. Required inputs: `ticketNumber` and at least one of `description`, `urgencyId`, `impactId`, and `externalReference`, with the same limits as in `createTicket`. Optional input: `appendDescription`, which defaults to `false`.
+:   Change one ticket. Each value you give replaces the current one. Make sure first that `END_DATE_UT` is empty, because you can't change a closed ticket. Required inputs: `ticketNumber` and at least one of `description`, `urgencyId`, `impactId`, `externalReference`, and `customFields`, with the same limits as in `createTicket`. Optional input: `appendDescription`, which defaults to `false`.
 
     To keep the current text and add the description after it, set `appendDescription` to `true`. In that call, send only `ticketNumber`, `description`, and `appendDescription`. Don't use `appendDescription` on a version older than 2025.3, where the new text might replace the current one.
 
     Don't add a retry to a step that appends, because EasyVista can add the text twice. After a timeout or an error, look at the ticket in EasyVista first.
 
-    EasyVista can accept an update and ignore some of its values. To check the urgency, the impact, or the external reference, run `getTicket` with `urgency_id`, `impact_id`, or `external_reference` in `fields`. You can't check the text of the description this way. A value that's missing from the response doesn't show that EasyVista ignored it. In that case, check the ticket in EasyVista.
+    EasyVista can accept an update and ignore some of its values. To check the urgency, the impact, or the external reference, run `getTicket` with `urgency_id`, `impact_id`, or `external_reference` in `fields`. You can't check the text of the description this way. A value that's missing from the response doesn't show that EasyVista ignored it. In that case, check the ticket in EasyVista. For custom fields, refer to [Custom fields](#easyvista-service-manager-custom-fields).
+
+`createTicketAction`
+:   Create one EasyVista action on a ticket, to ask a support group to do something. Make sure first that `END_DATE_UT` is empty. Required inputs:
+
+    - `ticketNumber`.
+    - `actionTypeId` or `actionTypeName`: The type of the action. Give only one of them. The name is in the language of the user of the token.
+    - `groupId` or `groupName`: The support group. Give only one of them.
+
+    Optional input: `description`, what the group must do, up to 10,000 characters.
+
+    The action types and the groups that EasyVista accepts depend on your site and on the catalog entry of the ticket. The connector doesn't list them. Ask your EasyVista administrator for them.
+
+    EasyVista can refuse a new action when the same group already has several actions on the ticket. In that case, create the action in EasyVista. If the result has no `href`, look at the ticket in EasyVista to make sure that the action exists.
+
+    In a workflow, don't add a retry to the `createTicketAction` step, because the ticket can then get the same EasyVista action twice. After a timeout or an error, look at the ticket in EasyVista first.
 
 `closeTicket` _(Not exposed to agents)_
 :   Close one ticket and stop its workflow in EasyVista. This is final. To check the result, read `END_DATE_UT` with `getTicket`. Required input: `ticketNumber`. Optional inputs:
 
     - `comment`: A comment on the closure, up to 10,000 characters.
     - `statusGuid`: The GUID of the final status. Defaults to `C3D9DFA7-7A21-46C2-B3A3-8BC50C9FF4F3`, the **Closed** status. For the **Solved** status, use `DC97DD1D-0F35-4153-B0E1-0F2E0155365D`.
+
+### Custom fields [easyvista-service-manager-custom-fields]
+
+A site can add its own fields to its tickets. EasyVista puts `e_` before their names. `createTicket` and `updateTicket` set them with `customFields`, up to 50 names and values per call. For example, in an `updateTicket` step:
+
+```yaml
+with:
+  ticketNumber: "I161019_000003"
+  customFields:
+    e_host: "{{ inputs.host_name }}"
+    e_risk_score: "73"
+```
+
+- Names start with `e_` and contain only letters, digits, and underscores. Ask your EasyVista administrator for them.
+- Values are text, up to 10,000 characters each. Put numbers and dates in quotes, and use `{{ }}` for a value that comes from a template. Ask your administrator for the date format too, because the order of the day and the month can differ.
+- The action refuses an empty value, so you can't clear a custom field with the connector.
+- EasyVista can ignore an unknown name and return no error. To check the values, run `getTicket` with these names in `fields`, for example `e_host,e_risk_score`. If you don't find `e_host` in the response, look for `E_HOST`. If a value is missing from the response, check the ticket in EasyVista.
 
 ### Paging [easyvista-service-manager-paging]
 

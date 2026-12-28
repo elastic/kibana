@@ -26,7 +26,7 @@
 - [Datadog](/reference/connectors-kibana/datadog-action-type.md): List and mute monitors, manage downtimes and incidents, post events, query metrics and logs, and start a workflow from a monitor webhook.
 - [Dropbox](/reference/connectors-kibana/dropbox-action-type.md): Search files and folders, retrieve file content and metadata, and manage shared links in Dropbox.
 - [Dynatrace](/reference/connectors-kibana/dynatrace-action-type.md): Triage Davis problems, ingest events, query metrics and entities, and manage maintenance windows.
-- [EasyVista Service Manager](/reference/connectors-kibana/easyvista-service-manager-action-type.md): Create, search, read, update, and close tickets in EasyVista Service Manager.
+- [EasyVista Service Manager](/reference/connectors-kibana/easyvista-service-manager-action-type.md): Create, search, read, update, and close tickets, and assign actions to support groups in EasyVista Service Manager.
 - [Elasticsearch](/reference/connectors-kibana/elasticsearch-action-type.md): Search, index, and manage documents, retrieve mappings and aliases, and run ES|QL queries in Elasticsearch.
 - [Firecrawl](/reference/connectors-kibana/firecrawl-action-type.md): Scrape, search, map, and crawl the web using the Firecrawl API.
 - [Figma](/reference/connectors-kibana/figma-action-type.md): Browse design files, inspect structure, render nodes as images, and explore team projects in Figma.
