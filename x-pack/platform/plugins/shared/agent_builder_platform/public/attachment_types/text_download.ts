@@ -53,7 +53,9 @@ export const getTextDownload = (name = ''): { fileName: string; mimeType: string
   if (!cleaned) return { fileName: DEFAULT_FILE_NAME, mimeType: DEFAULT_MIME_TYPE };
 
   const extension = getExtension(cleaned);
-  const knownExtension = extension !== undefined && extension in MIME_TYPES_BY_EXTENSION;
+  // `hasOwn`, not `in`: names like `constructor` must not match the object prototype.
+  const knownExtension =
+    extension !== undefined && Object.hasOwn(MIME_TYPES_BY_EXTENSION, extension);
   return {
     fileName: capLength(knownExtension ? cleaned : `${cleaned}.txt`),
     mimeType: (knownExtension && MIME_TYPES_BY_EXTENSION[extension]) || DEFAULT_MIME_TYPE,

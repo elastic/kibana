@@ -64,6 +64,13 @@ describe('getTextDownload', () => {
     expect(getTextDownload(name).fileName).toBe(fileName);
   });
 
+  it.each(['x.constructor', 'x.toString', 'x.__proto__'])(
+    'does not treat the object prototype key in %s as an extension',
+    (name) => {
+      expect(getTextDownload(name)).toEqual({ fileName: `${name}.txt`, mimeType: 'text/plain' });
+    }
+  );
+
   it('removes the right-to-left override so the extension cannot be disguised', () => {
     expect(getTextDownload('report\u202Etxt.js').fileName).toBe('reporttxt.js.txt');
   });
