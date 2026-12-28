@@ -11,7 +11,7 @@ import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mo
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
-import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
+import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 

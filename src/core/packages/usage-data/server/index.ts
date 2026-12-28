@@ -8,17 +8,16 @@
  */
 
 export type {
+  CoreServicesUsageData,
+  CoreEnvironmentUsageData,
+  CoreConfigUsageData,
+} from './src/core_usage_data';
+export type { CoreUsageStats, CoreDeprecatedApiUsageStats } from './src/core_usage_stats';
+export type {
   CoreUsageDataSetup,
-  CoreUsageDataStart,
   CoreUsageCounter,
   CoreIncrementUsageCounter,
-  ConfigUsageData,
-  CoreEnvironmentUsageData,
   CoreIncrementCounterParams,
-  CoreUsageData,
-  CoreConfigUsageData,
-  CoreServicesUsageData,
-  CoreUsageStats,
-  CoreDeprecatedApiUsageStats,
   DeprecatedApiUsageFetcher,
-} from './src';
+} from './src/setup_contract';
+export type { CoreUsageData, ConfigUsageData, CoreUsageDataStart } from './src/start_contract';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { collectorMock } from '@kbn/core-metrics-collectors-server-mocks';
+import { collectorMock } from '@kbn/core-metrics-collectors-server/mocks';
 
 export const mockOpsCollector = {
   ...collectorMock.create(),
@@ -25,7 +25,7 @@ export const mockEluMonitor = {
 
 export const MockEventLoopUtilizationMonitor = jest.fn().mockImplementation(() => mockEluMonitor);
 
-jest.doMock('@kbn/core-metrics-collectors-server-internal', () => ({
-  ...jest.requireActual('@kbn/core-metrics-collectors-server-internal'),
+jest.doMock('@kbn/core-metrics-collectors-server/internal', () => ({
+  ...jest.requireActual('@kbn/core-metrics-collectors-server/internal'),
   EventLoopUtilizationMonitor: MockEventLoopUtilizationMonitor,
 }));

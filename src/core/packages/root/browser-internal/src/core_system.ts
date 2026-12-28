@@ -27,7 +27,7 @@ import { FeatureFlagsService } from '@kbn/core-feature-flags-browser/internal';
 import { HttpService } from '@kbn/core-http-browser-internal';
 import { HttpRateLimiterService } from '@kbn/core-http-rate-limiter-browser-internal';
 import { SettingsService, UiSettingsService } from '@kbn/core-ui-settings-browser-internal';
-import { DeprecationsService } from '@kbn/core-deprecations-browser-internal';
+import { DeprecationsService } from '@kbn/core-deprecations-browser/internal';
 import { IntegrationsService } from '@kbn/core-integrations-browser/internal';
 import { reportPerformanceMetricEvent } from '@kbn/ebt-tools';
 import { OverlayService } from '@kbn/core-overlays-browser/internal';

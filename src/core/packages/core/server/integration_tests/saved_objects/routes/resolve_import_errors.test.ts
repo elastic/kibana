@@ -16,7 +16,7 @@ import type { Logger, LogLevelId } from '@kbn/logging';
 import {
   coreUsageStatsClientMock,
   coreUsageDataServiceMock,
-} from '@kbn/core-usage-data-server-mocks';
+} from '@kbn/core-usage-data-server-internal/mocks';
 import type { SetupServerReturn } from '@kbn/core-test-helpers-test-utils';
 import { setupServer, createExportableType } from '@kbn/core-test-helpers-test-utils';
 import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server/internal';

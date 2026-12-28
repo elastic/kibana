@@ -31,7 +31,7 @@ import {
 import { config as i18nConfig } from '@kbn/core-i18n-server/internal';
 import { config as deprecationConfig } from '@kbn/core-deprecations-server-internal';
 import { config as userActivityConfig } from '@kbn/core-user-activity-server/internal';
-import { statusConfig } from '@kbn/core-status-server-internal';
+import { statusConfig } from '@kbn/core-status-server/internal';
 import { uiSettingsConfig } from '@kbn/core-ui-settings-server-internal';
 import { config as pluginsConfig } from '@kbn/core-plugins-server-internal';
 import { featureFlagsConfig } from '@kbn/core-feature-flags-server-internal';

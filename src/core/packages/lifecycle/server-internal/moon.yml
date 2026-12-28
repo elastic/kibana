@@ -34,7 +34,7 @@ dependsOn:
   - '@kbn/core-metrics-server-internal'
   - '@kbn/core-rendering-server-internal'
   - '@kbn/core-saved-objects-server-internal'
-  - '@kbn/core-status-server-internal'
+  - '@kbn/core-status-server'
   - '@kbn/core-usage-data-base-server-internal'
   - '@kbn/core-usage-data-server'
   - '@kbn/core-custom-branding-server'

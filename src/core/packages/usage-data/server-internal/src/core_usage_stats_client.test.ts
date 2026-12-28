@@ -39,7 +39,7 @@ import {
   BULK_RESOLVE_STATS_PREFIX,
 } from './core_usage_stats_client';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
-import { CoreUsageStatsClient } from '.';
+import { CoreUsageStatsClient } from './core_usage_stats_client';
 
 describe('CoreUsageStatsClient', () => {
   const stop$ = new Subject<void>();

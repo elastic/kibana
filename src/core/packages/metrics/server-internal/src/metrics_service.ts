@@ -15,7 +15,7 @@ import type {
   InternalHttpServiceSetup,
 } from '@kbn/core-http-server-internal';
 import type { InternalElasticsearchServiceSetup } from '@kbn/core-elasticsearch-server-internal';
-import { EventLoopUtilizationMonitor } from '@kbn/core-metrics-collectors-server-internal';
+import { EventLoopUtilizationMonitor } from '@kbn/core-metrics-collectors-server/internal';
 import type {
   EluMetrics,
   OpsMetrics,

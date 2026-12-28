@@ -14,4 +14,4 @@ export type {
   ServiceStatusLevelId,
 } from '@kbn/core-status-common';
 export { ServiceStatusLevels } from '@kbn/core-status-common';
-export type { StatusServiceSetup } from './src';
+export type { StatusServiceSetup } from './src/contracts';

@@ -16,7 +16,7 @@ import {
   OsMetricsCollector,
   ServerMetricsCollector,
   ElasticsearchClientsMetricsCollector,
-} from '@kbn/core-metrics-collectors-server-internal';
+} from '@kbn/core-metrics-collectors-server/internal';
 
 export interface OpsMetricsCollectorOptions {
   logger: Logger;

@@ -16,7 +16,7 @@ import type { ICoreUsageStatsClient } from '@kbn/core-usage-data-base-server-int
 import {
   coreUsageStatsClientMock,
   coreUsageDataServiceMock,
-} from '@kbn/core-usage-data-server-mocks';
+} from '@kbn/core-usage-data-server-internal/mocks';
 import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server/internal';
 import { LEGACY_URL_ALIAS_TYPE } from '@kbn/core-saved-objects-base-server/internal';
 import { SavedObjectsImporter } from '@kbn/core-saved-objects-import-export-server/internal';

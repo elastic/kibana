@@ -23,7 +23,7 @@ import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import {
   coreUsageDataServiceMock,
   coreUsageStatsClientMock,
-} from '@kbn/core-usage-data-server-mocks';
+} from '@kbn/core-usage-data-server-internal/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import _ from 'lodash';
 import type { DocLinksServiceSetup } from '@kbn/core-doc-links-server';

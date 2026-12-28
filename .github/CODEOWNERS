@@ -160,12 +160,9 @@ src/core/packages/custom-branding/common @elastic/appex-sharedux
 src/core/packages/custom-branding/server @elastic/appex-sharedux
 src/core/packages/data-streams/server @elastic/kibana-core
 src/core/packages/deprecations/browser @elastic/kibana-core
-src/core/packages/deprecations/browser-internal @elastic/kibana-core
-src/core/packages/deprecations/browser-mocks @elastic/kibana-core
 src/core/packages/deprecations/common @elastic/kibana-core
 src/core/packages/deprecations/server @elastic/kibana-core
 src/core/packages/deprecations/server-internal @elastic/kibana-core
-src/core/packages/deprecations/server-mocks @elastic/kibana-core
 src/core/packages/di/browser @elastic/kibana-core
 src/core/packages/di/browser-internal @elastic/kibana-core
 src/core/packages/di/common @elastic/kibana-core
@@ -225,11 +222,9 @@ src/core/packages/logging/common-internal @elastic/kibana-core
 src/core/packages/logging/server @elastic/kibana-core
 src/core/packages/logging/server-internal @elastic/kibana-core
 src/core/packages/logging/server-mocks @elastic/kibana-core
-src/core/packages/metrics/collectors-server-internal @elastic/kibana-core
-src/core/packages/metrics/collectors-server-mocks @elastic/kibana-core
+src/core/packages/metrics/collectors-server @elastic/kibana-core
 src/core/packages/metrics/server @elastic/kibana-core
 src/core/packages/metrics/server-internal @elastic/kibana-core
-src/core/packages/metrics/server-mocks @elastic/kibana-core
 src/core/packages/mount-utils/browser @elastic/kibana-core
 src/core/packages/node/server @elastic/kibana-core
 src/core/packages/notifications/browser @elastic/appex-sharedux
@@ -278,8 +273,6 @@ src/core/packages/security/server-mocks @elastic/kibana-core
 src/core/packages/spaces/common @elastic/kibana-core
 src/core/packages/status/common @elastic/kibana-core
 src/core/packages/status/server @elastic/kibana-core
-src/core/packages/status/server-internal @elastic/kibana-core
-src/core/packages/status/server-mocks @elastic/kibana-core
 src/core/packages/test-helpers/deprecations-getters @elastic/kibana-core
 src/core/packages/test-helpers/http-setup-browser @elastic/kibana-core
 src/core/packages/test-helpers/so-type-serializer @elastic/kibana-core
@@ -296,7 +289,6 @@ src/core/packages/ui-settings/server-mocks @elastic/appex-sharedux
 src/core/packages/usage-data/base-server-internal @elastic/kibana-core
 src/core/packages/usage-data/server @elastic/kibana-core
 src/core/packages/usage-data/server-internal @elastic/kibana-core
-src/core/packages/usage-data/server-mocks @elastic/kibana-core
 src/core/packages/user-activity/server @elastic/kibana-core
 src/core/packages/user-profile/browser @elastic/kibana-core
 src/core/packages/user-profile/browser-context @elastic/kibana-core

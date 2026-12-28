@@ -24,7 +24,7 @@ import {
 } from '@kbn/core-http-server-internal';
 import { savedObjectsConfig as RawSavedObjectsConfig } from '@kbn/core-saved-objects-base-server/internal';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
+import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 
 import { CoreUsageDataService } from './core_usage_data_service';

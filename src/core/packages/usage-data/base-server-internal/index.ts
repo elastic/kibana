@@ -11,12 +11,12 @@ export {
   CORE_USAGE_STATS_TYPE,
   CORE_USAGE_STATS_ID,
   REPOSITORY_RESOLVE_OUTCOME_STATS,
-} from './src';
+} from './src/constants';
 export type {
-  InternalCoreUsageDataSetup,
   ICoreUsageStatsClient,
   BaseIncrementOptions,
   IncrementSavedObjectsImportOptions,
-  IncrementSavedObjectsResolveImportErrorsOptions,
   IncrementSavedObjectsExportOptions,
-} from './src';
+  IncrementSavedObjectsResolveImportErrorsOptions,
+} from './src/usage_stats_client';
+export type { InternalCoreUsageDataSetup } from './src/internal_contract';

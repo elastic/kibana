@@ -9,15 +9,15 @@
 
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
-import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
+import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
+import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
-import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
+import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';

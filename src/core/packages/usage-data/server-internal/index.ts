@@ -8,4 +8,5 @@
  */
 
 export type { InternalCoreUsageDataSetup } from '@kbn/core-usage-data-base-server-internal';
-export { CoreUsageDataService, CoreUsageStatsClient } from './src';
+export { CoreUsageDataService } from './src/core_usage_data_service';
+export { CoreUsageStatsClient } from './src/core_usage_stats_client';

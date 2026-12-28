@@ -1253,9 +1253,6 @@ importers:
       '@kbn/core-deprecations-browser':
         specifier: workspace:*
         version: link:src/core/packages/deprecations/browser
-      '@kbn/core-deprecations-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/deprecations/browser-internal
       '@kbn/core-deprecations-common':
         specifier: workspace:*
         version: link:src/core/packages/deprecations/common
@@ -1412,9 +1409,9 @@ importers:
       '@kbn/core-logging-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/logging/server-internal
-      '@kbn/core-metrics-collectors-server-internal':
+      '@kbn/core-metrics-collectors-server':
         specifier: workspace:*
-        version: link:src/core/packages/metrics/collectors-server-internal
+        version: link:src/core/packages/metrics/collectors-server
       '@kbn/core-metrics-server':
         specifier: workspace:*
         version: link:src/core/packages/metrics/server
@@ -1589,9 +1586,6 @@ importers:
       '@kbn/core-status-server':
         specifier: workspace:*
         version: link:src/core/packages/status/server
-      '@kbn/core-status-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/status/server-internal
       '@kbn/core-test-helpers-deprecations-getters':
         specifier: workspace:*
         version: link:src/core/packages/test-helpers/deprecations-getters
@@ -5346,12 +5340,6 @@ importers:
       '@kbn/core-chrome-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-mocks
-      '@kbn/core-deprecations-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/deprecations/browser-mocks
-      '@kbn/core-deprecations-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/deprecations/server-mocks
       '@kbn/core-di-mocks':
         specifier: workspace:*
         version: link:src/core/packages/di/mocks
@@ -5388,12 +5376,6 @@ importers:
       '@kbn/core-logging-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/logging/server-mocks
-      '@kbn/core-metrics-collectors-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/metrics/collectors-server-mocks
-      '@kbn/core-metrics-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/metrics/server-mocks
       '@kbn/core-notifications-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser-mocks
@@ -5412,9 +5394,6 @@ importers:
       '@kbn/core-server-benchmarks':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-core-server-benchmarks
-      '@kbn/core-status-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/status/server-mocks
       '@kbn/core-test-helpers-kbn-server':
         specifier: workspace:*
         version: link:src/core/test-helpers/kbn-server
@@ -5427,9 +5406,6 @@ importers:
       '@kbn/core-ui-settings-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/ui-settings/server-mocks
-      '@kbn/core-usage-data-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/usage-data/server-mocks
       '@kbn/core-user-storage-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/user-storage/browser-mocks
@@ -7208,9 +7184,7 @@ importers:
 
   src/core/packages/deprecations/browser: {}
 
-  src/core/packages/deprecations/browser-internal: {}
 
-  src/core/packages/deprecations/browser-mocks: {}
 
   src/core/packages/deprecations/common: {}
 
@@ -7218,7 +7192,6 @@ importers:
 
   src/core/packages/deprecations/server-internal: {}
 
-  src/core/packages/deprecations/server-mocks: {}
 
   src/core/packages/di/browser: {}
 
@@ -7358,15 +7331,13 @@ importers:
 
   src/core/packages/logging/server-mocks: {}
 
-  src/core/packages/metrics/collectors-server-internal: {}
+  src/core/packages/metrics/collectors-server: {}
 
-  src/core/packages/metrics/collectors-server-mocks: {}
 
   src/core/packages/metrics/server: {}
 
   src/core/packages/metrics/server-internal: {}
 
-  src/core/packages/metrics/server-mocks: {}
 
   src/core/packages/mount-utils/browser: {}
 
@@ -7480,9 +7451,7 @@ importers:
 
   src/core/packages/status/server: {}
 
-  src/core/packages/status/server-internal: {}
 
-  src/core/packages/status/server-mocks: {}
 
   src/core/packages/test-helpers/deprecations-getters: {}
 
@@ -7517,7 +7486,6 @@ importers:
 
   src/core/packages/usage-data/server-internal: {}
 
-  src/core/packages/usage-data/server-mocks: {}
 
   src/core/packages/user-activity/server: {}
 

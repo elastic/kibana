@@ -12,7 +12,7 @@ import { createCoreContext } from '@kbn/core-http-server-mocks';
 import type { HttpService, InternalHttpServicePreboot } from '@kbn/core-http-server-internal';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
-import { registerPrebootStatusRoute } from '@kbn/core-status-server-internal/src/routes';
+import { registerPrebootStatusRoute } from '@kbn/core-status-server/internal';
 import { createInternalHttpService } from '../../utilities';
 
 const coreId = Symbol('core');
