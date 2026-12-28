@@ -43,6 +43,16 @@ describe('seeded background bodies', () => {
     expect(new Set(gaps).size).toBe(gaps.length);
   });
 
+  it('share the Windows process id format with planted events', () => {
+    const windows = docs.filter(
+      ({ body }) => (body.host as { os?: { type?: string } } | undefined)?.os?.type === 'windows'
+    );
+    const odd = (list: SeedDoc[]) => list.filter((d) => (pid(d) ?? 0) % 4 !== 0).map((d) => d.id);
+    expect(windows.some((d) => background.includes(d))).toBe(true);
+    expect(windows.some((d) => planted.includes(d))).toBe(true);
+    expect(odd(windows)).toEqual([]);
+  });
+
   it('have no field that planted events of the same stream never have', () => {
     const known = paths(planted);
     const extra = [...paths(background)].filter((p) => !known.has(p) && !BACKGROUND_ONLY_PATHS[p]);

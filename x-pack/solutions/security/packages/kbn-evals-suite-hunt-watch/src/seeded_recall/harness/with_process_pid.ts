@@ -8,7 +8,7 @@
 /**
  * Real endpoint events always carry `process.pid`. Fill it where a sample omits it, so its
  * presence does not separate one kind of seeded event from another. The value is derived
- * from the process, so events of one process share it.
+ * from the process, so events of one process share it, and is a multiple of 4 as on Windows.
  */
 export const withProcessPid = (
   stream: string,
@@ -17,6 +17,6 @@ export const withProcessPid = (
   const process = doc.process as { pid?: number; entity_id?: string; name?: string } | undefined;
   if (!stream.startsWith('logs-endpoint.events.') || process?.pid !== undefined) return doc;
   const key = `${process?.entity_id ?? process?.name ?? stream}`;
-  const hash = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 30011, 7);
-  return { ...doc, process: { ...process, pid: 1000 + hash } };
+  const hash = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 7507, 7);
+  return { ...doc, process: { ...process, pid: 1000 + 4 * hash } };
 };
