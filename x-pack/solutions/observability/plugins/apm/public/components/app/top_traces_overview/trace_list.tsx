@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import styled from '@emotion/styled';
 import type { APIReturnType } from '@kbn/apm-api-shared';
+import type { LatencyMapSelection } from '@kbn/trace-latency-map';
 import { truncate } from '@kbn/apm-common';
 import { useApmRouter } from '../../../hooks/use_apm_router';
 import type { ApmRoutes } from '../../routing/apm_route_config';
@@ -32,6 +33,7 @@ import { ServiceLink } from '../../shared/links/apm/service_link';
 import { NOT_AVAILABLE_LABEL } from '../../../../common/i18n';
 import { useApmIndexSettingsContext } from '../../../context/apm_index_settings/use_apm_index_settings_context';
 import { useTraceActions } from './use_trace_actions';
+import { getSelectionDrilldown, omitLatencyMapQuery } from './latency_map/latency_map_query';
 
 const StyledTransactionLink = styled(TransactionDetailLink)`
   font-size: ${() => useEuiFontSize('s').fontSize};
@@ -40,15 +42,30 @@ const StyledTransactionLink = styled(TransactionDetailLink)`
 
 interface Props {
   response: FetcherResult<APIReturnType<'GET /internal/apm/traces'>>;
+  /** The region of the latency map the trace groups are narrowed to, which their links keep. */
+  selection?: LatencyMapSelection;
 }
 
 type TraceGroup = Required<Props['response']>['data']['items'][number];
 
+const estimatedLatencyDescription = i18n.translate(
+  'xpack.apm.tracesTable.estimatedLatencyColumnDescription',
+  {
+    defaultMessage:
+      'Estimated for the traces in the selection, from the latency distribution of each trace group.',
+  }
+);
+
 export function getTraceListColumns({
-  query,
+  query: pageQuery,
   link,
+  selection,
+  isLatencyEstimated = false,
 }: {
   query: TypeOf<ApmRoutes, '/traces'>['query'];
+  selection?: LatencyMapSelection;
+  /** The latency and the impact are estimates: both columns say so. */
+  isLatencyEstimated?: boolean;
   link: (
     path: '/services/{serviceName}/transactions/view',
     params: {
@@ -57,6 +74,10 @@ export function getTraceListColumns({
     }
   ) => string;
 }): Array<ITableColumn<TraceGroup>> {
+  // The map's selection is the Traces page's: a link carries what the page it opens reads.
+  const query = omitLatencyMapQuery(pageQuery);
+  const drilldown = selection ? getSelectionDrilldown(selection) : undefined;
+
   return [
     {
       field: 'transactionName',
@@ -73,6 +94,7 @@ export function getTraceListColumns({
               path: { serviceName },
               query: {
                 ...query,
+                ...drilldown,
                 transactionName,
                 transactionType,
                 serviceGroup: '',
@@ -106,6 +128,15 @@ export function getTraceListColumns({
       name: i18n.translate('xpack.apm.tracesTable.avgResponseTimeColumnLabel', {
         defaultMessage: 'Latency (avg.)',
       }),
+      ...(isLatencyEstimated
+        ? {
+            nameTooltip: {
+              content: estimatedLatencyDescription,
+              icon: 'question',
+              iconProps: { color: 'subdued' },
+            },
+          }
+        : {}),
       sortable: true,
       dataType: 'number',
       render: (_, { averageResponseTime }) => asMillisecondDuration(averageResponseTime),
@@ -140,10 +171,15 @@ export function getTraceListColumns({
         defaultMessage: 'Impact',
       }),
       nameTooltip: {
-        content: i18n.translate('xpack.apm.tracesTable.impactColumnDescription', {
-          defaultMessage:
-            'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput.',
-        }),
+        content: isLatencyEstimated
+          ? i18n.translate('xpack.apm.tracesTable.estimatedImpactColumnDescription', {
+              defaultMessage:
+                'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput. Estimated for the traces in the selection, as the latency is.',
+            })
+          : i18n.translate('xpack.apm.tracesTable.impactColumnDescription', {
+              defaultMessage:
+                'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput.',
+            }),
         icon: 'question',
         iconProps: {
           color: 'subdued',
@@ -164,8 +200,8 @@ const noItemsMessage = (
   />
 );
 
-export function TraceList({ response }: Props) {
-  const { data: { items } = { items: [] }, status } = response;
+export function TraceList({ response, selection }: Props) {
+  const { data: { items, isLatencyEstimated } = { items: [] }, status } = response;
   const { onPageReady } = usePerformanceContext();
 
   const { query } = useApmParams('/traces');
@@ -173,7 +209,10 @@ export function TraceList({ response }: Props) {
   const { link } = useApmRouter();
   const { indexSettings = [], indexSettingsStatus } = useApmIndexSettingsContext();
 
-  const traceListColumns = useMemo(() => getTraceListColumns({ query, link }), [query, link]);
+  const traceListColumns = useMemo(
+    () => getTraceListColumns({ query, link, selection, isLatencyEstimated }),
+    [query, link, selection, isLatencyEstimated]
+  );
 
   const traceRowActions = useTraceActions({
     kuery,
@@ -181,6 +220,7 @@ export function TraceList({ response }: Props) {
     rangeFrom,
     rangeTo,
     indexSettings,
+    selection,
   });
 
   // Prevent an empty row action menu while index settings load or when a row is

@@ -9,12 +9,14 @@ import { i18n } from '@kbn/i18n';
 import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { useMemo } from 'react';
 import type { ApmIndexSettingsResponse } from '@kbn/apm-sources-access-plugin/server/routes/settings';
+import type { LatencyMapSelection } from '@kbn/trace-latency-map';
 import { getESQLQuery } from '../../shared/links/discover_links/get_esql_query';
 import { useApmPluginContext } from '../../../context/apm_plugin/use_apm_plugin_context';
 import type { TableActions } from '../../shared/managed_table';
 import type { APIReturnType } from '../../../services/rest/create_call_apm_api';
 import { APM_EBT_ACTIONS } from '../ebt_constants';
 import { TOP_TRACES_TABLE_EBT_ELEMENTS } from './ebt_constants';
+import { getSelectionDrilldown } from './latency_map/latency_map_query';
 
 export type TraceGroup = APIReturnType<'GET /internal/apm/traces'>['items'][number];
 
@@ -24,6 +26,8 @@ interface UseTraceActionsParams {
   rangeFrom: string;
   rangeTo: string;
   indexSettings: ApmIndexSettingsResponse['apmIndexSettings'];
+  /** The region of the latency map the trace groups are narrowed to: Discover opens on it. */
+  selection?: LatencyMapSelection;
 }
 
 export function useTraceActions({
@@ -32,11 +36,13 @@ export function useTraceActions({
   rangeFrom,
   rangeTo,
   indexSettings,
+  selection,
 }: UseTraceActionsParams): TableActions<TraceGroup> {
   const { share } = useApmPluginContext();
 
   return useMemo(() => {
     const discoverLocator = share?.url?.locators?.get(DISCOVER_APP_LOCATOR);
+    const drilldown = selection ? getSelectionDrilldown(selection) : undefined;
 
     return [
       {
@@ -66,6 +72,8 @@ export function useTraceActions({
                   serviceName,
                   transactionName,
                   transactionType,
+                  sampleRangeFrom: drilldown?.sampleRangeFrom,
+                  sampleRangeTo: drilldown?.sampleRangeTo,
                   sortDirection: 'DESC',
                 },
                 indexSettings,
@@ -74,7 +82,10 @@ export function useTraceActions({
               if (!esqlQuery) return undefined;
 
               return discoverLocator.getRedirectUrl({
-                timeRange: { from: rangeFrom, to: rangeTo },
+                timeRange: {
+                  from: drilldown?.rangeFrom ?? rangeFrom,
+                  to: drilldown?.rangeTo ?? rangeTo,
+                },
                 query: { esql: esqlQuery },
               });
             },
@@ -82,5 +93,5 @@ export function useTraceActions({
         ],
       },
     ];
-  }, [share, indexSettings, kuery, environment, rangeFrom, rangeTo]);
+  }, [share, indexSettings, kuery, environment, rangeFrom, rangeTo, selection]);
 }

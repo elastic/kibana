@@ -10,7 +10,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import type { LatencyMapSelection, TraceSource } from '../types';
+import type { LatencyMapLoader, LatencyMapSelection, TraceSource } from '../types';
 import { durationToRow } from '../query/duration_rows';
 import { getTimeGrid } from '../query/time_grid';
 import { LAYOUT, getTimeBinsForWidth } from '../geometry/layout';
@@ -19,8 +19,8 @@ import { GRID_ORIGIN } from '../geometry/plot_calibration';
 import type { PlotArea } from '../geometry/map_geometry';
 import { rangeToHighlight } from '../chart/brush';
 import { clearLatencyGridCaches } from '../hooks/latency_grid_cache';
-import { LatencyMap } from './latency_map';
-import type { LatencyMapProps } from './latency_map';
+import { HostLoadedLatencyMap, LatencyMap } from './latency_map';
+import type { HostLoadedLatencyMapProps, LatencyMapProps } from './latency_map';
 
 // jsdom cannot draw a chart. The mock records what the map gives the chart, and the test plays
 // the chart: its brush, its hover, its click.
@@ -1541,6 +1541,98 @@ describe('LatencyMap', () => {
       act(() => layer.focus());
       press(layer, 'Enter');
       expect(onSelectionCommit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with a host loader', () => {
+    const MINUTE = 60_000;
+    const loadCells: LatencyMapLoader['loadCells'] = async () =>
+      CELLS.map(([xi, yi, spans, failed]) => ({ xi, yi, spans, failed }));
+    const createLoader = (spans = stats.spans) => {
+      const loadStats: LatencyMapLoader['loadStats'] = async () => ({ ...stats, spans });
+      return { loadStats: jest.fn(loadStats), loadCells: jest.fn(loadCells) };
+    };
+    const renderHostLoaded = (
+      loader: LatencyMapLoader,
+      props: Partial<HostLoadedLatencyMapProps> = {}
+    ) => {
+      const onSelectionCommit = jest.fn();
+      render(
+        <HostLoadedLatencyMap
+          source={source}
+          loader={loader}
+          onSelectionCommit={onSelectionCommit}
+          timeZone="UTC"
+          {...props}
+        />
+      );
+      return { onSelectionCommit };
+    };
+
+    it('draws what the loader loads', async () => {
+      const loader = createLoader();
+      renderHostLoaded(loader);
+      await waitForChart();
+      const drawn = (mockChart.heatmap.data as Array<{ x: number; y: number; spans: number }>)
+        .filter(({ spans }) => spans > 0)
+        .map(({ x, y, spans }) => [x, y, spans]);
+      expect(drawn).toEqual(CELLS.map(([xi, yi, spans]) => [timeAt(xi), yi, spans]));
+      expect(loader.loadCells.mock.calls[0][1].timeGrid).toEqual({
+        fromMs: timeGrid.fromMs,
+        binMs: timeGrid.binMs,
+        bins: timeGrid.bins,
+      });
+    });
+
+    it('gives the loader the source the map is about', async () => {
+      const loader = createLoader();
+      renderHostLoaded(loader, {
+        unit: 'traces',
+        source: { ...source, contextKey: 'production' },
+      });
+      await waitForChart();
+      expect(loader.loadStats.mock.calls[0][0]).toMatchObject({
+        timeRange: source.timeRange,
+        contextKey: 'production',
+      });
+    });
+
+    it('has columns of whole minutes for data that tells minutes apart', async () => {
+      const loader = createLoader();
+      renderHostLoaded(loader, { timeResolutionMs: MINUTE });
+      await waitForChart();
+      // 40 columns of 90 s without it: two minutes each is the next whole number of them.
+      expect(loader.loadCells.mock.calls[0][1].timeGrid).toMatchObject({
+        binMs: 2 * MINUTE,
+        bins: 30,
+      });
+    });
+
+    it('commits a selection of whole cells, as a map of queries does', async () => {
+      const loader = createLoader();
+      const { onSelectionCommit } = renderHostLoaded(loader);
+      await waitForChart();
+      brush([3, 7], [2, 3, 4, 5]);
+      expect(onSelectionCommit).toHaveBeenCalledTimes(1);
+      expect(onSelectionCommit.mock.calls[0][0]).toEqual(
+        geometry.rangeToSelection({ x0: 3, x1: 7, y0: 2, y1: 6 })
+      );
+    });
+
+    it('never notes sampling, however many spans the loader counts', async () => {
+      const loader = createLoader(2_000_000);
+      const onStats = jest.fn();
+      renderHostLoaded(loader, { onStats });
+      await waitForChart();
+      expect(screen.queryByTestId('traceLatencyMapSamplingNote')).not.toBeInTheDocument();
+      expect(onStats).toHaveBeenLastCalledWith(expect.objectContaining({ sampled: false }));
+    });
+
+    it('shows the error of the loader', async () => {
+      const loader = createLoader();
+      loader.loadStats.mockRejectedValue(new Error('all shards failed'));
+      renderHostLoaded(loader);
+      expect(await screen.findByText(/all shards failed/)).toBeInTheDocument();
     });
   });
 

@@ -26,6 +26,7 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import type {
   DurationStats,
   LatencyMapCell,
+  LatencyMapLoader,
   LatencyMapSelection,
   LatencyMapUnit,
   RunEsql,
@@ -144,6 +145,32 @@ export interface LatencyMapProps {
   'data-test-subj'?: string;
 }
 
+/**
+ * The props of a map whose host loads the data: those of {@link LatencyMapProps} without the
+ * runner, and without the duration groups, which are read by ES|QL only.
+ */
+export interface HostLoadedLatencyMapProps extends Omit<
+  LatencyMapProps,
+  'runEsql' | 'onFocusOperation' | 'focusedOperation' | 'onClearOperation'
+> {
+  /**
+   * Loads the map's data in place of its ES|QL queries, for a host whose data they cannot
+   * read, such as pre-aggregated duration histograms. Nothing is sampled. A selection's
+   * ES|QL condition is still given, for the host to use or ignore.
+   */
+  loader: LatencyMapLoader;
+  /**
+   * How finely the data tells time apart, in milliseconds, such as the minute of
+   * pre-aggregated metrics: columns are a whole number of it wide. One millisecond when absent.
+   */
+  timeResolutionMs?: number;
+}
+
+/** Either map: the one implementation takes its data from a runner or from a loader. */
+type LatencyMapViewProps = Omit<LatencyMapProps, 'runEsql'> &
+  Partial<Pick<LatencyMapProps, 'runEsql'>> &
+  Partial<Pick<HostLoadedLatencyMapProps, 'loader' | 'timeResolutionMs'>>;
+
 const withoutFailedOnly = ({ failedOnly, ...selection }: LatencyMapSelection) => selection;
 
 /** Value equality of selections: the host re-parses the prop from its query every render. */
@@ -167,9 +194,23 @@ const UNCALIBRATED: PlotArea = { left: 0, top: 0, colWidth: 1, rowHeight: 1 };
  * many spans are in a cell, hue how many of them failed. Draw a region to select spans, then
  * move or resize it with its handles, or select with the keyboard. The chart is `@elastic/charts`.
  */
-export function LatencyMap({
+export function LatencyMap(props: LatencyMapProps) {
+  return <LatencyMapView {...props} />;
+}
+
+/**
+ * The same map over data its host loads, such as pre-aggregated duration histograms that
+ * ES|QL cannot bin: a `loader` in place of `runEsql`.
+ */
+export function HostLoadedLatencyMap(props: HostLoadedLatencyMapProps) {
+  return <LatencyMapView {...props} />;
+}
+
+function LatencyMapView({
   source,
   runEsql,
+  loader,
+  timeResolutionMs,
   unit = 'spans',
   mapFilters,
   selectionCondition,
@@ -189,7 +230,7 @@ export function LatencyMap({
   height = LAYOUT.defaultHeight,
   timeZone,
   'data-test-subj': dataTestSubj = 'traceLatencyMap',
-}: LatencyMapProps) {
+}: LatencyMapViewProps) {
   const colors = useLatencyMapColors();
   const { euiTheme } = useEuiTheme();
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -210,7 +251,9 @@ export function LatencyMap({
     useLatencyGrid({
       source: mapSource,
       runEsql,
+      loader,
       targetBins,
+      timeResolutionMs,
       enabled: settledWidth > 0,
       loadOperations: operationsEnabled,
     });
