@@ -53,7 +53,22 @@ const INFRA_T2_SKIP: ReadonlySet<string> = new Set([
   'no_inference_plugin',
 ]);
 
+const catalogOutageGaps = (run: HuntRunRecord['run']) =>
+  (run.tier2_incomplete ?? []).filter(({ reason }) => reason === 'catalog_unavailable');
+
 const infraAbort = (run: HuntRunRecord['run']) => {
+  // What the outage left unsearched could have held the hit, so only a confirmed hit survives it.
+  if (
+    catalogOutageGaps(run).length > 0 &&
+    !(run.behaviours ?? []).some((b) => b.executed && b.hit)
+  ) {
+    return {
+      score: null,
+      label: 'INVALID',
+      explanation:
+        'the ATT&CK catalog was unavailable (catalog_unavailable), so tier 2 did not search everything; a miss is not scored',
+    };
+  }
   // A partial run with executed behaviours scores on them whatever the skip flag says.
   const skip = run.tier2_skipped_reason;
   if (!skip || !INFRA_T2_SKIP.has(skip) || (run.behaviours ?? []).some((b) => b.executed)) {
@@ -67,8 +82,25 @@ const infraAbort = (run: HuntRunRecord['run']) => {
 };
 
 /**
- * The invalid verdict of a report that asked for tier 2 and lost it before any
- * behaviour executed. Shared by the evaluators and the measured-hunt gate.
+ * Planted behaviours that stay in a recall denominator: a technique the catalog
+ * outage kept from being searched is left out unless a hit recalled it anyway.
+ */
+export const searchedPlantedBehaviours = ({
+  run,
+  behaviours,
+  plantedBehaviours,
+}: M1Tier2Input & { run: HuntRunRecord['run'] }) =>
+  plantedBehaviours.filter(
+    (planted) =>
+      seededHitRecallTier2({ behaviours, plantedBehaviours: [planted] }).recall === 1 ||
+      !catalogOutageGaps(run).some(({ technique_id: lost }) =>
+        planted.techniques.some((t) => lost !== undefined && techniqueRelated(t, lost))
+      )
+  );
+
+/**
+ * The invalid verdict of a report that asked for tier 2 and lost it, either before
+ * any behaviour executed or to a catalog outage with no confirmed hit. Shared by the evaluators and the measured-hunt gate.
  */
 export const tier2Abort = (record: Pick<HuntRunRecord, 'reportClass' | 'run'>) =>
   T2_APPLICABLE[record.reportClass as keyof typeof T2_APPLICABLE] ? infraAbort(record.run) : null;

@@ -19,7 +19,8 @@ import type { CoordinatorRun, Tier1HitRef } from '../types';
  * - Tier 1: `tier1.status`, `tier1.incomplete[].reason`, `tier1.hits[]`
  *   (`id`, `index`, `matched.ioc.value`). Hits use `id`/`index`, not `_id`.
  * - Tier 2: `tier2.behaviors[]` (American spelling) with `technique_id`,
- *   `execution.{executed,hit,inconclusive_reason}` and `hits[]`.
+ *   `execution.{executed,hit,inconclusive_reason}`, `hits[]`, and
+ *   `tier2.incomplete[].{reason,technique_id}`.
  * - Top level: `completeness`, `tier2_skipped_reason`, `tier2_target_sources`.
  */
 export const wireToCoordinatorRun = (wire: HuntCoordinatorResult): CoordinatorRun => {
@@ -43,6 +44,10 @@ export const wireToCoordinatorRun = (wire: HuntCoordinatorResult): CoordinatorRu
     tier1_hits: tier1Hits,
     tier1_matched_iocs: [...byIoc.entries()].map(([value, hits]) => ({ value, hits })),
     tier2_skipped_reason: wire.tier2_skipped_reason,
+    tier2_incomplete: (wire.tier2?.incomplete ?? []).map(({ reason, technique_id }) => ({
+      reason,
+      technique_id,
+    })),
     behaviours: behaviors.map((b) => ({
       executed: b.execution?.executed ?? false,
       hit: b.execution?.hit ?? false,

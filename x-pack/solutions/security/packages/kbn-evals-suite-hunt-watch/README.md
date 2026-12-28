@@ -230,8 +230,10 @@ not seed counts as a false hit even in a seeded stream, so run it on a stack wit
 The sweep waits for any running Worker sweep (such as the scheduled one) to finish before it
 triggers, and triggers again if its own sweep is dropped. All sweeps share one slot-wait budget
 and one time budget; hunts that could not run are recorded as invalid and fail the run at the end.
-Known limit: `generation_failed`, `execute_failed` and `catalog_unavailable` on single behaviours
-are still scored.
+A hunt that needs Tier 2 and reports `catalog_unavailable` is recorded as invalid unless it has a
+confirmed hit; with a hit it is scored, and the techniques the catalog could not verify are left
+out of recall.
+Known limit: `generation_failed` and `execute_failed` on single behaviours are still scored.
 The sweep needs the eval runner's step-based Playwright deadline.
 
 A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and

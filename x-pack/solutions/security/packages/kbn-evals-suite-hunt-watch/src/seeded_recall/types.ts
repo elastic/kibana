@@ -52,6 +52,8 @@ export interface CoordinatorRun {
   tier1_hits?: Tier1HitRef[];
   tier1_matched_iocs?: Array<{ value: string; hits?: Tier1HitRef[] }>;
   tier2_skipped_reason?: string;
+  /** Tier 2 coverage gaps; `technique_id` is absent when extraction itself was skipped. */
+  tier2_incomplete?: Array<{ reason: HuntIncompleteReason; technique_id?: string }>;
   behaviours: BehaviourRun[];
   completeness?: HuntCompleteness;
   tier2_when?: string;

@@ -350,6 +350,7 @@ steps:
           EVAL_SUITE_ID: 'hunt-watch-seeded-recall'
           EVAL_FANOUT: '1'
           EVAL_INCLUDE_EIS_MODELS: '1'
+          # Keep in sync with `weeklyEisModelGroups` for hunt-watch-seeded-recall in evals.suites.json.
           EVAL_MODEL_GROUPS: 'eis/openai-gpt-6.2-sol'
           EVAL_SERVER_CONFIG_SET: 'evals_hunt_watch'
         timeout_in_minutes: 120

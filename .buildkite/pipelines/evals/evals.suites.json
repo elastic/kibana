@@ -734,7 +734,10 @@
         "evals:hunt-watch-seeded-recall"
       ],
       "serverConfigSet": "evals_hunt_watch",
-      "stepTimeoutInMinutes": 120
+      "stepTimeoutInMinutes": 120,
+      "weeklyEisModelGroups": [
+        "eis/openai-gpt-6.2-sol"
+      ]
     },
     {
       "id": "security-attack-discovery-fp-tp",

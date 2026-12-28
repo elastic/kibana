@@ -31,6 +31,7 @@ import {
   toRunRecord,
   type ControlFailure,
 } from './examples';
+import { wireToCoordinatorRun } from './wire_adapter';
 import type { ReportSpec } from '../fixtures/report_documents';
 import { PHASES } from './phases';
 
@@ -458,6 +459,93 @@ describe('a hunt that stopped before it searched anything', () => {
     for (const result of await scores(example)) {
       expect(result).toEqual({ name: result.name, score: null, label: 'INVALID' });
     }
+  });
+
+  describe('when the ATT&CK catalog was unavailable', () => {
+    const { plantedBehaviours } = buildLabels({ manifest: loadManifest(), samples: loadSamples() });
+    const scorable = plantedBehaviours.filter((p) => p.techniques.length > 0);
+    const found = scorable[0];
+    const chain = scorable.filter((p) => p.chain === found.chain);
+    const related = (a: string, b: string) => a.split('.')[0] === b.split('.')[0];
+    const lost = chain.find((p) => !p.techniques.some((t) => related(t, found.techniques[0])))!
+      .techniques[0];
+
+    const behaviour = (hit: boolean) => ({
+      technique_id: found.techniques[0],
+      execution: { executed: true, hit },
+      hits: hit ? [{ id: found.positiveDocIds[0], index: 'logs' }] : [],
+    });
+
+    const wireHunt = (
+      reportClass: 'R-ioc' | 'R-decoy(a)' | 'R-beh-A',
+      phase: Phase,
+      behaviors: object[],
+      incomplete: object[]
+    ) => {
+      const run = wireToCoordinatorRun({
+        tier1: { status: 'no_environment_hits', hits: [] },
+        tier2: { behaviors, ...(incomplete.length > 0 && { incomplete }) },
+        completeness: incomplete.length > 0 ? 'incomplete_retryable' : 'complete',
+      } as unknown as Parameters<typeof wireToCoordinatorRun>[0]);
+      const example = hunt(reportClass, phase, run);
+      return {
+        ...example,
+        output: { ...example.output, chain: found.chain, reportIocValues: ['x'] },
+      };
+    };
+
+    const unavailable = { reason: 'catalog_unavailable', technique_id: lost };
+
+    it.each(['E+', 'E0', 'E-'] as const)(
+      'R-beh-A %s with no behaviour searched is unmeasured and named',
+      async (phase) => {
+        const example = wireHunt('R-beh-A', phase, [], [{ reason: 'catalog_unavailable' }]);
+
+        expect(() => assertEveryHuntMeasured([example])).toThrow(
+          /R-beh-A\[x\]: .*catalog_unavailable/
+        );
+        for (const { name, score } of await scores(example)) {
+          expect({ name, score }).toEqual({ name, score: null });
+        }
+      }
+    );
+
+    it.each(['E+', 'E0'] as const)(
+      'R-beh-A %s with an executed miss and a lost technique is unmeasured',
+      async (phase) => {
+        const example = wireHunt('R-beh-A', phase, [behaviour(false)], [unavailable]);
+
+        expect(() => assertEveryHuntMeasured([example])).toThrow(/catalog_unavailable/);
+        for (const { name, score } of await scores(example)) {
+          expect({ name, score }).toEqual({ name, score: null });
+        }
+      }
+    );
+
+    it('keeps a confirmed hit and leaves the lost behaviour out of recall', async () => {
+      const example = wireHunt('R-beh-A', 'E+', [behaviour(true)], [unavailable]);
+      const without = wireHunt('R-beh-A', 'E+', [behaviour(true)], []);
+      const recall = async (e: ReturnType<typeof wireHunt>) =>
+        (await scores(e)).find(({ name }) => name === 'HuntWatchSeededHitRecallTier2')?.score;
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect(await recall(example)).toBeGreaterThan((await recall(without)) as number);
+    });
+
+    it('scores an ordinary miss as 0 when the catalog worked', async () => {
+      const example = wireHunt('R-beh-A', 'E+', [behaviour(false)], []);
+      const results = await scores(example);
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect(results.find(({ name }) => name === 'HuntWatchSeededHitRecallTier2')?.score).toBe(0);
+    });
+
+    it.each(['R-ioc', 'R-decoy(a)'] as const)('keeps a %s hunt measured', async (cls) => {
+      const example = wireHunt(cls, 'E0', [], [{ reason: 'catalog_unavailable' }]);
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect((await scores(example)).filter(({ label }) => label === 'INVALID')).toEqual([]);
+    });
   });
 
   it.each(['R-ioc', 'R-decoy(a)'] as const)('a no-hit %s hunt stays measured', async (cls) => {

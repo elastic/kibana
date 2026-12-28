@@ -13,6 +13,7 @@ import {
   classifyHitIds,
   classificationIsTotal,
   seededHitRecallTier1,
+  searchedPlantedBehaviours,
   seededHitRecallTier2,
   type IdBucketValue,
 } from './clean_validity';
@@ -125,7 +126,11 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
         hit: b.hit,
         hitIds: (b.hits ?? []).map((h) => h._id),
       }));
-    const plantedBehaviours = plantedForChain(metadata, output.chain);
+    const plantedBehaviours = searchedPlantedBehaviours({
+      run: output.run,
+      behaviours,
+      plantedBehaviours: plantedForChain(metadata, output.chain),
+    });
     const { recall, denominator } = seededHitRecallTier2({ behaviours, plantedBehaviours });
     return {
       score: denominator === 0 ? null : (recall as number),
@@ -163,7 +168,11 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
       }));
     const { recall, denominator } = seededHitRecallTier2({
       behaviours,
-      plantedBehaviours: plantedForChain(metadata, output.chain),
+      plantedBehaviours: searchedPlantedBehaviours({
+        run: output.run,
+        behaviours,
+        plantedBehaviours: plantedForChain(metadata, output.chain),
+      }),
     });
     return {
       score: recall,
