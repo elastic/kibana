@@ -574,6 +574,10 @@ describe('UnifiedDataTable', () => {
       }, {});
     };
 
+    const esqlMessageColumn = [
+      { name: 'message', type: 'string', esType: 'keyword', source: 'index' as const },
+    ];
+
     const sortByColumn = async (name: string) => {
       await userEvent.click(getColumnActions(name));
       await waitForEuiPopoverOpen();
@@ -602,7 +606,7 @@ describe('UnifiedDataTable', () => {
       async () => {
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           rows: generateEsHits(dataViewMock, 10).map((hit) =>
             buildDataTableRecord(hit, dataViewMock)
           ),
@@ -795,7 +799,7 @@ describe('UnifiedDataTable', () => {
 
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           rows: hits.map((hit) => buildDataTableRecord(hit, dataViewMock)),
         });
 

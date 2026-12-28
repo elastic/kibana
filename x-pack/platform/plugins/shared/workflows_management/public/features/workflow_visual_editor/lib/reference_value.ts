@@ -38,6 +38,13 @@ export const parseWholeReference = (value: unknown): WholeReference | undefined 
   return { form: span.form, expression: span.expression };
 };
 
+/**
+ * Whether the value holds a reference anywhere: a whole one, a Liquid tag, or text with a reference
+ * in it (a trailing space, surrounding text). What a field takes from "Data" rather than "Fixed".
+ */
+export const containsReference = (value: unknown): boolean =>
+  isReferenceValue(value) || (typeof value === 'string' && scanReferenceSpans(value).length > 0);
+
 /** Rewrites a whole text-form reference (`{{ x }}`) as the value form (`${{ x }}`). */
 export const toValueFormToken = (token: string): string => {
   const reference = parseWholeReference(token);
@@ -144,6 +151,25 @@ export const normalizeReferenceForm = (text: string): string => {
   return rewriteReferenceSpans(text, (span, source) =>
     span.form === 'value' ? source.slice(1) : source
   );
+};
+
+/**
+ * The written-form rule for a value that is a nested object or list: every text in it is a value of its own. A
+ * whole reference in it stays as it was written, and a reference inside a sentence is text. Applied to the JSON
+ * text of the whole value, a `${{ }}` in it would not be the whole text and would become `{{ }}`, which changes
+ * what the engine reads.
+ */
+export const normalizeNestedReferenceForms = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    return parseWholeReference(value) ? value : normalizeReferenceForm(value);
+  }
+  if (Array.isArray(value)) return value.map(normalizeNestedReferenceForms);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, normalizeNestedReferenceForms(entry)])
+    );
+  }
+  return value;
 };
 
 const COMPARISON_OR_LOGIC = /==|!=|<>|<=|>=|<|>|\s(?:contains|and|or)\s/;

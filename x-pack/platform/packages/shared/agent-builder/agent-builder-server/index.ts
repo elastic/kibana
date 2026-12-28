@@ -81,6 +81,7 @@ export {
   createErrorResult,
   createNonInteractiveDeclinedResult,
   createOtherResult,
+  createTextResult,
   isToolResultId,
   isToolHandlerStandardReturn,
   getToolRunContext,
@@ -267,7 +268,6 @@ export type {
 } from './connector_spec_provider';
 export {
   createConnectorSpecProvider,
-  createPackageConnectorSpecProvider,
   filterSpecActionsBySelection,
 } from './connector_spec_provider';
 export {

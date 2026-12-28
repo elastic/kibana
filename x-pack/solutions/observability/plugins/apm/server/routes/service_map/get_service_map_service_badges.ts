@@ -54,7 +54,7 @@ export async function getServiceMapServiceBadges({
       environment,
       serviceNames: uniqueServiceNames,
       maxNumServices: cappedSize,
-    }),
+    }).catch(() => []),
   ]);
 
   return { alerts, slos };

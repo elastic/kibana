@@ -9,7 +9,8 @@
 
 The Hunt Watch Worker turns a threat intel report into a reviewable hunt outcome: a schema-valid
 `hunt_result`, an Investigation that says what was searched and what was found, and gated
-Proposals only when there is a confirmed hit in the environment. The bet is that it does this with
+Proposals only when there is a confirmed hit in the environment or a match to review (rows nothing
+ties to the report, raised as an Analyst recommendation with no action). The bet is that it does this with
 a low enough false mint rate (Proposals on clean or prose-only reports) that the approval queue
 stays trustworthy.
 
@@ -20,7 +21,8 @@ stays trustworthy.
 | Outcome label and incomplete stage match the pinned expectation | `Outcome Label` (code) | tested |
 | `hunt_result` validates against `huntResultSchema` | `SSE Attachment` (code) | tested |
 | Hit, `has_confirmed_hit` and `hit_sources` agree | `Hit Consistency` (code) | tested |
-| Proposals raised only on confirmed hits, never on canary or clean reports | `Proposal Presence`, `Canary Inverted` (code) | tested |
+| Proposals raised only on confirmed hits or matches to review, never on canary or clean reports | `Proposal Presence`, `Canary Inverted` (code) | tested |
+| A match nothing ties to the report is a low "Needs review" finding with one Analyst recommendation and no action | `Needs Review` (code) | tested |
 | Shared principals across reports mint one actioned Proposal and record convergence | `Proposal Convergence` (code) on multi-candidate (two assume-role slots) | tested |
 | Investigation stays in the triggering space | space-isolation case in `evals/hunt_watch.spec.ts` | tested |
 | Approve executes the action, dismiss does not, and the Investigation closes either way | `evals/hunt_watch_approval.spec.ts` | tested |

@@ -6,6 +6,7 @@
  */
 
 import { css } from '@emotion/react';
+import { EuiLoadingSpinner } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { AttachmentTile } from './attachment_tile';
@@ -13,6 +14,12 @@ import { AttachmentTile } from './attachment_tile';
 const getViewAriaLabel = (label: string): string =>
   i18n.translate('xpack.agentBuilder.thumbnailAttachmentPill.viewAriaLabel', {
     defaultMessage: 'View image {label}',
+    values: { label },
+  });
+
+const getUploadingLabel = (label: string): string =>
+  i18n.translate('xpack.agentBuilder.thumbnailAttachmentPill.uploadingLabel', {
+    defaultMessage: 'Uploading {label}',
     values: { label },
   });
 
@@ -26,6 +33,8 @@ export interface ThumbnailAttachmentPillProps {
   onRemoveAttachment?: () => void;
   onClick?: () => void;
   isHighlighted?: boolean;
+  /** The image is still uploading: it is dimmed, with a spinner over it, and cannot be opened. */
+  isLoading?: boolean;
 }
 
 export const ThumbnailAttachmentPill: React.FC<ThumbnailAttachmentPillProps> = ({
@@ -35,11 +44,12 @@ export const ThumbnailAttachmentPill: React.FC<ThumbnailAttachmentPillProps> = (
   onRemoveAttachment,
   onClick,
   isHighlighted = false,
+  isLoading = false,
 }) => (
   <AttachmentTile
     attachmentId={attachmentId}
     onRemoveAttachment={onRemoveAttachment}
-    onClick={onClick}
+    onClick={isLoading ? undefined : onClick}
     clickAriaLabel={getViewAriaLabel(label)}
     isHighlighted={isHighlighted}
   >
@@ -51,7 +61,23 @@ export const ThumbnailAttachmentPill: React.FC<ThumbnailAttachmentPillProps> = (
         height: 100%;
         object-fit: cover;
         display: block;
+        opacity: ${isLoading ? 0.4 : 1};
       `}
     />
+    {isLoading && (
+      <div
+        role="status"
+        aria-label={getUploadingLabel(label)}
+        css={css`
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        `}
+      >
+        <EuiLoadingSpinner size="m" />
+      </div>
+    )}
   </AttachmentTile>
 );

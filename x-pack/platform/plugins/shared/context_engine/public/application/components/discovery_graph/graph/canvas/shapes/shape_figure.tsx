@@ -7,7 +7,7 @@
 
 import { transparentize } from '@elastic/eui';
 import { css, type CSSObject } from '@emotion/react';
-import React from 'react';
+import React, { type FocusEventHandler } from 'react';
 import type { NodeShape } from '../../levels';
 
 export type FigureShape = Exclude<NodeShape, 'dot'>;
@@ -25,7 +25,7 @@ const SHAPE_PRESETS: Record<FigureShape, ShapePreset> = {
   circle: {
     backgroundAlpha: 0.06,
     hoverBackgroundAlpha: 0.12,
-    borderAlpha: 0.55,
+    borderAlpha: 0.85,
     geometry: {
       width: '100%',
       height: '100%',
@@ -35,7 +35,7 @@ const SHAPE_PRESETS: Record<FigureShape, ShapePreset> = {
   diamond: {
     backgroundAlpha: 0.14,
     hoverBackgroundAlpha: 0.26,
-    borderAlpha: 0.75,
+    borderAlpha: 0.85,
     // A square rotated 45deg whose corners touch the node box.
     geometry: {
       position: 'absolute',
@@ -67,6 +67,10 @@ export interface ShapeFigureProps {
   'aria-hidden'?: boolean | 'true' | 'false';
   /** Set on the shape element: the <button> or the <div>, not the sizing root. */
   'data-test-subj'?: string;
+  /** Only set on the interactive <button>, the plain <div> is not focusable. */
+  'aria-describedby'?: string;
+  onFocus?: FocusEventHandler<HTMLElement>;
+  onBlur?: FocusEventHandler<HTMLElement>;
 }
 
 export const ShapeFigure = ({
@@ -81,6 +85,9 @@ export const ShapeFigure = ({
   'aria-label': ariaLabel,
   'aria-hidden': ariaHidden,
   'data-test-subj': dataTestSubj,
+  'aria-describedby': ariaDescribedBy,
+  onFocus,
+  onBlur,
 }: ShapeFigureProps): React.ReactElement => {
   const preset = SHAPE_PRESETS[shape];
   const borderAlpha = borderAlphaOverride ?? preset.borderAlpha;
@@ -107,7 +114,10 @@ export const ShapeFigure = ({
       css={shapeCss}
       className={className}
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
       data-test-subj={dataTestSubj}
+      onFocus={onFocus}
+      onBlur={onBlur}
     />
   ) : (
     <div css={shapeCss} className={className} data-test-subj={dataTestSubj} />
