@@ -7,28 +7,16 @@
 
 import { boundedString, schema } from '@kbn/config-schema';
 
-/** ISO-8601-ish date strings used in Analyzer time ranges (peer: endpoint actions list). */
 const DATE_STRING_MAX_LENGTH = 64;
-/** Body `agentId` from the UI; empty string is valid when no agent is selected. */
+/** Empty string allowed; the UI sends '' when no agent is selected. */
 const BODY_AGENT_ID_MAX_LENGTH = 256;
-/** ECS / schema field names and opaque entity / event ids. */
 const FIELD_OR_ID_MAX_LENGTH = 1024;
-/**
- * Index pattern with optional remote cluster alias:
- * 1000-character alias + ':' + 256-character pattern (Session View / K8s Security peer).
- */
+/** 1000-char cluster alias + ':' + 256-char pattern (Session View / K8s Security). */
 const INDEX_PATTERN_MAX_LENGTH = 1257;
-/**
- * Base64url pagination cursor for related events.
- * Sized for JSON+utf8+base64url of `{timestamp, eventID}` when `eventID` is at
- * FIELD_OR_ID_MAX_LENGTH with multibyte characters (CJK worst case ~4154).
- */
+/** JSON+base64url of {timestamp,eventID}; CJK eventID at 1024 is ~4154 encoded. */
 const AFTER_EVENT_CURSOR_MAX_LENGTH = 8192;
-/** Coarse entity type label on related-events requests. */
 const ENTITY_TYPE_MAX_LENGTH = 128;
-/** Elasticsearch `_id` for the entities route. */
 const DOCUMENT_ID_MAX_LENGTH = 512;
-/** Reporting-only threshold for the related-events filter DSL. */
 const FILTER_WARN_MAX_LENGTH = 32768;
 
 /**

@@ -16,7 +16,7 @@ jest.mock('@kbn/schema-string-helpers', () => ({
 
 const charsOfLength = (length: number): string => 'a'.repeat(length);
 
-/** Mirrors server `urlEncodeCursor` so this common test stays free of a server import. */
+/** Same encoding as server urlEncodeCursor; local copy avoids a server import. */
 const encodeResolverCursor = (data: { timestamp: number; eventID: string }): string =>
   Buffer.from(JSON.stringify(data), 'utf8')
     .toString('base64')
