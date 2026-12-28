@@ -230,6 +230,19 @@ const AdditionalMultiSelectField = React.memo<AdditionalFieldProps>(
 );
 AdditionalMultiSelectField.displayName = 'AdditionalMultiSelectField';
 
+/** Resilient input types that `AdditionalFormField` can render. Keep in sync with its `switch`. */
+export const SUPPORTED_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'text',
+  'textarea',
+  'datetimepicker',
+  'datepicker',
+  'boolean',
+  'number',
+  'select',
+  'select_owner',
+  'multiselect',
+]);
+
 export interface AdditionalFormFieldProps {
   field: ResilientFieldMetadata;
 }
@@ -258,6 +271,7 @@ export const AdditionalFormField = React.memo<AdditionalFormFieldProps>(({ field
     case 'number':
       return <AdditionalGenericField {...props} Component={NumericField} />;
     case 'select':
+    case 'select_owner':
       return <AdditionalSelectField {...props} />;
     case 'multiselect':
       return <AdditionalMultiSelectField {...props} />;

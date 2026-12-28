@@ -6,14 +6,39 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 
-import { AdditionalFormField, type AdditionalFormFieldProps } from './additional_form_field';
+import {
+  AdditionalFormField,
+  SUPPORTED_INPUT_TYPES,
+  type AdditionalFormFieldProps,
+} from './additional_form_field';
 
 import { renderWithTestingProviders } from '../../../common/mock';
 import { MockFormWrapperComponent } from '../test_utils';
 
 describe('Resilient AdditionalFormField', () => {
+  it.each([...SUPPORTED_INPUT_TYPES])('renders an input for the supported type %s', (inputType) => {
+    renderWithTestingProviders(
+      <MockFormWrapperComponent>
+        <AdditionalFormField
+          field={{
+            name: 'test_field',
+            input_type: inputType,
+            values: [],
+            read_only: false,
+            required: null,
+            text: 'Test field',
+            internal: false,
+            prefix: null,
+          }}
+        />
+      </MockFormWrapperComponent>
+    );
+
+    expect(screen.getByText('Test field')).toBeInTheDocument();
+  });
+
   describe('select field', () => {
     const testSelectField: AdditionalFormFieldProps['field'] = {
       name: 'test_select',
@@ -68,6 +93,35 @@ describe('Resilient AdditionalFormField', () => {
       );
       const selectField = screen.getByTestId('resilientAdditionalField-test_select');
       expect(selectField).not.toBeRequired();
+    });
+  });
+
+  describe('select_owner field', () => {
+    it('renders the owners as options without preselecting one', () => {
+      renderWithTestingProviders(
+        <MockFormWrapperComponent>
+          <AdditionalFormField
+            field={{
+              name: 'owner_id',
+              input_type: 'select_owner',
+              values: [
+                { default: false, label: 'Jane', value: 41, enabled: true, hidden: false },
+                { default: false, label: 'SOC Tier 1', value: 50, enabled: true, hidden: false },
+              ],
+              read_only: false,
+              required: null,
+              text: 'Owner',
+              internal: true,
+              prefix: null,
+            }}
+          />
+        </MockFormWrapperComponent>
+      );
+
+      const select = screen.getByTestId('resilientAdditionalField-owner_id');
+      expect(select).toHaveValue('');
+      expect(within(select).getByRole('option', { name: 'Jane' })).toHaveValue('41');
+      expect(within(select).getByRole('option', { name: 'SOC Tier 1' })).toHaveValue('50');
     });
   });
 

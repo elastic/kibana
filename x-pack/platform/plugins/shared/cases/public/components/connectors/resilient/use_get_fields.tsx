@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useQuery } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import type { HttpSetup } from '@kbn/core/public';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import { useCasesToast } from '../../../common/use_cases_toast';
@@ -33,14 +33,24 @@ export interface EnhancedFieldMetaData extends ResilientFieldMetadata {
 
 export const useGetFields = ({ http, connector }: Props) => {
   const { showErrorToast } = useCasesToast();
+  const queryClient = useQueryClient();
+  const queryKey = connectorsQueriesKeys.resilientGetFields(connector?.id ?? '');
   return useQuery<ActionTypeExecutorResult<GetFieldsData>, ServerError>(
-    connectorsQueriesKeys.resilientGetFields(connector?.id ?? ''),
+    queryKey,
     async ({ signal }) => {
       const fields = await getFields({
         http,
         signal,
         connectorId: connector?.id ?? '',
       });
+
+      // Connector errors are returned as successful responses without data. Keep the last loaded
+      // fields, otherwise a failed refetch removes the form inputs and the user loses their edits.
+      if (fields.status === 'error') {
+        const previous =
+          queryClient.getQueryData<ActionTypeExecutorResult<GetFieldsData>>(queryKey);
+        return { ...fields, data: previous?.data ?? { fields: [], fieldsObj: {} } };
+      }
 
       // prepare data for EuiComboBox and create a record for easy access
       const prepared = fields.data

@@ -21,7 +21,7 @@ import {
   useFormData,
 } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { useKibana } from '../../../common/lib/kibana';
-import { AdditionalFormField } from './additional_form_field';
+import { AdditionalFormField, SUPPORTED_INPUT_TYPES } from './additional_form_field';
 import type { ConnectorFieldsProps } from '../types';
 import { useGetFields } from './use_get_fields';
 import * as i18n from './translations';
@@ -42,14 +42,16 @@ export const AdditionalFormFields = React.memo<{
     connector,
   });
 
-  // We need to filter out read-only fields and the ones that have dedicated form entries
+  // We need to filter out read-only fields, the ones that have dedicated form entries, and the ones
+  // we cannot render an input for
   const options = useMemo<EuiComboBoxOptionOption<string>[]>(() => {
     const fields = fieldsData?.data?.fields || [];
     return fields.reduce<EuiComboBoxOptionOption<string>[]>((acc, field) => {
       if (
         field.read_only !== true &&
         field.name !== 'incident_type_ids' &&
-        field.name !== 'severity_code'
+        field.name !== 'severity_code' &&
+        SUPPORTED_INPUT_TYPES.has(field.input_type)
       ) {
         acc.push({
           label: field.text,
@@ -70,6 +72,10 @@ export const AdditionalFormFields = React.memo<{
         value: key,
       }));
     }
+  );
+
+  const [savedAdditionalFields] = React.useState<Record<string, unknown>>(() =>
+    additionalFieldsFormField.value ? JSON.parse(additionalFieldsFormField.value) : {}
   );
 
   const defaultAdditionalFields = useMemo(() => {
@@ -97,7 +103,10 @@ export const AdditionalFormFields = React.memo<{
           return acc;
         }
         const fieldMetaData = fieldsMetadataRecord[key];
-        if (!fieldMetaData) {
+        // Without an input there is no form value: the input type is not supported, or the connector
+        // fields are not available. Keep the saved value instead of silently dropping it.
+        if (!fieldMetaData || value === undefined) {
+          acc[key] = savedAdditionalFields[key];
           return acc;
         }
         acc[key] = formFieldToResilientFieldValue(value, fieldMetaData);
@@ -113,7 +122,7 @@ export const AdditionalFormFields = React.memo<{
         additionalFieldsFormField.setValue(newValue);
       }
     }
-  }, [additionalFields, additionalFieldsFormField, fields, fieldsData]);
+  }, [additionalFields, additionalFieldsFormField, fields, fieldsData, savedAdditionalFields]);
 
   return (
     <Form form={form}>

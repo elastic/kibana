@@ -22,7 +22,9 @@ export function formFieldToResilientFieldValue(
     return value.toDate().getTime();
   } else if (
     typeof value === 'string' &&
-    (fieldMetadata.input_type === 'select' || fieldMetadata.input_type === 'number')
+    (fieldMetadata.input_type === 'select' ||
+      fieldMetadata.input_type === 'select_owner' ||
+      fieldMetadata.input_type === 'number')
   ) {
     // SelectFields and NumberFields return strings but resilient expects numbers or undefined
     return value ? Number(value) : null;

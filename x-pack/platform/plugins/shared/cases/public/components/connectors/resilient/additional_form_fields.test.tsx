@@ -5,7 +5,7 @@
  * 2.0.
  */
 import React from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import moment from 'moment';
 import userEvent from '@testing-library/user-event';
 
@@ -133,6 +133,32 @@ describe('AdditionalFormFields', () => {
     expect(screen.getByText('Description (not read-only)')).toBeInTheDocument();
   });
 
+  it('does not offer fields with an input type that cannot be rendered', async () => {
+    renderWithTestingProviders(
+      <MockFormWrapperComponent>
+        <UseField
+          path="fields.additionalFields"
+          component={AdditionalFormFields}
+          componentProps={{
+            isInSidebarForm: false,
+            connector: {
+              id: 'resilient-1',
+              name: 'Resilient',
+              connector_type_id: '.resilient',
+            },
+          }}
+        />
+      </MockFormWrapperComponent>
+    );
+
+    const comboBox = screen.getByTestId('comboBoxSearchInput');
+    await userEvent.click(comboBox);
+    fireEvent.change(comboBox, { target: { value: 'Test' } });
+
+    expect(await screen.findByRole('option', { name: 'Test text' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Test unsupported' })).not.toBeInTheDocument();
+  });
+
   describe('saved values', () => {
     // In the mocked connector metadata, `test_select` and `test_multi_select` both mark
     // 110 ("Option 2") as the default; 100 is "Option 1".
@@ -201,6 +227,75 @@ describe('AdditionalFormFields', () => {
       renderWithSavedFields(saved);
 
       await screen.findByTestId('resilientAdditionalField-test_select');
+
+      expect(screen.getByTestId('additionalFieldsValue')).toHaveTextContent(saved);
+    });
+
+    it('should save the selected owner as a number', async () => {
+      renderWithSavedFields('');
+
+      const comboBox = screen.getByTestId('comboBoxSearchInput');
+      await userEvent.click(comboBox);
+      fireEvent.change(comboBox, { target: { value: 'Owner' } });
+      fireEvent.click(await screen.findByRole('option', { name: 'Owner' }));
+
+      await userEvent.selectOptions(
+        await screen.findByTestId('resilientAdditionalField-owner_id'),
+        'SOC Tier 1'
+      );
+
+      await waitFor(() =>
+        expect(screen.getByTestId('additionalFieldsValue')).toHaveTextContent(
+          JSON.stringify({ owner_id: 50 })
+        )
+      );
+    });
+
+    it('should show and keep the saved owner', async () => {
+      const saved = JSON.stringify({ owner_id: 40, test_select: 100 });
+      renderWithSavedFields(saved);
+
+      expect(await screen.findByTestId('resilientAdditionalField-owner_id')).toHaveValue('40');
+      expect(screen.getByTestId('additionalFieldsValue')).toHaveTextContent(saved);
+    });
+
+    it('should keep the saved value of an unsupported field when another field is edited', async () => {
+      renderWithSavedFields(JSON.stringify({ test_unsupported: 'keep me', test_select: 100 }));
+
+      await userEvent.selectOptions(
+        await screen.findByTestId('resilientAdditionalField-test_select'),
+        'Option 3'
+      );
+
+      await waitFor(() =>
+        expect(screen.getByTestId('additionalFieldsValue')).toHaveTextContent(
+          JSON.stringify({ test_unsupported: 'keep me', test_select: 120 })
+        )
+      );
+    });
+
+    it('should drop the saved value of an unsupported field when the field is removed', async () => {
+      renderWithSavedFields(JSON.stringify({ test_unsupported: 'remove me', test_select: 100 }));
+
+      await screen.findByTestId('resilientAdditionalField-test_select');
+      const pill = screen
+        .getAllByTestId('euiComboBoxPill')
+        .find(({ textContent }) => textContent === 'Test unsupported');
+      await userEvent.click(within(pill as HTMLElement).getByRole('button'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('additionalFieldsValue')).toHaveTextContent(
+          JSON.stringify({ test_select: 100 })
+        )
+      );
+    });
+
+    it('should keep the saved values when the connector fields cannot be loaded', async () => {
+      useGetFieldsMock.mockReturnValue({ isLoading: false, isFetching: false, data: undefined });
+      const saved = JSON.stringify({ owner_id: 40, test_select: 100 });
+      renderWithSavedFields(saved);
+
+      await screen.findByTestId('resilientAdditionalFieldsComboBox');
 
       expect(screen.getByTestId('additionalFieldsValue')).toHaveTextContent(saved);
     });

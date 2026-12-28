@@ -30,6 +30,14 @@ describe('utils', () => {
       expect(result).toBe(42);
     });
 
+    it('should convert select_owner field to number', () => {
+      const result = formFieldToResilientFieldValue('42', {
+        input_type: 'select_owner',
+      } as EnhancedFieldMetaData);
+
+      expect(result).toBe(42);
+    });
+
     it('should convert empty select field to undefined', () => {
       const result = formFieldToResilientFieldValue('', {
         input_type: 'select',
