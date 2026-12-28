@@ -1714,6 +1714,8 @@ const InternalUnifiedDataTable = React.forwardRef<
                 cellActionsMetadata={allCellActionsMetadata}
                 cellActionsHandling={cellActionsHandling}
                 visibleCellActions={visibleCellActions}
+                externalCustomRenderers={externalCustomRenderers}
+                isCompressed={dataGridDensity === DataGridDensity.COMPACT}
                 getCellValue={getCellValue}
                 isInteractive={isInteractive}
                 showSelection={isInteractive && controlColumnIds.includes(SELECT_ROW)}

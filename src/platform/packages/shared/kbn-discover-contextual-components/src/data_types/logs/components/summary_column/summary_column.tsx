@@ -9,14 +9,7 @@
 
 import { DataGridDensity, type DataGridCellValueElementProps } from '@kbn/unified-data-table';
 import React, { useMemo } from 'react';
-import {
-  EuiButtonIcon,
-  EuiCodeBlock,
-  EuiFlexGroup,
-  EuiText,
-  EuiTitle,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiCodeBlock, EuiFlexGroup, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { JsonCodeEditor } from '@kbn/unified-doc-viewer-plugin/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { CoreStart } from '@kbn/core-lifecycle-browser';
@@ -36,13 +29,7 @@ import {
   formatJsonDocumentForContent,
   isTraceDocument,
 } from './utils';
-import {
-  closeCellActionPopoverText,
-  contentLabel,
-  jsonLabel,
-  resourceLabel,
-  traceLabel,
-} from '../translations';
+import { contentLabel, jsonLabel, resourceLabel, traceLabel } from '../translations';
 
 export interface SummaryColumnFactoryDeps {
   density: DataGridDensity | undefined;
@@ -138,6 +125,9 @@ export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
   const { row, dataView, fieldFormats, onFilter, closePopover, share, core, isTracesSummary } =
     props;
 
+  const { euiTheme } = useEuiTheme();
+  const firstHeadingCss = { paddingInlineEnd: euiTheme.size.xl };
+
   const filterAndClosePopover: AllSummaryColumnProps['onFilter'] = useMemo(() => {
     if (!onFilter) return undefined;
 
@@ -193,31 +183,22 @@ export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
   const shouldRenderSource = !shouldRenderContent;
 
   return (
-    <EuiFlexGroup direction="column" css={{ position: 'relative', width: 580 }}>
-      <EuiToolTip
-        content={closeCellActionPopoverText}
-        disableScreenReaderOutput
-        anchorProps={{ css: { position: 'absolute', right: 0 } }}
-      >
-        <EuiButtonIcon
-          aria-label={closeCellActionPopoverText}
-          data-test-subj="docTableClosePopover"
-          iconSize="s"
-          iconType="cross"
-          size="xs"
-          onClick={closePopover}
-        />
-      </EuiToolTip>
+    // Only the first heading needs to leave room for the grid's close button.
+    <EuiFlexGroup
+      direction="column"
+      data-details-layout="overlay"
+      css={{ width: 580, minWidth: '100%', maxWidth: '100%' }}
+    >
       {shouldRenderResource && (
         <EuiFlexGroup direction="column" gutterSize="s">
-          <EuiTitle size="xxs">
+          <EuiTitle size="xxs" css={firstHeadingCss}>
             <span>{isTraceDoc ? traceLabel : resourceLabel}</span>
           </EuiTitle>
           <Resource fields={resourceFields} onFilter={filterAndClosePopover} />
         </EuiFlexGroup>
       )}
       <EuiFlexGroup direction="column" gutterSize="s">
-        <EuiTitle size="xxs">
+        <EuiTitle size="xxs" css={shouldRenderResource ? undefined : firstHeadingCss}>
           <span>{contentLabel}</span>
         </EuiTitle>
         {shouldRenderContent && (

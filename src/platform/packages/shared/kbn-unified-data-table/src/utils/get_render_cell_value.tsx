@@ -148,7 +148,7 @@ export const getRenderCellValueFn = ({
     }
 
     if (CustomCellRenderer) {
-      return (
+      const content = (
         <span className={CELL_CLASS}>
           <CustomCellRenderer
             rowIndex={rowIndex}
@@ -166,6 +166,12 @@ export const getRenderCellValueFn = ({
             dataSource={dataSource}
           />
         </span>
+      );
+
+      return isDetails && isSourceColumn ? (
+        <CellPopover closePopover={closePopover}>{content}</CellPopover>
+      ) : (
+        content
       );
     }
 
@@ -256,25 +262,6 @@ function renderPopoverContent({
   dataSource: DataSource | undefined;
   isInteractive?: boolean;
 }) {
-  const closeButton = (
-    <EuiToolTip
-      content={i18n.translate('unifiedDataTable.grid.closePopover', {
-        defaultMessage: `Close popover`,
-      })}
-      disableScreenReaderOutput
-    >
-      <EuiButtonIcon
-        aria-label={i18n.translate('unifiedDataTable.grid.closePopover', {
-          defaultMessage: `Close popover`,
-        })}
-        data-test-subj="docTableClosePopover"
-        iconSize="s"
-        iconType="cross"
-        size="xs"
-        onClick={closePopover}
-      />
-    </EuiToolTip>
-  );
   if (
     useTopLevelObjectColumns ||
     field?.type === '_source' ||
@@ -285,7 +272,7 @@ function renderPopoverContent({
         row={row}
         columnId={columnId}
         useTopLevelObjectColumns={useTopLevelObjectColumns}
-        closeButton={closeButton}
+        closeButton={<PopoverCloseButton closePopover={closePopover} />}
       />
     );
   }
@@ -298,35 +285,78 @@ function renderPopoverContent({
       : value;
 
   return (
+    <CellPopover closePopover={closePopover}>
+      <DataTablePopoverCellValue>
+        <div
+          data-test-subj="dataTableExpandCellActionPopoverValue"
+          css={css`
+            white-space: pre-wrap;
+            max-height: 350px;
+            overflow: auto;
+          `}
+          tabIndex={0}
+        >
+          {formatFieldValueReact({
+            value: formattedValue,
+            hit: row.raw,
+            fieldFormats,
+            dataView,
+            field,
+            options: { isInteractive },
+          })}
+        </div>
+      </DataTablePopoverCellValue>
+    </CellPopover>
+  );
+}
+
+function PopoverCloseButton({ closePopover }: { closePopover: () => void }) {
+  const label = i18n.translate('unifiedDataTable.grid.closePopover', {
+    defaultMessage: 'Close popover',
+  });
+
+  return (
+    <EuiToolTip content={label} disableScreenReaderOutput>
+      <EuiButtonIcon
+        aria-label={label}
+        data-test-subj="docTableClosePopover"
+        iconSize="s"
+        iconType="cross"
+        size="xs"
+        onClick={closePopover}
+      />
+    </EuiToolTip>
+  );
+}
+
+function CellPopover({
+  children,
+  closePopover,
+}: React.PropsWithChildren<{ closePopover: () => void }>) {
+  return (
     <EuiFlexGroup
       gutterSize="none"
       direction="row"
       responsive={false}
       data-test-subj="dataTableExpandCellActionPopover"
+      css={{ position: 'relative' }}
     >
-      <EuiFlexItem>
-        <DataTablePopoverCellValue>
-          <div
-            data-test-subj="dataTableExpandCellActionPopoverValue"
-            css={css`
-              white-space: pre-wrap;
-              max-height: 350px;
-              overflow: auto;
-            `}
-            tabIndex={0}
-          >
-            {formatFieldValueReact({
-              value: formattedValue,
-              hit: row.raw,
-              fieldFormats,
-              dataView,
-              field,
-              options: { isInteractive },
-            })}
-          </div>
-        </DataTablePopoverCellValue>
+      <EuiFlexItem
+        css={{
+          minWidth: 0,
+          // Opted-in content reserves room for the adjacent close button in its first row.
+          '&:has([data-details-layout="overlay"]) + *': {
+            position: 'absolute',
+            insetBlockStart: 0,
+            insetInlineEnd: 0,
+          },
+        }}
+      >
+        {children}
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>{closeButton}</EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <PopoverCloseButton closePopover={closePopover} />
+      </EuiFlexItem>
     </EuiFlexGroup>
   );
 }

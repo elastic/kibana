@@ -219,6 +219,9 @@ columnHelper.accessor({
   focusable content of the cell, such as its links. F2 moves into the cell's content instead: the
   buttons in the tab are not tab stops. In a column without details, the tab is the only place for
   the actions, so F2 moves to its buttons after the content.
+- `renderCell` and `renderDetails` receive `isExpanded` and `closePopover()`. Both renderers see
+  `isExpanded` while the cell's details are open. Calling `closePopover()` closes those details
+  and returns focus to the cell. It has no effect when the cell's details are closed.
 - `visibleActions` limits a cell's tab to its column's first actions; the details still show every
   action. By default the tab shows every action. A column without `renderDetails` shows every
   action in its tab whatever the count, since it has no details to show the others in.

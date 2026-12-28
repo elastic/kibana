@@ -205,7 +205,12 @@ const DataGridCellComponent = <TRow extends object>({
     },
     [setDetailsCell]
   );
-  const closeDetailsAndRestoreFocus = useCallback(() => closeDetails('cell'), [closeDetails]);
+  const closeDetailsAndRestoreFocus = useCallback(() => {
+    // A renderer can retain this callback after another cell has opened its details.
+    if (detailsPanelRef.current) {
+      closeDetails('cell');
+    }
+  }, [closeDetails]);
   // Focus returns to the cell once the details' focus lock is gone. The cell's row stays rendered
   // while it is active, so focusing it scrolls it into view, unless it is to stay where it is.
   useLayoutEffect(() => {
@@ -309,7 +314,12 @@ const DataGridCellComponent = <TRow extends object>({
     ]
   );
 
-  const content = renderDataGridCell(column, cellContext, value);
+  const renderContext = {
+    ...cellContext,
+    isExpanded: isDetailsOpen,
+    closePopover: closeDetailsAndRestoreFocus,
+  };
+  const content = renderDataGridCell(column, renderContext, value);
   const contentId = useId();
   // Describes what Enter does: activate the cell, open its details, or move into its content and
   // actions.
@@ -374,7 +384,7 @@ const DataGridCellComponent = <TRow extends object>({
           getBoundary={getDetailsBoundary}
           onClose={closeDetails}
         >
-          {renderDataGridCellDetails(column, cellContext, value)}
+          {renderDataGridCellDetails(column, renderContext, value)}
         </DataGridCellDetails>
       )}
     </div>

@@ -41,7 +41,8 @@ import { DataLoadingState, UnifiedDataTable } from './data_table';
 import { ColumnControlWithSummary } from './column_control_with_summary';
 import { renderCustomToolbar } from './custom_toolbar/render_custom_toolbar';
 import { dataViewsMock } from '../../__mocks__/data_views';
-import { defaultTimeColumnWidth } from '../constants';
+import { DataGridDensity, defaultTimeColumnWidth } from '../constants';
+import type { CustomCellRenderer } from '../types';
 import { copyToClipboard, EuiButton, EuiThemeProvider } from '@elastic/eui';
 import { createAction, type Action } from '@kbn/ui-actions-plugin/public';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -378,6 +379,123 @@ describe('UnifiedDataTable', () => {
       });
     });
 
+    it('passes the displayed record and position to custom cells while preserving copy and filters', async () => {
+      const props = getRendererProps();
+      const rendered = jest.fn();
+      const renderers: CustomCellRenderer = {
+        name: function City(cell) {
+          const { setCellProps, row } = cell;
+          React.useEffect(() => {
+            setCellProps({
+              className: 'city',
+              'data-test-subj': 'cityCell',
+              style: { fontWeight: 'bold' },
+            });
+          }, [setCellProps]);
+          rendered(cell);
+          return <span>Location {row.id}</span>;
+        },
+      };
+      const table = (externalCustomRenderers?: CustomCellRenderer) => (
+        <DataTableWithI18n
+          {...props}
+          useDiscoverDataGrid
+          columns={['bytes', 'name']}
+          sort={[['bytes', 'asc']]}
+          rowsPerPageState={1}
+          rowsPerPageOptions={[1, 3]}
+          dataGridDensityState={DataGridDensity.NORMAL}
+          externalCustomRenderers={externalCustomRenderers}
+          copyValueConverters={{ name: ({ row }) => `City ${row.id}` }}
+        />
+      );
+      const { rerender } = render(table(renderers));
+      expect(await screen.findByText('Location oslo')).toBeVisible();
+      await userEvent.click(screen.getByTestId('pagination-button-2'));
+      const cell = await screen.findByRole('gridcell', { name: 'Location tromso' });
+      expect(rendered).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          row: rows[2],
+          rowIndex: 2,
+          columnId: 'name',
+          colIndex: 3,
+          dataView: props.dataView,
+          dataSource: props.dataSource,
+          fieldFormats: props.services.fieldFormats,
+          isCompressed: false,
+          isDetails: false,
+          isExpanded: false,
+          isExpandable: true,
+        })
+      );
+      expect(within(cell).getByTestId('cityCell')).toHaveClass('city');
+      expect(within(cell).getByTestId('cityCell')).toHaveStyle({ fontWeight: 'bold' });
+      const setData = jest.fn();
+      await userEvent.click(cell);
+      fireEvent.copy(cell, { clipboardData: { setData } });
+      expect(setData).toHaveBeenCalledWith('text/plain', 'City tromso');
+      await userEvent.click(within(cell).getByRole('button', { name: 'Filter for this name' }));
+      expect(props.onFilter).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'name' }),
+        'Tromso',
+        '+'
+      );
+
+      rerender(table({ name: ({ row }) => <span>New profile {row.id}</span> }));
+      expect(await screen.findByText('New profile tromso')).toBeVisible();
+      expect(screen.queryByTestId('cityCell')).not.toBeInTheDocument();
+
+      rerender(table());
+      expect(await screen.findByRole('gridcell', { name: 'Tromsø' })).toBeVisible();
+    });
+
+    it('renders custom Summary details and lets the renderer close them and restore focus', async () => {
+      const props = getRendererProps();
+      render(
+        <DataTableWithI18n
+          {...props}
+          useDiscoverDataGrid
+          columns={['_source']}
+          visibleCellActions={3}
+          externalCustomRenderers={{
+            _source: ({ row, isDetails, isExpandable, isExpanded, closePopover }) =>
+              isDetails ? (
+                <button onClick={closePopover}>Filter {row.id}</button>
+              ) : (
+                <span>{[row.id, isExpandable, isExpanded].join(' ')}</span>
+              ),
+          }}
+        />
+      );
+
+      const cell = await screen.findByRole('gridcell', { name: 'bergen true false' });
+      await userEvent.click(cell);
+      await userEvent.keyboard('{Enter}');
+      const details = within(await screen.findByRole('dialog', { name: 'Cell details' }));
+      expect(cell).toHaveAccessibleName('bergen true true');
+      expect(screen.getByRole('gridcell', { name: 'oslo true false' })).toBeVisible();
+      expect(details.getAllByRole('button', { name: /^Close/ })).toHaveLength(1);
+      await userEvent.click(details.getByRole('button', { name: 'Filter bergen' }));
+      expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
+      await waitFor(() => expect(cell).toHaveFocus());
+      expect(cell).toHaveAccessibleName('bergen true false');
+    });
+
+    it('keeps the JSON source view ahead of custom Summary renderers', async () => {
+      const renderSummary = jest.fn(() => <span>Custom summary</span>);
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          columns={['name']}
+          documentsDisplayModeState="json"
+          externalCustomRenderers={{ _source: renderSummary }}
+        />
+      );
+      expect(await screen.findByRole('gridcell', { name: /"name": "Bergen"/ })).toBeVisible();
+      expect(renderSummary).not.toHaveBeenCalled();
+    });
+
     it('limits inline actions and keeps all actions available in cell details', async () => {
       render(
         <DataTableWithI18n
@@ -587,6 +705,13 @@ describe('UnifiedDataTable', () => {
             useDiscoverDataGrid
             visibleCellActions={3}
             renderMode={renderMode}
+            externalCustomRenderers={{
+              name: ({ row, isExpandable }) => (
+                <span>
+                  {row.id} {isExpandable ? 'expandable' : 'read-only'}
+                </span>
+              ),
+            }}
             services={{
               ...props.services,
               uiActions: { ...servicesMock.uiActions, getTriggerCompatibleActions },
@@ -594,7 +719,8 @@ describe('UnifiedDataTable', () => {
             cellActionsTriggerId="myTrigger"
           />
         );
-        const cell = await enterCell('Bergen');
+        const cell = await enterCell('bergen read-only');
+        expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
         expect(cell.queryByRole('group', { name: 'Cell actions' })).not.toBeInTheDocument();
         expect(getTriggerCompatibleActions).not.toHaveBeenCalled();
       }

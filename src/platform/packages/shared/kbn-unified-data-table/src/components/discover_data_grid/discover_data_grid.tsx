@@ -14,7 +14,7 @@ import { i18n } from '@kbn/i18n';
 import {
   createDataGridColumnHelper,
   DataGrid,
-  type DataGridCellContext,
+  type DataGridCellRenderContext,
   type DataGridControlColumn,
 } from '@kbn/discover-data-grid';
 import {
@@ -32,6 +32,7 @@ import { getColumnDisplayName, OPEN_DETAILS, SELECT_ROW } from '../data_table_co
 import { DocumentSelectionCheckbox } from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
 import type { UnifiedDataTableProps } from '../data_table';
+import { CustomCell } from './custom_cell';
 import { useDefaultCellActions } from './use_default_cell_actions';
 import { useTriggerActions } from './use_trigger_actions';
 
@@ -66,8 +67,13 @@ const createGetRowId = (sourceRows: DataTableRecord[]) => {
 
 interface DiscoverDataGridProps extends Pick<
   UnifiedDataTableProps,
-  'cellActionsTriggerId' | 'cellActionsMetadata' | 'cellActionsHandling' | 'visibleCellActions'
+  | 'cellActionsTriggerId'
+  | 'cellActionsMetadata'
+  | 'cellActionsHandling'
+  | 'visibleCellActions'
+  | 'externalCustomRenderers'
 > {
+  isCompressed: boolean;
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
   visibleColumns: string[];
@@ -94,6 +100,8 @@ export const DiscoverDataGrid = ({
   cellActionsMetadata,
   cellActionsHandling,
   visibleCellActions,
+  externalCustomRenderers,
+  isCompressed,
   getCellValue,
   isInteractive,
   showSelection,
@@ -136,29 +144,102 @@ export const DiscoverDataGrid = ({
     toastNotifications,
   });
 
+  const controls = useMemo(() => {
+    const result: Array<DataGridControlColumn<DataTableRecord>> = [];
+    if (showSelection) {
+      result.push({
+        id: SELECT_ROW,
+        ariaLabel: i18n.translate('unifiedDataTable.selectColumnHeader', {
+          defaultMessage: 'Select column',
+        }),
+        width: 32,
+        renderCell: ({ row, displayIndex }) => (
+          <DocumentSelectionCheckbox record={row} rowIndex={offset + displayIndex} />
+        ),
+      });
+    }
+    if (showExpand) {
+      result.push({
+        id: OPEN_DETAILS,
+        ariaLabel: i18n.translate('unifiedDataTable.grid.documentDetailsHeader', {
+          defaultMessage: 'Document details',
+        }),
+        width: 32,
+        renderCell: ({ row, displayIndex }) => (
+          <DocumentExpandButton record={row} rowNumber={offset + displayIndex + 1} />
+        ),
+      });
+    }
+    return result;
+  }, [showSelection, showExpand, offset]);
+
   const columns = useMemo(
     () =>
       visibleColumns.map((columnId, columnIndex) => {
         const field = fields[columnIndex];
         const registered = triggerActions?.[columnIndex];
         const columnSettings = settings?.columns?.[columnId];
+        const renderer =
+          externalCustomRenderers &&
+          Object.hasOwn(externalCustomRenderers, columnId) &&
+          !(columnId === SOURCE_COLUMN && documentsDisplayMode === 'json')
+            ? externalCustomRenderers[columnId]
+            : undefined;
+        const isExpandable =
+          allowActions && (visibleCellActions !== undefined || Boolean(renderer));
         const getText = (index: number) =>
           valueToStringConverter(offset + index, columnId).formattedString;
         const renderValue = (
-          { row, value, displayIndex }: DataGridCellContext<DataTableRecord, unknown>,
-          maxDisplayLength?: number
-        ) =>
-          columnId === SOURCE_COLUMN
-            ? getText(displayIndex)
-            : formatFieldValueReact({
-                value,
-                hit: row.raw,
-                fieldFormats,
-                dataView,
-                field,
-                options: { isInteractive },
-                maxDisplayLength,
-              });
+          {
+            row,
+            value,
+            displayIndex,
+            isExpanded,
+            closePopover,
+          }: DataGridCellRenderContext<DataTableRecord, unknown>,
+          isDetails: boolean
+        ) => {
+          const cellRef = isDetails ? undefined : registered?.getCellRef(row);
+          if (renderer) {
+            return (
+              <CustomCell
+                renderer={renderer}
+                cellRef={cellRef}
+                row={row}
+                rowIndex={offset + displayIndex}
+                columnId={columnId}
+                colIndex={controls.length + columnIndex}
+                isDetails={isDetails}
+                isExpanded={isExpanded}
+                closePopover={closePopover}
+                isExpandable={isExpandable}
+                isCompressed={isCompressed}
+                dataView={dataView}
+                dataSource={dataSource}
+                fieldFormats={fieldFormats}
+              />
+            );
+          }
+          const content =
+            columnId === SOURCE_COLUMN
+              ? getText(displayIndex)
+              : formatFieldValueReact({
+                  value,
+                  hit: row.raw,
+                  fieldFormats,
+                  dataView,
+                  field,
+                  options: { isInteractive },
+                  maxDisplayLength: isDetails ? undefined : MAX_RENDERED_FIELD_VALUE_LENGTH,
+                });
+          return isDetails ? (
+            content
+          ) : (
+            <span className={CELL_CLASS} ref={cellRef}>
+              {content}
+            </span>
+          );
+        };
         return columnHelper.accessor({
           // A field can have the same name as a control column.
           id: `field:${columnId}`,
@@ -188,17 +269,17 @@ export const DiscoverDataGrid = ({
             : undefined,
           visibleActions: visibleCellActions,
           // The grid only limits inline actions when the rest are available in cell details.
-          renderDetails: allowActions && visibleCellActions !== undefined ? renderValue : undefined,
-          renderCell: (context) => (
-            <span className={CELL_CLASS} ref={registered?.getCellRef(context.row)}>
-              {renderValue(context, MAX_RENDERED_FIELD_VALUE_LENGTH)}
-            </span>
-          ),
+          renderDetails: isExpandable ? (context) => renderValue(context, true) : undefined,
+          renderCell: (context) => renderValue(context, false),
         });
       }),
     [
       visibleColumns,
       dataView,
+      dataSource,
+      controls.length,
+      externalCustomRenderers,
+      isCompressed,
       fields,
       allowActions,
       cellActionsHandling,
@@ -214,35 +295,6 @@ export const DiscoverDataGrid = ({
       isInteractive,
     ]
   );
-
-  const controls = useMemo(() => {
-    const result: Array<DataGridControlColumn<DataTableRecord>> = [];
-    if (showSelection) {
-      result.push({
-        id: SELECT_ROW,
-        ariaLabel: i18n.translate('unifiedDataTable.selectColumnHeader', {
-          defaultMessage: 'Select column',
-        }),
-        width: 32,
-        renderCell: ({ row, displayIndex }) => (
-          <DocumentSelectionCheckbox record={row} rowIndex={offset + displayIndex} />
-        ),
-      });
-    }
-    if (showExpand) {
-      result.push({
-        id: OPEN_DETAILS,
-        ariaLabel: i18n.translate('unifiedDataTable.grid.documentDetailsHeader', {
-          defaultMessage: 'Document details',
-        }),
-        width: 32,
-        renderCell: ({ row, displayIndex }) => (
-          <DocumentExpandButton record={row} rowNumber={offset + displayIndex + 1} />
-        ),
-      });
-    }
-    return result;
-  }, [showSelection, showExpand, offset]);
 
   return (
     <div css={container}>
