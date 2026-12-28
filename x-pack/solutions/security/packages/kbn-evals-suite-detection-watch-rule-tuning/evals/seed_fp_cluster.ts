@@ -8,6 +8,7 @@
 import { createHash, randomUUID } from 'crypto';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { isSweepFalsePositive } from '../src/approval_checks';
 import { ALERTS_INDEX } from '../src/constants';
 
 /**
@@ -630,6 +631,62 @@ export const seededEvidence = (fixtureId: string, ruleType: string) => ({
 // comparison drops every doc where this field is missing, so a seeded alert
 // without it is invisible to the worker — the whole cluster gets harvested away
 // and the eval scores a seeding bug as "opened no review children".
+const RULE_SOURCE_INDEX = 'logs-endpoint.events.process-default';
+
+/** Age of the alerts when source events are seeded: past the rule's live `now-10m` lookback. */
+const BACKTEST_ALERT_AGE_MS = 60 * 60 * 1000;
+
+/** Hosts other than the noisy one, so an exception on it reduces the backtest without zeroing it. */
+const QUIET_ENTITIES = [
+  { host: 'app-server-02', user: 'svc_app', ip: '10.0.5.21' },
+  { host: 'dev-laptop-07', user: 'j.doe', ip: '10.0.6.37' },
+  { host: 'web-09', user: 'deploy', ip: '10.0.7.49' },
+];
+
+/**
+ * Source events for the review's backtest, one minute apart and ending just before the last
+ * false positive, which is where both previews end.
+ */
+const sourceEvents = (fixtureId: string, lastFpAt: Date): Array<Record<string, unknown>> => {
+  const noisy = ENTITY_PROFILES[fixtureId] ?? [];
+  const quiet = QUIET_ENTITIES.map((entity) => ({ ...entity, process: noisy[0].process }));
+  return [...noisy, ...quiet].map((e, i) => {
+    const doc: Record<string, unknown> = {
+      '@timestamp': new Date(lastFpAt.getTime() - (i + 1) * 60 * 1000).toISOString(),
+      event: { kind: 'event', category: ['process'], type: ['start'] },
+      host: { name: e.host },
+      user: { name: e.user },
+      source: { ip: e.ip },
+      process: { name: e.process },
+    };
+    for (const [path, values] of Object.entries(EVIDENCE_FIELDS[fixtureId] ?? {})) {
+      setPath(doc, path, values[0]);
+    }
+    return doc;
+  });
+};
+
+const indexSourceEvents = async (
+  esClient: EsClient,
+  events: Array<Record<string, unknown>>,
+  ids: string[]
+): Promise<void> => {
+  if (events.length === 0) return;
+  const response = await esClient.bulk({
+    index: RULE_SOURCE_INDEX,
+    refresh: 'wait_for',
+    // A data stream only accepts `create`.
+    operations: events.flatMap((event, i) => [{ create: { _id: ids[i] } }, event]),
+  });
+  if (response.errors) {
+    throw new Error(
+      `bulk indexing failed for source events: ${JSON.stringify(
+        response.items?.find((item) => item.create?.error)?.create?.error
+      )?.slice(0, 500)}`
+    );
+  }
+};
+
 const baseAlert = (
   ruleUuid: string,
   ruleName: string,
@@ -658,8 +715,16 @@ const baseAlert = (
 export const seedRuleAndFpAlerts = async (
   { fetch, esClient, log }: SeedContext,
   fixture: SeedFixtureSpec,
-  uniqueRuleId: string
-): Promise<{ seededUuid: string; ruleId: string }> => {
+  uniqueRuleId: string,
+  { withSourceEvents = false }: { withSourceEvents?: boolean } = {}
+): Promise<{
+  seededUuid: string;
+  ruleId: string;
+  /** Alerts indexed for the rule, and how many of them the sweep counts as false positives. */
+  alertCount: number;
+  fpCount: number;
+  sourceEventIds: string[];
+}> => {
   // The rule name and description are read by the agent: the harvest KEEPs
   // `kibana.alert.rule.name` and the worker interpolates it straight into the diagnose
   // prompt, and the agent can fetch the rule (description included) through its tools.
@@ -690,7 +755,7 @@ export const seedRuleAndFpAlerts = async (
         type: fixture.ruleType,
         query: FIXTURE_QUERIES[fixture.id],
         language: 'kuery',
-        index: ['logs-endpoint.events.process-default'],
+        index: [RULE_SOURCE_INDEX],
         ...ruleScoring(fixture.id),
         ...ruleWindow(fixture.id),
         to: 'now',
@@ -731,12 +796,17 @@ export const seedRuleAndFpAlerts = async (
   }
   // Schedule fixtures spread their alerts across the lookback so the cluster reads as routine
   // recurrence the over-wide window sweeps in, not a burst.
+  const backdateMs = withSourceEvents ? BACKTEST_ALERT_AGE_MS : 0;
   const alertTime = (i: number): Date =>
-    new Date(Date.now() - hoursAgo(fixture.id, i) * 60 * 60 * 1000);
+    new Date(Date.now() - backdateMs - hoursAgo(fixture.id, i) * 60 * 60 * 1000);
   const docs = fixtureAlerts(fixture.id, fixture.ruleType).map((alert, i) => ({
     ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, ruleScoring(fixture.id), alertTime(i)),
     ...alert,
-  })) as Array<Record<string, unknown> & { 'kibana.alert.uuid': string }>;
+  })) as Array<Record<string, unknown> & { '@timestamp': string; 'kibana.alert.uuid': string }>;
+  const events = withSourceEvents
+    ? sourceEvents(fixture.id, new Date(Math.max(...docs.map((d) => Date.parse(d['@timestamp'])))))
+    : [];
+  const sourceEventIds = events.map(() => randomUUID());
   try {
     const bulkResp = await esClient.bulk({
       index: ALERTS_INDEX,
@@ -752,18 +822,26 @@ export const seedRuleAndFpAlerts = async (
         )?.slice(0, 500)}`
       );
     }
+    await indexSourceEvents(esClient, events, sourceEventIds);
   } catch (error) {
-    await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
+    await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId, sourceEventIds);
     throw error;
   }
   log.info(`indexed ${docs.length} closed-FP alerts for rule uuid ${seededUuid}`);
-  return { seededUuid, ruleId };
+  return {
+    seededUuid,
+    ruleId,
+    alertCount: docs.length,
+    fpCount: docs.filter(isSweepFalsePositive).length,
+    sourceEventIds,
+  };
 };
 
 export const cleanupSeededArtifacts = async (
   { fetch, esClient, log }: SeedContext,
   seededUuid: string | undefined,
-  ruleId: string
+  ruleId: string,
+  sourceEventIds: string[] = []
 ): Promise<void> => {
   // Alerts first (they reference the rule), then the rule itself. `seededUuid` is the
   // seeded rule's real uuid (returned by seedRuleAndFpAlerts); `ruleId` is the opaque
@@ -776,6 +854,16 @@ export const cleanupSeededArtifacts = async (
     log.warning(
       `cleanup of seeded ${what} failed: ${error instanceof Error ? error.message : String(error)}`
     );
+  if (sourceEventIds.length > 0) {
+    await esClient
+      .deleteByQuery({
+        index: RULE_SOURCE_INDEX,
+        query: { ids: { values: sourceEventIds } },
+        refresh: true,
+        conflicts: 'proceed',
+      })
+      .catch(report(`source events for rule ${seededUuid}`));
+  }
   if (seededUuid) {
     await esClient
       .deleteByQuery({

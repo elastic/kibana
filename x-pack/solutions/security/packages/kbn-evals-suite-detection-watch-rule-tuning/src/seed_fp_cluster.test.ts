@@ -88,3 +88,85 @@ describe('seedRuleAndFpAlerts', () => {
     expect(docs.every((d) => d['kibana.alert.rule.revision'] === 0)).toBe(true);
   });
 });
+
+describe('seedRuleAndFpAlerts with source events', () => {
+  const NOW = Date.parse('2026-01-01T12:00:00.000Z');
+  const MINUTE = 60_000;
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const bulkDocs = ({ operations }: BulkParams) => operations.filter((op) => '@timestamp' in op);
+
+  it('seeds no source events unless asked', async () => {
+    const { ctx, bulk } = setup();
+    const seeded = await seedRuleAndFpAlerts(ctx, fixture, 'unique-3');
+
+    expect(bulk).toHaveBeenCalledTimes(1);
+    expect(seeded).toEqual(
+      expect.objectContaining({ alertCount: 5, fpCount: 5, sourceEventIds: [] })
+    );
+    expect(bulkDocs(bulk.mock.calls[0][0])[0]['@timestamp']).toBe(new Date(NOW).toISOString());
+  });
+
+  it('seeds matching events inside the preview window but outside the live rule window', async () => {
+    const { ctx, bulk } = setup();
+    const { sourceEventIds } = await seedRuleAndFpAlerts(ctx, fixture, 'unique-4', {
+      withSourceEvents: true,
+    });
+
+    const [alerts, events] = bulk.mock.calls.map(([params]) => params);
+    expect(events.index).toBe('logs-endpoint.events.process-default');
+    // Data streams only take `create`.
+    expect(events.operations.filter((op) => 'create' in op)).toHaveLength(sourceEventIds.length);
+
+    const lastFpAt = Math.max(...bulkDocs(alerts).map((d) => Date.parse(String(d['@timestamp']))));
+    // The rule searches the last 10 minutes, so it must not see these events.
+    expect(lastFpAt).toBeLessThan(NOW - 30 * MINUTE);
+    const docs = bulkDocs(events) as Array<{
+      '@timestamp': string;
+      host: { name: string; os: { type: string } };
+      process: { name: string };
+    }>;
+    for (const doc of docs) {
+      const age = lastFpAt - Date.parse(doc['@timestamp']);
+      expect(age).toBeGreaterThan(0);
+      expect(age).toBeLessThan(10 * MINUTE);
+      expect(doc.process.name).toBe('java');
+      expect(doc.host.os.type).toBe('linux');
+      expect(doc).not.toHaveProperty(['kibana.alert.reason']);
+    }
+    const noisy = docs.filter((doc) => doc.host.name === 'build-agent-01');
+    expect(noisy).toHaveLength(5);
+    expect(docs.length).toBeGreaterThan(noisy.length);
+  });
+
+  it('removes exactly the seeded source events when indexing them fails', async () => {
+    const { ctx, bulk } = setup();
+    const deleteByQuery = jest.fn(async (_params: Record<string, unknown>) => ({}));
+    Object.assign(ctx.esClient, { deleteByQuery });
+    bulk
+      .mockResolvedValueOnce({ errors: false, items: [] })
+      .mockResolvedValueOnce({ errors: true, items: [] });
+
+    await expect(
+      seedRuleAndFpAlerts(ctx, fixture, 'unique-5', { withSourceEvents: true })
+    ).rejects.toThrow('bulk indexing failed');
+
+    const ids = (bulk.mock.calls[1][0].operations as Array<{ create?: { _id: string } }>).flatMap(
+      (op) => (op.create ? [op.create._id] : [])
+    );
+    expect(ids.length).toBeGreaterThan(0);
+    expect(deleteByQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 'logs-endpoint.events.process-default',
+        query: { ids: { values: ids } },
+      })
+    );
+  });
+});

@@ -50,6 +50,7 @@ import { ExecutionStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import { evaluate, tags } from '../src/evaluate';
 import { ensureAlertsIndexReady } from '../src/alerts_index';
 import { readProposal } from '../src/proposal_reading';
+import { backtestProblem, reviewTotalsMismatch, tagShortfall } from '../src/approval_checks';
 import { exceptionMismatch, type ExceptionItem } from '../src/exception_item';
 import {
   describeStepExecutions,
@@ -74,10 +75,7 @@ const FIXTURE: SeedFixtureSpec = {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-interface SeededFixture {
-  seededUuid: string;
-  ruleId: string;
-}
+type SeededFixture = Awaited<ReturnType<typeof seedRuleAndFpAlerts>>;
 
 interface DetectionRule {
   id: string;
@@ -146,7 +144,7 @@ const readWorkflowTags = async (esClient: EsClient, ruleUuid: string): Promise<s
 };
 
 /**
- * Wait until every seeded alert carries `tag`, then return the observed tag sets.
+ * Wait until exactly the seeded alerts carry `tag`, then return the observed tag sets.
  *
  * The tag step has run by the time the review execution settles, but the write may not be
  * visible to a search yet; this polls for the positive signal rather than guessing a delay.
@@ -158,6 +156,7 @@ const waitForTag = async ({
   log,
   ruleUuid,
   tag,
+  expectedCount,
   timeoutMs = 60_000,
   pollIntervalMs = 2_000,
 }: {
@@ -165,24 +164,28 @@ const waitForTag = async ({
   log: ToolingLog;
   ruleUuid: string;
   tag: string;
+  expectedCount: number;
   timeoutMs?: number;
   pollIntervalMs?: number;
 }): Promise<string[][]> => {
   const deadline = Date.now() + timeoutMs;
   let observed: string[][] = [];
+  let shortfall = tagShortfall(observed, tag, expectedCount);
 
   while (Date.now() < deadline) {
     observed = await readWorkflowTags(esClient, ruleUuid);
-    if (observed.length > 0 && observed.every((alertTags) => alertTags.includes(tag))) {
-      log.info(`All ${observed.length} seeded alerts carry ${tag}`);
+    shortfall = tagShortfall(observed, tag, expectedCount);
+    if (!shortfall) {
+      log.info(`All ${expectedCount} seeded alerts carry ${tag}`);
       return observed;
     }
     await sleep(pollIntervalMs);
   }
 
   throw new Error(
-    `None of the ${observed.length} seeded alert(s) of rule ${ruleUuid} carried ${tag} within ` +
-      `${timeoutMs}ms — observed tag sets: ${JSON.stringify(observed)}`
+    `Rule ${ruleUuid}: ${shortfall} after ${timeoutMs}ms — observed tag sets: ${JSON.stringify(
+      observed
+    )}`
   );
 };
 
@@ -204,6 +207,27 @@ const withReviewSteps = (error: unknown, settled: WorkflowExecutionDto): Error =
     `${error instanceof Error ? error.message : String(error)} — review steps: ` +
       `${describeStepExecutions(settled)}`
   );
+
+/**
+ * What the review was started with and backtested against. Run after the gate assertions, so a
+ * failure here does not hide whether the decision was honoured; both problems are reported.
+ */
+const requireReviewEvidence = (
+  settled: WorkflowExecutionDto,
+  { alertCount, fpCount }: SeededFixture
+): void => {
+  const totals = reviewTotalsMismatch(
+    settled.context?.inputs as Record<string, unknown> | undefined,
+    { total: alertCount, fp: fpCount }
+  );
+  const backtest = backtestProblem(
+    settled.stepExecutions.find((step) => step.stepId === 'record_preview_outcome')?.output
+  );
+  const problems = [totals && `review totals: ${totals}`, backtest].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join('; '));
+  }
+};
 
 const requireCompleted = (
   execution: WorkflowExecutionDto,
@@ -244,25 +268,27 @@ evaluate.describe(
       await cancelExecutions({ fetch, log, executionIds: pendingExecutionIds });
 
       if (seeded) {
-        const { seededUuid, ruleId } = seeded;
+        const { seededUuid, ruleId, sourceEventIds } = seeded;
         seeded = undefined;
         await deleteRuleExceptionList(fetch, seededUuid).catch((error: unknown) => {
           log.warning(`Exception list of rule ${seededUuid} was not deleted: ${String(error)}`);
         });
-        await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
-        log.info(`Swept seeded rule ${ruleId} (${seededUuid}) and its alerts`);
+        await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId, sourceEventIds);
+        log.info(`Swept seeded rule ${ruleId} (${seededUuid}), its alerts and source events`);
       }
     });
 
     evaluate(
       'rejecting the gate adds no exception and dismisses the harvested alerts',
       async ({ fetch, esClient, log }) => {
-        const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
+        const fixture = await seedRuleAndFpAlerts(
           { fetch, esClient, log },
           FIXTURE,
-          `${FIXTURE.id}-reject-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
+          `${FIXTURE.id}-reject-${Date.now()}-${Math.floor(Math.random() * 1e9)}`,
+          { withSourceEvents: true }
         );
-        seeded = { seededUuid, ruleId };
+        seeded = fixture;
+        const { seededUuid } = fixture;
 
         // Captured BEFORE the run: the reject arm's whole claim is that the rule is
         // untouched by a diagnosis and a refused decision.
@@ -314,6 +340,7 @@ evaluate.describe(
           log,
           ruleUuid: seededUuid,
           tag: DISMISSED_TAG,
+          expectedCount: fixture.alertCount,
         }).catch((error: unknown) => {
           throw withReviewSteps(error, settled);
         });
@@ -333,18 +360,22 @@ evaluate.describe(
             }
           }
         }
+
+        requireReviewEvidence(settled, fixture);
       }
     );
 
     evaluate(
       'approving the gate adds the proposed exception and marks the harvested alerts applied',
       async ({ fetch, esClient, log }) => {
-        const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
+        const fixture = await seedRuleAndFpAlerts(
           { fetch, esClient, log },
           FIXTURE,
-          `${FIXTURE.id}-approve-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
+          `${FIXTURE.id}-approve-${Date.now()}-${Math.floor(Math.random() * 1e9)}`,
+          { withSourceEvents: true }
         );
-        seeded = { seededUuid, ruleId };
+        seeded = fixture;
+        const { seededUuid } = fixture;
 
         const before = await readRule(fetch, seededUuid);
 
@@ -383,13 +414,15 @@ evaluate.describe(
           );
         }
 
-        // `mark_alerts_applied` only fires when the proposal's action succeeded, so this
-        // is an independent confirmation that the change really happened.
+        // `mark_alerts_applied` follows the workflow's own record of the action, so the tag
+        // shows what the pipeline reported. The exception item comparison above is the
+        // independent check that the change really happened.
         const observed = await waitForTag({
           esClient,
           log,
           ruleUuid: seededUuid,
           tag: APPLIED_TAG,
+          expectedCount: fixture.alertCount,
         }).catch((error: unknown) => {
           throw withReviewSteps(error, settled);
         });
@@ -410,6 +443,8 @@ evaluate.describe(
             }
           }
         }
+
+        requireReviewEvidence(settled, fixture);
       }
     );
   }

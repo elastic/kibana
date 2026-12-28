@@ -141,7 +141,13 @@ The review proposes the exception through `propose_exception`, and the
 | reject | `approved: false` | no exception item on the rule, `query` and `updated_at` untouched, alerts tagged `detection-watch:tuning-dismissed` (and **not** applied/acknowledged) |
 | approve | `approved: true` | the rule's `rule_default` list holds exactly one item with the persisted proposal's name and entries, `query` untouched, alerts tagged `detection-watch:tuning-applied` |
 
-Both arms seed and sweep their own rule, so a failed arm cannot leak a fixture into a later run.
+Both arms also require the tag on exactly the seeded alerts, the review's `total_alert_count` and
+`total_fp_count` inputs to match them, and its backtest to have counted alerts. For that backtest
+they seed source events into `logs-endpoint.events.process-default`, with the alerts dated an hour
+back so that the live rule does not pick the events up.
+
+Both arms seed and sweep their own rule and source events, so a failed arm cannot leak a fixture
+into a later run.
 
 ```bash
 # Approval arms alone. The gate mechanics are deterministic, so n=1 is enough here
