@@ -108,7 +108,7 @@ describe('vegaEsqlAdditionalInstructions', () => {
     expect(vegaEsqlAdditionalInstructions).toContain('Do NOT rename the time field');
   });
 
-  it('does not include an unconditional dataset exception in the time filter rule', () => {
-    expect(vegaEsqlAdditionalInstructions).not.toContain('external dataset');
+  it('includes a dataset exception in the time filter rule', () => {
+    expect(vegaEsqlAdditionalInstructions).toContain('external dataset');
   });
 });
