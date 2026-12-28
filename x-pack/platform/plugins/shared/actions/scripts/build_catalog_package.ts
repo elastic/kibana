@@ -61,6 +61,15 @@ const loadOrCreateDevKey = async (keyDir: string, log: ToolingLog): Promise<Sign
   return key;
 };
 
+// The package spec's pattern for a connector id.
+const CATALOG_ID_PATTERN = /^\.[a-z0-9_]+$/;
+
+const compareVersions = (left: string, right: string): number => {
+  const [leftMajor, leftMinor] = left.split('.').map(Number);
+  const [rightMajor, rightMinor] = right.split('.').map(Number);
+  return leftMajor - rightMajor || leftMinor - rightMinor;
+};
+
 const isSpecFile = (path: string) => /\.ya?ml$/.test(path);
 
 // A spec file is YAML with schemaVersion at the top. Other YAML, such as vendor API overlays, is skipped.
@@ -78,6 +87,7 @@ const readSpecs = async (
 ): Promise<{ definitions: CatalogDefinitionFile[]; icons: Record<string, Buffer> }> => {
   const definitions: CatalogDefinitionFile[] = [];
   const icons: Record<string, Buffer> = {};
+  const iconVersions: Record<string, string> = {};
   const files = (await readdir(specsDir, { recursive: true })).filter(isSpecFile).sort();
   for (const file of files) {
     const path = join(specsDir, file);
@@ -93,12 +103,19 @@ const readSpecs = async (
       throw new Error(`${path}: ${error.message}`);
     }
     const { id, version, metadata } = spec;
+    if (!CATALOG_ID_PATTERN.test(id)) {
+      throw new Error(
+        `${path}: the id ${id} cannot be in a catalog package. The package spec allows only a-z, 0-9 and _ after the leading dot`
+      );
+    }
     if (definitions.some((definition) => definition.id === id && definition.version === version)) {
       throw new Error(`${path}: ${id}@${version} is in more than one spec file`);
     }
     const iconPath = metadata.icon?.path;
-    if (iconPath) {
+    // The package keeps one icon per id, from the newest version: the catalog pins that icon's hash.
+    if (iconPath && !(id in iconVersions && compareVersions(iconVersions[id], version) >= 0)) {
       icons[id] = await readFile(resolve(dirname(path), iconPath));
+      iconVersions[id] = version;
     }
     // The package keeps the icon next to the definition, as `icon.svg`.
     definitions.push({ id, version, yaml: iconPath ? withPackagedIconPath(yaml) : yaml });

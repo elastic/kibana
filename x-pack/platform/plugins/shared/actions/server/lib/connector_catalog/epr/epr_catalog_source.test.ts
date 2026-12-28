@@ -203,20 +203,51 @@ describe('createEprCatalogSource', () => {
     );
   });
 
-  it('ignores files outside kibana/connector_type, and names that are not MAJOR.MINOR', async () => {
+  it('ignores files outside kibana/connector_type, and non-definition files in it', async () => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version: '1.0.0',
       definitions: [
-        { id: '.abuseipdb', version: '1.0.0', yaml: 'id: .abuseipdb\n' },
         { id: '.virustotal', version: '1.0', yaml: 'id: .virustotal\nversion: "1.0"\n' },
       ],
+      icons: { '.virustotal': icon },
     });
     served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
 
     const { connectors } = JSON.parse(await createSource().getManifest());
 
     expect(connectors.map(({ id }: { id: string }) => id)).toEqual(['.virustotal']);
+  });
+
+  it.each([
+    ['a version that is not MAJOR.MINOR', '.abuseipdb', '1.0.0'],
+    ['an id with a dash', '.foo-bar', '1.0'],
+  ])('refuses a definition file with %s instead of dropping it', async (_name, id, version) => {
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [{ id, version, yaml: `id: ${id}\nversion: "1.0"\n` }],
+    });
+    served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
+
+    await expect(createSource().getManifest()).rejects.toThrow(
+      `The connector type definition "kibana/connector_type/${id.slice(1)}/${version}.yaml" must be named`
+    );
+  });
+
+  it('reads each definition once from the package, so the size limit counts it once', async () => {
+    await servePackage('1.0.0');
+    // Room for the definition and the icon once each.
+    const source = createSource(Buffer.byteLength(definitionYaml) + icon.length);
+    const { connectors } = JSON.parse(await source.getManifest());
+    const [{ id, version, definitionUrl, contentHash }] = connectors;
+
+    await expect(
+      source.getDefinition({ id, version, path: definitionUrl, contentHash })
+    ).resolves.toBe(definitionYaml);
+    await expect(
+      source.getAsset({ path: 'abuseipdb/icon.svg', sha256: sha256(icon) })
+    ).resolves.toEqual(icon);
   });
 
   it('fails when no version supports this Kibana', async () => {

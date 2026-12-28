@@ -122,6 +122,52 @@ describe('buildCatalogPackage', () => {
     await expect(build('1.0.0-dev.1')).rejects.toThrow(path);
   });
 
+  it('packages the icon of the newest version, comparing versions as numbers', async () => {
+    const fixture = (await readFile(SPEC_FIXTURE, 'utf8')).replace(
+      /^version: 1\.1$/m,
+      'version: "{v}"'
+    );
+    for (const version of ['1.9', '1.10']) {
+      const yaml = fixture.replace('{v}', version).replace('path: 1.1.svg', `path: ${version}.svg`);
+      await writeFile(join(specsDir, 'abuseipdb', `${version}.yaml`), yaml);
+      await writeFile(join(specsDir, 'abuseipdb', `${version}.svg`), `<svg id="${version}"/>`);
+    }
+
+    const { zipPath, publicKeyPath } = await build('1.0.0-dev.1');
+
+    const source = createEprCatalogSource({
+      client: createTestRegistryClient({
+        read: createFakeRegistryReader([
+          {
+            name: PACKAGE_NAME,
+            version: '1.0.0-dev.1',
+            zip: await readFile(zipPath),
+            signature: (await readFile(`${zipPath}.sig`)).toString('utf8'),
+          },
+        ]),
+        armoredPublicKey: await readFile(publicKeyPath, 'utf8'),
+      }),
+      packageName: PACKAGE_NAME,
+      includePrerelease: true,
+      maxUnpackedBytes: 1024 * 1024,
+      logger: loggingSystemMock.createLogger(),
+    });
+    await source.getManifest();
+    await expect(
+      source.getAsset({ path: 'abuseipdb/icon.svg', sha256: '' })
+    ).resolves.toEqual(Buffer.from('<svg id="1.10"/>'));
+  });
+
+  it('fails on an id the package spec does not allow, naming the file', async () => {
+    const path = join(specsDir, 'abuseipdb', 'dashed.yaml');
+    await writeFile(
+      path,
+      (await readFile(SPEC_FIXTURE, 'utf8')).replace('id: .abuseipdb', 'id: .abuse-ipdb')
+    );
+
+    await expect(build('1.0.0-dev.1')).rejects.toThrow(`${path}: the id .abuse-ipdb cannot`);
+  });
+
   it('fails when the folder has no spec', async () => {
     await rm(join(specsDir, 'abuseipdb', '1.1.yaml'));
 

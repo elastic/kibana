@@ -34,6 +34,8 @@ interface LoadedCatalog {
   opened: OpenedPackage;
   /** Paths relative to the catalog folder. */
   paths: Set<string>;
+  /** Definitions read to build the manifest, so the sync reads each file once from the package. */
+  definitions: Map<string, Buffer>;
 }
 
 const sha256 = (content: Buffer | string): string =>
@@ -165,7 +167,7 @@ export const createEprCatalogSource = ({
     logger.info(
       `Loaded ${packageName}-${version} from ${location}: ${paths.size} catalog file(s), package signed by key ${signedBy}`
     );
-    return { version, opened, paths };
+    return { version, opened, paths, definitions: new Map() };
   };
 
   // Files are read on demand, from the package of the last manifest only.
@@ -176,7 +178,7 @@ export const createEprCatalogSource = ({
     if (!current.paths.has(path)) {
       throw new Error(`${packageName}-${current.version} has no catalog file "${path}"`);
     }
-    return current.opened.readFile(`${CATALOG_ROOT}${path}`);
+    return current.definitions.get(path) ?? current.opened.readFile(`${CATALOG_ROOT}${path}`);
   };
 
   return {
@@ -190,10 +192,18 @@ export const createEprCatalogSource = ({
       current = loaded;
       const files: DefinitionFile[] = [];
       for (const path of loaded.paths) {
-        const [, folder, version] = DEFINITION_PATH_PATTERN.exec(path) ?? [];
-        if (folder !== undefined && version !== undefined) {
-          files.push(readDefinitionFile({ folder, version, path }, await readFile(path)));
+        if (!path.endsWith('.yaml')) {
+          continue;
         }
+        const [, folder, version] = DEFINITION_PATH_PATTERN.exec(path) ?? [];
+        if (folder === undefined || version === undefined) {
+          throw new Error(
+            `The connector type definition "${CATALOG_ROOT}${path}" must be named <id without the leading dot, using a-z, 0-9 and _>/<MAJOR.MINOR>.yaml`
+          );
+        }
+        const content = await readFile(path);
+        loaded.definitions.set(path, content);
+        files.push(readDefinitionFile({ folder, version, path }, content));
       }
       return buildManifest(loaded.version, files);
     },
