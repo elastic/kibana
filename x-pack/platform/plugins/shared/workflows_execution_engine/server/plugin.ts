@@ -46,7 +46,10 @@ import {
   setConcurrencyGroupLock,
 } from './concurrency/concurrency_group_lock';
 import { ConcurrencyManager } from './concurrency/concurrency_manager';
-import { maybeDrainConcurrencyQueueBeforeEnqueue } from './concurrency/concurrency_queue_drainer';
+import {
+  drainQueuedConcurrencyGroups,
+  maybeDrainConcurrencyQueueBeforeEnqueue,
+} from './concurrency/concurrency_queue_drainer';
 import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
 import type { WorkflowsExecutionEngineConfig } from './config';
 import {
@@ -1597,6 +1600,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       throw new Error('Core setup not available');
     }
     setConcurrencyGroupLock(new LockManagerService(this.coreSetup, this.logger));
+    void drainQueuedConcurrencyGroups({
+      workflowExecutionRepository,
+      workflowTaskManager,
+      logger: this.logger,
+    });
     setWorkflowExecutionFinishedPublisher({ pubsub: coreStart.pubsub, logger: this.logger });
 
     const dependencies: ContextDependencies = {
@@ -1703,7 +1711,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       context: Record<string, unknown>,
       defaultTriggeredBy: string,
       originalRequest: KibanaRequest,
-      options: { refresh: boolean | 'wait_for'; authenticatedUser?: string } = { refresh: false },
+      options: {
+        refresh: boolean | 'wait_for';
+        authenticatedUser?: string;
+        validateInputs?: boolean;
+      } = { refresh: false },
       afterPersist?: (
         workflowExecution: WorkflowExecutionForInputRendering
       ) => Promise<'proceed' | 'blocked' | 'stop'>
@@ -1771,6 +1783,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         now: new Date(),
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
+      // In memory, so the first save stores the final inputs. A later partial update cannot
+      // remove the inputs of an inactive branch.
+      if (options.validateInputs && workflowExecution.status !== ExecutionStatus.FAILED) {
+        validateWorkflowInputs(workflowExecution, coreStart, dependencies);
+      }
 
       const followUp = await this.triggerQuotas.withExecutionAdmission(
         workflowExecutionRepository,
@@ -1887,19 +1904,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         context,
         'manual',
         originalRequest,
-        { refresh: true },
+        { refresh: true, validateInputs: true },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
-            return 'stop';
-          }
-          const inputsValid = await validateWorkflowInputs(
-            execution,
-            workflowExecutionRepository,
-            this.logger,
-            coreStart,
-            dependencies
-          );
-          if (!inputsValid) {
             return 'stop';
           }
           const canProceed = await this.checkConcurrencyIfNeeded(execution);
@@ -2698,7 +2705,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       ...workflowExecution,
     } as EsWorkflowExecution;
 
-    // Concurrency keys are evaluated before validateWorkflowInputs renders and persists inputs.
+    // Concurrency keys are evaluated before validateWorkflowInputs renders the inputs.
     // Liquid-rendered input defaults or templated input values are not supported here.
     return this.concurrencyManager.evaluateConcurrencyKey(
       workflowSettings.concurrency,
