@@ -61,56 +61,75 @@ const secretText = (max: number, description: string) =>
     .describe(description);
 
 const analysisOptions = {
-  systems: stringList(
-    'Analysis systems (target OS profiles), for example w10x64. Omit for automatic selection.'
-  ),
-  internetAccess: flag('Give the analysis machine internet access.'),
-  internetSimulation: flag('Simulate the internet instead of giving real access.'),
-  analysisTime: z
-    .number()
-    .int()
-    .min(1)
-    .max(3600)
-    .optional()
-    .describe('Maximum analysis time in seconds, 1 to 3600.'),
-  deleteAfterDays: z
-    .number()
-    .int()
-    .min(1)
-    .max(365)
-    .optional()
-    .describe('Joe Sandbox Cloud only: delete the analysis after this many days (1 to 365).'),
-  tags: stringList('Tags for the submission.'),
-  comments: text(1024, 'Comment shown with the analysis.'),
-  reportCache: flag('Reuse an existing report of the same sample from the report cache.'),
-  fastMode: flag('Faster, less thorough analysis.'),
-  secondaryResults: flag('Produce secondary results such as generated Yara rules.'),
-  localizedInternetCountry: text(
-    64,
-    "Country to route the analysis machine's internet traffic through."
-  ),
-  languageAndLocale: text(64, 'Language, locale and keyboard layout of the analysis machine.'),
-  encryptWithPassword: secretText(
-    256,
-    'Encrypt the analysis results with this password. Encrypted reports are returned as Joe Sandbox sends them.'
-  ),
-  priority: z
-    .number()
-    .int()
-    .min(1)
-    .max(10)
-    .optional()
-    .describe('On-premises only: submission priority, 1 to 10.'),
-  otherParams: z
-    .partialRecord(
-      z.enum(OTHER_PARAM_KEYS),
-      z.union([z.boolean(), z.string().trim().min(1).max(256)])
+  systems: lazySchema(() =>
+    stringList(
+      'Analysis systems (target OS profiles), for example w10x64. Omit for automatic selection.'
     )
-    .optional()
-    .describe(
-      'Further submission options as key/value pairs; a boolean is sent as 1 or 0. Allowed keys: ' +
-        `${OTHER_PARAM_KEYS.join(', ')}. url-reputation and proxy-mode-config are Joe Sandbox Cloud only.`
-    ),
+  ),
+  internetAccess: lazySchema(() => flag('Give the analysis machine internet access.')),
+  internetSimulation: lazySchema(() =>
+    flag('Simulate the internet instead of giving real access.')
+  ),
+  analysisTime: lazySchema(() =>
+    z
+      .number()
+      .int()
+      .min(1)
+      .max(3600)
+      .optional()
+      .describe('Maximum analysis time in seconds, 1 to 3600.')
+  ),
+  deleteAfterDays: lazySchema(() =>
+    z
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .optional()
+      .describe('Joe Sandbox Cloud only: delete the analysis after this many days (1 to 365).')
+  ),
+  tags: lazySchema(() => stringList('Tags for the submission.')),
+  comments: lazySchema(() => text(1024, 'Comment shown with the analysis.')),
+  reportCache: lazySchema(() =>
+    flag('Reuse an existing report of the same sample from the report cache.')
+  ),
+  fastMode: lazySchema(() => flag('Faster, less thorough analysis.')),
+  secondaryResults: lazySchema(() =>
+    flag('Produce secondary results such as generated Yara rules.')
+  ),
+  localizedInternetCountry: lazySchema(() =>
+    text(64, "Country to route the analysis machine's internet traffic through.")
+  ),
+  languageAndLocale: lazySchema(() =>
+    text(64, 'Language, locale and keyboard layout of the analysis machine.')
+  ),
+  encryptWithPassword: lazySchema(() =>
+    secretText(
+      256,
+      'Encrypt the analysis results with this password. Encrypted reports are returned as Joe Sandbox sends them.'
+    )
+  ),
+  priority: lazySchema(() =>
+    z
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .optional()
+      .describe('On-premises only: submission priority, 1 to 10.')
+  ),
+  otherParams: lazySchema(() =>
+    z
+      .partialRecord(
+        z.enum(OTHER_PARAM_KEYS),
+        z.union([z.boolean(), z.string().trim().min(1).max(256)])
+      )
+      .optional()
+      .describe(
+        'Further submission options as key/value pairs; a boolean is sent as 1 or 0. Allowed keys: ' +
+          `${OTHER_PARAM_KEYS.join(', ')}. url-reputation and proxy-mode-config are Joe Sandbox Cloud only.`
+      )
+  ),
 };
 
 export const SubmitSampleInputSchema = lazySchema(() =>
