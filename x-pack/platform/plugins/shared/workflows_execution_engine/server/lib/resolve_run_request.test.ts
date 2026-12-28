@@ -34,6 +34,20 @@ describe('resolveRunRequest', () => {
     expect(result).toEqual({ starterRequest, runRequest: starterRequest });
   });
 
+  it.each(['owner', 'initiator'])('refuses %s even with an inherited account', async (mode) => {
+    await expect(
+      resolveRunRequest({
+        starterRequest,
+        workflow: workflowWith(` ${mode.toUpperCase()} `),
+        inheritedIdentity: {
+          type: 'service_account',
+          id: 'kibana/parent',
+          inheritedFrom: { workloadId: 'parent-workflow' },
+        },
+      })
+    ).rejects.toThrow(`Run as ${mode} isn't supported on this path yet.`);
+  });
+
   it('starts a service account run with the starter, acting as the service account', async () => {
     const result = await resolveRunRequest({
       starterRequest,
