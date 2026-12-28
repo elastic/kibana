@@ -32,7 +32,9 @@ interface EsqlResponse {
  * so a model that diagnoses from the prompt alone — plausible prose with no
  * investigation behind it — never invokes it. This evaluator scores 1 when at
  * least one successful TOOL span of that tool is found for the run. A run whose
- * calls of it all failed (span status `Error`) is left unscored, never 0.
+ * recorded calls of it all failed (span status `Error`) is left unscored, never 0.
+ * A call rejected for invalid arguments never starts the tool and leaves no span,
+ * so a run with only such calls scores 0: that is the model's mistake.
  *
  * Span lookup is two-stage:
  *  1. workflow trace id — direct join when agent spans share the review

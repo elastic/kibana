@@ -26,8 +26,8 @@
  *     fail-closed gate contract (a summary on every branch plus that branch's payload
  *     fields; a query only on a rule type the workflow can actually preview and apply).
  *     Expected to saturate at 1.0 — it is a smoke check, never a discriminating metric.
- *   - Tool Routing (CODE, trace-based): the diagnose step actually invoked
- *     `investigate-rule.get_alerts_by_ids` rather than answering from the prompt alone.
+ *   - Tool Routing (CODE, trace-based): the diagnose step called
+ *     `investigate-rule.get_alerts_by_ids` successfully rather than answering from the prompt alone.
  *   - TuningQuality (LLM): the summary is grounded in the seeded FP evidence.
  *
  * Every dataset run ends with a per-evaluator reliability line

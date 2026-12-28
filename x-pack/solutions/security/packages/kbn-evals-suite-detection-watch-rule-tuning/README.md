@@ -190,9 +190,11 @@ behind them. A fixture with no scored repetition counts as N/A.
 ### Known limits of the trace checks
 
 - `Tool Routing` checks that a call succeeded, not that it requested the right alerts.
-- A failed call is recognised by the error status of its tool span. A call stopped before it ran (a
-  declined or pending confirmation) has no tool span, so it counts as no call, and a call that returns
-  an error alongside other results is not marked and counts as successful.
+- A failed call is recognised by the error status of its tool span. A call that returns an error
+  alongside other results is not marked and counts as successful.
+- A call stopped before it ran (invalid arguments, or a declined or pending confirmation) has no tool
+  span, so it counts as no call. A model that only sends invalid arguments, such as an empty list of
+  alert ids, scores 0 on purpose, and the explanation says the tool "was not called".
 - `Tool Routing` scores from before failed calls were left unscored are not comparable with later ones.
 - If the Agent Builder catalog cannot be read during scoring, a missing call still scores 0 and its
   explanation marks it as unverified.
