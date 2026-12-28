@@ -170,7 +170,8 @@ apiTest.describe(
         expect(from !== null && Date.parse(from) > Date.now()).toBe(true);
         const inEffect = segments.filter(
           (segment) =>
-            segment.from === null || Date.parse(segment.from) < beforeUpdate + SEGMENT_START_DELAY_MS
+            segment.from === null ||
+            Date.parse(segment.from) < beforeUpdate + SEGMENT_START_DELAY_MS
         );
         expect(schedule.slice(0, inEffect.length)).toStrictEqual(inEffect);
 
