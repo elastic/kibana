@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Observable } from 'rxjs';
 import { concatMap, firstValueFrom, from, of, throwError } from 'rxjs';
 import { pick } from 'lodash';
 import moment from 'moment';
@@ -18,8 +17,6 @@ import type {
   KibanaRequest,
   Logger,
   PluginInitializerContext,
-  SharedGlobalConfig,
-  StartServicesAccessor,
 } from '@kbn/core/server';
 import { catchError, map, switchMap, tap } from 'rxjs';
 import type {
@@ -127,12 +124,6 @@ export interface SearchServiceStartDependencies {
   licensing?: LicensingPluginStart;
 }
 
-/** @internal */
-export interface SearchRouteDependencies {
-  getStartServices: StartServicesAccessor<{}, DataPluginStart>;
-  globalConfig$: Observable<SharedGlobalConfig>;
-}
-
 export class SearchService {
   private readonly aggsService = new AggsService();
   private readonly searchSourceService = new SearchSourceService();
@@ -166,7 +157,7 @@ export class SearchService {
     registerSearchRoute(router, this.logger, core.executionContext);
     registerSessionRoutes(router, this.logger);
 
-    this.sessionService.setup(core, {});
+    this.sessionService.setup(core);
 
     core.http.registerRouteHandlerContext<DataRequestHandlerContext, 'search'>(
       'search',
@@ -195,7 +186,7 @@ export class SearchService {
         this.isServerless
       )
     );
-    this.registerSearchStrategy(ESQL_SEARCH_STRATEGY, esqlSearchStrategyProvider(this.logger));
+    this.registerSearchStrategy(ESQL_SEARCH_STRATEGY, esqlSearchStrategyProvider());
     this.registerSearchStrategy(
       ESQL_ASYNC_SEARCH_STRATEGY,
       esqlAsyncSearchStrategyProvider(this.initializerContext.config.get().search, this.logger)
@@ -283,7 +274,7 @@ export class SearchService {
   ): ISearchStart {
     const { elasticsearch, savedObjects, uiSettings } = core;
 
-    this.sessionService.start(core, {});
+    this.sessionService.start();
 
     const aggs = this.aggsService.start({
       fieldFormats,

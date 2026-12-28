@@ -6,7 +6,6 @@
  */
 
 import Boom from '@hapi/boom';
-import { escapeRegExp } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type {
   Logger,
@@ -16,6 +15,7 @@ import type {
 } from '@kbn/core/server';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   CASE_SAVED_OBJECT,
   MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
@@ -183,33 +183,6 @@ export const isSortValues = (
   );
 };
 
-/**
- * Search characters whose Java lowercase or uppercase, which a case-insensitive Elasticsearch query
- * also matches, is outside their case-folding class: each also matches that character exactly.
- */
-const ONE_WAY_CASE_MATCHES: Readonly<Record<string, string>> = { '\u0130': 'i', '\u0131': 'I' };
-
-/**
- * Builds a test of whether a value contains `search`, ignoring case the way a `case_insensitive`
- * Elasticsearch query does: each search character matches every character of its Unicode simple
- * case-folding class, as a case-insensitive Unicode regular expression does, and `İ` and `ı` also
- * match `i` and `I`. Lowercasing whole strings would not match, since JavaScript lowercases by
- * context and can expand a character.
- */
-export const buildIncludesIgnoringCase = (search: string): ((value: string) => boolean) => {
-  const pattern = new RegExp(
-    [...search]
-      .map((char) => {
-        const oneWay = ONE_WAY_CASE_MATCHES[char];
-        return oneWay != null ? `(?:${char}|(?-i:${oneWay}))` : escapeRegExp(char);
-      })
-      .join(''),
-    'iu'
-  );
-
-  return (value) => pattern.test(value);
-};
-
 /** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
 const compareKeywords = (a: string, b: string): number =>
   Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
@@ -258,29 +231,27 @@ export const compareSortValues = (
   return 0;
 };
 
+/** Matches the observables that reference any of the cases. */
+const caseReferencesQuery = (caseIds: string[]): estypes.QueryDslQueryContainer => ({
+  nested: {
+    path: 'references',
+    query: {
+      bool: {
+        filter: [
+          { term: { 'references.type': CASE_SAVED_OBJECT } },
+          { terms: { 'references.id': caseIds } },
+        ],
+      },
+    },
+  },
+});
+
 /** Matches the observables of the cases that also match every one of `filters`. */
 export const caseObservablesQuery = (
   caseIds: string[],
   filters: estypes.QueryDslQueryContainer[] = []
 ): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      {
-        nested: {
-          path: 'references',
-          query: {
-            bool: {
-              filter: [
-                { term: { 'references.type': CASE_SAVED_OBJECT } },
-                { terms: { 'references.id': caseIds } },
-              ],
-            },
-          },
-        },
-      },
-      ...filters,
-    ],
-  },
+  bool: { filter: [caseReferencesQuery(caseIds), ...filters] },
 });
 
 /**
@@ -305,65 +276,126 @@ export const valueContainsQuery = (
     ? { match_none: {} }
     : { wildcard: { [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } } };
 
-export interface CaseIdsAggregations {
-  refs: { cases: { caseIds: { buckets: Array<{ key: string }> } } };
+export interface CaseIdsBucket {
+  key: string;
+  doc_count: number;
+}
+
+export interface CaseIdsAggregations<Bucket extends CaseIdsBucket = CaseIdsBucket> {
+  refs: { cases: { caseIds: { buckets: Bucket[]; sum_other_doc_count?: number } } };
 }
 
 /**
- * Groups the matching objects by case and keeps up to `size` case ids, the cases holding the most
- * matches first.
+ * Groups the matching objects by the case they reference. The `terms` options pick and order the
+ * case ids, by default the cases holding the most matches first; `aggs` runs under each case.
  */
 export const buildCaseIdsAggregations = (
-  size: number
+  terms: Omit<estypes.AggregationsTermsAggregation, 'field'>,
+  aggs?: Record<string, estypes.AggregationsAggregationContainer>
 ): Record<string, estypes.AggregationsAggregationContainer> => ({
   refs: {
     nested: { path: 'references' },
     aggs: {
       cases: {
         filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
-        aggs: { caseIds: { terms: { field: 'references.id', size } } },
+        aggs: {
+          caseIds: {
+            terms: { field: 'references.id', ...terms },
+            ...(aggs != null && { aggs }),
+          },
+        },
       },
     },
   },
 });
 
-/**
- * One clause per type key holding its values as a set, so the clause count follows the number of
- * types, not the number of observables, and stays far below Elasticsearch's clause limit.
- */
-export const keysQuery = (keys: ObservableKey[]): estypes.QueryDslQueryContainer => {
+/** The values of the keys grouped by type key, without repeats. */
+export const groupValuesByTypeKey = (keys: ObservableKey[]): Map<string, string[]> => {
   const valuesByTypeKey = new Map<string, Set<string>>();
   for (const { typeKey, value } of keys) {
     valuesByTypeKey.set(typeKey, (valuesByTypeKey.get(typeKey) ?? new Set()).add(value));
   }
 
-  return {
-    bool: {
-      should: [...valuesByTypeKey].map(([typeKey, values]) => ({
-        bool: {
-          filter: [
-            { term: { [observableField('type_key')]: typeKey } },
-            { terms: { [observableField('value')]: [...values] } },
-          ],
-        },
-      })),
-      minimum_should_match: 1,
-    },
-  };
+  return new Map([...valuesByTypeKey].map(([typeKey, values]) => [typeKey, [...values]]));
 };
 
-export interface PreviewAggregations {
-  refs: {
-    cases: {
-      caseIds: {
-        buckets: Array<{
-          key: string;
-          reverse: { doc_count: number; oldest?: { hits: { hits: SavedObjectsRawDoc[] } } };
-        }>;
-      };
-    };
-  };
+/** The fields an observable's type key and value are stored in, as Elasticsearch sees them. */
+interface ObservableKeyFields {
+  typeKey: string;
+  value: string;
 }
+
+export const OBSERVABLE_KEY_FIELDS: Readonly<ObservableKeyFields> = {
+  typeKey: observableField('type_key'),
+  value: observableField('value'),
+};
+
+/** The case's nested `observables` field. */
+const CASE_FIELD_OBSERVABLES = `${CASE_SAVED_OBJECT}.observables`;
+
+export const CASE_FIELD_KEY_FIELDS: Readonly<ObservableKeyFields> = {
+  typeKey: `${CASE_FIELD_OBSERVABLES}.typeKey`,
+  value: CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
+};
+
+/**
+ * One clause per type key holding its values as a set, so the clause count follows the number of
+ * types, not the number of observables, and stays far below Elasticsearch's clause limit. `fields`
+ * names the fields of the store the query runs on, `cases-observables` objects by default.
+ */
+export const keysQuery = (
+  keys: ObservableKey[],
+  fields: Readonly<ObservableKeyFields> = OBSERVABLE_KEY_FIELDS
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    should: [...groupValuesByTypeKey(keys)].map(([typeKey, values]) => ({
+      bool: {
+        filter: [{ term: { [fields.typeKey]: typeKey } }, { terms: { [fields.value]: values } }],
+      },
+    })),
+    minimum_should_match: 1,
+  },
+});
+
+/** Matches the cases whose `observables` field holds any of the keys. */
+export const caseFieldKeysQuery = (keys: ObservableKey[]): estypes.QueryDslQueryContainer => ({
+  nested: { path: CASE_FIELD_OBSERVABLES, query: keysQuery(keys, CASE_FIELD_KEY_FIELDS) },
+});
+
+/** Keeps the observables of `owners` when it is given. */
+export const ownersFilter = (owners?: string[]): estypes.QueryDslQueryContainer[] =>
+  owners != null ? [{ terms: { [observableField('owner')]: owners } }] : [];
+
+/**
+ * Matches the observables holding any of the keys, of `owners` when it is given, outside the
+ * excluded case.
+ */
+export const keysScopeQuery = ({
+  keys,
+  owners,
+  excludeCaseId,
+}: {
+  keys: ObservableKey[];
+  owners?: string[];
+  excludeCaseId?: string;
+}): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [keysQuery(keys), ...ownersFilter(owners)],
+    ...(excludeCaseId != null && { must_not: [caseReferencesQuery([excludeCaseId])] }),
+  },
+});
+
+export type PreviewAggregations<Hit = SavedObjectsRawDoc> = CaseIdsAggregations<
+  CaseIdsBucket & {
+    reverse: { doc_count: number; oldest?: { hits: { hits: Hit[] } } };
+  }
+>;
+
+/** Keeps the case field intact, including oversized imports, then fills any remaining preview slots. */
+export const mergeObservableValues = <T>(field: T[], oldest: T[]): T[] => [
+  ...field,
+  ...oldest.slice(0, Math.max(0, MAX_OBSERVABLES_PER_CASE - field.length)),
+];
 
 /**
  * How many of their oldest objects the cases need to fill their responses to 50 observables after
@@ -382,30 +414,28 @@ export const getPreviewSize = (cases: CaseWithFieldObservables[]): number =>
  */
 export const buildPreviewAggregations = (
   caseIds: string[],
-  previewSize: number
-): Record<string, estypes.AggregationsAggregationContainer> => ({
-  refs: {
-    nested: { path: 'references' },
-    aggs: {
-      cases: {
-        filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
-        aggs: {
-          caseIds: {
-            terms: { field: 'references.id', size: caseIds.length, include: caseIds },
-            aggs: {
-              reverse: {
-                reverse_nested: {},
-                ...(previewSize > 0 && {
-                  aggs: { oldest: { top_hits: { size: previewSize, sort: OLDEST_FIRST } } },
-                }),
+  previewSize: number,
+  sourceFields?: string[]
+): Record<string, estypes.AggregationsAggregationContainer> =>
+  buildCaseIdsAggregations(
+    { size: caseIds.length, include: caseIds },
+    {
+      reverse: {
+        reverse_nested: {},
+        ...(previewSize > 0 && {
+          aggs: {
+            oldest: {
+              top_hits: {
+                size: previewSize,
+                sort: OLDEST_FIRST,
+                ...(sourceFields && { _source: sourceFields }),
               },
             },
           },
-        },
+        }),
       },
-    },
-  },
-});
+    }
+  );
 
 export const getTotal = (total: estypes.SearchTotalHits | number | undefined): number =>
   typeof total === 'number' ? total : (total?.value ?? 0);

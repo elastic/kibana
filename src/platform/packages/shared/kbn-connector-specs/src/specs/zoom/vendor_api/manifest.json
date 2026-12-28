@@ -120,7 +120,7 @@
   "sources": {
     "meetings": {
       "apiVersion": "2",
-      "fetchedAt": "2026-12-07T11:15:01.379Z",
+      "fetchedAt": "2026-12-21T11:20:28.088Z",
       "format": "openapi",
       "url": "https://developers.zoom.us/api/zoap/meetings/methods"
     },

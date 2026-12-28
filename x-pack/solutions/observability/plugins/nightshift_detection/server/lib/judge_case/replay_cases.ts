@@ -6,35 +6,23 @@
  */
 
 import type { DetectionSignal } from '../../../common/detection_signal';
-import type { EvidenceStatusCounts, JudgeCaseReplayEntry } from '../../../common/judge_case_replay';
+import type { JudgeCaseReplayEntry } from '../../../common/judge_case_replay';
 import { getErrorMessage } from '../errors/get_error_message';
 import { buildCase } from './build_case';
-import type { EvidenceReader } from './evidence_reader';
-import type { JudgeCase } from './judge_case_types';
 import { MINUTE_MS } from '../../../common/time';
 
-const countEvidenceStatus = ({ evidence }: JudgeCase): EvidenceStatusCounts => ({
-  found: evidence.filter(({ result }) => result === 'found').length,
-  empty: evidence.filter(({ result }) => result === 'empty').length,
-  error: evidence.filter(({ result }) => result === 'error').length,
-  skipped: evidence.filter(({ result }) => result === 'skipped').length,
-});
-
 /**
- * Builds a `new_event` case for each signal, in order and with the
- * one reader, so the reader's cap falls on the last signals. A case that fails is reported on its
- * entry. Reads only: nothing is stored.
+ * Builds a `new_event` case for each signal, in order. A case that fails is reported on its entry.
+ * Runs no query and stores nothing.
  */
-export const replayCases = async ({
+export const replayCases = ({
   signals,
-  reader,
   now,
 }: {
   signals: DetectionSignal[];
-  reader: EvidenceReader;
   /** The replay's time in epoch milliseconds, to age each signal. */
   now: number;
-}): Promise<JudgeCaseReplayEntry[]> => {
+}): JudgeCaseReplayEntry[] => {
   const entries: JudgeCaseReplayEntry[] = [];
 
   for (const signal of signals) {
@@ -51,16 +39,11 @@ export const replayCases = async ({
     };
 
     try {
-      const { case: judgeCase, diagnostics } = await buildCase({
-        kind: 'new_event',
-        signal,
-        reader,
-      });
+      const { case: judgeCase, diagnostics } = buildCase({ kind: 'new_event', signal });
       entries.push({
         ...ref,
         case: judgeCase,
         diagnostics,
-        evidence_status: countEvidenceStatus(judgeCase),
         size_chars: JSON.stringify(judgeCase).length,
       });
     } catch (error) {
