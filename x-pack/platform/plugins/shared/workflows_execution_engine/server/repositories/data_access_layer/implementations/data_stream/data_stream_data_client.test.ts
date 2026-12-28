@@ -36,6 +36,7 @@ describe('DataStreamDataClient', () => {
     const metadataManager = {
       getMeta: () => meta,
       getMetaOrLoad: () => Promise.resolve(meta),
+      reloadForMissedRead: jest.fn<Promise<string[]>, [readonly string[]]>(async () => []),
     };
     const dataAccess = new DataStreamDataClient<{
       id: string;
@@ -51,7 +52,7 @@ describe('DataStreamDataClient', () => {
       dateField: 'createdAt',
       logger: loggerMock.create(),
     });
-    return { esClient, versionManager, dataAccess };
+    return { esClient, versionManager, metadataManager, dataAccess };
   };
 
   const excludeDeletedQuery = (query: Record<string, unknown>) => ({
@@ -455,6 +456,55 @@ describe('DataStreamDataClient', () => {
     await expect(dataAccess.getByIds(['a'])).rejects.toThrow(
       'Incomplete Elasticsearch read for executions [a]'
     );
+  });
+
+  it('reads a write index added by a rollover before falling back to search', async () => {
+    const ROLLED_OVER_INDEX = '.ds-.workflows-executions-ds-000002';
+    const { esClient, metadataManager, dataAccess } = createClient();
+    metadataManager.reloadForMissedRead.mockResolvedValue([ROLLED_OVER_INDEX]);
+    esClient.mget
+      .mockResolvedValueOnce({
+        docs: [{ _id: 'a', _index: BACKING_INDEX, found: false }],
+      } as never)
+      .mockResolvedValueOnce({
+        docs: [
+          {
+            _id: 'a',
+            _index: ROLLED_OVER_INDEX,
+            found: true,
+            _source: { id: 'a', createdAt: CREATED_AT, status: 'pending' },
+            _seq_no: 0,
+            _primary_term: 1,
+          },
+        ],
+      } as never);
+
+    const result = await dataAccess.getByIds(['a']);
+
+    expect(metadataManager.reloadForMissedRead).toHaveBeenCalledWith([BACKING_INDEX]);
+    expect(esClient.mget).toHaveBeenNthCalledWith(2, {
+      docs: [{ _index: ROLLED_OVER_INDEX, _id: 'a' }],
+    });
+    expect(esClient.search).not.toHaveBeenCalled();
+    expect(result.missing).toEqual([]);
+    expect(result.items).toEqual([
+      expect.objectContaining({ index: ROLLED_OVER_INDEX, seqNo: 0, primaryTerm: 1 }),
+    ]);
+  });
+
+  it('searches without a second mget when the reload finds no new backing index', async () => {
+    const { esClient, metadataManager, dataAccess } = createClient();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: BACKING_INDEX, found: false }],
+    } as never);
+    esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
+
+    const result = await dataAccess.getByIds(['a']);
+
+    expect(metadataManager.reloadForMissedRead).toHaveBeenCalledTimes(1);
+    expect(esClient.mget).toHaveBeenCalledTimes(1);
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+    expect(result.missing).toEqual(['a']);
   });
 
   it('treats a missing legacy index as absence', async () => {

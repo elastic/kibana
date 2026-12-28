@@ -250,40 +250,52 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
       return byId;
     }
 
-    const lookups = ids.flatMap((id) => recentIndexes.map((index) => ({ id, index })));
     const sourceFilter = sourceFilterFor(sourceIncludes);
-    const response = await this.deps.esClient.mget<EsExecutionIo>({
-      docs: lookups.map(({ id, index }) => ({
-        _index: index,
-        _id: id,
-        ...(sourceFilter ? { _source: sourceFilter } : {}),
-      })),
-    });
-
-    response.docs.forEach((doc, index) => {
-      const requestedId = lookups[index]?.id;
-      if (!requestedId || byId.has(requestedId) || !isFoundMgetDoc(doc)) {
-        return;
-      }
-      const parsed = parseExecutionIoId(requestedId);
-      const type = doc._source.type ?? parsed?.type;
-      if (!type) {
-        return;
-      }
-      byId.set(requestedId, {
-        document: {
-          id: requestedId,
-          executionId: parsed?.executionId ?? '',
-          type,
-          value: doc._source.value,
-          size: doc._source.size ?? 0,
-          '@timestamp': doc._source['@timestamp'] ?? '',
-        },
-        index: doc._index,
-        seqNo: doc._seq_no,
-        primaryTerm: doc._primary_term,
+    const mgetInto = async (lookupIds: string[], lookupIndexes: string[]) => {
+      const lookups = lookupIds.flatMap((id) => lookupIndexes.map((index) => ({ id, index })));
+      const response = await this.deps.esClient.mget<EsExecutionIo>({
+        docs: lookups.map(({ id, index }) => ({
+          _index: index,
+          _id: id,
+          ...(sourceFilter ? { _source: sourceFilter } : {}),
+        })),
       });
-    });
+
+      response.docs.forEach((doc, index) => {
+        const requestedId = lookups[index]?.id;
+        if (!requestedId || byId.has(requestedId) || !isFoundMgetDoc(doc)) {
+          return;
+        }
+        const parsed = parseExecutionIoId(requestedId);
+        const type = doc._source.type ?? parsed?.type;
+        if (!type) {
+          return;
+        }
+        byId.set(requestedId, {
+          document: {
+            id: requestedId,
+            executionId: parsed?.executionId ?? '',
+            type,
+            value: doc._source.value,
+            size: doc._source.size ?? 0,
+            '@timestamp': doc._source['@timestamp'] ?? '',
+          },
+          index: doc._index,
+          seqNo: doc._seq_no,
+          primaryTerm: doc._primary_term,
+        });
+      });
+    };
+    await mgetInto(ids, recentIndexes);
+
+    // The search fallback cannot see an unrefreshed write, so a new write index must be read here.
+    const mgetMissing = ids.filter((id) => !byId.has(id));
+    if (mgetMissing.length > 0) {
+      const unreadIndexes = await this.deps.metadataManager.reloadForMissedRead(recentIndexes);
+      if (unreadIndexes.length > 0) {
+        await mgetInto(mgetMissing, [...unreadIndexes].reverse());
+      }
+    }
 
     const missingIds = ids.filter((id) => !byId.has(id));
     if (missingIds.length === 0) {

@@ -138,10 +138,13 @@ export class DataStreamDataClient<
       : undefined;
     const sourceExcludes = options?.sourceExcludes?.filter((field) => field !== 'deleted');
 
-    const mgetResponse = await this.deps.esClient.mget<TExecution>({
-      docs: mgetDocs,
+    const sourceParams = {
       ...(sourceIncludes ? { _source_includes: sourceIncludes } : {}),
       ...(sourceExcludes?.length ? { _source_excludes: sourceExcludes } : {}),
+    };
+    const mgetResponse = await this.deps.esClient.mget<TExecution>({
+      docs: mgetDocs,
+      ...sourceParams,
     });
 
     const items: Array<GetExecutionByIdsItem<TExecution>> = [];
@@ -149,29 +152,48 @@ export class DataStreamDataClient<
     const legacyIndexes = new Set(this.additionalIndexesToQuery);
     const unconfirmedIds = new Set<string>();
 
-    for (const doc of mgetResponse.docs) {
-      if (!('found' in doc) && blocksConfirmedMiss(doc, legacyIndexes)) {
-        unconfirmedIds.add(doc._id);
-      }
-      if ('found' in doc && doc.found && doc._source && doc._id) {
-        const docId = doc._id;
-        // Soft-deleted documents are treated as missing.
-        if (!isSoftDeleted(doc._source) && !foundIds.has(docId)) {
-          foundIds.add(docId);
-          items.push({
-            document: this.documentWithIoIds({ ...doc._source, id: docId } as TExecution),
-            index: doc._index,
-            seqNo: doc._seq_no,
-            primaryTerm: doc._primary_term,
-          });
-          if (doc._seq_no !== undefined && doc._primary_term !== undefined) {
-            this.deps.versionManager.setVersion(docId, {
+    const collectMgetDocs = (docs: typeof mgetResponse.docs) => {
+      for (const doc of docs) {
+        if (!('found' in doc) && blocksConfirmedMiss(doc, legacyIndexes)) {
+          unconfirmedIds.add(doc._id);
+        }
+        if ('found' in doc && doc.found && doc._source && doc._id) {
+          const docId = doc._id;
+          // Soft-deleted documents are treated as missing.
+          if (!isSoftDeleted(doc._source) && !foundIds.has(docId)) {
+            foundIds.add(docId);
+            items.push({
+              document: this.documentWithIoIds({ ...doc._source, id: docId } as TExecution),
               index: doc._index,
               seqNo: doc._seq_no,
               primaryTerm: doc._primary_term,
             });
+            if (doc._seq_no !== undefined && doc._primary_term !== undefined) {
+              this.deps.versionManager.setVersion(docId, {
+                index: doc._index,
+                seqNo: doc._seq_no,
+                primaryTerm: doc._primary_term,
+              });
+            }
           }
         }
+      }
+    };
+    collectMgetDocs(mgetResponse.docs);
+
+    // The search fallback cannot see an unrefreshed write, so a new write index must be read here.
+    const uncachedMissing = uncachedIds.filter((id) => !foundIds.has(id));
+    if (uncachedMissing.length > 0) {
+      const unreadIndexes =
+        await this.deps.metadataManager.reloadForMissedRead(backingIndexesForFallback);
+      if (unreadIndexes.length > 0) {
+        const retryResponse = await this.deps.esClient.mget<TExecution>({
+          docs: uncachedMissing.flatMap((id) =>
+            unreadIndexes.map((index) => ({ _index: index, _id: id }))
+          ),
+          ...sourceParams,
+        });
+        collectMgetDocs(retryResponse.docs);
       }
     }
 

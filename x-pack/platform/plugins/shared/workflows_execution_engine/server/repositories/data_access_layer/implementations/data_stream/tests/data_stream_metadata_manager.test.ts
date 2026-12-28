@@ -181,6 +181,76 @@ describe('DataStreamMetadataManager', () => {
     );
   });
 
+  describe('reloadForMissedRead()', () => {
+    const MISSED_READ_RELOAD_MIN_INTERVAL_MS = 5 * 1000;
+    const rolledOver = () =>
+      esClient.indices.getDataStream.mockResolvedValue(
+        dataStreamResponse(['.ds-test-ds-000001', '.ds-test-ds-000002'], '90d')
+      );
+
+    it('returns a write index added by a rollover since the last load', async () => {
+      jest.useFakeTimers();
+      const manager = createManager();
+      await manager.init();
+      rolledOver();
+      await jest.advanceTimersByTimeAsync(MISSED_READ_RELOAD_MIN_INTERVAL_MS);
+
+      await expect(manager.reloadForMissedRead(['.ds-test-ds-000001'])).resolves.toEqual([
+        '.ds-test-ds-000002',
+      ]);
+      expect(esClient.indices.getDataStream).toHaveBeenCalledTimes(2);
+      expect(manager.getMeta().writableIndex).toBe('.ds-test-ds-000002');
+    });
+
+    it('shares one reload between concurrent missed reads', async () => {
+      jest.useFakeTimers();
+      const manager = createManager();
+      await manager.init();
+      rolledOver();
+      await jest.advanceTimersByTimeAsync(MISSED_READ_RELOAD_MIN_INTERVAL_MS);
+
+      const results = await Promise.all([
+        manager.reloadForMissedRead(['.ds-test-ds-000001']),
+        manager.reloadForMissedRead(['.ds-test-ds-000001']),
+      ]);
+
+      expect(results).toEqual([['.ds-test-ds-000002'], ['.ds-test-ds-000002']]);
+      expect(esClient.indices.getDataStream).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not reload within the minimum interval of the last load', async () => {
+      jest.useFakeTimers();
+      const manager = createManager();
+      await manager.init();
+      rolledOver();
+
+      await expect(manager.reloadForMissedRead(['.ds-test-ds-000001'])).resolves.toEqual([]);
+      expect(esClient.indices.getDataStream).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(MISSED_READ_RELOAD_MIN_INTERVAL_MS);
+      await expect(manager.reloadForMissedRead(['.ds-test-ds-000001'])).resolves.toEqual([
+        '.ds-test-ds-000002',
+      ]);
+      expect(esClient.indices.getDataStream).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the last snapshot and logs when the reload fails', async () => {
+      jest.useFakeTimers();
+      const manager = createManager('failing-ds');
+      await manager.init();
+      esClient.indices.getDataStream.mockRejectedValue(new Error('cluster unavailable'));
+      await jest.advanceTimersByTimeAsync(MISSED_READ_RELOAD_MIN_INTERVAL_MS);
+
+      await expect(manager.reloadForMissedRead(['.ds-test-ds-000001'])).resolves.toEqual([]);
+      expect(manager.getMeta().writableIndex).toBe('.ds-test-ds-000001');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Failed to reload data stream metadata for failing-ds after a missed read'
+        )
+      );
+    });
+  });
+
   it('does not refresh after dispose()', async () => {
     jest.useFakeTimers();
     const manager = createManager();
