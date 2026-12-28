@@ -184,10 +184,15 @@ describe('CrowdSecSecurityEngine', () => {
       });
     });
 
-    it('fails when a proxy answers with a page, rather than say not allowlisted', async () => {
-      answer('<html>Sign in</html>');
+    it.each([
+      ['<html>Sign in</html>', 'did not return an API response'],
+      [[], 'did not say whether 10.6.0.5 is allowlisted'],
+      [{ error: 'sign in first' }, 'did not say whether 10.6.0.5 is allowlisted'],
+      [{ allowlisted: 'no' }, 'did not say whether 10.6.0.5 is allowlisted'],
+    ])('fails on the answer %j, rather than say not allowlisted', async (data, message) => {
+      answer(data);
       await expect(run('checkAllowlist', { ip: '10.6.0.5' })).rejects.toThrow(
-        'CrowdSec did not return an API response'
+        `CrowdSec ${message}`
       );
     });
   });

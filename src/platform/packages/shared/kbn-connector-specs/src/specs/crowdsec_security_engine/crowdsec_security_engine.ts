@@ -17,7 +17,7 @@
  * /v1/watchers/login, and the token is kept in ctx.sessionCache.
  */
 
-import { omit } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
@@ -199,12 +199,19 @@ export const CrowdSecSecurityEngine: ConnectorSpec = {
         "Check whether an IP address or CIDR range is in a CrowdSec allowlist. Call it before blockIp, because blockIp doesn't apply the allowlists. For a range, allowlisted is also true when the range contains an allowlisted address. Returns ip, allowlisted and reason.",
       input: IpInputSchema,
       handler: async (ctx, { ip }: IpInput) => {
-        // CrowdSec answers {} for an address that is in no allowlist.
-        const { allowlisted = false, reason } = await crowdSecRequest<{
-          allowlisted?: boolean;
-          reason?: string;
-        }>(ctx, { method: 'GET', path: `/allowlists/check/${encodeURIComponent(ip)}` });
-        return { ip, allowlisted, reason };
+        const answer = await crowdSecRequest<{ allowlisted?: boolean; reason?: string }>(ctx, {
+          method: 'GET',
+          path: `/allowlists/check/${encodeURIComponent(ip)}`,
+        });
+        // CrowdSec answers {} for an address that is in no allowlist. A workflow blocks the address
+        // when allowlisted is false, so nothing else may read as false.
+        const allowlisted = isEqual(answer, {}) ? false : answer.allowlisted;
+        if (typeof allowlisted !== 'boolean') {
+          throw new Error(
+            `CrowdSec did not say whether ${ip} is allowlisted. Check that the configured URL points at the Local API and not at a portal or a proxy.`
+          );
+        }
+        return { ip, allowlisted, reason: answer.reason };
       },
     },
 
