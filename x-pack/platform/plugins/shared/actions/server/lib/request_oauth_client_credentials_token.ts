@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { Logger } from '@kbn/core/server';
+import type { SSLSettings } from '@kbn/actions-utils';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { OAuthTokenResponse } from './request_oauth_token';
 import { requestOAuthToken } from './request_oauth_token';
@@ -36,7 +37,8 @@ export async function requestOAuthClientCredentialsToken(
   params: ClientCredentialsOAuthRequestParams,
   configurationUtilities: ActionsConfigurationUtilities,
   tokenEndpointAuthMethod?: 'client_secret_post' | 'client_secret_basic',
-  tokenType?: string
+  tokenType?: string,
+  sslOverrides?: SSLSettings
 ): Promise<OAuthTokenResponse> {
   if (tokenEndpointAuthMethod === 'client_secret_basic') {
     return await requestOAuthToken<
@@ -48,7 +50,7 @@ export async function requestOAuthClientCredentialsToken(
       logger,
       rewriteBodyRequest(params),
       true,
-      { tokenType }
+      { tokenType, sslOverrides }
     );
   }
 
@@ -59,6 +61,6 @@ export async function requestOAuthClientCredentialsToken(
     logger,
     rewriteBodyRequest(params),
     false,
-    { tokenType }
+    { tokenType, sslOverrides }
   );
 }

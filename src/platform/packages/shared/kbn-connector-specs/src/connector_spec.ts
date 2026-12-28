@@ -101,6 +101,8 @@ export interface OAuthGetTokenOpts {
   accessTokenPath?: string;
   tokenTypePath?: string;
   tokenType?: string;
+  /** TLS settings for the token request, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
 }
 
 export interface OAuthClientCredsPrivateKeyJWTGetTokenOpts {

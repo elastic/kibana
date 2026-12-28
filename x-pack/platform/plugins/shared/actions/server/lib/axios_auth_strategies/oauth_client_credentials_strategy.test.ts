@@ -135,5 +135,23 @@ describe('OAuthClientCredentialsStrategy', () => {
         })
       );
     });
+
+    it('passes the connector TLS settings when present in opts', async () => {
+      mockGetOAuthClientCredentialsAccessToken.mockResolvedValue('Bearer token');
+      const sslOverrides = { verificationMode: 'certificate' as const };
+
+      const opts: OAuthGetTokenOpts = {
+        authType: 'oauth',
+        tokenUrl: 'https://provider.example.com/token',
+        clientId: 'id',
+        clientSecret: 'secret',
+        sslOverrides,
+      };
+      await strategy.getToken(opts, baseDeps);
+
+      expect(mockGetOAuthClientCredentialsAccessToken).toHaveBeenCalledWith(
+        expect.objectContaining({ sslOverrides })
+      );
+    });
   });
 });

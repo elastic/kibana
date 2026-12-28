@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { Logger } from '@kbn/core/server';
+import type { SSLSettings } from '@kbn/actions-utils';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { ConnectorToken, ConnectorTokenClientContract } from '../types';
 import { requestOAuthClientCredentialsToken } from './request_oauth_client_credentials_token';
@@ -45,6 +46,7 @@ interface GetOAuthClientCredentialsAccessTokenOpts {
   connectorTokenClient?: ConnectorTokenClientContract;
   tokenEndpointAuthMethod?: 'client_secret_post' | 'client_secret_basic';
   tokenType?: string;
+  sslOverrides?: SSLSettings;
 }
 
 export const getOAuthClientCredentialsAccessToken = async ({
@@ -57,6 +59,7 @@ export const getOAuthClientCredentialsAccessToken = async ({
   connectorTokenClient,
   tokenEndpointAuthMethod,
   tokenType,
+  sslOverrides,
 }: GetOAuthClientCredentialsAccessTokenOpts) => {
   const { clientId } = credentials.config;
   const hasCredentials =
@@ -108,7 +111,8 @@ export const getOAuthClientCredentialsAccessToken = async ({
       body,
       configurationUtilities,
       tokenEndpointAuthMethod,
-      tokenType
+      tokenType,
+      sslOverrides
     );
     accessToken = `${tokenResult.tokenType} ${tokenResult.accessToken}`;
 
