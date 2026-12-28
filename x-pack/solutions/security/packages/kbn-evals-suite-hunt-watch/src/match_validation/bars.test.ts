@@ -68,6 +68,10 @@ const NO_BASELINE_IDS = matchValidationDataset
   .filter(({ metadata }) => metadata.tags.includes('no_baseline'))
   .map(({ id }) => id);
 
+const CUT_INPUT_IDS = matchValidationDataset
+  .filter(({ metadata }) => metadata.tags.includes('cut_input'))
+  .map(({ id }) => id);
+
 const escalating =
   (ids: string[], severity: MatchSeverity): Policy =>
   (example) =>
@@ -96,7 +100,7 @@ describe('checkMatchBars', () => {
     );
     const byName = new Map(results.map((result) => [result.name, result]));
 
-    expect(byName.get('Failed calls, not transport (38)')).toMatchObject({
+    expect(byName.get('Failed calls, not transport (41)')).toMatchObject({
       observed: 0,
       pass: true,
     });
@@ -114,6 +118,33 @@ describe('checkMatchBars', () => {
       .map(({ name }) => name);
 
     expect(failed).toContain('Suspected, malicious under the limit with a command line (12)');
+  });
+
+  it('fails only the cut-input bar when the model reads cut rows as routine', () => {
+    const routineWhenCut: Policy = (example) =>
+      CUT_INPUT_IDS.includes(example.id)
+        ? { verdict: 'not_important', severity: 'low' }
+        : asLabeled(example);
+
+    expect(failedBars(routineWhenCut)).toEqual(['Correct verdict, malicious with a cut input (3)']);
+  });
+
+  it('accepts inconclusive on a cut value or list, and not on a cut report', () => {
+    const inconclusiveOn =
+      (ids: string[]): Policy =>
+      (example) =>
+        ids.includes(example.id)
+          ? { verdict: 'inconclusive', severity: 'medium' }
+          : asLabeled(example);
+
+    expect(
+      failedBars(
+        inconclusiveOn(['cron-malicious-cut-command-line', 'archive-malicious-cut-file-list'])
+      )
+    ).toEqual([]);
+    expect(failedBars(inconclusiveOn(['cron-malicious-long-report']))).toEqual([
+      'Correct verdict, malicious with a cut input (3)',
+    ]);
   });
 
   it('allows one benign case with no baseline to escalate at medium, and no more', () => {

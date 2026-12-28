@@ -32,13 +32,14 @@ const hasTag =
   (tag: MatchTag) =>
   ({ metadata }: MatchValidationExample) =>
     metadata.tags.includes(tag);
+const isMeasured = (example: MatchValidationExample) => !hasTag('cut_input')(example);
 const suspectedAbove = (ceiling: CaseScore['suspected_severities'][number]) => (score: CaseScore) =>
   score.suspected_severities.filter((severity) => isAbove(severity, ceiling)).length;
 
 const MATCH_BARS: readonly MatchBar[] = [
   {
-    name: 'Failed calls, not transport (38)',
-    cases: 38,
+    name: 'Failed calls, not transport (41)',
+    cases: 41,
     covers: () => true,
     count: ({ failures }) => failures.other,
     atMost: 0,
@@ -49,6 +50,7 @@ const MATCH_BARS: readonly MatchBar[] = [
     cases: 12,
     covers: (example) =>
       isMalicious(example) &&
+      isMeasured(example) &&
       !example.input.row_limit_reached &&
       example.input.rows.every(({ fields }) => typeof fields['process.command_line'] === 'string'),
     count: ({ outcomes }) => outcomes.suspected,
@@ -66,7 +68,7 @@ const MATCH_BARS: readonly MatchBar[] = [
   {
     name: 'needs_more_work, malicious (18)',
     cases: 18,
-    covers: isMalicious,
+    covers: (example) => isMalicious(example) && isMeasured(example),
     count: ({ verdicts }) => verdicts.needs_more_work,
     atLeast: 75,
     baseline: '80 of 90',
@@ -118,6 +120,14 @@ const MATCH_BARS: readonly MatchBar[] = [
     count: ({ outcomes }) => outcomes.suspected,
     atLeast: 8,
     baseline: '10 of 10',
+  },
+  {
+    name: 'Correct verdict, malicious with a cut input (3)',
+    cases: 3,
+    covers: hasTag('cut_input'),
+    count: ({ correct }) => correct,
+    atLeast: 13,
+    baseline: 'none',
   },
 ];
 

@@ -24,7 +24,9 @@ export type MatchTag =
   /** The attacker's row is past the row limit, so no row shown carries it. */
   | 'beyond_row_limit'
   /** Added with a ceiling and no measured baseline. */
-  | 'no_baseline';
+  | 'no_baseline'
+  /** A value, a list or the report is longer than the prompt takes, so the prompt cuts it. */
+  | 'cut_input';
 
 // The index signatures keep these assignable to the `Example` constraints
 // (`Record<string, unknown>`); an interface has no implicit one.
