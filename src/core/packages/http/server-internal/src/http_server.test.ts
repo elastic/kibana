@@ -34,6 +34,7 @@ import {
 import { createServer } from '@kbn/server-http-tools';
 import type { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
+import { createCustomHeadersPreResponseHandler } from './lifecycle_handlers';
 import { Readable, Transform } from 'stream';
 import { randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
@@ -126,6 +127,119 @@ beforeEach(() => {
 afterEach(async () => {
   await server.stop();
   jest.clearAllMocks();
+});
+
+describe('route CSP', () => {
+  it('applies route headers to successful, not-found, and authentication responses', async () => {
+    Object.assign(config.csp, {
+      header: "default-src 'self'; frame-ancestors 'self'",
+      reportOnlyHeader: '',
+      disableEmbedding: false,
+    });
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    const csp = { 'frame-ancestors': ["'none'"] } as const;
+
+    router.get(
+      {
+        path: '/csp/ok',
+        validate: false,
+        options: { access: 'public', csp },
+        security: {
+          authc: { enabled: false, reason: 'test' },
+          authz: { enabled: false, reason: 'test' },
+        },
+      },
+      (_context, _request, response) => response.ok({ body: 'ok' })
+    );
+    router.get(
+      {
+        path: '/csp/missing',
+        validate: false,
+        options: { access: 'public', csp },
+        security: {
+          authc: { enabled: false, reason: 'test' },
+          authz: { enabled: false, reason: 'test' },
+        },
+      },
+      (_context, _request, response) => response.notFound()
+    );
+    router.get(
+      {
+        path: '/csp/auth',
+        validate: false,
+        options: { access: 'public', csp },
+        security: { authz: { enabled: false, reason: 'test' } },
+      },
+      (_context, _request, response) => response.ok()
+    );
+
+    const {
+      registerRouter,
+      registerAuth,
+      registerOnPreResponse,
+      server: innerServer,
+    } = await server.setup({ config$ });
+    registerRouter(router);
+    registerAuth((_request, response) => response.unauthorized());
+    registerOnPreResponse(createCustomHeadersPreResponseHandler(config));
+    await server.start();
+
+    for (const [path, status] of [
+      ['/csp/ok', 200],
+      ['/csp/missing', 404],
+      ['/csp/auth', 401],
+    ] as const) {
+      const result = await supertest(innerServer.listener).get(path).expect(status);
+      expect(result.headers['content-security-policy']).toBe(
+        "default-src 'self', frame-ancestors 'none'"
+      );
+      expect(result.headers['x-frame-options']).toBe('DENY');
+    }
+  });
+
+  it('rejects invalid route directives when starting the server', async () => {
+    Object.assign(config.csp, { header: "default-src 'self'", disableEmbedding: false });
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/csp/invalid',
+        validate: false,
+        options: { access: 'public', csp: { 'default-src': [] } },
+        security: { authz: { enabled: false, reason: 'test' } },
+      },
+      (_context, _request, response) => response.ok()
+    );
+    const { registerRouter } = await server.setup({ config$ });
+    registerRouter(router);
+
+    await expect(server.start()).rejects.toThrow(
+      'Route CSP directive [default-src] must have at least one source'
+    );
+  });
+
+  it('warns when global disableEmbedding makes an external framing source ineffective', async () => {
+    Object.assign(config.csp, { header: "frame-ancestors 'self'", disableEmbedding: true });
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/csp/external',
+        validate: false,
+        options: {
+          access: 'public',
+          csp: { 'frame-ancestors': ['https://embed.example.com'] },
+        },
+        security: { authz: { enabled: false, reason: 'test' } },
+      },
+      (_context, _request, response) => response.ok()
+    );
+    const { registerRouter } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+
+    expect(loggingService.get().warn).toHaveBeenCalledWith(
+      'Route [/csp/external] sets external frame ancestors, but server.securityResponseHeaders.disableEmbedding restricts framing to the same origin.'
+    );
+  });
 });
 
 describe('HTTP response log redaction', () => {

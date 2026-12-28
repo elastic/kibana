@@ -7,13 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { RouteCsp, RouteCspDirective } from '@kbn/core-http-server';
+import type { RouteCsp } from '@kbn/core-http-server';
 import { defaultSrcChildDirectives } from './csp_directives';
 
 interface RouteCspHeaders {
   csp: string;
   xFrameOptions?: 'DENY' | 'SAMEORIGIN';
 }
+
+interface CachedRouteCspHeaders {
+  globalHeader: string;
+  disableEmbedding: boolean;
+  headers: RouteCspHeaders;
+}
+
+const routeCspHeadersCache = new WeakMap<RouteCsp, CachedRouteCspHeaders>();
+const supportedDirectives = new Set<string>([
+  ...defaultSrcChildDirectives,
+  'default-src',
+  'form-action',
+  'frame-ancestors',
+]);
 
 const isFrameAncestorSource = (source: string): boolean => {
   if (source === "'none'" || source === "'self'") {
@@ -27,35 +41,17 @@ const isFrameAncestorSource = (source: string): boolean => {
   }
 };
 
-const getGlobalSources = (
-  directives: Map<string, string[]>,
-  name: RouteCspDirective
-): string[] | undefined => {
-  const fallbackChains: Partial<Record<RouteCspDirective, RouteCspDirective[]>> = {
-    'script-src-elem': ['script-src'],
-    'script-src-attr': ['script-src'],
-    'style-src-elem': ['style-src'],
-    'style-src-attr': ['style-src'],
-    'frame-src': ['child-src'],
-    'worker-src': ['child-src', 'script-src'],
-  };
-  if (directives.has(name)) {
-    return directives.get(name);
-  }
-  for (const fallback of fallbackChains[name] ?? []) {
-    if (directives.has(fallback)) {
-      return directives.get(fallback);
-    }
-  }
-  return defaultSrcChildDirectives.includes(name) ? directives.get('default-src') : undefined;
-};
-
 /** Builds an enforced route policy while retaining the global policy's restrictions. */
 export const getRouteCspHeaders = (
   globalHeader: string,
   routeCsp: RouteCsp,
   disableEmbedding: boolean
 ): RouteCspHeaders => {
+  const cached = routeCspHeadersCache.get(routeCsp);
+  if (cached?.globalHeader === globalHeader && cached.disableEmbedding === disableEmbedding) {
+    return cached.headers;
+  }
+
   const directives = new Map<string, string[]>();
   for (const directive of globalHeader.split(';')) {
     const [name, ...values] = directive.trim().split(/\s+/);
@@ -65,14 +61,10 @@ export const getRouteCspHeaders = (
   }
 
   const routePolicy = Object.entries(routeCsp).map(([name, values]) => {
-    if (
-      name !== 'frame-ancestors' &&
-      name !== 'form-action' &&
-      !defaultSrcChildDirectives.includes(name as RouteCspDirective)
-    ) {
+    if (!supportedDirectives.has(name)) {
       throw new Error(`Unsupported route CSP directive [${name}]`);
     }
-    if (!values?.length) {
+    if (!Array.isArray(values) || values.length === 0) {
       throw new Error(`Route CSP directive [${name}] must have at least one source`);
     }
     if (values.some((value) => !/^[^\s;,]+$/.test(value))) {
@@ -83,15 +75,6 @@ export const getRouteCspHeaders = (
     }
     if (name === 'frame-ancestors' && values.some((value) => !isFrameAncestorSource(value))) {
       throw new Error(`Route CSP directive [${name}] requires 'none', 'self', or an HTTP origin`);
-    }
-    if (name !== 'frame-ancestors') {
-      const globalSources = getGlobalSources(directives, name as RouteCspDirective);
-      if (
-        globalSources &&
-        values.some((value) => value !== "'none'" && !globalSources.includes(value))
-      ) {
-        throw new Error(`Route CSP directive [${name}] cannot add sources to the global policy`);
-      }
     }
     return `${name} ${values.join(' ')}`;
   });
@@ -105,15 +88,21 @@ export const getRouteCspHeaders = (
     .join('; ');
   // Browsers enforce every comma-separated policy. Keeping the global policy
   // separate preserves its source restrictions (frame-ancestors is the exception).
+  const reportingDirectives = ['report-to', 'report-uri']
+    .filter((name) => directives.has(name))
+    .map((name) => [name, ...(directives.get(name) ?? [])].join(' '));
   const csp = routePolicy.length
-    ? [globalPolicy, routePolicy.join('; ')].filter(Boolean).join(', ')
+    ? [globalPolicy, [...routePolicy, ...reportingDirectives].join('; ')].filter(Boolean).join(', ')
     : globalPolicy;
   const frameAncestors = routeCsp['frame-ancestors'];
-  const xFrameOptions: RouteCspHeaders['xFrameOptions'] = frameAncestors?.includes("'none'")
-    ? 'DENY'
-    : disableEmbedding || (frameAncestors?.length === 1 && frameAncestors[0] === "'self'")
-      ? 'SAMEORIGIN'
-      : undefined;
+  let xFrameOptions: RouteCspHeaders['xFrameOptions'];
+  if (frameAncestors?.includes("'none'")) {
+    xFrameOptions = 'DENY';
+  } else if (disableEmbedding || (frameAncestors?.length === 1 && frameAncestors[0] === "'self'")) {
+    xFrameOptions = 'SAMEORIGIN';
+  }
 
-  return { csp, xFrameOptions };
+  const headers = { csp, xFrameOptions };
+  routeCspHeadersCache.set(routeCsp, { globalHeader, disableEmbedding, headers });
+  return headers;
 };

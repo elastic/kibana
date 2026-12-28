@@ -1091,12 +1091,22 @@ export class HttpServer {
   }
 
   private configureRoute(route: RouterRoute) {
+    if (!this.config) {
+      throw new Error('HTTP server must be set up before configuring routes');
+    }
     if (route.options.csp) {
-      getRouteCspHeaders(
-        this.config!.csp.header,
-        route.options.csp,
-        this.config!.csp.disableEmbedding
-      );
+      const { csp } = this.config;
+      getRouteCspHeaders(csp.header, route.options.csp, csp.disableEmbedding);
+      if (
+        csp.disableEmbedding &&
+        route.options.csp['frame-ancestors']?.some(
+          (source) => source !== "'self'" && source !== "'none'"
+        )
+      ) {
+        this.log.warn(
+          `Route [${route.path}] sets external frame ancestors, but server.securityResponseHeaders.disableEmbedding restricts framing to the same origin.`
+        );
+      }
     }
     const optionsLogger = this.log.get('options');
     this.log.debug(`registering route handler for [${route.path}]`);

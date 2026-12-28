@@ -786,7 +786,7 @@ describe('customHeaders pre-response handler', () => {
     });
   });
 
-  it('rejects a route source that the global policy does not allow', () => {
+  it('keeps the global policy when a route names another source', () => {
     const config = createConfig({
       csp: {
         header: "default-src 'self'",
@@ -796,16 +796,20 @@ describe('customHeaders pre-response handler', () => {
     });
     const handler = createCustomHeadersPreResponseHandler(config);
 
-    expect(() =>
-      handler(
-        requestWithCsp({ 'script-src': ['https://example.com'] }),
-        {} as OnPreResponseInfo,
-        toolkit
-      )
-    ).toThrow('Route CSP directive [script-src] cannot add sources to the global policy');
+    handler(
+      requestWithCsp({ 'script-src': ['https://example.com'] }),
+      {} as OnPreResponseInfo,
+      toolkit
+    );
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy': "default-src 'self', script-src https://example.com",
+      }),
+    });
   });
 
-  it('checks worker sources against their global fallback', () => {
+  it('keeps the global script policy when a route sets worker sources', () => {
     const config = createConfig({
       csp: {
         header: "script-src 'self'",
@@ -815,13 +819,17 @@ describe('customHeaders pre-response handler', () => {
     });
     const handler = createCustomHeadersPreResponseHandler(config);
 
-    expect(() =>
-      handler(
-        requestWithCsp({ 'worker-src': ['https://example.com'] }),
-        {} as OnPreResponseInfo,
-        toolkit
-      )
-    ).toThrow('Route CSP directive [worker-src] cannot add sources to the global policy');
+    handler(
+      requestWithCsp({ 'worker-src': ['https://example.com'] }),
+      {} as OnPreResponseInfo,
+      toolkit
+    );
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy': "script-src 'self', worker-src https://example.com",
+      }),
+    });
   });
 
   it('rejects an invalid framing source before replacing the global directive', () => {
