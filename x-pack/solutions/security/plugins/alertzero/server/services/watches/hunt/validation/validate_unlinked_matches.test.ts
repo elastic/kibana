@@ -275,6 +275,19 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
+  it('makes no call for a match with fewer rows held than matched, under the shown cap', async () => {
+    const validate = jest.fn<ReturnType<ValidateMatch>, Parameters<ValidateMatch>>(async () =>
+      answer()
+    );
+
+    const settled = await run([match('T1059', { rows: 10, rowsMatched: 12 })], validate);
+
+    expect({
+      calls: validate.mock.calls.length,
+      outcome: settled.get('T1059')?.validation,
+    }).toEqual({ calls: 0, outcome: needsReview('row_limit') });
+  });
+
   it.each([
     {
       name: 'an attack verdict becomes a Suspected hit at the model severity',

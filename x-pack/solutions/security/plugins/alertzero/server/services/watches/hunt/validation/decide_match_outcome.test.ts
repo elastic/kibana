@@ -31,9 +31,9 @@ describe('decideMatchOutcome', () => {
   it.each<[string, MatchOutcomeInput, MatchOutcome]>([
     ['no call made under the limit', UNDER_THE_LIMIT, needsReview('not_validated')],
     [
-      'no call made under the limit, even with more rows matched than shown',
+      'no call made with more rows matched than shown, as the rows settle it',
       MORE_MATCHED_THAN_SHOWN,
-      needsReview('not_validated'),
+      needsReview('row_limit'),
     ],
     ['a call that failed', { ...UNDER_THE_LIMIT, callFailed: true }, needsReview('check_failed')],
     [

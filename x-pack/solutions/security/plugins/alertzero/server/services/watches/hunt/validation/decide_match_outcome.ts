@@ -32,17 +32,28 @@ const needsReview = (reasonCode: ReasonCode, verdict?: MatchVerdict): MatchOutco
   ...(verdict ? { verdict } : {}),
 });
 
+/** True when the check cannot see every matched row, so the outcome is row_limit whatever the model says. */
+export const isPastRowsShown = ({
+  input,
+  rowsMatched,
+}: {
+  input: Pick<HuntMatchInput, 'rows' | 'row_limit_reached'>;
+  rowsMatched: number;
+}): boolean =>
+  input.row_limit_reached || rowsMatched > Math.min(input.rows.length, HUNT_MATCH_MAX_ROWS);
+
 /** Settles a match's outcome by the first rule that applies; no call was made when `callFailed` is false and `verdict` is unset. */
 export const decideMatchOutcome = (input: MatchOutcomeInput): MatchOutcome => {
   const { callFailed, rowLimitReached, rowsMatched, rowsShown } = input;
   const callMade = callFailed || input.verdict !== undefined;
-  if (!callMade && !rowLimitReached) {
+  const pastRowsShown = rowLimitReached || rowsMatched > rowsShown;
+  if (!callMade && !pastRowsShown) {
     return needsReview('not_validated');
   }
   if (callFailed) {
     return needsReview('check_failed');
   }
-  if (rowLimitReached || rowsMatched > rowsShown) {
+  if (pastRowsShown) {
     return needsReview('row_limit', input.verdict);
   }
   if (input.verdict === 'needs_more_work') {
