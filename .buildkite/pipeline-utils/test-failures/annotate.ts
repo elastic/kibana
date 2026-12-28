@@ -42,8 +42,6 @@ export interface TestFailure {
 const getInfraTag = ({ infraReason }: TestFailure) =>
   infraReason ? ` [infra: ${infraReason.category}]` : '';
 
-const getFlakyTag = ({ flaky }: TestFailure) => (flaky ? ' [flaky]' : '');
-
 const recursiveReadDir = (dirPath: string, allFiles: string[] = []) => {
   const files = readdirSync(dirPath);
 
@@ -79,9 +77,9 @@ export const getAnnotation = (
         const logsLink = artifactUrl ? ` [[logs]](${artifactUrl})` : '';
         const issueLink = failure.githubIssue ? ` [[issue]](${failure.githubIssue})` : '';
 
-        return `[[job]](${jobUrl})${logsLink}${issueLink}${getInfraTag(failure)}${getFlakyTag(
-          failure
-        )} ${failure.jobName} / ${failure.name}`;
+        return `[[job]](${jobUrl})${logsLink}${issueLink}${getInfraTag(failure)} ${
+          failure.jobName
+        } / ${failure.name}`;
       })
       .join('<br />\n')
   );
