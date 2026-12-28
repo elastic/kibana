@@ -648,9 +648,7 @@ describe('huntCoordinator', () => {
     const assertNoteBeforeActionable = (result: { actionable_indices_note?: string }) => {
       expect(result.actionable_indices_note).toBe(NOTE);
       const keys = Object.keys(result);
-      expect(keys.indexOf('actionable_indices_note')).toBe(
-        keys.indexOf('actionable_indices') - 1
-      );
+      expect(keys.indexOf('actionable_indices_note')).toBe(keys.indexOf('actionable_indices') - 1);
     };
 
     it('copies the note on the tier1_only path', async () => {

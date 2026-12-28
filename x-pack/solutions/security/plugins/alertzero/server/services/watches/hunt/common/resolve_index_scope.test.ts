@@ -340,9 +340,7 @@ describe('resolveHuntScope', () => {
       expect(scope.actionable_indices).toEqual(['logs-endpoint.events.process-default*']);
       expect(scope.actionable_indices_note).toBe(ACTIONABLE_INDICES_NOTE);
       const keys = Object.keys(scope);
-      expect(keys.indexOf('actionable_indices_note')).toBe(
-        keys.indexOf('actionable_indices') - 1
-      );
+      expect(keys.indexOf('actionable_indices_note')).toBe(keys.indexOf('actionable_indices') - 1);
       expect(fieldCapsFn).toHaveBeenCalledWith(
         expect.objectContaining({
           index: UNIVERSE,
