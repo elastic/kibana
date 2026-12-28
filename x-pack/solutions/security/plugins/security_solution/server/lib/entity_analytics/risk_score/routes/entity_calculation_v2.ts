@@ -11,7 +11,6 @@ import type {
   KibanaResponseFactory,
   Logger,
 } from '@kbn/core/server';
-import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
@@ -19,12 +18,10 @@ import type { SecuritySolutionRequestHandlerContext } from '../../../../types';
 import type { RiskScoresEntityCalculationResponse } from '../../../../../common/api/entity_analytics';
 import { RiskScoresEntityCalculationRequest } from '../../../../../common/api/entity_analytics';
 import { APP_ID, RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
-import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../../common/entity_analytics/risk_engine';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { RiskScoreAuditActions } from '../audit';
 import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../../audit';
 import { withMinimumLicense } from '../../utils/with_minimum_license';
-import { checkAndFormatPrivileges } from '../../utils/check_and_format_privileges';
 import { recalculateEntityRiskScore } from '../recalculate_entity_risk_score';
 import {
   checkEntityRiskScoreCalculationPrivileges,
@@ -59,34 +56,13 @@ const handler: (
   const namespace = securityContext.getSpaceId();
   const [, { security }] = await getStartServices();
 
-  // Check privileges by the indices the calculation reads and writes.
-  const [riskScorePrivileges, entityStorePrivileges] = await Promise.all([
-    checkAndFormatPrivileges({
-      request,
-      security,
-      privilegesToCheck: {
-        elasticsearch: {
-          cluster: [],
-          index: RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
-        },
-      },
-    }),
-    checkEntityStoreIndexPrivileges({ request, security, spaceId: namespace }),
-  ]);
-  const { has_read_permissions: canReadEntityStore, has_write_permissions: canWriteEntityStore } =
-    entityStorePrivileges;
-  if (!riskScorePrivileges.has_all_required || !canReadEntityStore || !canWriteEntityStore) {
-    return siemResponse.error({
-      statusCode: 403,
-      body: 'You do not have the index privileges required to calculate risk scores.',
-    });
-  }
-
   const soClient = coreContext.savedObjects.client;
+  const esClient = coreContext.elasticsearch.client.asCurrentUser;
 
-  // The pattern-based check above misses privileges on the resolved alerts index
-  // (read + view_index_metadata) and view_index_metadata on the entity store
-  // latest index, so verify those explicitly on the concrete index names.
+  // One privilege pass. It checks the indices the calculation reads and writes, by the concrete
+  // names it will use: the resolved alerts index (read + view_index_metadata), the risk score
+  // index, and the entity store latest index that physically exists (read, write, and
+  // view_index_metadata for the existence check in bulkUpdateEntity). A single 403 for all of them.
   let hasRequiredPrivileges: boolean;
   try {
     hasRequiredPrivileges = await checkEntityRiskScoreCalculationPrivileges({
@@ -94,6 +70,7 @@ const handler: (
       security,
       namespace,
       soClient,
+      esClient,
       logger,
     });
   } catch (e) {
@@ -121,7 +98,6 @@ const handler: (
     },
   });
 
-  const esClient = coreContext.elasticsearch.client.asCurrentUser;
 
   try {
     const riskScoreDataClient = securityContext.getRiskScoreDataClient();

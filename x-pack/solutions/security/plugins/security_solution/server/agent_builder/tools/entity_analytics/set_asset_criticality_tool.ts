@@ -219,6 +219,7 @@ export const setAssetCriticalityTool = (
             security,
             namespace: spaceId,
             soClient: savedObjectsClient,
+            esClient: client,
             logger,
           });
           if (!canRecalculate) {

@@ -9,7 +9,7 @@ import Boom from '@hapi/boom';
 import { loggerMock } from '@kbn/logging-mocks';
 import { getLatestEntityIndexPattern } from '@kbn/entity-store/common';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
-import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
+import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../../common/entity_analytics/risk_engine';
@@ -37,6 +37,7 @@ const entityId = 'host:test-host-name';
 
 jest.mock('@kbn/entity-store/server', () => ({
   checkEntityStoreIndexPrivileges: jest.fn(),
+  resolveLatestEntitiesIndexName: jest.fn(),
 }));
 
 jest.mock('@kbn/entity-store/common/euid_helpers', () => ({
@@ -111,6 +112,7 @@ describe('entity risk score V2 calculation route', () => {
   };
 
   beforeEach(() => {
+    (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(getLatestEntityIndexPattern('default'));
     (checkEntityStoreIndexPrivileges as jest.Mock).mockResolvedValue({
       has_read_permissions: true,
       has_write_permissions: true,
@@ -248,6 +250,24 @@ describe('entity risk score V2 calculation route', () => {
         },
       },
     });
+  });
+
+  it('makes exactly one privilege pass: the entity-store check runs once per request', async () => {
+    // mockReset, not clearAllMocks: an earlier test's resolved value would otherwise be replayed
+    // and counted, and a count is the whole point of this test.
+    (checkEntityStoreIndexPrivileges as jest.Mock).mockReset();
+    (checkEntityStoreIndexPrivileges as jest.Mock).mockResolvedValue({
+      has_read_permissions: true,
+      has_write_permissions: true,
+    });
+    const security = createSecurity();
+    getStartServicesMock.mockResolvedValue([{}, { security }]);
+
+    await server.inject(buildRequest(), requestContextMock.convertContext(context));
+
+    expect(checkEntityStoreIndexPrivileges).toHaveBeenCalledTimes(1);
+    // Two checks in one pass: the index privileges, and the entity-store metadata privilege.
+    expect(security.authz.checkPrivilegesDynamicallyWithRequest).toHaveBeenCalledTimes(2);
   });
 
   it('returns 403 and skips scoring when the user lacks the risk score index privileges', async () => {
