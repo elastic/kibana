@@ -452,6 +452,14 @@ describe('ConversationInput', () => {
     expect(editorController.clear).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the controller of the editor to the parent through editorControllerRef', () => {
+    const editorControllerRef = { current: null };
+
+    renderInput(<ConversationInput editorControllerRef={editorControllerRef} />);
+
+    expect(editorControllerRef.current).toBe(editorController);
+  });
+
   it('uses "New thread, Message input" as the editor label for an untitled thread', () => {
     mockedUseConversationId.mockReturnValue('thread-1');
     mockedUseIsThread.mockReturnValue(true);
