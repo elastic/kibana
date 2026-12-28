@@ -112,8 +112,8 @@ export const getRouteCspHeaders = (
   const xFrameOptions: RouteCspHeaders['xFrameOptions'] = frameAncestors?.includes("'none'")
     ? 'DENY'
     : disableEmbedding || (frameAncestors?.length === 1 && frameAncestors[0] === "'self'")
-    ? 'SAMEORIGIN'
-    : undefined;
+      ? 'SAMEORIGIN'
+      : undefined;
 
   return { csp, xFrameOptions };
 };
