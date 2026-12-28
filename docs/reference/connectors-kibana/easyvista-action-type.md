@@ -193,6 +193,7 @@ steps:
     with:
       search: 'external_reference:"{{ inputs.alert_id }}"'
       fields: rfc_number,end_date_ut,external_reference
+      sort: submit_date_ut desc
       maxRows: 100
 
   - name: keep_open_tickets
@@ -230,6 +231,6 @@ steps:
 
 For `catalog_guid`, use the `CATALOG_GUID` of an entry that `listCatalogEntries` returns. If the entry has no GUID, replace `catalogGuid` with `catalogCode` in the `create_ticket` step, and enter the `CODE` instead.
 
-While a ticket for the alert is open, another run with the same `alert_id` shows its number in `log_open_ticket` and changes nothing in EasyVista. When all the tickets of the alert are closed, the next run creates a new one. The workflow ignores a ticket whose `EXTERNAL_REFERENCE` isn't exactly the `alert_id`. If the search fails, it stops before it creates anything.
+While a ticket for the alert is open, another run with the same `alert_id` shows its number in `log_open_ticket` and changes nothing in EasyVista. When all the tickets of the alert are closed, the next run creates a new one. The workflow ignores a ticket whose `EXTERNAL_REFERENCE` isn't exactly the `alert_id`. If the search fails, it stops before it creates anything. The search reads the 100 newest tickets of the alert. An open ticket is one of the newest, because the workflow creates a ticket only after the others are closed.
 
 The pattern of `alert_id` accepts only letters, digits, underscores, and hyphens, because an empty value or a double quote would change the search. With the `concurrency` setting, a second run for the same alert waits until the first one ends. Without it, both runs can search before either of them creates its ticket.

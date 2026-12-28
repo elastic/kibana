@@ -297,7 +297,7 @@ export const Easyvista: ConnectorSpec = {
   skill: [
     'Use EasyVista Service Manager to find, read, create and update tickets.',
     '',
-    '- When the ticket stands for something that has an ID, such as an alert: before `createTicket`, call `searchTickets` with search `external_reference:"<id>"`, fields `rfc_number,end_date_ut,external_reference` and maxRows 100.',
+    '- When the ticket stands for something that has an ID, such as an alert: before `createTicket`, call `searchTickets` with search `external_reference:"<id>"`, fields `rfc_number,end_date_ut,external_reference`, sort `submit_date_ut desc` and maxRows 100.',
     '- To create, first find the catalog entry with `listCatalogEntries`. If none matches, try the language of the site.',
     '- If you sent only a description to `updateTicket`, do not call `getTicket`, and tell the user that the text was sent but not checked.',
     '- To tell whether a ticket is open or closed, rely on END_DATE_UT only, not on the status label, which depends on the language of the user of the access token.',
