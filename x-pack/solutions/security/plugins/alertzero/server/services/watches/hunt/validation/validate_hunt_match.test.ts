@@ -173,6 +173,19 @@ describe('validateHuntMatch prompt', () => {
     expect(prompt).toContain(`\n${'q'.repeat(4000)}\n</hunt_query>`);
   });
 
+  it('asks for a reason that names rows by what they show and keeps row ids in row_ids', async () => {
+    const { model, invoke } = modelReturning(routine);
+    await validateHuntMatch({ model, input });
+    const [[schema]] = (model.chatModel.withStructuredOutput as jest.Mock).mock.calls;
+
+    expect(invoke.mock.calls[0][0]).toContain(
+      'In reason, describe a row by what it shows: its host, user, process or command. Never name a row by its id. Row ids go only in row_ids.'
+    );
+    expect(schema.shape.reason.description).toContain(
+      'Describe a row by what it shows (host, user, process, command), never by its id.'
+    );
+  });
+
   it('says whether the rows are a sample', async () => {
     expect(await promptSentFor(input)).toContain('these are all the rows that matched');
     expect(await promptSentFor({ ...input, row_limit_reached: true })).toContain(
