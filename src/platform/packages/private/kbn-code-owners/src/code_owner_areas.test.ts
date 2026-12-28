@@ -82,6 +82,7 @@ const LEGACY_CODE_OWNER_AREA_MAPPINGS: { [area in CodeOwnerArea]: string[] } = {
     'elastic/siem-beacon',
     'elastic/core-analysis',
     'elastic/siem-conduit',
+    'elastic/sec-data-signals',
     'elastic/security-data-engineering',
     'elastic/security-defend-workflows',
     'elastic/security-design',

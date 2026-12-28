@@ -15,6 +15,7 @@ import {
 import { groundednessEvaluator } from './groundedness';
 import { correctnessEvaluator } from './correctness';
 import {
+  estimatedCostEvaluatorDef,
   inputTokensEvaluatorDef,
   latencyEvaluatorDef,
   outputTokensEvaluatorDef,
@@ -36,6 +37,7 @@ const BUILT_IN_EVALUATORS: readonly EvaluatorDefinition[] = [
   inputTokensEvaluatorDef,
   outputTokensEvaluatorDef,
   toolCallsEvaluatorDef,
+  estimatedCostEvaluatorDef,
 ];
 
 const latestOf = (versions: Map<string, EvaluatorDefinition>): EvaluatorDefinition | undefined => {

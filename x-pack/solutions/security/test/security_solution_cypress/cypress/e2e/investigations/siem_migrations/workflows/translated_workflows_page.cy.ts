@@ -28,7 +28,14 @@ import { GET_STARTED_URL, TRANSLATED_WORKFLOWS_PAGE_URL } from '../../../../urls
 import { role } from '../common/role';
 import { TINES_TEST_STORY } from './mock';
 
-let bedrockConnectorId: string | null = null;
+// Run Script is reported during preparation, so starting a migration never calls an external model.
+const storyWithUnsupportedAction = {
+  ...TINES_TEST_STORY,
+  agents: [
+    TINES_TEST_STORY.agents[0],
+    { type: 'Agents::RunScriptAgent', name: 'Run Script', guid: 'agent-2', options: {} },
+  ],
+};
 
 // TODO: https://github.com/elastic/kibana/issues/228940 remove @skipInServerlessMKI tag when privileges issue is fixed
 describe(
@@ -51,24 +58,8 @@ describe(
     });
 
     beforeEach(() => {
-      deleteConnectors();
       role.login();
-      cy.waitUntil(
-        () => {
-          return createBedrockConnector()
-            .then((response) => {
-              bedrockConnectorId = response.body.id;
-            })
-            .then(() => true);
-        },
-        { interval: 500, timeout: 12000 }
-      );
       suppressGlobalAnnouncements();
-      visit(`${GET_STARTED_URL}/siem_migrations`);
-      selectMigrationConnector();
-      openUploadWorkflowsFlyout();
-      saveDefaultMigrationName();
-      uploadTinesStories(TINES_TEST_STORY);
     });
 
     afterEach(() => {
@@ -79,34 +70,75 @@ describe(
       role.teardown();
     });
 
-    it('should translate the uploaded stories and show the result in the table', () => {
-      cy.intercept({ url: '**/start' }).as('startWorkflowMigration');
-      startWorkflowMigrationFromFlyout();
-      cy.wait('@startWorkflowMigration')
-        .its('request.body.settings')
-        .should('have.property', 'connector_id', bedrockConnectorId);
+    describe('starting a migration', () => {
+      let connectorId: string;
 
-      visit(TRANSLATED_WORKFLOWS_PAGE_URL);
+      beforeEach(() => {
+        deleteConnectors();
+        cy.waitUntil(
+          () =>
+            createBedrockConnector().then((response) => {
+              connectorId = response.body.id;
+              return true;
+            }),
+          { interval: 500, timeout: 12000 }
+        );
+        visit(`${GET_STARTED_URL}/siem_migrations`);
+        selectMigrationConnector();
+        openUploadWorkflowsFlyout();
+        saveDefaultMigrationName();
+        uploadTinesStories(storyWithUnsupportedAction);
+        cy.intercept('POST', '**/siem_migrations/workflows/*/start').as('startWorkflowMigration');
+      });
 
-      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.ROWS, { timeout: 60000 }).should('have.length', 1);
-      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.WORKFLOW_NAME).should(
-        'contain.text',
-        TINES_TEST_STORY.name
-      );
-      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.STATUS('full')).should('have.length', 1);
+      afterEach(() => {
+        deleteConnectors();
+      });
+
+      const expectMigrationStarted = () => {
+        cy.wait('@startWorkflowMigration').then(({ request, response }) => {
+          expect(request.body.settings.connector_id).to.equal(connectorId);
+          expect(response?.body.started).to.equal(true);
+        });
+      };
+
+      it('should start the uploaded migration from the flyout with the selected connector', () => {
+        startWorkflowMigrationFromFlyout();
+        expectMigrationStarted();
+        visit(TRANSLATED_WORKFLOWS_PAGE_URL);
+        cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.WORKFLOW_NAME).should(
+          'contain.text',
+          storyWithUnsupportedAction.name
+        );
+        cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.STATUS('untranslatable')).should('have.length', 1);
+      });
+
+      it('should start from the page after closing the upload flyout', () => {
+        cy.get(WORKFLOWS_FLYOUT_TRANSLATE_BTN).should('not.be.disabled');
+        cy.get('[data-test-subj="workflowDataFlyoutCloseButton"]').click();
+        visit(TRANSLATED_WORKFLOWS_PAGE_URL);
+        cy.get(WORKFLOW_MIGRATION_READY_PANEL).should('exist');
+        cy.get(START_MIGRATION_FROM_FLYOUT_BTN).click();
+        cy.get(START_MIGRATION_MODAL.START_MIGRATION_BTN).click();
+        expectMigrationStarted();
+        cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.ROWS, { timeout: 60000 }).should('have.length', 1);
+      });
     });
 
-    it('should start the translation from the page when the flyout was closed without translating', () => {
-      // the translate button is enabled once the migration and its stories are created
-      cy.get(WORKFLOWS_FLYOUT_TRANSLATE_BTN).should('not.be.disabled');
-      cy.get('[data-test-subj="workflowDataFlyoutCloseButton"]').click();
+    it('should show the translated workflow and its full status in the table', () => {
+      // Load documents only, without resetting other .kibana indices.
+      cy.task('esArchiverLoad', {
+        archiveName: 'siem_migrations/workflows',
+        docsOnly: true,
+        skipExisting: true,
+      });
       visit(TRANSLATED_WORKFLOWS_PAGE_URL);
-
-      cy.get(WORKFLOW_MIGRATION_READY_PANEL).should('exist');
-      cy.get(START_MIGRATION_FROM_FLYOUT_BTN).click();
-      cy.get(START_MIGRATION_MODAL.START_MIGRATION_BTN).click();
-
-      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.ROWS, { timeout: 60000 }).should('have.length', 1);
+      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.ROWS).should('have.length', 1);
+      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.WORKFLOW_NAME).should(
+        'contain.text',
+        'Kibana Alert Automation'
+      );
+      cy.get(TRANSLATED_WORKFLOWS_RESULT_TABLE.STATUS('full')).should('have.length', 1);
     });
   }
 );
