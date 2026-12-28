@@ -32,7 +32,7 @@ dependsOn:
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/logging-mocks'
   - '@kbn/storage-adapter'
-  - '@kbn/core-saved-objects-server-mocks'
+  - '@kbn/core-saved-objects-server-internal'
   - '@kbn/inference-langchain'
   - '@kbn/inference-tracing'
   - '@kbn/kibana-react-plugin'

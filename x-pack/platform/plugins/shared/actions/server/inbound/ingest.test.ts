@@ -14,7 +14,7 @@ import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-m
 import { DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { SavedObjectsErrorHelpers, defineTopic, type Topic } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { CLOUD_SERVICE_ACCOUNT_REALM_TYPE } from '@kbn/core-security-common';

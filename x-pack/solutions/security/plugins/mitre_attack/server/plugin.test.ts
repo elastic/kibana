@@ -6,7 +6,7 @@
  */
 
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { MitreEntity } from '@kbn/security-mitre-attack-common';
 import { getMockMitreTactic } from './mocks/mitre_entities.mock';
 import type { SavedObjectsBulkResponse } from '@kbn/core/server';

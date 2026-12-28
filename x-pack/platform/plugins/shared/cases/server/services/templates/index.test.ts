@@ -8,7 +8,7 @@
 import type Boom from '@hapi/boom';
 import { stringify as yamlStringify } from 'yaml';
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { serializerMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { serializerMock } from '@kbn/core-saved-objects-base-server/mocks';
 import type { SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
 import type {
   SavedObjectsRawDocSource,

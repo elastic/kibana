@@ -6,7 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { findSavedObjectsByAttributeIds } from './find_saved_objects_by_attribute_ids';
 
 const TYPE = 'my-type';

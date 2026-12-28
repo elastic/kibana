@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { SyntheticsMultiSpaceSettingsWithSpaces } from '../../../common/runtime_types';
 import { DefaultSyntheticsMultiSpaceSettingsRepository } from '../../services/synthetics_multi_space_settings_repository';
 import type { RouteContext } from '../types';

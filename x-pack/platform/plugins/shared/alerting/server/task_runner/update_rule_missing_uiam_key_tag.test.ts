@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
+import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
   LEGACY_MISSING_UIAM_API_KEY_TAG,

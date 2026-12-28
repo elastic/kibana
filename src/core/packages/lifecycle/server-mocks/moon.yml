@@ -33,7 +33,7 @@ dependsOn:
   - '@kbn/core-metrics-server-mocks'
   - '@kbn/core-preboot-server'
   - '@kbn/core-rendering-server-mocks'
-  - '@kbn/core-saved-objects-server-mocks'
+  - '@kbn/core-saved-objects-server-internal'
   - '@kbn/core-status-server-mocks'
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/core-usage-data-server-mocks'

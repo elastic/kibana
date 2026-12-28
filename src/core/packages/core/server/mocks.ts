@@ -14,9 +14,9 @@ import { isPromise } from '@kbn/std';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
-import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
+import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { coreLifecycleMock, coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
@@ -33,14 +33,14 @@ export { configServiceMock, configDeprecationsMock } from '@kbn/config-mocks';
 export { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 export { httpServerMock, sessionStorageMock, httpServiceMock } from '@kbn/core-http-server-mocks';
 export { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-export { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+export { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 export { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
-export { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
+export { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 export {
   savedObjectsClientMock,
   savedObjectsRepositoryMock,
-} from '@kbn/core-saved-objects-api-server-mocks';
-export { migrationMocks } from '@kbn/core-saved-objects-migration-server-mocks';
+} from '@kbn/core-saved-objects-api-server-internal/mocks';
+export { migrationMocks } from '@kbn/core-saved-objects-migration-server/mocks';
 export { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 export { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 export { renderingServiceMock } from '@kbn/core-rendering-server-mocks';

@@ -87,7 +87,7 @@ describe('Timeline saved-object migrations — 8.0 id alias', () => {
     // Replicate the post-8.0.0 namespace conversion state directly via the SO
     // repository instead of seeding a legacy `.kibana_1` index. Kibana 9.x's
     // migration framework refuses to upgrade from versions older than 8.18.0
-    // (see runV2Migration in saved-objects/migration-server-internal), so the
+    // (see runV2Migration in saved-objects/migration-server), so the
     // pre-8.0 archive cannot be replayed against current Kibana.
     //
     // Mirrors the approach used in resolve_read_rules.ts (security solution

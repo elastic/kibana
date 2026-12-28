@@ -12,7 +12,7 @@ import type { AclObjectDecision, StoredAcl } from '@kbn/ols';
 import {
   decodeRequestVersion,
   readAclFromRawSource,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import {
   SavedObjectsErrorHelpers,
   getOlsObjectKey,

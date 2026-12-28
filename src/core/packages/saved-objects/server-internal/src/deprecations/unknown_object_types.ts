@@ -17,7 +17,7 @@ import {
 import {
   getAggregatedTypesDocuments,
   addExcludedTypesToBoolQuery,
-} from '@kbn/core-saved-objects-migration-server-internal';
+} from '@kbn/core-saved-objects-migration-server/internal';
 
 interface UnknownTypesDeprecationOptions {
   typeRegistry: ISavedObjectTypeRegistry;

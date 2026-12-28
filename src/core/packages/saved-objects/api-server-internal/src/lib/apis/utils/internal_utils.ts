@@ -23,7 +23,7 @@ import {
   decodeRequestVersion,
   encodeHitVersion,
   readAclFromRawSource,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 
 export interface GetBulkOperationErrorRawResponse {
   status: number;

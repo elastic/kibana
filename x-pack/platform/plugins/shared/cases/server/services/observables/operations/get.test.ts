@@ -8,7 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { serializerMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { serializerMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,

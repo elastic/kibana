@@ -73,7 +73,7 @@ import {
   type IndexMapping,
   type IKibanaMigrator,
   type ISavedObjectTypeRegistryInternal,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import type {
   SavedObjectsFindResponseWithAcl,
   SavedObjectsRepositoryFindInternalOptions,

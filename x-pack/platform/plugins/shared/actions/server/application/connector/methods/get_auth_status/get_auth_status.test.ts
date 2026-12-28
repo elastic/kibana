@@ -10,7 +10,7 @@ import type { ActionsAuthorization } from '../../../../authorization/actions_aut
 import { connectorTokenClientMock } from '../../../../lib/connector_token_client.mock';
 import { getOAuthJwtAccessToken } from '../../../../lib/get_oauth_jwt_access_token';
 import { getOAuthClientCredentialsAccessToken } from '../../../../lib/get_oauth_client_credentials_access_token';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';

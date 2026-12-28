@@ -37,7 +37,7 @@ import {
 import {
   LEGACY_URL_ALIAS_TYPE,
   type LegacyUrlAlias,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import {
   CORE_USAGE_STATS_ID,
   CORE_USAGE_STATS_TYPE,

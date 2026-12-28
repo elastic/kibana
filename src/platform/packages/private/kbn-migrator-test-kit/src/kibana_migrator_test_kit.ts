@@ -17,7 +17,7 @@ import type { BuildFlavor } from '@kbn/config';
 import { ConfigService, Env } from '@kbn/config';
 import { getEnvOptions } from '@kbn/config-mocks';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { KibanaMigrator } from '@kbn/core-saved-objects-migration-server-internal';
+import { KibanaMigrator } from '@kbn/core-saved-objects-migration-server/internal';
 import {
   SavedObjectConfig,
   type SavedObjectsConfigType,
@@ -26,7 +26,7 @@ import {
   type IKibanaMigrator,
   type MigrationResult,
   type ISavedObjectTypeRegistryInternal,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import { SavedObjectsRepository } from '@kbn/core-saved-objects-api-server-internal';
 import {
   ElasticsearchConfig,

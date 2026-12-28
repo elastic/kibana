@@ -25,7 +25,7 @@ jest.mock('../domain/config', () => ({
   getMergedConfig: jest.fn().mockReturnValue({ frequency: '1m' }),
 }));
 
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { isDualProcessEnabled } from '../infra/feature_flags';
 import { shouldDeleteOrphanedEntityStoreTask } from './should_delete_orphaned_task';
 import { createLogsExtractionClient } from './factories';

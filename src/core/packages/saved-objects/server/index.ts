@@ -18,7 +18,11 @@ export type {
   SavedObjectsOlsExtensionFactory,
   SavedObjectsExtensionFactory,
 } from './src/client_factory';
-export type { SavedObjectsServiceSetup, SavedObjectsServiceStart } from './src/contracts';
+export type {
+  SavedObjectsServiceSetup,
+  SavedObjectsServiceStart,
+  SavedObjectsAccessControlTransforms,
+} from './src/saved_objects_contracts';
 export type {
   ISavedObjectsExporter,
   SavedObjectsExportTransform,

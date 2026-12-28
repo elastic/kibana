@@ -24,7 +24,7 @@ import {
   type SavedObjectErrorResult,
 } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING, SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
-import { encodeVersion } from '@kbn/core-saved-objects-base-server-internal';
+import { encodeVersion } from '@kbn/core-saved-objects-base-server/internal';
 import type { AclObjectDecision } from '@kbn/ols';
 import {
   isLeft,

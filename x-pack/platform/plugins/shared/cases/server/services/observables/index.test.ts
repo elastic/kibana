@@ -8,7 +8,7 @@
 import Boom from '@hapi/boom';
 import type { SavedObjectBulkResult } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { serializerMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { serializerMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { CASE_OBSERVABLE_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
 import { CASE_REF_NAME } from '../../common/constants';

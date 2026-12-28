@@ -72,7 +72,7 @@ Public (non-private) saved object types are not impacted by this RFC. This propo
 ## 3.1 Saved Objects Service
 
 ### 3.1.1 Type registry
-The [saved objects type registry](https://github.com/elastic/kibana/blob/main/src/core/packages/saved-objects/base-server-internal/src/saved_objects_type_registry.ts) will allow consumers to register "private" saved object types via a new `accessClassification` property:
+The [saved objects type registry](https://github.com/elastic/kibana/blob/main/src/core/packages/saved-objects/base-server/src/registry/saved_objects_type_registry.ts) will allow consumers to register "private" saved object types via a new `accessClassification` property:
 
 ```ts
 /**

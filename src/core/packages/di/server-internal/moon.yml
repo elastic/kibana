@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/core-di-mocks'
   - '@kbn/core-di-server'
   - '@kbn/core-elasticsearch-server-mocks'
-  - '@kbn/core-saved-objects-api-server-mocks'
+  - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-security-server-mocks'
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/core-user-profile-server'

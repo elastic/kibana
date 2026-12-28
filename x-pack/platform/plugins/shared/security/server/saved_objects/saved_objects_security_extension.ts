@@ -18,7 +18,7 @@ import {
   type SavedObjectsFindResult,
   type SavedObjectsResolveResponse,
 } from '@kbn/core-saved-objects-api-server';
-import { LEGACY_URL_ALIAS_TYPE } from '@kbn/core-saved-objects-base-server-internal';
+import { LEGACY_URL_ALIAS_TYPE } from '@kbn/core-saved-objects-base-server/internal';
 import type { LegacyUrlAliasTarget } from '@kbn/core-saved-objects-common';
 import {
   errorContent,

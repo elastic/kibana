@@ -10,7 +10,7 @@
 import { join } from 'path';
 import { omit } from 'lodash';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
-import type { MigrationResult } from '@kbn/core-saved-objects-base-server-internal';
+import type { MigrationResult } from '@kbn/core-saved-objects-base-server/internal';
 
 import {
   defaultKibanaIndex,

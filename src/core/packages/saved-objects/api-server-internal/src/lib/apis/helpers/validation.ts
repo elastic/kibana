@@ -17,7 +17,7 @@ import {
   SavedObjectsTypeValidator,
   getLatestModelVersion,
   modelVersionToVirtualVersion,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import {
   SavedObjectsErrorHelpers,
   type SavedObjectSanitizedDoc,

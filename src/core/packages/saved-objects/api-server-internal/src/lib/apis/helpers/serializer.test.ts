@@ -10,7 +10,7 @@
 import {
   SavedObjectsSerializer,
   SavedObjectTypeRegistry,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import type { SavedObjectsRawDoc } from '@kbn/core-saved-objects-server';
 import { SerializerHelper } from './serializer';
 

@@ -8,7 +8,7 @@
  */
 
 import { ValidationError } from '@kbn/config-schema';
-import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import {
   FEATURE_FLAGS_OVERRIDES_SAVED_OBJECT_ID,

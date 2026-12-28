@@ -11,7 +11,7 @@ import { set } from '@kbn/safer-lodash-set';
 import { get, cloneDeep } from 'lodash';
 import * as esKuery from '@kbn/es-query';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+import type { IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import { matchesAclField } from '../../utils/acl_field';
 
 type KueryNode = any;

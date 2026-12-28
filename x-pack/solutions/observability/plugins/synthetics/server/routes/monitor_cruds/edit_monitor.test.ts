@@ -7,7 +7,7 @@
 
 import { merge } from 'lodash';
 import { coreMock } from '@kbn/core/server/mocks';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { plugin as encryptedSavedObjects } from '@kbn/encrypted-saved-objects-plugin/server';
 import { SYNTHETICS_MONITOR_ENCRYPTED_TYPE } from '../../saved_objects/synthetics_monitor/synthetics_monitor_config';
 import { formatSecrets } from '../../synthetics_service/utils';

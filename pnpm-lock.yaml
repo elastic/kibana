@@ -1538,18 +1538,18 @@ importers:
       '@kbn/core-saved-objects-api-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/saved-objects/api-server-internal
-      '@kbn/core-saved-objects-base-server-internal':
+      '@kbn/core-saved-objects-base-server':
         specifier: workspace:*
-        version: link:src/core/packages/saved-objects/base-server-internal
+        version: link:src/core/packages/saved-objects/base-server
       '@kbn/core-saved-objects-common':
         specifier: workspace:*
         version: link:src/core/packages/saved-objects/common
-      '@kbn/core-saved-objects-import-export-server-internal':
+      '@kbn/core-saved-objects-import-export-server':
         specifier: workspace:*
-        version: link:src/core/packages/saved-objects/import-export-server-internal
-      '@kbn/core-saved-objects-migration-server-internal':
+        version: link:src/core/packages/saved-objects/import-export-server
+      '@kbn/core-saved-objects-migration-server':
         specifier: workspace:*
-        version: link:src/core/packages/saved-objects/migration-server-internal
+        version: link:src/core/packages/saved-objects/migration-server
       '@kbn/core-saved-objects-server':
         specifier: workspace:*
         version: link:src/core/packages/saved-objects/server
@@ -5409,21 +5409,6 @@ importers:
       '@kbn/core-rendering-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/rendering/server-mocks
-      '@kbn/core-saved-objects-api-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/saved-objects/api-server-mocks
-      '@kbn/core-saved-objects-base-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/saved-objects/base-server-mocks
-      '@kbn/core-saved-objects-import-export-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/saved-objects/import-export-server-mocks
-      '@kbn/core-saved-objects-migration-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/saved-objects/migration-server-mocks
-      '@kbn/core-saved-objects-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/saved-objects/server-mocks
       '@kbn/core-server-benchmarks':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-core-server-benchmarks
@@ -7456,27 +7441,22 @@ importers:
 
   src/core/packages/saved-objects/api-server-internal: {}
 
-  src/core/packages/saved-objects/api-server-mocks: {}
 
-  src/core/packages/saved-objects/base-server-internal: {}
+  src/core/packages/saved-objects/base-server: {}
 
-  src/core/packages/saved-objects/base-server-mocks: {}
 
   src/core/packages/saved-objects/common: {}
 
-  src/core/packages/saved-objects/import-export-server-internal: {}
+  src/core/packages/saved-objects/import-export-server: {}
 
-  src/core/packages/saved-objects/import-export-server-mocks: {}
 
-  src/core/packages/saved-objects/migration-server-internal: {}
+  src/core/packages/saved-objects/migration-server: {}
 
-  src/core/packages/saved-objects/migration-server-mocks: {}
 
   src/core/packages/saved-objects/server: {}
 
   src/core/packages/saved-objects/server-internal: {}
 
-  src/core/packages/saved-objects/server-mocks: {}
 
   src/core/packages/saved-objects/utils-server: {}
 

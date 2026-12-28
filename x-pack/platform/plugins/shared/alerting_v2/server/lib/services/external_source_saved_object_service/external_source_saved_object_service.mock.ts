@@ -6,7 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { ExternalSourceSavedObjectService } from './external_source_saved_object_service';
 import type { ExternalSourceSavedObjectServiceContract } from './types';
 

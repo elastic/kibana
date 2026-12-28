@@ -15,7 +15,7 @@ import {
   isWriteBlockException,
   isClusterShardLimitExceeded,
   createIndex,
-} from '@kbn/core-saved-objects-migration-server-internal';
+} from '@kbn/core-saved-objects-migration-server/internal';
 
 const { startES } = createTestServers({
   adjustTimeout: (t: number) => jest.setTimeout(t),

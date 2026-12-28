@@ -47,7 +47,7 @@ import {
   getBothSettingsUserActions,
 } from './mocks';
 import { CaseUserActionService } from '.';
-import { serializerMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { serializerMock } from '@kbn/core-saved-objects-base-server/mocks';
 import {
   createUserActionFindSO,
   createConnectorUserAction,

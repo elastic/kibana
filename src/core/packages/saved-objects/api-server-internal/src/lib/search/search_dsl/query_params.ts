@@ -14,7 +14,7 @@ import {
   ALL_NAMESPACES_STRING,
   DEFAULT_NAMESPACE_STRING,
 } from '@kbn/core-saved-objects-utils-server';
-import { getProperty, type IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+import { getProperty, type IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import type { estypes } from '@elastic/elasticsearch';
 import { getReferencesFilter } from './references_filter';
 import { matchesAclField } from '../../utils/acl_field';

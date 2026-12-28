@@ -47,7 +47,7 @@ dependsOn:
   - '@kbn/ml-agg-utils'
   - '@kbn/tooling-log'
   - '@kbn/monitoring-plugin'
-  - '@kbn/core-saved-objects-base-server-internal'
+  - '@kbn/core-saved-objects-base-server'
   - '@kbn/utils'
   - '@kbn/core'
   - '@kbn/ml-is-populated-object'
